@@ -21,8 +21,8 @@ members = [
   "tools/app_put",
   "tools/deepseek_top_up",
   "tools/jobs",
-  "tools/procedures",
   "tools/relay",
+  "tools/secret_request",
   "tools/skill_put",
   "tools/worker_ask",
 ]
@@ -135,7 +135,6 @@ test-binaries = [
   "dep:llm-gateway",
   "dep:node-link",
   "dep:policy",
-  "dep:procedures-tool",
   "dep:rmcp",
   "dep:serde_json",
   "dep:sqlx",
@@ -193,13 +192,6 @@ required-features = ["test-binaries"]
 test = false
 doc = false
 
-[[bin]]
-name = "test-procedures-tool"
-path = "tools/procedures/src/main.rs"
-required-features = ["test-binaries"]
-test = false
-doc = false
-
 # What the test binaries are compiled against, present only where `test-binaries` is on.
 [dependencies]
 agency-server = { path = "crates/server", optional = true }
@@ -213,7 +205,6 @@ herdr = { path = "crates/herdr", optional = true }
 llm-gateway = { path = "crates/llm-gateway", optional = true }
 node-link = { path = "crates/node-link", optional = true }
 policy = { path = "crates/policy", optional = true }
-procedures-tool = { path = "tools/procedures", optional = true }
 rmcp = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
@@ -252,8 +243,8 @@ app-put-tool = { path = "tools/app_put" }
 skill-put-tool = { path = "tools/skill_put" }
 deepseek-top-up-tool = { path = "tools/deepseek_top_up" }
 jobs-tool = { path = "tools/jobs" }
-procedures-tool = { path = "tools/procedures" }
 relay-tool = { path = "tools/relay" }
+secret-request-tool = { path = "tools/secret_request" }
 worker-ask-tool = { path = "tools/worker_ask" }
 regex.workspace = true
 reqwest.workspace = true

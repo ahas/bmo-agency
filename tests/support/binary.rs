@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// Every binary a test starts: its own name and the root package's copy of it.
-const BINARIES: [(&str, &str); 8] = [
+const BINARIES: [(&str, &str); 7] = [
   ("agency-server", env!("CARGO_BIN_EXE_test-agency-server")),
   ("bmo-agency", env!("CARGO_BIN_EXE_test-bmo-agency")),
   ("agent-host", env!("CARGO_BIN_EXE_test-agent-host")),
@@ -23,7 +23,6 @@ const BINARIES: [(&str, &str); 8] = [
   ("node-link", env!("CARGO_BIN_EXE_test-node-link")),
   ("llm-gateway", env!("CARGO_BIN_EXE_test-llm-gateway")),
   ("harness-providers", env!("CARGO_BIN_EXE_test-harness-providers")),
-  ("procedures-tool", env!("CARGO_BIN_EXE_test-procedures-tool")),
 ];
 
 // The directory the binaries stand in under their own names. It is not named `bin`, since a binary standing

@@ -1,13 +1,13 @@
 [package]
-name = "procedures-tool"
-description = "Agency's procedures as resources: one document each, listed and read under the `bmo` namespace, to a session holding `room.tools`."
+name = "secret-request-tool"
+description = "Answers whether a secret is saved under a name and, where none is, the console's link a person saves it through."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [[bin]]
-name = "procedures-tool"
+name = "secret-request-tool"
 path = "src/main.rs"
 test = false
 
@@ -18,10 +18,9 @@ test = false
 doctest = false
 
 [dependencies]
-regex.workspace = true
-reqwest.workspace = true
+dotenvy.workspace = true
+percent-encoding.workspace = true
+serde.workspace = true
 serde_json.workspace = true
-sqlx.workspace = true
-store = { path = "../../crates/store" }
 tokio.workspace = true
 tool-call = { path = "../../crates/tool-call" }

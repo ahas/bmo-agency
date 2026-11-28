@@ -34,7 +34,15 @@ fn every_folder_under_tools_is_a_tool_named_after_it_whose_executable_is_its_cra
 
   assert_eq!(
     folders,
-    ["app_put", "deepseek_top_up", "jobs", "procedures", "relay", "skill_put", "worker_ask"]
+    [
+      "app_put",
+      "deepseek_top_up",
+      "jobs",
+      "relay",
+      "secret_request",
+      "skill_put",
+      "worker_ask"
+    ]
   );
 
   for folder in &folders {
@@ -60,16 +68,6 @@ fn every_folder_under_tools_is_a_tool_named_after_it_whose_executable_is_its_cra
       "{folder}"
     );
   }
-}
-
-#[test]
-fn the_procedures_declare_their_resources_and_no_entry() {
-  let manifest = read(&tools().join("procedures").join("tool.toml"));
-
-  assert!(manifest.get("entry").is_none());
-  assert_eq!(text(&manifest, &["resources", "namespace"]), "bmo");
-  assert_eq!(words(&manifest["resources"]["capabilities"]), ["room.tools"]);
-  assert!(procedures_tool::PROCEDURE_PREFIX.starts_with("bmo://"));
 }
 
 #[test]

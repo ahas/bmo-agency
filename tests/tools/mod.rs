@@ -1,5 +1,5 @@
-//! Agency's tools (docs/tools.md): their side of the tool host's call protocol, the procedures, the
-//! worker's ask, the relay and the DeepSeek top-up, each held to its manifest, and each
+//! Agency's tools (docs/tools.md): their side of the tool host's call protocol, the worker's ask, the secret
+//! request, the relay and the DeepSeek top-up, each held to its manifest, and each
 //! executable answering a request as the tool host hands it one.
 
 use std::sync::{Arc, Mutex};
@@ -13,8 +13,8 @@ mod deepseek_top_up;
 mod deepseek_top_up_payment;
 mod jobs;
 mod manifests;
-mod procedures;
 mod relay;
+mod secret_request;
 mod skill_put;
 mod worker_ask;
 

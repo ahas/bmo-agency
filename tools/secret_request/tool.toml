@@ -1,0 +1,24 @@
+# A supervisor asks for a secret a unit or a setting reads by its file name (docs/tools.md, 「The secret request」):
+# a saved one is answered by its name and path, and where none is saved, the console's link the person types it
+# through, for the room the turn answers. The tool never opens a secret's file.
+[tool]
+name = "secret_request"
+protocol = 1
+language = "rust"
+build = 'cargo build --release -p secret-request-tool && cp "$BMO_CARGO_TARGET/release/secret-request-tool" "$BMO_TOOL_OUT/"'
+check = 'cargo test -p agency-checks --test main tools::'
+run = ["secret-request-tool"]
+
+[[entry]]
+namespace = "bmo"
+name = "secret_request"
+title = "Ask for a secret"
+description = "Answer whether a secret a unit or a setting reads by its file name is already saved, with its name and path but never its value, and where none is, the console's link for the room this turn answers, through which the person types it."
+manual = "manual.md"
+input = "secret_request.json"
+hints = { read_only = true }
+capabilities = ["room.tools"]
+
+[entry.listing]
+line = "- secret_request — whether a secret is saved by its name, else the console's link to save it"
+order = 10

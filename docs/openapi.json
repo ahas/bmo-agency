@@ -24988,6 +24988,10 @@
       "why": "the word chain is retired"
     },
     {
+      "what": "the chat's procedure documents, the procedures tool that served them as resources, and the platform's operations rulebook",
+      "why": "a queue notice says its next step, and a tool's manual and its server's skill are handed with its first call in a session"
+    },
+    {
       "what": "the cache-warmer crate carried here",
       "why": "moved into bmo-cache-warmer-schedule and imported from there"
     },

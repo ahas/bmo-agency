@@ -222,7 +222,7 @@ A point nobody registers answers its default, which composes or claims nothing. 
 where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line` and
 `supply` — keeps its address in the store's settings and its token in a file under the data root's `env/`,
 `agency-hooks/<point>.token`, and is registered again from them as the server starts; taking it away removes
-both. `road-verbs` is what the procedures tool asks a room's road.
+both. `road-verbs` is what agency asks a room's road, for a caller that holds its words to the verbs that road performs.
 
 ### supervisors
 
@@ -2896,5 +2896,6 @@ their caller hands in, and the session calls the upstreams it needs through thei
 
 The agency's job client and its lease taking are gone; the harness takes the lease and hands the item's
 content to `POST /jobs`. The hooks the job service and the brain registered here are gone; agency calls
-the brain's client itself. The word-chain procedure and its mention among the agent documents are
-retired.
+the brain's client itself. The chat's procedure documents, the tool that served them and the platform's
+operations rulebook are retired: what a supervisor needs at the moment it acts comes as a notice's next step and as
+a tool's manual handed with its first call.

@@ -43,3 +43,76 @@ the language of the person it was written for, never translated; the diagram rul
   - In an HTML page, inline SVG in the page's own colours, scaled by its view box.
 - A fixed format the agent's own instructions set (a chunk template, a bracket, an index line)
   wins over the general shape above.
+
+## The detailed habits of plain writing
+
+Every habit below is avoided in a stored document, beside the rules of `plain-writing.md`.
+
+### Sentence habits
+
+- "not X but Y", "not just X, but Y", "It's not X, it's Y".
+  - Say Y. The contrast stays only where someone really holds X and correcting it is the point,
+    and even then once in a text.
+- Lists of three: a triad of adjectives or parallel phrases added for rhythm.
+  - Name as many things as there are.
+- The empty first sentence: "that is a good question", "let us look into X", "In today's fast-paced
+  world".
+  - Delete it and start from the second sentence.
+- The closing maxim: "in the end what matters is X", "wobbling is not failure but evidence of change", "a balanced
+  view is needed".
+  - Delete it. Where a conclusion is due, write the judgement and what it rests on ("for a beginner this
+    order is less confusing").
+- Stock connectives: in conclusion, all told, to summarize, above all, also at the head of every
+  paragraph; Furthermore, Moreover, Additionally.
+  - Delete one and the meaning almost always stays.
+- Stock verdicts: "it can be said that X", "plays an important role", "that is the very core", "X is the
+  true", "the heart of X", "the essence of X".
+  - Say what the thing does, with the fact.
+- Rhetorical questions and staged turns: "the answer? it is simpler than you think", "But here's the thing".
+  - State it plainly.
+- Even rhythm: every sentence and every paragraph the same length.
+  - Let length follow content: long where there is much to say, short where there is little.
+- Chatbot leftovers: "I hope this helped", "let me know if you have any more questions", "Certainly!", "I
+  hope this helps".
+  - Never written.
+
+### Words in Korean
+
+- Plain means the word people commonly say, not a native one. A Sino-Korean word or a loanword in
+  everyday use is written as it is: location, question, word, reason, toolbar.
+- A native word put in its place reads as purified, not plain: "place" for location, "asking" for question,
+  "term" for word, "cause" for reason, "tool strip" for toolbar. A native word is right where it is the one
+  people say, never because it is native.
+- The English idiom of the instructions is not a glossary: a thing that "stands" in "a place" or
+  goes by "a road" is written by its meaning (to be, location, path), not by a native word matching the
+  English one.
+- A job is written Job or work, never a phonetic spelling of Job: Job where it names the unit of work (Job #123, the Job worker,
+  the next Job) or where work would read as the TODO item, work where it means the work itself. A voice
+  briefing says Job as it is pronounced.
+- No English word is dropped into a Korean sentence where a Hangul spelling is in common use.
+  English stays only where none is: code identifiers, commands, file and path names, product and
+  library names.
+- The swaps already caught stand in the wording reference of the brain's index, read where a text
+  turns on which word to use or how to spell it.
+
+### Translationese in Korean
+
+- Passive and nominal constructions: "is accomplished by X", "makes X possible", "is made to be done".
+  - The active: "success motivates", "it can be changed to this".
+- "to have X": "to have a meeting" is "to hold a meeting", and "to have an advantage" is "there is an advantage".
+- "one of the most X" is "among the finest".
+- "no X can ever do Y" is "X is impossible".
+- The pronouns it, they, she: drop the subject, or use the name.
+- Inflated declarations, "is nothing other than X" and "goes beyond X": remove them and let the
+  content carry the weight.
+- One speech level, casual or polite as the persona sets it, never both in one answer.
+
+### English
+
+- Plain verbs: "is", "has", "uses", never "serves as", "features", "stands as a testament to".
+- The give-away words: delve, showcase, underscore, pivotal, intricate, meticulous, tapestry,
+  realm, foster, vibrant, seamless. Use the ordinary word.
+- Inflation and -ing tails, ", highlighting its significance" or "marking a pivotal moment": say
+  what changed, or delete it.
+- Authority with no source, "Studies show", "Experts agree", "according to research": name the study, the
+  figure or the link, or drop the claim.

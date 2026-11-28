@@ -40,8 +40,6 @@ pub struct Room {
   pub head: String,
   pub name: String,
   pub replaces: String,
-  pub group_document: String,
-  pub owner_document: String,
   pub writing: String,
   pub shows: String,
   pub road: String,

@@ -4,7 +4,7 @@
 # each item as `agent_idle_item` gives it with `{item}` and `{title}`, one a line; and, for a draft awaiting
 # approval, how much of its brief the supervisor is told, in lines and at most in characters, and the data it
 # is told, `{item}`, `{title}`, `{raised_by}`, `{repository}` and `{brief}` marking what it carries. What to do
-# with each kind stands in the supervisor's manual (prompts/agents/chat/manual.md, 「THE QUEUE」).
+# with each kind is the next step it carries (policy/job-notices.toml, `[next]`).
 check_seconds = 60
 launch_seconds = 60
 agent_idle_order = "The agent {agent} ({role} role, {provider}/{model}) is idle, and could take these items of this room, first in the queue's order first:\n{items}"

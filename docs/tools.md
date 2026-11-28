@@ -1,9 +1,8 @@
 # Agency's tools
 
 The tools agency itself provides to the tool host: each a folder of its own under `tools/`, with its
-`tool.toml`, which the tool host reads as it reads any other tool's. They hand agents the documents
-agency keeps under `prompts/` — the supervisor's procedures — let a supervisor hand a small coding task
-to a run of the worker role, put the personal app such a run made for a person, let one BMO hand a line to
+`tool.toml`, which the tool host reads as it reads any other tool's. They let a supervisor hand a small coding task
+to a run of the worker role, ask for a secret by the name its reader reads, put the personal app such a run made for a person, let one BMO hand a line to
 another person's BMO and open a chat into that person's room, and let the
 platform's supervisor ask for a DeepSeek top-up, and hand a supervisor whose program stands on a node its filing,
 stopping and reviewing of work. A tool that belongs to no one service is a repository of its own, not a folder
@@ -41,7 +40,7 @@ here.
     on its error stream, which the tool host takes as a failed call.
 - **`crates/tool-call`** is agency's side of that protocol, which every tool here shares: the request,
   the parts of the session record agency's tools read, agency's server as every tool reaches it (its
-  port and token, read as 「The procedures」 states), the answer, and the tree they read from.
+  port and token, read as 「Agency's server as a tool reaches it」 states), the answer, and the tree they read from.
 - **The session record** is the tool host's: the holder's name, the session's namespaces,
   capabilities, grants and shown entries, and the variables handed to every call's environment. The
   data root stands in those variables as `BMO_DATA_DIR`. The grants agency writes are the administrator's,
@@ -159,34 +158,37 @@ here.
   account it otherwise acts for.
 - **It is judged as the record is issued,** as the grants are, so a session issued again reads the account and its
   PC afresh.
-## The procedures
+## Agency's server as a tool reaches it
 
-- **`tools/procedures`** serves each document under `prompts/agents/chat/procedures/` as a resource,
-  one per document, under the `bmo` namespace, to a session holding `room.tools`. A document's address
-  is `bmo://procedure/<name>`, its name its file's without `.md`, and it is `text/markdown`.
-- **A listing** names every procedure. **A read** answers one document:
-  - an address that is no procedure's, or a name no document has, is refused with the names there
-    are, before anything else is asked;
-  - outside any room's turn, the document is read whole;
-  - in a room's turn, it is read as that room's road may use it: a part marked for a verb the road
-    does not perform is left out, and the marks are taken off what is left. Its trailing blank lines
-    go either way.
-- **The marks:** a line ending in `[CAP:<verb>,<verb>]` needs those verbs. A level-two heading marked
-  so takes its whole section with it; any other marked line takes itself, the lines it wraps onto and
-  every line indented under it. An unmarked line is kept, and what stands under it is held to the
-  verbs line by line.
-- **The verbs a road performs** are the consumer's that holds the rooms. The tool asks agency's server
-  `GET /road-verbs` with the room and the road the turn names, and the server asks the consumer's
-  `road-verbs` hook (`docs/api.md`, 「Hooks」). With no consumer registered the road performs no verb,
-  and every marked part is left out. Where the server cannot be asked, the read is refused with why.
-- **The tool reaches agency's server** on the port and with the token `AGENCY_CONTROL_PORT` and
+- **A tool reaches agency's server** on the port and with the token `AGENCY_CONTROL_PORT` and
   `AGENCY_CONTROL_TOKEN` name, the token read from the file `AGENCY_CONTROL_TOKEN_FILE` names where the
   variable is not set. A placed tool's environment holds neither, since the tool host hands it a
   clean one, so it reads them from `env/agency.env` under the record's data root, the file the server's
   unit takes its environment from; a variable its own environment holds stands first.
-- **A turn a supervisor's reset overtook** — one naming an agent and a moment at or before that agent's
-  reset point in agency's store (`docs/supervisors.md`, 「What the reset cuts off」) — is listed nothing and
-  refused every read, saying the agent was reset after the turn began.
+
+## The secret request
+
+- **`tools/secret_request`** declares `bmo/secret_request` to a session holding `room.tools`: a supervisor asks
+  for a secret, a file under the data root's `env/` that a unit or a setting reads by its name, and the console's
+  secret store writes (bmo-web's `docs/web.md`, its section on the secret store and an agent's request). Its manual
+  is the whole of how a supervisor asks for, waits on and uses a secret, handed with its first call in a session
+  (`docs/agent-control.md`, 「The tool brief」).
+- **Its arguments:** `name`, the file name the consumer reads, English letters, digits, `.`, `_` and `-`, opening
+  on no dot and not ending in `.previous`; `kind`, a registered kind's key, or `fields`, the field keys the reader
+  expects, a trailing `*` marking a hidden value, one of the two; and `for`, what it is for. A name of another
+  shape, both of `kind` and `fields` or neither, and an empty purpose are refused.
+- **The space it reads** is the record's data root's `env/`, or `env/users/<account>` where the record names the
+  account the session acts for (`docs/agent-ownership.md`, 「What the supervisor's row carries」). A file of the name
+  standing there is answered as saved, with its name and its path; the tool never opens it, and no answer carries a
+  value.
+- **Where none is saved, it answers the console's request link:** the console's public address,
+  `BMO_CONSOLE_ADDRESS` in the tool's own environment, else in `env/agency.env` under the data root, joined by one
+  slash to `rooms/<chat>`, the chat the turn answers (`tool_call::Turn`), then the query `secret=<name>`,
+  `kind=<key>` or `fields=<keys joined by commas>`, `for=<purpose>`, and `user=<account>` where the record names
+  one, every value percent-encoded, a `*` as `%2A` among them, so a chat's formatting takes nothing in it as a mark.
+  The console saves into that person's own space and opens the form for that person alone; a link naming no user is
+  the platform administrator's request. A call outside a room's turn is refused, and where the address is empty
+  the answer says it is not set in agency's settings and writes no link.
 
 ## The worker ask
 
@@ -203,8 +205,8 @@ here.
 - **An app names a personal app of the person the session acts for** (`docs/person-nodes.md`, 「Personal apps」):
   its name, a lower-case letter, then lower-case letters, digits and `_`, which is the tool's and its entry's. The
   run works in that app's folder of 'my apps', `my-apps/<name>` under the data root, which the person's PC reads as
-  its own, and its words are led by the procedure `make-app`, read from the tree the tool reads `prompts/` from, so
-  the run writes the app as the guide says. An app and a folder together, and an app asked under a record naming no
+  its own, and its words are led by the app guide, `prompts/agents/worker/app-guide.md` of the tree the tool reads
+  `prompts/` from, so the run writes the app as the guide says. An app and a folder together, and an app asked under a record naming no
   account, are refused.
 - **It takes a slot of the worker role,** as the source `ask`, and a repository's checkout where it names one,
   and waits for both however long it takes: a busy role or checkout is waited for, never refused
@@ -307,7 +309,7 @@ here.
 - **The tool asks agency's `GET /settings` for both names at each call,** so a change to a setting holds from
   the next call. A setting naming none is refused with the setting to fill and the kind its secret is saved in.
   A secret standing nowhere is refused with the name and the kind to ask for
-  (`prompts/agents/chat/procedures/secrets.md`); a secret lacking a field, or holding it empty, is refused with
+  (「The secret request」); a secret lacking a field, or holding it empty, is refused with
   the missing keys.
 - **No secret value leaves the tool.** A value is read into the tool's memory and typed into the platform's
   page, and nowhere else: no answer, refusal or line on its error stream carries one, no screenshot is taken,

@@ -94,7 +94,7 @@ fn tree() -> std::path::PathBuf {
 }
 
 #[test]
-fn the_tool_hosts_paragraph_stands_right_after_the_brains_discipline_and_before_the_persona() {
+fn the_tool_hosts_paragraph_stands_right_after_the_brains_discipline_and_the_persona_opens_the_role() {
   let home = tempfile::tempdir().unwrap();
   let trees = Trees {
     code: tree(),
@@ -123,11 +123,9 @@ fn the_tool_hosts_paragraph_stands_right_after_the_brains_discipline_and_before_
   )
   .unwrap();
 
-  assert!(
-    carried.ends_with(&format!("the brain's discipline\n\n{PARAGRAPH}\n\n{header}\nthe persona")),
-    "{carried}"
-  );
-  assert!(without.ends_with(&format!("the brain's discipline\n\n{header}\nthe persona")));
+  assert!(carried.starts_with(&format!("{header}\nthe persona\n\n")), "{carried}");
+  assert!(carried.ends_with(&format!("the brain's discipline\n\n{PARAGRAPH}")), "{carried}");
+  assert!(without.ends_with("the brain's discipline"));
   assert!(!without.contains(PARAGRAPH));
 }
 
@@ -226,9 +224,10 @@ async fn a_chat_launch_carries_the_tool_hosts_paragraph_where_the_host_answers()
   let answered = launched_system(&scratch, home.path(), &socket).await;
   let unanswered = launched_system(&scratch, home.path(), &home.path().join("nobody.sock")).await;
 
-  assert!(answered.ends_with(&format!("{PARAGRAPH}\n\n{header}\nthe persona")), "{answered}");
+  assert!(answered.ends_with(PARAGRAPH), "{answered}");
+  assert!(answered.contains(&format!("{header}\nthe persona\n\n")), "{answered}");
   assert!(!unanswered.contains(PARAGRAPH));
-  assert!(unanswered.ends_with(&format!("\n\n{header}\nthe persona")));
+  assert!(unanswered.contains(&format!("{header}\nthe persona\n\n")));
 }
 
 // The chat's system prompt as this checkout composes it, with no persona and no paragraph of the brain's or
@@ -263,17 +262,14 @@ fn section(system: &str, heading: &str) -> String {
 #[test]
 fn no_document_of_the_chat_fixes_the_language_it_answers_in() {
   let system = composed();
-  let todo = std::fs::read_to_string(tree().join("prompts/agents/chat/procedures/todo.md")).unwrap();
   let fixed = regex::Regex::new(
     r"(?i)\b(reply|answer|respond|refuse[ds]?|tell[^.\n]{0,40}) in (one short )?(your own )?Korean\b|short Korean (sentence|line)|your own Korean",
   )
   .unwrap();
   let language = section(&system, "THE LANGUAGE YOU ANSWER IN");
 
-  for text in [&system, &todo] {
-    assert!(!fixed.is_match(text), "{:?}", fixed.find(text).map(|found| found.as_str()));
-  }
-  assert!(language.contains("is your own judgement"), "{language}");
+  assert!(!fixed.is_match(&system), "{:?}", fixed.find(&system).map(|found| found.as_str()));
+  assert!(language.contains("No language is fixed for you"), "{language}");
   assert!(language.contains("never make its writer an English speaker"), "{language}");
   assert!(!language.contains("ANSWER LANGUAGE"), "{language}");
   assert!(system.find("THE LANGUAGE YOU ANSWER IN:") < system.find("RESPONSE PROTOCOL:"));
@@ -286,50 +282,23 @@ fn the_room_hears_what_the_agent_will_do_and_never_which_tool_does_it() {
 
   assert!(tools.contains("No message names a tool"), "{tools}");
   assert!(tools.contains("look it up, look into it or translate it"), "{tools}");
-  assert!(tools.contains("in your own words"), "{tools}");
+  assert!(tools.contains("as a person would"), "{tools}");
   // Nor where it knows a thing from: what it knows is its own knowledge, never something written somewhere.
   assert!(tools.contains("you say as your own knowledge"), "{tools}");
-  assert!(
-    tools.contains("Never say that something is written, recorded, noted, set or kept somewhere"),
-    "{tools}"
-  );
+  assert!(tools.contains("never that it is written, recorded or kept somewhere"), "{tools}");
   assert!(!tools.contains('"'), "a rule, with no sentence for the agent to repeat: {tools}");
   assert!(system.find("SPEAKING OF YOUR TOOLS:") < system.find("RESPONSE PROTOCOL:"));
 }
 
+// The draft process's marks and the reading of a person's name are the send tool's manual's, handed with its
+// first call; the manual keeps only that the last round's answer is the message.
 #[test]
-fn the_manual_tells_what_an_answer_to_each_round_of_the_draft_process_is() {
-  let system = composed();
-  let drafting = section(&system, "DRAFTING A MESSAGE");
+fn the_manual_says_only_the_last_round_is_the_message_and_hands_the_rest_to_each_round() {
+  let protocol = section(&composed(), "RESPONSE PROTOCOL");
 
-  for said in [
-    "in rounds",
-    "notes",
-    "wrote into the brain",
-    "still unknown",
-    "tools are open in every round",
-    "The first round has the most freedom",
-    "search for it quietly",
-    "Never tell the room that something may be out of date",
-    "opens with <<SEND>> is the message",
-    "<<SKIP>> anywhere in an answer ends it with nothing sent",
-    "In the last round you write the message",
-    // Before speaking to or naming a person, the agent reads what they are called: the turn's reference first,
-    // then the brain's one exact read of their forms of address.
-    "take what they are called from the turn's Reference for this message block",
-    "`brain_list` with the subject `{\"type\": \"person\", \"key\": \"<their id>\"}`",
-    "and the type `name`, with no words",
-    "never by a form they asked not to be called",
-  ] {
-    assert!(drafting.contains(said), "{said}: {drafting}");
-  }
-  assert_eq!(drafting.trim().lines().count(), 1, "one paragraph: {drafting}");
-
-  // The duplicate rule is the answer-content rulebook's and the voice of every round the persona header's: each
-  // is said once in the prompt, where it belongs.
-  for elsewhere in ["counts as said", "drafted and not sent", "in the voice the persona sets"] {
-    assert!(!drafting.contains(elsewhere), "{elsewhere}: {drafting}");
-  }
+  assert!(protocol.contains("only the last round's answer is the message"), "{protocol}");
+  assert!(protocol.contains("each round's own question says what it wants"), "{protocol}");
+  assert!(!composed().contains("DRAFTING A MESSAGE"));
 }
 
 #[test]
@@ -337,7 +306,7 @@ fn a_draft_that_was_never_sent_is_no_message_the_duplicate_rule_holds() {
   let rulebook = std::fs::read_to_string(tree().join("prompts/rules/answer-content.md")).unwrap();
 
   assert!(rulebook.contains("Only a message actually sent to the room counts as said"));
-  assert!(rulebook.contains("Where an\n    answer was drafted and not sent, the next turn says it"));
+  assert!(rulebook.contains("where an answer was drafted and not sent, the next turn says it"));
   assert!(rulebook.contains("Do not do again what was already done"));
 }
 
@@ -377,20 +346,19 @@ fn an_unfolded_answer_is_the_default_and_a_fold_is_the_agents_own_mark() {
   );
 }
 
+// Who may have the supervisor do what is the receiver's, which wakes it only for words it may answer: no group
+// rules document stands, and the absolute rules carry no room's permissions.
 #[test]
 fn no_member_holds_the_owners_authority_in_a_room_and_no_block_carries_room_rules() {
-  let rules = std::fs::read_to_string(tree().join("prompts/agents/chat/rules.md")).unwrap();
   let absolute = std::fs::read_to_string(tree().join("prompts/rules/absolute-rules.md")).unwrap();
 
-  // A member's request beyond what everyone may use is filed for the owner's approval, never carried out.
-  assert!(rules.contains("waits for the owner's approval"), "{rules}");
+  assert!(!tree().join("prompts/agents/chat/rules.md").exists());
   assert!(absolute.contains("No other member acts on the owner's authority"), "{absolute}");
+  assert!(absolute.contains("settled before the turn by whether they wake you"), "{absolute}");
+  assert!(!absolute.contains("CAPABILITIES do not reserve"), "{absolute}");
 
-  // No record of a room's permissions is named anywhere.
-  for text in [&rules, &absolute] {
-    assert!(!text.contains("ROOM RULES"), "{text}");
-    assert!(!text.contains("GRANTS IN FORCE"), "{text}");
-    assert!(!text.contains("room_grant"), "{text}");
+  for gone in ["ROOM RULES", "GRANTS IN FORCE", "room_grant"] {
+    assert!(!absolute.contains(gone), "{gone}");
   }
 
   // The system's secrets open to the owner alone.
@@ -424,21 +392,9 @@ fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
 
 #[test]
 fn a_repository_is_added_to_the_live_machine_by_the_supervisor_alone_on_the_owner_s_approval() {
-  let read = |path: &str| std::fs::read_to_string(tree().join(path)).unwrap();
-  // Adding a repository is the platform's own work, which the platform administrator's supervisors read
-  // (docs/prompt-layers.md, 「The platform's rules」).
-  let manual = read("prompts/platform/operations.md");
-  let rules = read("prompts/agents/worker/standing-rules.md");
+  let rules = std::fs::read_to_string(tree().join("prompts/agents/worker/standing-rules.md")).unwrap();
 
-  for said in [
-    "`bmo install --add <repository>`, is yours alone and only on the owner's approval for that one repository.",
-    "no item's approval or standing word covers it",
-    "a later repository is asked again",
-    "run it only once he has approved that repository in his own words",
-    "A job or a worker never runs it",
-  ] {
-    assert!(manual.contains(said), "{said}: {manual}");
-  }
+  // The supervisor's side stands in the testbed's deploy tool manual, handed with the tool's first call.
   assert!(rules.contains("**A job never installs.**"), "{rules}");
   assert!(rules.contains("`--status`\n  and a `--dry-run` change nothing"), "{rules}");
   assert!(rules.contains("`bmo job ask` and waits on the answer"), "{rules}");
@@ -449,8 +405,7 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
   let read = |path: &str| std::fs::read_to_string(tree().join(path)).unwrap();
   let rules = read("prompts/agents/worker/standing-rules.md");
   let trailer = read("prompts/agents/worker/trailer.md");
-  let manual = read("prompts/agents/chat/manual.md");
-  let procedure = read("prompts/agents/chat/procedures/secrets.md");
+  let manual = read("tools/secret_request/manual.md");
 
   // A job looks among the owner's saved secrets first, hands one to its consumer by its path, never shows it,
   // and asks its supervisor only where none fits.
@@ -471,89 +426,11 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
     "{trailer}"
   );
 
-  // The supervisor looks for a saved one before it sends a request link, and never puts a sign-in a saved
-  // secret covers on the owner.
-  assert!(manual.contains("look for it first among the ones already saved"), "{manual}");
-  assert!(
-    manual.contains("never wait on him to sign in by hand, for what a saved secret covers"),
-    "{manual}"
-  );
-  assert!(manual.contains("Where none is saved, never ask for its value in a room."), "{manual}");
-  let first = procedure
-    .find("## First, look for it among the saved ones")
-    .expect("the procedure's first step");
-  let request = procedure.find("## What the request names").expect("the request's section");
-
-  assert!(first < request, "the saved ones are looked at before a request is written");
-}
-
-#[test]
-fn a_research_ask_continuing_a_report_names_the_report_it_follows_from() {
-  let manual = std::fs::read_to_string(tree().join("prompts/agents/chat/manual.md")).unwrap();
-  let line = manual
-    .lines()
-    .find(|line| line.contains("research/ask"))
-    .expect("the research unit's line");
-
-  for said in [
-    "the last one you reported in this room",
-    "follows the item that report was told for",
-    "document that report's document",
-    "because one line",
-  ] {
-    assert!(line.contains(said), "{said}: {line}");
+  // The supervisor's secret request answers a saved secret by its name before it writes any request link,
+  // and its manual says nobody signs in by hand for what a saved one covers.
+  for said in ["saved", "node_exec", "rotate"] {
+    assert!(manual.contains(said), "{said}: {manual}");
   }
-  assert!(!line.contains('"'), "a rule, with no sentence for the agent to repeat: {line}");
-}
-
-#[test]
-fn the_agent_approves_every_sound_draft_itself_and_names_each_item_s_repository() {
-  let manual = std::fs::read_to_string(tree().join("prompts/agents/chat/manual.md")).unwrap();
-  let todo = std::fs::read_to_string(tree().join("prompts/agents/chat/procedures/todo.md")).unwrap();
-  let queue = manual
-    .split("THE QUEUE (")
-    .nth(1)
-    .and_then(|rest| rest.split("\n\n").next())
-    .expect("the manual's THE QUEUE");
-
-  // An approver's approval opens a draft, and the agent is one for routine work it can judge.
-  for said in [
-    "the owner's on the console, or your own",
-    "Approve a draft yourself once you have read it whole and found it sound",
-    "a worker's follow-up raised from a run",
-    "a dependency's security fix or version bump that the repository's tests cover",
-    "a repair of something broken",
-    "housekeeping a repository's own document prescribes",
-    "is first given the repository its brief's work is in",
-    "with its number and why",
-    "Leave to the owner, as a draft waiting on his approval, only work that needs his own authority",
-    "a credential, an account or a login he has not already given (a secret he saved is that authority \
-     given, and work that uses it by its name waits on nobody), money, his own files, people's data, or a \
-     judgement of taste",
-    "never a member's ask",
-    "An item you approved yourself is yours to launch",
-    // An item names its repository; one change reaching several is one item naming them all.
-    "file_item's repository",
-    "Host work names none",
-    "One change that reaches two or more repositories is one item",
-    "its repositories label naming every repository it reaches",
-  ] {
-    assert!(queue.contains(said), "{said}: {queue}");
-  }
-  assert!(!queue.contains("is your recommendation"), "{queue}");
-
-  for said in [
-    "**Your approval opens a draft.**",
-    "**on your own judgement, for every draft you read whole and find sound:**",
-    "A draft is never left",
-    "**The item names its repository:** `repository`",
-    "`series=<name>` label",
-    "**An item you approved yourself is yours to launch,** as its repository's worker frees",
-    "relay each run's end",
-  ] {
-    assert!(todo.contains(said), "{said}");
-  }
-  assert!(!todo.contains("is your recommendation"));
 }
 
 #[test]
@@ -562,18 +439,15 @@ fn a_result_for_a_person_is_in_the_asker_s_language_and_what_agents_read_of_each
   let prompt = |path: &str| std::fs::read_to_string(tree().join("prompts").join(path)).unwrap();
   let rule = "A result written for a person is written in the language of the person who asked";
 
-  assert!(
-    language.contains("You, answering people in rooms, write in a speaker's language"),
-    "{language}"
-  );
   // A result written for a person is in the asker's language, which the item's brief names for a run
   // (docs/agent-documents.md, docs/worker-language.md).
   assert!(language.contains(rule), "{language}");
+  assert!(language.contains("a brief you write names that language"), "{language}");
   assert!(
-    language.contains("every brief names the language of the person who asked"),
-    "{language}"
+    std::fs::read_to_string(tree().join("skills/bmo-agency/SKILL.md"))
+      .unwrap()
+      .contains("`Results in: <language>`")
   );
-  assert!(prompt("agents/chat/procedures/todo.md").contains("(`Results in: <language>`)"));
   assert!(prompt("agents/worker/standing-rules.md").contains(rule));
   assert!(prompt("agents/worker/standing-rules.md").contains("Everything else a job writes is English"));
   assert!(
@@ -683,8 +557,6 @@ fn the_tools_paragraph_names_the_programs_own_tools_the_servers_and_the_entries_
 #[test]
 fn the_role_says_nothing_the_opening_says_and_nothing_no_longer_true() {
   let system = composed();
-  let procedures = ["todo.md", "fasttrack.md", "overtime.md", "secrets.md"]
-    .map(|name| std::fs::read_to_string(tree().join("prompts/agents/chat/procedures").join(name)).unwrap());
   let capabilities = std::fs::read_to_string(tree().join("prompts/agents/chat/capabilities.md")).unwrap();
 
   for gone in [
@@ -708,7 +580,7 @@ fn the_role_says_nothing_the_opening_says_and_nothing_no_longer_true() {
   ] {
     assert!(!system.contains(gone), "{gone}");
   }
-  for text in procedures.iter().chain([&capabilities]) {
+  for text in [&capabilities] {
     for gone in ["no room outbox", "no tool that sends", "docs/agent-control.md", "(the harness)"] {
       assert!(!text.contains(gone), "{gone}");
     }
@@ -729,6 +601,7 @@ fn the_role_says_nothing_the_opening_says_and_nothing_no_longer_true() {
     "it ends with the process's answer",
     "<<SEND>> from any round that may send",
     "\"Quiet instruction from the system\" block, closed by END OF QUIET INSTRUCTION",
+    "the next step it carries",
     "It ends once carried out",
     "A line the owner types into your pane",
     "Your answer to it ends it",
@@ -763,7 +636,7 @@ fn the_chats_prompt_names_the_tools_of_the_program_it_is_composed_for_and_the_ma
 }
 
 #[test]
-fn every_program_s_chat_prompt_is_the_role_then_the_persona_whose_voice_holds_in_every_round() {
+fn every_program_s_chat_prompt_opens_on_the_persona_whose_voice_holds_in_every_round_then_the_role() {
   let home = tempfile::tempdir().unwrap();
   let trees = Trees {
     code: tree(),
@@ -788,10 +661,11 @@ fn every_program_s_chat_prompt_is_the_role_then_the_persona_whose_voice_holds_in
       .find(&CHAT_LINE.persona.header)
       .unwrap_or_else(|| panic!("{program}: no persona"));
 
-    // The role opens with the chat's own opening and its absolute rules, the persona closes it, and its header
-    // says the voice it sets holds for every message, a report among them.
-    assert!(system.find("ABSOLUTE RULES").is_some_and(|rules| rules < persona), "{program}");
-    assert!(system.trim_end().ends_with("To the owner, the persona's own voice."), "{program}");
+    // The persona opens the prompt, the role with its absolute rules after it, and its header says the voice it
+    // sets holds for every message, a report among them, and never overrides the rules below it.
+    assert!(system.find("ABSOLUTE RULES").is_some_and(|rules| persona < rules), "{program}");
+    assert!(system.starts_with(&CHAT_LINE.persona.header), "{program}");
+    assert!(CHAT_LINE.persona.header.contains("ABSOLUTE RULES below"), "{program}");
     assert!(CHAT_LINE.persona.header.contains("in every round"), "{program}");
     assert!(CHAT_LINE.persona.header.contains("the owner included"), "{program}");
     assert!(CHAT_LINE.persona.header.contains("a report"), "{program}");
@@ -802,7 +676,7 @@ fn every_program_s_chat_prompt_is_the_role_then_the_persona_whose_voice_holds_in
     }
 
     // What the room hears of the tools: never that a thing is written or recorded.
-    assert!(system.contains("Never say that something is written, recorded"), "{program}");
+    assert!(system.contains("never that it is written, recorded or kept somewhere"), "{program}");
   }
 }
 
@@ -1026,31 +900,14 @@ async fn the_job_server_a_supervisor_s_config_names_starts_and_answers_on_the_pl
   assert_eq!(parsed.subcommand_name(), Some("mcp"), "{handed:?}");
 }
 
-// "asked to speak, the supervisor says its own answer aloud with speak, makes any other sound with voice/generate as
-// a file that moves no face, leaves the spoken words to the voice unit, and takes no tool call in a briefing turn"
+// How the agent says something aloud is the send tool's speak manual and the voice skill's, handed with the
+// tool's first call, never the chat's manual.
 #[test]
-fn the_manual_speaks_with_speak_generates_other_sounds_and_keeps_a_briefing_turn_tool_free() {
+fn the_manual_leaves_speaking_aloud_to_the_speak_manual() {
   let system = composed();
-  let voice = section(&system, "A LINE FOR THE VOICE");
 
-  for said in [
-    "`bmo use bmo/speak` with no argument, so it is said in the neutral voice",
-    "`--arg emotion=<a feeling>` only where the person asks for one",
-    "goes out as a voice note in your voice",
-    "your face speaks it",
-    "The voice unit derives how each word is said",
-    "speak is refused with the road's reason",
-    "bmo use voice/generate --arg voiceName=",
-    "your face does not move for it",
-    "your own voice speaks only through speak",
-    "That turn takes no tool call",
-  ] {
-    assert!(voice.contains(said), "{said}: {voice}");
-  }
-  for gone in ["You send no voice note", "--spoken", "bmo talk"] {
-    assert!(!voice.contains(gone), "{gone}: {voice}");
-  }
-  assert!(!voice.contains('"'), "a rule, with no sentence for the agent to repeat: {voice}");
+  assert!(!system.contains("A LINE FOR THE VOICE"));
+  assert!(!system.contains("bmo use voice/generate"));
 }
 
 #[test]
@@ -1061,13 +918,11 @@ fn words_handed_to_the_supervisor_are_said_as_its_rounds_message_with_their_fact
   for said in [
     "Every message a room receives comes from that room's supervisor",
     "hands it to you as an instruction, and nothing of it has reached the room",
-    "names who handed it and what was asked of the room",
-    "Say it as your round's message, in your own words and your own voice",
-    "or answer <<SKIP>> where it is not worth saying",
-    "Keep its facts exact: every number",
-    "Keep the intent of whoever handed it",
-    "A voice note or a spoken line handed is said as words in your message",
-    "with no caption, and the caption's words go into your message",
+    "Say it as your round's message, in your own words and voice",
+    "or <<SKIP>> where it is not worth saying",
+    "Keep every number, name, date, amount, link, command and quoted line exact",
+    "keep the intent of whoever handed it",
+    "goes out through its own send entry with no caption",
   ] {
     assert!(handed.contains(said), "{said}: {handed}");
   }
@@ -1412,76 +1267,37 @@ async fn a_supervisor_limited_to_room_chat_is_started_with_no_file_shell_or_web_
   assert!(refused.contains("holds a tool limit"), "{refused}");
 }
 
+// A queue notice's next step carries how its kind is judged, so no procedure document stands behind it.
 #[test]
 fn a_held_item_whose_wait_ended_has_its_hold_lifted_and_is_launched() {
-  let manual = std::fs::read_to_string(tree().join("prompts/agents/chat/manual.md")).unwrap();
-  let todo = std::fs::read_to_string(tree().join("prompts/agents/chat/procedures/todo.md")).unwrap();
-  let notices = manual
-    .lines()
-    .find(|line| line.starts_with("- What a queue notice asks of you is the kind its event names"))
-    .expect("the manual's queue notices line");
+  let next = &policy::job_notices::JOB_NOTICES.next;
+  let wait_ended = next.get("item-wait-ended").expect("the wait's next step");
 
-  assert!(
-    notices.contains("a held item whose wait has ended (item-wait-ended)")
-      && notices.contains("has its hold lifted with job_item_update and is launched"),
-    "{notices}"
-  );
-
-  for said in [
-    "**`item-wait-ended`:**",
-    "Agency starts nothing itself, so the hold",
-    "`held_kind` and `held_reason` dropped",
-    "leave it held and say in one line why not",
-  ] {
-    assert!(todo.contains(said), "{said}");
-  }
+  assert!(wait_ended.contains("take the hold off"), "{wait_ended}");
+  assert!(wait_ended.contains("held_kind and held_reason null"), "{wait_ended}");
+  assert!(wait_ended.contains("say in one line why not"), "{wait_ended}");
+  assert!(!tree().join("prompts/agents/chat/procedures").exists());
 }
 
-// A need that comes back is made a hosted tool: the manual's fast track sends it to the platform's operations, which
-// say a worker writes it to the tool host's authoring guide and never puts it live, and the supervisor puts it
-// within what the owner approved and tells him; the procedure it reads says how.
+// A need that comes back is made a hosted tool: agency's skill, handed with the first call of its tools, says a
+// worker writes it to the tool host's authoring guide and never puts it live, and the supervisor puts it within
+// what the owner approved and tells him.
 #[test]
 fn the_fast_track_has_a_repeated_need_made_a_hosted_tool_the_supervisor_puts_within_the_owners_approval() {
-  let system = composed();
-  let fast_track =
-    section(&system, "FAST TRACK: a tool you do not have (the commands are in fasttrack.md)");
-  let operations = std::fs::read_to_string(tree().join("prompts/platform/operations.md")).unwrap();
-  let hosted = section(&format!("\n{operations}"), "A HOSTED TOOL MADE");
-
-  assert!(
-    fast_track.contains("have it made a hosted tool as A HOSTED TOOL MADE says"),
-    "{fast_track}"
-  );
+  let skill = std::fs::read_to_string(tree().join("skills/bmo-agency/SKILL.md")).unwrap();
 
   for said in [
-    "A need that comes back is made a hosted tool, not done by hand each time.",
-    "bmo-pocket's docs/authoring.md, with a test",
+    "the tool you have, then whatever serves now, then a tool worth keeping",
+    "bmo-pocket's `docs/authoring.md`",
+    "the `bmo` namespace asking `room.tools`",
     "A worker never puts a tool live",
-    "you put it with `bmo pocket put`, allowing it no capability or grant beyond what the owner approved",
-    "tell the owner what was added",
-  ] {
-    assert!(hosted.contains(said), "{said}: {hosted}");
-  }
-  assert!(!fast_track.contains("tool of the repository's own"), "{fast_track}");
-
-  let procedure =
-    std::fs::read_to_string(tree().join("prompts/agents/chat/procedures/fasttrack.md")).unwrap();
-  let keeping = procedure
-    .split("## Keeping a tool")
-    .nth(1)
-    .expect("the procedure says how a tool is kept");
-
-  for said in [
-    "`docs/authoring.md`",
-    "the `bmo` namespace asking the capability `room.tools`",
-    "A worker never puts a tool live.",
-    "a service's own tool with that service's deployment",
-    "`bmo pocket put <the repository's git address> --allow",
-    "you never widen it yourself",
-    "Tell the owner in his own chat what was added",
+    "a service's own tool goes live with that service's deployment",
+    "`bmo pocket put <git address> --allow",
+    "never widen it",
+    "tell the owner in his own chat",
     "`bmo pocket take <name>`",
   ] {
-    assert!(keeping.contains(said), "{said}: {keeping}");
+    assert!(skill.contains(said), "{said}: {skill}");
   }
 }
 

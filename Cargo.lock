@@ -34,7 +34,6 @@ dependencies = [
  "llm-gateway",
  "node-link",
  "policy",
- "procedures-tool",
  "procfs",
  "regex",
  "relay-tool",
@@ -43,6 +42,7 @@ dependencies = [
  "schemars",
  "sea-orm",
  "sea-orm-migration",
+ "secret-request-tool",
  "serde",
  "serde_json",
  "sha2",
@@ -2534,19 +2534,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "procedures-tool"
-version = "0.0.0"
-dependencies = [
- "regex",
- "reqwest",
- "serde_json",
- "sqlx",
- "store",
- "tokio",
- "tool-call",
-]
-
-[[package]]
 name = "process-wrap"
 version = "10.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3271,6 +3258,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "secret-request-tool"
+version = "0.0.0"
+dependencies = [
+ "dotenvy",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tool-call",
 ]
 
 [[package]]

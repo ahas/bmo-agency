@@ -5,8 +5,8 @@ held_by = "agency"
 [[memory]]
 key = "agency.when"
 type = "tip"
-recall_condition = "launching an item's worker run or job"
-text = "Take the lease, assign_worker, then run_job; release_worker where it will not run, and stop a job only on the owner's word."
+recall_condition = "work a repository owns, launching an item's job, or a job's report to review"
+text = "File work a repository owns with file_item and act on each queue notice by its next step; launch with the lease, assign_worker, then run_job, and stop a job only on the owner's word."
 
 [[memory]]
 key = "agency.fallback"
@@ -14,3 +14,9 @@ type = "tip"
 recall_condition = "an agent's road cannot answer, adding or ordering an agent's fallback roads"
 text = "An agent's fallback road is changed with agent_fallback_add, agent_fallback_remove and agent_fallback_move, and stands in only where its road cannot answer for a clear reason, never for an error a turn met."
 
+
+[[memory]]
+key = "agency.secret"
+type = "tip"
+recall_condition = "work needs a key, a token, a password or a login"
+text = "Ask bmo/secret_request first: it names a saved secret to use by its name, or gives the console link to send; never ask for a value in a room."
