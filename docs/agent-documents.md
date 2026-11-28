@@ -243,8 +243,9 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   rules and in the send tool's `say` manual. The receiver owns the questions, the review round among them.
 - **The room context:** the owner's chat gets `prompts/agents/chat/owner.md` in its room's block: the names
   the owner calls the agents by (the supervisor and its per-room presences, the gates, the runners,
-  the worker), which no room needs. A group room's block carries no rules document: whose words in a room wake
-  the supervisor at all is the receiver's, settled before the turn.
+  the worker), which no room needs. The receiver reads them from the data root's `prompts/chat`, which every
+  deployment links to the deploy tree's `prompts/agents/chat`. A group room's block carries no rules document:
+  whose words in a room wake the supervisor at all is the receiver's, settled before the turn.
 - **After them come the three rulebooks every answer has to satisfy:**
   `prompts/rules/answer-content.md`, `prompts/rules/answer-shape.md` and `prompts/rules/plain-writing.md`; then
   the rule against destroying the system, `prompts/rules/self-preservation.md`; then the brain's
