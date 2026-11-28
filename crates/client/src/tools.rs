@@ -15,13 +15,13 @@ pub struct Tool {
 }
 
 /// What `file_item` does, as the supervisor's own server and the tool host's entry both say it.
-pub const FILE_ITEM: &str = "File an item in the job service: the room it was asked in and whether the owner asked for it are the turn's, which the agency reads; an item the owner asked for himself opens at once, any other is a draft until an approver approves it. Name the repository the work is in, so only that repository's worker takes it, and none for host work; one change that reaches two or more repositories is one item, its repository the one it runs in, the umbrella repository where it has no home of its own, and its repositories label naming every repository it reaches, comma-separated.";
+pub const FILE_ITEM: &str = "File an item in the job service from this turn: an item the owner asked for opens at once, any other is a draft until it is approved.";
 
 /// What `stop_job` does, as its server and the document both say it.
-pub const STOP_JOB: &str = "Stop a running job on the owner's word, by its job id or by its item, with a short reason that becomes the job's report: only a turn whose every message is the owner's stops one. The job's turn is asked to end first, and the answer is the job once its turn has ended, stopped, however long that takes.";
+pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.";
 
 /// What `review_job` does, as its server and the document both say it.
-pub const REVIEW_JOB: &str = "Examine a job's report under review, the one a job-review instruction names, on the check due now: ask puts your question to the worker in the job's own session and its answer comes back to you; reject sends the work back with why and what is to be done, to the stage under way or, naming stage, to an earlier stage whose work the report shows falls short, whose step is handed over again with the stages after it following; pass passes the check; escalate puts the work to the owner, refused until the work was sent back as often as the review's ceiling. Any reason to send the work back sends it back.";
+pub const REVIEW_JOB: &str = "Answer the check due on a job's report under review: ask the worker, send the work back, pass it, or put it to the owner.";
 
 /// What `agent_fallback_add` does, as its server and the document both say it.
 pub const AGENT_FALLBACK_ADD: &str = "Add one fallback road to an agent: a provider and model, with its effort, thinking, answerTokens and advisor where given, at a position counted from 0, or last. A fallback is asked only where the road before it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, no login open, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as the agent's own is, and one it holds already is refused.";
@@ -36,7 +36,7 @@ pub const AGENT_FALLBACK_MOVE: &str = "Move one fallback road of an agent from i
 pub const TOOLS: [Tool; 9] = [
   Tool {
     name: "file_item",
-    description: "File an item in the job service: the room it was asked in and whether the owner asked for it are the turn's, which the agency reads; an item the owner asked for himself opens at once, any other waits as a draft for his approval.",
+    description: FILE_ITEM,
     input: "FileItem",
     output: "ItemFiled",
     route: "POST /item-filings",

@@ -6,7 +6,7 @@ held_by = "agency"
 key = "agency.when"
 type = "tip"
 recall_condition = "work a repository owns, launching an item's job, or a job's report to review"
-text = "File work a repository owns with file_item and act on each queue notice by its next step; launch with the lease, assign_worker, then run_job, and stop a job only on the owner's word."
+text = "File work a repository owns with file_item and act on each queue notice by its next step; launch with the lease, assign_worker, then run_job, and stop a job only on the owner's word. Under review, any reason to send the work back sends it back with review_job reject."
 
 [[memory]]
 key = "agency.fallback"
@@ -20,3 +20,21 @@ key = "agency.secret"
 type = "tip"
 recall_condition = "work needs a key, a token, a password or a login"
 text = "Ask bmo/secret_request first: it names a saved secret to use by its name, or gives the console link to send; never ask for a value in a room."
+
+[[memory]]
+key = "agency.worker_ask"
+type = "tip"
+recall_condition = "a small coding task or a question about a checkout, with no item"
+text = "bmo/worker_ask takes a small coding task that needs no record; a task worth keeping, reviewing or shipping with a repository is a queue item filed with file_item."
+
+[[memory]]
+key = "agency.relay"
+type = "tip"
+recall_condition = "a line or a chat for another person's BMO, or for another supervisor"
+text = "bmo/relay and bmo/chat reach another person's BMO alone; another supervisor of your own person is asked in a room it answers, by the name that wakes it."
+
+[[memory]]
+key = "agency.top_up"
+type = "tip"
+recall_condition = "the DeepSeek balance, topping it up or paying DeepSeek"
+text = "Call bmo/deepseek_top_up only when the owner asks for a top-up, with the amount he names, and again only on his new word, whatever it answered."

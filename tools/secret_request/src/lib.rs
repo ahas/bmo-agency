@@ -14,7 +14,7 @@ use tool_call::{Answer, Asked, Handed, Session, Turn};
 pub const NAMESPACE: &str = "bmo";
 pub const NAME: &str = "secret_request";
 pub const TITLE: &str = "Ask for a secret";
-pub const DESCRIPTION: &str = "Answer whether a secret a unit or a setting reads by its file name is already saved, with its name and path but never its value, and where none is, the console's link for the room this turn answers, through which the person types it.";
+pub const DESCRIPTION: &str = "Say whether a secret is saved under its file name, with its path but never its value, or else give the console's link to save it.";
 pub const CAPABILITIES: &[&str] = &["room.tools"];
 
 /// The variable the console's public address stands in, in the tool's own environment or agency's settings.

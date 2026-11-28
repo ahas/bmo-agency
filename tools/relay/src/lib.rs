@@ -13,9 +13,11 @@ pub const NAMESPACE: &str = "bmo";
 pub const NAME: &str = "relay";
 pub const CHAT_NAME: &str = "chat";
 pub const TITLE: &str = "Relay to another person's BMO";
-pub const DESCRIPTION: &str = "Hand a line to another person's BMO, recorded for both sides: the receiving BMO answers it as another agent's word, never its person's, and may refuse it. The line is said in the room the call names, or the turn's own room where none is named. This is no way to another supervisor of your own person: a request or a question to one is said in a room it answers, by the name that wakes it.";
+pub const DESCRIPTION: &str =
+  "Hand a line to another person's BMO, in the room you name or the turn's own, recorded for both sides.";
 pub const CHAT_TITLE: &str = "Open a chat with another person";
-pub const CHAT_DESCRIPTION: &str = "Open a chat into another person's room and hand it a line, answered with the receiving BMO's answer; a refusal is reported to you. The room must be named. This is for another person's BMO, never for another supervisor of your own person: that one is met in a room it answers.";
+pub const CHAT_DESCRIPTION: &str =
+  "Open a chat into another person's room with a line, answered with that person's BMO's reply.";
 pub const CAPABILITIES: &[&str] = &["room.tools"];
 
 pub fn entry() -> String {

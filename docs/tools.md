@@ -24,7 +24,9 @@ here.
   take`, once the new server stands.
 - **The manifest** says the tool's name, the protocol version it speaks, its build and check
   commands, its run command, and either its entries or the resources it serves, each with the
-  capabilities a session must hold. It names no timeout, for the tool or an entry: a call is waited on
+  capabilities a session must hold. Each entry's description is one line of what it does, and its manual,
+  `manual.md` beside the manifest, says how it is called, its arguments, its answer and what to do on each
+  refusal; when to call it is agency's holder line in every agent's brain, `deploy/brain-holder.toml`. It names no timeout, for the tool or an entry: a call is waited on
   until the executable answers. Its tests hold the manifest to what the executable
   answers.
 - **The executable answers one request and ends:** the tool host hands it one JSON object on
@@ -291,8 +293,9 @@ here.
   deployment.
 - **A call runs only under the administrator's grant,** `platform.payment` (「A tool's folder」 above): the card and
   the DeepSeek account are the platform's own. The tool host refuses any other caller before the tool runs.
-- **Nothing but a call tops the balance up.** No clock, reading or closed road calls it, and its description
-  tells the supervisor to call it only when the owner asks for a top-up. A call pays at most once: no step of it
+- **Nothing but a call tops the balance up.** No clock, reading or closed road calls it, and agency's holder line in
+  every agent's brain (`deploy/brain-holder.toml`) tells the supervisor to call it only when the owner asks for a
+  top-up. A call pays at most once: no step of it
   submits a payment a second time, whatever the platform answers.
 - **Its one argument is `amount`,** a number above zero in the currency DeepSeek keeps the balance in. A call
   naming none, or naming anything else, is refused. Neither the card nor the login is ever taken from a call.

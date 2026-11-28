@@ -24821,7 +24821,7 @@
   "x-tools": [
     {
       "name": "file_item",
-      "description": "File an item in the job service: the room it was asked in and whether the owner asked for it are the turn's, which the agency reads; an item the owner asked for himself opens at once, any other waits as a draft for his approval.",
+      "description": "File an item in the job service from this turn: an item the owner asked for opens at once, any other is a draft until it is approved.",
       "input": {
         "$ref": "#/components/schemas/FileItem"
       },
@@ -24832,7 +24832,7 @@
     },
     {
       "name": "stop_job",
-      "description": "Stop a running job on the owner's word, by its job id or by its item, with a short reason that becomes the job's report: only a turn whose every message is the owner's stops one. The job's turn is asked to end first, and the answer is the job once its turn has ended, stopped, however long that takes.",
+      "description": "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.",
       "input": {
         "$ref": "#/components/schemas/StopJob"
       },
@@ -24843,7 +24843,7 @@
     },
     {
       "name": "review_job",
-      "description": "Examine a job's report under review, the one a job-review instruction names, on the check due now: ask puts your question to the worker in the job's own session and its answer comes back to you; reject sends the work back with why and what is to be done, to the stage under way or, naming stage, to an earlier stage whose work the report shows falls short, whose step is handed over again with the stages after it following; pass passes the check; escalate puts the work to the owner, refused until the work was sent back as often as the review's ceiling. Any reason to send the work back sends it back.",
+      "description": "Answer the check due on a job's report under review: ask the worker, send the work back, pass it, or put it to the owner.",
       "input": {
         "$ref": "#/components/schemas/ReviewJob"
       },

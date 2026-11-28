@@ -14,7 +14,7 @@ use tool_call::{Answer, Asked, Control, Handed, Session, Turn};
 pub const NAMESPACE: &str = "bmo";
 pub const NAME: &str = "worker_ask";
 pub const TITLE: &str = "Ask a worker run";
-pub const DESCRIPTION: &str = "Give a run of the worker role a small coding task, without filing a queue item, and answer with what it wrote and the files it changed. A task worth keeping and reviewing is a queue item.";
+pub const DESCRIPTION: &str = "Give a run of the worker role a small coding task with no queue item, and answer with its words and the files it changed.";
 pub const CAPABILITIES: &[&str] = &["room.tools"];
 
 /// The role a worker ask runs as, and the source its slot is asked under (docs/role-slots.md, 「Who takes a

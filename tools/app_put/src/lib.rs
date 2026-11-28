@@ -10,7 +10,7 @@ use tool_call::{Answer, Asked, Control, Handed, Session};
 pub const NAMESPACE: &str = "bmo";
 pub const NAME: &str = "app_put";
 pub const TITLE: &str = "Put a personal app";
-pub const DESCRIPTION: &str = "Build the personal app a worker run wrote for the person you serve into a new version on their PC and put it, so it stands in their sessions' toolbook as my/<name> from the next turn; or send it back to an earlier version, or remove it.";
+pub const DESCRIPTION: &str = "Put the personal app a worker run wrote for your person as a new version, send it back to an earlier one, or remove it.";
 pub const CAPABILITIES: &[&str] = &["room.tools"];
 
 /// What a call may ask.

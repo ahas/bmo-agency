@@ -35,7 +35,7 @@ pub use secret::{Saved, SecretFault};
 pub const NAMESPACE: &str = "bmo";
 pub const NAME: &str = "deepseek_top_up";
 pub const TITLE: &str = "Top the DeepSeek balance up";
-pub const DESCRIPTION: &str = "Top the DeepSeek balance up by the amount the owner names, in the currency DeepSeek keeps the balance in, paying with the card saved in the console's secret store on DeepSeek's platform in the owner's own Firefox on this machine, on his own profile and sign-in and out of his sight, signing in with the DeepSeek login saved there only where DeepSeek asks; call it only when the owner asks for a top-up, and again only on his new word, whatever it answered. It pays nothing while his Firefox is open, and says so. One call is held to a cap and pays at most once. Where DeepSeek or the card's issuer asks a person to confirm, it stops there and says what the person does. It answers the amount paid and the balance after, as the balance reader read it.";
+pub const DESCRIPTION: &str = "Top the DeepSeek balance up by an amount, paid with the platform's saved card on DeepSeek's web platform.";
 pub const CAPABILITIES: &[&str] = &["room.tools"];
 /// The administrator's grant a call needs: the card and the DeepSeek account are the platform's own.
 pub const GRANT: &str = "platform.payment";

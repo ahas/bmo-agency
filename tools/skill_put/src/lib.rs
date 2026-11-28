@@ -11,7 +11,8 @@ use tool_call::{Answer, Asked, Control, Handed, Session};
 pub const NAMESPACE: &str = "bmo";
 pub const NAME: &str = "skill_put";
 pub const TITLE: &str = "Save a personal skill";
-pub const DESCRIPTION: &str = "Save a skill of the person you serve — its SKILL.md and reference files, whole — kept at home, where it reaches only the agents the person attaches it to; or remove one of their own.";
+pub const DESCRIPTION: &str =
+  "Save a skill of your person's, its SKILL.md and reference files whole, or remove one.";
 pub const CAPABILITIES: &[&str] = &["room.tools"];
 
 /// What a call may ask.

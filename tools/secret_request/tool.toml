@@ -13,7 +13,7 @@ run = ["secret-request-tool"]
 namespace = "bmo"
 name = "secret_request"
 title = "Ask for a secret"
-description = "Answer whether a secret a unit or a setting reads by its file name is already saved, with its name and path but never its value, and where none is, the console's link for the room this turn answers, through which the person types it."
+description = "Say whether a secret is saved under its file name, with its path but never its value, or else give the console's link to save it."
 manual = "manual.md"
 input = "secret_request.json"
 hints = { read_only = true }

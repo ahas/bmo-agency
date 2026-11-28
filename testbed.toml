@@ -250,7 +250,7 @@ command = '''
 set -eu
 rm -rf tools/jobs/.placed
 mkdir -p tools/jobs/.placed
-cp bin/jobs-tool tools/jobs/tool.toml tools/jobs/file_item.json tools/jobs/stop_job.json tools/jobs/review_job.json tools/jobs/.placed/
+cp bin/jobs-tool tools/jobs/tool.toml tools/jobs/file_item.json tools/jobs/stop_job.json tools/jobs/review_job.json tools/jobs/manual.md tools/jobs/.placed/
 bmo-pocket put tools/jobs/.placed --placed --service agency --allow jobs.file
 '''
 
@@ -276,7 +276,7 @@ command = '''
 set -eu
 rm -rf tools/relay/.placed
 mkdir -p tools/relay/.placed
-cp bin/relay-tool tools/relay/tool.toml tools/relay/relay.json tools/relay/chat.json tools/relay/.placed/
+cp bin/relay-tool tools/relay/tool.toml tools/relay/relay.json tools/relay/chat.json tools/relay/manual.md tools/relay/.placed/
 bmo-pocket put tools/relay/.placed --placed --service agency --allow room.tools
 '''
 
@@ -287,7 +287,7 @@ command = '''
 set -eu
 rm -rf tools/deepseek_top_up/.placed
 mkdir -p tools/deepseek_top_up/.placed
-cp bin/deepseek-top-up-tool tools/deepseek_top_up/tool.toml tools/deepseek_top_up/deepseek_top_up.json tools/deepseek_top_up/.placed/
+cp bin/deepseek-top-up-tool tools/deepseek_top_up/tool.toml tools/deepseek_top_up/deepseek_top_up.json tools/deepseek_top_up/manual.md tools/deepseek_top_up/.placed/
 bmo-pocket put tools/deepseek_top_up/.placed --placed --service agency --allow room.tools --allow platform.payment
 '''
 

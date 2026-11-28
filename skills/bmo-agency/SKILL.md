@@ -1,34 +1,39 @@
 ---
 name: bmo-agency
-description: How a supervisor files, approves, launches, reviews, stops and closes queue work with the bmo-agency tools: the arguments each takes, the judgement each step asks, and what each refusal means.
+description: How a supervisor files, approves, launches, reviews, stops and closes queue work, and changes an agent's fallback roads, with agency's tools: how each is called, the arguments it takes and what to do on each refusal.
 ---
 
 # bmo-agency
 
-The agency supplies, delivers and controls agents. Its MCP server lists nine tools, each one call of the
-agency's API. Call each through the tool, never through the agency's routes by hand.
+Agency supplies, delivers and controls agents. Its tools reach you two ways:
 
-## The tools
+- **The tool host's:** `agency/file_item`, `agency/stop_job` and `agency/review_job`. Call one as your program
+  shows it (`mcp__agency__file_item`), else through the shell: `bmo use agency/file_item --json '{...}'`. Each
+  one's manual comes with its first call; `bmo use agency/<tool> --describe` prints it again.
+- **Agency's own MCP server, `agency`:** `mcp__agency__assign_worker`, `mcp__agency__release_worker`,
+  `mcp__agency__run_job`, `mcp__agency__agent_fallback_add`, `mcp__agency__agent_fallback_remove` and
+  `mcp__agency__agent_fallback_move`. The job service's tools named below are its own MCP server's, `job`
+  (`mcp__job__job_lease_next` and the rest).
+
+Never reach agency's routes by hand: every step here is one of these tools or a `bmo` command.
 
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
-| `file_item` | Files an item in the job service. An item the owner asked for himself opens at once; any other waits as a draft for his approval. | **`title`** (a short line in the asker's language), **`brief`** (the whole instruction, in English), **`queueName`**, `repository`, `priority`, `assigneeName`, `requesterName`, `labels`, `steps`, `stepsCheck` |
-| `assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `brief`, `workOrder`, `notes`, `labels` as you read them), `assigneeName` |
-| `release_worker` | Frees a worker you will not run. | **`assignmentId`** |
-| `run_job` | Runs the item on its assigned worker with the lease you hold. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`** |
-| `review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text`, `stage` (for `reject`) |
-| `stop_job` | Stops a starting or running job on the owner's word. | **`reason`** (a short line, which becomes the job's report), and one of `jobId` or `itemId` |
-
-`bmo use agency/<tool> --describe` prints any of them in full where the tool is reached through the tool host.
+| `agency/file_item` | Files an item in the job service. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`brief`**, **`queueName`**, `repository`, `priority`, `assigneeName`, `requesterName`, `labels`, `steps`, `stepsCheck` |
+| `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
+| `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `stage` (for `reject`) |
+| `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `brief`, `workOrder`, `notes`, `labels`, `scope`), `assigneeName`, `roleName` |
+| `mcp__agency__release_worker` | Frees a worker you will not run. | **`assignmentId`** |
+| `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
 
 ## Filing an item
 
 1. Work a repository owns (its code, or the infrastructure its own service stands on) is filed as an item and
    done by a worker, in the run the instruction arrives in. Host work no repository's service owns is yours to do
    with your own hands, never filed. Work that needs both is split.
-2. Call `file_item` with `queueName`, `title` and `brief`. Name `repository` exactly as `GET /repositories` lists
-   it (`bmo-arbiter`, never `arbiter`), so only its worker takes it; a name agency does not hold is refused
-   `unknown-repository` with the names to choose from. Host work names none. One change across two or more
+2. Call `agency/file_item` with `queueName`, `title` and `brief`. Name `repository` exactly as `bmo repository
+   list` prints it, so only its worker takes it; a name agency does not hold is refused `unknown-repository`.
+   Host work names none. One change across two or more
    repositories is one item: its repository the one it runs in (the umbrella repository where it has no home of
    its own), its label `repositories` naming every one, comma-separated. Work that is not one change stays one
    item per repository, tied by a `series=<name>` label.
@@ -52,7 +57,7 @@ agency's API. Call each through the tool, never through the agency's routes by h
 ## Approving a draft
 
 - What the owner asks for himself opens at once. Anything else is a draft that waits for an approval: his on the
-  console, or yours, `job_item_update` with an `approval`.
+  console, or yours, `mcp__job__job_item_update` with an `approval`.
 - Approve a draft yourself once you have read it whole and found it sound: a worker's follow-up, an item you
   raised, a feature the work needs, a dependency fix the tests cover, a repair, housekeeping a repository's own
   document prescribes. Give it the right repository first where it names none or the wrong one. Say so in the
@@ -68,14 +73,15 @@ agency's API. Call each through the tool, never through the agency's routes by h
 1. Choose what a free worker runs: the first item of the queue unless the state says otherwise. An item others
    wait on goes first; an item whose failure is being repaired waits behind the repair; an item set aside or a
    stopped work order is not taken up on your own initiative. An item you approved yourself is yours to launch.
-2. Take the item's lease in the job service first (`job_lease_next` with its `itemId`, `holderName` `harness`).
+2. Take the item's lease in the job service first (`mcp__job__job_lease_next` with its `itemId`, `holderName`
+   `harness`).
    Read the item, its work order, its current task and its notes.
-3. `assign_worker` with `itemId`, `holderName` `harness`, `assigneeName` the item's repository (the built-in
-   `worker` where it names none), `roleName` the role you judged, and `item` as you read it, `scope` the room it
-   was filed from. The answer's `workerName` and `assignmentId` are the hold, which nothing lets go by itself:
-   release it with `release_worker` if you will not run it, and give the lease back. Asking again for the same
+3. `mcp__agency__assign_worker` with `itemId`, `holderName` `harness`, `assigneeName` the item's repository (the
+   built-in `worker` where it names none), `roleName` the role you judged, and `item` as you read it, its `scope`
+   the room it was filed from. The answer's `workerName` and `assignmentId` are the hold, which nothing lets go by
+   itself: release it with `mcp__agency__release_worker` if you will not run it, and give the lease back. Asking again for the same
    item and holder answers the standing hold.
-4. `run_job` once with `assignmentId`, `itemId`, `leaseId`, `holderName` and the same `item`. Never twice for one
+4. `mcp__agency__run_job` once with `assignmentId`, `itemId`, `leaseId`, `holderName` and the same `item`. Never twice for one
    assignment or lease; a rerun after a failure is a new launch made only after the cause is repaired. Say the
    launch in one short line.
 5. The job's `state` moves `starting` → `running` → `reviewing` (where its stages are examined) → `ended`, or
@@ -89,7 +95,7 @@ agency's API. Call each through the tool, never through the agency's routes by h
   artefact it left, one line of what it left out. The report stays whole on the item; never paste it.
 - A job ends at the merge: its commit waits for its repository's batch deployment (the testbed deploy tool's
   manual says how it goes live), and its item stays open and leased until every commit is live.
-- Close an item with `job_report` of kind `final` and `job_item_update` `state` `done` only once its work is
+- Close an item with `mcp__job__job_report` of kind `final` and `mcp__job__job_item_update` `state` `done` only once its work is
   finished and its checks passed; otherwise give its lease back so it is open again.
 - What a run showed of an agent or a model is a lesson you write once the run is relayed.
 
@@ -137,7 +143,7 @@ Python. A worker never puts a tool live; once its close has merged:
 ## Reviewing a job's report
 
 A job-review instruction names the job, the stage, the round, how often the work was sent back, the language its
-results are written in, and the check due. Examine the words against the check and call `review_job` once:
+results are written in, and the check due. Examine the words against the check and call `agency/review_job` once:
 
 - `ask` with your own question as `text` where the words leave the check open: it goes to the worker, and its
   answer comes back on the same check.
@@ -158,14 +164,15 @@ of it.
 ## Work that overlaps another agent's
 
 Where an item of yours and another agent's touch the same files, feature or setting, never reorder, merge, hold or
-work around its item on your own judgement. Agree with it in a room it answers (ask with `say` naming that room,
+work around its item on your own judgement. Agree with it in a room it answers (ask with `bmo/say` naming that room,
 giving both item numbers) on an order, a merge or a hold, then write what was agreed as a note on your item; a move
 the absolute rules keep for the owner waits for his word.
 
 ## Stopping a job
 
-`stop_job` only on the owner's word: only a turn whose every message is the owner's stops one; anyone else is refused `not-owner`, and you say so. A stopped work order is resumed only on his word. Name the job by
-`jobId`, or by `itemId` for the item's starting or running job, with the reason as one short line.
+`agency/stop_job` stops a job only in a turn whose every message is the owner's; any other turn is refused
+`not-owner`, and you say so. Name the job by `jobId`, or by `itemId` for the item's starting, running or reviewing
+job, with the reason as one short line. A stopped work order is resumed only on his word.
 
 ## An agent's fallback roads
 
@@ -177,21 +184,32 @@ its end, its new session opening on the handoff of the one it left.
 
 | Tool | Arguments | Does |
 |---|---|---|
-| `agent_fallback_add` | `agent`, `provider`, `model`; `effort`, `thinking`, `answerTokens`, `advisor`, `position` (from 0; last where left out) | adds one fallback road |
-| `agent_fallback_remove` | `agent`, `position` | removes the fallback at that position |
-| `agent_fallback_move` | `agent`, `position`, `to` | moves the fallback to `to` |
+| `mcp__agency__agent_fallback_add` | `agent`, `provider`, `model`; `effort`, `thinking`, `answerTokens`, `advisor`, `position` (from 0; last where left out) | adds one fallback road |
+| `mcp__agency__agent_fallback_remove` | `agent`, `position` | removes the fallback at that position |
+| `mcp__agency__agent_fallback_move` | `agent`, `position`, `to` | moves the fallback to `to` |
 
 Each answers the agent with its `fallbacks` in order, and `runningWork` `run-to-end` where it carries a run: that run
-keeps the road it went out on. A road the agent already holds, its own road again, and an agent that names no road of
-its own are refused 422; a position it holds no fallback at is 404. Never write `fallbacks` with a change of the agent:
-that is refused, since the list changes one road at a time.
+keeps the road it went out on. Never write `fallbacks` with a change of the agent: the list changes one road at a
+time.
 
 ## When a tool refuses
 
-A refusal is a tool error whose text is the agency's `status`, `code` and `error` sentence; an answer marked
-`isError` is never a success. Read the sentence: it says what to do next. The usual ones:
+An answer with `isError: true` is a refusal, never a success. Its text is agency's `status`, `code` and `error`
+sentence; the sentence says why. Each tool's manual lists its own refusals; these are the ones of the steps above.
 
-- `no-worker-free`: no worker is free now; ask again later or name another assignee.
-- `steps-unchecked`: check the steps against the skills and tools it names, then file again with `stepsCheck`.
-- `not-found`: nothing stands under that id; read the item or the job again.
-- `conflict`: the job's state does not allow the move; read the job and act on the state it is in.
+| Refusal | What to do |
+|---|---|
+| `unknown-repository` | Run `bmo repository list` and name the repository exactly as printed. |
+| `agent-unnamed` | Add the label `agent=<name>`, or `model=<model>` with `role=<role>`, from the agents the sentence lists. |
+| `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
+| `steps-unchecked` | Check the steps against the skills and tools it names, then file again with `stepsCheck` set to its mark. |
+| `no-worker-free` | No worker of that repository is free; give the lease back and launch the item when one frees. |
+| `agent-busy` | The agent is carrying other work; give the lease back and launch the item once it ends. |
+| `not-owner` | Only the owner stops a job; tell the asker so. |
+| `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
+| `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
+| `no-job`, `not-found` | Nothing stands under that id; read the item or the job again. |
+| `conflict`, `gone` | The job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
+| `upstream-failed` | The job service did not answer; call again once it does. |
+| status 422 on a fallback | The road is one the agent already holds or its own, or the agent names no road of its own; name another road. |
+| status 404 on a fallback | The agent holds no fallback at that position; read the agent's `fallbacks` and use a position it lists. |
