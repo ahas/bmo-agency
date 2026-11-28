@@ -204,21 +204,25 @@ pub fn situation_of(tool: &str, payload: &Value) -> String {
 async fn lessons_of(situation: &str) -> Vec<String> {
   let asked = json!({ "situation": situation, "type": "tip,check", "status": "active", "limit": LESSONS })
     .to_string();
-  let Some(answer) = used(&["bmo/brain_list", "--json", &asked]).await else {
-    return vec![];
-  };
-  let Ok(answer) = serde_json::from_str::<Value>(&answer) else { return vec![] };
-  let rows = answer
-    .get("items")
-    .or_else(|| answer.get("memories"))
-    .and_then(Value::as_array)
-    .cloned()
-    .unwrap_or_default();
 
-  rows
+  used(&["bmo/brain_list", "--json", &asked])
+    .await
+    .map(|answer| lessons_in(&answer))
+    .unwrap_or_default()
+}
+
+/// The lessons a `bmo/brain_list` answer holds, as `bmo use` prints it: the brain's own `memories` first, then the
+/// platform's shared ones under its `base`, each a line and three in all; none where it reads as no such answer.
+pub fn lessons_in(printed: &str) -> Vec<String> {
+  let Ok(answer) = serde_json::from_str::<Value>(printed) else { return vec![] };
+
+  ["memories", "base"]
     .iter()
+    .filter_map(|group| answer.get(*group).and_then(Value::as_array))
+    .flatten()
     .filter_map(|row| row.get("text").and_then(Value::as_str))
-    .map(|text| format!("- {text}"))
+    .filter(|text| !text.trim().is_empty())
+    .map(|text| format!("- {}", text.trim()))
     .take(LESSONS as usize)
     .collect()
 }

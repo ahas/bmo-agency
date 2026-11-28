@@ -1,8 +1,8 @@
 //! The tool brief (docs/agent-control.md, 「The tool brief」): the tool a call names, the words its situation is read
-//! by, the text a describe printed, and no brief where nothing could be read, the tool left to be briefed at its
+//! by, the text a describe printed, the lessons a brain reading holds, and no brief where nothing could be read, the tool left to be briefed at its
 //! next call.
 
-use agency_server::verbs::tool_brief::{brief, described_text, situation_of, tool_named};
+use agency_server::verbs::tool_brief::{brief, described_text, lessons_in, situation_of, tool_named};
 use serde_json::json;
 
 #[test]
@@ -40,6 +40,24 @@ fn a_situation_is_the_tool_and_its_arguments_short_text() {
   );
 
   assert_eq!(situation, "bmo node exec node node-a command");
+}
+
+#[test]
+fn a_reading_s_lessons_are_the_brain_s_own_then_the_base_s_three_in_all() {
+  let row = |text: &str| json!({ "id": 1, "type": "tip", "text": text, "status": "active" });
+  let printed = json!({
+    "memories": [row("Own first."), row("  ")],
+    "more": false,
+    "base": [row("Shared second."), row("Shared third."), row("Past the bound.")],
+  })
+  .to_string();
+
+  assert_eq!(lessons_in(&printed), ["- Own first.", "- Shared second.", "- Shared third."]);
+  assert_eq!(
+    lessons_in(&json!({ "memories": [], "base": [row("Only shared.")] }).to_string()),
+    ["- Only shared."]
+  );
+  assert!(lessons_in("the agent \"worker\" has no brain").is_empty());
 }
 
 #[test]

@@ -4064,7 +4064,9 @@ Launch adapters require an installed archive before opening included work. Refus
   tool it names. Where the session has not called that tool before, it asks the tool host for the tool's
   description and manual, `bmo use <tool> --describe`, and the brain for up to three active lessons of the type
   `tip` or `check` whose situation the tool's name and its arguments meet, `bmo/brain_list`, both under the run's own
-  session token, and hands them to the program as the call's added context. A manual is handed whole up to 24,000
+  session token, and hands them to the program as the call's added context. The lessons are the agent's own brain's
+  first and then the platform's shared ones the same reading answers under its `base`, three in all; an agent the
+  brain holds no brain for is refused the reading, and its calls are briefed without lessons. A manual is handed whole up to 24,000
   characters, and only a longer one is cut there. It keeps the tools it briefed in the place, one file a session, so
   each tool is briefed once a session.
 - **A service's skill comes with the first call of any of its tools,** once a session, beside the tool's own manual
