@@ -259,8 +259,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   row names, the voice unit speaking it as the supervisor speaking as itself, which its face plays (the
   receiver's `docs/voiced-notices.md`, 「An answer said aloud」). Any other sound, another voice or words read in
   a voice not its own, it makes with the voice unit's `voice/generate`, reached through the chat line's `voice`
-  namespace, and sends as a file: generated media, which no face plays. The manual's 「A LINE FOR THE VOICE」
-  says when each fits and that a voice briefing turn takes no tool call. A send anything else asks — a job, a role's run, a person at a shell, a
+  namespace, and sends as a file: generated media, which no face plays. The `speak` entry's manual and the voice
+  skill, handed with a tool's first call, say when each fits and that a voice briefing turn takes no tool call. A send anything else asks — a job, a role's run, a person at a shell, a
   script — goes out nowhere: the receiver hands it to the room's supervisor as a quiet instruction, and that
   supervisor says it as its round's message or lets it go (the receiver's `docs/messages.md`, 「Words handed
   to the room's supervisor」).
@@ -742,15 +742,16 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     the one the room held where the cut came before any run — is taken down at once (「The program on an
     ended session」 above);
   - the consumer hands a quiet instruction naming the supervisor, its agent name, the room and chat, the
-    reason and the turn's log to the supervisor its own setting names; the chat manual asks nothing for
-    one cut and says where a repeated one is filed.
+    reason and the turn's log to the supervisor its own setting names, with its next step: nothing for
+    one cut, and an item filed where the same supervisor keeps being cut.
 
 ## A supervisor's long work
 
 A supervisor answers every round in its own session, and its one program holds one turn at a time, so a
 turn that runs long holds every room it answers. Work longer than moments therefore never holds a reply:
 the supervisor answers the room first, in a few words saying what it will do, and puts the work behind the
-reply, where the result comes back to the same room when it is done. The chat manual tells it so (`prompts/agents/chat/manual.md`); what follows is what agency holds that
+reply, where the result comes back to the same room when it is done. The chat manual says it in a line, and the
+receiver's `bmo/wait` manual, handed with the tool's first call, says how; what follows is what agency holds that
 rule to.
 
 - **Two roads behind the reply, chosen by how long the work must live.**
@@ -774,13 +775,13 @@ rule to.
   the program that could carry it on: a session stood afresh, a program ended or stood again on another
   command, and a stop of the supervisor's turn end it. Where work a room waits on is lost that way, the room is
   told once, by the same kind of wake, rather than left waiting. So work that must outlive the session is a
-  call made apart, and the program's background is for work that ends within it; the chat manual says so.
+  call made apart, and the program's background is for work that ends within it; the `bmo/wait` manual says so.
 - **Background work is held to the call clock.** A background shell, or a shell call or background shell of a
   background subagent, whose processes burn no processor time, begin no process and write no output past the
   clock's stall, or that writes no output and stands idle across the silent window — a wait that only
   polls — is cut as a call in the turn is, with no ask opened, and the wake carried to its room says it was
   cut and why. A shell that waits on a process by a
-  `pgrep -f` pattern its own command line also holds counts itself and never ends; the chat manual tells the
+  `pgrep -f` pattern its own command line also holds counts itself and never ends; the `bmo/wait` manual tells the
   supervisor to wait on its own command's output file or process id instead.
 - **A stop of the supervisor's turn ends its program's background work,** within the bound
   `policy/background-work.toml` sets: the subagents by ending the program, which the next turn stands again on
@@ -791,8 +792,8 @@ rule to.
 - **A subagent inside the turn** stays the road for reading and searching whose conclusion the reply needs:
   the chat line leaves the program its subagent tool (「What each capability stands for」 above), and a subagent
   hands back only its conclusion, so what it read stays out of the supervisor's context.
-- **Work whose result is code or a document is a job item,** filed and launched as the todo procedure
-  says, its report coming back to the supervisor as every job's does.
+- **Work whose result is code or a document is a job item,** filed with `file_item` and launched with
+  `assign_worker` and `run_job`, its report coming back to the supervisor as every job's does.
 - **How a turn that runs long is noticed.** A prompt line does not keep a model from holding its one
   session on long work, so each tool call of a supervisor's turn is held to the call clock's first rule,
   as a job's and a role's run's are (`docs/agent-control.md`, 「A run's tool calls are held to a clock」):

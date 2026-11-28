@@ -14,6 +14,7 @@ name = "worker_ask"
 title = "Ask a worker run"
 description = "Give a run of the worker role a small coding task, without filing a queue item, and answer with what it wrote and the files it changed. A task worth keeping and reviewing is a queue item."
 input = "worker_ask.json"
+manual = "manual.md"
 capabilities = ["room.tools"]
 
 [entry.listing]

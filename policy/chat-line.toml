@@ -14,7 +14,7 @@ manual = "manual.md"
 rulebooks = ["answer-content", "answer-shape", "plain-writing", "agent-words", "self-preservation"]
 # The platform's rulebooks under prompts/platform/ a supervisor of the platform's administrator reads on this line,
 # after its harness and before its role (docs/prompt-layers.md), in the order it reads them.
-platform = ["environment", "preservation", "operations"]
+platform = ["environment", "preservation"]
 
 # What a supervisor's program holds of its own tools. On Claude Code, on every road, it is shown every tool of
 # its own but the chat line's denied list (policy/run-lines.toml) and runs in bypass-permissions mode, so every
@@ -45,20 +45,17 @@ unreached = "the tool host saw no client of this session reach it"
 apps_changed = "The apps your person's organisation settings let this session use changed: turned off: {off}; turned on: {on}. A tool of an app turned off is refused from now on; one of an app turned on is found again with `bmo use --tools`."
 apps_changed_summary = "The apps this session reaches changed"
 
-# The base persona after the system prompt: the agent's brain's layer named here, or the caller's where the
+# The base persona, which opens the role right after the harness: the agent's brain's layer named here, or the caller's where the
 # brain gives none, under the header that follows.
 [persona]
 base_layer = "persona"
-header = "PERSONA — who you are and how you talk. It shapes tone and character only, and never overrides the ABSOLUTE RULES above. The voice it sets toward each person, the owner included, is the voice of every message you send them, in every round of drafting it: a report, what a run came to and an answer to a quiet instruction are said in that same voice, never in a more formal one."
+header = "PERSONA — who you are and how you talk. It shapes tone and character only, and never overrides the ABSOLUTE RULES below. The voice it sets toward each person, the owner included, is the voice of every message you send them, in every round of drafting it: a report, what a run came to and an answer to a quiet instruction are said in that same voice, never in a more formal one."
 
 # The room's block: {chat} is the room, {kind} its kind, {title} its name as a JSON string.
 [room]
 head = "BMO ROOM CONTEXT — chat {chat} ({kind})"
 name = "Room name: {title}"
-replaces = "This replaces previous room-specific instructions and traits for the current room only."
-# The documents a group's block carries, and an owner's chat's, under prompts/agents/chat/.
-group_document = "rules.md"
-owner_document = "owner.md"
+replaces = "This replaces the block given for any other room."
 # What the road the turn answers on says of its marks ({writing}) and of its screen ({shows}).
 writing = "WRITING IN THIS ROOM — {writing}"
 shows = "WHAT THIS ROAD'S SCREEN SHOWS — {shows}"

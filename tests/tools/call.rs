@@ -135,7 +135,7 @@ fn the_turn_is_the_run_its_place_names_over_the_records_own_and_none_for_a_perso
 #[test]
 fn the_tree_is_the_nearest_folder_above_holding_prompts() {
   let tree = tempfile::tempdir().unwrap();
-  let placed = tree.path().join("tools").join("procedures").join(".placed");
+  let placed = tree.path().join("tools").join("worker_ask").join(".placed");
 
   std::fs::create_dir_all(tree.path().join("prompts").join("agents")).unwrap();
   std::fs::create_dir_all(&placed).unwrap();

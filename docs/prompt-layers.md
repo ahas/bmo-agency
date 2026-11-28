@@ -8,7 +8,8 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 
 ## The order
 
-- **Six layers, in this order, each whole:**
+- **Six layers, each whole.** On the pieces shape they stand in this order, and on the window shape the persona
+  stands second, right after the harness, so who the supervisor is and how it talks opens everything it is told:
   1. **the harness** — the base prompt the supervisor chooses, else the platform's harness opening, else none
      on a program whose own prompt is its harness (`docs/base-prompts.md`);
   2. **the platform's rules** — the platform's own operations, for the platform administrator's supervisors
@@ -22,7 +23,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   5. **the person's instructions** — what the person the supervisor serves asks of their own agents, where their
      organisation lets them give any (「The person's instructions」 below);
   6. **the persona** — the supervisor's own, unless the delegation chain chose none for the person it serves
-     (「The persona's choice」 below).
+     (「The persona's choice」 below); its header says the rules it opens before stand over it.
 - **What comes from whom.** The harness and the platform's rules are the platform's, the organisation's
   instructions are supplied down the delegation chain from the company to each unit, the role is the preset every
   agent of it shares, and the person's instructions are the person's own layer over what their organisation
@@ -45,17 +46,14 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
     particular — its stores and data root, its deploy trees, its checkouts, its services, its configuration
     and key files, the brain repository, the model engines and the gateway — and what is not
     self-destruction on the platform;
-  - `operations.md` — the platform's own work: the procedure documents and where they are read, whose work
-    is whose between a repository's worker and the supervisor's own hands, the owner's machines and
-    infrastructure, a road found by hand, putting a repository live and adding one to the live machine, a
-    hosted tool made for a need that comes back, and a supervisor's turn its guard cut short.
 - **They reach a supervisor of no account or of the platform administrator's account,** the runs that keep
   the whole machine (`docs/account-isolation.md`, 「The scope」), and no other. A supervisor of any other
   account is never given them, whatever its organisation's settings say.
 - **Each turn shape names the rulebooks it carries,** in its own policy and in its own order: the window
-  shape in `policy/chat-line.toml` (`[system] platform`), all three; the pieces shape in
-  `policy/supervisors.toml` (`pieces_platform`), `environment.md` and `preservation.md`, since its role holds no
-  part of the platform's operations for that rulebook to govern.
+  shape in `policy/chat-line.toml` (`[system] platform`) and the pieces shape in `policy/supervisors.toml`
+  (`pieces_platform`), both `environment.md` and `preservation.md`. How the platform's own work is done (putting a
+  repository live, a node's command, a secret, a turn past its clock) is no rulebook: it comes as a notice's next
+  step and as a tool's manual handed with its first call (`docs/agent-control.md`, 「The tool brief」).
 - **The worker line carries `environment.md` and `preservation.md` on every run,** after the rule against
   destroying the system, since its standing rules are the platform's own work (`docs/launch-lines.md`).
 
@@ -168,6 +166,6 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 - **The proof is composed prompts:** a supervisor of no account and one of the administrator's account carry
   the platform's rulebooks and one of another account does not, on either turn shape; the organisation's
   instructions stand between the platform's rules and the role in the chain's order, and a lock above leaves
-  a unit's below out; the person's instructions stand after the role and before the persona, the text for every
-  agent before the agent's own, and none stands where the chain withholds them; a persona chosen `none` leaves no
+  a unit's below out; the person's instructions stand after the role, before the persona on the pieces shape and
+  last on the window shape, whose persona opens it, the text for every agent before the agent's own, and none stands where the chain withholds them; a persona chosen `none` leaves no
   persona text in the prompt.

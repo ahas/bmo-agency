@@ -2,8 +2,8 @@
 # its orderer」): how deep the chain of items an item was raised from is followed to find its orderer; the data
 # each order carries, its marks naming what it is filled with; and the word a notice names where the item goes
 # to any free checkout. An order carries the change's data and a short marker, the next step its kind calls for
-# (`[next]`), and the queue's standing (`[catalogue]`); how each kind is handled whole stands in the supervisor's
-# manual (prompts/agents/chat/manual.md, 「THE QUEUE」).
+# (`[next]`), and the queue's standing (`[catalogue]`); how each kind is handled is the next step it carries, with
+# the queue tools' manuals for how a step is done.
 orderer_depth = 16
 any_worker = "any free checkout"
 
@@ -28,7 +28,7 @@ waited_item = "#{item} ({title}), {state}"
 # An item whose closes merged commits that wait for their repositories' batch deployments: `{item}`, `{title}`
 # and `{merged}`, each waiting commit as `merged_commit` gives it with `{commit}` and `{repository}`, joined by
 # a semicolon.
-deploy_order = "Item #{item} ({title}): its job's close merged {merged}, and the item waits for each repository's batch deployment: put each live once no related work is left, else agency's hourly flush of the deploy queue puts it live; close the item once every one is live, as the todo procedure says."
+deploy_order = "Item #{item} ({title}): its job's close merged {merged}, and the item waits for each repository's batch deployment: put each live once no related work is left, else agency's hourly flush of the deploy queue puts it live; close the item once every one is live."
 merged_commit = "commit {commit} into {repository}'s main"
 # The deploy queue's flush (docs/agent-control.md, 「The deploy queue is flushed every hour」): how many minutes pass
 # between two flushes, unless the owner's own settings row `deploy_flush_minutes` names another; how often the
@@ -41,7 +41,7 @@ deploy_flush_minutes = 60
 deploy_flush_read_seconds = 60
 deploy_flush_why = "Hourly flush of the deploy queue, carrying {items}"
 deploy_flush_item = "#{item}"
-deploy_live_order = "The hourly flush of the deploy queue put {repository} live at commit {commit} (unit {unit}). The waiting items it carries: {items}\nTake each item's pair for this repository off and close every item whose every commit is now live, as the todo procedure's batch that goes live says."
+deploy_live_order = "The hourly flush of the deploy queue put {repository} live at commit {commit} (unit {unit}). The waiting items it carries: {items}\nTake each item's pair for this repository off and close every item whose every commit is now live."
 # Commits waiting for their repositories' batch deployments that are not going live (docs/agent-control.md, 「The
 # deploy queue is flushed every hour」): a repository no deployment of this machine puts live, told at once; and a
 # commit still waiting `deploy_stale_minutes` after the first flush read it waiting, told once. `{repository}`,
@@ -142,27 +142,27 @@ could_start = "it can start now on {agents}"
 # The next step each kind of queue notice says under its order, by its event (docs/agent-control.md, 「Every queue
 # notice says its next step」): what the orderer does now with what the notice tells, said as one line.
 [next]
-agent-idle = "Next: launch the first item it can take on it now, or say in one line why that item waits with todo_wait."
+agent-idle = "Next: launch the first item it can take on it now (an item others wait on first), or say in one line why it waits with todo_wait, the reason read now from the queue; launch it yourself once that reason ends."
 item-queue-paused = "Next: resume the queue, or move the item to a queue that gives leases."
-item-unlaunchable = "Next: set the item's assignee to a checkout agency holds."
+item-unlaunchable = "Next: set the item's assignee to a repository GET /repositories lists, or say in one line why it stays."
 item-agent-refused = "Next: name an agent that takes jobs, or take the agent label off."
 item-role-unknown = "Next: set the item's role to one agency holds."
-item-no-candidate = "Next: change the item's model to one an agent of its role runs, or switch such an agent on."
-item-awaits-approval = "Next: approve the draft, send it back with what to change, or drop it."
-item-wait-ended = "Next: take the hold off and launch the item."
-item-moved-under-job = "Next: stop the job, or move the item back, as its change asks."
-item-closed = "Next: nothing, unless the owner asks for the item again."
+item-no-candidate = "Next: where the owner's word does not hold it to that model, change its model to one the listed agents run or name an agent; else say in one line it waits for an agent on that model. Never launch it on another agent."
+item-awaits-approval = "Next: read it whole; approve it yourself where it is sound and needs no authority of the owner's (a credential, money, his files, people's data, his taste, a member's ask), saying so with its number and why; else say in one line why it waits for his approval on the console."
+item-wait-ended = "Next: take the hold off (state open, held_kind and held_reason null) and launch the item, unless the owner's own hold or a reason in its notes still stands: then say in one line why not."
+item-moved-under-job = "Next: where the job's work is no longer wanted, put its stop to the owner; otherwise say in one line that the job runs on."
+item-closed = "Next: relay it in one line where the asker waits; nothing else is left to do."
 item-awaits-deploy = "Next: put each repository live once no related work is left."
-job-ended = "Next: relay the report to the owner and close the item as the todo procedure says."
-job-failed = "Next: read why it ended, then launch it again, mend what failed, or hold it with the reason."
-job-awaits-close = "Next: close the item, or give its lease back so it is open again."
+job-ended = "Next: relay its end in a few lines in the item's room (outcome, commit or artefact, one line of what it left out), never pasting the report; close the item only once its work and checks passed and no commit of it waits to go live, else give its lease back."
+job-failed = "Next: say it to the owner in one line with the item, the worker and the outcome; find the cause before it runs again: a cause outside the item is a repair item put first, one you cannot name goes to the owner."
+job-awaits-close = "Next: close the item where its work and checks passed, or give its lease back so it is open again."
 job-review = "Next: run the check the review asks, and pass the report or send it back."
 job-review-parked = "Next: answer the question the review stands on, or put it to the owner."
-job-waiting = "Next: free what the job waits for, or let it wait and say why."
+job-waiting = "Next: say in one line where the asker waits that it waits and why; it goes on by itself once a road or a slot frees."
 job-starting-long = "Next: free what the job waits for, stop it and launch it on another agent, or hold the item with the reason."
-job-question-due = "Next: settle the question now with its recommended choice, or put it to the owner."
-job-question-settled = "Next: nothing; the job goes on with the answer."
-question-awaits-answer = "Next: answer the question, or put it to the owner."
-deploy-live = "Next: close each item whose every commit is now live."
-deploy-failed = "Next: name the commit that broke the deployment and send its item back to be mended."
+job-question-due = "Next: put it to the owner again in his own chat, and never answer it for him."
+job-question-settled = "Next: say in one line where the asker waits what it was settled on; the job goes on with the answer."
+question-awaits-answer = "Next: put it to the owner in his own chat in his language, with its choices and that he has a minute, and never answer it for him."
+deploy-live = "Next: take each carried item's close-phase and close-commit pair for this repository off, close every item whose every commit is now live, and say once in the room what went live and what still waits."
+deploy-failed = "Next: name the commit that broke it from the failing step, send that item back (its pair off, what failed as a note, launched again) and keep the rest waiting for the next batch."
 

@@ -207,7 +207,7 @@ async fn a_repository_checkout_outside_the_owners_turn_and_one_on_a_node_are_ref
 }
 
 // "an app names a personal app of the person the session acts for: the run works in that app's folder of 'my apps'
-// and its words are led by the make-app guide; an app and a folder together, and an app under a record naming no
+// and its words are led by the app guide; an app and a folder together, and an app under a record naming no
 // account, are refused"
 #[tokio::test]
 async fn an_app_s_run_works_in_its_folder_of_my_apps_led_by_the_guide() {
@@ -250,7 +250,7 @@ async fn an_app_s_run_works_in_its_folder_of_my_apps_led_by_the_guide() {
 
   assert!(prompt.contains("the personal app weekly_summary"), "{prompt}");
   assert!(prompt.contains("sum up the week's notes"), "{prompt}");
-  assert!(prompt.contains("## The worker run's guide"), "the guide leads the words: {prompt}");
+  assert!(prompt.contains("# Writing a personal app"), "the guide leads the words: {prompt}");
 }
 
 #[tokio::test]

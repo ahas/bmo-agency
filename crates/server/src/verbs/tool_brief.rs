@@ -1,6 +1,7 @@
 //! The tool brief (docs/agent-control.md, 「The tool brief」): a `PreToolUse` hook on every MCP tool that hands the
-//! program, with a tool's first call in a session, the tool's manual as the toolbook describes it and the brain's
-//! lessons for it, and hands nothing on any later call of it, nor where either cannot be read in time.
+//! program, with a tool's first call in a session, the tool's manual as the toolbook describes it, its server's
+//! skill with the first call of any of that server's tools, and the brain's lessons for it; it hands nothing on any
+//! later call of it, nor where none of them can be read in time.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -14,7 +15,11 @@ const READ_SECONDS: u64 = 5;
 
 // How many lessons a brief carries, and the most of a manual it carries.
 const LESSONS: u32 = 3;
-const MANUAL_CHARS: usize = 6_000;
+const MANUAL_CHARS: usize = 24_000;
+
+// The folders a server's skill is never looked for in: what a build or a package manager fills, and a repository's
+// own tests, whose fixtures may hold skills of other services.
+const PASSED_OVER: [&str; 6] = ["node_modules", "target", ".git", "tests", "fixtures", "examples"];
 
 /// The tool a call names, by its full name: `<namespace>/<tool>`, a call through the toolbook taken as the tool it
 /// names; none for a call of no MCP tool.
@@ -68,16 +73,16 @@ async fn used(args: &[&str]) -> Option<String> {
   output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// The skill of a plugin's own MCP server, read from its service's deploy tree under `root` (the home's
-/// `.local/share`): the first `SKILL.md` standing in a `skills` folder of `bmo-<server>/deploy`, a few folders
-/// deep, its front matter left out and cut to the bound; none where no such file stands.
+/// The skill of a server, read from its service's deploy tree under `root` (the home's `.local/share`): the
+/// shallowest `SKILL.md` standing in a `skills` folder of `bmo-<server>/deploy`, a few folders deep and never in its
+/// tests, its front matter left out and cut to the bound; none where no such file stands.
 pub fn skill_of(root: &Path, server: &str) -> Option<String> {
   if server.is_empty() || !server.chars().all(|one| one.is_ascii_alphanumeric() || one == '-' || one == '_')
   {
     return None;
   }
 
-  let found = find_skill(&root.join(format!("bmo-{server}")).join("deploy"), 0)?;
+  let found = find_skill(&root.join(format!("bmo-{server}")).join("deploy"))?;
   let text = std::fs::read_to_string(found).ok()?;
   let body = match text.strip_prefix("---") {
     Some(rest) => rest.split_once("\n---").map(|(_, body)| body.trim_start_matches('-')).unwrap_or(rest),
@@ -88,43 +93,43 @@ pub fn skill_of(root: &Path, server: &str) -> Option<String> {
   (!body.is_empty()).then(|| body.chars().take(MANUAL_CHARS).collect())
 }
 
-// A `SKILL.md` in a `skills` folder at or under `folder`, the folders read in name order, five deep at most, past
-// the folders a build or a package manager fills.
-fn find_skill(folder: &Path, depth: usize) -> Option<PathBuf> {
-  if depth > 5 {
-    return None;
-  }
+// The shallowest `SKILL.md` in a `skills` folder at or under `folder`, each depth read in name order, five deep at
+// most, past the folders `PASSED_OVER` names and every hidden one.
+fn find_skill(folder: &Path) -> Option<PathBuf> {
+  let mut level = vec![folder.to_path_buf()];
 
-  let mut entries: Vec<PathBuf> = std::fs::read_dir(folder)
-    .ok()?
-    .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-    .collect();
+  for _ in 0..=5 {
+    let mut next = Vec::new();
 
-  entries.sort();
+    for here in &level {
+      let Ok(read) = std::fs::read_dir(here) else { continue };
+      let mut entries: Vec<PathBuf> =
+        read.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
 
-  for entry in &entries {
-    let named = entry.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+      entries.sort();
 
-    if named == "SKILL.md"
-      && entry
-        .parent()
-        .and_then(Path::parent)
-        .and_then(Path::file_name)
-        .is_some_and(|name| name == "skills")
-    {
-      return Some(entry.clone());
+      if let Some(found) = entries.iter().find(|entry| {
+        entry.file_name().is_some_and(|name| name == "SKILL.md")
+          && entry
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+            .is_some_and(|name| name == "skills")
+      }) {
+        return Some(found.clone());
+      }
+
+      next.extend(entries.into_iter().filter(|entry| {
+        let named = entry.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+
+        entry.is_dir() && !named.starts_with('.') && !PASSED_OVER.contains(&named)
+      }));
     }
+
+    level = next;
   }
 
-  entries
-    .iter()
-    .filter(|entry| entry.is_dir())
-    .filter(|entry| {
-      let named = entry.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-
-      !matches!(named, "node_modules" | "target" | ".git") && !named.starts_with('.')
-    })
-    .find_map(|entry| find_skill(entry, depth + 1))
+  None
 }
 
 // The tool's description and manual as the toolbook describes it, cut to the bound.
@@ -205,8 +210,9 @@ async fn lessons_of(situation: &str) -> Vec<String> {
     .collect()
 }
 
-/// The brief a call is handed, as the hook's JSON answer: none where the call names no MCP tool, the session has
-/// called that tool before, or nothing could be read of it.
+/// The brief a call is handed, as the hook's JSON answer: the tool's manual, its server's skill where the session
+/// was handed none of that server's yet, and the lessons for the call; none where the call names no MCP tool, the
+/// session has called that tool before, or nothing could be read of it.
 pub async fn brief(place: &Path, payload: &Value) -> Option<String> {
   let tool = tool_named(payload)?;
   let session = payload.get("session_id").and_then(Value::as_str).unwrap_or("session");
@@ -223,11 +229,13 @@ pub async fn brief(place: &Path, payload: &Value) -> Option<String> {
 
   if let Some(manual) = manual {
     parts.push(format!("How {tool} is used:\n{manual}"));
-  } else if !briefed(place, session).contains(&skill_mark)
+  }
+
+  // The server's skill, beside the tool's own manual or in place of it, once a session.
+  if !briefed(place, session).contains(&skill_mark)
     && let Some(root) = std::env::home_dir().map(|home| home.join(".local/share"))
     && let Some(skill) = skill_of(&root, &server)
   {
-    // A plugin's own server the tool host does not describe: its skill, once a session.
     parts.push(format!("How the {server} tools are used:\n{skill}"));
     mark_briefed(place, session, &skill_mark);
   }

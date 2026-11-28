@@ -353,8 +353,9 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   (`docs/live-claude-guard.md`, 「A supervisor writes in no code repository」); on a line that carries its background apart, its stop and submit hooks
   also write the place's background record (「Background work on a line that carries it apart」).
   The settings also name a `PreToolUse` hook on every MCP tool, the tool brief: the first time a session calls a
-  tool, it hands the program that tool's manual, as the tool host's toolbook describes it to the session, and the
-  brain's lessons whose situation the tool and its arguments meet, beside the call, so how a tool is used and
+  tool, it hands the program that tool's manual, as the tool host's toolbook describes it to the session, its
+  server's skill with the first of that server's tools, and the brain's lessons whose situation the tool and its
+  arguments meet, beside the call, so how a tool is used and
   what went wrong with it before reach the run without riding in every turn's prompt (「The tool brief」).
 - **How one turn goes in:** `agent.prompt` for a program herdr recognises as an agent, the pane
   program's own inbox for one it does not.
@@ -1357,7 +1358,7 @@ flowchart TD
 - **The ask goes to the supervisor:**
   1. The ask is an order queued for the supervisor's session in the owner's private chat, carrying the facts:
      which agent and run it is and what it is doing, how long it has run, when it last did anything
-     and what that was, and the clock with its length. The order names the procedure `overtime`. Agency
+     and what that was, and the clock with its length, and the steps of how it is judged and answered. Agency
      opens the ask on a run it carries and publishes it as `overtime-request.created` (`docs/api.md`,
      「Events」); the
      consumer holding the owner's chat queues the order, since agency sends nothing to a room.
@@ -3554,10 +3555,12 @@ them run a browser, and whose a place is.
 
 - **Every queue notice's order says the next step its kind calls for,** in one line under the order, from the
   policy's line for its event (`policy/job-notices.toml`, `[next]`): an idle agent's says to launch the first item it
-  can take on it now or to say why that item waits, a draft's to approve it, send it back or drop it, a job's end to
-  relay its report and close its item, a failed deployment's to name the commit that broke it, and every other kind
-  its own. A notice carries the change's data, its next step and the queue's standing under that (below); the
-  supervisor's manual holds how each kind is handled whole.
+  can take on it now or to say why that item waits, a draft's to approve it on the supervisor's own judgement or say
+  why it waits for the owner, a job's end to relay its end and close its item once nothing of it waits to go live, a failed deployment's to name the commit that broke it, and every other kind
+  its own. The next step is the whole of how the kind is judged: who decides, what may and may not be done and what
+  is said where, so no procedure document stands behind it. A notice carries the change's data, its next step and
+  the queue's standing under that (below); how a step is carried out with the queue's tools is their manuals',
+  handed with a tool's first call (「The tool brief」).
 
 ### Every queue notice carries the queue's standing
 
@@ -3602,8 +3605,9 @@ view and a person's room may not mend it alone.
   question's or the agent's name, so a newer notice of the same kind replaces one still pending there, and,
   for a row of an item or a question, one event of its row, `<event>:#<number>`. The data of every order
   stands in `policy/job-notices.toml`, beside the idle agent's and the draft's orders of
-  `policy/queue-idle.toml`: an order carries that data and a short marker, never an instruction, and what each
-  kind asks stands in the supervisor's manual (`prompts/agents/chat/manual.md`, 「THE QUEUE」). The one order
+  `policy/queue-idle.toml`: an order carries that data, a short marker and the one-line next step its kind calls
+  for (「Every queue notice says its next step」), and how the queue's tools are called is the job service's and
+  agency's skills, handed with a tool's first call (「The tool brief」). The one order
   that says how it is acted on is a job review's, whose words stand in `policy/job-review.toml`: it closes by
   saying that its verdict is the `review_job` call alone and that nothing is written in the room's reply for it
   (`docs/job-review.md`, 「What the orderer may do」).
@@ -3856,8 +3860,8 @@ view and a person's room may not mend it alone.
     by its progress record, where the deployment record under its root names the run's commit with a reason
     beginning with the words `deploy_flush_why` holds before its list of items. That one is told to the orderer
     of each item whose waiting commit the live commit is or holds, one instruction to each room, naming the
-    repository, the commit, the unit and the items, so the supervisor closes them as its todo procedure's batch
-    that goes live says; it is told nobody where it carries no waiting item. A deployment the supervisor started
+    repository, the commit, the unit and the items, so the supervisor closes each item whose every commit is now
+    live, as the order's next step says; it is told nobody where it carries no waiting item. A deployment the supervisor started
     is answered by its own deploy call and is not told live. A flushed run whose record a later run wrote over is
     told only where it failed, and the later run's own outcome then tells what went live.
   - **The early road stays.** The supervisor still puts a repository live before the flush once no related work
@@ -3910,8 +3914,8 @@ view and a person's room may not mend it alone.
     carries no repository's pair, the commit of `close-commit` beside `close-phase` `waiting-batch` or an
     older close's `waiting-live` (`docs/role-agents.md`, 「When an agent is busy」). The instruction goes to each such item's orderer, one instruction a room naming the
     items of that room; one that carries none, or one read while the job service does not answer, goes to the
-    owner's private room. The supervisor's manual says to send the breaking item back as the todo procedure's
-    failed batch says.
+    owner's private room. Its next step says to name the commit that broke it and send that item back to be
+    mended.
   - **Once each.** What has been read is kept as the settings row `deploy_watch` (`docs/store.md`): the unit
     last judged for each deploy root and the units seen running and not yet judged. A run is judged once, by
     its record or by its journal, so neither a restart nor the next pass tells it twice. The first pass, with
@@ -4060,12 +4064,17 @@ Launch adapters require an installed archive before opening included work. Refus
   tool it names. Where the session has not called that tool before, it asks the tool host for the tool's
   description and manual, `bmo use <tool> --describe`, and the brain for up to three active lessons of the type
   `tip` or `check` whose situation the tool's name and its arguments meet, `bmo/brain_list`, both under the run's own
-  session token, and hands them to the program as the call's added context. It keeps the tools it briefed in the
-  place, one file a session, so each tool is briefed once a session.
-- **A server the tool host does not describe hands its skill instead,** once a session: a plugin's own MCP server,
-  whose tools `bmo use --describe` does not know, has its skill read from its service's deploy tree, the
-  `SKILL.md` under a `skills` folder of `~/.local/share/bmo-<server>/deploy`, its front matter left out, and handed
-  with the first call of any of its tools in the session as the server's manual.
+  session token, and hands them to the program as the call's added context. A manual is handed whole up to 24,000
+  characters, and only a longer one is cut there. It keeps the tools it briefed in the place, one file a session, so
+  each tool is briefed once a session.
+- **A server's skill comes with the first call of any of its tools,** once a session, beside the tool's own manual
+  where the tool host describes one and in its place where it does not: a plugin's own MCP server, whose tools
+  `bmo use --describe` does not know, and a namespace whose entries the host describes with a line alone are told
+  how they are used the same way. The skill is read from the service's deploy tree, the shallowest `SKILL.md` under
+  a `skills` folder of `~/.local/share/bmo-<server>/deploy`, never one under its `tests`, `fixtures` or `examples`
+  folders, whose fixtures may hold another service's skills, nor under what a build or a package manager fills; its
+  front matter is left out, and it is handed whole up to the same bound. The session's list marks the server as
+  briefed, so the skill is not handed again with its other tools.
 - **A brief never stands in a call's way.** Where the token is missing, the tool host or the brain does not answer
   within a few seconds, or neither gives anything, the hook hands nothing and the call goes on as it would.
 - **What it hands is read, never written:** the manual is the tool's own and the lessons are the brain's; the hook

@@ -13,7 +13,7 @@ fn every_platform_rulebook_a_shape_names_stands_in_the_platform_s_folder() {
     .join("prompts")
     .join(&PROMPT_LAYERS.platform_folder);
 
-  assert_eq!(CHAT_LINE.system.platform, ["environment", "preservation", "operations"]);
+  assert_eq!(CHAT_LINE.system.platform, ["environment", "preservation"]);
   assert_eq!(SUPERVISORS.pieces_platform, ["environment", "preservation"]);
 
   for name in CHAT_LINE.system.platform.iter().chain(&SUPERVISORS.pieces_platform) {

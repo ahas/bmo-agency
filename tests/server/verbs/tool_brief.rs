@@ -79,3 +79,29 @@ fn a_servers_skill_is_read_from_its_deploy_tree_without_its_front_matter() {
   assert_eq!(agency_server::verbs::tool_brief::skill_of(root.path(), "nobody"), None);
   assert_eq!(agency_server::verbs::tool_brief::skill_of(root.path(), "../etc"), None);
 }
+
+// A repository's own tests may hold skills of other services among their fixtures: the skill is never taken from
+// them, and the shallowest skill of the tree stands over a deeper one.
+#[test]
+fn a_servers_skill_is_never_a_test_fixture_and_the_shallowest_stands() {
+  let root = tempfile::tempdir().unwrap();
+  let deploy = root.path().join("bmo-research/deploy");
+  let write = |path: &str, text: &str| {
+    let file = deploy.join(path);
+
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  };
+
+  write("tests/fixtures/skills/bmo-research-kinds/SKILL.md", "A fixture.\n");
+
+  assert_eq!(agency_server::verbs::tool_brief::skill_of(root.path(), "research"), None);
+
+  write("a/b/c/skills/deep/SKILL.md", "Deep.\n");
+  write("plugin/skills/bmo-research/SKILL.md", "---\nname: bmo-research\n---\nShallow.\n");
+
+  assert_eq!(
+    agency_server::verbs::tool_brief::skill_of(root.path(), "research").as_deref(),
+    Some("Shallow.")
+  );
+}

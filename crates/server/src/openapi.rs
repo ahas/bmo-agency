@@ -5277,6 +5277,10 @@ const REMOVED: &[(&str, &str)] = &[
   ("word-chain procedure document", "the word chain is retired"),
   ("word-chain mention among the agent documents", "the word chain is retired"),
   (
+    "the chat's procedure documents, the procedures tool that served them as resources, and the platform's operations rulebook",
+    "a queue notice says its next step, and a tool's manual and its server's skill are handed with its first call in a session",
+  ),
+  (
     "the cache-warmer crate carried here",
     "moved into bmo-cache-warmer-schedule and imported from there",
   ),

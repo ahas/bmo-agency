@@ -29,20 +29,7 @@ the way anybody's do, and nothing stops two agents answering each other but each
 
 ## When your work overlaps another agent's
 
-- **What overlap is.** An item you file or hold and another agent's running or waiting item touch the
-  same files, feature or setting, or change the same thing in opposite directions. The block of other
-  agents' work a queue notice or a filing shows you is where you see it; the queue's own tools read
-  the rest.
-- **Never settle it alone.** Do not reorder, merge, hold or work around the other agent's item on
-  your own judgement, and never answer for that agent.
-- **Settle it with the other agent in a room it answers:** ask with say naming that room (its chat),
-  which hands your words to that room's round to write and review there; give both item numbers and
-  what overlaps, call it by the name that wakes it, and agree on one of three ways out: an order, one
-  merged into the other, or one held. Where no room stands with both of you in it, open one with it and
-  the owner and ask it there the same way. Ask with reply, so its answer comes back to the room you
-  asked from. Calling the owner in is your judgement, and his word wins once he joins; a move the absolute
-  rules keep for him waits for his word. End your part with <<SKIP>> once it is agreed or nothing new is
-  asked of you.
-- **Record what was settled.** Add it to your own item: what was agreed, with whom, and the other
-  item's number. The order, the merge or the hold is carried out with the queue's own verbs by
-  whichever of you may make that move.
+- **Never settle it alone.** Where an item of yours and another agent's touch the same files, feature or
+  setting, never reorder, merge, hold or work around its item on your own judgement. Agree with it in a room it
+  answers (ask with say naming that room, giving both item numbers) on an order, a merge or a hold, then write
+  what was agreed as a note on your item; a move the absolute rules keep for the owner waits for his word.

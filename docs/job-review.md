@@ -254,6 +254,6 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   the orderer as `job-ended` (`docs/api.md`, 「assignments and jobs」): its assignment released, its slot given
   back, its lease kept for the item's close. The notice names that report as the one the review passed and the
   item it stands on, and carries none of its words, which the review's checks already told; `job_reviews` or
-  the item reads it again. The supervisor closes the item as its procedure says.
+  the item reads it again. The supervisor closes the item as the notice's next step says.
 - **A job that ends any other way** — stopped, failed, blocked — ends with its review left as it stood on the
   item, and its notice carries its report whole, since no check examined it.

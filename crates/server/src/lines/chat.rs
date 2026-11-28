@@ -136,7 +136,7 @@ pub struct ChatRun {
   /// The digest of what the deployment's own server shows, where the tool host says it.
   pub mcp_tools: Option<String>,
   pub prompt: String,
-  /// Why the system prompt does not end with the brain's base persona, where it does not.
+  /// Why the system prompt does not open with the brain's base persona, where it does not.
   pub persona_unused: Option<String>,
   /// A fold: the fold word put into the program as its turn.
   pub fold: bool,
@@ -201,11 +201,11 @@ pub async fn documents(db: &impl sea_orm::ConnectionTrait) -> ChatDocuments {
   kept
 }
 
-/// The chat's system prompt: its opening document, the absolute rules bare, its manual, the tools paragraph
-/// for the program the session runs on where one is composed, and the rulebooks it reads, each named, the
-/// brain's discipline where the brain answered one, the tool host's paragraph on finding and using tools
-/// where the host answered one, with the base persona after them all under its header where one is handed.
-/// A document the owner keeps a text of stands as that text, and its file stands where none is kept.
+/// The chat's system prompt: the base persona under its header where one is handed, then the role — its opening
+/// document, the absolute rules bare, its manual, the tools paragraph for the program the session runs on where
+/// one is composed, and the rulebooks it reads, each named, the brain's discipline where the brain answered one,
+/// and the tool host's paragraph on finding and using tools where the host answered one. A document the owner
+/// keeps a text of stands as that text, and its file stands where none is kept.
 pub fn chat_system(
   trees: &Trees,
   documents: &ChatDocuments,
@@ -244,12 +244,12 @@ pub fn chat_system(
   let system = parts.join("\n\n");
 
   Ok(match persona_part(base_persona) {
-    Some(persona) => format!("{system}\n\n{persona}"),
+    Some(persona) => format!("{persona}\n\n{system}"),
     None => system,
   })
 }
 
-/// The persona as the chat's system prompt closes with it: under its header; none where it is empty.
+/// The persona as the chat's system prompt opens with it: under its header; none where it is empty.
 fn persona_part(persona: Option<&str>) -> Option<String> {
   persona
     .map(str::trim)
@@ -307,9 +307,9 @@ impl SystemParts {
   }
 
   /// What follows the harness for a program whose own tools are these, which a program that is a harness of
-  /// its own, as dsh is, carries after its own prompt: the platform's rules where its layers attach them, its
-  /// organisation's instructions where it has any, the chat's role, the instructions of the person it serves
-  /// where they give any, and its persona unless the chain chose none (docs/prompt-layers.md).
+  /// its own, as dsh is, carries after its own prompt: its persona unless the chain chose none, the platform's
+  /// rules where its layers attach them, its organisation's instructions where it has any, the chat's role, and
+  /// the instructions of the person it serves where they give any (docs/prompt-layers.md).
   pub fn compose(&self, trees: &Trees, program: &[&str]) -> Result<String, Refusal> {
     let mut shown = RUN_LINES.shown(LINE).to_vec();
 
@@ -324,26 +324,17 @@ impl SystemParts {
 
     let tools = tools_paragraph(program, &self.servers, &shown);
     let persona = if self.layers.persona_none { None } else { self.persona.as_deref() };
-    let personal = self.layers.personal.of(&self.agent);
-    // The person's instructions stand between the role and the persona, so the role is composed without the
-    // persona where they stand and the persona follows them.
+    // The persona opens what follows the harness, ahead of the platform's rules, so the role is composed
+    // without it.
     let system = chat_system(
       trees,
       &self.documents,
-      if personal.is_some() { None } else { persona },
+      None,
       self.discipline.as_deref(),
       self.tool_discipline.as_deref(),
       Some(&tools),
     )?;
-    let system = match personal {
-      Some(personal) => [Some(system), Some(personal), persona_part(persona)]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("\n\n"),
-      None => system,
-    };
-    let mut parts = vec![];
+    let mut parts: Vec<String> = persona_part(persona).into_iter().collect();
 
     if self.layers.platform {
       for name in &CHAT_LINE.system.platform {
@@ -354,6 +345,7 @@ impl SystemParts {
     parts.extend(self.layers.organisation.clone());
     parts.extend(self.above.clone());
     parts.push(system);
+    parts.extend(self.layers.personal.of(&self.agent));
 
     Ok(parts.join("\n\n"))
   }
@@ -813,7 +805,7 @@ impl ChatRun {
     system_prompt_file(&trees, &format!("{}.{program}", self.agent), &system)
   }
 
-  /// The run's log told why its system prompt does not end with the brain's base persona, where it does not.
+  /// The run's log told why its system prompt does not open with the brain's base persona, where it does not.
   pub async fn note_persona(&self, ground: &Ground, log: &mut RunLog) {
     if let Some(why) = &self.persona_unused {
       log.write(&ground.db, Line::note(why.clone())).await;

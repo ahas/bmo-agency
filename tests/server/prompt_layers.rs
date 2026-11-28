@@ -274,6 +274,13 @@ async fn the_administrator_s_supervisors_carry_the_platform_s_rules_and_an_organ
     let role = carried.find("RULEBOOK prompts/rules/self-preservation.md").unwrap();
 
     assert!(carried.starts_with(&format!("{}\n\n", harness.trim())), "{shape}");
+
+    if shape == "window" {
+      let persona = carried.find(PERSONA).unwrap();
+      let first_rule = carried.find("RULEBOOK prompts/platform/").unwrap();
+
+      assert!(persona < first_rule, "the chat's persona opens what follows the harness");
+    }
     assert!(
       carried.contains("your shell reaches the unit's own port"),
       "{shape} is told the platform's units"
@@ -413,7 +420,7 @@ async fn a_persona_chosen_none_leaves_no_character_text_on_either_shape() {
   for (shape, kept, none) in
     [("pieces", pieces(&free), pieces(&locked)), ("window", window(&free), window(&locked))]
   {
-    assert!(kept.trim_end().ends_with(PERSONA), "{shape} keeps its own persona");
+    assert!(kept.contains(PERSONA), "{shape} keeps its own persona");
     assert!(!none.contains("pirate"), "{shape}: {none}");
     assert!(
       !none.contains(&policy::chat_line::CHAT_LINE.persona.header),
@@ -504,8 +511,9 @@ fn an_organisation_s_agent_s_prompt_names_nothing_of_the_platform_s_own() {
   assert!(composed.contains("RULEBOOK prompts/rules/self-preservation.md:\n"), "the rule stays");
 }
 
-// The person's instructions stand after the role and before the persona on either shape, the text for every agent
-// before the agent's own; a lock withholding them leaves none, what the person wrote kept unread.
+// The person's instructions stand after the role on either shape, the text for every agent before the agent's own:
+// before the persona that closes the pieces shape, and last on the window shape, whose persona opens it; a lock
+// withholding them leaves none, what the person wrote kept unread.
 #[tokio::test]
 async fn the_person_s_instructions_stand_after_the_role_and_a_lock_withholds_them() {
   let scratch = store().await;
@@ -538,6 +546,11 @@ async fn the_person_s_instructions_stand_after_the_role_and_a_lock_withholds_the
     let own_at = composed.find("Person: call me by my first name.").unwrap();
     let persona_at = composed.find(PERSONA).unwrap();
 
-    assert!(role_at < all_at && all_at < own_at && own_at < persona_at, "{shape}: {composed}");
+    assert!(role_at < all_at && all_at < own_at, "{shape}: {composed}");
+
+    match shape {
+      "window" => assert!(persona_at < role_at, "window: the persona opens the role: {composed}"),
+      _ => assert!(own_at < persona_at, "{shape}: {composed}"),
+    }
   }
 }

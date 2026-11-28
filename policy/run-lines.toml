@@ -49,7 +49,7 @@
 [chat]
 needs = []
 keeps_session = true
-carries.prompt = ["harness", "platform-rules", "organisation", "role", "personal", "persona"]
+carries.prompt = ["harness", "persona", "platform-rules", "organisation", "role", "personal"]
 carries.setting_sources = []
 carries.skills = ["attached"]
 carries.mcp = ["line", "attached"]

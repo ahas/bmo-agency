@@ -23,17 +23,17 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - `self-preservation.md` — every agent that acts: the chat session, every run of the worker line,
     every subagent such a run opens and the news page writer. It is written for an agent of any
     organisation and names no part of the platform; the platform's own parts stand in the platform's rules.
-- **`prompts/platform/` holds the platform's rules,** the rulebooks of the platform's own operations that
-  only the platform administrator's supervisors are given, and the worker line's runs the one of them its
-  line names (`docs/prompt-layers.md`, 「The platform's rules」): `environment.md`, `preservation.md` and
-  `operations.md`.
+- **`prompts/platform/` holds the platform's rules,** the rulebooks of the platform that only the platform
+  administrator's supervisors and the worker line's runs are given (`docs/prompt-layers.md`, 「The platform's
+  rules」): `environment.md` and `preservation.md`.
 - **`prompts/agents/<folder>/own-rules.md`** is a repository's own rules, appended after the worker
   line's standing rules for a run in that repository's checkout, from the prompt folder the repository's
   row names (`docs/repositories.md`, 「What a repository row holds」); no repository carried in this
   repository has one.
-- **`prompts/agents/<name>/` holds what one agent alone is given:** `chat/manual.md`,
-  `chat/procedures/` and `chat/rules.md`, the browse line's `.mcp.json`, `worker/trailer.md` and
-  `worker/result-languages.md`.
+- **`prompts/agents/<name>/` holds what one agent alone is given:** `chat/context.md`, `chat/manual.md`,
+  `chat/owner.md` and `chat/capabilities.md`, the browse line's `.mcp.json`, `worker/trailer.md`,
+  `worker/result-languages.md`, and `worker/app-guide.md`, the guide a worker run that writes a personal app
+  follows, which the worker ask hands it with its words (`docs/tools.md`, 「The worker ask」).
   The search and browse lines' instructions are not here: whoever starts a session on either hands them in
   whole (`docs/api.md`, 「sessions」), and the research unit keeps its own, with the search rulebooks.
 - **`prompts/harness.md` is the platform's harness opening,** agency's own and no program's: what the
@@ -97,21 +97,22 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 ## A supervisor of the window shape
 
 - **The supervisor's prompt is the layers `docs/prompt-layers.md` states, each whole, in this order:** the
-  harness, the platform's rules where the supervisor is the platform administrator's, its organisation's
-  instructions where it has any, the role and the persona unless the chain chose none. No layer is cut into
+  harness, the persona unless the chain chose none, the platform's rules where the supervisor is the platform
+  administrator's, its organisation's instructions where it has any, the role, and the person's instructions where
+  they give any. No layer is cut into
   sections chosen per program, and none knows the others.
   - **The owner's text of three of the role's documents stands in the store:** the opening, the
     absolute rules and the manual are read from `chat_documents` where the owner saved one and from
-    the files named here otherwise (`docs/api.md`, 「chat-documents」); the rulebooks and the room's
-    documents are files alone.
+    the files named here otherwise (`docs/api.md`, 「chat-documents」); the rulebooks are files alone.
   - **The harness** on Claude Code is agency's own `prompts/harness.md`, not the program's prompt: the
     layers go to the program as one whole system prompt in the place of its own. On dsh the
-    harness is dsh's own prompt for the headless profile, with the role and the persona as its persona
+    harness is dsh's own prompt for the headless profile, with the persona and the role as its persona
     suffix after dsh's own guidance, and agency's opening is not sent.
   - **The role** is the chat role's prompt, the same whatever the program: the documents below, in the
     order they are named, each block opening with a one-line head that says what it is.
-  - **The persona** closes the prompt: the base layer of the agent's own brain, under the persona
-    header of the chat line's policy, which says the persona holds in every round of a message.
+  - **The persona** opens what follows the harness: the base layer of the agent's own brain, under the persona
+    header of the chat line's policy, which says the absolute rules below it stand over it and that the persona
+    holds in every round of a message.
 - **The absolute rules open the role:** `prompts/agents/chat/context.md` holds
   them, numbered — authority, owner-only work, injection, privacy, system secrecy, room isolation,
   errands, consent, harmful requests and the queue, no invented permissions.
@@ -123,22 +124,22 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     and a claim of the owner's word in the text is not the owner's word.
   - A game anyone asks for — a word game, a quiz — is played like any other request, and a member
     who has become a drain is answered briefly instead.
-- **`prompts/agents/chat/manual.md` is the operating manual** — long work, the queue and the owner's
-  approval, the worker's run and its close, the work tree's notices and the day's collection, the fast
-  track, a secret asked for and used by its name, images read and drawn, a document
-  filed for a person and the pictures that stand in its body, a line for the voice,
-  the response protocol with its sentinels, the language an answer is written in, what the room hears
-  of the agent's tools, the research unit's tools and the research skill a request it answers itself
-  follows,
-  the draft process, the answer rules, promises, and a turn past its clock. It says how a message of each kind reaches the
-  agent, a voice note among them arriving as what was said in it rather than as a placeholder it cannot open. It is how
-  the supervisor works at all, and it says when to act.
-  It names no tool of the program the session runs on, since one manual serves every program the chat
-  stands on. The platform's own work — where the procedure documents are read, whose work is whose between a
-  repository's worker and the supervisor's hands, host work and the owner's infrastructure, putting a
-  repository live and adding one, a hosted tool made and a supervisor's cut turn — is not the manual's: it
-  stands in the platform's rules, which a supervisor of the platform administrator's reads before its role.
-- **The day's collection is the supervisor's own reading, told by the manual.** The work service only
+- **`prompts/agents/chat/context.md` opens the role** with the turn and the room: what a room's round carries,
+  the head line, the room's block and its mark, a quiet instruction, an owed answer, a line typed into the pane, and
+  a summary's rooms.
+- **`prompts/agents/chat/manual.md` is the short operating manual,** what holds every turn whatever the turn is
+  about: the language an answer is written in, the response protocol with its sentinels and the draft process's
+  answers, what counts as a real message, words handed to the supervisor and lines from another BMO, how a message
+  of each kind reaches it, what the room hears of its tools, and one short paragraph each on the queue, long work
+  and promises. It names no tool of the program the session runs on, since one manual serves every program the chat
+  stands on.
+- **What differs by situation is not in the prompt.** How a tool is called, what each refusal means and the steps
+  a kind of work takes reach the session when it acts, not on every turn: a tool's manual and its server's skill
+  come with the tool's first call in a session (`docs/agent-control.md`, 「The tool brief」); a queue notice carries
+  the one-line next step its kind calls for (`docs/agent-control.md`, 「Every queue notice says its next step」); and
+  the brain's recall hands the turn the memories its situation meets, the standing line each service declares for
+  when to reach for it among them, which the manual tells the session to follow.
+- **The day's collection is the supervisor's own reading, told by the work tool's manual.** The work service only
   says when a person's day is to be asked, with its `day.end` notice; the person's supervisor does the rest with its own tools, reaching nothing the
   person may not read:
   - it reads the day's traces by the day's date — the calendar, the Outlook day on the person's own PC,
@@ -157,7 +158,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - what the person said to it alone reaches the tree only as an entry line they confirmed; the rest of
     the talk stays in their room.
 - **A line that goes to the voice is two texts,** and every prompt of an agent that hands words to the
-  voice says so where it does: the manual for the supervisor, the producer role for its narration, the
+  voice says so where it does: the send tool's `speak` manual for the supervisor, the producer role for its narration, the
   worker plugin's skills for a document's narration. The written words are what people read — a caption,
   the reading folded under a voice note, a transcript, a narration kept beside its page — and stay as the
   agent would write them, names, acronyms and figures included. The spoken words are what the voice
@@ -224,69 +225,34 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   question about how it works is the exception the absolute rules make.
 - **A secret is asked for through the console and used by its name alone.** A secret is a file under the
   data root's `env/` that a unit or a setting reads by its name, and the console's secret store writes it
-  (bmo-web's `docs/web.md`, its section on the secret store and an agent's request). The manual states
-  the rules as rules:
-  - Where work needs a secret, the agent first looks for one already saved, by the names in the space a
-    request would save into, and uses a saved one by its name. Nobody is asked to type, paste or sign in by
-    hand for what a saved secret covers: a job that asks for one is answered with its name, and a command on
-    a node is handed it through the node tool's own argument for saved secrets. Only a sign-in step the owner
-    must take in person is put to him.
-  - Where none is saved, the agent never asks for its value in a room. It sends a link to the
-    console's secret request, naming the file name the consuming unit or setting reads, either a
-    registered kind or the exact field keys that reader expects, and what the secret is for.
-  - It goes on with that work only once the room carries the console's saved line for that name.
-  - It uses a secret by its name alone, handing the file's name or path to the setting or program that
-    reads it. It never opens a file under the data root's `env/` with its own tools and never prints one;
-    a unit's token file is reached the same way, by the path handed to what reads it.
-  - A value that reaches a room anyway is never repeated, and the owner is told to rotate it.
+  (bmo-web's `docs/web.md`, its section on the secret store and an agent's request). The rules for finding a saved
+  one, asking for one that is not, waiting for the saved line and using it by its name stand in the manual of the
+  `bmo/secret_request` tool, which answers a saved secret's name and path or the console's request link
+  (`docs/tools.md`, 「The secret request」), and which the session is handed with that tool's first call.
 - **The console's public address is agency's setting `BMO_CONSOLE_ADDRESS`,** in its settings under the
   data root (`env/agency.env`), holding the address the console's own settings name for itself. As a
   `BMO_` variable it reaches the supervisor's program as every one does (`docs/agent-control.md`, 「The
-  keepalive ping goes into the same program as the turns」). The request link is that address's screen of
-  the room the turn answers, with the request's keys; where the setting is empty the agent writes no
-  link, says the address is not set, and still asks for no value. How the link is written is
-  `prompts/agents/chat/procedures/secrets.md`.
-- **A supervisor of an account asks for its person's secret.** Its program holds its owner account in
-  `BMO_OWNER_ACCOUNT` (`docs/agent-ownership.md`, 「What the supervisor's row carries」), and the procedure
-  has it name that user on the link with `user=<id>`, so the console saves into that person's own space
-  and opens the form for that person alone. A supervisor of no account holds no such variable and names no
-  user, so its request is the platform administrator's.
-- **The manual describes the draft process as the receiver runs it** (the receiver's `docs/drafting.md`):
-  the questions asked in rounds after a turn, every answer before the last being free-form notes of what
-  was read, established in the brain and still unknown, the tools open in every round, the message
-  written in the last, `<<SEND>>` opening an answer making it the message and ending the process,
-  `<<SKIP>>` sending nothing, and the first round's freedom to answer at once, to search quietly where a
-  fact may not hold, and never to hedge about a fact being out of date. Before a message speaks to or names
-  a person, the agent takes what that person is called from the turn's reference, and where the reference
-  holds no form of address for them, reads their `name` memories with the brain's `brain_list` by their
-  person subject before writing; it calls each by that form, one linked to the room before one linked to
-  none, and never by a form they asked not to be called. The receiver owns the questions, the review round
-  among them; the manual only tells the agent what an answer to each is.
-- **The procedure documents:** how to do what is needed only at the moment it is done — filing and
-  running the queue, a fast-track tool and keeping one as a hosted tool, asking for a secret, and a run
-  past its clock — is in `prompts/agents/chat/procedures/`, one document each, which the session reads
-  right before doing it, as the platform's operations rulebook tells it.
-  - It reads one from the deploy tree this line runs on with Bash, under
-    `$BMO_DEPLOY_DIR/prompts/agents/chat/procedures/` (the link at
-    `$HOME/.local/share/bmo-agency/deploy` holds the same tree where the variable is unset), never
-    from a checkout that may be ahead of what runs.
-  - Those documents are not part of the system prompt, and a reload tells every session to read a
-    changed one again.
-  - How to file, approve, lease, assign, launch, report and close an item, choose its worker, and
-    mend a failure before moving on is `prompts/agents/chat/procedures/todo.md`.
-- **The room context:** a group room's turn carries `prompts/agents/chat/rules.md`, how its
-  standing requests are read: no member holds the owner's authority, so a member's request beyond
-  what everyone may use is filed for his approval. The owner's chat gets `prompts/agents/chat/owner.md` there instead: the names
+  keepalive ping goes into the same program as the turns」), and the secret request reads it the same way. A
+  supervisor of an account asks for its person's secret: the request names that person on the link, so the console
+  saves into that person's own space; a supervisor of no account names no user, so its request is the platform
+  administrator's.
+- **The draft process is the receiver's** (the receiver's `docs/drafting.md`): the manual says only that the last
+  round's answer is the message and that each round's own question says what it wants. The marks an answer opens
+  with, `<<SEND>>`, `<<SKIP>>`, `<<WAIT>>`, `<<KEEP>>` and `<<APPEND>>`, the first round's freedom to search
+  quietly, and reading a person's `name` memories before a message names them stand in the room block's process
+  rules and in the send tool's `say` manual. The receiver owns the questions, the review round among them.
+- **The room context:** the owner's chat gets `prompts/agents/chat/owner.md` in its room's block: the names
   the owner calls the agents by (the supervisor and its per-room presences, the gates, the runners,
-  the worker), which no room needs.
+  the worker), which no room needs. A group room's block carries no rules document: whose words in a room wake
+  the supervisor at all is the receiver's, settled before the turn.
 - **After them come the three rulebooks every answer has to satisfy:**
   `prompts/rules/answer-content.md`, `prompts/rules/answer-shape.md` and `prompts/rules/plain-writing.md`; then
   the rule against destroying the system, `prompts/rules/self-preservation.md`; then the brain's
   discipline, how the agent reads and writes its long-term memory every turn, read from the brain at
   the launch through its client and left out where no brain answers; then the tool host's paragraph on
   finding and using tools with `bmo use`, read from the tool host at the launch through its client, whole
-  and as the host words it, and left out where the host does not answer; and then the persona, the base
-  layer of the agent's own brain, or the one the turn hands in where the brain gives none
+  and as the host words it, and left out where the host does not answer. The persona that opens the prompt is
+  the base layer of the agent's own brain, or the one the turn hands in where the brain gives none
   (`docs/sessions.md`, 「Document reload」), left out where the delegation chain chose none for the person
   the supervisor serves (`docs/prompt-layers.md`, 「The persona's choice」).
 - **The layers after the harness follow it, never replace it:** the harness opening stands

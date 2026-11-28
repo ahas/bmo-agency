@@ -586,7 +586,7 @@
 
   | Line | Prompt | Setting sources | Skills | MCP | Own commands | Subagent types |
   |---|---|---|---|---|---|---|
-  | chat | harness, platform-rules, organisation, role, personal, persona | none | attached | line, attached | yes | `Explore`, `general-purpose` |
+  | chat | harness, persona, platform-rules, organisation, role, personal | none | attached | line, attached | yes | `Explore`, `general-purpose` |
   | gate | instructions | none | none | none | yes | none |
   | worker | opening, organisation, role, personal, rules | project, local | role, attached | line, attached | yes | `Explore`, `general-purpose` |
   | search, browse | harness, instructions | none | none | line | yes | none |

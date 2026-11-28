@@ -280,8 +280,8 @@ sessions reach it as `my/<entry>` from their next turn.
 - **Its source is one folder of the person's 'my apps',** `<node root>/data/my-apps/<name>/`, beside the
   personal tools' folder, one local git repository an app: the manifest `tool.toml`, its schemas, its code, its
   manuals and its tests, written and committed by the worker run its BMO asks with the app's name (`docs/tools.md`,
-  「The worker ask」). The administrator's apps stand in the data root's own `my-apps/` here. The procedure the run
-  follows is `make-app` among the chat's procedures.
+  「The worker ask」). The administrator's apps stand in the data root's own `my-apps/` here. The guide the run
+  follows is agency's app guide, `prompts/agents/worker/app-guide.md`.
 - **The runner keeps an app's versions** as well as running them: beside a call, the passage's first line may ask it
   one of six things, `{"owner": <account>, "<what>": {…}}`, each answered by one line:
 
@@ -529,7 +529,7 @@ beside it. A person's skills stand at home, never on their PC, and reach only th
 An MCP server is a personal app of its own shape: the source in its folder of 'my apps' holds `mcp.toml` (the tool
 host's `docs/catalogue.md`, 「Kinds」) in place of a manifest, and the runner makes the manifest itself as it places
 it, so everything after the place — the put at home, the pointer, a call's relay, sharing and keeping copies — is an
-app's. The person's BMO has it written by a worker run as it has an app written (the `make-app` procedure) and puts
+app's. The person's BMO has it written by a worker run as it has an app written (by the app guide) and puts
 it with `bmo/app_put`.
 
 - **`mcp.toml`'s `[server]`** names it, `name`, the folder's; `title` and `description`, each a string or a table of

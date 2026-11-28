@@ -1,0 +1,208 @@
+//! The secret request (docs/tools.md, 「The secret request」): a saved secret is answered by its name and path and
+//! never its value; where none is saved, the console's link for the turn's room, each value escaped and the
+//! person named where the session acts for one; a name no secret's file may carry is refused. Its manifest is
+//! held to the tool.
+
+use std::path::Path;
+
+use secret_request_tool::{RequestInput, console_address, request_with};
+use serde_json::{Value, json};
+use tool_call::{CHAT_VARIABLE, DATA_ROOT_VARIABLE, Session};
+
+fn session(data: &Path, owner: Option<&str>, chat: Option<&str>) -> Session {
+  let mut variables =
+    std::collections::BTreeMap::from([(DATA_ROOT_VARIABLE.to_owned(), data.display().to_string())]);
+
+  if let Some(chat) = chat {
+    variables.insert(CHAT_VARIABLE.to_owned(), chat.to_owned());
+  }
+
+  Session {
+    variables,
+    owner_account: owner.map(str::to_owned),
+    ..Session::default()
+  }
+}
+
+fn fields(name: &str, fields: &[&str]) -> RequestInput {
+  RequestInput {
+    name: name.to_owned(),
+    kind: None,
+    fields: Some(fields.iter().map(|field| (*field).to_owned()).collect()),
+    purpose: "reading the inbox".to_owned(),
+  }
+}
+
+fn text(answer: &tool_call::Answer) -> String {
+  serde_json::to_string(answer).unwrap()
+}
+
+// "where none is saved, the console's link for the turn's room, each value escaped, `*` among them"
+#[test]
+fn an_unsaved_secret_is_answered_with_the_console_link_for_the_turn_s_room() {
+  let data = tempfile::tempdir().unwrap();
+  let answer = text(&request_with(
+    &session(data.path(), None, Some("-1001")),
+    &fields("mail-imap", &["USER", "PASSWORD*"]),
+    Some("https://console.example/"),
+  ));
+
+  assert!(
+    answer.contains(
+      "https://console.example/rooms/-1001?secret=mail-imap&fields=USER%2CPASSWORD%2A&for=reading%20the%20inbox"
+    ),
+    "{answer}"
+  );
+  assert!(
+    !answer.contains("user="),
+    "no person is named for a session that acts for none: {answer}"
+  );
+  assert!(!answer.contains("\"isError\":true"), "{answer}");
+
+  let no_room = text(&request_with(
+    &session(data.path(), None, None),
+    &fields("mail-imap", &["USER"]),
+    Some("https://console.example"),
+  ));
+
+  assert!(no_room.contains("answers no room's turn"), "{no_room}");
+
+  let no_address = text(&request_with(
+    &session(data.path(), None, Some("-1001")),
+    &fields("mail-imap", &["USER"]),
+    None,
+  ));
+
+  assert!(no_address.contains("console's address is not set"), "{no_address}");
+  assert!(!no_address.contains("rooms/"), "{no_address}");
+}
+
+// "a saved secret is answered by its name and path, and never its value"
+#[test]
+fn a_saved_secret_is_answered_by_its_name_and_path_never_its_value() {
+  let data = tempfile::tempdir().unwrap();
+  let env = data.path().join("env");
+
+  std::fs::create_dir_all(&env).unwrap();
+  std::fs::write(env.join("github.token"), "the-value").unwrap();
+
+  let answer = text(&request_with(
+    &session(data.path(), None, Some("-1001")),
+    &RequestInput {
+      name: "github.token".to_owned(),
+      kind: Some("github-token".to_owned()),
+      fields: None,
+      purpose: "pushing".to_owned(),
+    },
+    Some("https://console.example"),
+  ));
+
+  assert!(answer.contains("is saved at"), "{answer}");
+  assert!(answer.contains(&env.join("github.token").display().to_string()), "{answer}");
+  assert!(!answer.contains("the-value"), "{answer}");
+  assert!(!answer.contains("rooms/"), "{answer}");
+}
+
+// "a session that acts for a person saves into that person's own space and names them on the link"
+#[test]
+fn a_person_s_session_reads_their_own_space_and_names_them_on_the_link() {
+  let data = tempfile::tempdir().unwrap();
+
+  std::fs::create_dir_all(data.path().join("env")).unwrap();
+  std::fs::write(data.path().join("env").join("mail-imap"), "x").unwrap();
+
+  let answer = text(&request_with(
+    &session(data.path(), Some("8"), Some("-1001")),
+    &fields("mail-imap", &["USER"]),
+    Some("https://console.example"),
+  ));
+
+  assert!(
+    answer.contains("No secret mail-imap is saved"),
+    "the platform's own file is not the person's: {answer}"
+  );
+  assert!(answer.contains("&user=8"), "{answer}");
+
+  let own = data.path().join("env").join("users").join("8");
+
+  std::fs::create_dir_all(&own).unwrap();
+  std::fs::write(own.join("mail-imap"), "x").unwrap();
+
+  let saved = text(&request_with(
+    &session(data.path(), Some("8"), Some("-1001")),
+    &fields("mail-imap", &["USER"]),
+    Some("https://console.example"),
+  ));
+
+  assert!(saved.contains(&own.join("mail-imap").display().to_string()), "{saved}");
+}
+
+// "a name no secret's file may carry, and a request naming both a kind and fields, are refused"
+#[test]
+fn a_bad_name_and_a_request_naming_kind_and_fields_are_refused() {
+  let data = tempfile::tempdir().unwrap();
+  let asked = |name: &str| {
+    text(&request_with(
+      &session(data.path(), None, Some("-1001")),
+      &fields(name, &["USER"]),
+      Some("https://console.example"),
+    ))
+  };
+
+  for name in [".hidden", "key.previous", "a/b", "", "space name"] {
+    let answer = asked(name);
+
+    assert!(answer.contains("\"isError\":true"), "{name}: {answer}");
+    assert!(answer.contains("no secret's name"), "{name}: {answer}");
+  }
+
+  let both = text(&request_with(
+    &session(data.path(), None, Some("-1001")),
+    &RequestInput {
+      name: "mail-imap".to_owned(),
+      kind: Some("imap".to_owned()),
+      fields: Some(vec!["USER".to_owned()]),
+      purpose: "x".to_owned(),
+    },
+    Some("https://console.example"),
+  ));
+
+  assert!(both.contains("not both"), "{both}");
+}
+
+#[test]
+fn the_console_address_is_the_variable_else_agency_s_settings() {
+  let data = tempfile::tempdir().unwrap();
+
+  assert_eq!(console_address(data.path(), |_| None), None);
+
+  std::fs::create_dir_all(data.path().join("env")).unwrap();
+  std::fs::write(data.path().join("env").join("agency.env"), "BMO_CONSOLE_ADDRESS=https://from.file/\n")
+    .unwrap();
+
+  assert_eq!(console_address(data.path(), |_| None).as_deref(), Some("https://from.file/"));
+  assert_eq!(
+    console_address(data.path(), |_| Some("https://from.env".to_owned())).as_deref(),
+    Some("https://from.env")
+  );
+}
+
+#[test]
+fn the_secret_request_entry_is_declared_as_its_tool_answers_it() {
+  let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools").join("secret_request");
+  let manifest: toml::Value =
+    toml::from_str(&std::fs::read_to_string(folder.join("tool.toml")).unwrap()).unwrap();
+  let entry = &manifest["entry"].as_array().unwrap()[0];
+
+  assert_eq!(entry["namespace"].as_str(), Some(secret_request_tool::NAMESPACE));
+  assert_eq!(entry["name"].as_str(), Some(secret_request_tool::NAME));
+  assert_eq!(entry["title"].as_str(), Some(secret_request_tool::TITLE));
+  assert_eq!(entry["description"].as_str(), Some(secret_request_tool::DESCRIPTION));
+  assert!(folder.join(entry["manual"].as_str().unwrap()).is_file());
+
+  let schema: Value =
+    serde_json::from_str(&std::fs::read_to_string(folder.join("secret_request.json")).unwrap()).unwrap();
+
+  assert_eq!(schema["required"], json!(["name", "for"]));
+  assert_eq!(schema["additionalProperties"], false);
+}

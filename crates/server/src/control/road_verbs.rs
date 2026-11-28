@@ -1,6 +1,5 @@
-//! The verbs a room's road performs (docs/api.md, 「Hooks」, `road-verbs`): a procedure read in a room's turn
-//! is held to them (docs/tools.md, 「The procedures」), and only the consumer that holds the rooms knows
-//! them, so agency asks it. The default answers none.
+//! The verbs a room's road performs (docs/api.md, 「Hooks」, `road-verbs`): only the consumer that holds the rooms
+//! knows them, so agency asks it for a caller that holds its words to them. The default answers none.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;

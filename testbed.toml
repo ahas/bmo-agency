@@ -74,10 +74,10 @@ binaries = [
   "harness-providers",
   "node-link",
   "llm-gateway",
-  "procedures-tool",
   "worker-ask-tool",
   "app-put-tool",
   "skill-put-tool",
+  "secret-request-tool",
   "jobs-tool",
   "relay-tool",
   "deepseek-top-up-tool",
@@ -161,18 +161,6 @@ cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-ski
 done
 '''
 
-# Each tool is placed in its folder's .placed/, the folder the tool host reads (docs/tools.md, 「A tool's
-# folder」): the executable the release's bin/ holds, its manifest and the schemas beside it.
-[[deploy.step]]
-id = "place-procedures"
-phase = "before-flip"
-command = '''
-set -eu
-rm -rf tools/procedures/.placed
-mkdir -p tools/procedures/.placed
-cp bin/procedures-tool tools/procedures/tool.toml tools/procedures/.placed/
-'''
-
 # The gateway's members: the seed of the deployment's own file, the provider APIs it serves beside the
 # registry, each with the key file under the data root's env/ that holds its credential. The deployment
 # places the seed only where the file is absent; a file it already holds is the deployment's and is not
@@ -209,6 +197,8 @@ set -eu
 bin/bmo-agency hand-tokens
 '''
 
+# Each tool is placed in its folder's .placed/, the folder the tool host reads (docs/tools.md, 「A tool's
+# folder」): the executable the release's bin/ holds, its manifest and the schemas beside it.
 [[deploy.step]]
 id = "place-worker-ask"
 phase = "before-flip"
@@ -216,7 +206,7 @@ command = '''
 set -eu
 rm -rf tools/worker_ask/.placed
 mkdir -p tools/worker_ask/.placed
-cp bin/worker-ask-tool tools/worker_ask/tool.toml tools/worker_ask/worker_ask.json tools/worker_ask/.placed/
+cp bin/worker-ask-tool tools/worker_ask/tool.toml tools/worker_ask/worker_ask.json tools/worker_ask/manual.md tools/worker_ask/.placed/
 bmo-pocket put tools/worker_ask/.placed --placed --service agency --allow room.tools
 '''
 
@@ -227,7 +217,7 @@ command = '''
 set -eu
 rm -rf tools/app_put/.placed
 mkdir -p tools/app_put/.placed
-cp bin/app-put-tool tools/app_put/tool.toml tools/app_put/app_put.json tools/app_put/.placed/
+cp bin/app-put-tool tools/app_put/tool.toml tools/app_put/app_put.json tools/app_put/manual.md tools/app_put/.placed/
 bmo-pocket put tools/app_put/.placed --placed --service agency --allow room.tools
 '''
 
@@ -238,8 +228,19 @@ command = '''
 set -eu
 rm -rf tools/skill_put/.placed
 mkdir -p tools/skill_put/.placed
-cp bin/skill-put-tool tools/skill_put/tool.toml tools/skill_put/skill_put.json tools/skill_put/.placed/
+cp bin/skill-put-tool tools/skill_put/tool.toml tools/skill_put/skill_put.json tools/skill_put/manual.md tools/skill_put/.placed/
 bmo-pocket put tools/skill_put/.placed --placed --service agency --allow room.tools
+'''
+
+[[deploy.step]]
+id = "place-secret-request"
+phase = "before-flip"
+command = '''
+set -eu
+rm -rf tools/secret_request/.placed
+mkdir -p tools/secret_request/.placed
+cp bin/secret-request-tool tools/secret_request/tool.toml tools/secret_request/secret_request.json tools/secret_request/manual.md tools/secret_request/.placed/
+bmo-pocket put tools/secret_request/.placed --placed --service agency --allow room.tools
 '''
 
 [[deploy.step]]
@@ -253,7 +254,7 @@ cp bin/jobs-tool tools/jobs/tool.toml tools/jobs/file_item.json tools/jobs/stop_
 bmo-pocket put tools/jobs/.placed --placed --service agency --allow jobs.file
 '''
 
-# The tool host's registry holds no tool of agency's named `delegate` or `room_grant`, since no folder under tools/
+# The tool host's registry holds no tool of agency's named `delegate`, `room_grant` or `procedures`, since no folder under tools/
 # declares one: a deployment that finds one registered for agency takes it out, once the new server stands
 # (docs/tools.md, 「A tool's folder」).
 [[deploy.step]]
@@ -261,7 +262,7 @@ id = "take-delegate"
 phase = "after-health"
 command = '''
 set -eu
-for name in delegate room_grant; do
+for name in delegate room_grant procedures; do
   if bmo-pocket list | grep -q "^$name .* for the service agency:"; then
     bmo-pocket take "$name" --service agency
   fi

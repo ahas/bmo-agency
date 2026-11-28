@@ -14,6 +14,7 @@ name = "skill_put"
 title = "Save a personal skill"
 description = "Save a skill of the person you serve — its SKILL.md and reference files, whole — kept at home, where it reaches only the agents the person attaches it to; or remove one of their own."
 input = "skill_put.json"
+manual = "manual.md"
 capabilities = ["room.tools"]
 
 [entry.listing]

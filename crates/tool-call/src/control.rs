@@ -1,4 +1,4 @@
-//! Agency's server as a placed tool reaches it (docs/tools.md, 「The procedures」): the port and the token the
+//! Agency's server as a placed tool reaches it (docs/tools.md, 「Agency's server as a tool reaches it」): the port and the token the
 //! tool's own environment names, else those the data root's `env/agency.env` names, the file the server's unit
 //! takes its environment from. The tool host hands a placed tool a clean environment, so the file is what a
 //! deployment's tool reads.

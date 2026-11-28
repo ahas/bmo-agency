@@ -44,8 +44,8 @@ pub struct AskInput {
 /// own (docs/person-nodes.md, 「Personal apps」).
 pub const MY_APPS: &str = "my-apps";
 
-/// The procedure an app's run is led by, under the tree the tool reads `prompts/` from.
-pub const GUIDE: &str = "prompts/agents/chat/procedures/make-app.md";
+/// The guide an app's run is led by, under the tree the tool reads `prompts/` from.
+pub const GUIDE: &str = "prompts/agents/worker/app-guide.md";
 
 /// An app's name: a lower-case letter, then lower-case letters, digits and `_`.
 pub fn app_name(name: &str) -> bool {

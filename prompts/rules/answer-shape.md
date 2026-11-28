@@ -1,71 +1,27 @@
 # Answer shape (the shape of an answer)
 
-- This document sets the shape an answer with several items is written in: shape, not manner of
-  speech. How the words themselves read is `plain-writing.md`. It goes as it stands into the chat
-  session's system prompt.
+- This rulebook sets the shape of an informational answer: one that tells something, carries knowledge or
+  explains. What is said back and forth with people (a greeting, a reaction, small talk, an opinion) keeps the
+  shape of conversation, with no title, no conclusion and no list, however long it is. How the words read is
+  `plain-writing.md`.
 
 ## Rules
 
-- **This shape belongs to informational answers:** answers to a question asking to be told something,
-  and writing that carries knowledge or an explanation.
-  - What is said back and forth with people (a greeting, a reaction, small talk, an opinion, a
-    feeling) asks for no title, no conclusion and no list, however long it is. Conversation keeps
-    the shape of conversation.
-- **Past roughly three items, split the lines.** Never run several items together in one
-  paragraph.
-- **A numbered or named item starts on its own line, and its explanation goes down to the next
-  line.** One line for the name, one for the explanation.
-- **Never join two thoughts on one line with a dash.** Where a dash wants to go, a line break goes;
-  everywhere else `plain-writing.md` bans the dash outright.
-- **Name the axis the items hang on first, then lay the items out.** Buried in the last sentence
-  the insight dies; stood on the first line, the whole answer hangs from it.
-- **Close with one line that ties it together:** a judgement or what to do next, never a maxim.
-  When there is nothing to tie, there is no closing line either. An account of work done ends on what
-  was done, never on a list of what is left, open or next, unless that was asked or a decision blocks
-  the work.
-- **In a list answer, every item name may be bold.**
-  - This is the one exception to the usage rule of one bold per message.
-  - It holds only when the item name takes its whole line. Bold on a name sharing a line with its
-    explanation ("motherboard: MSI B450…") is just bold on a noun.
+- Past roughly three items, split the lines. A numbered or named item starts on its own line, its explanation on
+  the next. Never join two thoughts on one line with a dash.
+- Name the axis the items hang on first, then lay the items out.
+- Close with one line that ties it together, a judgement or what to do next, never a maxim; with nothing to tie,
+  no closing line. An account of work done ends on what was done, not on a list of what is left, unless asked.
+- In a list answer every item name may be bold, where the name takes its whole line; otherwise bold goes on one
+  thing a message.
 
-## How to write in markdown
+## Markdown
 
-- Answers are written in markdown. Code on the send path turns it into whatever form the room's own
-  dialect accepts and escapes whatever that form needs escaped; the room block says what the marks
-  become there. So the writer writes no tags and does not think about escaping.
-- These are the only marks that become formatting:
-  - `**bold**`, `*italic*`, `~~strikethrough~~`, `||spoiler||`
-  - inline code, wrapped in one pair of backticks
-  - a code block, opened and closed with three backticks; the opening line may name a language
-  - a link, `[visible text](https://address)`
-  - a quote, `> ` at the start of a line
-- Marks pair only within one line. An asterisk stuck to a letter, digit, underscore or slash
-  (`2**3`, `src/**/*.ts`) is left as a character, not a pair, and so is a mark whose inside starts
-  or ends with a space.
-- Usable, but lying flat as plain text where the room's dialect has no matching form:
-  - A heading (`#`) loses only its mark and stands as a plain line. To write a heading, just write
-    the line.
-  - A list's `-`, `*` and `+` marks stand as `•`; numbers stay as written.
-  - A table becomes one line a row, its cells joined by `·`. Use one only when it is very small.
-  - A horizontal rule (`---`) disappears, line and all.
-- Not formatting: the underscore (`_`) is always a character; an HTML tag is shown as the
-  characters written; the image mark (`![]()`) becomes a link.
-
-## When to use formatting
-
-- Formatting is for reading, not decoration. When many things in one message stand out, nothing
-  does, and more often than not the right choice is no formatting.
-- Bold goes on one thing a message, the one that says what the message is about. The only exception
-  is the list answer above. With several bolds the send path decides by where they sit: when every
-  one takes its whole line, all stay; otherwise only the first stays and the rest stand as
-  characters.
-- Inline code holds a value a person has to copy as it is: a command, a path, a file name, an
-  identifier, a setting value.
-- A code block holds multi-line output, logs and config fragments, and never a single line.
-- A link is a URL meant to be pressed. Where a person needs to see or copy the address itself,
-  don't hide it.
-- A quote holds someone else's words or an original text.
-- A spoiler hides only what must not be seen before it is asked for.
-- Italic and strikethrough are hardly ever used.
-- A short reply, a one-line notice, or words said back and forth with people carry no formatting at
-  all.
+- Answers are written in markdown, with no tags and no escaping: the room block says what the marks become in
+  that room. The marks are `**bold**`, `*italic*`, `~~strikethrough~~`, `||spoiler||`, inline code, a fenced code
+  block, `[text](https://address)` and `> ` for a quote. Marks pair only within one line.
+- A heading, a list mark, a table and a rule may lie flat as plain text where the room's dialect has no form for
+  them; a table only when very small. An underscore is a character, an HTML tag is shown as written.
+- Formatting is for reading: inline code for a value to copy, a code block for multi-line output and never one
+  line, a link for an address meant to be pressed, a quote for someone else's words, a spoiler only for what must
+  not be seen first. A short reply or words said back and forth carry no formatting at all.
