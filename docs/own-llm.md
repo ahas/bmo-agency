@@ -716,7 +716,10 @@ never the model's name.
     reminder tags, ahead of the person's words and after any tool results it opens with; a run with no
     user message before it goes into the one right after; a run between two answers is left to LiteLLM's
     own turning. The hook reads nothing but the request's own order, so the conversation sent again on
-    the next request is folded the same way and the engine finds the state it saved.
+    the next request is folded the same way and the engine finds the state it saved. A prompt-cache breakpoint
+    Claude Code set on a folded message's text stays on the block it becomes, since the program marks the
+    conversation's last message, often a system turn, and a backend that caches by breakpoints, the
+    Anthropic API among them, caches nothing past the system prompt without it.
   - **A run's sampling settings are carried from a header into the request.** Claude Code has no word for
     most of what the backend samples with, so a run that names sampling settings sends them on every
     request in a sampling header — a JSON object of the backend's own parameter names and numbers, with

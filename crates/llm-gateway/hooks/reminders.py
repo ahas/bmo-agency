@@ -37,16 +37,25 @@ def blocks_of(content) -> list:
 
 
 def reminder_blocks(message: dict) -> list:
-    """One system message as the blocks it becomes inside a user turn: its text between the tags."""
+    """One system message as the blocks it becomes inside a user turn: its text between the tags.
+
+    A cache breakpoint the program set on any of its text blocks is carried onto the wrapped block, since the
+    program marks the conversation's last message for the prompt cache and that message is often a system run;
+    dropping the mark would leave every turn's conversation uncached at a backend that caches by breakpoints.
+    """
     blocks = blocks_of(message.get("content"))
-    text = "\n".join(
-        block["text"]
+    texts = [
+        block
         for block in blocks
         if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
-    )
+    ]
+    text = "\n".join(block["text"] for block in texts)
     rest = [block for block in blocks if not (isinstance(block, dict) and block.get("type") == "text")]
-    wrapped = [{"type": "text", "text": f"{REMINDER_OPEN}\n{text}\n{REMINDER_CLOSE}"}] if text else []
-    return wrapped + rest
+    wrapped = {"type": "text", "text": f"{REMINDER_OPEN}\n{text}\n{REMINDER_CLOSE}"}
+    marks = [block["cache_control"] for block in texts if block.get("cache_control")]
+    if marks:
+        wrapped["cache_control"] = marks[-1]
+    return ([wrapped] if text else []) + rest
 
 
 def with_reminders(user: dict, run: list) -> dict:

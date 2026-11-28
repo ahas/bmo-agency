@@ -96,4 +96,18 @@ describe("the gateway's reminder hook", () => {
       content: [{ type: "text", text: "<system-reminder>\nnotice\n</system-reminder>" }, picture, { type: "text", text: "hello" }],
     }]));
   });
+
+  test("carries a cache breakpoint set on a folded system turn onto its wrapped block", async () => {
+    const mark = { type: "ephemeral" };
+    const result = { type: "tool_result", tool_use_id: "t1", content: "ok" };
+    const [marked] = await hook([
+      // Claude Code marks the conversation's last message for the prompt cache, often the system turn it ends on.
+      { data: body([words, answer, { role: "user", content: [result] }, { role: "system", content: [{ type: "text", text: "notice", cache_control: mark }] }]) },
+    ]);
+
+    expect(marked).toEqual(body([words, answer, {
+      role: "user",
+      content: [result, { type: "text", text: "<system-reminder>\nnotice\n</system-reminder>", cache_control: mark }],
+    }]));
+  });
 });
