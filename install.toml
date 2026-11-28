@@ -188,8 +188,8 @@ until curl -sf -o /dev/null -H @"$header" "$base/supervisors"; do
   fi
   sleep 2
 done
-jq -n --arg name "$(field AGENCY_AGENT_KEY)" --arg label "$(field AGENCY_AGENT_NAME)" \
-  '{"name": $name, "label": $label, "provider": "claude-code", "model": "claude-opus-5", "effort": "high"}' |
+jq -n --arg name "$(field AGENCY_AGENT_KEY)" --arg shown "$(field AGENCY_AGENT_NAME)" \
+  '{"name": $name, "label": $shown, "provider": "claude-code", "model": "claude-opus-5", "effort": "high"}' |
   curl -sf -o /dev/null -H @"$header" -H 'Content-Type: application/json' --data-binary @- "$base/supervisors"
 '''
 done = '''
