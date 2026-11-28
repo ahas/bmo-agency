@@ -79,6 +79,14 @@ pub fn hand_tokens(data_root: &Path) -> Result<Answer, VerbError> {
   let dir = places_dir(data_root);
   let mut lines = Vec::new();
   let mut faults = Vec::new();
+  // A machine whose agents have stood no place yet, one just installed, has no places to rewrite.
+  if !dir.exists() {
+    return Ok(Answer::from(vec![format!(
+      "{} stands nowhere yet, so no place holds a token to hand",
+      dir.display()
+    )]));
+  }
+
   let mut places: Vec<_> = std::fs::read_dir(&dir)
     .map_err(|why| VerbError::Refused(format!("{}: {why}", dir.display())))?
     .filter_map(Result::ok)

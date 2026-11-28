@@ -3313,7 +3313,7 @@ enters the prefix.
     (「One standing pane per supervisor」). A place no launch composes again keeps what it holds until
     `bmo-agency hand-tokens` rewrites it, which a deployment runs once its new server stands: every place's program has each token it holds by value replaced
     by its file, its identity made afresh, and a program standing on it goes on as it is until it next
-    starts.
+    starts; on a machine whose agents have stood no place yet, one just installed, it rewrites nothing and says so.
 - **The pane's terminal is the head's to hand on.** The program draws on the terminal of the pane it
   stands in, and nothing the launcher holds says what that terminal is — a job's runner is a unit with no
   terminal at all. So the head, as it starts the program, lays the pane's own `TERM`, `COLORTERM`,
