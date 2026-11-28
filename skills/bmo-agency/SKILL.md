@@ -28,7 +28,7 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 
 ## Filing an item
 
-1. Work a repository owns (its code, or the infrastructure its own service stands on) is filed as an item and
+1. Work a repository owns (its code, or the infrastructure its own service runs on) is filed as an item and
    done by a worker, in the run the instruction arrives in. Host work no repository's service owns is yours to do
    with your own hands, never filed. Work that needs both is split.
 2. Call `agency/file_item` with `queueName`, `title` and `brief`. Name `repository` exactly as `bmo repository
@@ -52,7 +52,7 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    with `stepsCheck` set to that mark.
 6. A problem you cannot settle in your turn (a design question, a stubborn bug, an analysis) is filed the same
    way with its whole context in the brief, naming a stronger model where it needs one. One more condition on
-   work that already stands goes onto that item as a note, never a second item.
+   work already filed goes onto that item as a note, never a second item.
 
 ## Approving a draft
 
@@ -80,7 +80,7 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    built-in `worker` where it names none), `roleName` the role you judged, and `item` as you read it, its `scope`
    the room it was filed from. The answer's `workerName` and `assignmentId` are the hold, which nothing lets go by
    itself: release it with `mcp__agency__release_worker` if you will not run it, and give the lease back. Asking again for the same
-   item and holder answers the standing hold.
+   item and holder answers with the existing hold.
 4. `mcp__agency__run_job` once with `assignmentId`, `itemId`, `leaseId`, `holderName` and the same `item`. Never twice for one
    assignment or lease; a rerun after a failure is a new launch made only after the cause is repaired. Say the
    launch in one short line.
@@ -128,7 +128,7 @@ the same run, a draft the owner approves, never you:
   `check` runs; its entries under the `bmo` namespace asking `room.tools` unless the owner names others; any grant
   named for the owner; and that the run puts nothing live.
 
-The guide, `docs/authoring.md`, covers where a tool stands, its manifest field by field, its schemas, the namespace,
+The guide, `docs/authoring.md`, covers where a tool's files go, its manifest field by field, its schemas, the namespace,
 capabilities and grants that decide who sees it, the call protocol and an example in each of Rust, TypeScript and
 Python. A worker never puts a tool live; once its close has merged:
 
@@ -208,7 +208,7 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `not-owner` | Only the owner stops a job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
-| `no-job`, `not-found` | Nothing stands under that id; read the item or the job again. |
+| `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
 | `conflict`, `gone` | The job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
 | `upstream-failed` | The job service did not answer; call again once it does. |
 | status 422 on a fallback | The road is one the agent already holds or its own, or the agent names no road of its own; name another road. |

@@ -76,7 +76,7 @@ why.
 | `bad-request` | Fix the argument the sentence names and call again. |
 | `no-turn` | Call from within a turn you are carrying. |
 | `unknown-repository` | Run `bmo repository list` and name the repository exactly as listed. |
-| `foreign-repository` | The repository is not one your work may stand on; tell the asker so. |
+| `foreign-repository` | The repository belongs to another account or unit, and your work may not run in it; tell the asker so. |
 | `too-many-checkouts` | Name fewer repositories in `repositories`, or split the work into items tied by a `series=<name>` label. |
 | `agent-unnamed` | Add `agent=<name>`, or `model=<model>` with `role=<role>`, from the agents the sentence lists. |
 | `unknown-agent` | Name an agent the sentence or `agent-unnamed` lists. |

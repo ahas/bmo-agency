@@ -1,60 +1,47 @@
-# bmo/worker_ask, and the personal apps it writes
+# bmo/worker_ask
 
-A personal app is a tool of the person you serve, built and run on their own PC, which their sessions reach as `my/<name>` and nobody else's do. Making one is a `bmo/worker_ask` naming the app, then this put.
+Hands a run of the worker role a small coding task, such as a one-file change or a question about a checkout, and
+answers with the run's words and the files it changed. It files no item, takes no lease and leaves no report. A
+task that needs a record, a report, an approval, more than one worker or a change that ships with a repository is
+filed as an item instead.
 
+The call waits for a free slot of the worker role and for the run to end, however long both take; it is never
+refused for being busy.
 
-- **An app is made for the person you serve, on their word:** they ask for a tool of their own, or agree when you
-  offer one for a request of theirs that keeps coming back. A one-off is answered now with what the shell gives, and
-  no app is made for it.
-- **Name it first:** a lower-case letter, then lower-case letters, digits and `_`, in English, saying what it does
-  (`weekly_summary`). The name is the app's folder's, its tool's and its one entry's, so it is called as
-  `my/<name>`. An app already standing under the name is changed, not made again.
-- **Have a worker run write it:** `bmo/worker_ask` with `app` set to the name and `words` saying, in English, what
-  the tool must do, the arguments it takes and what it answers, as the person put it. The run works in the app's
-  folder on the person's PC and follows the guide below. A change is asked the same way, its words saying what to
-  change. Read its answer: it names the files and the commit, or why it stopped.
-- **Put it:** `bmo/app_put` with the name. It builds the folder on the PC into a new version, puts the tool's
-  description at home and points both at it. Its answer names the version and the entries; from your next turn the
-  tool is among your tools as `my/<name>`, and you call it as any tool. Tell the person it is ready and what it
-  does.
-- **A refusal says why.** A build or a manifest the tool host refuses goes back to a worker ask with the refusal's
-  words. An organisation that does not let the person make apps, or a permission it leaves off, is said to the
-  person as it is; nothing goes around it.
-- **Going back and removing are the person's word alone:** `bmo/app_put` with `action` `back` sends the app back to
-  the version before, or the `version` named; `action` `remove` takes it away, its source and its data staying on
-  the PC. The person does both themselves in the console's settings, under their personal apps.
-- **An app may have a screen of its own,** where the person wants to see or work its data themselves: ask the worker
-  run for it in the same words, saying what the screen shows and what it lets the person do. Once it is put, the
-  screen stands in the person's console sidebar under their apps, for them alone; it reads and writes only through the app's
-  own tool, and while their PC is off it says it cannot be opened.
-- **Its text is written in the person's language.** Titles and descriptions are a plain string in the language the
-  person speaks with you; add other languages (`ko`, `en`, `ja`, `zh-CN`) only when the person asks for them, and
-  never translate unasked. The person, or the store's fill-other-languages action, fills them later.
-- **An MCP server is an app of its own shape:** where the person wants an existing MCP server — one at an address,
-  or one that runs as a command — reached as their tools, ask the worker run for an MCP server rather than an app,
-  saying which in the same words: its address and how it signs in, or the command and the code it runs. It is put
-  with `bmo/app_put` as an app is, and its tools stand as `my/<tool>`. A remote server's sign-in secret is one the
-  person saves in the console's secret store by the name the server names; tell them the name, never ask for the value.
-- **A skill is instructions, not a tool:** where the person wants a way of working written down for their agents —
-  a checklist, a procedure, a style — write it yourself as a skill and save it with `bmo/skill_put`: `name` (a
-  lower-case letter, then lower-case letters, digits and `-`), and `files`, `SKILL.md` and any reference files, whole.
-  `SKILL.md` opens on front matter, `name` (the skill's) and `description` (one sentence an agent reads to know when
-  to use it), with `title` where a screen should show a friendlier name, then the instructions in plain words. A
-  skill reaches only the agents the person attaches it to, in the organisation screen's agents tab, under skills and MCP; tell them so. A
-  change saves the whole skill again; `action` `remove` takes it away, only on the person's word.
-- **An app reaches nothing but its own folders,** and the network and secrets only as its manifest names them:
-  the host names it calls and the names of the person's secrets it reads, which the person's organisation must allow;
-  a put asking for what it does not allow is refused, and that is said to the person as it is. Each secret is one
-  the person saves themselves in the console's settings, under the secret store, by the name the app reads; tell them the name, never ask for
-  the value. No other tool and no file of the person's outside the app: a request that needs either is said to the
-  person as something a personal app cannot do yet.
+## Arguments
 
+- `words` (required): the task, in English, as the worker run is given it. The run never sees this conversation:
+  say everything it needs.
+- `folder`: the absolute path the run works in, made if it does not exist. default: your scratch workspace. Name a
+  repository's checkout only in the owner's own turn; a checkout on another node cannot be named.
+- `app`: a personal app of the person you serve, by its name (a lower-case letter, then lower-case letters, digits
+  and `_`). The run works in that app's folder on their PC and follows the app guide; `bmo/app_put` then puts it.
+  Not with `folder`.
 
-## A small coding task with no item
+```
+bmo use bmo/worker_ask --json '{"words": "<the task, in English>"}'
+bmo use bmo/worker_ask --json '{"words": "<the task, in English>", "folder": "<absolute path>"}'
+bmo use bmo/worker_ask --json '{"words": "<what the app must do, its arguments and its answer>", "app": "weekly_summary"}'
+```
 
-- `bmo/worker_ask` hands a run of the worker role a small coding task and answers with its words and the files it
-  changed: a one-file change, a question about a checkout. It writes no item, takes no lease and leaves no report.
-- A task worth keeping or reviewing is an item instead: one that needs a record, a report, an approval, more than
-  one worker or a change that ships with a repository.
-- Its folder is your scratch workspace where none is named; a repository's checkout is named only in the owner's
-  own turn. It waits for a slot of the worker role, never refused for being busy.
+Answer, as text: the run's own answer, then, where it changed files in the folder, `Files changed:` and one
+`- <path>` line per file.
+
+## Refusals
+
+An answer with `isError: true` is a refusal; its text says why.
+
+| Refusal | What to do |
+|---|---|
+| `words must not be empty` | Call again with the task in `words`. |
+| `invalid arguments: worker_ask: ...` | Fix the argument the text names and call again. |
+| `name an app or a folder, not both` | Call again with only one of `app` and `folder`. |
+| `this session acts for no person, and makes no personal app` | Only a session acting for a person makes apps; leave `app` out or tell the asker so. |
+| `"<app>" is no app's name: ...` | Call again with a name of a lower-case letter, then lower-case letters, digits and `_`. |
+| `the guide ... could not be read: ...` | The app guide is missing from agency's deployment; tell the owner. |
+| `<folder> is <repository>'s checkout on <node>, and this tool names no folder on that node` | Name a folder on this machine, or file the work as an item for that repository. |
+| `<folder> is <repository>'s checkout, which may be named only in the owner's turn; name another folder` | Leave `folder` out or name another folder; in the owner's own turn the checkout may be named. |
+| `<path> could not be made: ...` | Name a folder you may write to. |
+| `the slot was given back (<state>) before it was let in` | The slot was cancelled before the run started; call again. |
+| `the worker run was not started: ...`, `the run did not come back: ...` | Read the reason; call again once it is fixed, or file the task as an item. |
+| `no slot was asked: ...`, `the slot ...`, `agency answered ... with no ...`, `agency could not be asked ...`, `the repositories could not be read: ...` | Agency did not serve the call; call again once it answers. |
