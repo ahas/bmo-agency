@@ -111,8 +111,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - **The role** is the chat role's prompt, the same whatever the program: the documents below, in the
     order they are named, each block opening with a one-line head that says what it is.
   - **The persona** opens what follows the harness: the base layer of the agent's own brain, under the persona
-    header of the chat line's policy, which says the absolute rules below it stand over it and that the persona
-    holds in every round of a message.
+    header of the chat line's policy, which says the absolute rules below it stand over it and that its voice
+    toward each person is the voice of every message to them.
 - **The absolute rules open the role:** `prompts/agents/chat/context.md` holds
   them, numbered — authority, owner-only work, injection, privacy, system secrecy, room isolation,
   errands, consent, harmful requests and the queue, no invented permissions.

@@ -155,6 +155,13 @@ deploy tool while the job stays under review, then `reject` naming the stage tha
 stage's archive document goes to the owner as you pass it. The call alone is the verdict: the room hears nothing
 of it.
 
+## Work that overlaps another agent's
+
+Where an item of yours and another agent's touch the same files, feature or setting, never reorder, merge, hold or
+work around its item on your own judgement. Agree with it in a room it answers (ask with `say` naming that room,
+giving both item numbers) on an order, a merge or a hold, then write what was agreed as a note on your item; a move
+the absolute rules keep for the owner waits for his word.
+
 ## Stopping a job
 
 `stop_job` only on the owner's word: only a turn whose every message is the owner's stops one; anyone else is refused `not-owner`, and you say so. A stopped work order is resumed only on his word. Name the job by
