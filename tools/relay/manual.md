@@ -2,7 +2,8 @@
 
 Both hand a line from you to another person's BMO. The sender is always the agent whose turn makes the call; no
 argument names it. The receiving BMO reads the line as another agent's word, never its person's, and may refuse
-it. Every line is recorded for both sides, whatever came of it. A call waits until the receiving BMO's turn ends.
+it. Every line is recorded for both sides, whatever came of it. A call waits until the receiving BMO's turn ends. Neither reaches another
+supervisor of your own person: say the line in a room it answers, by the name that wakes it.
 
 ## bmo/relay
 

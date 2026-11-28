@@ -235,8 +235,8 @@ pub async fn brief(place: &Path, payload: &Value) -> Option<String> {
   }
 
   let situation = situation_of(&tool, payload);
-  let (manual, lessons, raw) =
-    tokio::join!(manual_of(&tool), lessons_of(&situation), used(&[&tool, "--describe", "--raw"]));
+  let raw_described = [tool.as_str(), "--describe", "--raw"];
+  let (manual, lessons, raw) = tokio::join!(manual_of(&tool), lessons_of(&situation), used(&raw_described));
   let mut parts = Vec::new();
   let server = skill_server(&tool, raw.as_deref());
   let skill_mark = format!("skill:{server}");

@@ -2,7 +2,8 @@
 
 Tops the DeepSeek balance up by one amount. It pays on DeepSeek's web platform in the owner's own Firefox on this
 machine, out of his sight, with the card saved in the console's secret store, and signs in with the saved DeepSeek
-login only where DeepSeek asks. A call pays at most once and never tries a payment again by itself.
+login only where DeepSeek asks. A call pays at most once and never tries a payment again by itself. Call it only
+with the amount the owner names, and again only on his new word, whatever it answered.
 
 ## Arguments
 
