@@ -18,6 +18,21 @@ fn the_tool_a_call_names_is_its_namespace_and_name_and_through_the_toolbook_the_
 }
 
 #[test]
+fn a_tools_skill_is_its_registered_services_and_its_namespaces_where_the_host_names_none() {
+  use agency_server::verbs::tool_brief::skill_server;
+
+  let raw = |service: serde_json::Value| {
+    json!({ "namespace": "bmo", "name": "todo_list", "service": service }).to_string()
+  };
+
+  assert_eq!(skill_server("bmo/todo_list", Some(&raw(json!("bmo-job")))), "job");
+  assert_eq!(skill_server("bmo/node_exec", Some(&raw(json!("agency")))), "agency");
+  assert_eq!(skill_server("bmo/say", Some(&raw(json!(null)))), "bmo");
+  assert_eq!(skill_server("mail/mail_read", None), "mail");
+  assert_eq!(skill_server("mail/mail_read", Some("not json")), "mail");
+}
+
+#[test]
 fn a_situation_is_the_tool_and_its_arguments_short_text() {
   let situation = situation_of(
     "bmo/node_exec",

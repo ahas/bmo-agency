@@ -4067,13 +4067,15 @@ Launch adapters require an installed archive before opening included work. Refus
   session token, and hands them to the program as the call's added context. A manual is handed whole up to 24,000
   characters, and only a longer one is cut there. It keeps the tools it briefed in the place, one file a session, so
   each tool is briefed once a session.
-- **A server's skill comes with the first call of any of its tools,** once a session, beside the tool's own manual
-  where the tool host describes one and in its place where it does not: a plugin's own MCP server, whose tools
-  `bmo use --describe` does not know, and a namespace whose entries the host describes with a line alone are told
-  how they are used the same way. The skill is read from the service's deploy tree, the shallowest `SKILL.md` under
-  a `skills` folder of `~/.local/share/bmo-<server>/deploy`, never one under its `tests`, `fixtures` or `examples`
+- **A service's skill comes with the first call of any of its tools,** once a session, beside the tool's own manual
+  where the tool host describes one and in its place where it does not. The service is the repository the tool host
+  says the tool is registered for, the `service` of its description (`bmo use <tool> --describe --raw`), its `bmo-`
+  left off, so `bmo/todo_list`, registered for `bmo-job`, is briefed with the job service's skill; where the host
+  names none, as for a plugin's own MCP server, whose tools `bmo use --describe` does not know, or a tool put by
+  hand, the tool's namespace is taken as the service. The skill is read from the service's deploy tree, the shallowest
+  `SKILL.md` under a `skills` folder of `~/.local/share/bmo-<service>/deploy`, never one under its `tests`, `fixtures` or `examples`
   folders, whose fixtures may hold another service's skills, nor under what a build or a package manager fills; its
-  front matter is left out, and it is handed whole up to the same bound. The session's list marks the server as
+  front matter is left out, and it is handed whole up to the same bound. The session's list marks the service as
   briefed, so the skill is not handed again with its other tools.
 - **A brief never stands in a call's way.** Where the token is missing, the tool host or the brain does not answer
   within a few seconds, or neither gives anything, the hook hands nothing and the call goes on as it would.

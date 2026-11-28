@@ -1,6 +1,6 @@
 //! The tool brief (docs/agent-control.md, 「The tool brief」): a `PreToolUse` hook on every MCP tool that hands the
-//! program, with a tool's first call in a session, the tool's manual as the toolbook describes it, its server's
-//! skill with the first call of any of that server's tools, and the brain's lessons for it; it hands nothing on any
+//! program, with a tool's first call in a session, the tool's manual as the toolbook describes it, its service's
+//! skill with the first call of any of that service's tools, and the brain's lessons for it; it hands nothing on any
 //! later call of it, nor where none of them can be read in time.
 
 use std::collections::BTreeSet;
@@ -132,6 +132,19 @@ fn find_skill(folder: &Path) -> Option<PathBuf> {
   None
 }
 
+/// The service whose skill a tool is briefed with: the repository the tool host says it is registered for, its
+/// `bmo-` left off, from the host's own description of it as `bmo use <tool> --describe --raw` prints it; the tool's
+/// namespace where that names none, as for a plugin's own MCP server or a tool put by hand.
+pub fn skill_server(tool: &str, raw: Option<&str>) -> String {
+  let service = raw
+    .and_then(|printed| serde_json::from_str::<Value>(printed).ok())
+    .and_then(|shape| shape.get("service").and_then(Value::as_str).map(str::to_owned))
+    .map(|service| service.strip_prefix("bmo-").map(str::to_owned).unwrap_or(service))
+    .filter(|service| !service.is_empty());
+
+  service.unwrap_or_else(|| tool.split('/').next().unwrap_or_default().to_owned())
+}
+
 // The tool's description and manual as the toolbook describes it, cut to the bound.
 async fn manual_of(tool: &str) -> Option<String> {
   let text = described_text(&used(&[tool, "--describe"]).await?);
@@ -222,16 +235,17 @@ pub async fn brief(place: &Path, payload: &Value) -> Option<String> {
   }
 
   let situation = situation_of(&tool, payload);
-  let (manual, lessons) = tokio::join!(manual_of(&tool), lessons_of(&situation));
+  let (manual, lessons, raw) =
+    tokio::join!(manual_of(&tool), lessons_of(&situation), used(&[&tool, "--describe", "--raw"]));
   let mut parts = Vec::new();
-  let server = tool.split('/').next().unwrap_or_default().to_owned();
+  let server = skill_server(&tool, raw.as_deref());
   let skill_mark = format!("skill:{server}");
 
   if let Some(manual) = manual {
     parts.push(format!("How {tool} is used:\n{manual}"));
   }
 
-  // The server's skill, beside the tool's own manual or in place of it, once a session.
+  // The service's skill, beside the tool's own manual or in place of it, once a session.
   if !briefed(place, session).contains(&skill_mark)
     && let Some(root) = std::env::home_dir().map(|home| home.join(".local/share"))
     && let Some(skill) = skill_of(&root, &server)
