@@ -105,16 +105,19 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
 }
 
 #[test]
-fn the_file_item_tool_takes_the_repository_and_says_how_work_across_repositories_is_filed() {
+fn the_file_item_tool_takes_the_repository_and_its_skill_says_how_work_across_repositories_is_filed() {
   let listed = tools(Some("chat-agent"));
   let file_item = listed.iter().find(|tool| tool.name == "file_item").expect("file_item is listed");
   let input = &openapi()["components"]["schemas"]["FileItem"];
 
+  let skill =
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/skills/bmo-agency/SKILL.md")).unwrap();
+
   assert!(input["properties"]["repository"].is_object(), "{input}");
+  assert!(file_item.description.contains("File an item"), "{}", file_item.description);
   assert!(
-    file_item.description.contains("repository") && file_item.description.contains("repositories label"),
-    "{}",
-    file_item.description
+    skill.contains("its label `repositories` naming every one"),
+    "the skill says how work across repositories is filed"
   );
 }
 
