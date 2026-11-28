@@ -16,7 +16,8 @@ WorkingDirectory=%h/.local/share/bmo-agency/deploy
 ExecStart=%h/.local/share/bmo-agency/deploy/bin/agency-server --data-root %h/.local/share/bmo/data
 EnvironmentFile=%h/.local/share/bmo/data/env/agency.env
 Environment=BMO_DATA_DIR=%h/.local/share/bmo/data
-Environment=PATH=%h/.local/bin:%h/.bun/bin:%h/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Bun is the one the release carries where it carries one (an artifact's runtime/bun), else the account's own.
+Environment=PATH=%h/.local/bin:%h/.local/share/bmo-agency/deploy/runtime/bun:%h/.bun/bin:%h/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Restart=always
 RestartSec=2
 # A stop waits for the server to drain on its SIGTERM and end: it takes no new call, ends its event streams
