@@ -14,6 +14,7 @@ what = "Claude Code, the program every agent agency runs is, signed in once by a
 # herdr, the terminal server every agent's pane stands in (https://github.com/herdrdev/herdr, Apache-2.0), at the
 # release agency runs, built from its repository where it is missing and placed as the one binary herdr.service runs.
 [[needs]]
+build = true
 check = 'test -x "$HOME/.local/bin/herdr"'
 what = "herdr, the terminal server every agent's pane stands in, as the one binary ~/.local/bin/herdr: the install builds it from https://github.com/herdrdev/herdr at v0.9.3, which needs Zig 0.16.0 on the PATH (https://ziglang.org/download/) besides Rust's rustup, which fetches the toolchain the repository pins."
 
@@ -37,14 +38,17 @@ check = 'PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" command -v litellm
 what = "LiteLLM's proxy, which the model gateway runs as its child, on the gateway's own PATH: `uv tool install 'litellm[proxy]'` or `pipx install 'litellm[proxy]'`."
 
 [[needs]]
+build = true
 program = "cargo"
 what = "Rust's Cargo, which a deployment builds the skills placer with: `curl https://sh.rustup.rs -sSf | sh`."
 
 [[needs]]
+build = true
 check = 'test -x "$HOME/.bun/bin/bun"'
 what = "Bun at ~/.bun/bin/bun, which installs and runs agency's TypeScript packages: `curl -fsSL https://bun.sh/install | bash`."
 
 [[needs]]
+build = true
 program = "git"
 what = "git, which the deployment and the jobs' checkouts run: the `git` package."
 

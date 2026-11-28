@@ -115,49 +115,49 @@ ln -sfn "$HOME/.local/share/bmo-agency/deploy/bin/bmo-agency" "$HOME/.local/bin/
 # that repository's own placer (docs/launch-lines.md, the skills handed over as a plugin directory): from
 # the skills checkout beside agency's in the workspace the checkout stands in, or the one BMO_SKILLS_DIR
 # names, built into the shared Cargo target.
-[[deploy.step]]
+[[build.step]]
 id = "place-worker-skills"
-phase = "before-flip"
 command = '''
 set -eu
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
 skills="${BMO_SKILLS_DIR:-$(dirname "$common")/../../resources/skills}"
 target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
+release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
 cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
-"$target/release/bmo-skills" place --bundle worker --into prompts/agents/worker/plugin --from "$skills"
+"$target/release/bmo-skills" place --bundle worker --into "$release/prompts/agents/worker/plugin" --from "$skills"
 '''
 
 # The coder's and the producer's own bundles, each into its role's plugin directory: a run of the role
 # hands its directory to Claude Code, and every other run carries the worker's. The worker bundle's skills,
 # the ones every job needs whatever its work, are placed beside the role's own, a skill at a time after the
 # bundle, since placing a bundle writes the directory afresh.
-[[deploy.step]]
+[[build.step]]
 id = "place-coder-skills"
-phase = "before-flip"
 command = '''
 set -eu
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
 skills="${BMO_SKILLS_DIR:-$(dirname "$common")/../../resources/skills}"
 target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
+release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
 cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
-"$target/release/bmo-skills" place --bundle coder --into prompts/agents/coder/plugin --from "$skills"
+"$target/release/bmo-skills" place --bundle coder --into "$release/prompts/agents/coder/plugin" --from "$skills"
 "$target/release/bmo-skills" list --from "$skills" | awk -F '\t' '$2 == "worker" { print $1 }' | while read -r name; do
-  "$target/release/bmo-skills" place --skill "$name" --into prompts/agents/coder/plugin/skills --from "$skills"
+  "$target/release/bmo-skills" place --skill "$name" --into "$release/prompts/agents/coder/plugin"/skills --from "$skills"
 done
 '''
 
-[[deploy.step]]
+[[build.step]]
 id = "place-producer-skills"
-phase = "before-flip"
 command = '''
 set -eu
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
 skills="${BMO_SKILLS_DIR:-$(dirname "$common")/../../resources/skills}"
 target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
+release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
 cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
-"$target/release/bmo-skills" place --bundle producer --into prompts/agents/producer/plugin --from "$skills"
+"$target/release/bmo-skills" place --bundle producer --into "$release/prompts/agents/producer/plugin" --from "$skills"
 "$target/release/bmo-skills" list --from "$skills" | awk -F '\t' '$2 == "worker" { print $1 }' | while read -r name; do
-  "$target/release/bmo-skills" place --skill "$name" --into prompts/agents/producer/plugin/skills --from "$skills"
+  "$target/release/bmo-skills" place --skill "$name" --into "$release/prompts/agents/producer/plugin"/skills --from "$skills"
 done
 '''
 
@@ -302,3 +302,49 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 [ -x "$brain" ] || exit 0
 "$brain" holder declare deploy/brain-holder.toml
 '''
+
+# The agent packages' own dependencies, which the server's TypeScript side runs on, installed in the build tree and
+# written into the release, so a release and an artifact packed from one (bmo-testbed's docs/artifacts.md) carry them.
+[[build.step]]
+id = "agent-packages"
+dir = "packages"
+command = "bun install --frozen-lockfile --production && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/packages\" && mkdir -p \"$release\" && rm -rf \"$release/node_modules\" && cp -r node_modules \"$release/\""
+
+# herdr, the terminal server every agent's pane stands in, built once at the release install.toml names for the set's
+# glibc floor and carried in the release's bin/, where a machine without its own links it as ~/.local/bin/herdr.
+[[build.step]]
+id = "herdr"
+command = '''
+set -eu
+rev=v0.9.3
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/bmo-pack/herdr-$rev"
+release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
+if [ ! -x "$cache/herdr" ]; then
+  rm -rf "$cache.src"
+  git clone --quiet --depth 1 --branch "$rev" https://github.com/herdrdev/herdr.git "$cache.src"
+  (cd "$cache.src" && cargo zigbuild --release --locked --bin herdr --target x86_64-unknown-linux-gnu.2.35)
+  mkdir -p "$cache"
+  install -m 755 "$cache.src/target/x86_64-unknown-linux-gnu/release/herdr" "$cache/herdr"
+  rm -rf "$cache.src"
+fi
+install -D -m 755 "$cache/herdr" "$release/bin/herdr"
+'''
+
+# herdr linked as the one binary herdr.service runs, from the release, where the account holds none of its own.
+[[deploy.step]]
+id = "link-herdr"
+phase = "before-flip"
+command = '''
+if [ ! -e "$HOME/.local/bin/herdr" ] && [ -x bin/herdr ]; then
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$HOME/.local/share/bmo-agency/deploy/bin/herdr" "$HOME/.local/bin/herdr"
+fi
+'''
+
+# The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries with
+# herdr, the crates' folder the gateway reads its hooks from, the agent packages with their dependencies, the placed
+# skills and prompts, with Bun to run the packages.
+[artifact]
+keep = ["crates", "packages", "prompts", "runtime"]
+drop = ["crates/*/src", "crates/*/tests"]
+runtimes = ["bun"]
