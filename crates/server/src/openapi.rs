@@ -3159,6 +3159,23 @@ pub const OPERATIONS: &[Operation] = &[
     codes: &["not-found", "conflict"],
   },
   Operation {
+    method: "POST",
+    path: "/roles/{roleName}/move",
+    id: "moveRole",
+    tag: "roles",
+    summary: "Move one role to another position in the roles' order.",
+    params: &[Param {
+      name: "roleName",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "",
+    }],
+    body: Some("FallbackMove"),
+    answers: &[(200, Some("Role"), false)],
+    codes: &["not-found", "unprocessable-entity"],
+  },
+  Operation {
     method: "GET",
     path: "/roles/{roleName}/sessions",
     id: "listRoleSessions",

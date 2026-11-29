@@ -7,7 +7,7 @@ use std::process::{Command, Output, Stdio};
 use crate::support::binary;
 
 // The nouns the command declares, as `nouns` prints them, `home` marks included.
-const NOUNS: [&str; 29] = [
+const NOUNS: [&str; 30] = [
   "agent\thome",
   "agents\thome",
   "agent status\thome",
@@ -29,6 +29,7 @@ const NOUNS: [&str; 29] = [
   "live-claude",
   "job borrow\thome",
   "repository\thome",
+  "role\thome",
   "role-agent\thome",
   "supervisor list\thome",
   "supervisor show\thome",

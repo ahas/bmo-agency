@@ -1928,6 +1928,23 @@ export interface paths {
         patch: operations["changeRole"];
         trace?: never;
     };
+    "/roles/{roleName}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move one role to another position in the roles' order. */
+        post: operations["moveRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles/{roleName}/sessions": {
         parameters: {
             query?: never;
@@ -5924,6 +5941,11 @@ export interface components {
             /** @description whether its agents follow the supervisor that asks a run of them */
             followsAsker?: boolean | null;
         };
+        /** @description FallbackMove: the position a fallback road, or a role in the roles' order, moves to, counted from 0. */
+        FallbackMove: {
+            /** Format: int64 */
+            to: number;
+        };
         /** @description RoleSessionPage: the sessions a role's runs opened, newest first. */
         RoleSessionPage: {
             items: components["schemas"]["RoleSession"][];
@@ -6216,11 +6238,6 @@ export interface components {
              * @default null
              */
             position: number | null;
-        };
-        /** @description FallbackMove: the position a fallback road moves to, counted from 0. */
-        FallbackMove: {
-            /** Format: int64 */
-            to: number;
         };
         /** @description RepositoryList: every repository. */
         RepositoryList: {
@@ -12342,6 +12359,35 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RoleChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    moveRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roleName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FallbackMove"];
             };
         };
         responses: {

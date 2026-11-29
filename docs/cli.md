@@ -17,7 +17,8 @@ machine.
   | `set <name> --set field=value …` | the fields named changed, every other field left as it stands | `PATCH` of the row |
   | `remove <name>` | the row removed | `DELETE` of the row |
 
-- **The nouns that take it:** `role-agent` (a role's seats, `/role-agents`) takes all five; `repository` takes all
+- **The nouns that take it:** `role` (`/roles`) takes all five and `move <name> <to>`, which moves a role to a
+  position in the roles' order, counted from 0; `role-agent` (a role's seats, `/role-agents`) takes all five; `repository` takes all
   five, its `add` keeping its own `--path`, `--label` and `--umbrella`; `supervisor` takes `list`, `show` and `set`,
   a supervisor being added and removed through the receiver, which keeps its room; `model` keeps its own steps of
   the same names (`docs/model-catalogue.md`).

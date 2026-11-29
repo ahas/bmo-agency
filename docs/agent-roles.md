@@ -401,6 +401,10 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   which a role holds. A role added holds no agent, so it runs
   nothing until one is added (`docs/role-agents.md`, 「Changing the agents」).
 - **`PATCH /roles/{roleName}`** changes any field of the row, each judged as the add judges it.
+- **`POST /roles/{roleName}/move`** moves one role to `to`, a position counted from 0 in the order `GET /roles`
+  lists, the others keeping their order around it; a position past the last is refused, naming the bounds.
+- **The shell holds the same steps** as `bmo role list`, `show`, `add`, `set`, `remove` and `move <name> <to>`
+  (`docs/cli.md`, 「One grammar for every noun」).
 - **`DELETE /roles/{roleName}`** removes a role with its agents, and is refused while a run of it goes or
   waits, and for a role the policy names as a default — `worker` and `upkeep`.
 - **A role added or changed is read at its next use;** nothing running is stopped for it, and a run already

@@ -181,6 +181,25 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   assert_eq!(added["bundles"].as_array().unwrap().len(), 2);
   assert_eq!((&added["maxConcurrent"], &added["agents"]), (&json!(0), &json!([])));
 
+  // A role moved in the roles' order lands at the position named, the others keeping their order; a position past
+  // the last is refused naming the bounds.
+  let (status, moved) =
+    ask(reqwest::Method::POST, port, "/roles/reviewer/move", Some(json!({ "to": 0 }))).await;
+  assert_eq!(status, 200, "{moved}");
+  let (_, listed) = ask(reqwest::Method::GET, port, "/roles", None).await;
+  let order: Vec<&str> = listed["roles"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|role| role["name"].as_str().unwrap())
+    .collect();
+  assert_eq!(order[0], "reviewer", "{listed}");
+  assert_eq!(order.len(), 13);
+  let (status, refused) =
+    ask(reqwest::Method::POST, port, "/roles/reviewer/move", Some(json!({ "to": 13 }))).await;
+  assert_eq!(status, 422, "{refused}");
+  assert!(refused["error"].as_str().unwrap().contains("0 to 12"), "{refused}");
+
   // A change names only what it changes.
   let (status, changed) = ask(
     reqwest::Method::PATCH,

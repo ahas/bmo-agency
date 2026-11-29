@@ -26,6 +26,13 @@ pub const ROLE_AGENTS: Collection = Collection {
   name_field: "name",
 };
 
+/// The roles, in the order they are listed in.
+pub const ROLES: Collection = Collection {
+  noun: "role",
+  path: "/roles",
+  name_field: "name",
+};
+
 /// The repositories' registrations.
 pub const REPOSITORIES: Collection = Collection {
   noun: "repository",
@@ -288,6 +295,47 @@ pub async fn fallback(change: Fallback) -> Result<Answer, VerbError> {
     };
 
     return Err(VerbError::Refused(format!("{noun}: {error}{next}")));
+  }
+
+  Ok(Answer::from(vec![
+    serde_json::to_string_pretty(&answer.unwrap_or(Value::Null)).unwrap_or_default(),
+  ]))
+}
+
+/// One row of a collection kept in an order moved to `to`, counted from 0, through the row's own move route; the
+/// row is answered as it then stands.
+pub async fn moved(collection: Collection, name: &str, to: usize) -> Result<Answer, VerbError> {
+  let noun = format!("{} move", collection.noun);
+  let Some(token) = control_token() else {
+    return Err(VerbError::Refused(format!("{noun}: {CONTROL_TOKEN} is not set in this process.")));
+  };
+  let name = name.trim();
+
+  if name.is_empty()
+    || !name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '-' | '_'))
+  {
+    return Err(VerbError::Refused(format!(
+      "{noun}: `{name}` is no {}'s name; `{} list` lists the names it holds",
+      collection.noun, collection.noun
+    )));
+  }
+
+  let path = format!("{}/{name}/move", collection.path);
+  let (status, answer) = control_call(&token, Method::POST, &path, Some(&serde_json::json!({ "to": to })))
+    .await
+    .map_err(|why| VerbError::Refused(format!("{noun}: agency's server did not answer: {why}")))?;
+
+  if !(200..300).contains(&status) {
+    let error = answer
+      .as_ref()
+      .and_then(|answer| answer.get("error"))
+      .and_then(Value::as_str)
+      .map_or_else(|| format!("agency's server answered {status}"), str::to_owned);
+
+    return Err(VerbError::Refused(format!(
+      "{noun}: {error} `{} list` lists them in their order.",
+      collection.noun
+    )));
   }
 
   Ok(Answer::from(vec![

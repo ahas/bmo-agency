@@ -4026,7 +4026,7 @@ pub struct FallbackAdd {
   pub position: Option<i64>,
 }
 
-/// FallbackMove: the position a fallback road moves to, counted from 0.
+/// FallbackMove: the position a fallback road, or a role in the roles' order, moves to, counted from 0.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FallbackMove {
   pub to: i64,

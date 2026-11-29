@@ -8093,6 +8093,62 @@
         ]
       }
     },
+    "/roles/{roleName}/move": {
+      "post": {
+        "operationId": "moveRole",
+        "tags": [
+          "roles"
+        ],
+        "summary": "Move one role to another position in the roles' order.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "unprocessable-entity"
+        ],
+        "parameters": [
+          {
+            "name": "roleName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FallbackMove"
+              }
+            }
+          }
+        }
+      }
+    },
     "/roles/{roleName}/sessions": {
       "get": {
         "operationId": "listRoleSessions",
@@ -20160,6 +20216,19 @@
         },
         "description": "RoleChange: the fields a change of a role names; a prompt, a description or the skills given as null clears\nit."
       },
+      "FallbackMove": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "description": "FallbackMove: the position a fallback road, or a role in the roles' order, moves to, counted from 0."
+      },
       "RoleSessionPage": {
         "type": "object",
         "properties": {
@@ -21064,19 +21133,6 @@
           "position"
         ],
         "description": "FallbackAdd: one fallback road added to an agent, at `position` counted from 0, or last where none is named."
-      },
-      "FallbackMove": {
-        "type": "object",
-        "properties": {
-          "to": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        "required": [
-          "to"
-        ],
-        "description": "FallbackMove: the position a fallback road moves to, counted from 0."
       },
       "RepositoryList": {
         "type": "object",

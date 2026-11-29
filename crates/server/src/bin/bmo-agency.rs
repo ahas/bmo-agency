@@ -39,7 +39,7 @@ use rmcp::transport::stdio;
 /// The nouns `bmo` dispatches to this command, one a line as `nouns` prints them, each marked `home` after
 /// a tab where its commands act on the operations machine (bmo-cli's `docs/api.md`, 「The nouns a unit
 /// declares」; `docs/api.md`, 「The command」).
-pub const NOUNS: [&str; 29] = [
+pub const NOUNS: [&str; 30] = [
   "agent\thome",
   "agents\thome",
   "agent status\thome",
@@ -61,6 +61,7 @@ pub const NOUNS: [&str; 29] = [
   "live-claude",
   "job borrow\thome",
   "repository\thome",
+  "role\thome",
   "role-agent\thome",
   "supervisor list\thome",
   "supervisor show\thome",
@@ -144,6 +145,11 @@ enum Verb {
   Repository {
     #[command(subcommand)]
     what: RepositoryVerb,
+  },
+  /// The roles: listed in their order, shown, added, changed, removed or moved in the order.
+  Role {
+    #[command(subcommand)]
+    what: RoleVerb,
   },
   /// The role agents, the seats a role's work runs on: listed, shown, added, changed or removed.
   RoleAgent {
@@ -359,6 +365,31 @@ enum FallbackVerb {
     position: usize,
     to: usize,
   },
+}
+
+/// One step on the roles: the grammar's five, and a move in their order.
+#[derive(Subcommand)]
+enum RoleVerb {
+  /// Every role, one a line, in their order.
+  List,
+  /// One role whole.
+  Show { name: String },
+  /// Add a role under the name, with the fields named, `--set field=value` each.
+  Add {
+    name: String,
+    #[arg(long = "set", value_name = "FIELD=VALUE")]
+    fields: Vec<String>,
+  },
+  /// Change the fields named, `--set field=value` each, every other field left as it stands.
+  Set {
+    name: String,
+    #[arg(long = "set", value_name = "FIELD=VALUE", required = true)]
+    fields: Vec<String>,
+  },
+  /// Remove the role.
+  Remove { name: String },
+  /// Move the role to a position in the roles' order, counted from 0.
+  Move { name: String, to: usize },
 }
 
 impl RowVerb {
@@ -706,6 +737,14 @@ async fn run(verb: Verb) -> ExitCode {
       .await,
     ),
     Verb::RoleAgent { what } => ended(crud::run(crud::ROLE_AGENTS, what.step()).await),
+    Verb::Role { what } => ended(match what {
+      RoleVerb::List => crud::run(crud::ROLES, crud::Step::List).await,
+      RoleVerb::Show { name } => crud::run(crud::ROLES, crud::Step::Show(name)).await,
+      RoleVerb::Add { name, fields } => crud::run(crud::ROLES, crud::Step::Add(name, fields)).await,
+      RoleVerb::Set { name, fields } => crud::run(crud::ROLES, crud::Step::Set(name, fields)).await,
+      RoleVerb::Remove { name } => crud::run(crud::ROLES, crud::Step::Remove(name)).await,
+      RoleVerb::Move { name, to } => crud::moved(crud::ROLES, &name, to).await,
+    }),
     Verb::Claude {
       what: ClaudeVerb::Batch(asked),
     } => ended(claude_batch::run(asked, &data_root).await.map(Answer::from)),

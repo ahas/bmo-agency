@@ -521,6 +521,56 @@ impl Route for RoleChange {
 
 crate::moved!(RoleChange);
 
+/// `POST /roles/{roleName}/move`: one role moved to `to` in the order the roles are listed in, counted from 0, the
+/// others keeping their order around it (docs/agent-roles.md, 「Changing the roles」).
+pub struct RoleMove;
+
+impl Route for RoleMove {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/roles/{roleName}/move";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let name = call.param("roleName").unwrap_or_default().to_owned();
+    let body = call.body().await?;
+    let mut names: Vec<String> =
+      agent_roles::every(call.store()).await?.into_iter().map(|role| role.name).collect();
+    let Some(from) = names.iter().position(|held| *held == name) else {
+      return Err(unknown(&name));
+    };
+    let last = names.len() - 1;
+    let to = body
+      .get("to")
+      .and_then(Value::as_u64)
+      .and_then(|to| usize::try_from(to).ok())
+      .filter(|to| *to <= last)
+      .ok_or_else(|| {
+        Refused::new(
+          StatusCode::UNPROCESSABLE_ENTITY,
+          format!("to: a position from 0 to {last}; `bmo role list` lists the roles in their order."),
+        )
+      })?;
+
+    let moved = names.remove(from);
+
+    names.insert(to, moved);
+
+    for (position, held) in names.iter().enumerate() {
+      run(
+        call.store(),
+        r#"UPDATE "roles" SET "position" = $1 WHERE "name" = $2"#,
+        vec![i64::try_from(position).unwrap_or(i64::MAX).into(), held.clone().into()],
+      )
+      .await?;
+    }
+
+    let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
+
+    Ok(answer(StatusCode::OK, view(call.ground(), &role).await?))
+  }
+}
+
+crate::moved!(RoleMove);
+
 /// `DELETE /roles/{roleName}`: a role no run holds or waits for and no default names, removed.
 pub struct RoleDelete;
 

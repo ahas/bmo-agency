@@ -423,6 +423,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 | GET | `/roles/{roleName}` | One role, with how many of its runs go and wait. |
 | PATCH | `/roles/{roleName}` | Change any field of a role. |
 | DELETE | `/roles/{roleName}` | Remove a role no run holds or waits for and no default names. |
+| POST | `/roles/{roleName}/move` | Move one role to another position in the roles' order. |
 | GET | `/roles/{roleName}/sessions` | The sessions the role's runs opened, newest first. |
 | GET | `/role-agents` | Every agent of every role the caller reaches, by role and name, or one role's. |
 | POST | `/role-agents` | Add an agent to a role. |
