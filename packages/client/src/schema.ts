@@ -4059,6 +4059,11 @@ export interface components {
              * @default null
              */
             unit: number | null;
+            /**
+             * @description on a change, what the change does to the runs at work on the registration now: `run-to-end`, each going on
+             *     and the change holding from the next request and admission (docs/change-branches.md); absent where none goes
+             */
+            runningWork?: string | null;
         };
         /** @description The body that saves or removes a registration, or sets or removes one of its addresses. */
         ModelChange: {

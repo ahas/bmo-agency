@@ -762,6 +762,10 @@ pub struct Model {
   /// the organisation unit the registration is filed under; null where it is no unit's
   #[serde(default)]
   pub unit: Option<i64>,
+  /// on a change, what the change does to the runs at work on the registration now: `run-to-end`, each going on
+  /// and the change holding from the next request and admission (docs/change-branches.md); absent where none goes
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub running_work: Option<String>,
 }
 
 /// ModelCatalogueEntry:

@@ -7,12 +7,13 @@ use store::registry::{RegisteredAddress, Registration, registrations};
 use crate::support::scratch::Scratch;
 
 // Written out of order, so the reading's own order is what the test sees.
-const ROWS: [&str; 5] = [
+const ROWS: [&str; 6] = [
   "INSERT INTO registered_models VALUES ('local-0-1', 'Local 0.1', 'ko2', 32768, 4096, 1, 0, 200, 1)",
   "INSERT INTO registered_models VALUES ('local-model', 'Local model', 'qwen', 65536, 8192, 0, 1, 100, 0)",
   "INSERT INTO registered_model_addresses VALUES ('local-0-1', 'bravo', 2, 'http://127.0.0.1:18023/v1/chat/completions', NULL, 0, NULL)",
   "INSERT INTO registered_model_addresses (registration, node, position, url, key_file, key_owned, placed_at, role_files) VALUES ('local-0-1', 'alpha', 1, 'http://127.0.0.1:18021/v1/chat/completions', 'alpha-llm.token', 0, 1700000000, 1)",
   "INSERT INTO registered_model_addresses VALUES ('local-model', 'd-vex', 1, 'https://llm.example.com/v1/chat/completions', 'registered/local-model-d-vex.key', 1, NULL)",
+  "UPDATE registered_models SET most_runs = 2 WHERE name = 'local-0-1'",
 ];
 
 fn expected() -> Vec<Registration> {
@@ -30,6 +31,7 @@ fn expected() -> Vec<Registration> {
       role_files: false,
       owner_account: None,
       owner_unit: None,
+      most_runs: None,
       addresses: vec![RegisteredAddress {
         node: "d-vex".into(),
         url: "https://llm.example.com/v1/chat/completions".into(),
@@ -53,6 +55,7 @@ fn expected() -> Vec<Registration> {
       role_files: false,
       owner_account: None,
       owner_unit: None,
+      most_runs: Some(2),
       addresses: vec![
         RegisteredAddress {
           node: "alpha".into(),

@@ -103,6 +103,14 @@ async fn registry_table(
       .filter_map(|one| Some((one.name.clone(), one.card_service.clone()?)))
       .collect::<HashMap<_, _>>(),
   );
+  front.know_most(
+    registry
+      .iter()
+      .filter_map(|one| {
+        Some((one.name.clone(), usize::try_from(one.most_runs.filter(|most| *most > 0)?).ok()?))
+      })
+      .collect::<HashMap<_, _>>(),
+  );
   let picture = match (master, registry.iter().any(|one| one.card_service.is_some())) {
     (Some(master), true) => match master.picture().await {
       Ok(picture) => Some(picture),

@@ -16,7 +16,7 @@ role_order = "Item #{item} ({title}) carries the label role={label}, which names
 # An open item whose model no agent of its role that is switched on runs: `{item}`, `{title}`, `{model}`,
 # `{role}` and `{agents}`, the role's agents with their roads a line each.
 no_candidate_order = "Item #{item} ({title}) names model={model} for the {role} role, and no agent of that role that is switched on runs that model. The agents of the {role} role:\n{agents}"
-moved_order = "Item #{item} ({title}) is now {state}{merged} while its job {job} still runs on {worker}."
+moved_order = "Item #{item} ({title}) is now {state}{merged} while its job {job} still runs on {worker}. The job runs to its end (run-to-end); the change holds from its item's next launch."
 closed_order = "Item #{item} ({title}) was closed as done by {by}."
 # An item opened, its lease moved, run out, or its paused queue resumed, by somebody other than its orderer
 # (docs/agent-control.md, 「An item's change is told to its orderer」): `{item}`, `{title}`, `{by}`, `{was}` the state
@@ -30,7 +30,7 @@ resumed_order = "Item #{item} ({title}) is open in the queue {queue}, which give
 # are told to the owner」): `{name}`, `{was}`, `{now}` and `{agents}`, the agents whose road or home it is, joined by a
 # comma, or `none_named`. The words each state is said in.
 model_state_order = "The registration {name} moved from {was} to {now}. The agents on it: {agents}."
-node_link_order = "The link of the node {name} is now {now}, after {was}. The agents whose home it is: {agents}."
+node_link_order = "The link of the node {name} is now {now}, after {was}. The agents whose home it is: {agents}. A job on the node that its link's loss cut off is taken up again in its checkout once the link answers (graceful-resume)."
 none_named = "none"
 link_heard = "heard"
 link_lost = "lost"

@@ -12,6 +12,17 @@ here, and the verb's answer and the notice the change raises say which branch it
 A change never ends running work as a side effect: work past a lowered limit waits in the queue rather than
 failing on its next request.
 
+## How a verb and a notice say it
+
+- **A change verb's answer names the branch in `runningWork`:** `run-to-end`, `graceful-resume` or `stop`. A
+  service that can tell whether work runs under the change names it where some does and leaves it out where none
+  does; a service that cannot tell names it on every answer of the change, as the branch any work running under
+  it takes. The same field and words stand in every service's change answers: agency's, the job service's, the
+  node service's and the receiver's.
+- **A notice of a change that meets running work says the branch in its words:** an item moved under its job, a
+  registration's state moved and a node's link moved each say what the work running on it does
+  (`policy/job-notices.toml`).
+
 ## The kinds of change
 
 | Change | Branch | What holds |
@@ -19,6 +30,7 @@ failing on its next request.
 | An agent's provider, model, effort or advisor changed (`PATCH /role-agents/{name}`) | Run to the end | The run goes on as it was admitted; the change holds from the next admission, and the answer says so with `runningWork` `run-to-end` (`docs/api.md`, 「role-agents」). |
 | An agent's fallback roads added, removed or moved (`/role-agents/{name}/fallbacks`) | Run to the end | A run already let in keeps the road it went out on; the list holds from the next run, and the answer says so with `runningWork` `run-to-end` (`docs/role-agents.md`, 「An agent's fallback roads」). |
 | An agent's own road stops answering for a clear reason under its job | Graceful resume | The job moves to the agent's next fallback road that answers, on the same seat and checkout, its new session opening on the handoff of the one it left, and stays there to its end (`docs/role-agents.md`, 「An agent's fallback roads」). |
+| A registration's most runs lowered (`PATCH /models/{modelKey}`, `mostRuns`) | Run to the end | A run at work on it goes on: the gateway holds each request past the most in the registration's own line until one in hand ends, so none is refused for the limit; a job not yet let in on it waits in the queue, its slot request held with the most as its reason, until a run on it ends. The answer says so with `runningWork` `run-to-end` where a run goes on it (`docs/own-llm.md`, 「What a registration holds」). |
 | An agent switched off | Run to the end | Its run goes on; nothing new is admitted on it. |
 | An agent removed | Run to the end | The removal is refused `409` while the agent carries a run, saying so. |
 | A supervisor's road changed (`PATCH /supervisors/{name}`) | Run to the end, then graceful resume | The turn running finishes on the road it went out on; its end hands the session over to one on the new road (`docs/supervisors.md`, 「Where a supervisor's turn runs」). |
@@ -26,13 +38,13 @@ failing on its next request.
 | A role changed | Run to the end | Its runs go on; the change holds from the next admission, and the answer says so with `runningWork` `run-to-end` where a run of it goes. |
 | A role removed | Run to the end | The removal is refused `409` while a run of it goes or waits. |
 | A provider switched off (`PATCH /providers/{name}`) | Run to the end | Only the switch is written; a run going out on it goes on, and no new run goes out on it; the answer says so with `runningWork` `run-to-end` where a run goes out on it. |
-| A person's node renamed or re-placed | Run to the end | A waiting turn is placed by the record standing now (`docs/person-nodes.md`). |
-| A node's link gone silent under a running job | Graceful resume | The job is taken up again in its checkout once its road answers (`docs/worker-slots.md`). |
+| A person's node renamed or re-placed | Run to the end | A waiting turn is placed by the record standing now (`docs/person-nodes.md`); the node service's `PATCH /nodes/{nodeName}` answers `runningWork` `run-to-end`, a run already on the node finishing on the login it went out on. |
+| A node's link gone silent under a running job | Graceful resume | The job is taken up again in its checkout once its road answers (`docs/worker-slots.md`); the owner's `node-link` notice says so. |
 | An account's window full | Run to the end | The run is never cut; the login takes no new run (`docs/usage-windows.md`). |
 | A source refused under a run (`429`, `401`, `402`) | Graceful resume | The same run goes out on the next source in a new session that continues its checkout (`docs/supply.md`). |
 | No source left under a run | Graceful resume | The run goes on one reservation more, then its turn is interrupted and the job waits for supply holding no slot, going out again once a source takes it (`docs/supply.md`, 「Running out mid-turn」). |
 | Agency restarted for a deployment | Graceful resume | A running job survives and its lease is taken again; a supervisor's turn is kept in flight and re-attached (`docs/sessions.md`). |
-| A queue paused or held in the job service | Run to the end | Running items keep their leases; only the next lease is held. |
-| An item's frozen labels changed while leased | Run to the end | The job service refuses the change `409` `item-frozen`; a label a lease does not freeze changes and the job goes on as launched. |
-| An item moved, dropped or merged under its job | Run to the end | The job goes on; its orderer is told `item-moved-under-job` (「An item's change is told to its orderer」 in `docs/agent-control.md`). |
-| A room's supervisors changed while a turn runs | Run to the end | The turn finishes; the list holds from the room's next turn. |
+| A queue paused or held in the job service | Run to the end | Running items keep their leases; only the next lease is held, and the job service's answer says so with `runningWork` `run-to-end` where an item of the queue is leased. |
+| An item's frozen labels changed while leased | Run to the end | The job service refuses the change `409` `item-frozen`; a label a lease does not freeze changes and the job goes on as launched, the answer naming `runningWork` `run-to-end`. |
+| An item moved, dropped or merged under its job | Run to the end | The job goes on; the job service's answer names `runningWork` `run-to-end`, and its orderer is told `item-moved-under-job`, which says the job runs to its end (「An item's change is told to its orderer」 in `docs/agent-control.md`). |
+| A room's supervisors changed while a turn runs | Run to the end | The turn finishes; the list holds from the room's next turn, and the receiver's answer names `runningWork` `run-to-end` where a round of the room is running. |

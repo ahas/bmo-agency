@@ -25,6 +25,7 @@ fn registration(name: &str, addresses: Vec<RegisteredAddress>) -> Registration {
     role_files: false,
     owner_account: None,
     owner_unit: None,
+    most_runs: None,
     addresses,
   }
 }

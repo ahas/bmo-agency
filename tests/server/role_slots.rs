@@ -1552,3 +1552,60 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
   .unwrap();
   assert_eq!(road_of("access").await.0, fallback, "an access block gives way to its fallback");
 }
+
+// A registration's most runs at once hold back the next run on it at admission, a clear reason it waits out in
+// its line with the most as its reason, and a run ended lets it in (docs/own-llm.md, 「What a registration
+// holds」); the run already let in is never cut for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_past_its_registrations_most_runs_waits_in_its_line_and_goes_once_one_ends() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let data = home.path().join("data");
+  let save = serde_json::json!({
+    "action": "save", "name": "a-registration", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+    "mostRuns": 1,
+  });
+  let address = serde_json::json!({
+    "action": "set-address", "name": "a-registration", "node": "alpha",
+    "url": "http://[::1]:9/v1/chat/completions", "key": null,
+  });
+
+  agency_server::control::registry::change(scratch.db(), &data, &save)
+    .await
+    .unwrap()
+    .unwrap();
+  agency_server::control::registry::change(scratch.db(), &data, &address)
+    .await
+    .unwrap()
+    .unwrap();
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"registered","model":"a-registration"}]',
+           "max_concurrent" = 2, "active_provider" = NULL, "active_model" = NULL WHERE "name" = 'worker'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+
+  let first = ask(&ground, "worker", "first").await;
+  let second = ask(&ground, "worker", "second").await;
+
+  assert!(admitted(&ground, &first).await, "the first is let in under the most");
+  assert!(
+    !admitted(&ground, &second).await,
+    "the second waits: the cap has room, the registration none"
+  );
+
+  let waiting = dispatch::request(&ground.db, &second.token).await.unwrap().unwrap();
+  let why = waiting.held_for.unwrap_or_default();
+
+  assert!(why.contains("a-registration serves at most 1 runs at once"), "{why}");
+
+  let running = dispatch::request(&ground.db, &first.token).await.unwrap().unwrap();
+
+  assert_eq!(running.state, "active", "the run let in goes on");
+
+  assert!(finish(&ground.db, &ground.events, &first.token, "done", false).await.unwrap());
+  assert!(admitted(&ground, &second).await, "a run ended lets the next in");
+}

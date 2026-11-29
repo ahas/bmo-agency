@@ -9,6 +9,7 @@ pub mod costs;
 pub mod door;
 pub mod front;
 pub mod keys;
+pub mod lines;
 pub mod streams;
 pub mod supply;
 pub mod table;

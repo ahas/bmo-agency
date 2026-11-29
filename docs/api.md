@@ -1267,7 +1267,9 @@ and `roleFiles`, whether that service's instances keep role files; the create an
 change names at least one of `model`, `cardService`, `roleFiles`, `languages`, `mostRuns`, `account` and `unit`. Each
 answer carries `mostRuns`, how many jobs its engine serves at once or null for no number of its own; the create and
 the change take a whole number from 1 or null, refused 400 with `field` otherwise (`docs/own-llm.md`, 「What a
-registration holds」). Each answer carries
+registration holds」). A change answers `runningWork` `run-to-end` where a run stands let in on the registration:
+each run at work on it goes on, and the change holds from the next request and the next admission
+(`docs/change-branches.md`). Each answer carries
 `languages`, the languages a run on the registration writes a result for a person in, each by its English
 name, empty where it names none, which means every language; the create and the change take it as a list,
 an empty list or null naming none (`docs/own-llm.md`, 「What a registration holds」). Naming a card service takes the

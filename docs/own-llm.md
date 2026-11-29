@@ -157,9 +157,19 @@ never the model's name.
 - **Whether it keeps its research:** on or off, kept for the caller that sends a search or a browse out and
   reads it; agency acts on neither.
 - **Its most runs at once:** `mostRuns`, a whole number from 1, or none, which means no number of its own. It is
-  how many jobs its engine serves at once: an agent whose road is the registration is not offered an item while
-  that many jobs at work stand on such agents (`docs/agent-control.md`, 「An agent that cannot be used now」).
-  Nothing else holds a run back by it; a role's own cap still counts.
+  how many jobs its engine serves at once, and it holds work back in three places, none of which ends a run:
+  - an agent whose road is the registration is not offered an item while that many jobs at work stand on such
+    agents (`docs/agent-control.md`, 「An agent that cannot be used now」);
+  - a slot request is not let in on the registration while that many runs stand let in on it: the road cannot
+    answer now for a clear reason, so the request takes another free agent's road or its agent's fallback, or
+    waits in its role's line with the most as its `heldFor`, and is let in once a run on it ends
+    (`docs/role-slots.md`, 「The line」);
+  - the gateway sends the registration at most that many requests at once, and holds each further one until a
+    request in hand ends (「The gateway」 below), so the engine is never asked past it and no run fails on a
+    refusal for it.
+  Lowered under runs already at work, it ends none of them: each goes on, its requests waiting their turn in the
+  gateway, and nothing new is let in until fewer than the new most run (`docs/change-branches.md`). A role's own
+  cap still counts.
 - **Its languages:** the languages a run on it writes a result for a person in, each by its English name,
   or none, which means every language. The owner names them for a model whose supported languages lack
   the language a person asks in, or that writes it badly; nothing names them on its own, and no list of
@@ -568,6 +578,12 @@ never the model's name.
   OpenAI-compatible backend at its chat completions path behind, translating the Messages API both ways:
   tool-use and tool-result blocks against tool calls, the streamed events, and an error in the shape the
   caller reads.
+- **A registration's most runs are a line at the front:** a model request naming a registration that holds
+  `mostRuns`, by its name or pinned to one of its nodes, is sent on while fewer than that many requests on it
+  are in hand, and otherwise waits, with no clock of its own, until one ends, its answer streamed to its end or
+  its caller gone. The most is read off the registry on every beat, so a lowered one holds back the next
+  request and cuts none in hand, and a raised one lets the waiting ones go at once. A registration with none is
+  sent every request at once.
 - **Where its callers find it:** every caller — a run with tools and a request with none alike — reads
   the gateway's address in one place, an environment variable where the process names one and a loopback
   default otherwise. The bot names none. A check that stands a launcher of its own on another port names

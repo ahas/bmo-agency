@@ -46,6 +46,7 @@ use tokio::task::JoinHandle;
 
 use crate::costs::{Cost, Records};
 use crate::door::{Door, Seat};
+use crate::lines::Lines;
 use crate::streams::{SESSION_HEADER, Streams};
 use crate::supply::{Payer, Supply};
 use crate::table::Owner;
@@ -98,6 +99,8 @@ pub struct Front {
   owners: Mutex<BTreeMap<String, Owner>>,
   /// Each registration naming a card service, with the service, as the registry last read says.
   card_services: Mutex<HashMap<String, String>>,
+  /// Each registration holding a most runs at once, with the requests on it in hand and waiting.
+  lines: Arc<Lines>,
   /// How long a streamed answer may send no byte before it is cut.
   stall: Duration,
   /// The block each program session's streamed answer is writing.
@@ -318,6 +321,7 @@ impl Front {
       door,
       owners: Mutex::new(BTreeMap::new()),
       card_services: Mutex::new(HashMap::new()),
+      lines: Arc::new(Lines::default()),
       stall,
       streams: Streams::default(),
       supply,
@@ -339,6 +343,12 @@ impl Front {
   /// The registrations naming a card service, each with its service, as the registry now reads.
   pub fn know(&self, card_services: HashMap<String, String>) {
     *self.card_services.lock().unwrap() = card_services;
+  }
+
+  /// Each registration's most runs at once, by its name, as the registry now reads: its requests beyond it wait
+  /// at the front until one in hand ends.
+  pub fn know_most(&self, most: HashMap<String, usize>) {
+    self.lines.know(most);
   }
 
   fn status_of(held: &Held) -> Status {
@@ -554,17 +564,22 @@ impl Front {
       if let Some(refusal) = withheld {
         return refusal;
       }
+      // A model request waits its turn in its registration's line, and holds its place until its answer ends.
+      let pass = match model.as_deref() {
+        Some(named) if carding => self.lines.enter(named).await,
+        _ => None,
+      };
       let door = self.door.as_ref().filter(|_| carding && self.stands());
       match (door, model.as_deref()) {
         (Some(door), Some(named)) => match self.carded(door, bytes, named, &terms_of(&parts.headers)).await
         {
-          Ok((bytes, seat)) => (Body::from(bytes), model, seat),
+          Ok((bytes, seat)) => (Body::from(bytes), model, (seat, pass)),
           Err((status, said)) => return text(status, said),
         },
-        _ => (Body::from(bytes), model, None),
+        _ => (Body::from(bytes), model, (None, pass)),
       }
     } else {
-      (body, None, None)
+      (body, None, (None, None))
     };
     let request = Request::from_parts(parts, body);
     // Counted in hand under the lock the child is taken under, so a take that retires that child in

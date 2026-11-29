@@ -1114,10 +1114,20 @@ impl Route for ChangeModel {
 
     restand(&call);
 
-    match super::registry::registered_model(db, &data_root, &name).await? {
-      Some(view) => Ok(answer(StatusCode::OK, view)),
-      None => Err(Refused::failed("the model was changed but not read")),
+    let Some(mut view) = super::registry::registered_model(db, &data_root, &name).await? else {
+      return Err(Refused::failed("the model was changed but not read"));
+    };
+
+    // The branch the change takes for the runs at work on the registration (docs/change-branches.md).
+    if crate::order_run::dispatch::runs_let_in_on(db, &name)
+      .await
+      .map_err(|why| Refused::failed(&why))?
+      > 0
+    {
+      view["runningWork"] = json!(super::role_agents::RUN_TO_END);
     }
+
+    Ok(answer(StatusCode::OK, view))
   }
 }
 

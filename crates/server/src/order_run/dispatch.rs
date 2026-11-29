@@ -854,11 +854,66 @@ async fn answers_now(
     effort: road.effort.clone(),
     ..held.clone()
   };
-  let answers = judged_road(ground, &asked, role).await?.map(|_| ());
+  let answers = match judged_road(ground, &asked, role).await? {
+    Ok(_) => most_runs_met(&ground.db, road)
+      .await?
+      .map_or(Ok(()), |why| Err(Refused { why, clear: true })),
+    Err(refused) => Err(refused),
+  };
 
   judged.push((road.provider.clone(), road.model.clone(), answers.clone()));
 
   Ok(answers)
+}
+
+/// Why a road on the registry cannot take one more run now, where its registration's most runs at once stand let
+/// in on it: a clear reason, which the request waits out in its line or passes to another road, and which ends no
+/// run already let in (docs/own-llm.md, 「What a registration holds」).
+async fn most_runs_met<C: ConnectionTrait>(db: &C, road: &Entry) -> Result<Option<String>, Fault> {
+  if road.provider != crate::control::registry::PROVIDER {
+    return Ok(None);
+  }
+
+  let name = road.model.split_once('@').map_or(road.model.as_str(), |(name, _)| name);
+  let Some(held) = crate::control::registry::registration(db, name)
+    .await
+    .map_err(|refused| refused.error)?
+  else {
+    return Ok(None);
+  };
+
+  if held.most_runs.is_none_or(|most| most < 1) {
+    return Ok(None);
+  }
+
+  let runs = runs_let_in_on(db, name).await?;
+
+  Ok(crate::watches::availability::most_runs_met(
+    &held,
+    usize::try_from(runs).unwrap_or_default(),
+  ))
+}
+
+/// How many runs stand let in on a registration now, by its name or pinned to one of its nodes.
+pub async fn runs_let_in_on<C: ConnectionTrait>(db: &C, registration: &str) -> Result<i64, Fault> {
+  Ok(
+    one(
+      db,
+      r#"SELECT COUNT(*) AS "runs" FROM "role_slot_requests"
+         WHERE "state" = 'active' AND "provider" = $1 AND ("model" = $2 OR "model" LIKE $3)"#,
+      vec![
+        crate::control::registry::PROVIDER.into(),
+        registration.into(),
+        format!("{registration}@%").into(),
+      ],
+    )
+    .await
+    .map_err(faulted)?
+    .map(|row| row.try_get::<i64>("", "runs"))
+    .transpose()
+    .map_err(faulted)?
+    .unwrap_or_default(),
+  )
 }
 
 /// The request let in where its turn has come, or none where it waits on: its owner asking for it, let in once
