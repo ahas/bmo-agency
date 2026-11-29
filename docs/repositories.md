@@ -157,8 +157,10 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   supervisor makes it once the job is stopped, for the item's next launch. The item's words, its title and
   brief, are the work rather than the conditions it runs under and are not held. Every screen and answer that
   names a running job's agent names the job's own `agentName`, never the item's label.
-- **A launch whose agent is busy is refused** 409 `agent-busy` at once, with the agent and what it carries at
-  work, or, for a model, with every candidate and what each carries; nothing queues it to start later. An
+- **A launch whose agent is busy is refused** 409 `agent-busy` at once, its sentence naming the rule, one run
+  at work for each agent, and the agent with what it carries at work, or, for a model, every candidate and what
+  each carries; nothing queues it to start later. The launch reads the agent free or busy as the queue's standing
+  and the idle agent's notice read it, from the same rows. An
   agent whose every job stands in the machine's turn — testing, waiting to test, deploying or waiting for its
   deployment — is free, and the launch goes through (`docs/role-agents.md`, 「When an agent is busy」). A busy
   agent's next job is launched by the supervisor once the agent, or for a model any candidate, is free, as the

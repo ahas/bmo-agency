@@ -45,6 +45,15 @@ fn the_testbed_names_a_checkout_by_its_root_and_a_commit_waiting_to_go_live_free
       { "name": "wide", "width": 24,
         "holder": { "scope": null, "checkout": "/checkouts/first/", "command": "cargo test", "pid": 1,
                     "askedAt": 1, "heldAt": 2, "kept": false, "front": false, "next": false },
+        "holders": [
+          { "scope": null, "checkout": "/checkouts/first/", "command": "cargo test", "pid": 1,
+            "askedAt": 1, "heldAt": 2, "kept": false, "front": false, "next": false },
+          { "scope": null, "checkout": "/checkouts/fifth", "command": "cargo test", "pid": 4,
+            "askedAt": 1, "heldAt": 2, "kept": false, "front": false, "next": false } ],
+        "placed": [
+          { "scope": null, "checkout": "/checkouts/sixth", "command": "bmo-testbed check", "pid": 5,
+            "askedAt": 1, "heldAt": null, "machine": "elsewhere", "kept": false, "front": false,
+            "next": false } ],
         "waiting": [
           { "scope": null, "checkout": "/checkouts/third/crates/store", "command": "cargo check", "pid": 2,
             "askedAt": 3, "heldAt": null, "kept": false, "front": true, "next": false } ] },
@@ -58,12 +67,40 @@ fn the_testbed_names_a_checkout_by_its_root_and_a_commit_waiting_to_go_live_free
     awaiting_live: [71].into(),
   };
 
-  assert!(reading.holds(Some("/checkouts/first"), 1), "a lane's holder");
-  assert!(reading.holds(Some("/checkouts/third/"), 2), "a waiter in a folder under the checkout");
-  assert!(reading.holds(Some("/checkouts/fourth"), 3), "a waiter in the close line");
-  assert!(!reading.holds(Some("/checkouts/fir"), 4), "a name that only begins the same");
-  assert!(!reading.holds(Some("/checkouts/second"), 5), "a checkout the testbed does not name");
-  assert!(reading.holds(None, 71), "a job whose close's commit waits to go live");
+  assert!(reading.holds(Some("/checkouts/first"), 1, &[]), "a lane's holder");
+  assert!(
+    reading.holds(Some("/checkouts/third/"), 2, &[]),
+    "a waiter in a folder under the checkout"
+  );
+  assert!(reading.holds(Some("/checkouts/fourth"), 3, &[]), "a waiter in the close line");
+  assert!(reading.holds(Some("/checkouts/fifth"), 6, &[]), "the holder of a lane's second seat");
+  assert!(reading.holds(Some("/checkouts/sixth"), 7, &[]), "a run placed on another machine");
+  assert!(!reading.holds(Some("/checkouts/fir"), 4, &[]), "a name that only begins the same");
+  assert!(
+    !reading.holds(Some("/checkouts/second"), 5, &[]),
+    "a checkout the testbed does not name"
+  );
+  assert!(reading.holds(None, 71, &[]), "a job whose close's commit waits to go live");
+
+  // A job whose checkout holds the others', as the built-in worker's at the repositories' root does: a run in
+  // another standing job's checkout is that job's, and one in a folder no other job works in stays its own.
+  let nested = Reading {
+    checkouts: ["/checkouts/first".to_owned(), "/checkouts/fourth".to_owned()].into(),
+    ..Reading::default()
+  };
+
+  assert!(
+    !nested.holds(Some("/checkouts"), 8, &["/checkouts", "/checkouts/first", "/checkouts/fourth/"]),
+    "the other jobs' runs are theirs"
+  );
+  assert!(
+    nested.holds(Some("/checkouts"), 8, &["/checkouts/first"]),
+    "a run in a folder no other job works in stays the enclosing job's"
+  );
+  assert!(
+    nested.holds(Some("/checkouts/first"), 1, &["/checkouts", "/checkouts/first"]),
+    "a job keeps its own run"
+  );
   assert!(Reading::testing_in("not json").is_err());
 }
 

@@ -9,7 +9,7 @@ use serde_json::Value;
 use store::{all, one, run};
 
 use super::Refused;
-use super::work::{agent_carries, held, write_hold};
+use super::work::{held, write_hold};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::queue::holds::{JOB_HOLDER, is_free};
@@ -97,7 +97,7 @@ async fn next_slot<C: sea_orm::ConnectionTrait>(db: &C, repository: &str) -> Res
 
 /// The next support checkout of a repository whose checkouts are all held, recorded and held for the item; none
 /// where the repository does not grow or, given `seating`, its item names no agent a launch would seat. Refused
-/// 409 `agent-busy` where every agent of `seating` is carrying a run or spoken for by a hold no job has started
+/// 409 `agent-busy`, naming the rule of how much an agent carries, where every agent of `seating` is carrying a run or spoken for by a hold no job has started
 /// on, and 422 `no-worker-free` where the machine has no room, naming each reason. A borrowing gives no
 /// `seating`, and is bounded by the machine's room alone.
 pub(crate) async fn grow(
@@ -162,13 +162,15 @@ pub(crate) async fn grow(
   .await?;
 
   if let Some(agents) = agents {
+    let reading = crate::agent_capacity::carried(&written, None).await?;
     let mut free = 0;
     let mut carried = vec![];
 
     for agent in agents {
-      match agent_carries(&written, &agent.name).await? {
-        None => free += 1,
-        Some(what) => carried.push(format!("{}, which carries {what}", agent.name)),
+      if reading.takes_more(&agent.name) {
+        free += 1;
+      } else {
+        carried.push(reading.told(&agent.name));
       }
     }
 
@@ -182,8 +184,11 @@ pub(crate) async fn grow(
           StatusCode::CONFLICT,
           format!(
             "Item #{} waits for an agent before a checkout of {} is grown: {free} of its agents are free and \
-             {pending} holds of the {} role wait for their jobs; busy: {busy}; launch it once one is free",
-            holding.item_id, repository.name, holding.role
+             {pending} holds of the {} role wait for their jobs; busy: {busy}; {}; launch it once one is free",
+            holding.item_id,
+            repository.name,
+            holding.role,
+            crate::agent_capacity::rule()
           ),
         )
         .with_code("agent-busy"),

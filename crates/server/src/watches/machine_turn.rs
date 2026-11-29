@@ -66,14 +66,15 @@ pub struct Reading {
 }
 
 impl Reading {
-  /// The checkouts `bmo-testbed status --json` names: every lane's holder and waiters, and its close line's.
+  /// The checkouts `bmo-testbed status --json` names: every lane's seat holders, waiters and runs placed on
+  /// another machine, and its close line's holder and waiters.
   pub fn testing_in(printed: &str) -> Result<BTreeSet<String>, String> {
     let status: Status = serde_json::from_str(printed).map_err(|why| why.to_string())?;
     let lanes = status
       .queues
       .items
       .iter()
-      .flat_map(|lane| lane.holder.iter().chain(lane.waiting.iter()))
+      .flat_map(|lane| lane.holder.iter().chain(&lane.holders).chain(&lane.waiting).chain(&lane.placed))
       .map(|entry| entry.checkout.as_str());
     let close = status
       .close_line
@@ -85,8 +86,9 @@ impl Reading {
   }
 
   /// Whether a job working in `path` on `item` stands in the machine's turn: the testbed names its checkout or a
-  /// folder under it, or its item's close waits for a commit that is not live yet.
-  pub fn holds(&self, path: Option<&str>, item: i64) -> bool {
+  /// folder under it that no checkout of `others`, the other standing jobs', lies nearer to; or its item's close
+  /// waits for a commit that is not live yet.
+  pub fn holds(&self, path: Option<&str>, item: i64, others: &[&str]) -> bool {
     if self.awaiting_live.contains(&item) {
       return true;
     }
@@ -94,11 +96,22 @@ impl Reading {
     let Some(path) = path.map(trimmed).filter(|path| !path.is_empty()) else {
       return false;
     };
+    let nearer: Vec<&str> = others
+      .iter()
+      .map(|other| trimmed(other))
+      .filter(|other| *other != path && within(other, path))
+      .collect();
 
-    self.checkouts.iter().any(|checkout| {
-      checkout == path || checkout.strip_prefix(path).is_some_and(|under| under.starts_with('/'))
-    })
+    self
+      .checkouts
+      .iter()
+      .any(|checkout| within(checkout, path) && !nearer.iter().any(|other| within(checkout, other)))
   }
+}
+
+/// Whether `inner` is the folder `outer` or one under it.
+fn within(inner: &str, outer: &str) -> bool {
+  inner == outer || inner.strip_prefix(outer).is_some_and(|under| under.starts_with('/'))
 }
 
 fn trimmed(path: &str) -> &str {
@@ -399,9 +412,16 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data
 pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>, Fault> {
   let mut changed = vec![];
 
-  for job in standing(db).await? {
-    let in_turn =
-      matches!(job.state.as_str(), "running" | "reviewing") && reading.holds(job.path.as_deref(), job.item);
+  let jobs = standing(db).await?;
+  let paths: Vec<&str> = jobs
+    .iter()
+    .filter(|job| matches!(job.state.as_str(), "starting" | "running" | "reviewing"))
+    .filter_map(|job| job.path.as_deref())
+    .collect();
+
+  for job in &jobs {
+    let in_turn = matches!(job.state.as_str(), "running" | "reviewing")
+      && reading.holds(job.path.as_deref(), job.item, &paths);
 
     if in_turn != job.marked {
       run(

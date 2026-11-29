@@ -6,6 +6,7 @@
 
 pub mod access;
 pub mod account_isolation;
+pub mod agent_capacity;
 pub mod agent_roles;
 pub mod apart_places;
 pub mod apart_sessions;

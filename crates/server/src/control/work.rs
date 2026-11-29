@@ -1201,54 +1201,6 @@ fn seat_words(role: &str, agent: Option<&str>) -> String {
   }
 }
 
-/// What an agent carries at work now, in words a launch's refusal names it by (docs/repositories.md, 「An agent an
-/// item names」): a job standing on it — starting, running, or under a review that has not paused it — else the
-/// run a slot request let in on it stands for, a job standing in the machine's turn leaving it free
-/// (docs/role-agents.md, 「When an agent is busy」). None where it is free.
-pub(crate) async fn agent_carries<C: sea_orm::ConnectionTrait>(
-  db: &C,
-  agent: &str,
-) -> Result<Option<String>, Refused> {
-  let job = one(
-    db,
-    r#"SELECT "id", "item_id" FROM "jobs"
-       WHERE "item_agent" = $1 AND NOT "machine_turn"
-         AND ("state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked"))
-       ORDER BY "id" LIMIT 1"#,
-    vec![agent.into()],
-  )
-  .await?;
-
-  if let Some(job) = job {
-    let id: i64 = job.try_get("", "id")?;
-    let item: i64 = job.try_get("", "item_id")?;
-
-    return Ok(Some(format!("job {id} of item #{item}")));
-  }
-
-  let run = one(
-    db,
-    &format!(
-      r#"SELECT "source", "title" FROM "role_slot_requests" WHERE "seat" = $1 AND "state" = 'active' AND {}
-         ORDER BY "sequence" LIMIT 1"#,
-      crate::watches::machine_turn::AT_WORK
-    ),
-    vec![agent.into()],
-  )
-  .await?;
-
-  let Some(run) = run else {
-    return Ok(None);
-  };
-  let source: String = run.try_get("", "source")?;
-  let title: Option<String> = run.try_get("", "title")?;
-
-  Ok(Some(match title.filter(|title| !title.trim().is_empty()) {
-    Some(title) => format!("a {source} run, {title}"),
-    None => format!("a {source} run"),
-  }))
-}
-
 /// The work parts a run of `role` at a checkout is carried with on a road: its provider and model, and the
 /// effort and answer ceiling the road's entry names for it.
 pub(crate) async fn role_work_parts(
@@ -2815,7 +2767,7 @@ impl Seat {
   /// The agent the job is launched on, taken inside the transaction that writes the job: every candidate's row
   /// held in name order, so a launch at once with this one waits and then finds the agent this one took busy;
   /// then the first candidate free (docs/role-agents.md, 「When an agent is busy」). 409 `agent-busy` where none
-  /// is, naming what each carries.
+  /// is, naming the rule, its limit and what each carries.
   async fn take<C: sea_orm::ConnectionTrait>(
     self,
     db: &C,
@@ -2832,24 +2784,27 @@ impl Seat {
       .await?;
     }
 
-    let mut carried: Vec<String> = vec![];
+    let carried = crate::agent_capacity::carried(db, None).await?;
+    let mut busy: Vec<String> = vec![];
 
     for agent in candidates {
-      match agent_carries(db, &agent.name).await? {
-        None => return Ok(agent),
-        Some(what) => carried.push(format!("{}, which carries {what}", agent.name)),
+      if carried.takes_more(&agent.name) {
+        return Ok(agent);
       }
+
+      busy.push(carried.told(&agent.name));
     }
 
+    let rule = crate::agent_capacity::rule();
     let sentence = match asked {
       None => format!(
-        "Item #{item_id} names the agent {}; launch it once the agent is free",
-        carried.join("; ")
+        "Item #{item_id} names the agent {}, and {rule}; launch it once the agent is free",
+        busy.join("; ")
       ),
       Some((role, model)) => format!(
         "Item #{item_id} names {MODEL_LABEL}={model} for the {role} role, and every agent of that role on it is \
-         busy: {}; launch it once one of them is free",
-        carried.join("; ")
+         busy: {}, and {rule}; launch it once one of them is free",
+        busy.join("; ")
       ),
     };
 

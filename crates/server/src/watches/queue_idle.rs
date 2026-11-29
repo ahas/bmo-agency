@@ -131,8 +131,8 @@ pub struct Standing {
   pub repositories: BTreeMap<String, String>,
   /// Every checkout agency holds, free or not, the built-in worker among them.
   pub known: Vec<String>,
-  /// The agents busy now: a job or a slot carries a run at work on them (docs/role-agents.md, 「When an agent is
-  /// busy」).
+  /// The agents that take no more now, as a launch reads them: they carry as many runs at work as an agent
+  /// carries at once (docs/role-agents.md, 「When an agent is busy」).
   pub carrying: Vec<String>,
   /// Every agent the store holds, by role and then by name.
   pub agents: Vec<RoleAgent>,
@@ -1103,19 +1103,8 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
   crate::queue::holds::release_ended(db).await?;
 
   let busy = crate::queue::holds::held_checkouts(db).await?;
-  let mut carrying: Vec<String> = all(
-    db,
-    r#"SELECT DISTINCT "item_agent" FROM "jobs"
-       WHERE ("state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked"))
-         AND "item_agent" IS NOT NULL AND NOT "machine_turn""#,
-    vec![],
-  )
-  .await?
-  .iter()
-  .filter_map(|row| row.try_get::<String>("", "item_agent").ok())
-  .collect();
-
-  carrying.extend(crate::role_agents::busy_any(db).await?);
+  // Busy as a launch reads it, from the same rows (docs/role-agents.md, 「When an agent is busy」).
+  let carrying = crate::agent_capacity::carried(db, None).await?.full();
 
   let agents = crate::role_agents::every(db).await?;
   let roles = crate::agent_roles::names(db).await?;

@@ -45,8 +45,8 @@
      candidates of its role for the model its `model` label names (`docs/role-slots.md`;
      `docs/role-agents.md`, 「Which agent a run takes」). Of those carrying no run now, one must be left over
      the holds of the same role that no job has started on yet, since each of those is a launch about to
-     take an agent. With none left the launch is refused 409 `agent-busy`, naming what each candidate
-     carries, and no checkout is made. An item naming neither label grows nothing, since no launch would
+     take an agent. With none left the launch is refused 409 `agent-busy`, naming the rule of one run at work
+     for each agent and what each candidate carries, and no checkout is made. An item naming neither label grows nothing, since no launch would
      seat it.
   2. **Room on the machine.** The same judgement the launcher reads before every launch
      (`docs/agent-control.md`, 「Room on the machine」), the memory the jobs at work are still to grow into

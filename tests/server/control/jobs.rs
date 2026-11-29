@@ -1413,3 +1413,94 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
 
   assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-09")), "{launched}");
 }
+
+// The queue's standing, the idle agent's notice and the launch read an agent's room by one rule from the same
+// rows (docs/role-agents.md, 「When an agent is busy」): with no job on it, and with its only job on another
+// checkout standing in the machine's turn, all three find it free and the launch goes; with a job at work on
+// another checkout it carries the one run an agent carries at once, and all three find it busy, the refusal
+// naming the rule and its limit.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike() {
+  use agency_server::watches::queue_idle::{Open, held, idle_agents};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+  let db = scratch.db();
+
+  // One case: the item's checkout made, the agent judged by the standing and its notice, then launched there.
+  let judged = async |item_id: i64| {
+    let name = format!("helper-{item_id}");
+
+    std::fs::create_dir_all(home.path().join(&name)).unwrap();
+    repository(db, &name, &home.path().join(&name).to_string_lossy(), &[]).await;
+
+    let open = Open {
+      id: item_id,
+      title: format!("item {item_id}"),
+      assignee: Some(name.clone()),
+      agent: Some(AGENT.to_owned()),
+      queue: "todo".to_owned(),
+      ..Open::default()
+    };
+    let standing = held(db, vec![open]).await.unwrap();
+    let agent = standing.agents.iter().find(|agent| agent.name == AGENT).unwrap();
+    let free = standing.free_agent(agent);
+    let offered = idle_agents(&standing)
+      .iter()
+      .any(|idle| idle.agent.name == AGENT && idle.items.iter().any(|item| item.id == item_id));
+    let (status, assignment) = post(
+      port,
+      token,
+      "/assignments",
+      json!({ "itemId": item_id, "holderName": "harness", "assigneeName": name, "item": item() }),
+    )
+    .await;
+
+    assert_eq!(status, 201, "{assignment}");
+
+    let launched = run_job(port, token, assignment["id"].as_i64().unwrap(), item_id, item()).await;
+
+    (free, offered, launched)
+  };
+
+  // No job on the agent.
+  let (free, offered, (status, launched)) = judged(91).await;
+
+  assert_eq!((free, offered, status), (true, true, 201), "{launched}");
+
+  // Its only job, on another checkout, stands in the machine's turn and counts for none.
+  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = true"#, vec![]).await;
+
+  let (free, offered, (status, launched)) = judged(92).await;
+
+  assert_eq!((free, offered, status), (true, true, 201), "{launched}");
+
+  // A job at work on another checkout: the agent is at its limit.
+  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = true"#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "started_at", "prompt", "item_agent")
+         VALUES (900, 80, 0, 'harness', 0, 'elsewhere', 'running', 0, 'work', $1)"#,
+      vec![AGENT.into()],
+    )
+    .await;
+
+  let (free, offered, (status, refused)) = judged(93).await;
+
+  assert_eq!((free, offered, status), (false, false, 409), "{refused}");
+  assert_eq!(refused["code"], "agent-busy", "{refused}");
+
+  let sentence = refused["error"].as_str().unwrap();
+
+  assert!(sentence.contains("which carries job 900 of item #80"), "{sentence}");
+  assert!(sentence.contains("an agent carries at most 1 run at work at a time"), "{sentence}");
+}

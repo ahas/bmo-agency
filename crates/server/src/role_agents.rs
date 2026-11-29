@@ -567,23 +567,6 @@ pub async fn busy<C: ConnectionTrait>(db: &C, role: &str) -> Result<Vec<String>,
   .collect()
 }
 
-/// Every agent, of any role, busy now (docs/role-agents.md, 「When an agent is busy」).
-pub async fn busy_any<C: ConnectionTrait>(db: &C) -> Result<Vec<String>, Fault> {
-  all(
-    db,
-    &format!(
-      r#"SELECT DISTINCT "seat" FROM "role_slot_requests"
-         WHERE "state" = 'active' AND "seat" IS NOT NULL AND {}"#,
-      crate::watches::machine_turn::AT_WORK
-    ),
-    vec![],
-  )
-  .await?
-  .iter()
-  .map(|row| row.try_get::<String>("", "seat").map_err(Fault::from))
-  .collect()
-}
-
 /// The agents a slot request stands let in on now, by name: the seats that carry a run.
 pub async fn carrying<C: ConnectionTrait>(db: &C, role: &str) -> Result<Vec<String>, Fault> {
   all(
