@@ -27,6 +27,12 @@ const POCKET: &str = r#"#!/usr/bin/env python3
 import hashlib, json, os, shutil, sys, time, tomllib, urllib.parse
 args = sys.argv[1:]
 root = args[args.index("--data-root") + 1]
+# A record is written whole under a name of its own and moved into place, so a reader running beside it never
+# reads a file half written.
+def write_json(path, value):
+    with open(path + ".writing-%d" % os.getpid(), "w") as out:
+        json.dump(value, out)
+    os.replace(path + ".writing-%d" % os.getpid(), path)
 def opt(name, default=None):
     return args[args.index(name) + 1] if name in args else default
 def source_hash(files):
@@ -48,11 +54,11 @@ if args[2] == "catalogue":
             sys.stderr.write("bmo-pocket: the catalogue of %s holds no app %s\n" % (company, id_)); sys.exit(1)
         return json.load(open(file))
     def save(record):
-        json.dump(record, open(os.path.join(kept, "apps", record["id"] + ".json"), "w"))
+        write_json(os.path.join(kept, "apps", record["id"] + ".json"), record)
         print(json.dumps(record))
     positional = [word for at, word in enumerate(args[4:]) if not word.startswith("--") and not args[4 + at - 1].startswith("--")]
     if verb == "list":
-        apps = [json.load(open(os.path.join(kept, "apps", file))) for file in sorted(os.listdir(os.path.join(kept, "apps")))]
+        apps = [json.load(open(os.path.join(kept, "apps", file))) for file in sorted(os.listdir(os.path.join(kept, "apps"))) if file.endswith(".json")]
         seen = os.path.join(kept, "seen", (opt("--reader") or "") + ".json")
         print(json.dumps({"apps": apps, "seenAt": json.load(open(seen))["at"] if os.path.exists(seen) else None}))
     elif verb == "show":
@@ -90,7 +96,7 @@ if args[2] == "catalogue":
         record["descriptions"][language] = description
         version = opt("--version")
         os.makedirs(os.path.join(kept, "sources", id_), exist_ok=True)
-        json.dump(bundle, open(os.path.join(kept, "sources", id_, version + ".json"), "w"))
+        write_json(os.path.join(kept, "sources", id_, version + ".json"), bundle)
         record["targets"] = json.loads(opt("--targets"))
         record["withdrawn"] = None
         record["versions"].append({"version": version, "sourceHash": source_hash(bundle["files"]), "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])}, "sharedAt": int(time.time() * 1000), "review": {"state": "pending"}, "approval": {"required": "--review-required" in args, "by": None}})
@@ -131,7 +137,7 @@ if args[2] == "catalogue":
         save(record)
     elif verb == "seen":
         os.makedirs(os.path.join(kept, "seen"), exist_ok=True)
-        json.dump({"at": 7}, open(os.path.join(kept, "seen", opt("--account") + ".json"), "w"))
+        write_json(os.path.join(kept, "seen", opt("--account") + ".json"), {"at": 7})
         print(json.dumps({"at": 7}))
     else:
         sys.stderr.write("bmo-pocket: no verb %s here\n" % verb); sys.exit(2)
@@ -152,11 +158,13 @@ if verb == "put":
     pointer = {"name": name, "version": version, "dir": placed, "origin": "machine:" + owner, "owner": owner, "putAt": 5}
     if opt("--app"):
         pointer["app"] = opt("--app")
-    json.dump(pointer, open(os.path.join(pointers, name + ".json"), "w"))
+    write_json(os.path.join(pointers, name + ".json"), pointer)
     print("put %s's %s %s" % (owner, name, version))
 elif verb == "list":
     rows = []
     for file in sorted(os.listdir(pointers)) if os.path.isdir(pointers) else []:
+        if not file.endswith(".json"):
+            continue
         pointer = json.load(open(os.path.join(pointers, file)))
         manifest = tomllib.loads(open(os.path.join(pointer["dir"], "tool.toml")).read())
         entries = [{"name": "my/" + entry["name"], "description": entry["description"]} for entry in manifest.get("entry", [])]
