@@ -173,9 +173,14 @@ pub fn program_of(words: &[String]) -> Option<Run> {
     if RUNNERS.contains(&name) {
       at += 1;
 
-      // A runner's own flags and the one value some of them take (a duration, a lock file).
+      // A runner's own flags and the one value some of them take (a duration, a lock file), and the value
+      // a `timeout` option takes as the next word.
       while at < words.len() && words[at].starts_with('-') {
-        at += 1;
+        at += if name == "timeout" && shell::TIMEOUT_VALUES.contains(&words[at].as_str()) {
+          2
+        } else {
+          1
+        };
       }
 
       if (name == "timeout" || name == "flock") && at < words.len() && !is_program_word(&words[at]) {

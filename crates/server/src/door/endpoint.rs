@@ -93,6 +93,7 @@ pub async fn turn<W: Watch>(
       pasted_lead()
     },
     trusts_folder: true,
+    ends_what_it_starts: false,
     clock: None,
     interrupt: interrupt_of(resident),
     timings: Timings {

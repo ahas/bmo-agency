@@ -202,6 +202,7 @@ impl Asked {
         provider: self.provider.unwrap_or_else(|| "claude-code".to_owned()),
         lead: self.lead.unwrap_or_else(pasted_lead),
         trusts_folder: self.trusts_folder,
+        ends_what_it_starts: false,
         clock: None,
         interrupt,
         timings: Timings {

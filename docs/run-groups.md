@@ -8,12 +8,14 @@ server again starts it again.
 ## Which runs
 
 - **A run in a pane of its own** (`docs/agents.md`, 「A run in a pane of its own」) on this machine's herdr:
-  a job's stage, a worker ask, a search, a browse and every other run opened in a workspace of its own.
-  Its program is started inside a run group of its own, and the group and the run's record are what end
-  its processes.
-- **A run put into a co-work branch checkout's standing program:** the program outlives the run, so the
-  run has no group of its own and is ended by what it left marked (「A run in a standing program」). A
-  supervisor's standing program is not a run's: what its turns start is its own.
+  a worker ask, a search, a browse, a job's turn outside every worker's and branch checkout's place, and
+  every other run opened in a workspace of its own. Its program is started inside a run group of its own,
+  and the group and the run's record are what end its processes.
+- **A run put into a worker's or a co-work branch checkout's standing program:** a job's turn on its
+  worker, a word said to the worker and its keepalive ping, and a branch checkout's task. The program
+  outlives the run, so the run has no group of its own and is ended by what it left marked (「A run in a
+  standing program」). Whether a turn's run is one is its caller's word on the turn, never read off the
+  folder. A supervisor's standing program is not a run's: what its turns start is its own.
 - **Not a run's:** a checkout's dev server stands in that checkout's own fixed workspace as herdr's own
   child and carries no run name (`docs/worker-bench.md`, 「Dev server」); the panes of agency's own
   heads, links and room followers; a person's shell; a unit the system manager runs. None of them is ever
@@ -53,7 +55,8 @@ So what is taken down is keyed on the program ending, never on which of the ways
 
 - **Every grouped run writes one record** in the data root's `run-groups/`, named after the run's
   execution: the execution, the run's name, the folder it works in, the group's path where it has one,
-  the program's process id and start, the reaper's process id and start, and when it began.
+  the program's process id and start, the reaper's process id and start, and when it began. A run put
+  into a standing program writes one there too (「A run in a standing program」).
 - **A process escaped from the group is found by the record:** a process whose environment names the
   run's name (`BMO_RUN_NAME`) and which began inside the run's window, with every member of that
   process's session where the session's leader is such a process or has gone. A browser's helpers, whose
@@ -97,9 +100,11 @@ group or record already removed is not an error.
 - **The door, at the run's end.** Once the pane is closed and the turn has settled, the door waits for
   the program to be gone, up to the grace, and takes the run down itself before it hands the turn back,
   so the caller frees the run's slot with nothing of the run left running.
-- **The sweep.** Every ten minutes agency takes down every record whose program is gone. It catches a
-  reaper that died, which herdr's own restart does along with everything in herdr's unit, and the
-  escaped processes such a restart leaves outside the unit.
+- **The sweep.** Every ten minutes agency takes down every record of a run that no longer goes: a grouped
+  run whose program is gone, and a run put into a standing program whose program is gone or whose place's
+  run has ended or moved on to another. It catches a reaper that died, which herdr's own restart does along
+  with everything in herdr's unit, the escaped processes such a restart leaves outside the unit, and a
+  standing program's run whose end the door never saw.
 - **An agency server on a copy of the data root** sweeps nothing and answers the route with nothing: the
   machine is not the copy's.
 
@@ -113,13 +118,18 @@ group or record already removed is not an error.
   own session, with every member of that process's session as above. The program's own helpers — its
   tool servers and hooks — share the program's session; a command its shell tool runs opens a session of
   its own, which is what a server or browser the run started stands in.
-- **Nothing is recorded for it,** so a standing program's run whose end the door did not see is not taken
-  down later.
+- **Its record is written as its words go in:** the execution, the run's name and folder, the program's
+  process id and start, the place, the moment its window opens, and when the place's own run began, which
+  tells this run from the next one put into the same program. The door removes the record once it has taken
+  the run down, so a record still there is a run whose end the door did not see, which the sweep takes down
+  once the place's run has ended or moved on, or the program is gone (「Who takes it down」).
+- **A place on a node** runs its processes there, out of this machine's reach: nothing is recorded or taken
+  down for it here.
 
 ## Reading and asking for it
 
 - `bmo-agency dev-server list` lists every run's record beside the checkouts' dev servers: the run, the
-  folder, whether its program still runs, how many processes the run holds and their memory; `--sweep`
-  takes down every one whose program is gone.
+  folder, whether the run still goes, how many processes the run holds and their memory; `--sweep`
+  takes down every one that no longer goes.
 - `DELETE /repositories/{repositoryName}/servers` takes down every record of a run that worked in that
-  checkout and whose program is gone, answering one line for each run it took down (`docs/api.md`).
+  checkout and no longer goes, answering one line for each run it took down (`docs/api.md`).

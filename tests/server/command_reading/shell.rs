@@ -90,3 +90,16 @@ fn the_program_is_found_past_assignments_runners_and_grammar() {
   );
   assert_eq!(program_of(&["if".into(), "!".into()]), None);
 }
+
+#[test]
+fn the_values_a_timeout_option_takes_are_not_read_as_its_program() {
+  let words = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
+  let killing = program_of(&words("timeout -k 10 -s INT 300 bun probe.mjs")).unwrap();
+  let asking = program_of(&words("timeout --signal TERM 300 bun probe.mjs")).unwrap();
+
+  assert_eq!(
+    (killing.program.as_str(), killing.args.as_slice(), killing.soft_timeout),
+    ("bun", &["probe.mjs".to_owned()][..], false)
+  );
+  assert_eq!((asking.program.as_str(), asking.soft_timeout), ("bun", true));
+}

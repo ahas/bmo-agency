@@ -148,6 +148,7 @@ fn composed() -> Turn {
     provider: "claude-code".into(),
     lead: String::new(),
     trusts_folder: true,
+    ends_what_it_starts: true,
     clock: None,
     interrupt: Interrupt::EndProgram,
     timings: Timings::default(),

@@ -1069,6 +1069,7 @@ async fn cut_and_answered(name: &str, role: &str, watch: Notes, notes: &Arc<Mute
     provider: "claude-code".into(),
     lead: String::new(),
     trusts_folder: true,
+    ends_what_it_starts: false,
     clock: None,
     interrupt: Interrupt::Keys(vec!["escape".into()]),
     timings: Timings {
@@ -1224,6 +1225,7 @@ async fn the_door_cuts_a_job_turn_s_in_process_call_and_the_model_gets_a_result(
     provider: "claude-code".into(),
     lead: String::new(),
     trusts_folder: true,
+    ends_what_it_starts: false,
     clock: None,
     interrupt: Interrupt::Keys(vec!["escape".into()]),
     timings: Timings {
@@ -1470,6 +1472,7 @@ async fn stall_turn(stands_still: bool) -> Vec<StallChange> {
     provider: "claude-code".into(),
     lead: String::new(),
     trusts_folder: true,
+    ends_what_it_starts: false,
     clock: None,
     interrupt: Interrupt::Keys(vec!["escape".into()]),
     timings: Timings {

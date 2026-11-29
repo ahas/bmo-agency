@@ -577,6 +577,7 @@ pub async fn run_turn(
       provider: provider.to_owned(),
       lead: pasted_lead(),
       trusts_folder: true,
+      ends_what_it_starts: false,
       clock: None,
       interrupt: interrupt_of(resident),
       timings: Timings::default(),

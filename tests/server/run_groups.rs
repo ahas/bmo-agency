@@ -10,9 +10,12 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use agency_server::door::place_run::{begin_run, end_run};
 use agency_server::run_groups::{
-  LAUNCH_VERB, Mark, PLACE_VARIABLE, RUN_NAME, Record, Timing, record_path, take_down, ticks_now,
+  LAUNCH_VERB, Mark, PLACE_VARIABLE, RUN_NAME, Record, StandingRun, Timing, end_record, keep_standing_run,
+  record_path, take_down, ticks_now,
 };
+use agent_host::identity::ProcessIdentity;
 
 use crate::support::binary;
 
@@ -198,6 +201,93 @@ fn a_standing_programs_run_takes_down_only_what_began_since_outside_the_programs
   assert!(!runs(server));
   assert!(runs(before) && runs(program), "what the run did not start was taken");
   assert_eq!(named(PLACE_VARIABLE, &place).len(), 3, "the program's own child was taken");
+}
+
+// A run put into a standing program as the door puts one in: the place's run begun, the program standing in
+// a session of its own, and the run recorded with its window open.
+struct PutRun {
+  data: tempfile::TempDir,
+  place: std::path::PathBuf,
+  record: std::path::PathBuf,
+  marked: Marked,
+  program: u32,
+}
+
+impl PutRun {
+  fn new() -> Self {
+    let data = tempfile::tempdir().unwrap();
+    let place = data.path().join("agent-places").join(unique("worker"));
+    let execution = unique("bmo-execution");
+    let mut marked = Marked::new(PLACE_VARIABLE, place.to_string_lossy().into_owned());
+    let program = marked.start("sleep 600 & wait", &place.to_string_lossy());
+
+    wait_until("a later clock tick", || ticks_now() > start_tick(program) + 1);
+    std::fs::create_dir_all(&place).unwrap();
+
+    let from = ticks_now();
+
+    begin_run(&place, "job-1", "a job", 1_000, Default::default()).unwrap();
+    keep_standing_run(
+      data.path(),
+      &execution,
+      "job-1",
+      "/checkouts/web",
+      ProcessIdentity::of(program as i32).unwrap(),
+      StandingRun::new(&place, from, 1_000),
+    )
+    .unwrap();
+
+    Self {
+      record: record_path(data.path(), &execution),
+      data,
+      place,
+      marked,
+      program,
+    }
+  }
+
+  fn read(&self) -> Record {
+    Record::read(&self.record).unwrap()
+  }
+}
+
+#[test]
+fn a_standing_programs_run_goes_until_its_place_run_ends_or_moves_on() {
+  let run = PutRun::new();
+
+  assert!(run.read().goes(), "the run's own place run reads as ended");
+
+  begin_run(&run.place, "job-1", "a job", 2_000, Default::default()).unwrap();
+  assert!(!run.read().goes(), "the next run put into the program reads as this one");
+
+  begin_run(&run.place, "job-1", "a job", 1_000, Default::default()).unwrap();
+  end_run(&run.place, 3_000).unwrap();
+  assert!(!run.read().goes(), "the ended run reads as going");
+}
+
+#[test]
+fn a_standing_programs_run_whose_end_was_missed_is_taken_down_from_its_record() {
+  let mut run = PutRun::new();
+  let place = run.place.to_string_lossy().into_owned();
+  let deaf = run.marked.start("trap '' TERM; sleep 600 & wait", &place);
+  let server = run.marked.start("exec sleep 600", &place);
+
+  wait_until("the deaf shell's sleep", || named(PLACE_VARIABLE, &place).len() >= 5);
+  end_run(&run.place, 3_000).unwrap();
+
+  let record = run.read();
+
+  assert!(!record.goes());
+
+  let line = end_record(run.data.path(), &run.record, &record, SHORT);
+
+  run.marked.reap();
+
+  assert!(line.is_some_and(|line| line.contains("run job-1 in /checkouts/web")));
+  assert!(!runs(deaf) && !runs(server), "what the run started still runs");
+  assert!(runs(run.program), "the standing program was taken with its run");
+  assert_eq!(named(PLACE_VARIABLE, &place).len(), 2, "the program's own child was taken");
+  assert!(!run.record.exists(), "the record of a run taken down whole was left");
 }
 
 // How a launched run's program comes to its end.

@@ -544,7 +544,13 @@ fn pattern_refusal(program: &str, args: &[String]) -> Option<String> {
 
 fn wait_refusal() -> String {
   format!(
-    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the turn holding it never reaches its ending. Wait on the thing itself, bounded: wait on a pid you started, timeout <secs> <command>, flock -w <secs>, a for loop of a fixed number of turns with a give-up that says so, or put the loop under timeout <secs> zsh -c '…'. {DOC}"
+    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the turn holding it never reaches its ending. Wait on the thing itself, bounded: wait on a pid you started, timeout -k 10 <secs> <command>, flock -w <secs>, a for loop of a fixed number of turns with a give-up that says so, or put the loop under timeout -k 10 <secs> zsh -c '…'. {DOC}"
+  )
+}
+
+fn soft_timeout_refusal() -> String {
+  format!(
+    "refused: a timeout that only asks its program to end leaves a program that ignores the ask running past it, and the call waiting on it with no end. Name the kill that follows the ask: timeout -k 10 <secs> <command>, which kills the program ten seconds after the ask. {DOC}"
   )
 }
 
@@ -579,6 +585,10 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
     let Some(run) = program_of(words) else {
       continue;
     };
+
+    if run.soft_timeout {
+      return Some(soft_timeout_refusal());
+    }
 
     if let Some(long) = long_command(&run.program, &run.args)
       && !call.background

@@ -260,6 +260,7 @@ fn turn_on(
     // A worker's place is the directory the owner named for it or a branch place the bot made, and a
     // line told to ask no permission there trusts the folder by the same decision.
     trusts_folder: true,
+    ends_what_it_starts: true,
     clock: turn.clock,
     interrupt: interrupt_of(resident),
     timings: Timings::default(),

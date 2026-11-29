@@ -456,6 +456,10 @@ pub struct Run {
   pub program: String,
   pub args: Vec<String>,
   pub runners: Vec<String>,
+  /// Whether a `timeout` among the runners only asks its program to end, so a program that ignores the ask
+  /// runs on past it: one that names no kill after the ask (`-k`, `--kill-after`) and whose signal is not
+  /// `KILL`.
+  pub soft_timeout: bool,
 }
 
 // What may stand in front of a program without being it: runners, and the words of the shell's own
@@ -476,10 +480,38 @@ pub fn is_assignment(word: &str) -> bool {
     && (rest.starts_with('=') || rest.starts_with("+="))
 }
 
+/// The options of `timeout` that take a value as the next word when none is attached with `=`.
+pub const TIMEOUT_VALUES: [&str; 4] = ["-k", "-s", "--kill-after", "--signal"];
+
+/// Where a runner's own options end, from the word after its name, each option passed over with the value it
+/// takes; a `timeout`'s options answered beside whether they force an end on a program that ignores the
+/// first signal.
+fn past_options(name: &str, words: &[String], mut at: usize) -> (usize, bool) {
+  let mut forced = false;
+
+  while at < words.len() && words[at].starts_with('-') {
+    let option = unquoted(&words[at]);
+    let takes_value = name == "timeout" && TIMEOUT_VALUES.contains(&option.as_str());
+    let value = if takes_value { words.get(at + 1).map(|word| unquoted(word)) } else { None };
+    let kills = |signal: &str| matches!(signal.trim_start_matches("SIG"), "KILL" | "9");
+
+    forced |= option.starts_with("--kill-after=")
+      || (option.starts_with("-k") && option.len() > 2)
+      || ((option == "-k" || option == "--kill-after") && value.is_some())
+      || option.strip_prefix("--signal=").is_some_and(kills)
+      || option.strip_prefix("-s").is_some_and(|signal| !signal.is_empty() && kills(signal))
+      || ((option == "-s" || option == "--signal") && value.as_deref().is_some_and(kills));
+    at += if takes_value { 2 } else { 1 };
+  }
+
+  (at.min(words.len()), forced)
+}
+
 /// The program a simple command runs and the words after it, looking past assignments, runners and the
 /// grammar that opens a command, with the runners it looked past.
 pub fn program_of(words: &[String]) -> Option<Run> {
   let mut passed = vec![];
+  let mut soft_timeout = false;
   let mut at = 0;
 
   while at < words.len() {
@@ -493,17 +525,16 @@ pub fn program_of(words: &[String]) -> Option<Run> {
     let name = basename(word);
 
     if RUNNERS.contains(&name.as_str()) {
-      at += 1;
+      let (past, forced) = past_options(&name, words, at + 1);
 
-      while at < words.len() && words[at].starts_with('-') {
-        at += 1;
-      }
+      at = past;
 
       // The duration `timeout` takes before its program.
       if name == "timeout"
         && words.get(at).is_some_and(|word| word.starts_with(|ch: char| ch.is_ascii_digit()))
       {
         at += 1;
+        soft_timeout |= !forced;
       }
 
       passed.push(name);
@@ -514,6 +545,7 @@ pub fn program_of(words: &[String]) -> Option<Run> {
       program: name,
       args: words[at + 1..].to_vec(),
       runners: passed,
+      soft_timeout,
     });
   }
 

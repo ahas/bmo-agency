@@ -230,11 +230,36 @@ fn a_sleeping_wait_with_no_bound() {
   }
 
   for command in [
-    "timeout 300 zsh -c 'until [ -f done ]; do sleep 5; done'",
+    "timeout -k 10 300 zsh -c 'until [ -f done ]; do sleep 5; done'",
     "for i in {1..30}; do test -f done && break; sleep 2; done",
     "while read -r f; do echo $f; done < list.txt",
     "sleep 2 && ls /tmp",
     "wait $pid",
+  ] {
+    assert_eq!(habit(command), None, "{command}");
+  }
+}
+
+#[test]
+fn a_timeout_that_only_asks_is_refused_and_one_that_kills_after_passes() {
+  for command in [
+    "timeout 300 bun probe.mjs 2>&1 | tail -30",
+    "timeout -s INT 30 ./server",
+    "timeout --foreground 5m cargo run",
+    "bash -c 'timeout 30 sleep 60'",
+  ] {
+    assert!(habit(command).is_some_and(|refused| refused.contains("timeout -k 10")), "{command}");
+  }
+
+  for command in [
+    "timeout -k 10 300 bun probe.mjs 2>&1 | tail -30",
+    "timeout -k10 30 ./server",
+    "timeout --kill-after=5 30 ./server",
+    "timeout --kill-after 5 -s INT 30 ./server",
+    "timeout -s KILL 30 ./server",
+    "timeout --signal=SIGKILL 30 ./server",
+    "timeout -s 9 30 ./server",
+    "timeout --help",
   ] {
     assert_eq!(habit(command), None, "{command}");
   }

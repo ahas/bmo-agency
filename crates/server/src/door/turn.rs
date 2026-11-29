@@ -141,6 +141,11 @@ pub struct Turn {
   pub lead: String,
   /// Whether the run trusts the directory it works in, which a caller says of its place.
   pub trusts_folder: bool,
+  /// Whether what the turn starts in a standing program is the run's, taken down at its end
+  /// (docs/run-groups.md, 「A run in a standing program」), which its caller says: a worker's and a co-work
+  /// branch checkout's turns are, a supervisor's own are not. A pane of the turn's own ends whatever the
+  /// run started either way.
+  pub ends_what_it_starts: bool,
   /// How long the turn goes before its caller's overtime policy is asked about it; none for a turn
   /// whose caller asks nothing. The clock ends nothing by itself.
   pub clock: Option<Duration>,
@@ -569,6 +574,9 @@ struct Door<'a, W: Watch> {
   node_take: Option<NodeTake>,
   // How the turn's rounds read the turns its program opens on its own, as its line declares.
   notices: Notices,
+  // When the run's window opens, clock ticks since boot: once its program stands, after any person's turn
+  // in it was waited out.
+  began: u64,
 }
 
 // What the wait for a program to be told something came to: ready, as a look read it with the screen it kept, or
@@ -579,6 +587,43 @@ enum Rest {
 }
 
 impl<W: Watch> Door<'_, W> {
+  // The standing program's place whose run ends what it started: a place here, of a turn whose caller
+  // says so. A place on a node runs its processes there, out of this machine's reach.
+  fn ends_here(&self) -> Option<&Place> {
+    self
+      .standing
+      .as_ref()
+      .map(|(place, _)| place)
+      .filter(|place| self.turn.ends_what_it_starts && place.node().is_none())
+  }
+
+  // The run put into the standing program recorded as its words go in, so the sweep takes it down where
+  // this door never sees its end (docs/run-groups.md, 「A run in a standing program」).
+  fn keep_standing_run(&self, began_at: i64) {
+    let Some(place) = self.ends_here() else { return };
+    let Some(program) = place.running().and_then(|running| match running.birth {
+      Some(birth) => Some(agent_host::identity::ProcessIdentity {
+        pid: running.pid,
+        birth,
+      }),
+      None => agent_host::identity::ProcessIdentity::of(running.pid),
+    }) else {
+      return;
+    };
+    let kept = crate::run_groups::keep_standing_run(
+      &self.ground.roots.data,
+      self.row.id(),
+      &self.turn.name,
+      &self.turn.cwd,
+      program,
+      crate::run_groups::StandingRun::new(&place.path, self.began, began_at),
+    );
+
+    if let Err(why) = kept {
+      eprintln!("{}: the run's record: {why}", self.turn.name);
+    }
+  }
+
   // What can be said of the turn's program now: a pane of the turn's own looks for its process until it
   // finds it.
   fn peer(&mut self) -> Peer {
@@ -1432,6 +1477,7 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
     judge: Judge::default(),
     node_take: None,
     notices: Notices::of_line(&turn.line),
+    began: 0,
   };
 
   door.node_take = door
@@ -1443,9 +1489,9 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
     Seat::Standing(home) => stand(&mut door, home).await,
     Seat::Own(_) => open_own(&mut door).await,
   };
-  // Whatever a co-work branch checkout's run starts once its program stands is the run's
-  // (docs/run-groups.md, 「A run in a standing program」); a person's turn waited out before it is not.
-  let began = crate::run_groups::ticks_now();
+  // Whatever the run starts once its program stands is the run's (docs/run-groups.md, 「A run in a standing
+  // program」); a person's turn waited out before it is not.
+  door.began = crate::run_groups::ticks_now();
   let pane = match opened {
     Ok(pane) => pane,
     Err(why) => {
@@ -1519,18 +1565,16 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
 
       door.finish_children().await;
 
-      // Only a co-work branch checkout's run is taken down: a supervisor's program keeps what its turns
-      // start. A place on a node runs its processes there, out of this machine's reach.
-      let branch = crate::places::branch::place_of(&ground.roots.data, &turn.cwd).is_some();
-
-      if let Some((place, _)) = door.standing.as_ref().filter(|(place, _)| branch && place.node().is_none())
-      {
+      // A supervisor's program keeps what its turns start; a worker's and a co-work branch checkout's
+      // run ends what it started.
+      if let Some(place) = door.ends_here() {
         let program = place.running().map(|running| running.pid);
         let ended = crate::run_groups::end_of_standing_run(
           &ground.roots.data,
+          door.row.id(),
           &turn.name,
           &place.path,
-          began,
+          door.began,
           program,
         )
         .await;
@@ -1867,6 +1911,8 @@ async fn watch_turn<W: Watch>(
     {
       eprintln!("{}: the place's run: {why}", turn.name);
     }
+
+    door.keep_standing_run(prompted_at);
 
     from = from.max(door.lines().len());
 

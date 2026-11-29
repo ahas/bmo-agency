@@ -107,6 +107,7 @@ fn begin(run: &str, path: &Path, data: &Path) {
     program: ProcessIdentity::own(),
     reaper: None,
     started_at: crate::now_ms(),
+    standing: None,
   };
 
   if record.write(path).is_err() {

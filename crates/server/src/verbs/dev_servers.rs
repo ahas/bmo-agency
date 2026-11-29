@@ -291,7 +291,7 @@ pub async fn dev_servers(data_root: &Path, sweep: bool) -> Result<Answer, VerbEr
       &[
         ("run", &run.record.run),
         ("cwd", &run.record.cwd),
-        ("program", if run.program_runs { &words.program_running } else { &words.program_ended }),
+        ("program", if run.goes { &words.program_running } else { &words.program_ended }),
         ("count", &run.holds.len().to_string()),
         ("megabytes", &((run_kilobytes as f64 / 1024.0).round() as i64).to_string()),
       ],

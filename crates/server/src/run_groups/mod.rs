@@ -38,7 +38,8 @@ pub fn log_path(data: &Path) -> PathBuf {
   data.join("run-groups.log")
 }
 
-/// What a grouped run wrote of itself as it began.
+/// What a run wrote of itself as it began: a grouped run's launcher, or the door for a run put into a
+/// standing program.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Record {
@@ -51,6 +52,22 @@ pub struct Record {
   pub program: ProcessIdentity,
   pub reaper: Option<ProcessIdentity>,
   pub started_at: i64,
+  /// Where a run put into a standing program stands; none for a grouped run.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub standing: Option<StandingRun>,
+}
+
+/// A run put into a standing program, as its record names it (docs/run-groups.md, 「A run in a standing
+/// program」).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StandingRun {
+  /// The place the program stands in, as its environment names it.
+  pub place: String,
+  /// When the run's window opens, clock ticks since boot.
+  pub from: u64,
+  /// When the place's run began, as the place's own run says it, which tells this run from the next.
+  pub began_at: i64,
 }
 
 impl Record {
@@ -74,12 +91,26 @@ impl Record {
     self.program.birth.parse().unwrap_or(0)
   }
 
-  /// What the run's processes are found by: its group, and its name over the window that runs from its
-  /// program's start to the start of the next record of the same name.
+  /// What the run's processes are found by: a grouped run's group, and its name over the window that runs
+  /// from its program's start to the start of the next grouped record of the same name; a standing
+  /// program's run's place, from its window's opening, outside the program's session while it runs.
   pub fn mark(&self, others: &[Record]) -> Mark {
+    if let Some(standing) = &self.standing {
+      return Mark::Place {
+        place: standing.place.clone(),
+        from: standing.from,
+        program_session: self
+          .program_runs()
+          .then(|| processes::session_of(self.program.pid))
+          .flatten()
+          .unwrap_or(0),
+      };
+    }
+
     let from = self.birth();
     let until = others
       .iter()
+      .filter(|other| other.standing.is_none())
       .filter(|other| other.execution != self.execution && other.run == self.run)
       .map(Record::birth)
       .filter(|birth| *birth > from)
@@ -96,6 +127,18 @@ impl Record {
   /// Whether the run's program is still the process it was.
   pub fn program_runs(&self) -> bool {
     self.program.alive()
+  }
+
+  /// Whether the run still goes: a grouped run while its program runs, a run put into a standing program
+  /// while that program runs and its place's run is still this one and not ended.
+  pub fn goes(&self) -> bool {
+    let Some(standing) = &self.standing else {
+      return self.program_runs();
+    };
+
+    self.program_runs()
+      && crate::door::place_run::read_run(Path::new(&standing.place))
+        .is_some_and(|run| !run.person && run.ended_at.is_none() && run.started_at == standing.began_at)
   }
 }
 
@@ -312,18 +355,60 @@ pub async fn end_of_run(data: &Path, execution: &str) -> Option<String> {
   .flatten()
 }
 
+/// The place's name as a standing program's environment carries it.
+fn place_name(place: &Path) -> String {
+  place.to_string_lossy().trim_end_matches('/').to_owned()
+}
+
+impl StandingRun {
+  /// The run in the place given, its window opening at `from` and the place's run begun at `began_at`.
+  pub fn new(place: &Path, from: u64, began_at: i64) -> Self {
+    Self {
+      place: place_name(place),
+      from,
+      began_at,
+    }
+  }
+}
+
+/// A run put into a standing program recorded as its words go in, so a sweep takes it down where the door
+/// never sees its end: the execution, the run's name and folder, the program and where the run stands.
+pub fn keep_standing_run(
+  data: &Path,
+  execution: &str,
+  run: &str,
+  cwd: &str,
+  program: ProcessIdentity,
+  standing: StandingRun,
+) -> std::io::Result<()> {
+  let record = Record {
+    execution: execution.to_owned(),
+    run: run.to_owned(),
+    cwd: cwd.to_owned(),
+    group: None,
+    program,
+    reaper: None,
+    started_at: crate::now_ms(),
+    standing: Some(standing),
+  };
+
+  record.write(&record_path(data, execution))
+}
+
 /// What a run of a standing program left taken down at its end: the place's processes that began since
-/// `from` outside the program's session.
+/// `from` outside the program's session; its record removed once nothing of it is left.
 pub async fn end_of_standing_run(
   data: &Path,
+  execution: &str,
   run: &str,
   place: &Path,
   from: u64,
   program: Option<i32>,
 ) -> Option<String> {
   let data = data.to_path_buf();
+  let record = record_path(&data, execution);
   let run = run.to_owned();
-  let place = place.to_string_lossy().trim_end_matches('/').to_owned();
+  let place = place_name(place);
 
   tokio::task::spawn_blocking(move || {
     let program_session = program.and_then(processes::session_of).unwrap_or(0);
@@ -333,6 +418,10 @@ pub async fn end_of_standing_run(
       program_session,
     };
     let taken = take_down(&mark, Timing::policy());
+
+    if !taken.left {
+      let _ = std::fs::remove_file(&record);
+    }
 
     (!taken.found.is_empty()).then(|| {
       let line = line(&run, &place, &taken);
@@ -346,7 +435,7 @@ pub async fn end_of_standing_run(
   .flatten()
 }
 
-/// Every record whose program is gone taken down, of the runs that worked in `within` where it is named;
+/// Every record of a run that no longer goes taken down, of the runs that worked in `within` where it is named;
 /// answers one line for each run that still held anything.
 pub async fn sweep(data: &Path, within: Option<&Path>) -> Vec<String> {
   let data = data.to_path_buf();
@@ -356,7 +445,7 @@ pub async fn sweep(data: &Path, within: Option<&Path>) -> Vec<String> {
     records(&data)
       .into_iter()
       .filter(|(_, record)| within.as_ref().is_none_or(|within| Path::new(&record.cwd).starts_with(within)))
-      .filter(|(_, record)| !record.program_runs())
+      .filter(|(_, record)| !record.goes())
       .filter_map(|(path, record)| end_record(&data, &path, &record, Timing::policy()))
       .collect()
   })
@@ -368,7 +457,8 @@ pub async fn sweep(data: &Path, within: Option<&Path>) -> Vec<String> {
 #[derive(Clone, Debug)]
 pub struct Standing {
   pub record: Record,
-  pub program_runs: bool,
+  /// Whether the run still goes (`Record::goes`).
+  pub goes: bool,
   pub holds: Vec<Seen>,
 }
 
@@ -384,7 +474,7 @@ pub async fn standing(data: &Path) -> Vec<Standing> {
       .iter()
       .map(|record| Standing {
         record: record.clone(),
-        program_runs: record.program_runs(),
+        goes: record.goes(),
         holds: processes::members(&record.mark(&all), own).seen,
       })
       .collect()

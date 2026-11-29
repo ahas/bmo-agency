@@ -533,6 +533,7 @@ async fn run_on<W: Watch>(
     // A run apart works in a folder of its line's own or one made for it, and a line told to ask no
     // permission there trusts the folder by the same decision.
     trusts_folder: true,
+    ends_what_it_starts: true,
     clock: None,
     interrupt: interrupt_of(resident),
     timings: Timings::default(),
