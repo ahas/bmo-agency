@@ -110,8 +110,10 @@ impl Route for SearchRuns {
       return Err(bad(format!("the runs are not narrowed by {name}")));
     }
 
+    let chain = crate::organisation::resources::chain(call.ground());
     let mut reach = crate::organisation::resources::Reach::listed(
       call.ground(),
+      &chain,
       crate::access::Acting::of(&call)?,
       call.query("ownerAccount").as_deref(),
       call.query("unit").as_deref(),
@@ -219,8 +221,9 @@ impl Route for ReadRun {
       return Ok(nothing_held(id));
     };
 
+    let chain = crate::organisation::resources::chain(call.ground());
     // A run the reader does not reach is answered as the ledger held none, as an unseen account's supply is.
-    if !crate::organisation::resources::Reach::new(call.ground(), crate::access::Acting::of(&call)?)
+    if !crate::organisation::resources::Reach::new(call.ground(), &chain, crate::access::Acting::of(&call)?)
       .reaches_row(run.owner_account, run.owner_unit)
       .await?
     {

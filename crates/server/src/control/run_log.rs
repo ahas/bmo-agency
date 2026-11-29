@@ -201,7 +201,8 @@ impl Route for RunLogLines {
     let reached = match acting {
       crate::access::Acting::Platform => Reached::whole(),
       crate::access::Acting::Person(_) => {
-        let mut reach = crate::organisation::resources::Reach::new(call.ground(), acting);
+        let chain = crate::organisation::resources::chain(call.ground());
+        let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let met = store::all(
           call.store(),
           r#"SELECT DISTINCT "agent" FROM "agent_log"
@@ -360,7 +361,8 @@ impl Route for AgentLogLines {
     let reached = match acting {
       crate::access::Acting::Platform => Reached::whole(),
       crate::access::Acting::Person(_) => {
-        let mut reach = crate::organisation::resources::Reach::new(call.ground(), acting);
+        let chain = crate::organisation::resources::chain(call.ground());
+        let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let own = all(
           db,
           &format!(r#"SELECT "name" FROM ({OWN_AGENTS}) AS "own""#),
@@ -559,7 +561,8 @@ async fn job_reached(
   match acting {
     crate::access::Acting::Platform => Ok(Reached::whole()),
     crate::access::Acting::Person(_) => {
-      let mut reach = crate::organisation::resources::Reach::new(ground, acting);
+      let chain = crate::organisation::resources::chain(ground);
+      let mut reach = crate::organisation::resources::Reach::new(ground, &chain, acting);
       let met = all(
         db,
         r#"SELECT DISTINCT "agent" FROM "agent_log" WHERE "job_id" = $1 LIMIT 500"#,
@@ -772,7 +775,8 @@ impl Route for WriteNote {
     let acting = crate::access::Acting::of(&call)?;
 
     if matches!(acting, crate::access::Acting::Person(_)) {
-      let mut reach = crate::organisation::resources::Reach::new(call.ground(), acting);
+      let chain = crate::organisation::resources::chain(call.ground());
+      let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
 
       if reach.reached_agents(std::slice::from_ref(&note.agent)).await?.is_empty() {
         return Err(

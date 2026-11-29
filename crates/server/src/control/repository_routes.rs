@@ -275,8 +275,10 @@ impl Route for RepositoryList {
   const PATH: &'static str = "/repositories";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let chain = crate::organisation::resources::chain(call.ground());
     let mut reach = crate::organisation::resources::Reach::listed(
       call.ground(),
+      &chain,
       Acting::of(&call)?,
       call.query("ownerAccount").as_deref(),
       call.query("unit").as_deref(),
@@ -310,8 +312,9 @@ impl Route for RepositoryRead {
     let name = call.param("repositoryName").unwrap_or_default().to_owned();
     let repository = repositories::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
 
+    let chain = crate::organisation::resources::chain(call.ground());
     // A repository the reader does not reach is answered as none stood there, as an unseen account's supply is.
-    if !crate::organisation::resources::Reach::new(call.ground(), Acting::of(&call)?)
+    if !crate::organisation::resources::Reach::new(call.ground(), &chain, Acting::of(&call)?)
       .reaches_row(repository.owner_account, repository.owner_unit)
       .await?
     {

@@ -878,8 +878,10 @@ impl Route for ListModels {
       ));
     }
 
+    let chain = crate::organisation::resources::chain(call.ground());
     let mut reach = crate::organisation::resources::Reach::listed(
       call.ground(),
+      &chain,
       Acting::of(&call)?,
       call.query("ownerAccount").as_deref(),
       call.query("unit").as_deref(),
@@ -1073,7 +1075,7 @@ impl Route for ChangeModel {
     if let Some(unit) = held.owner_unit
       && !crate::organisation::resources::heads(call.ground(), Acting::of(&call)?, unit).await?
     {
-      return Err(crate::organisation::resources::refused(&format!("the model {name}")));
+      return Err(crate::organisation::resources::refused(unit, &format!("the model {name}")));
     }
 
     // Refiling a registration under a unit is the platform's call's or a head of that unit's, and a row
@@ -1162,7 +1164,7 @@ impl Route for DeleteModel {
     if let Some(unit) = held.owner_unit
       && !crate::organisation::resources::heads(call.ground(), Acting::of(&call)?, unit).await?
     {
-      return Err(crate::organisation::resources::refused(&format!("the model {name}")));
+      return Err(crate::organisation::resources::refused(unit, &format!("the model {name}")));
     }
 
     match super::registry::change(db, &data_root, &json!({ "action": "remove", "name": name })).await? {

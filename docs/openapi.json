@@ -11956,6 +11956,20 @@
           },
           "error": {
             "type": "string"
+          },
+          "whoMay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who may do what was refused, where the refusal says."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step the caller takes instead, where the refusal says."
           }
         },
         "required": [

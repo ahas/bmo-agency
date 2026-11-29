@@ -724,7 +724,8 @@ impl Route for UsageRoute {
     let owners = match acting {
       crate::access::Acting::Platform => None,
       crate::access::Acting::Person(_) => {
-        let mut reach = crate::organisation::resources::Reach::new(call.ground(), acting);
+        let chain = crate::organisation::resources::chain(call.ground());
+        let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let pairs = owner_pairs_in_span(call.store(), after, before).await?;
 
         reach.owners_among(&pairs).await?

@@ -481,8 +481,10 @@ impl Route for RoleAgentList {
       .filter(|held| held.follows_asker)
       .map(|held| held.name)
       .collect();
+    let chain = crate::organisation::resources::chain(call.ground());
     let mut reach = crate::organisation::resources::Reach::listed(
       call.ground(),
+      &chain,
       acting,
       call.query("ownerAccount").as_deref(),
       call.query("unit").as_deref(),

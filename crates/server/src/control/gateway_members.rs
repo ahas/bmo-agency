@@ -219,7 +219,8 @@ impl Route for ListGatewayMembers {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let acting = Acting::of(&call)?;
-    let mut reach = crate::organisation::resources::Reach::new(call.ground(), acting);
+    let chain = crate::organisation::resources::chain(call.ground());
+    let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
     let mut items: Vec<Value> = Vec::new();
 
     for member in read(&members::path(&call.data_root()))? {

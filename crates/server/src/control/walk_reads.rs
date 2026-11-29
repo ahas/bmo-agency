@@ -308,10 +308,14 @@ impl Route for ModelHealth {
     if asked.unregistered().is_some() {
       let view = registry::registered_model(call.store(), &call.data_root(), &model).await?;
 
+      let chain = crate::organisation::resources::chain(call.ground());
       // A registration the reader does not reach is answered as none stood there (docs/api.md,
       // 「Who a caller acts for」).
-      let mut reach =
-        crate::organisation::resources::Reach::new(call.ground(), crate::access::Acting::of(&call)?);
+      let mut reach = crate::organisation::resources::Reach::new(
+        call.ground(),
+        &chain,
+        crate::access::Acting::of(&call)?,
+      );
       let reached = match &view {
         Some(view) => reach.reaches_row(view["account"].as_i64(), view["unit"].as_i64()).await?,
         None => true,

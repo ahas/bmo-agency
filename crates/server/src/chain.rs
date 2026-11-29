@@ -13,9 +13,9 @@ use policy::prompt_layers::{Kind, PROMPT_LAYERS};
 use serde_json::{Value, json};
 use tool_call::account_service::AccountService;
 
-// The chain as agency asks it: the account service's address and token, agency named as the unit declaring its
-// kinds (bmo-chat's `docs/chain.md`).
-fn chain(service: &AccountService) -> Chain {
+/// The chain as agency asks it: the account service's address and token, agency named as the unit declaring its
+/// kinds (bmo-chat's `docs/chain.md`).
+pub fn of(service: &AccountService) -> Chain {
   Chain::new(
     &service.address,
     &service.token,
@@ -108,7 +108,7 @@ pub fn declaration(kind: &Kind) -> Value {
 /// Every kind agency declares, declared on the account service, `PUT /chain/kinds/{key}`; the first refusal or
 /// failure is the error. Nothing is asked where no account service is named.
 pub async fn declare(service: &AccountService) -> Result<(), String> {
-  let chain = chain(service);
+  let chain = of(service);
 
   if !chain.named() {
     return Ok(());
@@ -125,7 +125,7 @@ pub async fn resolve(
   key: &str,
   subject: Subject,
 ) -> Result<Option<Value>, String> {
-  let chain = chain(service);
+  let chain = of(service);
 
   if !chain.named() {
     return Ok(None);
@@ -156,7 +156,7 @@ pub async fn entry(
   link: &str,
   caller: i64,
 ) -> Result<Answered, String> {
-  chain(service).entry(key, link, caller).await
+  of(service).entry(key, link, caller).await
 }
 
 /// A link's value written in the caller's name, null to follow the link above; the chain judges whether the caller
@@ -169,20 +169,7 @@ pub async fn write_value(
   caller: i64,
   value: Value,
 ) -> Result<Answered, String> {
-  chain(service).write_value(key, link, caller, value).await
-}
-
-/// Whether the caller may write the unit's link of a kind now: the chain answers the entry to its writers alone and
-/// says whether a lock above withholds it.
-pub async fn writes_unit(
-  service: &AccountService,
-  key: &str,
-  unit: i64,
-  caller: i64,
-) -> Result<bool, String> {
-  let read = entry(service, key, &format!("unit:{unit}"), caller).await?;
-
-  Ok(read.ok() && read.body["writable"].as_bool().unwrap_or(false))
+  of(service).write_value(key, link, caller, value).await
 }
 
 /// A link's delegation written in the caller's name, `allow`, `lock` or `inherit`; the chain judges whether the caller
@@ -194,13 +181,13 @@ pub async fn write_delegation(
   caller: i64,
   delegation: &str,
 ) -> Result<Answered, String> {
-  chain(service).write_delegation(key, link, caller, delegation).await
+  of(service).write_delegation(key, link, caller, delegation).await
 }
 
 /// A read of the account service at `path`, in the caller's name where one is named: a unit, its subtree or a group
 /// of the chain.
 pub async fn read(service: &AccountService, path: &str, caller: Option<i64>) -> Result<Answered, String> {
-  chain(service).read(path, caller).await
+  of(service).read(path, caller).await
 }
 
 /// A link's rules written whole in the caller's name, each `who` and `value`.
@@ -211,5 +198,5 @@ pub async fn write_rules(
   caller: i64,
   rules: Value,
 ) -> Result<Answered, String> {
-  chain(service).write_rules(key, link, caller, rules).await
+  of(service).write_rules(key, link, caller, rules).await
 }

@@ -2874,6 +2874,10 @@ export interface components {
         Error: {
             code: string;
             error: string;
+            /** @description Who may do what was refused, where the refusal says. */
+            whoMay?: string | null;
+            /** @description The step the caller takes instead, where the refusal says. */
+            next?: string | null;
         };
         /** @description Health: */
         Health: {

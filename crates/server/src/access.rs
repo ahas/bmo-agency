@@ -157,7 +157,7 @@ pub async fn judge(owning: Owning) -> Result<(), Refused> {
       if crate::organisation::resources::heads(&owning.ground, owning.acting, unit).await? {
         Ok(())
       } else {
-        Err(crate::organisation::resources::refused(&format!("the {kind} {name}")))
+        Err(crate::organisation::resources::refused(unit, &format!("the {kind} {name}")))
       }
     }
     Row::Owned(kind, name, owner, None) => {

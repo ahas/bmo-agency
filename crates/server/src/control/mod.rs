@@ -173,7 +173,8 @@ pub fn route_faults() -> Vec<String> {
     .collect()
 }
 
-/// A refusal: a status, and a body naming why under `error`, with the status's own kebab-case code.
+/// A refusal: a status, and a body naming why under `error`, with the status's own kebab-case code, and `whoMay`
+/// and `next` where the refusal says who may and what to do instead.
 #[derive(Debug)]
 pub struct Refused {
   pub status: StatusCode,
@@ -183,6 +184,16 @@ pub struct Refused {
   pub code: Option<String>,
   /// The field of the body it refuses, where it refuses one.
   pub field: Option<String>,
+  /// Who may do what was refused and what to do instead, where the refusal says (bmo-app-sdk's
+  /// `docs/service.md`, 「Refusals and notices」); boxed, as every route's result carries a refusal's size.
+  pub recourse: Option<Box<Recourse>>,
+}
+
+/// Who may do what a refusal refused, and the step the caller takes instead, each where the refusal says one.
+#[derive(Debug)]
+pub struct Recourse {
+  pub who_may: Option<String>,
+  pub next: Option<String>,
 }
 
 impl Refused {
@@ -193,6 +204,7 @@ impl Refused {
       error: error.into(),
       code: None,
       field: None,
+      recourse: None,
     }
   }
 
@@ -215,6 +227,7 @@ impl Refused {
       error: error.to_string(),
       code: None,
       field: None,
+      recourse: None,
     }
   }
 
@@ -229,6 +242,27 @@ impl Refused {
         .to_lowercase()
         .replace([' ', '\''], "-")
     })
+  }
+}
+
+// A refusal of the SDK's devices, the delegation chain's reach among them: its status, code and sentence, and who
+// may and what next where it says them.
+impl From<bmo_app_service::Refused> for Refused {
+  fn from(refused: bmo_app_service::Refused) -> Self {
+    let refusal = refused.refusal;
+
+    Self {
+      status: refused.status,
+      error: refusal.error,
+      code: Some(refusal.code),
+      field: None,
+      recourse: (refusal.who_may.is_some() || refusal.next.is_some()).then(|| {
+        Box::new(Recourse {
+          who_may: refusal.who_may,
+          next: refusal.next,
+        })
+      }),
+    }
   }
 }
 
@@ -258,6 +292,16 @@ impl IntoResponse for Refused {
 
     if let Some(field) = self.field {
       body["field"] = json!(field);
+    }
+
+    if let Some(recourse) = self.recourse {
+      if let Some(who_may) = recourse.who_may {
+        body["whoMay"] = json!(who_may);
+      }
+
+      if let Some(next) = recourse.next {
+        body["next"] = json!(next);
+      }
     }
 
     (self.status, Json(body)).into_response()

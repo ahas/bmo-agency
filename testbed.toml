@@ -45,6 +45,7 @@ base_libraries = [
   "bmo-chat-client",
   "bmo-secret-shapes",
   "bmo-chain",
+  "bmo-app-service",
   "bmo-gate-client",
   "bmo-ui",
   "bmo-brain-client",

@@ -114,6 +114,15 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   check, and a head of a unit heading the units below it as the chain answers them. **Such a call asks no
   console section:** a member's `POST` naming `ownerUnit` — a `POST /models` naming `unit` — and a change or
   removal of a row a unit owns asks no section; the chain's head check refuses anyone else.
+- **The reach over these rows is bmo-app-sdk's** (its `docs/service.md`, 「The reach over a service's rows」):
+  agency names the kind its units' rows are guarded by, `agency.unit-resources.manage`, and reads each row's
+  two owner columns; the SDK judges whose a row is, reaches a unit's rows where the chain answers the unit's link
+  to the caller as one who writes it, narrows a list by its owner parameters and words the refusals. Where no
+  account service is named, a member reaches no unit's rows. A change, an add under a unit and a removal of a
+  unit's row ask agency's head check on the same link, which goes on where the chain answers the link's entry to
+  the caller, and refuses a row of a unit the caller does not head in the SDK's words. A refusal the SDK words
+  carries `whoMay`, who may do what was refused, and `next`, the step to take instead, beside `code` and `error`,
+  each where it says one.
 - **A section's write reaches a member's own rows alone.** Every row of agent management but a role is filed
   under the login account it belongs to, its `ownerAccount`, the user id `Owner-Key` names, or under an
   organisation unit, its `ownerUnit`, or under neither, the platform's; a body naming both owners is refused.

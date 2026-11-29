@@ -187,6 +187,12 @@ pub enum JobChoice {
 pub struct ApiError {
   pub code: String,
   pub error: String,
+  /// Who may do what was refused, where the refusal says.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub who_may: Option<String>,
+  /// The step the caller takes instead, where the refusal says.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub next: Option<String>,
 }
 
 /// Health:
