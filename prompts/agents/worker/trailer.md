@@ -11,13 +11,9 @@ The shell a job runs in is zsh, and every command is a fresh `zsh -c` whose comm
   what it counts as written is what reaches a file: a command piped into `tail` or `grep` writes nothing
   until it ends. A check, a close and a testbed run say where they stand at least once a minute while they
   wait on another machine, on a lock or on the testbed's line, so the clock leaves them running in the
-  foreground with their output going to the call or to a file; work
-  you start with `run_in_background` to go on meanwhile is waited on as the `bmo-waiting-on-long-work`
-  skill says, never through a wait written by hand. A command you put in the
+  foreground with their output going to the call or to a file. A command you put in the
   background, or one whose call named a shorter `timeout`, runs on as a background task. Nothing that depends on it starts until it has ended: no
-  commit while its tests run, no close while the push does. Wait for it to end, however long that
-  takes: the tool tells you when a background task finishes, and until then read the file its output
-  goes to, one read to a call. A task is stopped with `TaskStop` only where you no longer need what it
+  commit while its tests run, no close while the push does. A task is stopped with `TaskStop` only where you no longer need what it
   does, never because it has run long or gone quiet; a quiet task is still working until its process
   ends.
 - **A read is asked for at the size of the answer, not the size of the file.** What a tool returns

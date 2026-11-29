@@ -811,7 +811,7 @@ pub fn stop_hold(place: &Path, payload: &Value, limit: usize) -> Option<String> 
   let mut said = vec![
     format!("Not ended: background work this session started is still running — {named}."),
     "A turn that ends now is read as the job's answer, and the work is cut off with it.".to_owned(),
-    "Wait for each until it ends — on its end mark or its process exiting, however long it takes — and read what it wrote, or stop it with TaskStop where it is a helper you no longer need, a dev server or a stand-in; then answer.".to_owned(),
+    "Let each end and read what it gave, or stop it with TaskStop where it is a helper you no longer need, a dev server or a stand-in; then answer.".to_owned(),
   ];
 
   if open.held + 1 >= limit {

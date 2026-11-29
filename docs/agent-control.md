@@ -501,8 +501,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       `background_tasks`, every task of the session with its id, type, status and description, a
       shell command left going reading `running` (measured on the worker's own records). A line whose
       place settings ask for the hold has its stop hook answer a stop of a bot's run with a block
-      while any task reads `running`, naming each task and the two ways out — wait for it on the file
-      its output goes to, bounded, or stop it with `TaskStop` — so the program goes on in the same turn instead of
+      while any task reads `running`, naming each task and the two ways out — let it end and read what it gave, or stop it
+      with `TaskStop` — so the program goes on in the same turn instead of
       ending it with the work cut off. A held stop is written into the place as a hold rather than a
       stop, so it neither closes the run nor counts as a turn's end.
     - **A line can also hold a turn's end while its final answer uses a banned word.** Where the
