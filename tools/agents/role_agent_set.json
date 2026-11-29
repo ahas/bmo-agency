@@ -1,0 +1,147 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "fields"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The agent's name, its key."
+    },
+    "fields": {
+      "type": "object",
+      "description": "The fields that change, every other one left as it stands; null clears a field, which for an override gives the role's own back. Fallback roads are changed one at a time, never here.",
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name a screen, a listing and a person show it by, up to 64 characters, unique among its owner's agents; null shows it by its key. Renaming an agent is setting this."
+        },
+        "ownerAccount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The login account whose seat it is; null for the deployment's own."
+        },
+        "ownerUnit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The organisation unit whose seat it is, in place of an account; null for none."
+        },
+        "homeNode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The node its runs go out on; null for this machine."
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its road's provider, given together with `model`; null with `model` null for an agent that follows the supervisor that asks it."
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its road's model, a model of `provider`."
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The effort its runs go out with."
+        },
+        "thinking": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`on`, `off`, or null for the provider's own."
+        },
+        "answerTokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The answer tokens its runs go out with, a whole number above zero; null for none."
+        },
+        "advisor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The model its program may consult; null for none."
+        },
+        "followsAsker": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether a run a supervisor asks goes out on that supervisor's road, its own road its fallback; null for its role's setting."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether it takes runs; an agent switched off takes none."
+        },
+        "keepsCache": {
+          "type": "boolean",
+          "description": "Whether the session its last answered run kept is kept warm between runs."
+        },
+        "sessions": {
+          "type": "string",
+          "enum": [
+            "keep",
+            "fresh"
+          ],
+          "description": "Whether its runs keep their sessions."
+        },
+        "foldRatio": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The share of its model's window a run's session may fill before it is folded, above 0 and at most 1; null for its provider's."
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The prompt that stands in place of its role's; null for the role's."
+        },
+        "bundles": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The bundles its runs are given in place of its role's; null for the role's."
+        },
+        "skills": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The skills its runs carry in place of its role's; null for the role's."
+        }
+      }
+    }
+  }
+}

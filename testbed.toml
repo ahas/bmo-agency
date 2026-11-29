@@ -79,6 +79,7 @@ binaries = [
   "skill-put-tool",
   "secret-request-tool",
   "jobs-tool",
+  "agents-tool",
   "relay-tool",
   "deepseek-top-up-tool",
 ]
@@ -252,6 +253,17 @@ rm -rf tools/jobs/.placed
 mkdir -p tools/jobs/.placed
 cp bin/jobs-tool tools/jobs/tool.toml tools/jobs/file_item.json tools/jobs/stop_job.json tools/jobs/review_job.json tools/jobs/manual.md tools/jobs/.placed/
 bmo-pocket put tools/jobs/.placed --placed --service agency --allow jobs.file
+'''
+
+[[deploy.step]]
+id = "place-agents"
+phase = "before-flip"
+command = '''
+set -eu
+rm -rf tools/agents/.placed
+mkdir -p tools/agents/.placed
+cp bin/agents-tool tools/agents/tool.toml tools/agents/role_agent_list.json tools/agents/role_agent_show.json tools/agents/role_agent_add.json tools/agents/role_agent_set.json tools/agents/role_agent_remove.json tools/agents/manual.md tools/agents/.placed/
+bmo-pocket put tools/agents/.placed --placed --service agency --allow agents.manage
 '''
 
 # The tool host's registry holds no tool of agency's named `delegate`, `room_grant` or `procedures`, since no folder under tools/

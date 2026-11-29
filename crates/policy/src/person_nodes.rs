@@ -17,6 +17,9 @@ pub struct PersonNodes {
   /// The capabilities that operate the platform, which every tool session issued for a supervisor of no account
   /// holds and no other caller's does.
   pub administrator_capabilities: Vec<String>,
+  /// The tool host's namespaces the same records name beside their line's, those the entries of the capabilities
+  /// that operate the platform stand under.
+  pub administrator_namespaces: Vec<String>,
   /// The verbs of the CLI a person's node may ask the home bridge to run here.
   pub bridge_verbs: Vec<String>,
   /// How often the PCs heard again are looked for, to keep their shared apps' copies, in seconds.

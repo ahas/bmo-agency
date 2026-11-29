@@ -1,0 +1,56 @@
+# A role's agents listed, shown, added, changed and removed for the owner's supervisors alone, acting as the
+# deployment (docs/tools.md, 「The role agent tools」). Each call asks one `/role-agents` route of agency's server
+# here with its control token; the capability is one the records of the owner's supervisors alone hold.
+[tool]
+name = "agents"
+protocol = 1
+language = "rust"
+build = 'cargo build --release -p agents-tool && cp "$BMO_CARGO_TARGET/release/agents-tool" "$BMO_TOOL_OUT/"'
+check = 'cargo test -p agency-checks --test main tools::'
+run = ["agents-tool"]
+
+[[entry]]
+namespace = "agency"
+name = "role_agent_list"
+title = "List role agents"
+description = "List every agent, or one role's, with every field of its row and whether it carries a run now."
+input = "role_agent_list.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "role_agent_show"
+title = "Show a role agent"
+description = "Show one agent by its name, with every field of its row and whether it carries a run now."
+input = "role_agent_show.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "role_agent_add"
+title = "Add a role agent"
+description = "Add an agent to a role, with the name and the fields of its row given and the rest left to its role."
+input = "role_agent_add.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "role_agent_set"
+title = "Change a role agent"
+description = "Change the fields of an agent's row the call names, every other field left as it stands."
+input = "role_agent_set.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "role_agent_remove"
+title = "Remove a role agent"
+description = "Remove an agent that carries no run."
+input = "role_agent_remove.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+hints = { destructive = true }

@@ -655,10 +655,13 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
     agency's DeepSeek top-up declares (`docs/tools.md`, 「The DeepSeek top-up」). A record holds what was true when it was issued, and a session issued
     again reads its caller afresh.
   - **the capabilities that operate the platform** go with the grant, on a record of a line that hands its runs
-    tools: `deploy`, which the testbed's deploy asks, and `research.owner`, which the research unit's taking,
-    dismissing, stopping and resuming of the research queue ask (`policy/person-nodes.toml`,
-    `administrator_capabilities`). No line gives them, so a person's supervisor, a role agent, a seat's run and a job
-    hold neither, and its tool limit narrows them as it narrows every other capability.
+    tools: `deploy`, which the testbed's deploy asks, `research.owner`, which the research unit's taking,
+    dismissing, stopping and resuming of the research queue ask, and `agents.manage`, which agency's role agent tools
+    ask (`docs/tools.md`, 「The role agent tools」; `policy/person-nodes.toml`, `administrator_capabilities`). The
+    same records name the tool host's namespace those tools stand under, `agency`, beside the line's
+    (`administrator_namespaces`); a program at home keeps agency's own server under that name. No line gives
+    them, so a person's supervisor, a role agent, a seat's run and a job hold none of them, and its tool limit
+    narrows them as it narrows every other capability.
 - **The tool reads the first two over agency's routes and the third off the caller's record** (`docs/api.md`,
   「person-nodes」): the node's owners from the list of these records, the caller's account from the supervisor or
   the role agent its record is held under, and the grant from the record itself, which agency wrote when it

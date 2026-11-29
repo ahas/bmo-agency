@@ -1,12 +1,13 @@
 //! Agency's tools (docs/tools.md): their side of the tool host's call protocol, the worker's ask, the secret
-//! request, the relay and the DeepSeek top-up, each held to its manifest, and each
-//! executable answering a request as the tool host hands it one.
+//! request, the relay, the DeepSeek top-up, the job tools and the role agent tools, each held to its manifest,
+//! and each executable answering a request as the tool host hands it one.
 
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 
+mod agents;
 mod app_put;
 mod call;
 mod deepseek_top_up;

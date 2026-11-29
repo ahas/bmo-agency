@@ -259,20 +259,16 @@ pub async fn refusal(nodes: &dyn NodeService, node: &str) -> Result<Option<Strin
       "{node} is no node the node service keeps: name one the console's node screen lists, or join the machine to the \
        hub first"
     )),
-    Some(read) if read.kind != NodeKind::Jake => {
-      Some(format!(
-        "{node} is no hub node, so it is no person's machine: name a hub node the console's node screen lists, \
+    Some(read) if read.kind != NodeKind::Jake => Some(format!(
+      "{node} is no hub node, so it is no person's machine: name a hub node the console's node screen lists, \
          or join the machine to the hub first"
-      ))
-    }
-    Some(read) => read
-      .role
-      .map(|role| {
-        format!(
-          "{node} is reserved for {role}, so it is no person's machine: name another hub node; only the \
+    )),
+    Some(read) => read.role.map(|role| {
+      format!(
+        "{node} is reserved for {role}, so it is no person's machine: name another hub node; only the \
            administrator frees a reserved node"
-        )
-      }),
+      )
+    }),
   })
 }
 

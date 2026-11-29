@@ -4,8 +4,9 @@ The tools agency itself provides to the tool host: each a folder of its own unde
 `tool.toml`, which the tool host reads as it reads any other tool's. They let a supervisor hand a small coding task
 to a run of the worker role, ask for a secret by the name its reader reads, put the personal app such a run made for a person, let one BMO hand a line to
 another person's BMO and open a chat into that person's room, and let the
-platform's supervisor ask for a DeepSeek top-up, and hand a supervisor whose program stands on a node its filing,
-stopping and reviewing of work. A tool that belongs to no one service is a repository of its own, not a folder
+platform's supervisor ask for a DeepSeek top-up, hand a supervisor whose program stands on a node its filing,
+stopping and reviewing of work, and let the owner's supervisors list, show, add, change and remove a role's agents.
+A tool that belongs to no one service is a repository of its own, not a folder
 here.
 
 ## A tool's folder
@@ -48,9 +49,10 @@ here.
   data root stands in those variables as `BMO_DATA_DIR`. The grants agency writes are the administrator's,
   `node.admin` and `platform.payment`, on the record of a supervisor of no account or of the administrator's
   account, and none on any other record: not another account's supervisor's, a role agent's, a seat's run's or
-  a job's (`docs/person-nodes.md`, 「Who reaches a node」). The capabilities that operate the platform, `deploy`
-  and `research.owner`, go on the same records alone. A supervisor whose program stands on a node is written the
-  namespaces, capabilities and shown entries that carry the work of its line's servers there
+  a job's (`docs/person-nodes.md`, 「Who reaches a node」). The capabilities that operate the platform, `deploy`,
+  `research.owner` and `agents.manage`, go on the same records alone, with the namespace the role agent tools stand
+  under, `agency`, beside the line's (「The role agent tools」 below). A supervisor whose program stands on a node
+  is written the namespaces, capabilities and shown entries that carry the work of its line's servers there
   (`docs/person-nodes.md`, 「A supervisor's tools on a node」). Agency's own values stand under the issuer's
   `labels`: the line, the store's address, the agent's place where it is a resident program, and the media
   the run's model reads natively under `reads` — each of `image`, `pdf` and `video` as
@@ -266,6 +268,30 @@ here.
   /job-stops` or `POST /job-reviews` (`docs/api.md`, 「assignments and jobs」). So the turn's room and whether the
   owner asked are read off the supervisor's place here, as for a filing from home. Its answer is the route's answer;
   a refusal is a failed call carrying the route's status, code and sentence.
+
+## The role agent tools
+
+- **`tools/agents`** declares `agency/role_agent_list`, `agency/role_agent_show`, `agency/role_agent_add`,
+  `agency/role_agent_set` and `agency/role_agent_remove` to a session holding `agents.manage`: a role's agents, its
+  seats, listed, shown, added, changed and removed (`docs/role-agents.md`, 「Changing the agents」).
+- **Only the owner's supervisors call them.** `agents.manage` is one of the capabilities that operate the platform,
+  which agency writes into the record of a supervisor of no account or of the administrator's account alone
+  (`docs/person-nodes.md`, 「Who reaches a node」), so the tool host refuses every other session before the tool
+  runs. The tool refuses a record held by nobody, or one that does not hold the capability, before agency is
+  asked, telling it to ask the owner or to change the agents in the console's roles section.
+- **Each call acts as the deployment.** It reaches agency's server as every tool of agency's does, with the control
+  token, so it reaches every agent, whatever account or unit it is filed under: the listing asks `GET /role-agents`,
+  narrowed to one role where the call names one; the show picks the named agent out of the same listing; the add
+  asks `POST /role-agents` with the role, the name where one is given, and the fields of the row; the change asks
+  `PATCH /role-agents/{agentName}` with the named fields alone, every other one left as it stands; the removal asks
+  `DELETE /role-agents/{agentName}`, and its entry is marked destructive.
+- **The fields are those of an agent's row** (`docs/role-agents.md`, 「What an agent row holds」), by their names
+  in the row: its label among them, which is how an agent is renamed, its name being the key every reference
+  names it by. The name and the role are arguments of their own, and a change naming either in its fields is
+  refused before agency is asked. Fallback roads are never fields: the route refuses them, and the manual points to
+  the routes that add, remove and move them one at a time (`docs/role-agents.md`, 「An agent's fallback roads」).
+- **Its answer is the route's answer;** a removal, which the route answers with no body, answers the name removed. A
+  refusal is a failed call carrying the route's status, code and sentence and the step past it.
 
 ## The relay
 

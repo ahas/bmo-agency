@@ -16,8 +16,9 @@ fn the_worker_line_keeps_its_session_and_leaves_its_tools_to_its_agents_role() {
   );
   assert_eq!(
     policy::person_nodes::PERSON_NODES.administrator_capabilities,
-    ["deploy", "research.owner"]
+    ["deploy", "research.owner", "agents.manage"]
   );
+  assert_eq!(policy::person_nodes::PERSON_NODES.administrator_namespaces, ["agency"]);
   assert_eq!(
     RUN_LINES.namespaces("chat"),
     ["bmo", "gate", "eye", "ear", "testbed", "voice", "research"]

@@ -16,10 +16,7 @@ impl MigrationName for Migration {
 #[async_trait::async_trait]
 impl MigrationTrait for Migration {
   async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-    manager
-      .get_connection()
-      .execute_unprepared(r#"ALTER TABLE "role_agents" ADD COLUMN IF NOT EXISTS "label" text;"#)
-      .await?;
+    manager.get_connection().execute_unprepared(include_str!("agent_label.sql")).await?;
 
     Ok(())
   }

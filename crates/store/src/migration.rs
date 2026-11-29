@@ -66,6 +66,9 @@ pub const JOB_START_TOLD: &str = m20271129_000001_job_start_told::NAME;
 pub const JOB_END_CAUSE: &str = m20271129_000002_job_end_cause::NAME;
 pub const AGENT_FALLBACKS: &str = m20271129_000003_agent_fallbacks::NAME;
 
+/// The migration that keeps an agent's display name apart from its key.
+pub const AGENT_LABEL: &str = m20271129_000004_agent_label::NAME;
+
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
 pub const OWN_TABLES: [&str; 66] = [

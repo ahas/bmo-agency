@@ -1,8 +1,8 @@
 //! A supervisor's tools on a node and the capabilities that operate the platform (docs/person-nodes.md, 「A
 //! supervisor's tools on a node」 and 「Who reaches a node」): a person's supervisor, whose program stands on a node,
 //! is handed the tool host's namespaces carrying the work of the servers that run with this machine's addresses and
-//! secrets, and holds neither `deploy` nor `research.owner`; the administrator's supervisors and the deployment's
-//! own keep their servers and hold both.
+//! secrets, and holds none of `deploy`, `research.owner` and `agents.manage`; the administrator's supervisors and the
+//! deployment's own keep their servers and hold all three, their records naming the role agent tools' namespace.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -58,7 +58,7 @@ fn words(record: &Value, field: &str) -> Vec<String> {
 
 // "a person's supervisor holds no capability that operates the platform, and its program on a node is handed the
 // tool host's namespaces in place of the servers it could not start there; the administrator's and the deployment's
-// own supervisors hold both capabilities and keep their servers"
+// own supervisors hold every such capability and keep their servers"
 #[tokio::test]
 async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that_operates_the_platform() {
   let scratch = Scratch::new().await;
@@ -110,7 +110,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   let namespaces = words(&member, "namespaces");
   let shown = words(&member, "shown");
 
-  for operating in ["deploy", "research.owner"] {
+  for operating in ["deploy", "research.owner", "agents.manage"] {
     assert!(!capabilities.contains(&operating.to_owned()), "{operating}: {member}");
   }
   for hosted in ["jobs.file", "documents.file", "web.read", "room.tools"] {
@@ -129,13 +129,16 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
     let capabilities = words(&record, "capabilities");
     let namespaces = words(&record, "namespaces");
 
-    for operating in ["deploy", "research.owner"] {
+    for operating in ["deploy", "research.owner", "agents.manage"] {
       assert!(capabilities.contains(&operating.to_owned()), "{agent} {operating}: {record}");
     }
     assert!(!capabilities.contains(&"jobs.file".to_owned()), "{agent}: {record}");
-    for namespace in ["agency", "artifact", "web"] {
+    for namespace in ["artifact", "web"] {
       assert!(!namespaces.contains(&namespace.to_owned()), "{agent} {namespace}: {record}");
     }
+    // The role agent tools' namespace, which the record names beside the line's while its program keeps agency's
+    // own server under the same name.
+    assert!(namespaces.contains(&"agency".to_owned()), "{agent}: {record}");
   }
 
   // The configuration of the member's program, which stands on its node, names the tool host's namespaces in place

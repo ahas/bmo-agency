@@ -10,6 +10,7 @@ dependencies = [
  "agency-server",
  "agent-host",
  "agent-session",
+ "agents-tool",
  "app-put-tool",
  "axum",
  "base64 0.22.1",
@@ -144,6 +145,18 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "agents-tool"
+version = "0.0.0"
+dependencies = [
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tool-call",
 ]
 
 [[package]]

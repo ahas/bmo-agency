@@ -18,6 +18,7 @@ members = [
   "crates/tool-call",
   "crates/cache-siren",
   "crates/server",
+  "tools/agents",
   "tools/app_put",
   "tools/deepseek_top_up",
   "tools/jobs",
@@ -239,6 +240,7 @@ llm-gateway = { path = "crates/llm-gateway" }
 node-link = { path = "crates/node-link" }
 policy = { path = "crates/policy" }
 procfs.workspace = true
+agents-tool = { path = "tools/agents" }
 app-put-tool = { path = "tools/app_put" }
 skill-put-tool = { path = "tools/skill_put" }
 deepseek-top-up-tool = { path = "tools/deepseek_top_up" }

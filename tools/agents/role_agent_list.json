@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "role": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The role whose agents are listed; every agent where none is named."
+    }
+  }
+}

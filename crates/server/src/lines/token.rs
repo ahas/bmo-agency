@@ -156,7 +156,8 @@ struct Reach {
 /// capabilities that operate the platform where it is the administrator's (docs/person-nodes.md, 「Who reaches a
 /// node」) — each once and narrowed by a supervisor's settings, and the line's namespaces and shown entries, with
 /// the tool host's entries that stand in for the line's servers where a supervisor's program stands on a node
-/// (docs/person-nodes.md, 「A supervisor's tools on a node」).
+/// (docs/person-nodes.md, 「A supervisor's tools on a node」), and the namespaces the capabilities that operate the
+/// platform stand under where it holds them.
 async fn capabilities(
   ground: &Ground,
   line: &str,
@@ -198,19 +199,20 @@ async fn capabilities(
     None if supervisor => ROLES.supervisor.clone(),
     None => vec![],
   };
-  // The capabilities that operate the platform, on a line that hands its runs tools, where the supervisor is the
-  // administrator's.
-  let operating = match supervisor && !RUN_LINES.capabilities(line).is_empty() {
+  // The capabilities that operate the platform, and the namespaces their entries stand under, on a line that hands
+  // its runs tools, where the supervisor is the administrator's.
+  let (operating, operating_namespaces) = match supervisor && !RUN_LINES.capabilities(line).is_empty() {
     true => {
       let caller = Caller {
         agent: &named,
         role: None,
         checkout: None,
       };
+      let acting = acting_for(&ground.db, &ground.roots.data, caller).await?;
 
-      acting_for(&ground.db, &ground.roots.data, caller).await?.capabilities()
+      (acting.capabilities(), acting.namespaces())
     }
-    false => vec![],
+    false => (vec![], vec![]),
   };
   let mut held: Vec<String> = Vec::new();
 
@@ -241,6 +243,12 @@ async fn capabilities(
 
     namespaces = limits.namespaces(line);
     shown = limits.shown(line);
+  }
+
+  for namespace in operating_namespaces {
+    if !namespaces.contains(&namespace) {
+      namespaces.push(namespace);
+    }
   }
 
   Ok(Reach {
