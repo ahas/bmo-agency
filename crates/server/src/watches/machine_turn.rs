@@ -290,13 +290,14 @@ struct Standing {
   marked: bool,
 }
 
-/// The jobs a reading may mark, each with the checkout its seat was let in at.
+/// The jobs a reading may mark, each with the checkout its seat was last let in at, which a job under review
+/// keeps though its slot was given back.
 async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
   all(
     db,
     r#"SELECT j."id", j."item_id", j."state", j."machine_turn",
               (SELECT r."path" FROM "role_slot_requests" r
-                WHERE r."owner" = $1 || j."id" AND r."state" = 'active'
+                WHERE r."owner" = $1 || j."id"
                 ORDER BY r."sequence" DESC LIMIT 1) AS "path"
          FROM "jobs" j
         WHERE j."state" IN ('starting', 'running', 'reviewing') OR j."machine_turn""#,
@@ -408,7 +409,7 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data
 }
 
 /// Each standing job marked by the reading, and a job no longer running or under review unmarked; answers the
-/// jobs whose mark changed. A job's checkout is the path its seat was let in at.
+/// jobs whose mark changed. A job's checkout is the path its seat was last let in at.
 pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>, Fault> {
   let mut changed = vec![];
 

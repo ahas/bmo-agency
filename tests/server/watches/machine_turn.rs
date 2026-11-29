@@ -413,4 +413,36 @@ async fn another_job_s_test_under_an_enclosing_checkout_marks_that_job_alone() {
   };
 
   assert_eq!(mark(db, &inner_tests).await.unwrap(), vec![62], "the inner job alone");
+
+  // A job under review has given its slot back, and its checkout is still its own.
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent")
+         VALUES (63, 63, 0, 'harness', 0, 'second', 'running', 0, 'work', $1)"#,
+      vec![agents[2].name.clone().into()],
+    )
+    .await;
+  agency_server::control::work::job_seat(&ground, 63, &ask(63, "/checkouts/second", &agents[2].name))
+    .await
+    .unwrap()
+    .unwrap();
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 63"#, vec![]).await;
+  scratch
+    .run(
+      r#"UPDATE "role_slot_requests" SET "state" = 'released' WHERE "owner" = 'job-63'"#,
+      vec![],
+    )
+    .await;
+
+  let reviewed_tests = Reading {
+    checkouts: ["/checkouts/first".to_owned(), "/checkouts/second".to_owned()].into(),
+    ..Reading::default()
+  };
+
+  assert_eq!(
+    mark(db, &reviewed_tests).await.unwrap(),
+    vec![63],
+    "the job under review, not the enclosing one"
+  );
 }
