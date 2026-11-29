@@ -53,7 +53,8 @@ fn the_harness_plugin_lists_exactly_the_document_s_tools() {
       "agent_fallback_move",
       "assign_worker",
       "release_worker",
-      "run_job"
+      "run_job",
+      "queue_decide"
     ]
   );
   assert_eq!(listed, stated);

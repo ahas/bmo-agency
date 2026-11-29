@@ -18,6 +18,26 @@ role_order = "Item #{item} ({title}) carries the label role={label}, which names
 no_candidate_order = "Item #{item} ({title}) names model={model} for the {role} role, and no agent of that role that is switched on runs that model. The agents of the {role} role:\n{agents}"
 moved_order = "Item #{item} ({title}) is now {state}{merged} while its job {job} still runs on {worker}."
 closed_order = "Item #{item} ({title}) was closed as done by {by}."
+# An item opened, its lease moved, run out, or its paused queue resumed, by somebody other than its orderer
+# (docs/agent-control.md, 「An item's change is told to its orderer」): `{item}`, `{title}`, `{by}`, `{was}` the state
+# it left, and `{queue}`.
+opened_order = "Item #{item} ({title}) was opened from {was} by {by}, and now waits for a launch."
+lease_taken_order = "Item #{item} ({title}) was leased by {by}."
+lease_given_order = "Item #{item} ({title}) had its lease given back by {by}, and is open again."
+lease_expired_order = "Item #{item} ({title}) had its lease run out with no job of agency's on it, and is open again."
+resumed_order = "Item #{item} ({title}) is open in the queue {queue}, which gives leases again."
+# A registration's or a node's change, told to the owner (docs/agent-control.md, 「A registration's and a node's change
+# are told to the owner」): `{name}`, `{was}`, `{now}` and `{agents}`, the agents whose road or home it is, joined by a
+# comma, or `none_named`. The words each state is said in.
+model_state_order = "The registration {name} moved from {was} to {now}. The agents on it: {agents}."
+node_link_order = "The link of the node {name} is now {now}, after {was}. The agents whose home it is: {agents}."
+none_named = "none"
+link_heard = "heard"
+link_lost = "lost"
+# The machine's room, told to the owner (docs/agent-control.md, 「A launch waits for room」): `{reasons}`, each reason
+# with its figure, joined by a semicolon.
+machine_held_order = "The machine is short of room, and a launch is held: {reasons}."
+machine_returned_order = "The machine has room again: nothing holds a launch now."
 # The labels a held item names what it waits on with, one item's number or several separated by commas; and
 # what its orderer is told once every item it waits on is done and none waits to go live: `{item}`, `{title}`,
 # `{label}` and `{waited}`, the items it waited on, each as `waited_item` gives it with `{item}`, `{title}` and
@@ -41,7 +61,11 @@ deploy_flush_minutes = 60
 deploy_flush_read_seconds = 60
 deploy_flush_why = "Hourly flush of the deploy queue, carrying {items}"
 deploy_flush_item = "#{item}"
-deploy_live_order = "The hourly flush of the deploy queue put {repository} live at commit {commit} (unit {unit}). The waiting items it carries: {items}\nTake each item's pair for this repository off and close every item whose every commit is now live."
+deploy_live_order = "The deployment of {repository} at commit {commit} (unit {unit}) went live{by}. The waiting items it carries: {items}"
+# A deployment first seen running (docs/agent-control.md, 「A deployment's start and its end are told」): the same
+# marks; `deploy_by_flush` is `{by}` for a deployment the flush started, nothing otherwise.
+deploy_started_order = "A deployment of {repository} at commit {commit} (unit {unit}) started{by}. The waiting items it carries: {items}"
+deploy_by_flush = ", started by the hourly flush of the deploy queue"
 # Commits waiting for their repositories' batch deployments that are not going live (docs/agent-control.md, 「The
 # deploy queue is flushed every hour」): a repository no deployment of this machine puts live, told at once; and a
 # commit still waiting `deploy_stale_minutes` after the first flush read it waiting, told once. `{repository}`,
@@ -75,6 +99,16 @@ question_order = "A run asked question #{question} on item #{item}: {text}\nChoi
 # A job's question the job service put to the owner once the supervisor's minute on it passed: the same marks.
 question_handed_order = "Your minute on question #{question} on item #{item} passed, so the job service put it to the owner as the job wrote it; he has a minute before its recommendation, if any, settles it. Tell him of it in his chat now, in his language: {text}\nChoices: {choices}"
 waiting_order = "The job of item #{item} on {worker} waits: {why}\n\nIt goes on by itself once it can."
+# A wait told again and raised (docs/agent-control.md, 「A long wait is told again and raised」): how long after it was
+# last told a job still waiting is told again, and how long it waits before the owner is told as well, in seconds;
+# what each says, `{item}`, `{worker}`, `{minutes}` and `{why}`.
+wait_retell_seconds = 900
+wait_raise_seconds = 3600
+waiting_again_order = "The job of item #{item} on {worker} has waited {minutes} minutes: {why}"
+waiting_long_order = "The job of item #{item} on {worker} has waited {minutes} minutes and still waits: {why}"
+# A job whose first turn went out: `{item}`, `{worker}`, `{agent}`, `{road}` and `{minutes}`, how long it stood
+# starting.
+started_order = "The job of item #{item} started on {worker} as {agent} ({road}), after {minutes} minutes starting."
 # A job standing `starting` past `starting_seconds`, told once to its orderer: `{item}`, `{worker}`, `{minutes}` and
 # `{why}`, what it waits for as it stands now.
 starting_order = "The job of item #{item} on {worker} has stood starting for {minutes} minutes: {why}"
@@ -103,6 +137,11 @@ failed_order = "The job {job} of item #{item} on {worker} ended {outcome} in roo
 # failure up to the most; how long a standing notice waits after it was last told before it is told again; and
 # how long one try waits for the receiver's answer.
 send_seconds = 5
+# A notice told once is held until the receiver says a turn carried it: how often its instruction's state is asked,
+# how many times one the receiver let go without a turn is told again, and how long it is held at most, in seconds.
+confirm_seconds = 30
+resend_most = 3
+confirm_most_seconds = 86400
 retry_first_seconds = 5
 retry_most_seconds = 300
 retell_seconds = 300
@@ -122,6 +161,8 @@ heading = "The queue as it stands ({at}):"
 idle_heading = "Idle agents:"
 idle_none = "- none"
 idle_agent = "- {agent} ({role}, {model})"
+unusable_heading = "Agents that cannot be used now:"
+unusable_agent = "- {agent} ({role}, {model}): {why}"
 waiting_heading = "Waiting items, and why each does not start:"
 waiting_none = "- none"
 waiting_item = "- #{item} {title}: {why}"
@@ -138,21 +179,52 @@ no_candidate = "no {role} agent switched on runs {model}"
 no_checkout = "no checkout of {assignee} is free"
 agents_busy = "every agent that could take it is busy: {agents}"
 could_start = "it can start now on {agents}"
+agents_unusable = "every agent that could take it cannot be used now: {agents}"
+unusable_named = "{agent} ({why})"
+# Why a free agent that is not idle does not take work, as its reason is kept.
+nothing_to_take = "it can be used and could take no open item"
+# Why an idle agent's row says it is idle: `{items}`, the items it could take.
+idle_for = "it is idle and could take {items}"
+
+# Why an agent cannot be used now (docs/agent-control.md, 「An agent that cannot be used now」), each with its marks.
+[catalogue.unusable]
+node_unheard = "its home node {node} is not connected"
+provider_off = "its provider {provider} is switched off"
+road_blocked = "its road {road} is blocked until {until}: {reason}"
+registration_gone = "the registration {model} stands no more"
+registration_off = "the registration {model} is switched off"
+registration_unplaced = "the registration {model} holds no address and names no card service"
+card_held = "the card service {service} of {model} cannot load a card now: every node it is placed on is held"
+engine_aside = "the engine of {model} stands aside: {reason}"
+most_runs = "{model} serves at most {most} runs at once, and {runs} run on it"
 
 # The next step each kind of queue notice says under its order, by its event (docs/agent-control.md, 「Every queue
 # notice says its next step」): what the orderer does now with what the notice tells, said as one line.
 [next]
-agent-idle = "Next: launch the first item it can take on it now (an item others wait on first), or say in one line why it waits with todo_wait, the reason read now from the queue; launch it yourself once that reason ends."
+agent-idle = "Next: answer the recommendation in this turn: launch it (an item others wait on first) with run_job, or queue_decide defer with the reason read now from the queue, or other with the agent it goes to instead; launch it yourself once a deferral's reason ends."
 item-queue-paused = "Next: resume the queue, or move the item to a queue that gives leases."
 item-unlaunchable = "Next: set the item's assignee to a repository GET /repositories lists, or say in one line why it stays."
 item-agent-refused = "Next: name an agent that takes jobs, or take the agent label off."
 item-role-unknown = "Next: set the item's role to one agency holds."
 item-no-candidate = "Next: where the owner's word does not hold it to that model, change its model to one the listed agents run or name an agent; else say in one line it waits for an agent on that model. Never launch it on another agent."
 item-awaits-approval = "Next: read it whole; approve it yourself where it is sound and needs no authority of the owner's (a credential, money, his files, people's data, his taste, a member's ask), saying so with its number and why; else say in one line why it waits for his approval on the console."
-item-wait-ended = "Next: take the hold off (state open, held_kind and held_reason null) and launch the item, unless the owner's own hold or a reason in its notes still stands: then say in one line why not."
+item-wait-ended = "Next: take the hold off (state open, held_kind and held_reason null) and launch the item, unless the owner's own hold or a reason in its notes still stands, or an item it waited on is merged and only waiting to go live while this one needs it live: then say in one line why not."
 item-moved-under-job = "Next: where the job's work is no longer wanted, put its stop to the owner; otherwise say in one line that the job runs on."
 item-closed = "Next: relay it in one line where the asker waits; nothing else is left to do."
 item-awaits-deploy = "Next: put each repository live once no related work is left."
+item-opened = "Next: launch it on the idle agent the queue's standing names for it, or say in one line why it waits with todo_wait."
+item-lease-changed = "Next: where nobody of yours holds it, check that the holder runs it; else nothing to do."
+item-lease-expired = "Next: launch it again on a free agent, or say in one line why it waits with todo_wait."
+item-queue-resumed = "Next: launch it on a free agent once one is idle for it; nothing else holds it."
+item-waits-for-room = "Next: free what it waits for (a checkout, an agent, the agent's node or road), name another agent or model, or say in one line why it waits with todo_wait."
+agents-unused = "Next: file or approve work these agents can take, or switch off those not wanted; the standing below says why each waiting item does not go to them."
+job-waiting-long = "Next: free what it waits for or stop it and launch it on another agent; tell the owner in one line where it can only wait."
+job-started = "Next: say in one line where the asker waits that the work has started."
+deploy-started = "Next: nothing until it ends; its end is told."
+model-state = "Next: where agents on it now cannot be used, fix the registration or its engine, or move the waiting items to another model."
+node-link = "Next: where it was lost, bring the node back or move its agents' items to another agent; where it was heard again, launch what waited for it."
+machine-room-held = "Next: launch nothing new until the room returns; let running jobs end."
+machine-room-returned = "Next: launch the waiting items the standing below says can start."
 job-ended = "Next: relay its end in a few lines in the item's room (outcome, commit or artefact, one line of what it left out), never pasting the report; close the item only once its work and checks passed and no commit of it waits to go live, else give its lease back."
 job-failed = "Next: say it to the owner in one line with the item, the worker and the outcome; find the cause before it runs again: a cause outside the item is a repair item put first, one you cannot name goes to the owner."
 job-awaits-close = "Next: close the item where its work and checks passed, or give its lease back so it is open again."

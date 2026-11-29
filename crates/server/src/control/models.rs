@@ -977,7 +977,7 @@ impl Route for CreateModel {
       "answerTokens": REGISTRY.answer_tokens.min,
     });
 
-    for field in ["cardService", "roleFiles", "languages", "unit"] {
+    for field in ["cardService", "roleFiles", "languages", "mostRuns", "unit"] {
       if let Some(value) = body.get(field) {
         change[field] = value.clone();
       }
@@ -1009,7 +1009,8 @@ crate::moved!(CreateModel);
 pub struct ChangeModel;
 
 // The fields of a registration a change hands to the registry beside its model name.
-const CHANGED_FIELDS: [&str; 6] = ["label", "cardService", "roleFiles", "languages", "account", "unit"];
+const CHANGED_FIELDS: [&str; 7] =
+  ["label", "cardService", "roleFiles", "languages", "mostRuns", "account", "unit"];
 
 impl Route for ChangeModel {
   const METHOD: Method = Method::PATCH;
@@ -1043,7 +1044,7 @@ impl Route for ChangeModel {
     if model.is_none() && !fields {
       return Err(Refused::new(
         StatusCode::BAD_REQUEST,
-        "model, label, cardService, roleFiles, languages, account or unit is required; `bmo agency agent \
+        "model, label, cardService, roleFiles, languages, mostRuns, account or unit is required; `bmo agency agent \
          --registered` shows each registration's fields as they stand",
       ));
     }

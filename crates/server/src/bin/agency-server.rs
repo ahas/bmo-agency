@@ -585,6 +585,10 @@ fn clocks(ground: &Arc<Ground>) {
       let ground = held.clone();
 
       async move {
+        if let Err(why) = machine::watch_room(&ground.db, ground.peers.node.as_ref(), ground.vars()).await {
+          eprintln!("machine: the room was not told: {why}");
+        }
+
         machine::watch_held(&ground.db, ground.peers.node.as_ref(), &ground.events)
           .await
           .map(|_| ())

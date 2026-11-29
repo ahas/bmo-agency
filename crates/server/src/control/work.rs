@@ -1004,7 +1004,7 @@ impl Route for CreateJob {
       vec![
         item_id.into(),
         lease_id.into(),
-        holder.into(),
+        holder.clone().into(),
         assignment_id.into(),
         worker_name.clone().into(),
         room_id.map(Into::into).unwrap_or(DbValue::BigInt(None)),
@@ -1040,6 +1040,17 @@ impl Route for CreateJob {
     written.commit().await.map_err(|why| Refused::failed(why.to_string()))?;
     crate::watches::queue_idle::agent_told_let_go(db, item_id).await;
     crate::watches::queue_idle::no_candidate_told_let_go(db, item_id).await;
+
+    // A launch of an item a recommendation stands open for is its decision (docs/agent-control.md, 「A notice's
+    // recommendation is answered with a decision」).
+    if let Err(why) =
+      crate::queue::recommendations::launched(db, item_id, Some(&item_agent.name), Some(&holder), now).await
+    {
+      eprintln!(
+        "job of item #{item_id}: its launch was not written as the recommendation's decision: {}",
+        why.detail
+      );
+    }
 
     run(
       db,
@@ -3525,6 +3536,14 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
       let _ = run_ledger::mark_supply(&ground.db, ledger, chosen.source.word()).await;
     }
 
+    // Whether this turn is the job's first to go out, which its orderer is told of (docs/agent-control.md, 「A
+    // job's start is told to its orderer」).
+    let first = one(&ground.db, r#"SELECT "state" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+      .await
+      .ok()
+      .flatten()
+      .and_then(|row| row.try_get::<String>("", "state").ok())
+      .is_some_and(|state| state == "starting");
     let marked = run(
       &ground.db,
       r#"UPDATE "jobs" SET "state" = 'running', "session_id" = $1, "run_name" = $2, "model" = $3, "run_id" = $5
@@ -3549,6 +3568,12 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
     crate::job_words::session_began(&ground.db, id, &session.id.0).await;
 
     if let Ok((member, _)) = job(&ground.db, id).await {
+      if first {
+        let road = format!("{}/{}", taken.provider, taken.model);
+
+        crate::job_notices::tell_started(&ground.db, ground.vars(), &member, &road).await;
+      }
+
       publish(ground, "job.changed", member);
     }
 

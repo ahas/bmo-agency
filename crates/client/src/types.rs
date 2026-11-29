@@ -752,6 +752,10 @@ pub struct Model {
   /// language.
   #[serde(default)]
   pub languages: Vec<String>,
+  /// How many jobs its engine serves at once; null for no number of its own, or a model that is no
+  /// registration.
+  #[serde(default)]
+  pub most_runs: Option<i64>,
   /// The user id the registration belongs to; null for the platform's.
   #[serde(default)]
   pub account: Option<i64>,
@@ -1478,6 +1482,100 @@ pub struct RoadBlock {
   /// epoch milliseconds
   pub until: i64,
   pub reason: String,
+}
+
+/// One reason the queue's minute pass kept: why a waiting item or a free agent does not start.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueReason {
+  /// `item:<number>` or `agent:<name>`.
+  pub subject: String,
+  /// `item`, `agent` for a free agent that is not idle, or `idle` for an idle agent.
+  pub kind: String,
+  pub reason: String,
+  /// `system`, or `orderer` for the item's `waiting-why` label.
+  pub source: String,
+  /// Since when the same reason holds, in epoch milliseconds.
+  pub since: i64,
+}
+
+/// The queue as the last minute pass read it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueStanding {
+  /// When the last pass read it, in epoch milliseconds; null before any pass.
+  pub read_at: Option<i64>,
+  pub reasons: Vec<QueueReason>,
+}
+
+/// The step an idle agent's notice recommended, and the decision it was answered with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueRecommendation {
+  pub id: i64,
+  pub item: i64,
+  /// The agent it was recommended on.
+  pub agent: String,
+  /// The room it was told to; null for the owner's private room.
+  pub room: Option<i64>,
+  pub told_at: i64,
+  /// When its decision falls due.
+  pub due_at: i64,
+  /// `start`, `defer`, `other`, `ignored` or `lapsed`; null while it stands open.
+  pub outcome: Option<String>,
+  pub decided_at: Option<i64>,
+  /// The agent the item went to.
+  pub decided_agent: Option<String>,
+  /// Who decided.
+  pub decided_by: Option<String>,
+  pub why: Option<String>,
+}
+
+/// The counts of the recommendations' outcomes over a span, and the latest rows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueDecisions {
+  /// The start of the span, in epoch milliseconds.
+  pub since: i64,
+  /// One figure for each outcome, and `open` for the rows with none yet.
+  pub counts: std::collections::BTreeMap<String, i64>,
+  pub rows: Vec<QueueRecommendation>,
+}
+
+/// QueueDecide: a decision as the supervisor answers a recommendation, everything but the agent its server was
+/// started for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueDecide {
+  /// The item's number.
+  pub item: i64,
+  /// `start`, `defer` or `other`.
+  pub decision: String,
+  /// Why the item waits; required for `defer`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub why: Option<String>,
+  /// The agent the item goes to instead; required for `other`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub agent: Option<String>,
+}
+
+/// A decision answering the recommendation standing for an item.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueDecisionAsk {
+  /// The item's number.
+  pub item: i64,
+  /// `start`, `defer` or `other`.
+  pub decision: String,
+  /// Why the item waits; required for `defer`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub why: Option<String>,
+  /// The agent the item goes to instead; required for `other`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub agent: Option<String>,
+  /// The agent that decides, where the control token's holder speaks for one.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub agent_name: Option<String>,
 }
 
 /// LaunchRoom:
@@ -3198,6 +3296,10 @@ pub struct ModelChange {
   /// empty list or null names none, which means every language. Left as they stand where none is named.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub languages: Option<Vec<String>>,
+  /// How many jobs its engine serves at once, a whole number from 1, or null for no number of its own. Left as it
+  /// stands where none is named.
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub most_runs: Option<Option<i64>>,
   /// The user id the registration belongs to, or null to give it back to the platform; the owner's alone to
   /// set. Left as it stands where none is named.
   #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]

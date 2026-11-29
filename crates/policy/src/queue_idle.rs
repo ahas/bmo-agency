@@ -24,6 +24,21 @@ pub struct QueueIdle {
   /// What the supervisor is told of a draft awaiting approval: `{item}`, `{title}`, `{raised_by}`,
   /// `{repository}` and `{brief}`.
   pub draft_order: String,
+  /// How long a free agent that can be used stays with nothing to take before the owner is told, in seconds.
+  pub unused_seconds: i64,
+  /// What the owner is told of the agents with nothing to take: `{agents}`, each as `agents_unused_agent` gives it.
+  pub agents_unused_order: String,
+  /// One agent with nothing to take: `{agent}`, `{role}`, `{provider}`, `{model}` and `{minutes}`.
+  pub agents_unused_agent: String,
+  /// How long an open item with candidates stands under the same reason that none can take it now before its
+  /// orderer is told, in seconds.
+  pub room_wait_seconds: i64,
+  /// What its orderer is told: `{item}`, `{title}`, `{minutes}` and `{why}`, the reason as the standing says it.
+  pub room_order: String,
+  /// How long after an idle agent's notice its recommendation's decision falls due, in seconds.
+  pub decide_seconds: i64,
+  /// The line under the recommended step saying when its decision falls due: `{at}`, the time of day.
+  pub agent_idle_decide: String,
 }
 
 crate::part!(pub QUEUE_IDLE: QueueIdle = "queue-idle.toml");

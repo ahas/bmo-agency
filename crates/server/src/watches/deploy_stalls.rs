@@ -1,9 +1,10 @@
 //! Commits waiting for their repositories' batch deployments that are not going live, told by the deploy queue's
 //! flush (docs/agent-control.md, 「The deploy queue is flushed every hour」): a repository no deployment of this
 //! machine puts live, told at once for each set of its waiting commits, and a commit still waiting
-//! `deploy_stale_minutes` after the first flush read it waiting, told once.
+//! `deploy_stale_minutes` after the first flush read it waiting, told then and again each further
+//! `deploy_stale_minutes` it waits, raised to the owner's private room from its second telling on.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use policy::fill_marks;
 use policy::job_notices::JOB_NOTICES;
@@ -47,17 +48,32 @@ pub struct Stall {
   pub undeployable: bool,
 }
 
-/// What the flush keeps between reads: when each waiting commit was first read waiting, the waiting commits told
-/// as waiting too long, and the waiting commits each repository nothing deploys was told for, each commit keyed by
-/// its repository, its item and the commit.
+/// What the flush keeps between reads: when each waiting commit was first read waiting, how many times each waiting
+/// commit was told as waiting too long, and the waiting commits each repository nothing deploys was told for, each
+/// commit keyed by its repository, its item and the commit.
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct State {
   #[serde(default)]
   pub since: BTreeMap<String, i64>,
-  #[serde(default)]
-  pub stale: BTreeSet<String>,
+  #[serde(default, deserialize_with = "told_counts")]
+  pub stale: BTreeMap<String, i64>,
   #[serde(default)]
   pub undeployable: BTreeMap<String, String>,
+}
+
+// The told counts as kept, or as the list of commits told once a row written before the counts holds.
+fn told_counts<'de, D: serde::Deserializer<'de>>(read: D) -> Result<BTreeMap<String, i64>, D::Error> {
+  #[derive(Deserialize)]
+  #[serde(untagged)]
+  enum Kept {
+    Counts(BTreeMap<String, i64>),
+    Told(Vec<String>),
+  }
+
+  Ok(match Kept::deserialize(read)? {
+    Kept::Counts(counts) => counts,
+    Kept::Told(told) => told.into_iter().map(|key| (key, 1)).collect(),
+  })
 }
 
 fn key(repository: &str, wait: &Wait) -> String {
@@ -137,6 +153,34 @@ async fn owe(
   Ok(())
 }
 
+/// Commits told as waiting too long before, raised to the owner's private room as well, under a key of their own
+/// beside the orderers' copies.
+async fn raise(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  telling: &Telling<'_>,
+  waits: &[&Wait],
+  order: impl Fn(&str) -> String,
+) -> Result<(), String> {
+  if waits.is_empty() {
+    return Ok(());
+  }
+
+  let ids: Vec<i64> = waits.iter().map(|wait| wait.id()).collect();
+  let body = job_notices::deploy_stalled(
+    telling.event,
+    telling.repository,
+    &telling.summary,
+    &order(&listed(waits)),
+    &ids,
+    None,
+  );
+  let notice = Notice::instruction(body, Keep::Once);
+  let key = format!("{}@raised", notice.key);
+
+  outbox::owe(db, vars, notice.keyed(key)).await
+}
+
 /// The waiting commits of one flush at `now` read against what the flush kept: each commit timed from the first
 /// flush that read it waiting, a repository nothing deploys told once for each set of its waiting commits, and the
 /// commits still waiting `deploy_stale_minutes` after that first read told once, each with why its repository is
@@ -161,19 +205,28 @@ pub async fn told(
   for (repository, waits) in waiting {
     let Some(stall) = stalls.get(repository) else { continue };
     let mut overdue: Vec<&Wait> = vec![];
+    let mut raised: Vec<&Wait> = vec![];
     let mut longest = 0;
 
     for wait in waits {
       let key = key(repository, wait);
       let first = kept.since.get(&key).copied().unwrap_or(now);
+      let told = kept.stale.get(&key).copied().unwrap_or_default();
 
       state.since.insert(key.clone(), first);
 
-      if kept.stale.contains(&key) {
-        state.stale.insert(key);
-      } else if now - first >= bound {
+      if told > 0 {
+        state.stale.insert(key, told);
+      }
+
+      // Told once it has waited the bound, and again each further bound it waits.
+      if now - first >= bound.saturating_mul(told + 1) {
         overdue.push(wait);
         longest = longest.max(now - first);
+
+        if told > 0 {
+          raised.push(wait);
+        }
       }
     }
 
@@ -227,10 +280,18 @@ pub async fn told(
       summary: format!("Commits have waited {hours} hours for {repository}'s batch deployment"),
     };
 
-    match owe(db, vars, service, &telling, &overdue, order).await {
+    let owed = match owe(db, vars, service, &telling, &overdue, &order).await {
+      Ok(()) => raise(db, vars, &telling, &raised, &order).await,
+      Err(why) => Err(why),
+    };
+
+    match owed {
       Ok(()) => {
         println!("deploy flush: {} commit(s) of {repository} waiting {hours} hours, owed", overdue.len());
-        state.stale.extend(overdue.iter().map(|wait| key(repository, wait)));
+
+        for wait in &overdue {
+          *state.stale.entry(key(repository, wait)).or_default() += 1;
+        }
       }
       Err(why) => eprintln!("deploy flush: {repository}'s commits waiting too long were not owed: {why}"),
     }

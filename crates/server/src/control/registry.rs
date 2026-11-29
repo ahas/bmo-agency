@@ -77,6 +77,9 @@ pub struct Registration {
   /// Whether it is on: a person's local AI they switched off offers no supply (docs/supply.md, 「A person's local
   /// AI」).
   pub enabled: bool,
+  /// How many jobs its engine serves at once, none for no number of its own (docs/own-llm.md, 「What a
+  /// registration holds」).
+  pub most_runs: Option<i64>,
   pub addresses: Vec<Address>,
 }
 
@@ -150,6 +153,7 @@ pub async fn registrations<C: ConnectionTrait>(db: &C) -> Result<Vec<Registratio
       owner_account: row.try_get("", "owner_account")?,
       owner_unit: row.try_get("", "owner_unit")?,
       enabled: flag(&row, "enabled")?,
+      most_runs: row.try_get("", "most_runs")?,
       addresses: held,
       name,
     });
@@ -250,7 +254,7 @@ pub async fn registered_model<C: ConnectionTrait>(
   let Some(row) = one(
     db,
     r#"SELECT "model", "card_service", "role_files", "context_tokens", "answer_tokens", "thinking",
-         "languages", "owner_account", "owner_unit" FROM "registered_models" WHERE "name" = $1"#,
+         "languages", "most_runs", "owner_account", "owner_unit" FROM "registered_models" WHERE "name" = $1"#,
     vec![name.into()],
   )
   .await?
@@ -286,6 +290,7 @@ pub async fn registered_model<C: ConnectionTrait>(
     "answerTokens": row.try_get::<i64>("", "answer_tokens")?,
     "thinking": flag(&row, "thinking")?,
     "languages": languages(&row)?,
+    "mostRuns": row.try_get::<Option<i64>>("", "most_runs")?,
     "account": row.try_get::<Option<i64>>("", "owner_account")?,
     "unit": row.try_get::<Option<i64>>("", "owner_unit")?,
   })))
@@ -667,6 +672,7 @@ pub async fn view<C: ConnectionTrait>(db: &C, data_root: &Path) -> Result<Value,
       "cardService": one.card_service,
       "roleFiles": one.role_files,
       "languages": one.languages,
+      "mostRuns": one.most_runs,
       "account": one.owner_account,
       "addresses": addresses,
       "referrers": referrers(db, &one.name).await?,
@@ -908,6 +914,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
 
     self.card_service(body, name, held.as_ref()).await?;
     self.languages(body, name).await?;
+    self.most_runs(body, name).await?;
     self.account(body, name, held.as_ref()).await?;
     registered_once(self.db, name, None, held.as_ref()).await
   }
@@ -937,6 +944,28 @@ impl<C: ConnectionTrait> Change<'_, C> {
       self.db,
       "UPDATE registered_models SET owner_account = $1, owner_unit = $2 WHERE name = $3",
       vec![account.into(), unit.into(), name.into()],
+    )
+    .await?;
+
+    Ok(())
+  }
+
+  // The most runs at once, where the change names them: a whole number from 1, or null for no number of its own.
+  // A change that names none leaves them as they stand, none on a new registration.
+  async fn most_runs(&self, body: &Value, name: &str) -> Result<(), Fault> {
+    let most = match body.get("mostRuns") {
+      None => return Ok(()),
+      Some(Value::Null) => None,
+      Some(named) => match named.as_i64().filter(|most| *most >= 1) {
+        Some(most) => Some(most),
+        None => return refused("mostRuns", CONTROL_WORDS.registry.most_runs.as_str()),
+      },
+    };
+
+    run(
+      self.db,
+      "UPDATE registered_models SET most_runs = $1 WHERE name = $2",
+      vec![most.into(), name.into()],
     )
     .await?;
 

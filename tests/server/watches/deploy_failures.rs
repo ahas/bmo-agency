@@ -17,7 +17,7 @@ use agency_server::watches::deploy_failures::{
 use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 
-use crate::support::peers::{item, stand};
+use crate::support::peers::{Peers, item, stand};
 use crate::support::scratch::Scratch;
 
 /// Units as a test sets them: those still running, the `deploy-failed` payload each one's journal holds, and the
@@ -200,7 +200,16 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
   units.running.lock().unwrap().insert("bmo-deploy-2".to_owned());
   write(place.path(), &record("bmo-deploy-2", &head, Value::Null));
   watched(db, &vars, &roots, &units).await.unwrap();
-  assert!(peers.lock().unwrap().instructed().is_empty(), "a run under way tells nothing");
+  let started = told_as(&peers, "deploy-started:");
+
+  assert_eq!(
+    started.len(),
+    2,
+    "a run first seen running is told as started, once a room: {started:#?}"
+  );
+  assert_eq!(started[0]["kind"], "deploy-started:bmo-deploy-2");
+  watched(db, &vars, &roots, &units).await.unwrap();
+  assert_eq!(told_as(&peers, "deploy-started:").len(), 2, "and not again while it runs");
 
   units.running.lock().unwrap().clear();
   write(
@@ -210,7 +219,7 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
   watched(db, &vars, &roots, &units).await.unwrap();
   watched(db, &vars, &roots, &units).await.unwrap();
 
-  let told = peers.lock().unwrap().instructed();
+  let told = told_as(&peers, "deploy-failed:");
   let rooms: Vec<Value> = told.iter().map(|told| told["room"].clone()).collect();
 
   assert_eq!(rooms, [json!(-800), json!(-700)], "one instruction a room, once: {told:#?}");
@@ -234,6 +243,16 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
   assert!(said.contains("static check: cargo format FAILED"), "the journal's last lines: {said}");
   assert!(!said.contains("#73"), "an item of another repository: {said}");
   assert!(!said.contains("#75"), "an item waiting on another repository alone: {said}");
+}
+
+// The instructions told so far whose kind opens on `kind`.
+fn told_as(peers: &Peers, kind: &str) -> Vec<Value> {
+  let told = peers.lock().unwrap().instructed();
+
+  told
+    .into_iter()
+    .filter(|told| told["kind"].as_str().is_some_and(|said| said.starts_with(kind)))
+    .collect()
 }
 
 #[tokio::test]
@@ -270,7 +289,9 @@ async fn a_run_whose_record_was_written_over_is_told_from_its_journal_in_the_own
   watched(db, &vars, &roots, &units).await.unwrap();
   watched(db, &vars, &roots, &units).await.unwrap();
 
-  let told = peers.lock().unwrap().instructed();
+  assert_eq!(told_as(&peers, "deploy-started:").len(), 2, "each run told as started");
+
+  let told = told_as(&peers, "deploy-failed");
 
   assert_eq!(told.len(), 1, "{told:#?}");
   assert_eq!(told[0]["room"], Value::Null, "carrying no item, it goes to the owner's private room");
@@ -283,8 +304,7 @@ async fn a_run_whose_record_was_written_over_is_told_from_its_journal_in_the_own
 }
 
 #[tokio::test]
-async fn a_run_the_flush_started_that_went_live_is_told_to_the_rooms_of_the_items_it_carries_and_no_other_is()
- {
+async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries_the_flush_s_said_as_its() {
   use agency_server::watches::deploy_flush::why;
 
   let scratch = Scratch::new().await;
@@ -313,23 +333,23 @@ async fn a_run_the_flush_started_that_went_live_is_told_to_the_rooms_of_the_item
   deployed("Batch deploy of web main: #71, #72");
   write(place.path(), &record("bmo-deploy-7", &head, json!({ "outcome": "live" })));
   watched(db, &vars, &roots, &units).await.unwrap();
-  assert!(
-    peers.lock().unwrap().instructed().is_empty(),
-    "a supervisor's own deployment answers it"
-  );
+
+  let own = told_as(&peers, "deploy-live:");
+
+  assert_eq!(own.len(), 2, "a supervisor's own deployment is told live too: {own:#?}");
+  assert!(!order(&own[0]).contains(&JOB_NOTICES.deploy_by_flush), "{}", order(&own[0]));
 
   deployed(&why(&[71, 72]));
   write(place.path(), &record("bmo-deploy-8", &head, json!({ "outcome": "live" })));
   watched(db, &vars, &roots, &units).await.unwrap();
 
-  let told = peers.lock().unwrap().instructed();
+  let told: Vec<Value> = told_as(&peers, "deploy-live:bmo-deploy-8");
   let rooms: Vec<Value> = told.iter().map(|told| told["room"].clone()).collect();
 
   assert_eq!(rooms, [json!(-800), json!(-700)], "one instruction a room: {told:#?}");
-  assert_eq!(told[1]["kind"], "deploy-live:bmo-deploy-8");
   assert_eq!(told[1]["events"], json!(["deploy-live:#71"]));
-  assert!(order(&told[1]).contains("put web live"), "{}", order(&told[1]));
+  assert!(order(&told[1]).contains(&JOB_NOTICES.deploy_by_flush), "{}", order(&told[1]));
 
   watched(db, &vars, &roots, &units).await.unwrap();
-  assert_eq!(peers.lock().unwrap().instructed().len(), 2, "a run is judged once");
+  assert_eq!(told_as(&peers, "deploy-live:").len(), 4, "a run is judged once");
 }

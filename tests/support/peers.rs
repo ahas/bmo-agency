@@ -47,6 +47,9 @@ pub struct Held {
   pub questions: Vec<Value>,
   /// The calls, as `<method> <path>`, that land but whose answer is lost: answered 503 after they are made.
   pub lost: BTreeSet<String>,
+  /// The instructions the receiver let go with no turn carrying them, answered 404 to a read of their state;
+  /// every other is answered delivered.
+  pub dropped: BTreeSet<i64>,
 }
 
 pub type Peers = Arc<Mutex<Held>>;
@@ -179,6 +182,14 @@ async fn answer(
       (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response()
     }
     ("DELETE", path) if path.starts_with("/instructions/") => StatusCode::NO_CONTENT.into_response(),
+    ("GET", path) if path.starts_with("/instructions/") => {
+      let id: i64 = path.trim_start_matches("/instructions/").parse().unwrap_or_default();
+
+      match held.dropped.contains(&id) {
+        true => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response(),
+        false => axum::Json(json!({ "id": id, "state": "delivered" })).into_response(),
+      }
+    }
     ("PUT", path) if path.starts_with("/label-values/") => axum::Json(body.clone()).into_response(),
     ("GET", "/queues") => {
       axum::Json(json!({ "items": held.queues.clone(), "more": false })).into_response()

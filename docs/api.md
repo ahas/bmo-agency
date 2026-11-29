@@ -1264,7 +1264,10 @@ engine answers now, and `lastAnsweredAt` the moment it last answered a probe, in
 it and every repository whose pin names it, and a take-away is refused 409
 while any does. Each answer carries `cardService`, the arbiter service the registration's engine is or null,
 and `roleFiles`, whether that service's instances keep role files; the create and the change take both, and a
-change names at least one of `model`, `cardService`, `roleFiles`, `languages`, `account` and `unit`. Each answer carries
+change names at least one of `model`, `cardService`, `roleFiles`, `languages`, `mostRuns`, `account` and `unit`. Each
+answer carries `mostRuns`, how many jobs its engine serves at once or null for no number of its own; the create and
+the change take a whole number from 1 or null, refused 400 with `field` otherwise (`docs/own-llm.md`, 「What a
+registration holds」). Each answer carries
 `languages`, the languages a run on the registration writes a result for a person in, each by its English
 name, empty where it names none, which means every language; the create and the change take it as a list,
 an empty list or null naming none (`docs/own-llm.md`, 「What a registration holds」). Naming a card service takes the
@@ -2510,6 +2513,37 @@ service.
   write of a job's end leaves it standing. A `running` assignment whose job has ended is released as the
   assignments are next read.
 
+### queue
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/queue/standing` | The queue as the last minute pass read it, each subject with why it does not start. |
+| GET | `/queue/decisions` | The counts of the recommendations' outcomes over a span, and the latest rows. |
+| POST | `/queue/decisions` | Answer the recommendation standing for an item with a decision. |
+
+`GET /queue/standing` answers `readAt`, the epoch milliseconds the pass read it at, or null before any pass, and
+`reasons`, every row of the store's `queue_reasons` by kind and subject: `subject` (`item:<number>` or
+`agent:<name>`), `kind` (`item`, `agent` for a free agent that is not idle, or `idle` for an idle agent), `reason`,
+`source` (`system` or `orderer`) and `since` (`docs/agent-control.md`, 「Every queue notice carries the queue's
+standing」).
+
+`POST /queue/decisions` takes `item`, the item's number, `decision`, one of `start`, `defer` and `other`, `why`,
+required for `defer`, and `agent`, required for `other`, the agent the item goes to instead. It answers 200 with
+the recommendation's row as it now stands: `id`, `item`, `agent`, `room`, `toldAt`, `dueAt`, `outcome`,
+`decidedAt`, `decidedAgent`, `decidedBy` and `why`. A `defer` writes `why` as the item's `waiting-why` label in the
+job service, refused 502 `job-service-unreached` where that write fails, the decision then unwritten. Refused 404
+`no-recommendation` where no recommendation stands open for the item, 400 with `field` for a decision of none of
+the three, a `defer` with no `why` or an `other` with no `agent`, and 400 `agent-unknown` for an `agent` the store
+holds none of or holds switched off. `decidedBy` is the caller (「Who a caller acts for」). A launch through `POST /jobs` of an item a
+recommendation stands open for writes its decision itself: `start` where it names the recommended agent or none,
+`other` with the agent otherwise (`docs/agent-control.md`, 「A notice's recommendation is answered with a
+decision」).
+
+`GET /queue/decisions` takes `since`, epoch milliseconds, the start of the span over the rows' `toldAt`, the last
+seven days where it names none, and `limit`, the latest rows answered, 50 by default and at most 500. It answers
+`since`, `counts`, one figure for each outcome (`start`, `defer`, `other`, `ignored`, `lapsed`) and `open`, the rows
+with none yet, and `rows`, the latest rows in the shape above, newest first.
+
 ### session-work and session-loads
 
 | Method | Path | Does |
@@ -2688,6 +2722,9 @@ tool is a thin call of one route through the agency's own client.
 - `release_worker` calls `PATCH /assignments/{assignmentId}` with `state` `released`, giving back a hold the
   harness will not run.
 - `run_job` calls `POST /jobs`.
+- `queue_decide` calls `POST /queue/decisions`, naming the agent its server was started for as `agentName` where
+  it was started for one: a decision on the recommendation an idle agent's notice made for an item
+  (`docs/agent-control.md`, 「A notice's recommendation is answered with a decision」).
 - `agent_fallback_add`, `agent_fallback_remove` and `agent_fallback_move` call `POST
   /role-agents/{agentName}/fallbacks`, `DELETE /role-agents/{agentName}/fallbacks/{position}` and `POST
   .../fallbacks/{position}/move`, each naming the agent, and answer the agent with its `fallbacks` as they then
@@ -2748,7 +2785,7 @@ in the machine's turn (`docs/role-agents.md`, 「When an agent is busy」), the 
 types of the testbed's published client `bmo-testbed-client`, and, for a job whose commit waits to go live, its
 repository's deployment record `deployed.json` and progress record `deploy-progress.json` under the deploy root
 the testbed declaration in its checkout names; every few seconds, for a deployment that did not go live
-(`docs/agent-control.md`, 「A deployment that did not go live is told」), the progress record under the deploy
+(`docs/agent-control.md`, 「A deployment's start and its end are told」), the progress record under the deploy
 root of every repository agency holds on this machine, the user manager's `systemctl --user is-active` for a
 run's unit, and that unit's journal through `journalctl --user`, its last lines and the testbed's event line
 for an event no hook took, and, for a run that went live, the deployment record `deployed.json` beside it; at

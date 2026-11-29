@@ -32,8 +32,11 @@ pub const AGENT_FALLBACK_REMOVE: &str = "Remove one fallback road of an agent, b
 /// What `agent_fallback_move` does, as its server and the document both say it.
 pub const AGENT_FALLBACK_MOVE: &str = "Move one fallback road of an agent from its position to `to`, both counted from 0, so it is asked earlier or later; the agent is answered with its fallbacks in their new order.";
 
+/// What `queue_decide` does, as its server and the document both say it.
+pub const QUEUE_DECIDE: &str = "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.";
+
 /// The tools the agency's MCP server lists.
-pub const TOOLS: [Tool; 9] = [
+pub const TOOLS: [Tool; 10] = [
   Tool {
     name: "file_item",
     description: FILE_ITEM,
@@ -96,5 +99,12 @@ pub const TOOLS: [Tool; 9] = [
     input: "RunJob",
     output: "Job",
     route: "POST /jobs",
+  },
+  Tool {
+    name: "queue_decide",
+    description: QUEUE_DECIDE,
+    input: "QueueDecide",
+    output: "QueueRecommendation",
+    route: "POST /queue/decisions",
   },
 ];

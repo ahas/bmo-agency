@@ -118,6 +118,69 @@ async fn an_item_closed_by_somebody_else_is_told_once_to_its_orderer_and_its_own
   assert_eq!(settings::get(db, CURSOR_KEY).await.unwrap().as_deref(), Some("15"));
 }
 
+// An item opened, its lease taken or given back by somebody else, and its lease run out are each told once to its
+// orderer; the orderer's own move and a lease a job of agency's holds tell nothing.
+#[tokio::test]
+async fn an_item_opened_or_its_lease_moved_by_somebody_else_is_told_once_to_its_orderer() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+  let moved = |id: i64, item_id: i64, state: &str, was: &str, by: &str| {
+    event(
+      id,
+      "item.changed",
+      item(item_id, state, json!({ "previousState": was, "changedBy": by, "raisedBy": 70 })),
+    )
+  };
+
+  settings::set(db, CURSOR_KEY, "10").await.unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "started_at", "prompt")
+         VALUES (1, 85, 9, 'agent-a', 1, 'w1', 'running', 0, '')"#,
+      vec![],
+    )
+    .await;
+
+  {
+    let mut held = peers.lock().unwrap();
+
+    held
+      .items
+      .insert(70, item(70, "done", json!({ "scope": "-700", "requesterName": "agent-a" })));
+    held.events = vec![
+      moved(11, 81, "open", "draft", "someone"),
+      moved(12, 82, "open", "draft", "agent-a"),
+      moved(13, 83, "leased", "open", "someone"),
+      moved(14, 84, "open", "leased", "bmo-job"),
+      moved(15, 85, "open", "leased", "bmo-job"),
+      event(
+        16,
+        "item.created",
+        item(86, "open", json!({ "previousState": null, "changedBy": "someone", "raisedBy": 70 })),
+      ),
+    ];
+  }
+
+  pass(db, &vars).await.unwrap();
+  pass(db, &vars).await.unwrap();
+
+  let told: Vec<Value> =
+    peers.lock().unwrap().instructed().iter().map(|told| told["kind"].clone()).collect();
+
+  assert_eq!(
+    told,
+    [
+      json!("item-opened:81"),
+      json!("item-lease-changed:83"),
+      json!("item-lease-expired:84"),
+      json!("item-opened:86")
+    ],
+    "the orderer's own approval and a lease a running job holds tell nothing"
+  );
+}
+
 #[tokio::test]
 async fn a_question_is_told_to_its_orderer_withdrawn_once_settled_and_told_to_its_orderer_again_when_due() {
   let scratch = Scratch::new().await;
@@ -745,7 +808,7 @@ async fn items_waiting_for_their_deployment_are_told_once_each_and_not_again_on_
     event(
       84,
       "item.changed",
-      item(104, "leased", json!({ "previousState": "open", "changedBy": "x" })),
+      item(104, "leased", json!({ "previousState": Value::Null, "changedBy": "x" })),
     ),
     deploy_waiting(85, 101, "c1"),
     deploy_waiting(86, 102, "c2"),

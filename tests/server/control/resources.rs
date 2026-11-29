@@ -627,6 +627,7 @@ async fn the_model_resource_is_one_record() {
       "answerTokens": 4000,
       "thinking": false,
       "languages": [],
+      "mostRuns": Value::Null,
       "account": Value::Null,
       "unit": Value::Null,
     }])

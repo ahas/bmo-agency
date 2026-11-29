@@ -1015,6 +1015,41 @@ export interface paths {
         patch: operations["changeLaunchRoom"];
         trace?: never;
     };
+    "/queue/standing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The queue as the last minute pass read it, each subject with why it does not start. */
+        get: operations["getQueueStanding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/queue/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The counts of the recommendations' outcomes over a span, and the latest rows. */
+        get: operations["listQueueDecisions"];
+        put?: never;
+        /** Answer the recommendation standing for an item with a decision. */
+        post: operations["createQueueDecisions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts": {
         parameters: {
             query?: never;
@@ -4007,6 +4042,13 @@ export interface components {
             languages: string[];
             /**
              * Format: int64
+             * @description How many jobs its engine serves at once; null for no number of its own, or a model that is no
+             *     registration.
+             * @default null
+             */
+            mostRuns: number | null;
+            /**
+             * Format: int64
              * @description The user id the registration belongs to; null for the platform's.
              * @default null
              */
@@ -4046,6 +4088,12 @@ export interface components {
              *     empty list or null names none, which means every language. Left as they stand where none is named.
              */
             languages?: string[] | null;
+            /**
+             * Format: int64
+             * @description How many jobs its engine serves at once, a whole number from 1, or null for no number of its own. Left as it
+             *     stands where none is named.
+             */
+            mostRuns?: number | null;
             /**
              * Format: int64
              * @description The user id the registration belongs to, or null to give it back to the platform; the owner's alone to
@@ -4643,6 +4691,89 @@ export interface components {
         LaunchHeldAsk: {
             held: boolean;
             reasons?: string[] | null;
+        };
+        /** @description The queue as the last minute pass read it. */
+        QueueStanding: {
+            /**
+             * Format: int64
+             * @description When the last pass read it, in epoch milliseconds; null before any pass.
+             */
+            readAt: number | null;
+            reasons: components["schemas"]["QueueReason"][];
+        };
+        /** @description One reason the queue's minute pass kept: why a waiting item or a free agent does not start. */
+        QueueReason: {
+            /** @description `item:<number>` or `agent:<name>`. */
+            subject: string;
+            /** @description `item`, `agent` for a free agent that is not idle, or `idle` for an idle agent. */
+            kind: string;
+            reason: string;
+            /** @description `system`, or `orderer` for the item's `waiting-why` label. */
+            source: string;
+            /**
+             * Format: int64
+             * @description Since when the same reason holds, in epoch milliseconds.
+             */
+            since: number;
+        };
+        /** @description The counts of the recommendations' outcomes over a span, and the latest rows. */
+        QueueDecisions: {
+            /**
+             * Format: int64
+             * @description The start of the span, in epoch milliseconds.
+             */
+            since: number;
+            /** @description One figure for each outcome, and `open` for the rows with none yet. */
+            counts: {
+                [key: string]: number;
+            };
+            rows: components["schemas"]["QueueRecommendation"][];
+        };
+        /** @description The step an idle agent's notice recommended, and the decision it was answered with. */
+        QueueRecommendation: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            item: number;
+            /** @description The agent it was recommended on. */
+            agent: string;
+            /**
+             * Format: int64
+             * @description The room it was told to; null for the owner's private room.
+             */
+            room: number | null;
+            /** Format: int64 */
+            toldAt: number;
+            /**
+             * Format: int64
+             * @description When its decision falls due.
+             */
+            dueAt: number;
+            /** @description `start`, `defer`, `other`, `ignored` or `lapsed`; null while it stands open. */
+            outcome: string | null;
+            /** Format: int64 */
+            decidedAt: number | null;
+            /** @description The agent the item went to. */
+            decidedAgent: string | null;
+            /** @description Who decided. */
+            decidedBy: string | null;
+            why: string | null;
+        };
+        /** @description A decision answering the recommendation standing for an item. */
+        QueueDecisionAsk: {
+            /**
+             * Format: int64
+             * @description The item's number.
+             */
+            item: number;
+            /** @description `start`, `defer` or `other`. */
+            decision: string;
+            /** @description Why the item waits; required for `defer`. */
+            why?: string | null;
+            /** @description The agent the item goes to instead; required for `other`. */
+            agent?: string | null;
+            /** @description The agent that decides, where the control token's holder speaks for one. */
+            agentName?: string | null;
         };
         /** @description AccountPage: */
         AccountPage: {
@@ -7239,6 +7370,23 @@ export interface components {
             /** Format: int64 */
             assignmentId: number;
         };
+        /**
+         * @description QueueDecide: a decision as the supervisor answers a recommendation, everything but the agent its server was
+         *     started for.
+         */
+        QueueDecide: {
+            /**
+             * Format: int64
+             * @description The item's number.
+             */
+            item: number;
+            /** @description `start`, `defer` or `other`. */
+            decision: string;
+            /** @description Why the item waits; required for `defer`. */
+            why?: string | null;
+            /** @description The agent the item goes to instead; required for `other`. */
+            agent?: string | null;
+        };
     };
     responses: {
         /** @description access-unchecked */
@@ -7279,6 +7427,15 @@ export interface components {
         };
         /** @description agent-names-no-road */
         AgentNamesNoRoad: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description agent-unknown */
+        AgentUnknown: {
             headers: {
                 [name: string]: unknown;
             };
@@ -7448,6 +7605,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description job-service-unreached */
+        JobServiceUnreached: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description label-taken */
         LabelTaken: {
             headers: {
@@ -7594,6 +7760,15 @@ export interface components {
         };
         /** @description no-port */
         NoPort: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description no-recommendation */
+        NoRecommendation: {
             headers: {
                 [name: string]: unknown;
             };
@@ -10269,6 +10444,80 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getQueueStanding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueStanding"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listQueueDecisions: {
+        parameters: {
+            query?: {
+                since?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueDecisions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createQueueDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueDecisionAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueRecommendation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoRecommendation"];
+            502: components["responses"]["JobServiceUnreached"];
         };
     };
     listAccounts: {

@@ -31,6 +31,29 @@ pub struct JobNotices {
   pub moved_order: String,
   /// An item closed by somebody else: `{item}`, `{title}` and `{by}`.
   pub closed_order: String,
+  /// An item opened by somebody else: `{item}`, `{title}`, `{by}` and `{was}`.
+  pub opened_order: String,
+  /// An item's lease taken by somebody else: `{item}`, `{title}` and `{by}`.
+  pub lease_taken_order: String,
+  /// An item's lease given back by somebody else: `{item}`, `{title}` and `{by}`.
+  pub lease_given_order: String,
+  /// An item's lease run out: `{item}` and `{title}`.
+  pub lease_expired_order: String,
+  /// An item whose paused queue gives leases again: `{item}`, `{title}` and `{queue}`.
+  pub resumed_order: String,
+  /// A registration's change: `{name}`, `{was}`, `{now}` and `{agents}`.
+  pub model_state_order: String,
+  /// A node's link change: `{name}`, `{was}`, `{now}` and `{agents}`.
+  pub node_link_order: String,
+  /// What `{agents}` reads where none is named.
+  pub none_named: String,
+  /// The words a node's link is said in, heard and lost.
+  pub link_heard: String,
+  pub link_lost: String,
+  /// The machine short of room: `{reasons}`.
+  pub machine_held_order: String,
+  /// The machine's room returned.
+  pub machine_returned_order: String,
   /// The labels a held item names the items it waits on with.
   pub wait_labels: Vec<String>,
   /// A held item whose every item it waits on has ended: `{item}`, `{title}`, `{label}` and `{waited}`.
@@ -69,8 +92,12 @@ pub struct JobNotices {
   pub deploy_flush_why: String,
   /// One item whose commit waits, as `{items}` lists it: `{item}`.
   pub deploy_flush_item: String,
-  /// A flushed deployment that went live: `{repository}`, `{commit}`, `{unit}` and `{items}`.
+  /// A deployment that went live: `{repository}`, `{commit}`, `{unit}`, `{by}` and `{items}`.
   pub deploy_live_order: String,
+  /// A deployment first seen running: the same marks.
+  pub deploy_started_order: String,
+  /// What `{by}` reads for a deployment the deploy queue's flush started.
+  pub deploy_by_flush: String,
   /// Commits waiting for a repository no deployment of this machine puts live: `{repository}`, `{why}` and
   /// `{items}`, each as `deploy_stalled_item` gives it.
   pub deploy_undeployable_order: String,
@@ -100,6 +127,16 @@ pub struct JobNotices {
   pub question_handed_order: String,
   /// A job waiting for a road or a slot: `{item}`, `{worker}` and `{why}`.
   pub waiting_order: String,
+  /// How long after it was last told a job still waiting is told again, in seconds.
+  pub wait_retell_seconds: i64,
+  /// How long a job waits before the owner is told of it as well, in seconds.
+  pub wait_raise_seconds: i64,
+  /// A wait told again: `{item}`, `{worker}`, `{minutes}` and `{why}`.
+  pub waiting_again_order: String,
+  /// A wait raised to the owner: the same marks.
+  pub waiting_long_order: String,
+  /// A job whose first turn went out: `{item}`, `{worker}`, `{agent}`, `{road}` and `{minutes}`.
+  pub started_order: String,
   /// A job standing `starting` past `starting_seconds`: `{item}`, `{worker}`, `{minutes}` and `{why}`.
   pub starting_order: String,
   /// How long a job may stand `starting` before its orderer is told once more, in seconds.
@@ -129,6 +166,12 @@ pub struct JobNotices {
   pub failed_order: String,
   /// How often agency's sender sends the notices due, in seconds.
   pub send_seconds: u64,
+  /// How often a notice told once and held for its delivery has its instruction's state asked, in seconds.
+  pub confirm_seconds: u64,
+  /// How many times a notice the receiver let go without a turn carrying it is told again.
+  pub resend_most: i64,
+  /// How long a notice told once is held for its delivery at most, in seconds.
+  pub confirm_most_seconds: i64,
   /// The wait after a notice's first failed try, in seconds, doubled after each try that fails after it.
   pub retry_first_seconds: u64,
   /// The longest wait between two tries of a notice, in seconds.
@@ -159,6 +202,10 @@ pub struct Catalogue {
   pub idle_none: String,
   /// One idle agent: `{agent}`, `{role}` and `{model}`.
   pub idle_agent: String,
+  /// The heading over the agents that cannot be used now.
+  pub unusable_heading: String,
+  /// One agent that cannot be used now: `{agent}`, `{role}`, `{model}` and `{why}`.
+  pub unusable_agent: String,
   /// The heading over the waiting items, and the line saying there is none.
   pub waiting_heading: String,
   pub waiting_none: String,
@@ -166,8 +213,34 @@ pub struct Catalogue {
   pub waiting_item: String,
   /// The line counting the items left out: `{n}`.
   pub left_out: String,
-  /// Why an item does not start, each with its own marks.
+  /// Why a waiting item does not start, each with its own marks.
   pub why: CatalogueWhy,
+  /// Why an agent cannot be used now, each with its own marks.
+  pub unusable: Unusable,
+}
+
+/// Why an agent cannot be used now (docs/agent-control.md, 「An agent that cannot be used now」).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unusable {
+  /// Its home node is not heard: `{node}`.
+  pub node_unheard: String,
+  /// Its provider is switched off: `{provider}`.
+  pub provider_off: String,
+  /// A block stands on its road: `{road}`, `{until}` and `{reason}`.
+  pub road_blocked: String,
+  /// Its registration is gone: `{model}`.
+  pub registration_gone: String,
+  /// Its registration is switched off: `{model}`.
+  pub registration_off: String,
+  /// Its registration holds no address and names no card service: `{model}`.
+  pub registration_unplaced: String,
+  /// Its registration's card service cannot load a card now: `{model}` and `{service}`.
+  pub card_held: String,
+  /// Its registration's engine stands aside: `{model}` and `{reason}`.
+  pub engine_aside: String,
+  /// Its registration's most runs are met: `{model}`, `{most}` and `{runs}`.
+  pub most_runs: String,
 }
 
 /// Why a waiting item does not start, as the catalogue says it.
@@ -190,6 +263,14 @@ pub struct CatalogueWhy {
   pub no_checkout: String,
   /// Every agent that could take it is busy: `{agents}`.
   pub agents_busy: String,
+  /// Every agent that could take it cannot be used now: `{agents}`, each as `unusable_named` gives it.
+  pub agents_unusable: String,
+  /// One agent that cannot be used, as `{agents}` lists it: `{agent}` and `{why}`.
+  pub unusable_named: String,
+  /// Why a free agent that can be used and is not idle does not take work.
+  pub nothing_to_take: String,
+  /// Why an idle agent's kept reason says it is idle: `{items}`.
+  pub idle_for: String,
   /// An idle agent could take it now: `{agents}`.
   pub could_start: String,
 }

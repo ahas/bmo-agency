@@ -111,6 +111,57 @@ fn for_coder(id: i64) -> Open {
   }
 }
 
+// An agent that cannot be used now is no idle agent, the standing lists it with its reason, and an item only it
+// could take says so; one free agent with nothing to take is kept as such, an idle one by the items it could take.
+#[test]
+fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_it() {
+  use agency_server::watches::queue_idle::{reasons, why_waiting};
+
+  let mut held = Standing {
+    agents: vec![coder("coder-a", "opus"), agent("writer-a", "writer", "opus")],
+    roles: vec!["coder".to_owned(), "writer".to_owned()],
+    ..standing(vec![for_coder(1)], &["w1"])
+  };
+
+  held
+    .unusable
+    .insert("coder-a".to_owned(), "the engine of opus stands aside: loading".to_owned());
+
+  assert!(idle(&held).is_empty());
+
+  let why = why_waiting(&held, &held.open[0], &[]);
+
+  assert_eq!(why.kind, "agents_unusable");
+  assert!(why.wants_room());
+  assert!(why.text.contains("coder-a (the engine of opus stands aside: loading)"), "{}", why.text);
+
+  let listed = catalogue(&held, 0);
+
+  assert!(
+    listed.contains("- coder-a (coder, opus): the engine of opus stands aside: loading"),
+    "{listed}"
+  );
+
+  let kept: Vec<(String, String)> =
+    reasons(&held).into_iter().map(|reason| (reason.subject, reason.kind)).collect();
+
+  assert_eq!(
+    kept,
+    [
+      ("item:1".to_owned(), "item".to_owned()),
+      ("agent:coder-a".to_owned(), "agent".to_owned()),
+      ("agent:writer-a".to_owned(), "agent".to_owned()),
+    ],
+    "the writer can be used and has nothing to take"
+  );
+
+  held.unusable.clear();
+
+  let kinds: Vec<String> = reasons(&held).into_iter().map(|reason| reason.kind).collect();
+
+  assert_eq!(kinds, ["item", "idle", "agent"]);
+}
+
 // Each idle agent by name with the items it could take, in the order they are told.
 fn idle(standing: &Standing) -> Vec<(String, Vec<i64>)> {
   idle_agents(standing)
@@ -211,7 +262,14 @@ fn an_agent_switched_on_on_a_road_carrying_no_run_and_able_to_take_an_open_item_
   };
 
   not_idle(&|held| held.carrying = vec!["coder-a".to_owned()], "it carries a run");
-  not_idle(&|held| held.unheard = vec!["coder-a".to_owned()], "its home node's link is not heard");
+  not_idle(
+    &|held| {
+      held
+        .unusable
+        .insert("coder-a".to_owned(), "its home node n1 is not connected".to_owned());
+    },
+    "it cannot be used now",
+  );
   not_idle(&|held| held.agents[0].enabled = false, "switched off");
   not_idle(&|held| held.agents[0].owner_account = Some(7), "a login account's seat");
   not_idle(&|held| held.agents[0].provider = None, "its road names no provider");
@@ -747,7 +805,8 @@ async fn an_item_whose_agent_label_was_refused_is_told_once_for_that_label() {
 }
 
 #[test]
-fn a_held_item_names_what_it_waits_on_and_an_item_waited_on_ends_once_done_and_not_waiting_live() {
+fn a_held_item_names_what_it_waits_on_and_an_item_waited_on_ends_once_done_or_merged_and_waiting_to_go_live()
+ {
   use agency_server::watches::queue_idle::{follower_of, wait_over};
 
   let one = follower_of(&json!({ "id": 2650, "title": "after", "state": "held",
@@ -794,9 +853,13 @@ fn a_held_item_names_what_it_waits_on_and_an_item_waited_on_ends_once_done_and_n
     ),
     "done is past its deployment, whatever the close label still reads"
   );
-  assert!(!wait_over(
-    &json!({ "state": "leased", "labels": { "close-phase": "waiting-live", "close-commit": "abc" } })
-  ));
+  assert!(
+    wait_over(
+      &json!({ "state": "leased", "labels": { "close-phase": "waiting-batch", "close-commit": "abc" } })
+    ),
+    "merged, its work on main, waiting only for its batch deployment"
+  );
+  assert!(!wait_over(&json!({ "state": "leased", "labels": { "close-phase": "testing" } })));
   assert!(!wait_over(&json!({ "state": "leased" })));
   assert!(!wait_over(&json!({ "state": "open" })));
 }
@@ -883,10 +946,11 @@ async fn a_held_item_is_told_once_its_wait_ends_and_let_go_once_it_is_no_longer_
     ended(&peers),
     vec![
       ("item-wait-ended:110".to_owned(), json!(-1100)),
+      ("item-wait-ended:112".to_owned(), json!(-1120)),
       ("item-wait-ended:113".to_owned(), json!(-1130))
     ],
-    "a held item following done items is told once; following a leased one, one waiting to go live, an item \
-     the job service does not answer for, or not held, it is not"
+    "a held item following done items, or one merged and waiting to go live, is told once; following a leased \
+     one, an item the job service does not answer for, or not held, it is not"
   );
 
   // The leased item is done: every item that waited on it alone or with others is told, in its orderer's room.
@@ -895,7 +959,7 @@ async fn a_held_item_is_told_once_its_wait_ends_and_let_go_once_it_is_no_longer_
   pass(db, &vars).await.unwrap();
 
   assert_eq!(
-    ended(&peers)[2..],
+    ended(&peers)[3..],
     [
       ("item-wait-ended:111".to_owned(), json!(-1100)),
       ("item-wait-ended:114".to_owned(), json!(-1140))
@@ -914,7 +978,7 @@ async fn a_held_item_is_told_once_its_wait_ends_and_let_go_once_it_is_no_longer_
 
   assert_eq!(mark(110).await, None, "no longer held, its mark let go");
   assert!(mark(113).await.is_some(), "still held, its mark kept");
-  assert_eq!(ended(&peers).len(), 4, "told once while it stays held");
+  assert_eq!(ended(&peers).len(), 5, "told once while it stays held");
 }
 
 fn on_model(id: i64, model: &str) -> Open {

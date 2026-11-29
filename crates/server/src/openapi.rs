@@ -1616,6 +1616,54 @@ pub const OPERATIONS: &[Operation] = &[
   },
   Operation {
     method: "GET",
+    path: "/queue/standing",
+    id: "getQueueStanding",
+    tag: "queue",
+    summary: "The queue as the last minute pass read it, each subject with why it does not start.",
+    params: &[],
+    body: None,
+    answers: &[(200, Some("QueueStanding"), false)],
+    codes: &[],
+  },
+  Operation {
+    method: "GET",
+    path: "/queue/decisions",
+    id: "listQueueDecisions",
+    tag: "queue",
+    summary: "The counts of the recommendations' outcomes over a span, and the latest rows.",
+    params: &[
+      Param {
+        name: "since",
+        place: "query",
+        required: false,
+        kind: "integer",
+        description: "The start of the span over the rows' told time, in epoch milliseconds; the last seven days where none is named.",
+      },
+      Param {
+        name: "limit",
+        place: "query",
+        required: false,
+        kind: "integer",
+        description: "The latest rows answered, 50 where none is named, at most 500.",
+      },
+    ],
+    body: None,
+    answers: &[(200, Some("QueueDecisions"), false)],
+    codes: &["bad-request"],
+  },
+  Operation {
+    method: "POST",
+    path: "/queue/decisions",
+    id: "createQueueDecisions",
+    tag: "queue",
+    summary: "Answer the recommendation standing for an item with a decision.",
+    params: &[],
+    body: Some("QueueDecisionAsk"),
+    answers: &[(200, Some("QueueRecommendation"), false)],
+    codes: &["bad-request", "agent-unknown", "no-recommendation", "job-service-unreached"],
+  },
+  Operation {
+    method: "GET",
     path: "/accounts",
     id: "listAccounts",
     tag: "accounts",
@@ -4812,6 +4860,12 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "WorkKeyAssignmentPage" => g.subschema_for::<WorkKeyAssignmentPage>(),
     "RoadBlock" => g.subschema_for::<RoadBlock>(),
     "LaunchRoom" => g.subschema_for::<LaunchRoom>(),
+    "QueueStanding" => g.subschema_for::<QueueStanding>(),
+    "QueueReason" => g.subschema_for::<QueueReason>(),
+    "QueueRecommendation" => g.subschema_for::<QueueRecommendation>(),
+    "QueueDecisions" => g.subschema_for::<QueueDecisions>(),
+    "QueueDecisionAsk" => g.subschema_for::<QueueDecisionAsk>(),
+    "QueueDecide" => g.subschema_for::<QueueDecide>(),
     "Account" => g.subschema_for::<Account>(),
     "Rest" => g.subschema_for::<Rest>(),
     "SupervisorRoad" => g.subschema_for::<SupervisorRoad>(),
@@ -5045,11 +5099,12 @@ const ENTRY: &str = "A harness holding an item asks for a worker with agency_ass
 /// What a status and a kebab-case code come to.
 fn status_of(code: &str) -> u16 {
   match code {
-    "bad-request" | "account-or-name" => 400,
+    "bad-request" | "account-or-name" | "agent-unknown" => 400,
     "unauthorized" => 401,
     "forbidden" => 403,
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"
-    | "unknown-account" | "unknown-supply" | "unknown-member" | "not-supplied" | "unknown-model" => 404,
+    | "unknown-account" | "unknown-supply" | "unknown-member" | "not-supplied" | "unknown-model"
+    | "no-recommendation" => 404,
     "not-the-sender"
     | "personal-apps-withheld"
     | "permission-withheld"
@@ -5093,7 +5148,7 @@ fn status_of(code: &str) -> u16 {
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,
-    "upstream-failed" | "runner-unreached" | "pane-unread" => 502,
+    "upstream-failed" | "runner-unreached" | "pane-unread" | "job-service-unreached" => 502,
     "not-ready" | "no-login-open" | "no-word-road" | "stopping" | "members-unread" => 503,
     _ => 422,
   }

@@ -10,6 +10,8 @@ pub mod leftovers;
 pub mod orderer;
 pub mod paths;
 pub mod pins;
+pub mod reasons;
+pub mod recommendations;
 pub mod reconcile;
 pub mod routes;
 pub mod running;

@@ -11,6 +11,23 @@ agent_idle_order = "The agent {agent} ({role} role, {provider}/{model}) is idle,
 agent_idle_item = "#{item} ({title})"
 # The step it recommends, under the items: the first of them launched on the agent.
 agent_idle_recommended = "Recommended: launch #{item} ({title}) on {agent}."
+# When the recommendation's decision falls due, under it (docs/agent-control.md, 「A notice's recommendation is
+# answered with a decision」): `decide_seconds` after it is told, `{at}` that time of day. A decision not given by
+# then is counted as ignored; nothing is run for it.
+decide_seconds = 600
+agent_idle_decide = "Its decision falls due at {at}; one not given by then is counted as ignored."
 draft_brief_lines = 6
 draft_brief_chars = 800
 draft_order = "Item #{item} ({title}) is a draft awaiting approval. Raised by: {raised_by}. Repository: {repository}. Its brief begins:\n{brief}"
+
+# A free agent that can be used and could take no open item (docs/agent-control.md, 「An idle agent with nothing to
+# take is told to the owner」): how long it stands so before the owner is told, and what he is told, `{agents}`, each
+# as `agents_unused_agent` gives it with `{agent}`, `{role}`, `{provider}`, `{model}` and `{minutes}`, one a line.
+unused_seconds = 900
+agents_unused_order = "These agents can be used and have had nothing to take:\n{agents}"
+agents_unused_agent = "- {agent} ({role} role, {provider}/{model}), for {minutes} minutes"
+# An open item agents could take and none can now (docs/agent-control.md, 「A waiting item that has candidates and no
+# room is told to its orderer」): how long it stands under the same reason before its orderer is told, and what it
+# is told, `{item}`, `{title}`, `{minutes}` and `{why}`.
+room_wait_seconds = 600
+room_order = "Item #{item} ({title}) has waited {minutes} minutes for room: {why}."

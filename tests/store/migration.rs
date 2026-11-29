@@ -7,8 +7,8 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
   AGENT_FALLBACKS, AGENT_LABEL, BASELINE, BEFORE, FRONT_TABLES_GONE, JOB_END_CAUSE, JOB_START_TOLD,
-  MIGRATIONS_TABLE, Migrator, OWN_TABLES, OWNERSHIP, POST_BASELINE, SEAT_UNITS, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, UNIT_REACH,
+  MIGRATIONS_TABLE, Migrator, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES, SEAT_UNITS,
+  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -27,6 +27,7 @@ const JOB_START_TOLD_SQL: &str = include_str!("../../crates/store/src/migration/
 const JOB_END_CAUSE_SQL: &str = include_str!("../../crates/store/src/migration/job_end_cause.sql");
 const AGENT_FALLBACKS_SQL: &str = include_str!("../../crates/store/src/migration/agent_fallbacks.sql");
 const AGENT_LABEL_SQL: &str = include_str!("../../crates/store/src/migration/agent_label.sql");
+const QUEUE_NOTICES_SQL: &str = include_str!("../../crates/store/src/migration/queue_notices.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -235,6 +236,7 @@ fn every_run() -> Vec<String> {
       JOB_END_CAUSE.to_owned(),
       AGENT_FALLBACKS.to_owned(),
       AGENT_LABEL.to_owned(),
+      QUEUE_NOTICES.to_owned(),
     ])
     .collect()
 }
@@ -282,6 +284,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(JOB_END_CAUSE_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_FALLBACKS_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_LABEL_SQL).await.unwrap();
+  laid.db().execute_unprepared(QUEUE_NOTICES_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

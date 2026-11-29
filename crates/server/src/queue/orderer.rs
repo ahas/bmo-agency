@@ -104,6 +104,25 @@ impl JobService {
     answer.json().await.map_err(|why| why.to_string())
   }
 
+  /// One item's labels merged: a key given a value set to it, one given null taken off, every other standing
+  /// (the job service's docs/api.md, `PATCH /items/{itemId}`).
+  pub async fn merge_labels(&self, id: i64, labels: &Value) -> Result<(), String> {
+    let path = format!("/items/{id}");
+    let answer = reqwest::Client::new()
+      .patch(format!("{}{path}", self.url))
+      .bearer_auth(&self.token)
+      .json(&serde_json::json!({ "labels": labels }))
+      .send()
+      .await
+      .map_err(|why| why.to_string())?;
+
+    if !answer.status().is_success() {
+      return Err(format!("the job service answered {} to {path}", answer.status().as_u16()));
+    }
+
+    Ok(())
+  }
+
   /// Every page of a list of the service's at `path` with `query`, past `after` while it says more stand.
   pub async fn every_page(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<Value>, String> {
     let mut held = Vec::new();

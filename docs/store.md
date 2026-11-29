@@ -120,7 +120,7 @@ seeds. The other crates and the server reach the store only through it.
     (`docs/agent-roles.md`, 「A role's provider prompts」);
   - the models and their roads: `model_catalogue`, `model_uses`, `registered_models` — a registration's
     card service, its instances' role files, its languages, a JSON list or none, its owner's `owner_account` or none,
-    and whether it is `enabled` among its columns —, `registered_model_addresses` — an address reached through
+    whether it is `enabled` and its `most_runs` at once or none among its columns —, `registered_model_addresses` — an address reached through
     its owner's PC keeping the `reach_port` of this machine's loopback it is asked at, unique among them
     (`docs/own-llm.md`, 「A person's local AI」) —, `card_demands`, one row a demand agency asked of the arbiter's master and
     has not yet given back — its id, the service, the registration, its holder, the slot's lease and the
@@ -144,7 +144,9 @@ seeds. The other crates and the server reach the store only through it.
     reason it waits where no road can answer, its state, outcome and report, where its review stands — its
     stages, the stage, round and check under way, its rejections, the owner's question its work waits on and
     whether it gave its checkout up meanwhile, and the words its due check is told with and when it came due
-    (`docs/job-review.md`) —, when the wait it has not yet told its orderer of began, whether the notice of its
+    (`docs/job-review.md`) —, when the wait it has not yet told its orderer of began, when its present wait began,
+    was last told and was raised to the owner (`wait_since`, `wait_told_at`, `wait_raised_at`,
+    `docs/agent-control.md`, 「A long wait is told again and raised」), whether the notice of its
     end is owed yet, whether its ended job's
     lease is kept standing for the item's close, what its turn spent (its
     input, output, cache-read and cache-write tokens) and their sum, its cost in millionths of a US dollar and
@@ -191,8 +193,17 @@ seeds. The other crates and the server reach the store only through it.
     — the receiver's route it goes by (an instruction or a withdrawal), the body it is told
     with as JSON, how it is kept once told (let go, kept or standing), the mark it was owed for, the
     receiver's id of the copy told last, when it was owed, when it was last told, when it is due next, how
-    many tries it took and the last one's failure — written as a notice is owed and sent until the receiver
-    takes it (`docs/agent-control.md`, 「An item's change is told to its orderer」);
+    many tries it took and the last one's failure, and, for a notice told once, whether it waits for the receiver to
+    say a turn carried it, when the receiver first took it and how often it was told again — written as a notice is
+    owed and sent until the receiver takes it (`docs/agent-control.md`, 「An item's change is told to its orderer」);
+  - the queue's reasons and recommendations (`docs/agent-control.md`, 「Every queue notice carries the queue's
+    standing」 and 「A notice's recommendation is answered with a decision」): `queue_reasons`, one row a waiting item
+    (`item:<number>`) or a free agent (`agent:<name>`, its kind `idle` where it is idle) — its reason as the standing
+    says it, whose
+    it is (`system` or `orderer`), since when the same reason holds and when the minute pass last read it —, written
+    whole by each pass; and `queue_recommendations`, one row an item an idle agent's notice recommended for an
+    agent — the room told, when it was told and when its decision falls due, and its outcome once it has one
+    (`start`, `defer`, `other`, `ignored` or `lapsed`), when, the agent decided on, who decided and why;
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a turn wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer
@@ -265,17 +276,22 @@ seeds. The other crates and the server reach the store only through it.
     the item or the job it tells of, `queue_paused_told:*`, `queue_unlaunchable_told:*`, `queue_agent_told:*`
     (the item's refused `agent` label), `queue_role_told:*` (the item's unknown `role` label),
     `queue_no_candidate_told:*` (the role and model told as having no candidate), `queue_draft_told:*`,
-    `queue_wait_told:*`, `job_moved_told:*` and `job_close_mark:*`; the job service's event cursor,
+    `queue_wait_told:*`, `queue_room_told:*` (the kind of reason an item was told as waiting for room under),
+    `job_moved_told:*` and `job_close_mark:*`; the moment an agent was first seen idle with nothing to take,
+    `queue_agent_unused:*` by the agent; the last state told of each registration and each node,
+    `model_state:*` and `node_link:*`; the job service's event cursor,
     `job_events_after`, past which no event's notice is left unwritten; and the deployment watch's
     `deploy_watch`, as JSON, the unit last judged for each deploy root under `judged` and the units seen
     running and not yet judged, each with its deploy root, under `running` (`docs/agent-control.md`, 「A
     deployment that did not go live is told」); and the deploy queue's flush's: `deploy_flush_last`, the epoch
     milliseconds of the last flush, and `deploy_stalls`, as JSON, the moment each waiting commit was first read waiting under
-    `since`, keyed by its repository, item and commit, those told as waiting too long under `stale`, and each
+    `since`, keyed by its repository, item and commit, those told as waiting too long under `stale` with how many
+    times each was told, and each
     repository told as one nothing deploys under `undeployable`, with the waiting commits it was told for
     (`docs/agent-control.md`, 「The deploy queue is flushed every hour」);
   - the machine's room: its seven limits, `machine_limit:<name>`, the launcher's notice of launches held,
-    `machine_launch_held`, its `at` and `held` as JSON; and the job and item a job's run named while it
+    `machine_launch_held`, its `at` and `held` as JSON, and the last state of the room told to the owner,
+    `machine_room_told`, `held` or `free`; and the job and item a job's run named while it
     goes, `worker_job:*` by the checkout, as JSON (`docs/agent-control.md`, 「Room on the machine」);
   - the rest: `rest_until`, `rest_until:*`, each a moment in epoch seconds, `rest_kind`, and `rest_told`, the
     kind of the silence told as it began, kept until its end is answered; and one model's rest on one login,

@@ -17,6 +17,7 @@ mod m20271129_000001_job_start_told;
 mod m20271129_000002_job_end_cause;
 mod m20271129_000003_agent_fallbacks;
 mod m20271129_000004_agent_label;
+mod m20271129_000005_queue_notices;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -68,10 +69,13 @@ pub const AGENT_FALLBACKS: &str = m20271129_000003_agent_fallbacks::NAME;
 
 /// The migration that keeps an agent's display name apart from its key.
 pub const AGENT_LABEL: &str = m20271129_000004_agent_label::NAME;
+/// The migration that keeps the queue's reasons and recommendations, a job's long wait, a notice's delivery and a
+/// registration's most runs.
+pub const QUEUE_NOTICES: &str = m20271129_000005_queue_notices::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 66] = [
+pub const OWN_TABLES: [&str; 68] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -138,6 +142,8 @@ pub const OWN_TABLES: [&str; 66] = [
   "personal_supply",
   "supply_reservations",
   "supply_settlements",
+  "queue_reasons",
+  "queue_recommendations",
 ];
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema is
@@ -274,6 +280,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271129_000002_job_end_cause::Migration),
       Box::new(m20271129_000003_agent_fallbacks::Migration),
       Box::new(m20271129_000004_agent_label::Migration),
+      Box::new(m20271129_000005_queue_notices::Migration),
     ]
   }
 

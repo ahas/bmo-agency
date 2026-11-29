@@ -215,6 +215,7 @@ mod queue {
   mod leftovers;
   mod orderer;
   mod paths;
+  mod recommendations;
   mod reconcile;
   mod routes;
   mod settings;
@@ -268,6 +269,7 @@ mod verbs {
 }
 
 mod watches {
+  mod availability;
   mod background_work;
   mod closes;
   mod deploy_failures;

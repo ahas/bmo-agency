@@ -214,6 +214,23 @@ pub fn closed(item: &Value, by: &str, orderer: &Orderer) -> Value {
   instruction("item-closed", id, orderer, format!("Item #{id} was closed by {by}"), order)
 }
 
+/// An item opened, or its lease moved, by somebody other than its orderer (docs/agent-control.md, 「An item opened,
+/// or its lease moved, by somebody else is told to its orderer」): `event` the kind, `was` the state it left and `by`
+/// who moved it.
+pub fn item_moved(item: &Value, event: &str, was: &str, by: &str, orderer: &Orderer) -> Value {
+  let id = id_of(item);
+  let words = match (event, item["state"].as_str()) {
+    ("item-opened", _) => &JOB_NOTICES.opened_order,
+    ("item-lease-expired", _) => &JOB_NOTICES.lease_expired_order,
+    (_, Some("leased")) => &JOB_NOTICES.lease_taken_order,
+    _ => &JOB_NOTICES.lease_given_order,
+  };
+  let order =
+    fill_marks(words, &[("item", &id.to_string()), ("title", title_of(item)), ("by", by), ("was", was)]);
+
+  instruction(event, id, orderer, format!("Item #{id} moved from {was}"), order)
+}
+
 /// A held item whose every item it waits on has ended, `label` the label naming them and `waited` each of
 /// them as the job service answers it (docs/agent-control.md, 「An item's change is told to its orderer」).
 pub fn wait_ended(item: i64, title: &str, label: &str, waited: &[Value], orderer: &Orderer) -> Value {
@@ -333,33 +350,56 @@ pub fn deploy_failed(
   })
 }
 
-/// A deployment the deploy queue's flush started that went live (docs/agent-control.md, 「The deploy queue is
-/// flushed every hour」), for the orderer of the waiting `items` it carries: an order under the sort `job` of its own
-/// kind for the run's unit, an event for each item it carries.
-pub fn deploy_live(
+/// A deployment that started or went live (docs/agent-control.md, 「A deployment's start and its end are told」), for
+/// the orderer of the waiting `items` it carries, none for the owner's private room: an order under the sort `job` of
+/// its own kind for the run's unit, an event for each item it carries, or one of its kind where it carries none.
+/// `flushed` says the deploy queue's flush started it.
+pub fn deploy_moved(
   repository: &str,
   commit: &str,
   unit: &str,
+  flushed: bool,
+  live: bool,
   items: &[Value],
   orderer: &Orderer,
 ) -> Value {
-  let event = "deploy-live";
-  let listed = items
-    .iter()
-    .map(|item| {
-      fill_marks(
-        &JOB_NOTICES.deploy_failed_item,
-        &[("item", &id_of(item).to_string()), ("title", title_of(item))],
-      )
-    })
-    .collect::<Vec<_>>()
-    .join("; ");
+  let (event, words) = match live {
+    true => ("deploy-live", &JOB_NOTICES.deploy_live_order),
+    false => ("deploy-started", &JOB_NOTICES.deploy_started_order),
+  };
+  let listed = match items.is_empty() {
+    true => JOB_NOTICES.deploy_failed_no_items.clone(),
+    false => items
+      .iter()
+      .map(|item| {
+        fill_marks(
+          &JOB_NOTICES.deploy_failed_item,
+          &[("item", &id_of(item).to_string()), ("title", title_of(item))],
+        )
+      })
+      .collect::<Vec<_>>()
+      .join("; "),
+  };
   let commit = commit.get(..12).unwrap_or(commit);
+  let by = if flushed { JOB_NOTICES.deploy_by_flush.as_str() } else { "" };
   let order = fill_marks(
-    &JOB_NOTICES.deploy_live_order,
-    &[("repository", repository), ("commit", commit), ("unit", unit), ("items", &listed)],
+    words,
+    &[
+      ("repository", repository),
+      ("commit", commit),
+      ("unit", unit),
+      ("by", by),
+      ("items", &listed),
+    ],
   );
-  let events: Vec<String> = items.iter().map(|item| format!("{event}:#{}", id_of(item))).collect();
+  let events: Vec<String> = match items.is_empty() {
+    true => vec![event.to_owned()],
+    false => items.iter().map(|item| format!("{event}:#{}", id_of(item))).collect(),
+  };
+  let summary = match live {
+    true => format!("{repository} went live at {commit}"),
+    false => format!("A deployment of {repository} at {commit} started"),
+  };
 
   json!({
     "room": orderer.room,
@@ -367,7 +407,7 @@ pub fn deploy_live(
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{unit}"),
-    "summary": format!("The hourly flush put {repository} live at {commit}"),
+    "summary": summary,
     "events": events,
     "run": Value::Null,
   })
@@ -691,4 +731,158 @@ pub async fn unowed_waits(
   }
 
   Ok(owed)
+}
+
+/// Every job's long wait told again and raised (docs/agent-control.md, 「A long wait is told again and raised」): the
+/// moment each present wait began marked as its `heldFor` is first seen and cleared once it is cleared; each job
+/// still waiting `wait_retell_seconds` after its wait was last told told to its orderer again, and each that has
+/// waited `wait_raise_seconds` told once to the owner's private room. Answers how many were told.
+pub async fn long_waits(
+  db: &sea_orm::DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+) -> Result<usize, String> {
+  if JobService::of(vars).is_none() || outbox::Receiver::of(vars).is_none() {
+    return Ok(0);
+  }
+
+  let now = crate::now_ms();
+  let fault = |why: store::Fault| why.detail;
+
+  store::run(
+    db,
+    r#"UPDATE "jobs" SET "wait_since" = $1 WHERE "held_for" IS NOT NULL AND "wait_since" IS NULL
+         AND "state" IN ('starting', 'running', 'reviewing')"#,
+    vec![now.into()],
+  )
+  .await
+  .map_err(fault)?;
+  store::run(
+    db,
+    r#"UPDATE "jobs" SET "wait_since" = NULL, "wait_told_at" = NULL, "wait_raised_at" = NULL
+       WHERE "wait_since" IS NOT NULL
+         AND ("held_for" IS NULL OR "state" NOT IN ('starting', 'running', 'reviewing'))"#,
+    vec![],
+  )
+  .await
+  .map_err(fault)?;
+
+  let retell = now - JOB_NOTICES.wait_retell_seconds.saturating_mul(1000);
+  let raise = now - JOB_NOTICES.wait_raise_seconds.saturating_mul(1000);
+  let rows = store::all(
+    db,
+    r#"SELECT "id", "held_for", "wait_since", "wait_told_at", "wait_raised_at" FROM "jobs"
+       WHERE "wait_since" IS NOT NULL AND "item_id" > 0 AND "wait_unowed_at" IS NULL
+         AND (COALESCE("wait_told_at", "wait_since") <= $1 OR ("wait_raised_at" IS NULL AND "wait_since" <= $2))
+       ORDER BY "id""#,
+    vec![retell.into(), raise.into()],
+  )
+  .await
+  .map_err(fault)?;
+  let mut told = 0;
+
+  for row in rows {
+    let read = |why: sea_orm::DbErr| why.to_string();
+    let id: i64 = row.try_get("", "id").map_err(read)?;
+    let why: String = row.try_get("", "held_for").map_err(read)?;
+    let since: i64 = row.try_get("", "wait_since").map_err(read)?;
+    let last: Option<i64> = row.try_get("", "wait_told_at").map_err(read)?;
+    let raised: Option<i64> = row.try_get("", "wait_raised_at").map_err(read)?;
+    let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
+    let item = member["itemId"].as_i64().unwrap_or_default();
+    let worker = member["workerName"].as_str().unwrap_or_default();
+    let minutes = ((now - since) / 60_000).to_string();
+    let marks = [
+      ("item", item.to_string()),
+      ("worker", worker.to_owned()),
+      ("minutes", minutes),
+      ("why", why),
+    ];
+    let marks: Vec<(&str, &str)> = marks.iter().map(|(key, value)| (*key, value.as_str())).collect();
+
+    if last.unwrap_or(since) <= retell {
+      let orderer = crate::job_end::orderer(vars, &member).await;
+      let order = fill_marks(&JOB_NOTICES.waiting_again_order, &marks);
+      let notice =
+        instruction("job-waiting", item, &orderer, format!("The job of item #{item} still waits"), order);
+
+      outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
+      store::run(
+        db,
+        r#"UPDATE "jobs" SET "wait_told_at" = $1 WHERE "id" = $2"#,
+        vec![now.into(), id.into()],
+      )
+      .await
+      .map_err(fault)?;
+      println!("job of item #{item}: its long wait owed to its orderer again");
+      told += 1;
+    }
+
+    if raised.is_none() && since <= raise {
+      let order = fill_marks(&JOB_NOTICES.waiting_long_order, &marks);
+      let notice = instruction(
+        "job-waiting-long",
+        item,
+        &Orderer::default(),
+        format!("The job of item #{item} has waited long"),
+        order,
+      );
+
+      outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
+      store::run(
+        db,
+        r#"UPDATE "jobs" SET "wait_raised_at" = $1 WHERE "id" = $2"#,
+        vec![now.into(), id.into()],
+      )
+      .await
+      .map_err(fault)?;
+      println!("job of item #{item}: its long wait raised to the owner");
+      told += 1;
+    }
+  }
+
+  Ok(told)
+}
+
+/// A job whose first turn went out on `road` told to its orderer (docs/agent-control.md, 「A job's start is told to
+/// its orderer」); a deployment naming no job service or no receiver tells nothing, and a notice the store would not
+/// take is said and fails nothing.
+pub async fn tell_started(
+  db: &sea_orm::DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  member: &Value,
+  road: &str,
+) {
+  let (Some(_), Some(_)) = (JobService::of(vars), outbox::Receiver::of(vars)) else {
+    return;
+  };
+  let item = member["itemId"].as_i64().unwrap_or_default();
+
+  if item <= 0 {
+    return;
+  }
+
+  let minutes = (crate::now_ms() - member["startedAt"].as_i64().unwrap_or_else(crate::now_ms)) / 60_000;
+  let order = fill_marks(
+    &JOB_NOTICES.started_order,
+    &[
+      ("item", &item.to_string()),
+      ("worker", member["workerName"].as_str().unwrap_or_default()),
+      (
+        "agent",
+        member["agentName"]
+          .as_str()
+          .unwrap_or_else(|| member["workerName"].as_str().unwrap_or_default()),
+      ),
+      ("road", road),
+      ("minutes", &minutes.max(0).to_string()),
+    ],
+  );
+  let orderer = crate::job_end::orderer(vars, member).await;
+  let notice =
+    instruction("job-started", item, &orderer, format!("The job of item #{item} started"), order);
+
+  match outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await {
+    Ok(()) => println!("job of item #{item}: its start owed to its orderer"),
+    Err(why) => eprintln!("job of item #{item}: its start was not owed: {why}"),
+  }
 }

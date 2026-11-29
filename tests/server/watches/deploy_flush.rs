@@ -450,9 +450,21 @@ async fn a_commit_still_waiting_past_the_stale_minutes_is_told_once_with_why_it_
   }
 
   let told = told_of(&peers, "deploy-stale:web");
+  let of = |item: &str| -> Vec<&Value> {
+    told
+      .iter()
+      .filter(|told| told["events"] == json!([format!("deploy-stale:#{item}")]))
+      .collect()
+  };
+  let second = of("82");
 
-  assert_eq!(told.len(), 2, "{told:#?}");
-  assert_eq!(told[1]["events"], json!(["deploy-stale:#82"]), "the item told before is not told again");
-  assert!(order(&told[1]).contains("bmo-deploy-3, ended failed"), "{}", order(&told[1]));
-  assert!(order(&told[1]).contains("the suite failed"), "{}", order(&told[1]));
+  assert_eq!(second.len(), 1, "{told:#?}");
+  assert!(order(second[0]).contains("bmo-deploy-3, ended failed"), "{}", order(second[0]));
+  assert!(order(second[0]).contains("the suite failed"), "{}", order(second[0]));
+
+  // The item told before has waited another bound: told again, and raised to the owner's private room.
+  let first = of("81");
+  let rooms: Vec<&Value> = first.iter().map(|told| &told["room"]).collect();
+
+  assert_eq!(rooms, [&json!(-700), &json!(-700), &Value::Null], "{first:#?}");
 }

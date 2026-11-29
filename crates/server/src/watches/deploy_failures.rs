@@ -1,5 +1,4 @@
-//! Deployments that ended without going live, and those of the deploy queue's flush that went live, told to the
-//! orderers of the items they carry (docs/agent-control.md, 「A deployment that did not go live is told」 and 「The
+//! Every deployment's start, and its end, live or not, told to the orderers of the items it carries (docs/agent-control.md, 「A deployment's start and its end are told」 and 「The
 //! deploy queue is flushed every hour」). Every repository's progress record is read every few seconds; a run seen
 //! running is remembered by its unit, and every run is judged once: from its record, or, where a later run of the
 //! same repository wrote over that record, from its unit's journal.
@@ -334,40 +333,49 @@ async fn tell(
   Ok(())
 }
 
-/// A run that went live owed to the orderers of the items it carries where the deploy queue's flush started it:
-/// the deployment record under its root names its commit with the flush's reason. One instruction a room, and
-/// nothing where it carries no waiting item.
-async fn tell_live(
+/// Whether a run is the deploy queue's flush's: the deployment record under its root names its commit with the
+/// flush's reason.
+fn by_flush(root: &Root, commit: &str) -> bool {
+  read_json(&root.path.join(DEPLOYED)).is_some_and(|deployed| {
+    text(&deployed["commit"]).as_deref() == Some(commit)
+      && deploy_flush::flushed(deployed["message"].as_str().unwrap_or_default())
+  })
+}
+
+/// A run's start or its going live owed to the orderers of the items it carries, one instruction a room, the
+/// owner's private room where it carries none or the job service does not answer; `live` says which. A run whose
+/// record names no commit tells nothing.
+async fn tell_moved(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   root: &Root,
   record: &Value,
   unit: &str,
+  live: bool,
 ) -> Result<(), String> {
-  let Some(deployed) = read_json(&root.path.join(DEPLOYED)) else { return Ok(()) };
   let commit = text(&record["commit"]).unwrap_or_default();
-  let reason = deployed["message"].as_str().unwrap_or_default();
 
-  if commit.is_empty()
-    || text(&deployed["commit"]).as_deref() != Some(commit.as_str())
-    || !deploy_flush::flushed(reason)
-  {
+  if commit.is_empty() {
     return Ok(());
   }
 
   let repository = text(&record["repository"]).unwrap_or_else(|| root.repository.clone());
+  let flushed = by_flush(root, &commit);
   let service = JobService::of(vars);
-  let rooms = carried_by_room(service.as_ref(), &repository, &root.checkout, &commit, unit).await;
+  let mut rooms = carried_by_room(service.as_ref(), &repository, &root.checkout, &commit, unit).await;
 
   if rooms.is_empty() {
-    return Ok(());
+    rooms.insert(None, vec![]);
   }
 
   owe_by_room(db, vars, rooms, |items, orderer| {
-    job_notices::deploy_live(&repository, &commit, unit, items, orderer)
+    job_notices::deploy_moved(&repository, &commit, unit, flushed, live, items, orderer)
   })
   .await?;
-  println!("deploy watch: {unit} of {repository}, the flush's, went live, owed");
+  println!(
+    "deploy watch: {unit} of {repository} {}, owed",
+    if live { "went live" } else { "started" }
+  );
 
   Ok(())
 }
@@ -399,13 +407,22 @@ pub async fn watched(
     let judgement = judged(&record, &root.repository, gone);
 
     if judgement == Judgement::Running {
+      // A run first seen running is told as started once; one the first pass finds is only remembered.
+      if telling
+        && !state.running.contains_key(&unit)
+        && let Err(why) = tell_moved(db, vars, root, &record, &unit, false).await
+      {
+        eprintln!("deploy watch: the start of {unit} was not owed, so it is read again: {why}");
+        continue;
+      }
+
       state.running.insert(unit, key);
       continue;
     }
 
     let told = match (telling, judgement) {
       (true, Judgement::Failed(failure)) => tell(db, vars, root, &failure, units).await,
-      (true, Judgement::Live) => tell_live(db, vars, root, &record, &unit).await,
+      (true, Judgement::Live) => tell_moved(db, vars, root, &record, &unit, true).await,
       _ => Ok(()),
     };
 

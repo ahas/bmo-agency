@@ -4,6 +4,7 @@
 //! owed only while its job stands under review with that check due.
 
 use agency_server::outbox::{Keep, Notice, let_go, owe, owed, restarted, send_due};
+use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 
 use crate::support::peers::stand;
@@ -45,11 +46,48 @@ async fn a_notice_the_receiver_could_not_take_stays_owed_and_is_told_once_it_ans
   restarted(db).await.unwrap();
 
   assert_eq!(send_due(db, &vars).await.unwrap(), 1);
-  assert_eq!(tries(&scratch, "job-ended:7").await, -1, "a notice told once is let go");
+  assert_eq!(tries(&scratch, "job-ended:7").await, 0, "a notice told once is held for its delivery");
+
+  // Its delivery is asked once its wait is out, which a start brings forward; delivered, it is let go.
+  restarted(db).await.unwrap();
+  send_due(db, &vars).await.unwrap();
+  assert_eq!(tries(&scratch, "job-ended:7").await, -1, "a notice told once and delivered is let go");
 
   let told = peers.lock().unwrap().instructed();
 
   assert_eq!(told.last().unwrap()["kind"], "job-ended:7");
+}
+
+#[tokio::test]
+async fn a_notice_told_once_that_the_receiver_let_go_with_no_turn_is_told_again_up_to_its_most() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+
+  peers.lock().unwrap().dropped.extend(1..=10);
+  owe(db, &vars, Notice::instruction(instruction("job-ended:5"), Keep::Once))
+    .await
+    .unwrap();
+
+  // Each round asks its delivery, finds it let go and tells it again.
+  for _ in 0..JOB_NOTICES.resend_most {
+    restarted(db).await.unwrap();
+    send_due(db, &vars).await.unwrap();
+    restarted(db).await.unwrap();
+    send_due(db, &vars).await.unwrap();
+  }
+
+  restarted(db).await.unwrap();
+  send_due(db, &vars).await.unwrap();
+
+  let told = peers.lock().unwrap().instructed().len();
+
+  assert_eq!(
+    i64::try_from(told).unwrap(),
+    JOB_NOTICES.resend_most + 1,
+    "told first and again at most"
+  );
+  assert_eq!(tries(&scratch, "job-ended:5").await, -1, "let go past its most resends");
 }
 
 #[tokio::test]

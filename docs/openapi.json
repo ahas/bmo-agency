@@ -151,6 +151,9 @@
       "name": "launch-room"
     },
     {
+      "name": "queue"
+    },
+    {
       "name": "accounts"
     },
     {
@@ -4165,6 +4168,132 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LaunchHeldAsk"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/queue/standing": {
+      "get": {
+        "operationId": "getQueueStanding",
+        "tags": [
+          "queue"
+        ],
+        "summary": "The queue as the last minute pass read it, each subject with why it does not start.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueStanding"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-codes": [
+          "unauthorized"
+        ]
+      }
+    },
+    "/queue/decisions": {
+      "get": {
+        "operationId": "listQueueDecisions",
+        "tags": [
+          "queue"
+        ],
+        "summary": "The counts of the recommendations' outcomes over a span, and the latest rows.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueDecisions"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "The start of the span over the rows' told time, in epoch milliseconds; the last seven days where none is named."
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "The latest rows answered, 50 where none is named, at most 500."
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createQueueDecisions",
+        "tags": [
+          "queue"
+        ],
+        "summary": "Answer the recommendation standing for an item with a decision.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueRecommendation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoRecommendation"
+          },
+          "502": {
+            "$ref": "#/components/responses/JobServiceUnreached"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "agent-unknown",
+          "no-recommendation",
+          "job-service-unreached"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueDecisionAsk"
               }
             }
           }
@@ -15042,6 +15171,15 @@
             "description": "The languages a run on it writes a result for a person in, each by its English name; empty for every\nlanguage.",
             "default": []
           },
+          "mostRuns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many jobs its engine serves at once; null for no number of its own, or a model that is no\nregistration.",
+            "default": null
+          },
           "account": {
             "type": [
               "integer",
@@ -15075,6 +15213,7 @@
           "answerTokens",
           "thinking",
           "languages",
+          "mostRuns",
           "account",
           "unit"
         ],
@@ -15180,6 +15319,14 @@
               "type": "string"
             },
             "description": "The languages a run on the registration writes a result for a person in, each by its English name; an\nempty list or null names none, which means every language. Left as they stand where none is named."
+          },
+          "mostRuns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many jobs its engine serves at once, a whole number from 1, or null for no number of its own. Left as it\nstands where none is named."
           },
           "account": {
             "type": [
@@ -16869,6 +17016,215 @@
           "held"
         ],
         "description": "The body that tells the launcher what holds launches."
+      },
+      "QueueStanding": {
+        "type": "object",
+        "properties": {
+          "readAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the last pass read it, in epoch milliseconds; null before any pass."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueReason"
+            }
+          }
+        },
+        "required": [
+          "readAt",
+          "reasons"
+        ],
+        "description": "The queue as the last minute pass read it."
+      },
+      "QueueReason": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "`item:<number>` or `agent:<name>`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`item`, `agent` for a free agent that is not idle, or `idle` for an idle agent."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "`system`, or `orderer` for the item's `waiting-why` label."
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Since when the same reason holds, in epoch milliseconds."
+          }
+        },
+        "required": [
+          "subject",
+          "kind",
+          "reason",
+          "source",
+          "since"
+        ],
+        "description": "One reason the queue's minute pass kept: why a waiting item or a free agent does not start."
+      },
+      "QueueDecisions": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The start of the span, in epoch milliseconds."
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "One figure for each outcome, and `open` for the rows with none yet."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueRecommendation"
+            }
+          }
+        },
+        "required": [
+          "since",
+          "counts",
+          "rows"
+        ],
+        "description": "The counts of the recommendations' outcomes over a span, and the latest rows."
+      },
+      "QueueRecommendation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "agent": {
+            "type": "string",
+            "description": "The agent it was recommended on."
+          },
+          "room": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The room it was told to; null for the owner's private room."
+          },
+          "toldAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When its decision falls due."
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`start`, `defer`, `other`, `ignored` or `lapsed`; null while it stands open."
+          },
+          "decidedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "decidedAgent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent the item went to."
+          },
+          "decidedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who decided."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "item",
+          "agent",
+          "room",
+          "toldAt",
+          "dueAt",
+          "outcome",
+          "decidedAt",
+          "decidedAgent",
+          "decidedBy",
+          "why"
+        ],
+        "description": "The step an idle agent's notice recommended, and the decision it was answered with."
+      },
+      "QueueDecisionAsk": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The item's number."
+          },
+          "decision": {
+            "type": "string",
+            "description": "`start`, `defer` or `other`."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the item waits; required for `defer`."
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent the item goes to instead; required for `other`."
+          },
+          "agentName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent that decides, where the control token's holder speaks for one."
+          }
+        },
+        "required": [
+          "item",
+          "decision"
+        ],
+        "description": "A decision answering the recommendation standing for an item."
       },
       "AccountPage": {
         "type": "object",
@@ -23973,6 +24329,39 @@
           "assignmentId"
         ],
         "description": "The body that releases an assignment the harness will not run."
+      },
+      "QueueDecide": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The item's number."
+          },
+          "decision": {
+            "type": "string",
+            "description": "`start`, `defer` or `other`."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the item waits; required for `defer`."
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent the item goes to instead; required for `other`."
+          }
+        },
+        "required": [
+          "item",
+          "decision"
+        ],
+        "description": "QueueDecide: a decision as the supervisor answers a recommendation, everything but the agent its server was\nstarted for."
       }
     },
     "responses": {
@@ -24018,6 +24407,16 @@
       },
       "AgentNamesNoRoad": {
         "description": "agent-names-no-road",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AgentUnknown": {
+        "description": "agent-unknown",
         "content": {
           "application/json": {
             "schema": {
@@ -24206,6 +24605,16 @@
           }
         }
       },
+      "JobServiceUnreached": {
+        "description": "job-service-unreached",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "LabelTaken": {
         "description": "label-taken",
         "content": {
@@ -24368,6 +24777,16 @@
       },
       "NoPort": {
         "description": "no-port",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoRecommendation": {
+        "description": "no-recommendation",
         "content": {
           "application/json": {
             "schema": {
@@ -25024,6 +25443,17 @@
         "$ref": "#/components/schemas/Job"
       },
       "route": "POST /jobs"
+    },
+    {
+      "name": "queue_decide",
+      "description": "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.",
+      "input": {
+        "$ref": "#/components/schemas/QueueDecide"
+      },
+      "output": {
+        "$ref": "#/components/schemas/QueueRecommendation"
+      },
+      "route": "POST /queue/decisions"
     }
   ],
   "webhooks": {

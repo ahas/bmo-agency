@@ -365,3 +365,58 @@ pub async fn watch_held(
 
   Ok(true)
 }
+
+/// The settings row the last state of the room told to the owner stands in, `held` or `free`.
+pub const ROOM_TOLD: &str = "machine_room_told";
+
+/// One pass of the room's watch for the owner (docs/agent-control.md, 「A launch waits for room」): the machine read,
+/// and a change from the state last told owed once to the owner's private room, `machine-room-held` with each reason
+/// or `machine-room-returned`. The first read with no state kept tells only a machine that is short; a deployment
+/// that names no receiver keeps and tells nothing. Answers the state read.
+pub async fn watch_room(
+  db: &DatabaseConnection,
+  nodes: &dyn NodeService,
+  vars: &std::collections::BTreeMap<String, String>,
+) -> Result<&'static str, String> {
+  use policy::job_notices::JOB_NOTICES;
+
+  use crate::outbox::{self, Keep, Notice, Receiver};
+
+  let fault = |why: Refusal| why.detail;
+  let held = room(db, nodes).await.map_err(fault)?.held;
+  let state = if held.is_empty() { "free" } else { "held" };
+
+  if Receiver::of(vars).is_none() {
+    return Ok(state);
+  }
+
+  let kept = settings::get(db, ROOM_TOLD).await.map_err(fault)?;
+
+  if kept.as_deref() == Some(state) || (kept.is_none() && state == "free") {
+    if kept.is_none() {
+      settings::set(db, ROOM_TOLD, state).await.map_err(fault)?;
+    }
+
+    return Ok(state);
+  }
+
+  let (event, summary, order) = match state {
+    "held" => (
+      "machine-room-held",
+      "The machine is short of room",
+      fill_marks(&JOB_NOTICES.machine_held_order, &[("reasons", &held.join("; "))]),
+    ),
+    _ => (
+      "machine-room-returned",
+      "The machine has room again",
+      JOB_NOTICES.machine_returned_order.clone(),
+    ),
+  };
+  let body = crate::watches::availability::owner_instruction(event, event, summary.to_owned(), order);
+
+  outbox::owe(db, vars, Notice::instruction(body, Keep::Once)).await?;
+  settings::set(db, ROOM_TOLD, state).await.map_err(fault)?;
+  println!("machine: the room is {state}, owed to the owner");
+
+  Ok(state)
+}

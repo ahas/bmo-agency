@@ -11,8 +11,8 @@ Agency supplies, delivers and controls agents. Its tools reach you two ways:
   shows it (`mcp__agency__file_item`), else through the shell: `bmo use agency/file_item --json '{...}'`. Each
   one's manual comes with its first call; `bmo use agency/<tool> --describe` prints it again.
 - **Agency's own MCP server, `agency`:** `mcp__agency__assign_worker`, `mcp__agency__release_worker`,
-  `mcp__agency__run_job`, `mcp__agency__agent_fallback_add`, `mcp__agency__agent_fallback_remove` and
-  `mcp__agency__agent_fallback_move`. The job service's tools named below are its own MCP server's, `job`
+  `mcp__agency__run_job`, `mcp__agency__queue_decide`, `mcp__agency__agent_fallback_add`,
+  `mcp__agency__agent_fallback_remove` and `mcp__agency__agent_fallback_move`. The job service's tools named below are its own MCP server's, `job`
   (`mcp__job__job_lease_next` and the rest).
 
 Never reach agency's routes by hand: every step here is one of these tools or a `bmo` command.
@@ -24,7 +24,8 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 | `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `stage` (for `reject`) |
 | `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `brief`, `workOrder`, `notes`, `labels`, `scope`), `assigneeName`, `roleName` |
 | `mcp__agency__release_worker` | Frees a worker you will not run. | **`assignmentId`** |
-| `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
+| `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold; it also answers the recommendation an idle agent's notice made for the item. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
+| `mcp__agency__queue_decide` | Answers the recommendation an idle agent's notice made for an item without launching it; one not answered by its due time is counted as ignored. | **`item`**, **`decision`** (`defer` or `other`, `start` where you launch it yourself), `why` (required for `defer`, written as the item's `waiting-why`), `agent` (required for `other`) |
 
 ## Filing an item
 

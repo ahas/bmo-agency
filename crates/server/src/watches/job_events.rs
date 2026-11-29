@@ -214,6 +214,72 @@ async fn deploy_told(
   Ok(())
 }
 
+/// The caller the job service's own sweep is named as in an item's `changedBy` (the job service's docs/api.md,
+/// 「Events」).
+pub const SWEEP: &str = "bmo-job";
+/// How long after a job of agency's on an item ended a lease move of the item is still that job's own, in
+/// milliseconds: its end gives the lease back.
+const JOB_LEASE_GRACE_MS: i64 = 600_000;
+
+// Whether a job of agency's is at work on the item, or ended on it lately enough that a move of its lease is the
+// job's own.
+async fn job_holds(db: &DatabaseConnection, item: i64) -> Result<bool, String> {
+  let row = store::one(
+    db,
+    r#"SELECT 1 AS "held" FROM "jobs" WHERE "item_id" = $1
+         AND ("state" IN ('starting', 'running', 'reviewing') OR "ended_at" >= $2) LIMIT 1"#,
+    vec![item.into(), (crate::now_ms() - JOB_LEASE_GRACE_MS).into()],
+  )
+  .await
+  .map_err(|why| why.detail)?;
+
+  Ok(row.is_some())
+}
+
+// An item's move from `was` told to its orderer where it opens the item or moves its lease (docs/agent-control.md,
+// 「An item opened, or its lease moved, by somebody else is told to its orderer」): opened from a draft or a hold or
+// raised open, its lease taken or given back, or its lease run out. A move by its orderer, or of a lease a job of
+// agency's holds, tells nothing; nor does an item whose notices are switched off.
+async fn moved_told(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  service: &JobService,
+  data: &Value,
+  was: &str,
+) -> Result<(), String> {
+  let Some(id) = data["id"].as_i64() else { return Ok(()) };
+  let now = data["state"].as_str().unwrap_or_default();
+  let by = data["changedBy"].as_str().unwrap_or("the shared token");
+  let event = match (was, now) {
+    ("draft" | "held" | "raised", "open") => "item-opened",
+    ("open", "leased") => "item-lease-changed",
+    ("leased", "open") if by == SWEEP => "item-lease-expired",
+    ("leased", "open") => "item-lease-changed",
+    _ => return Ok(()),
+  };
+
+  if crate::watches::queue_idle::notices_off(data) {
+    return Ok(());
+  }
+
+  if event != "item-opened" && job_holds(db, id).await? {
+    return Ok(());
+  }
+
+  let orderer = service.orderer_of(data).await?;
+
+  if event != "item-lease-expired" && by_orderer(db, by, &orderer).await {
+    return Ok(());
+  }
+
+  let notice = job_notices::item_moved(data, event, was, by, &orderer);
+
+  outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
+  println!("queue: item #{id} moved from {was} to {now} by {by}, owed to its orderer");
+
+  Ok(())
+}
+
 // The title of the item an event carries asked of the gate ahead of any job, in a task nothing waits on.
 fn title_asked(gate: &Arc<dyn Gate>, data: &Value) {
   if let Some(title) = data["title"].as_str() {
@@ -234,7 +300,13 @@ async fn told(
   match event["kind"].as_str().unwrap_or_default() {
     // An item's title is asked of the gate as the item is raised, so a worker reads it in its own language
     // (docs/worker-language.md, 「What agency translates on the way in」).
-    "item.created" => title_asked(gate, data),
+    "item.created" => {
+      title_asked(gate, data);
+
+      if data["state"] == "open" {
+        moved_told(db, vars, service, data, "raised").await?;
+      }
+    }
     "item.changed" => {
       // A change that left the item's state where it was may be a new title; one kept already asks nothing more
       // of the translator.
@@ -243,6 +315,10 @@ async fn told(
       }
 
       deploy_told(db, vars, service, data).await?;
+
+      if let Some(was) = data["previousState"].as_str() {
+        moved_told(db, vars, service, data, was).await?;
+      }
 
       let moved_to_done =
         data["state"] == "done" && data["previousState"].as_str().is_some_and(|was| was != "done");

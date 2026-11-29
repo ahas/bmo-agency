@@ -156,6 +156,10 @@ never the model's name.
   one.
 - **Whether it keeps its research:** on or off, kept for the caller that sends a search or a browse out and
   reads it; agency acts on neither.
+- **Its most runs at once:** `mostRuns`, a whole number from 1, or none, which means no number of its own. It is
+  how many jobs its engine serves at once: an agent whose road is the registration is not offered an item while
+  that many jobs at work stand on such agents (`docs/agent-control.md`, 「An agent that cannot be used now」).
+  Nothing else holds a run back by it; a role's own cap still counts.
 - **Its languages:** the languages a run on it writes a result for a person in, each by its English name,
   or none, which means every language. The owner names them for a model whose supported languages lack
   the language a person asks in, or that writes it badly; nothing names them on its own, and no list of

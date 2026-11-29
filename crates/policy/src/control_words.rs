@@ -292,6 +292,7 @@ pub struct RegistryWords {
   pub answer_under_window: String,
   pub switches: String,
   pub keeps_research: String,
+  pub most_runs: String,
   pub unknown: String,
   pub key_text: String,
   pub role_files: String,

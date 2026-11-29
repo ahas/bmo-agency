@@ -9,7 +9,8 @@ use bmo_agency_client::{
   AGENT_FALLBACK_ADD, AGENT_FALLBACK_MOVE, AGENT_FALLBACK_REMOVE, AddFallback, AgencyClient, Answer,
   AssignWorker, Assignment, AssignmentChange, AssignmentState, ClientFailure, FILE_ITEM, FallbackAdd,
   FallbackMove, FileItem, ItemFiled, ItemFilingAsk, Job, JobReviewAsk, JobReviewed, JobStopAsk,
-  MoveFallback, REVIEW_JOB, ReleaseWorker, RemoveFallback, ReviewJob, RoleAgent, RunJob, STOP_JOB, StopJob,
+  MoveFallback, QUEUE_DECIDE, QueueDecide, QueueDecisionAsk, QueueRecommendation, REVIEW_JOB,
+  ReleaseWorker, RemoveFallback, ReviewJob, RoleAgent, RunJob, STOP_JOB, StopJob,
 };
 use rmcp::model::{
   CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeResult,
@@ -245,6 +246,25 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       |client, body| async move { client.create_jobs(&body).await },
     ),
   ]);
+
+  let decider = agent.map(str::to_owned);
+
+  tools.push(tool::<QueueDecide, QueueRecommendation, _, _>(
+    "queue_decide",
+    QUEUE_DECIDE,
+    "POST /queue/decisions",
+    move |client, decide: QueueDecide| {
+      let ask = QueueDecisionAsk {
+        item: decide.item,
+        decision: decide.decision,
+        why: decide.why,
+        agent: decide.agent,
+        agent_name: decider.clone(),
+      };
+
+      async move { client.create_queue_decisions(&ask).await }
+    },
+  ));
 
   tools
 }
