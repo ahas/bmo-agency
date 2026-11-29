@@ -255,13 +255,24 @@ pub async fn refusal(nodes: &dyn NodeService, node: &str) -> Result<Option<Strin
   let kept = nodes.node_reads().await?.into_iter().find(|read| read.name == node);
 
   Ok(match kept {
-    None => Some(format!("{node} is no node the node service keeps")),
+    None => Some(format!(
+      "{node} is no node the node service keeps: name one the console's node screen lists, or join the machine to the \
+       hub first"
+    )),
     Some(read) if read.kind != NodeKind::Jake => {
-      Some(format!("{node} is no hub node, so it is no person's machine"))
+      Some(format!(
+        "{node} is no hub node, so it is no person's machine: name a hub node the console's node screen lists, \
+         or join the machine to the hub first"
+      ))
     }
     Some(read) => read
       .role
-      .map(|role| format!("{node} is reserved for {role}, so it is no person's machine")),
+      .map(|role| {
+        format!(
+          "{node} is reserved for {role}, so it is no person's machine: name another hub node; only the \
+           administrator frees a reserved node"
+        )
+      }),
   })
 }
 
@@ -390,6 +401,16 @@ impl ActingFor {
   pub fn capabilities(&self) -> Vec<String> {
     if self.administrator {
       policy::person_nodes::PERSON_NODES.administrator_capabilities.clone()
+    } else {
+      Vec::new()
+    }
+  }
+
+  /// The tool host's namespaces a tool session's record for this caller names beside its line's: the policy's for
+  /// an administrator's supervisor, none for any other.
+  pub fn namespaces(&self) -> Vec<String> {
+    if self.administrator {
+      policy::person_nodes::PERSON_NODES.administrator_namespaces.clone()
     } else {
       Vec::new()
     }

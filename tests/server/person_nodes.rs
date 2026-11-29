@@ -160,15 +160,24 @@ async fn only_a_hub_node_the_node_service_keeps_and_reserves_for_no_service_can_
   assert_eq!(person_nodes::refusal(&TwoNodes, "pc-7").await.unwrap(), None);
   assert_eq!(
     person_nodes::refusal(&TwoNodes, "box").await.unwrap().as_deref(),
-    Some("box is no hub node, so it is no person's machine")
+    Some(
+      "box is no hub node, so it is no person's machine: name a hub node the console's node screen lists, or \
+       join the machine to the hub first"
+    )
   );
   assert_eq!(
     person_nodes::refusal(&TwoNodes, "engine").await.unwrap().as_deref(),
-    Some("engine is reserved for voice, so it is no person's machine")
+    Some(
+      "engine is reserved for voice, so it is no person's machine: name another hub node; only the \
+       administrator frees a reserved node"
+    )
   );
   assert_eq!(
     person_nodes::refusal(&TwoNodes, "gone").await.unwrap().as_deref(),
-    Some("gone is no node the node service keeps")
+    Some(
+      "gone is no node the node service keeps: name one the console's node screen lists, or join the machine \
+       to the hub first"
+    )
   );
 }
 
