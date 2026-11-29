@@ -18,7 +18,14 @@ fn the_worker_line_keeps_its_session_and_leaves_its_tools_but_the_code_review_to
   );
   assert_eq!(
     policy::person_nodes::PERSON_NODES.administrator_capabilities,
-    ["deploy", "research.owner", "agents.manage", "nodes.manage", "accounts.manage"]
+    [
+      "deploy",
+      "research.owner",
+      "agents.manage",
+      "nodes.manage",
+      "accounts.manage",
+      "repositories.remove"
+    ]
   );
   assert_eq!(policy::person_nodes::PERSON_NODES.administrator_namespaces, ["agency"]);
   assert_eq!(

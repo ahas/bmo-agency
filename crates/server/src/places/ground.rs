@@ -268,6 +268,9 @@ pub struct Ground {
   pub turn_keys: Arc<crate::turn_keys::TurnKeys>,
   /// Whether the server drains on its stop (docs/sessions.md, 「A restart hands the session over」).
   pub drain: crate::drain::Drain,
+  /// The repository removals' tokens their first calls answered (docs/repositories.md, 「Removing a
+  /// repository」).
+  removals: Arc<crate::control::Removals>,
   vars: BTreeMap<String, String>,
   env: BTreeMap<String, String>,
 }
@@ -324,6 +327,7 @@ impl Ground {
       outputs: Arc::default(),
       turn_keys: Arc::default(),
       drain: crate::drain::Drain::default(),
+      removals: Arc::default(),
       vars: machine.vars().map(|(name, value)| (name.to_owned(), value.to_owned())).collect(),
       env: machine
         .every_var()
@@ -459,6 +463,11 @@ impl Ground {
   /// The machine as the providers ask it: this environment and data root.
   pub fn machine(&self) -> Machine {
     Machine::with_env(self.env.clone(), self.roots.data.clone())
+  }
+
+  /// The repository removals' tokens their first calls answered.
+  pub(crate) fn removals(&self) -> &crate::control::Removals {
+    &self.removals
   }
 
   /// The machine's environment, every variable set to something.

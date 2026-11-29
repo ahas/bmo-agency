@@ -42,11 +42,11 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   like any other.
 - **A repository is added, changed and removed on the console's repository tab**, a unit's on the organisation
   screen as well (「An organisation's repository」), or through the repository
-  routes (`docs/api.md`, 「repositories, prefix-checks and room-holdings」), with no restart; a removal is refused while a job holds one of
-  its checkouts. From a shell, `bmo repository add <name> --path <base checkout>` adds one — `--label` names
-  what the console and the agent list show it by, and `--umbrella` marks it an umbrella — and `bmo repository remove <name>` takes one away; each
-  asks the same route and prints what it wrote or the route's refusal, and the checkout and the deploy tree
-  on disk stand as they were.
+  routes (`docs/api.md`, 「repositories, prefix-checks and room-holdings」), with no restart; a removal is the
+  owner's alone and takes two calls (「Removing a repository」). From a shell, `bmo repository add <name> --path
+  <base checkout>` adds one — `--label` names what the console and the agent list show it by, and `--umbrella`
+  marks it an umbrella — and `bmo repository remove <name>` takes one away; each asks the same route and prints
+  what it wrote or the route's refusal, and the checkout and the deploy tree on disk stand as they were.
 - **A repository keeps no log of its own.** It is a place, so what ran in it is its jobs' runs, each with its
   own log; its jobs are listed by repository, newest first, and a screen shows the log of its job going, else
   of its latest.
@@ -56,16 +56,40 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **A setting of the delegation chain,** the kind `repositories.manage`: a flag, `nearest`, on by default,
   held at the platform's link, a unit's and a person's, with rules; a head writes a unit's and a person's.
   Agency declares it as its server stands (`docs/prompt-layers.md`, 「The settings agency declares」).
-- **A member's change of a repository needs it,** resolved for them afresh: off, every add, change and removal
+- **A member's add and change of a repository need it,** resolved for them afresh: off, every add and change
   they ask is refused 403 `repositories-withheld`, whatever their console section grants. Where the account
   service does not answer, the change is refused 503 `access-unchecked`. The owner's and the deployment's own
-  calls are bound by none of it.
+  calls are bound by none of it. A removal is no member's, whatever the chain says (「Removing a repository」).
+
+## Removing a repository
+
+- **A removal cannot be undone,** since the row holds the repository's whole declaration, so it is the owner's
+  alone and goes through a confirmed step of two calls.
+- **Only the owner removes a repository:** the console's call as the administrator's account, a run whose session
+  record holds the capability `repositories.remove`, and the deployment's own call carrying no person's key.
+  `repositories.remove` is one of the capabilities that operate the platform, written into the record of a
+  supervisor of no account or of the administrator's account alone (`docs/supervisors.md`), so the owner's
+  supervisors hold it and no person's supervisor and no job does. Anyone else, a member heading the unit the
+  repository is filed under among them, is refused 403 `removal-withheld`, the refusal naming who may remove it
+  and the step to take instead.
+- **The first call removes nothing.** It answers what the removal would take, the repository and every checkout
+  of it, base, support and node, each with its path, node and the job holding it, together with a confirmation
+  token and when the token lapses, ten minutes on (`policy/workers.toml`).
+- **The second call names the token** and removes the repository, its node checkouts' rows and its support
+  checkouts' with it. The token is used once and stands for one repository, one caller and the checkouts the
+  first call listed: a token that is unknown, lapsed, another repository's or another caller's, or one whose
+  checkouts have changed since, is refused 409 `confirmation-mismatch`, and the caller starts again with a first
+  call.
+- **A job holding one of its checkouts refuses either call** 409 `conflict`, naming the checkout.
+- **An account or an organisation unit removed for good** takes its repositories without this step, since that
+  removal is the administrator's alone and its count answers first what it takes (「An organisation's
+  repository」).
 
 ## An organisation's repository
 
 - **A repository may belong to an organisation unit in place of an account.** A head of the unit adds one
-  naming `ownerUnit` where `repositories.manage` resolves true for the unit, and changes and removes it; the
-  owner adds and changes any. A head is the person the chain answers the unit's link of `repositories.manage`
+  naming `ownerUnit` where `repositories.manage` resolves true for the unit, and changes it; the owner adds and
+  changes any, and removes it as he removes any (「Removing a repository」). A head is the person the chain answers the unit's link of `repositories.manage`
   to, which it answers its writers alone. Heading the unit is the whole of it: no console section is asked
   (`docs/api.md`, 「Who a caller acts for」), so a head sets every field of the unit's repository from the
   console's organisation screen as the owner does from the repository tab.

@@ -8,7 +8,7 @@
 use bmo_agency_client::{BorrowAsk, Borrowing};
 use reqwest::Method;
 
-use super::{CONTROL_TOKEN, VerbError, control_call, control_token};
+use super::{CONTROL_TOKEN, VerbError, control_call, control_or_run_token};
 use crate::lines::token::TOKEN_VARIABLE;
 
 fn refused(why: impl std::fmt::Display) -> VerbError {
@@ -18,24 +18,13 @@ fn refused(why: impl std::fmt::Display) -> VerbError {
   }
 }
 
-/// The token this process asks agency's server with: the control token, else the session token of the run it
-/// works in.
-fn bearer() -> Option<String> {
-  control_token().or_else(|| {
-    std::env::var(TOKEN_VARIABLE)
-      .ok()
-      .map(|token| token.trim().to_owned())
-      .filter(|token| !token.is_empty())
-  })
-}
-
 /// The named repository's checkout lent to the job this process runs for, and the lines saying where it is;
 /// waited for where `wait` says so.
 pub async fn run(repository: &str, wait: bool) -> Result<Vec<String>, VerbError> {
   let Some(run_name) = std::env::var("BMO_RUN_NAME").ok().filter(|name| !name.is_empty()) else {
     return Err(refused("a checkout is lent to a job, and this is not run inside one"));
   };
-  let Some(token) = bearer() else {
+  let Some(token) = control_or_run_token() else {
     return Err(refused(format!("neither {CONTROL_TOKEN} nor {TOKEN_VARIABLE} is set in this process")));
   };
   let ask = BorrowAsk {

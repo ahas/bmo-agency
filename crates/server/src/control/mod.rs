@@ -49,7 +49,9 @@ mod queue;
 pub mod quota;
 pub mod registry;
 pub mod relay_routes;
+mod repository_removal;
 mod repository_routes;
+pub(crate) use repository_removal::Confirmations as Removals;
 pub mod road_verbs;
 pub(crate) mod role_agents;
 mod rooms;
@@ -215,6 +217,12 @@ impl Refused {
     self
   }
 
+  /// The same refusal saying who may do what it refused and the step to take instead, each where given.
+  pub fn with_recourse(mut self, who_may: Option<String>, next: Option<String>) -> Self {
+    self.recourse = Some(Box::new(Recourse { who_may, next }));
+    self
+  }
+
   /// The same refusal under a code of the route's own.
   pub fn with_code(mut self, code: impl Into<String>) -> Self {
     self.code = Some(code.into());
@@ -370,8 +378,11 @@ pub enum Bearer {
   /// The control token's holder, who reaches every route.
   Control,
   /// A run's program by the session token the tool host issued it: the holder its record names, the agent the
-  /// run works for.
-  Run(String),
+  /// run works for, and the capabilities the record holds.
+  Run {
+    holder: String,
+    capabilities: BTreeSet<String>,
+  },
 }
 
 impl Call {
@@ -599,7 +610,12 @@ impl Front {
       return None;
     }
 
-    crate::lines::token::holder_of(&self.ground, &given).await.map(Bearer::Run)
+    crate::lines::token::holder_of(&self.ground, &given)
+      .await
+      .map(|(holder, capabilities)| Bearer::Run {
+        holder,
+        capabilities,
+      })
   }
 }
 

@@ -44,7 +44,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 - **A route a run calls for itself also takes the run's session token,** the `BMO_MCP_TOKEN` the tool host
   issued the run's program (`docs/tools.md`, 「The session record」), since a job's program is handed no
   control token. The server asks the tool host for the record the token stands for, with the host's issuer
-  token, and the route answers for the record's holder alone. `POST /borrowings` is the one such route. A
+  token, and the route answers for the record's holder alone, by its name and the capabilities the record
+  holds. `POST /borrowings` and `DELETE /repositories/{repositoryName}` are the two such routes. A
   session token on any other route, one the host does not know, or one the host cannot be asked about is
   answered 401.
 - Both variables stand in the data root's `env/agency.env`. A verb whose environment names no port reads the
@@ -1703,7 +1704,8 @@ new login the same way where it names neither, a name another account holds 409 
   - `attachments` and `mcp-servers`: the account's rows of each;
   - `skills`: the skills standing in the account's own folder under the data root, taken with the folder;
   - `repositories` and `repository-checkouts`: the repositories filed under the account, as
-    `DELETE /repositories/{repositoryName}` removes one, and their node and support checkouts' rows with them;
+    `DELETE /repositories/{repositoryName}` removes one at its confirmed second call, the cascade asking no
+    confirmation, and their node and support checkouts' rows with them;
   - `registered-models`: the registrations the account owns, its local AIs among them, as the registry removes one;
   - `claude-accounts`: the Claude accounts whose `userId` is the account, with their usage windows, balances,
     rests and marks;
@@ -1785,7 +1787,7 @@ new login the same way where it names neither, a name another account holds 409 
 | POST | `/repositories` | Add a repository. |
 | GET | `/repositories/{repositoryName}` | One repository the caller reaches: checkouts, node, prefix documents, preamble, rules, pin, jobs. |
 | PATCH | `/repositories/{repositoryName}` | Change a repository: fields, checkouts, node placement, pin, sampling, ready its bench. |
-| DELETE | `/repositories/{repositoryName}` | Remove a repository no job holds a checkout of. |
+| DELETE | `/repositories/{repositoryName}` | Remove a repository no job holds a checkout of, in two calls: what goes and a token, then the removal naming it. |
 | GET | `/repositories/{repositoryName}/definition` | The definitions a run there is handed: trailer and handoff. |
 | GET | `/repositories/{repositoryName}/workbench` | The repository's workbench and scratch folders. |
 | DELETE | `/repositories/{repositoryName}/servers` | Take down what the ended runs in the checkout left running (`docs/run-groups.md`). |
@@ -1820,9 +1822,9 @@ new login the same way where it names neither, a name another account holds 409 
   the repository, else of its latest.
 - **An add names its path,** the base checkout's directory, and is refused 400 `path` without one: agency makes
   no checkout and no directory for a repository. It may name `ownerAccount`, the account it is filed under, or
-  `ownerUnit`, the unit it stands under, neither being the platform's; a member named on the call adds, changes
-  and removes the repositories of their own account and those filed under the units they head (「Who a caller
-  acts for」, `docs/repositories.md`, 「An organisation's repository」).
+  `ownerUnit`, the unit it stands under, neither being the platform's; a member named on the call adds and
+  changes the repositories of their own account and those filed under the units they head (「Who a caller
+  acts for」, `docs/repositories.md`, 「An organisation's repository」), and removes none.
 - **A repository takes the work of its own side alone.** A side is one account, or the platform's: what is
   filed under no account or under the administrator's own; a repository an organisation unit owns, `ownerUnit`,
   takes the work of the people of that unit's path alone (`docs/repositories.md`, 「An organisation's
@@ -1849,8 +1851,21 @@ new login the same way where it names neither, a name another account holds 409 
   one; a body naming none leaves them as they stand.
 - **A change is judged whole before anything is written:** its fields, its placement, its node checkouts and its
   sampling each judged first, and a refusal of any of them leaves the repository as it stood.
-- **A removal** answers 204, and is refused 409 while a job holds one of its checkouts; 404 for a repository
-  the store does not hold.
+- **A removal is the owner's alone** (`docs/repositories.md`, 「Removing a repository」): the control token's
+  call carrying no `Owner-Key` or carrying `Owner-Role: administrator`, or a run's session token whose record
+  holds the capability `repositories.remove`, which the route takes beside the control token (「The control
+  port」). Any other caller, a member under any section and any chain setting among them, is refused 403
+  `removal-withheld`, with `whoMay` and `next`.
+- **A removal takes two calls.** A call naming no `confirmation` removes nothing and answers 428
+  `confirmation-required`, its body `RepositoryRemoval`: `code`, `error`, `next`, `repositoryName`, `checkouts`,
+  each as the repository answers them, `confirmation`, the token, and `expiresAt`, when it lapses. The call
+  naming it as the query's `confirmation` removes the repository, its node checkouts' rows and its support
+  checkouts' with it, and answers 204. A token is used once, and one that is unknown, lapsed, another
+  repository's or another caller's, or whose checkouts have changed since, is refused 409
+  `confirmation-mismatch`; a caller is told apart by its token's holder and its `Owner-Key`.
+- **Either call** is refused 409 `conflict` while a job holds one of its checkouts, and 404 for a repository
+  the store does not hold. The owner's and the unit's removal for good takes its repositories without the two
+  calls (「owners and organisation units removed for good」).
 
 **Words said to a repository's worker.** `POST /repositories/{repositoryName}/words` hands a paragraph, and
 any files with it, to the worker of a repository (`docs/agent-control.md`, 「Words said to a worker」). Its
@@ -2811,7 +2826,7 @@ input, so `bmo` finds it from any directory.
 | `claude batch` | `--model`, `--effort`, `--config-dir`, `--system-file` and `--title`, with the batch on standard input; the run lasts until it ends | the provider's program on this machine |
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
 | `job borrow` | `<repository> [--wait]`, run inside a job, which names it by `BMO_RUN_NAME`; it calls with the control token where the process holds one and with the job's session token `BMO_MCP_TOKEN` otherwise, and is refused where it holds neither; on the port `AGENCY_CONTROL_PORT` names, else the one the data root's `env/agency.env` names (「The control port」); `--wait` asks with `wait` and asks again on each `still-waiting`, printing what it waits for | the service's `POST /borrowings` route (`docs/worker-slots.md`, 「A job writes only in its own checkout」) |
-| `repository` | `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name>` | the service's `POST /repositories` and `DELETE /repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts |
+| `repository` | `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; it calls with the control token where the process holds one and with the run's session token `BMO_MCP_TOKEN` otherwise | the service's `POST /repositories` and `DELETE /repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
 | `run list` | `--json`, or `--full` for every row whole | the store, herdr, and the machine's proc files |
 | `run say` | `<kind>:<id>` — `session:`, `job:`, `repository:` or `worker:` — `--words <text>`, `--file <path>` repeated, `--by <name>` | the server's words routes |
 | `run stop` | `<kind>:<id>` — `unit:`, `execution:` or `item:` — `--why <reason>` for an item, `--all`, or no target to list what is running | the store, herdr and systemd |

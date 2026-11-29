@@ -28,6 +28,8 @@ pub struct WorkerRules {
   pub borrow_wait_seconds: u64,
   /// How long a loan's give-back stands begun before another read takes it up again, in seconds.
   pub loan_return_seconds: i64,
+  /// How long the token a repository removal's first call answers stands, in seconds.
+  pub removal_confirmation_seconds: i64,
   /// The message of the commit that parks a lent checkout, with `{checkout}` and `{branch}`.
   pub park_message: String,
 }

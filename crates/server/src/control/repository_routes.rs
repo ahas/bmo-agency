@@ -1,10 +1,10 @@
 //! The repositories' routes (docs/api.md, 「repositories, prefix-checks and room-holdings」;
 //! docs/repositories.md): every repository read with its checkouts, one added, changed — its fields, its
-//! checkouts, its node, its pin and its sampling — its bench readied, and removed while no job holds a
-//! checkout of it.
+//! checkouts, its node, its pin and its sampling — and its bench readied; its removal is
+//! `repository_removal`'s.
 
 use axum::http::{Method, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use bmo_agency_client::SupportCount;
 use policy::roles::ROLES;
 use policy::workers::WORKERS;
@@ -24,7 +24,7 @@ fn bad(field: &str, error: impl Into<String>) -> Refused {
   Refused::new(StatusCode::BAD_REQUEST, error).with_field(field)
 }
 
-fn not_found(name: &str) -> Refused {
+pub(super) fn not_found(name: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, format!("There is no repository {name}."))
 }
 
@@ -690,30 +690,3 @@ pub(super) async fn take_away(ground: &Ground, name: &str) -> Result<(), Refused
 
   Ok(())
 }
-
-/// `DELETE /repositories/{repositoryName}`: a repository no job holds a checkout of, removed.
-pub struct RepositoryDelete;
-
-impl Route for RepositoryDelete {
-  const METHOD: Method = Method::DELETE;
-  const PATH: &'static str = "/repositories/{repositoryName}";
-
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let name = call.param("repositoryName").unwrap_or_default().to_owned();
-
-    repositories::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
-
-    if let Some(checkout) = held_checkout(call.ground(), &name).await? {
-      return Err(
-        Refused::new(StatusCode::CONFLICT, format!("A job holds {checkout}, a checkout of {name}."))
-          .with_code("conflict"),
-      );
-    }
-
-    take_away(call.ground(), &name).await?;
-
-    Ok(StatusCode::NO_CONTENT.into_response())
-  }
-}
-
-crate::moved!(RepositoryDelete);

@@ -51,7 +51,7 @@ here.
   `node.admin` and `platform.payment`, on the record of a supervisor of no account or of the administrator's
   account, and none on any other record: not another account's supervisor's, a role agent's, a seat's run's or
   a job's (`docs/person-nodes.md`, 「Who reaches a node」). The capabilities that operate the platform, `deploy`,
-  `research.owner`, `agents.manage`, `nodes.manage` and `accounts.manage`, go on the same records alone, with the namespace the role
+  `research.owner`, `agents.manage`, `nodes.manage`, `accounts.manage` and `repositories.remove`, go on the same records alone, with the namespace the role
   agent tools and the person-node tools stand under, `agency`, beside the line's (「The role agent tools」 and 「The
   person-node tools」 below). A supervisor whose program stands on a node is written the namespaces, capabilities
   and shown entries that carry the work of its line's servers there (`docs/person-nodes.md`, 「A supervisor's tools

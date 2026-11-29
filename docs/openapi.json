@@ -9936,10 +9936,20 @@
         "tags": [
           "repositories"
         ],
-        "summary": "Remove a repository no job holds a checkout of.",
+        "summary": "Remove a repository no job holds a checkout of, in two calls: what goes and a token, then the removal naming it.",
         "responses": {
           "204": {
             "description": "Answered."
+          },
+          "428": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryRemoval"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -9949,12 +9959,17 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "403": {
+            "$ref": "#/components/responses/RemovalWithheld"
           }
         },
         "x-codes": [
           "unauthorized",
           "not-found",
-          "conflict"
+          "conflict",
+          "removal-withheld",
+          "confirmation-mismatch"
         ],
         "parameters": [
           {
@@ -9964,6 +9979,15 @@
             "schema": {
               "type": "string",
               "description": ""
+            }
+          },
+          {
+            "name": "confirmation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the token the first call answered; without it the call removes nothing"
             }
           }
         ]
@@ -22954,6 +22978,51 @@
         ],
         "description": "NodeCheckoutAsk: one checkout on a work node a repository's change names."
       },
+      "RepositoryRemoval": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`confirmation-required`"
+          },
+          "error": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string",
+            "description": "the step that removes it"
+          },
+          "repositoryName": {
+            "type": "string"
+          },
+          "checkouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryCheckout"
+            },
+            "description": "every checkout the removal takes, base, support and node"
+          },
+          "confirmation": {
+            "type": "string",
+            "description": "the token the second call names as its `confirmation`"
+          },
+          "expiresAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "when the token lapses, in epoch milliseconds"
+          }
+        },
+        "required": [
+          "code",
+          "error",
+          "next",
+          "repositoryName",
+          "checkouts",
+          "confirmation",
+          "expiresAt"
+        ],
+        "description": "RepositoryRemoval: what a repository removal's first call answers, 428 `confirmation-required`: what the\nremoval would take and the token its second call names."
+      },
       "WorkNodeList": {
         "type": "object",
         "properties": {
@@ -25740,6 +25809,16 @@
           }
         }
       },
+      "ConfirmationMismatch": {
+        "description": "confirmation-mismatch",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "Conflict": {
         "description": "conflict",
         "content": {
@@ -26292,6 +26371,16 @@
       },
       "ProviderNameTaken": {
         "description": "provider-name-taken",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RemovalWithheld": {
+        "description": "removal-withheld",
         "content": {
           "application/json": {
             "schema": {

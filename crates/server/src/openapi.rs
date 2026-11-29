@@ -3894,17 +3894,26 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/repositories/{repositoryName}",
     id: "deleteRepository",
     tag: "repositories",
-    summary: "Remove a repository no job holds a checkout of.",
-    params: &[Param {
-      name: "repositoryName",
-      place: "path",
-      required: true,
-      kind: "string",
-      description: "",
-    }],
+    summary: "Remove a repository no job holds a checkout of, in two calls: what goes and a token, then the removal naming it.",
+    params: &[
+      Param {
+        name: "repositoryName",
+        place: "path",
+        required: true,
+        kind: "string",
+        description: "",
+      },
+      Param {
+        name: "confirmation",
+        place: "query",
+        required: false,
+        kind: "string",
+        description: "the token the first call answered; without it the call removes nothing",
+      },
+    ],
     body: None,
-    answers: &[(204, None, false)],
-    codes: &["not-found", "conflict"],
+    answers: &[(204, None, false), (428, Some("RepositoryRemoval"), false)],
+    codes: &["not-found", "conflict", "removal-withheld", "confirmation-mismatch"],
   },
   Operation {
     method: "GET",
@@ -5015,6 +5024,7 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "RepositoryAsk" => g.subschema_for::<RepositoryAsk>(),
     "RepositoryList" => g.subschema_for::<RepositoryList>(),
     "Repository" => g.subschema_for::<Repository>(),
+    "RepositoryRemoval" => g.subschema_for::<RepositoryRemoval>(),
     "RoleSessionPage" => g.subschema_for::<RoleSessionPage>(),
     "RoleAgent" => g.subschema_for::<RoleAgent>(),
     "RoleAgentPage" => g.subschema_for::<RoleAgentPage>(),
@@ -5341,8 +5351,10 @@ fn status_of(code: &str) -> u16 {
     | "road-choice-withheld"
     | "instructions-withheld"
     | "personal-local-ai-withheld"
+    | "removal-withheld"
     | "role-off" => 403,
     "conflict"
+    | "confirmation-mismatch"
     | "built-in"
     | "provider-name-taken"
     | "name-taken"

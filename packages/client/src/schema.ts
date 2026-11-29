@@ -2323,7 +2323,7 @@ export interface paths {
         get: operations["getRepository"];
         put?: never;
         post?: never;
-        /** Remove a repository no job holds a checkout of. */
+        /** Remove a repository no job holds a checkout of, in two calls: what goes and a token, then the removal naming it. */
         delete: operations["deleteRepository"];
         options?: never;
         head?: never;
@@ -6765,6 +6765,27 @@ export interface components {
             /** @description written from the node's home or absolute; null for the default beside the base's folder */
             path?: string | null;
         };
+        /**
+         * @description RepositoryRemoval: what a repository removal's first call answers, 428 `confirmation-required`: what the
+         *     removal would take and the token its second call names.
+         */
+        RepositoryRemoval: {
+            /** @description `confirmation-required` */
+            code: string;
+            error: string;
+            /** @description the step that removes it */
+            next: string;
+            repositoryName: string;
+            /** @description every checkout the removal takes, base, support and node */
+            checkouts: components["schemas"]["RepositoryCheckout"][];
+            /** @description the token the second call names as its `confirmation` */
+            confirmation: string;
+            /**
+             * Format: int64
+             * @description when the token lapses, in epoch milliseconds
+             */
+            expiresAt: number;
+        };
         /** @description WorkNodeList: the nodes the node service keeps, in its list's order. */
         WorkNodeList: {
             items: components["schemas"]["WorkNode"][];
@@ -7894,6 +7915,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description confirmation-mismatch */
+        ConfirmationMismatch: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description conflict */
         Conflict: {
             headers: {
@@ -8391,6 +8421,15 @@ export interface components {
         };
         /** @description provider-name-taken */
         ProviderNameTaken: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description removal-withheld */
+        RemovalWithheld: {
             headers: {
                 [name: string]: unknown;
             };
@@ -13865,7 +13904,9 @@ export interface operations {
     };
     deleteRepository: {
         parameters: {
-            query?: never;
+            query?: {
+                confirmation?: string;
+            };
             header?: never;
             path: {
                 repositoryName: string;
@@ -13882,8 +13923,18 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["RemovalWithheld"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            /** @description Answered. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryRemoval"];
+                };
+            };
         };
     };
     changeRepository: {

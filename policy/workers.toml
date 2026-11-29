@@ -42,6 +42,11 @@ borrow_wait_seconds = 50
 # stop of agency cut short: well past the few seconds a park's commit and switch take.
 loan_return_seconds = 600
 
+# How long, in seconds, the token a repository removal's first call answers stands for its second call
+# (docs/repositories.md, 「Removing a repository」): long enough to read what goes and decide, short enough that a
+# token found later removes nothing.
+removal_confirmation_seconds = 600
+
 # The message of the commit that parks what a job left open in a checkout lent to it, on the job's branch,
 # with `{checkout}` the checkout and `{branch}` the branch.
 park_message = "Park what was left open in {checkout} on {branch}"

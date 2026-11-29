@@ -4421,6 +4421,25 @@ pub struct RepositoryCheckout {
   pub job: Option<CheckoutJob>,
 }
 
+/// RepositoryRemoval: what a repository removal's first call answers, 428 `confirmation-required`: what the
+/// removal would take and the token its second call names.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryRemoval {
+  /// `confirmation-required`
+  pub code: String,
+  pub error: String,
+  /// the step that removes it
+  pub next: String,
+  pub repository_name: String,
+  /// every checkout the removal takes, base, support and node
+  pub checkouts: Vec<RepositoryCheckout>,
+  /// the token the second call names as its `confirmation`
+  pub confirmation: String,
+  /// when the token lapses, in epoch milliseconds
+  pub expires_at: i64,
+}
+
 /// SamplingSetting: one setting a sampling may hold, with its bounds; a switch has none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

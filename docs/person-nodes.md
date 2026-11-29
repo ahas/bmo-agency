@@ -756,8 +756,10 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
     tools: `deploy`, which the testbed's deploy asks, `research.owner`, which the research unit's taking,
     dismissing, stopping and resuming of the research queue ask, `agents.manage`, which agency's role agent tools
     ask (`docs/tools.md`, 「The role agent tools」), `nodes.manage`, which the node service's node tools and
-    agency's person-node tools ask (`docs/tools.md`, 「The person-node tools」), and `accounts.manage`, which the web
-    console's account tool asks for the people's accounts and the organisation (bmo-web's `docs/verbs.md`;
+    agency's person-node tools ask (`docs/tools.md`, 「The person-node tools」), `accounts.manage`, which the web
+    console's account tool asks for the people's accounts and the organisation (bmo-web's `docs/verbs.md`), and
+    `repositories.remove`, which agency's repository removal asks of a run's session (`docs/repositories.md`,
+    「Removing a repository」;
     `policy/person-nodes.toml`, `administrator_capabilities`). The same records name the tool host's namespace those tools stand under,
     `agency`, beside the line's (`administrator_namespaces`); a program at home keeps agency's own server under
     that name. No line gives them, so a person's supervisor, a role agent, a seat's run and a job hold none of

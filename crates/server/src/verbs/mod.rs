@@ -351,6 +351,17 @@ pub fn control_token() -> Option<String> {
   )
 }
 
+/// The token this process asks a route that takes a run's session token with: the control token, else the
+/// session token of the run it works in (docs/api.md, 「The control port」).
+pub fn control_or_run_token() -> Option<String> {
+  control_token().or_else(|| {
+    std::env::var(crate::lines::token::TOKEN_VARIABLE)
+      .ok()
+      .map(|token| token.trim().to_owned())
+      .filter(|token| !token.is_empty())
+  })
+}
+
 /// One call to agency's server under its token: the status and the JSON it answered with, none where the
 /// answer did not read as JSON; the transport's own fault where the connection was refused or broken. The
 /// call waits for the server's answer however long it takes.

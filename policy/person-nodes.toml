@@ -28,9 +28,17 @@ administrator_grants = ["node.admin", "platform.payment"]
 # agency's role agent tools, listing, showing, adding, changing and removing a role's agents, ask agents.manage
 # (docs/tools.md, 「The role agent tools」), the node service's node tools and agency's person-node tools,
 # listing, showing, adding, changing and removing the nodes an account stands on, ask nodes.manage (「The
-# person-node tools」), and the web console's account tool, working the people's accounts and the organisation,
-# asks accounts.manage (bmo-web's docs/verbs.md).
-administrator_capabilities = ["deploy", "research.owner", "agents.manage", "nodes.manage", "accounts.manage"]
+# person-node tools」), the web console's account tool, working the people's accounts and the organisation,
+# asks accounts.manage (bmo-web's docs/verbs.md), and agency's repository removal asks a run's session for
+# repositories.remove (docs/repositories.md, 「Removing a repository」).
+administrator_capabilities = [
+  "deploy",
+  "research.owner",
+  "agents.manage",
+  "nodes.manage",
+  "accounts.manage",
+  "repositories.remove",
+]
 
 # The tool host's namespaces the entries of those capabilities stand under where no line names them: the same
 # records name them beside the line's, so a call to agency's role agent tools or person-node tools reaches its

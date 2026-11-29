@@ -57,7 +57,7 @@ impl Route for Borrow {
     let job_id: i64 = job.try_get("", "id")?;
     let own: String = job.try_get("", "worker_name")?;
 
-    if let Bearer::Run(holder) = call.bearer()
+    if let Bearer::Run { holder, .. } = call.bearer()
       && *holder != own
     {
       return Err(refused(

@@ -7,7 +7,7 @@
 //! The records, the reads of a namespace and the paragraph on finding and using tools go through the tool
 //! host's published client (`bmo-pocket-client`), with the issuer token the host keeps under the data root.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -112,13 +112,14 @@ pub async fn connected(ground: &Ground, token: &str) -> Option<Vec<String>> {
   }
 }
 
-/// The holder of the standing record a session token names, as the tool host answers it to the issuer: none
-/// where the host keeps no such record, the issuer token is not there, or the host does not answer.
-pub async fn holder_of(ground: &Ground, token: &str) -> Option<String> {
+/// The holder of the standing record a session token names and the capabilities the record holds, as the tool
+/// host answers them to the issuer: none where the host keeps no such record, the issuer token is not there, or
+/// the host does not answer.
+pub async fn holder_of(ground: &Ground, token: &str) -> Option<(String, BTreeSet<String>)> {
   let issuer = issuer_token(ground)?;
 
   match pocket(ground, issuer).tool_session(token).await {
-    Ok(session) => Some(session.holder_name),
+    Ok(session) => Some((session.holder_name, session.capabilities)),
     Err(Failure::Refused { .. }) => None,
     Err(why) => {
       eprintln!("mcp-host at {}: a session token was not read: {why}", host_socket(ground).display());

@@ -131,7 +131,7 @@ impl Route for QueueDecided {
     }
 
     let by = match call.bearer() {
-      Bearer::Run(holder) => Some(holder.clone()),
+      Bearer::Run { holder, .. } => Some(holder.clone()),
       Bearer::Control => said("agentName"),
     };
     let agent = if decision == "other" { agent } else { None };

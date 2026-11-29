@@ -304,8 +304,14 @@ enum RepositoryVerb {
     #[arg(long)]
     umbrella: bool,
   },
-  /// Remove a repository's registration, refused while a job holds one of its checkouts.
-  Remove { name: String },
+  /// Remove a repository's registration, the owner's alone: without `--confirm` it prints what the removal would
+  /// take and the token, and with it removes the repository; refused while a job holds one of its checkouts.
+  Remove {
+    name: String,
+    /// The token the first call printed.
+    #[arg(long)]
+    confirm: Option<String>,
+  },
   /// Every repository's registration, one a line.
   List,
   /// One repository's registration whole.
@@ -735,7 +741,7 @@ async fn run(verb: Verb) -> ExitCode {
         label,
         umbrella,
       } => ended(repository::add(&name, &path, label.as_deref(), umbrella).await),
-      RepositoryVerb::Remove { name } => ended(repository::run(&name).await),
+      RepositoryVerb::Remove { name, confirm } => ended(repository::run(&name, confirm.as_deref()).await),
       RepositoryVerb::List => ended(crud::run(crud::REPOSITORIES, crud::Step::List).await),
       RepositoryVerb::Show { name } => ended(crud::run(crud::REPOSITORIES, crud::Step::Show(name)).await),
       RepositoryVerb::Set { name, fields } => {

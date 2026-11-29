@@ -132,6 +132,14 @@ impl AgencyClient {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DeleteRepositoryQuery {
+  /// The token the first call answered; without it the call removes nothing.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub confirmation: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StreamEventsQuery {
   /// a cursor: an id or a time in epoch milliseconds, as the route states
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -1195,9 +1203,15 @@ impl AgencyClient {
     Self::answered(self.request(Method::PATCH, &["repositories", repository_name]).json(body)).await
   }
 
-  /// `DELETE /repositories/{repositoryName}`: Remove a repository no job holds a checkout of.
-  pub async fn delete_repository(&self, repository_name: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["repositories", repository_name])).await
+  /// `DELETE /repositories/{repositoryName}`: Remove a repository no job holds a checkout of, in two calls: one naming
+  /// no confirmation fails as `Answered` 428 with the `RepositoryRemoval` body, what goes and the token, and one
+  /// naming the token removes it.
+  pub async fn delete_repository(
+    &self,
+    repository_name: &str,
+    query: &DeleteRepositoryQuery,
+  ) -> Answer<()> {
+    Self::nothing(self.request(Method::DELETE, &["repositories", repository_name]).query(query)).await
   }
 
   /// `GET /slots`: Every role's slots: the runs let in, reserved and waiting.
