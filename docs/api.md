@@ -1867,8 +1867,10 @@ where the shell stands in an agent's program, else the owner.
   `not-a-hub-node`, and a node service that cannot answer is 502 `upstream-failed`. Taking away a record no
   account holds is 404 `not-found`.
 - **Who may set a record is the node's** (`docs/person-nodes.md`, 「An organisation's nodes」). The caller is the
-  deployment's own where it carries no `Owner-Key`, else the person `Owner-Key` names, `Owner-Role:
-  administrator` included, who is judged as that person here:
+  person `Owner-Key` names, `Owner-Role: administrator` included, who is judged as that person here; a call
+  naming `Owner-Role: administrator` and no key, as the administrator's own console login does, is judged as the
+  administrator's account, refused 403 `forbidden` where the store names none; any other call carrying no key is
+  the deployment's own:
   - a node a unit holds takes only an account standing in a holding unit or a unit under it, as the
     chain's path of the account names its units, else 403 `not-in-unit`; and only on the deployment's own call or a person's who
     heads a holding unit, else 403 `forbidden`;
@@ -1895,7 +1897,9 @@ where the shell stands in an agent's program, else the owner.
   `shared`, true where no account's record and no unit's names the node; `units`, the units holding it, by id;
   `agent`; `account`, the account the caller acts for, null for the deployment's own, read off the seat at its
   role and folder as well; `administrator`, whether it holds the administrator's grant, which a supervisor of no
-  account or of the administrator's account holds, and no other caller does; `reaches`, true where the caller's
+  account or of the administrator's account holds, and no other caller does; `administratorAccount`, the
+  administrator's account where the caller holds the grant, the account it owns nodes as, null otherwise;
+  `reaches`, true where the caller's
   account is among the owners, where it holds the grant and the administrator's account is among them, or where
   it holds the grant and the node is shared, false on every other node, the administrator's included; and `root`,
   the node path of the workplace root of the caller's account where that account's record names the node
