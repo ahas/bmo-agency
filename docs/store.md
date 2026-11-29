@@ -103,9 +103,12 @@ seeds. The other crates and the server reach the store only through it.
   - the accounts' MCP servers: `mcp_servers`, one row a server agency put at home for an account — the account, the
     server's name, the key its home copy stands under, and when the row was written in epoch milliseconds
     (`docs/person-nodes.md`, 「MCP servers」);
-  - the accounts' nodes: `person_nodes`, one row an account — its id, the node its runs stand on, whether that
-    node is shared with other accounts, and when it was set (`docs/person-nodes.md`, 「Which node is a person's」,
-    「Several accounts on one node」);
+  - the accounts' nodes: `person_nodes`, one row an account and a node it owns — its id, the node, whether the
+    node is co-owned with other accounts for it, whether it is the account's own machine, whether it is its
+    default node, one an account at most, and when it was set (`docs/person-nodes.md`, 「Which node is a
+    person's」, 「Several accounts on one node」);
+  - the units' nodes: `unit_nodes`, one row a unit and a node it holds, with when it was given
+    (`docs/person-nodes.md`, 「An organisation's nodes」);
   - the role slots: `role_slot_requests`, one row a slot request with its lease — the account it belongs to or
     none, the `units` of that account's path as the chain answered them when the ask was made, which say the
     seats it may take and the cap it counts (the deployment's own ask keeps none), the one agent it asks to be

@@ -1842,56 +1842,94 @@ where the shell stands in an agent's program, else the owner.
 | Method | Path | Does |
 |---|---|---|
 | GET | `/person-nodes` | Every account's nodes, one row a node. |
-| PUT | `/person-nodes/{ownerAccount}` | One node an account stands on set, beside the ones its other records name: `node`, `shared` and `own`, each false where left out. |
+| PUT | `/person-nodes/{ownerAccount}` | One node an account stands on set, beside the ones its other records name: `node`, `coOwned`, `own` and `default`, each false where left out. |
 | DELETE | `/person-nodes/{ownerAccount}` | An account's node records, all of them, taken away; `?node=` takes one away. |
-| GET | `/nodes/{nodeName}/access` | Whose a node is, and whether a caller reaches it: its owners, the caller's account and the administrator's grant. |
+| GET | `/nodes/{nodeName}/access` | Whose a node is and whether a caller reaches it: its owners, whether it is shared, the units holding it, the caller's account and the administrator's grant. |
 
-- **An account's nodes are where its runs stand** (`docs/person-nodes.md`, 「Which node is a person's」): an account
-  holds one record a node it stands on — its **own node**, the machine bound to it, marked `own` and one, and any
-  number of designations onto nodes it may share, many accounts a node and many nodes an account — each row
-  `ownerAccount`, `node`, `shared`, whether the node is declared shared for the account, `own`, whether it is the
-  account's own machine, `setAt` in epoch milliseconds, and `linked`, whether the node's link is up now: connected
-  and heard from in the last twenty seconds (`docs/work-nodes.md`, 「The link」), the judgement a run of the
-  account waits on before it starts. Where an account stands on several nodes, its own node places its role runs,
-  its newest designation where it has no own node; a job's run stands on its agent's home node or at its worker,
+- **An account's nodes are the owned nodes it is an owner of** (`docs/person-nodes.md`, 「Shared nodes and owned
+  nodes」 and 「Which node is a person's」): an account holds one record a node — its **own node**, the machine bound
+  to it, marked `own` and one, and any number of designations, many accounts a node and many nodes an account —
+  each row `ownerAccount`, `node`, `coOwned`, whether the node is co-owned with other accounts for the account,
+  `own`, whether it is the account's own machine, `default`, whether it is the account's default node, one an
+  account at most, `setAt` in epoch milliseconds, and `linked`, whether the node's link is up now: connected and
+  heard from in the last twenty seconds (`docs/work-nodes.md`, 「The link」), the judgement a run of the account
+  waits on before it starts. The default node places the account's role runs, its own node where it marks none,
+  its newest designation where it has neither; a job's run stands on its agent's home node or at its worker,
   whatever its agent's account (`docs/worker-slots.md`, 「Names and places」). The administrator's account needs no
-  record: its runs are the owner's own and stand on this machine. The service that binds an account to a machine
-  sets its record once the machine is proven, and again when the account is bound to another; setting one node
-  leaves the account's other records standing.
-- **The node is one the node service keeps as a hub node reserved for no service:** another is 422
-  `not-a-hub-node`, and a node service
-  that cannot answer is 502 `upstream-failed`. Taking away a record no account holds is 404 `not-found`.
-- **A node another account holds as its own machine is 409 `node-taken` to every other account, the
-  administrator's call included** (`docs/person-nodes.md`, 「Which node is a person's」). A node that is no one's
-  own takes further accounts as designations; two records naming one node without either shared are 409
-  `node-taken` as before (`docs/person-nodes.md`, 「Several accounts on one node」). An account whose record is
-  shared works on the node under a workplace root of its own, `<node root>/accounts/<account>`.
-- **These records and the session records agency issues are what the node service's tool judges a caller by**
-  before it runs a command on a node (`docs/person-nodes.md`, 「Who reaches a node」). Whether an account owns a
-  node is this list: the node's owners are the accounts whose record names it, and the owner of an isolation node,
-  `account-<id>`, is the account it is named for (`docs/account-isolation.md`); a node neither names is no
-  person's. The account a caller acts for is the `ownerAccount` of the supervisor its record is held under, on
-  `GET /supervisors/{supervisorName}`, else of the role agent of that name, on `GET /role-agents`; a caller neither
-  names an account of is the deployment's own.
-- **`GET /nodes/{nodeName}/access` answers the same judgement in one read,** for a caller that would rather ask
-  agency than read the lists. The caller is named as its tool session's record names it: `agent`, the record's
-  holder, required, and `role` and `checkout`, the record's labels, where it holds them. The answer is `node`;
-  `owners`, the accounts whose record names the node or whose isolation node it is, none for a node neither names; `agent`; `account`, the
-  account the caller acts for, null for the deployment's own, read off the seat at its role and folder as well;
-  `administrator`, whether it holds the administrator's grant, which a supervisor of no account or of the
-  administrator's account holds, and no other caller does; and `reaches`, true where it holds that grant or its
-  account is among the owners; and `root`, the node path of the workplace root of the caller's account where that
-  account's record names the node shared and the node's workplace is set up, null otherwise, which the node
-  service's tool runs that caller's command inside. The node is not asked of the node service: a node it does not
-  keep is answered as one no record names. `agent` may stand out, and the node service's owners' read leaves it
-  out: the answer then holds no caller — `account` and `agent` null, `administrator` and `reaches` false — and the
-  `owners` alone say whose the node is.
+  record to run: its runs are the owner's own and stand on this machine, and its records say which nodes it owns.
+  The service that binds an account to a machine sets its record once the machine is proven, and again when the
+  account is bound to another; setting one node leaves the account's other records standing, and setting one
+  `default` clears the mark on the account's others.
+- **A body may name `coOwned` as `shared`,** the mark's older name, read the same; a body naming both with
+  different values is 400.
+- **The node is one the node service keeps as a hub node reserved for no service,** or, for the administrator's
+  account, any node it keeps reserved for no service, since that account's records place no run: another is 422
+  `not-a-hub-node`, and a node service that cannot answer is 502 `upstream-failed`. Taking away a record no
+  account holds is 404 `not-found`.
+- **Who may set a record is the node's** (`docs/person-nodes.md`, 「An organisation's nodes」). The caller is the
+  deployment's own where it carries no `Owner-Key`, else the person `Owner-Key` names, `Owner-Role:
+  administrator` included, who is judged as that person here:
+  - a node a unit holds takes only an account standing in a holding unit or a unit under it, as the
+    chain's path of the account names its units, else 403 `not-in-unit`; and only on the deployment's own call or a person's who
+    heads a holding unit, else 403 `forbidden`;
+  - a node no unit holds and some account owns takes another account on the deployment's own call or an owner's,
+    a person's own machine on its own owner's alone, else 403 `forbidden`;
+  - a node no record names takes its first owner on the deployment's own call or the administrator's, else 403
+    `forbidden`;
+  - an account's own record on a node it already stands on is changed on its own call as well.
+  An authority that cannot be asked is 503 `access-unchecked`.
+- **A node another account holds as its own machine is 409 `node-taken` as `own` to every other account, and a
+  further account comes onto it only co-owned;** two records naming one node without both co-owned are 409
+  `node-taken` (`docs/person-nodes.md`, 「Several accounts on one node」). An account whose record is co-owned works
+  on the node under a workplace root of its own, `<node root>/accounts/<account>`.
+- **These records, the unit-nodes and the session records agency issues are what the node service's tool judges
+  a caller by** before it runs a command on a node (`docs/person-nodes.md`, 「Who reaches a node」), through the
+  access read below. The node's owners are the accounts whose record names it, and the owner of an isolation node,
+  `account-<id>`, is the account it is named for (`docs/account-isolation.md`); a node no account's record and no
+  unit's names is shared. The account a caller acts for is the `ownerAccount` of the supervisor its record is held
+  under, on `GET /supervisors/{supervisorName}`, else of the role agent of that name, on `GET /role-agents`; a
+  caller neither names an account of is the deployment's own.
+- **`GET /nodes/{nodeName}/access` answers the judgement in one read.** The caller is named as its tool session's
+  record names it: `agent`, the record's holder, and `role` and `checkout`, the record's labels, where it holds
+  them. The answer is `node`; `owners`, the accounts whose record names the node or whose isolation node it is;
+  `shared`, true where no account's record and no unit's names the node; `units`, the units holding it, by id;
+  `agent`; `account`, the account the caller acts for, null for the deployment's own, read off the seat at its
+  role and folder as well; `administrator`, whether it holds the administrator's grant, which a supervisor of no
+  account or of the administrator's account holds, and no other caller does; `reaches`, true where the caller's
+  account is among the owners, where it holds the grant and the administrator's account is among them, or where
+  it holds the grant and the node is shared, false on every other node, the administrator's included; and `root`,
+  the node path of the workplace root of the caller's account where that account's record names the node
+  co-owned and the node's workplace is set up, null otherwise, which the node service's tool runs that caller's
+  command inside. The node is not asked of the node service: a node it does not keep is answered as one no record
+  names. `agent` may stand out, and the node service's owners' read leaves it out: the answer then holds no
+  caller — `account` and `agent` null, `administrator` and `reaches` false — and the `owners` alone say whose the
+  node is.
 - **The administrator's grant is written into the records agency issues** (`docs/tools.md`, 「The session record」):
   a record held under the name of a supervisor of no account or of the administrator's account holds each grant
-  `policy/person-nodes.toml` names, `node.admin`, which the tool reads as reaching every node, and
-  `platform.payment`, which agency's DeepSeek top-up declares (`docs/tools.md`, 「The DeepSeek top-up」), and every other
-  record holds none: another account's supervisor's, a role agent's, a seat's run's and a job's alike, judged as the access read judges. So the tool
-  reads the grant off the caller's record and asks agency nothing for it.
+  `policy/person-nodes.toml` names, `node.admin`, which marks the holder the platform's operator and reaches the
+  shared nodes, and `platform.payment`, which agency's DeepSeek top-up declares (`docs/tools.md`, 「The DeepSeek
+  top-up」), and every other record holds none: another account's supervisor's, a role agent's, a seat's run's and
+  a job's alike, judged as the access read judges. The node tool reads the reach off the access read alone.
+
+### unit-nodes
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/unit-nodes` | Every unit's nodes, one row a unit and a node. |
+| PUT | `/unit-nodes/{unit}` | A node given to a unit, beside the ones it holds: `node`. |
+| DELETE | `/unit-nodes/{unit}` | A node taken from a unit, `?node=`, required. |
+
+- **An organisation unit holds nodes, many units a node and many nodes a unit** (`docs/person-nodes.md`, 「An
+  organisation's nodes」): each row `unit`, the unit's id, `node` and `setAt` in epoch milliseconds. A node a unit
+  holds is owned: only an account of the unit's subtree is designated onto it, on its heads' call.
+- **Who may give and take one:** the deployment's own call and the administrator's give any node the node service
+  keeps reserved for no service and no account holds as its own; a person heading the unit and heading a unit that
+  holds the node already delegates it down, a head of a unit heading the units below it as the chain answers
+  (「Who a caller acts for」). Any other caller is 403 `forbidden`, an authority that cannot be asked 503
+  `access-unchecked`.
+- **A node that is an account's own machine is 409 `node-taken`;** a node the node service does not keep or
+  reserves for a service is 422 `not-a-hub-node`; a unit id that is no positive whole number is 400; taking away a
+  pair that does not stand is 404 `not-found`. A unit losing a node leaves the designations onto it standing.
 
 ### personal-apps
 

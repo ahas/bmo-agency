@@ -617,7 +617,7 @@ pub async fn withdraw_lent(db: &DatabaseConnection, roots: &Roots) -> Result<Vec
       continue;
     };
 
-    if crate::person_nodes::shared_node(db, &owner.to_string()).await?.as_deref() != Some(node.as_str()) {
+    if crate::person_nodes::co_owned_node(db, &owner.to_string()).await?.as_deref() != Some(node.as_str()) {
       continue;
     }
 
@@ -836,7 +836,7 @@ pub async fn spec(
   // share it, since no account's tool is yet kept from another's there (docs/person-nodes.md, 「Personal tools on a
   // PC」).
   let runner_owner = match owners.as_slice() {
-    [owner] if jake.is_some() && !crate::person_nodes::shares(db, owner, node).await? => {
+    [owner] if jake.is_some() && !crate::person_nodes::co_owns(db, owner, node).await? => {
       Some(owner.clone())
     }
     _ => None,

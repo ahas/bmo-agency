@@ -87,7 +87,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
     .await;
   scratch
     .run(
-      r#"INSERT INTO "person_nodes" ("owner_account", "node", "shared", "set_at") VALUES ('60', 'u60', false, 1)"#,
+      r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('60', 'u60', false, 1)"#,
       vec![],
     )
     .await;

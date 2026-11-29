@@ -382,7 +382,7 @@ impl Stood {
     sea_orm::ConnectionTrait::execute_unprepared(
       &self.ground.db,
       &format!(
-        r#"INSERT INTO "person_nodes" ("owner_account", "node", "shared", "set_at") VALUES ('{person}', '{node}', false, 1)"#
+        r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('{person}', '{node}', false, 1)"#
       ),
     )
     .await
@@ -793,7 +793,7 @@ impl Stood {
     sea_orm::ConnectionTrait::execute_unprepared(
       &self.ground.db,
       &format!(
-        r#"INSERT INTO "person_nodes" ("owner_account", "node", "shared", "set_at") VALUES ('{person}', '{node}', false, 1)"#
+        r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('{person}', '{node}', false, 1)"#
       ),
     )
     .await

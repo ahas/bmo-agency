@@ -71,14 +71,23 @@ impl NodeService for TwoNodes {
   }
 }
 
+// A record's marks: co-owned and own, not the default.
+fn marks(co_owned: bool, own: bool) -> person_nodes::Marks {
+  person_nodes::Marks {
+    co_owned,
+    own,
+    default: false,
+  }
+}
+
 // "an account's nodes are set, kept one a node, listed and taken away"
 #[tokio::test]
 async fn an_account_s_nodes_are_set_kept_one_a_node_listed_and_taken_away() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
-  person_nodes::set(db, "7", "box", false, false).await.unwrap().unwrap();
-  person_nodes::set(db, "7", "pc-7", false, false).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "box", marks(false, false)).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
 
   let every = person_nodes::every(db).await.unwrap();
 
@@ -94,6 +103,46 @@ async fn an_account_s_nodes_are_set_kept_one_a_node_listed_and_taken_away() {
     person_nodes::node_of(db, "7").await.unwrap().as_deref(),
     Some("pc-7"),
     "the newest record places the account's runs"
+  );
+  person_nodes::set(
+    db,
+    "7",
+    "box",
+    person_nodes::Marks {
+      default: true,
+      ..marks(false, false)
+    },
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  assert_eq!(
+    person_nodes::node_of(db, "7").await.unwrap().as_deref(),
+    Some("box"),
+    "the default node places the account's runs, newer records or not"
+  );
+  person_nodes::set(
+    db,
+    "7",
+    "pc-7",
+    person_nodes::Marks {
+      default: true,
+      ..marks(false, false)
+    },
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  assert_eq!(
+    person_nodes::every(db)
+      .await
+      .unwrap()
+      .iter()
+      .filter(|one| one.is_default)
+      .map(|one| one.node.as_str())
+      .collect::<Vec<_>>(),
+    ["pc-7"],
+    "one default an account: marking another clears the first"
   );
   assert!(person_nodes::clear_one(db, "7", "pc-7").await.unwrap());
   assert!(!person_nodes::clear_one(db, "7", "pc-7").await.unwrap());
@@ -122,22 +171,22 @@ async fn a_node_another_account_s_record_names_is_refused_unless_both_records_ar
     by: by.into(),
   };
 
-  person_nodes::set(db, "7", "pc-7", false, false).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
   assert_eq!(
-    person_nodes::set(db, "8", "pc-7", true, false).await.unwrap(),
+    person_nodes::set(db, "8", "pc-7", marks(true, false)).await.unwrap(),
     Err(taken("7")),
     "7's is not shared"
   );
 
-  person_nodes::set(db, "7", "pc-7", true, false).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-7", marks(true, false)).await.unwrap().unwrap();
   assert_eq!(
-    person_nodes::set(db, "8", "pc-7", false, false).await.unwrap(),
+    person_nodes::set(db, "8", "pc-7", marks(false, false)).await.unwrap(),
     Err(taken("7")),
     "8's is not shared"
   );
-  person_nodes::set(db, "8", "pc-7", true, false).await.unwrap().unwrap();
+  person_nodes::set(db, "8", "pc-7", marks(true, false)).await.unwrap().unwrap();
   assert_eq!(
-    person_nodes::set(db, "7", "pc-7", false, false).await.unwrap(),
+    person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap(),
     Err(taken("8")),
     "an account sharing a node cannot take it back to itself while another shares it"
   );
@@ -147,7 +196,7 @@ async fn a_node_another_account_s_record_names_is_refused_unless_both_records_ar
   assert_eq!(
     every
       .iter()
-      .map(|one| (one.owner_account.as_str(), one.node.as_str(), one.shared))
+      .map(|one| (one.owner_account.as_str(), one.node.as_str(), one.co_owned))
       .collect::<Vec<_>>(),
     [("7", "pc-7", true), ("8", "pc-7", true)]
   );
@@ -157,23 +206,23 @@ async fn a_node_another_account_s_record_names_is_refused_unless_both_records_ar
 // "only a hub node the node service keeps and reserves for no service can be an account's"
 #[tokio::test]
 async fn only_a_hub_node_the_node_service_keeps_and_reserves_for_no_service_can_be_an_account_s() {
-  assert_eq!(person_nodes::refusal(&TwoNodes, "pc-7").await.unwrap(), None);
+  assert_eq!(person_nodes::refusal(&TwoNodes, "pc-7", false).await.unwrap(), None);
   assert_eq!(
-    person_nodes::refusal(&TwoNodes, "box").await.unwrap().as_deref(),
+    person_nodes::refusal(&TwoNodes, "box", false).await.unwrap().as_deref(),
     Some(
       "box is no hub node, so it is no person's machine: name a hub node the console's node screen lists, or \
        join the machine to the hub first"
     )
   );
   assert_eq!(
-    person_nodes::refusal(&TwoNodes, "engine").await.unwrap().as_deref(),
+    person_nodes::refusal(&TwoNodes, "engine", false).await.unwrap().as_deref(),
     Some(
       "engine is reserved for voice, so it is no person's machine: name another hub node; only the \
        administrator frees a reserved node"
     )
   );
   assert_eq!(
-    person_nodes::refusal(&TwoNodes, "gone").await.unwrap().as_deref(),
+    person_nodes::refusal(&TwoNodes, "gone", false).await.unwrap().as_deref(),
     Some(
       "gone is no node the node service keeps: name one the console's node screen lists, or join the machine \
        to the hub first"
@@ -193,7 +242,7 @@ async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_no_account_or_
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "bmo", &[]).await;
-  person_nodes::set(db, "7", "pc-7", false, false).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
   scratch
     .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
     .await;
@@ -240,7 +289,7 @@ async fn a_role_run_stands_on_its_seat_s_account_s_node_and_one_on_the_deploymen
       )
       .await;
   }
-  person_nodes::set(db, "7", "pc-7", false, false).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
 
   let placed = |seat: &'static str| composed_as(seat.to_owned(), run_placed(db, Some("coder"), "/work"));
   let on = |account: Option<&str>, node: Option<&str>| RunPlaced {
@@ -435,7 +484,7 @@ async fn a_waiting_run_s_placement_is_read_from_the_present_records_and_a_role_r
   };
 
   rows::supervisor(db, "u7", &[("owner_account", 7i64.into())]).await;
-  person_nodes::set(db, "7", "pc-7", false, false).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
 
   let session = SessionId("coder@apart:3".to_owned());
   let name = agency_server::apart_places::place_name(&session);
@@ -468,9 +517,10 @@ async fn a_waiting_run_s_placement_is_read_from_the_present_records_and_a_role_r
   assert_eq!(node("u7").await, None, "a removed supervisor stands nowhere");
 }
 
-// "an account's caller reaches its own account's node alone, and a supervisor of no account reaches every node"
+// "an account's caller reaches its own account's nodes alone, and the administrator's grant the shared nodes and the
+// nodes the administrator's account owns"
 #[tokio::test]
-async fn an_account_s_caller_reaches_its_own_account_s_node_alone_and_a_supervisor_of_no_account_every_node()
+async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrator_s_grant_the_shared_ones_and_its_own()
  {
   let scratch = Scratch::new().await;
   let db = scratch.db();
@@ -499,8 +549,8 @@ async fn an_account_s_caller_reaches_its_own_account_s_node_alone_and_a_supervis
       vec![],
     )
     .await;
-  person_nodes::set(db, "7", "pc-7", true, false).await.unwrap().unwrap();
-  person_nodes::set(db, "9", "pc-7", true, false).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-7", marks(true, false)).await.unwrap().unwrap();
+  person_nodes::set(db, "9", "pc-7", marks(true, false)).await.unwrap().unwrap();
   scratch
     .run(
       r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
@@ -542,9 +592,10 @@ async fn an_account_s_caller_reaches_its_own_account_s_node_alone_and_a_supervis
   );
   assert!(!access("pc-8", "u7", None, None).await.reaches, "another node is not its account's");
 
+  // A node no record names is a shared node, the platform's own, which the administrator's grant reaches.
   let deployment = access("pc-8", "bmo", None, None).await;
 
-  assert!(deployment.owners.is_empty());
+  assert!(deployment.owners.is_empty() && deployment.shared && deployment.units.is_empty());
   assert!(deployment.administrator && deployment.reaches && deployment.account.is_none());
 
   // A supervisor of the administrator's account is the owner's own and holds the grant.
@@ -552,6 +603,40 @@ async fn an_account_s_caller_reaches_its_own_account_s_node_alone_and_a_supervis
 
   assert!(administrator.administrator && administrator.reaches);
   assert_eq!(administrator.account.as_deref(), Some("9"));
+
+  // The grant reaches an owned node only where the administrator's account is among its owners.
+  assert!(
+    access("pc-7", "bmo", None, None).await.reaches,
+    "the administrator's account co-owns pc-7"
+  );
+  person_nodes::set(db, "8", "pc-6", marks(false, true)).await.unwrap().unwrap();
+  let another = access("pc-6", "bmo", None, None).await;
+
+  assert!(
+    another.administrator && !another.shared && !another.reaches,
+    "another person's machine: {another:?}"
+  );
+  assert!(
+    !access("pc-6", "u9", None, None).await.reaches,
+    "nor by the administrator's own supervisor"
+  );
+
+  // A node a unit holds is owned, by the accounts designated onto it alone; the grant reaches it no more.
+  person_nodes::give_unit(db, 5, "unit-box").await.unwrap().unwrap();
+  let held = access("unit-box", "bmo", None, None).await;
+
+  assert_eq!((held.shared, held.units.as_slice(), held.reaches), (false, &[5i64][..], false));
+  person_nodes::set(db, "7", "unit-box", marks(false, false)).await.unwrap().unwrap();
+  assert!(access("unit-box", "u7", None, None).await.reaches, "an account designated onto it");
+  assert!(!access("unit-box", "u9", None, None).await.reaches);
+  assert_eq!(
+    person_nodes::give_unit(db, 5, "pc-6").await.unwrap(),
+    Err(person_nodes::Taken {
+      node: "pc-6".into(),
+      by: "8".into()
+    }),
+    "a person's own machine is no unit's"
+  );
 
   // An isolation node is owned by the account it is named for, and reached by its callers alone.
   let isolated = access("account-7", "u7", None, None).await;
@@ -660,7 +745,7 @@ async fn a_role_session_s_turn_runs_as_the_seat_of_its_slot_one_asked_with_no_pa
       vec![seat.clone().into()],
     )
     .await;
-  person_nodes::set(db, "7", "pc-7", false, false).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
   dispatch::bind_session(db, &ground.events, &active.token, "worker@run:1").await.unwrap();
 
   assert_eq!(
@@ -682,4 +767,123 @@ async fn a_role_session_s_turn_runs_as_the_seat_of_its_slot_one_asked_with_no_pa
     },
     "run as its slot's seat, the turn stands on that seat's account's node"
   );
+}
+
+// "who may set a record is the node's: a unit's node takes its own people on its heads' call, an owned node another
+// account on its owners' call, a shared node its first owner on the platform's, the administrator judged as a person"
+#[test]
+fn who_may_set_a_record_is_the_node_s_and_the_administrator_is_judged_as_the_person_it_is() {
+  use person_nodes::{Held, SetRefused, Setter, may_set};
+
+  let admin = Setter::Person {
+    person: 1,
+    administrator: true,
+  };
+  let member = |person| Setter::Person {
+    person,
+    administrator: false,
+  };
+  let records =
+    |rows: &[(&str, bool)]| rows.iter().map(|(owner, own)| ((*owner).to_owned(), *own)).collect::<Vec<_>>();
+
+  // A shared node takes its first owner on the platform's call alone: this machine to the administrator's account.
+  let none = records(&[]);
+  let shared = Held {
+    node: "box",
+    units: &[],
+    records: &none,
+  };
+
+  assert_eq!(may_set(admin, "1", &shared, &[], false), Ok(()));
+  assert_eq!(may_set(Setter::Deployment, "7", &shared, &[], false), Ok(()));
+  assert_eq!(
+    may_set(member(7), "7", &shared, &[], false),
+    Err(SetRefused::Shared { node: "box".into() })
+  );
+
+  // A person's own machine takes another account on its own owner's call alone, the administrator's included.
+  let own = records(&[("60", true)]);
+  let machine = Held {
+    node: "u4",
+    units: &[],
+    records: &own,
+  };
+
+  assert_eq!(
+    may_set(admin, "1", &machine, &[], false),
+    Err(SetRefused::OwnMachine {
+      node: "u4".into(),
+      owner: "60".into()
+    })
+  );
+  assert!(may_set(Setter::Deployment, "8", &machine, &[], false).is_err());
+  assert_eq!(may_set(member(60), "8", &machine, &[], false), Ok(()));
+  assert_eq!(
+    may_set(Setter::Deployment, "60", &machine, &[], false),
+    Ok(()),
+    "its own record is its own"
+  );
+
+  // A node accounts own by designation takes another on an owner's call or the deployment's.
+  let co = records(&[("56", false), ("65", false)]);
+  let pc = Held {
+    node: "pc",
+    units: &[],
+    records: &co,
+  };
+
+  assert_eq!(may_set(member(65), "8", &pc, &[], false), Ok(()));
+  assert_eq!(may_set(Setter::Deployment, "8", &pc, &[], false), Ok(()));
+  assert_eq!(
+    may_set(admin, "8", &pc, &[], false),
+    Err(SetRefused::NotOwner {
+      node: "pc".into(),
+      owners: vec!["56".into(), "65".into()],
+      person: 1
+    }),
+    "the administrator owns no node by being one"
+  );
+
+  // A unit's node takes the unit's own people alone, on a head's call or the deployment's.
+  let held = Held {
+    node: "rack",
+    units: &[5],
+    records: &none,
+  };
+
+  assert!(matches!(
+    may_set(Setter::Deployment, "7", &held, &[2], false),
+    Err(SetRefused::NotInUnit { .. })
+  ));
+  assert_eq!(may_set(Setter::Deployment, "7", &held, &[2, 5], false), Ok(()));
+  assert_eq!(may_set(member(9), "7", &held, &[5], true), Ok(()));
+  assert!(matches!(
+    may_set(admin, "1", &held, &[5], false),
+    Err(SetRefused::NotHead { person: 1, .. })
+  ));
+  assert!(
+    matches!(may_set(admin, "1", &held, &[], true), Err(SetRefused::NotInUnit { .. })),
+    "the administrator's account stands on a unit's node only where the unit is its own"
+  );
+}
+
+// "an agent stands on an owned node its account owns, one of no account on the administrator's account's, and a shared
+// node takes none"
+#[test]
+fn an_agent_stands_on_an_owned_node_of_its_account_and_a_shared_node_takes_none() {
+  let owners = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+
+  assert!(
+    person_nodes::home_refused("n3", &[], None, Some("1"))
+      .unwrap()
+      .starts_with("n3 is a shared node")
+  );
+  assert!(person_nodes::home_refused("n3", &[], Some("7"), None).is_some());
+  assert_eq!(person_nodes::home_refused("this-machine", &owners(&["1"]), None, Some("1")), None);
+  assert_eq!(person_nodes::home_refused("pc-7", &owners(&["1", "7"]), Some("7"), None), None);
+  assert!(
+    person_nodes::home_refused("u4", &owners(&["60"]), None, Some("1")).is_some(),
+    "another's PC"
+  );
+  assert!(person_nodes::home_refused("u4", &owners(&["60"]), Some("7"), None).is_some());
 }

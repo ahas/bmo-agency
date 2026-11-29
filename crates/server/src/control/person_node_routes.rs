@@ -1,14 +1,17 @@
-//! An account's node across the boundary (docs/api.md, 「person-nodes」): the record of the node an account's runs
-//! stand on, read with whether its link is up, set by the service that binds the account to its machine, and taken
-//! away.
+//! The nodes an account owns and a unit holds across the boundary (docs/api.md, 「person-nodes」 and 「unit-nodes」):
+//! an account's records, read with whether each node's link is up, set by the callers the node lets set them
+//! (docs/person-nodes.md, 「An organisation's nodes」), and taken away; a unit's nodes, given and delegated down by
+//! the platform and the units' heads; and who reaches a node.
 
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
 use super::{Call, Refused, Route, answer};
+use crate::access::Acting;
 use crate::peers::PeerFault;
-use crate::person_nodes::{self, PersonNode};
+use crate::person_nodes::{self, Marks, PersonNode, Setter};
+use crate::places::Ground;
 use crate::watches::links::link_heard;
 
 fn account_of(call: &Call) -> Result<String, Refused> {
@@ -51,8 +54,133 @@ impl Route for ListPersonNodes {
 
 crate::moved!(ListPersonNodes);
 
-/// `PUT /person-nodes/{ownerAccount}`: an account's node set, a hub node the node service keeps, shared with other
-/// accounts where the body says so and theirs are shared too.
+/// Who a call sets a record or gives a unit a node as: the deployment's own call, carrying no `Owner-Key`, or the
+/// person the key names, the administrator judged as that person, with whether the console names them the
+/// administrator.
+fn setter_of(call: &Call) -> Result<Setter, Refused> {
+  let Some(key) = call.header("owner-key").map(|key| key.trim().to_owned()).filter(|key| !key.is_empty())
+  else {
+    return Ok(Setter::Deployment);
+  };
+  let person = key.parse::<i64>().map_err(|_| {
+    Refused::new(StatusCode::FORBIDDEN, "The signed-in person is named by no user id agency reads")
+      .with_code("forbidden")
+  })?;
+  let administrator = call
+    .header("owner-role")
+    .is_some_and(|role| role.trim().eq_ignore_ascii_case("administrator"));
+
+  Ok(Setter::Person {
+    person,
+    administrator,
+  })
+}
+
+fn forbidden(why: String) -> Refused {
+  Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden")
+}
+
+/// Whether the person heads any of `units`, as the chain answers each unit's link.
+async fn heads_any(ground: &Ground, person: i64, units: &[i64]) -> Result<bool, Refused> {
+  for unit in units {
+    if crate::organisation::resources::heads(ground, Acting::Person(person), *unit).await? {
+      return Ok(true);
+    }
+  }
+
+  Ok(false)
+}
+
+/// The units on an account's path, as the chain names them for the organisation's resources.
+async fn units_of_account(ground: &Ground, account: &str) -> Result<Vec<i64>, Refused> {
+  let Ok(person) = account.parse::<i64>() else {
+    return Ok(Vec::new());
+  };
+  let answer = crate::chain::resolve(
+    &crate::apps::service(ground),
+    crate::organisation::resources::key(),
+    crate::chain::Subject::Person(person),
+  )
+  .await
+  .map_err(|_| crate::organisation::unchecked())?;
+
+  let path = answer.as_ref().map(crate::chain::path_of).unwrap_or_default();
+
+  Ok(path.iter().filter_map(|link| link.strip_prefix("unit:")?.parse().ok()).collect())
+}
+
+/// Whether `setter` may set `account`'s record on `node`, judged by `person_nodes::may_set` over what the store and
+/// the chain answer: the units holding the node, the account's units and whether the setter heads a holding unit,
+/// both asked only for a unit's node.
+async fn may_set(ground: &Ground, setter: Setter, account: &str, node: &str) -> Result<(), Refused> {
+  let units = person_nodes::units_of(&ground.db, node).await?;
+  let (standing, heads) = if units.is_empty() {
+    (Vec::new(), false)
+  } else {
+    let heads = match setter.person() {
+      Some(person) => heads_any(ground, person, &units).await?,
+      None => false,
+    };
+
+    (units_of_account(ground, account).await?, heads)
+  };
+  let records = person_nodes::records_on(&ground.db, node).await?;
+  let held = person_nodes::Held {
+    node,
+    units: &units,
+    records: &records,
+  };
+
+  person_nodes::may_set(setter, account, &held, &standing, heads).map_err(|refused| {
+    let code = match refused {
+      person_nodes::SetRefused::NotInUnit { .. } => "not-in-unit",
+      _ => "forbidden",
+    };
+
+    Refused::new(StatusCode::FORBIDDEN, refused.to_string()).with_code(code)
+  })
+}
+
+fn flag(body: &Value, field: &str) -> Result<Option<bool>, Refused> {
+  match body.get(field) {
+    None | Some(Value::Null) => Ok(None),
+    Some(given) => given.as_bool().map(Some).ok_or_else(|| {
+      Refused::new(StatusCode::BAD_REQUEST, format!("{field} is a boolean")).with_field(field)
+    }),
+  }
+}
+
+fn node_in(body: &Value) -> Result<String, Refused> {
+  body
+    .get("node")
+    .and_then(Value::as_str)
+    .map(str::trim)
+    .filter(|node| !node.is_empty())
+    .map(str::to_owned)
+    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "node (string) is required"))
+}
+
+/// The record's marks a body names: `coOwned`, else `shared`, its older name; `own`; `default`.
+fn marks_in(body: &Value) -> Result<Marks, Refused> {
+  let co_owned = match (flag(body, "coOwned")?, flag(body, "shared")?) {
+    (Some(named), Some(older)) if named != older => {
+      return Err(
+        Refused::new(StatusCode::BAD_REQUEST, "coOwned and shared name one mark: give one of them")
+          .with_field("coOwned"),
+      );
+    }
+    (named, older) => named.or(older).unwrap_or(false),
+  };
+
+  Ok(Marks {
+    co_owned,
+    own: flag(body, "own")?.unwrap_or(false),
+    default: flag(body, "default")?.unwrap_or(false),
+  })
+}
+
+/// `PUT /person-nodes/{ownerAccount}`: one node of an account set, a hub node the node service keeps, any node it
+/// keeps for the administrator's account, on a call the node lets set it.
 pub struct SetPersonNode;
 
 impl Route for SetPersonNode {
@@ -61,35 +189,22 @@ impl Route for SetPersonNode {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let account = account_of(&call)?;
+    let setter = setter_of(&call)?;
     let body = call.body().await?;
-    let node = body
-      .get("node")
-      .and_then(Value::as_str)
-      .map(str::trim)
-      .filter(|node| !node.is_empty())
-      .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "node (string) is required"))?
-      .to_owned();
-    let shared = match body.get("shared") {
-      None | Some(Value::Null) => false,
-      Some(shared) => shared
-        .as_bool()
-        .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "shared is a boolean").with_field("shared"))?,
-    };
-    let own = match body.get("own") {
-      None | Some(Value::Null) => false,
-      Some(own) => own
-        .as_bool()
-        .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "own is a boolean").with_field("own"))?,
-    };
+    let node = node_in(&body)?;
+    let marks = marks_in(&body)?;
+    let administrators = crate::account_isolation::owners_own(&call.ground().db, &account).await?;
 
-    if let Some(why) = person_nodes::refusal(call.ground().peers.node.as_ref(), &node)
+    if let Some(why) = person_nodes::refusal(call.ground().peers.node.as_ref(), &node, administrators)
       .await
       .map_err(unanswered)?
     {
       return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("not-a-hub-node"));
     }
 
-    match person_nodes::set(call.store(), &account, &node, shared, own).await? {
+    may_set(call.ground(), setter, &account, &node).await?;
+
+    match person_nodes::set(call.store(), &account, &node, marks).await? {
       Ok(set) => Ok(answer(StatusCode::OK, read(&call, &set))),
       Err(taken) => Err(Refused::new(StatusCode::CONFLICT, taken.to_string()).with_code("node-taken")),
     }
@@ -159,3 +274,119 @@ impl Route for NodeAccess {
 }
 
 crate::moved!(NodeAccess);
+
+fn unit_of(call: &Call) -> Result<i64, Refused> {
+  call
+    .param("unit")
+    .map(str::trim)
+    .and_then(|unit| unit.parse::<i64>().ok())
+    .filter(|unit| *unit > 0)
+    .ok_or_else(|| {
+      Refused::new(StatusCode::BAD_REQUEST, "the unit is a positive whole number").with_field("unit")
+    })
+}
+
+/// Whether `setter` may give `unit` a node or take one from it: the platform's call, or a person heading the unit
+/// and, for a node another unit holds already, heading one of those, so a head delegates a node down.
+async fn may_give(ground: &Ground, setter: Setter, unit: i64, node: &str) -> Result<(), Refused> {
+  if setter.platform() {
+    return Ok(());
+  }
+
+  let Some(person) = setter.person() else { return Ok(()) };
+  let holders: Vec<i64> = person_nodes::units_of(&ground.db, node)
+    .await?
+    .into_iter()
+    .filter(|holder| *holder != unit)
+    .collect();
+
+  if heads_any(ground, person, &[unit]).await? && heads_any(ground, person, &holders).await? {
+    return Ok(());
+  }
+
+  Err(forbidden(format!(
+    "person {person} may not give unit {unit} the node {node}: the administrator gives a unit a node, and a head \
+     delegates one down from a unit they head to a unit they head"
+  )))
+}
+
+/// `GET /unit-nodes`: every unit's nodes.
+pub struct ListUnitNodes;
+
+impl Route for ListUnitNodes {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/unit-nodes";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let items = person_nodes::unit_nodes(call.store()).await?;
+
+    Ok(answer(StatusCode::OK, json!({ "items": items, "more": false })))
+  }
+}
+
+crate::moved!(ListUnitNodes);
+
+/// `PUT /unit-nodes/{unit}`: a node given to a unit.
+pub struct SetUnitNode;
+
+impl Route for SetUnitNode {
+  const METHOD: Method = Method::PUT;
+  const PATH: &'static str = "/unit-nodes/{unit}";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let unit = unit_of(&call)?;
+    let setter = setter_of(&call)?;
+    let body = call.body().await?;
+    let node = node_in(&body)?;
+
+    if let Some(why) = person_nodes::refusal(call.ground().peers.node.as_ref(), &node, true)
+      .await
+      .map_err(unanswered)?
+    {
+      return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("not-a-hub-node"));
+    }
+
+    may_give(call.ground(), setter, unit, &node).await?;
+
+    match person_nodes::give_unit(call.store(), unit, &node).await? {
+      Ok(given) => Ok(answer(StatusCode::OK, json!(given))),
+      Err(taken) => Err(
+        Refused::new(
+          StatusCode::CONFLICT,
+          format!("{} is account {}'s own machine, which no unit holds", taken.node, taken.by),
+        )
+        .with_code("node-taken"),
+      ),
+    }
+  }
+}
+
+crate::moved!(SetUnitNode);
+
+/// `DELETE /unit-nodes/{unit}?node=`: a node taken from a unit, the designations onto it standing.
+pub struct ClearUnitNode;
+
+impl Route for ClearUnitNode {
+  const METHOD: Method = Method::DELETE;
+  const PATH: &'static str = "/unit-nodes/{unit}";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let unit = unit_of(&call)?;
+    let setter = setter_of(&call)?;
+    let node = given(&call, "node")
+      .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "node is required").with_field("node"))?;
+
+    may_give(call.ground(), setter, unit, &node).await?;
+
+    if !person_nodes::take_unit(call.store(), unit, &node).await? {
+      return Err(
+        Refused::new(StatusCode::NOT_FOUND, format!("unit {unit} holds no node {node}"))
+          .with_code("not-found"),
+      );
+    }
+
+    Ok(StatusCode::NO_CONTENT.into_response())
+  }
+}
+
+crate::moved!(ClearUnitNode);

@@ -299,7 +299,7 @@ async fn a_put_is_refused_where_the_account_has_no_runner_or_its_chain_withholds
   // A PC whose link runs person 8's personal tools, its runner answering an app that asks for the network.
   sea_orm::ConnectionTrait::execute_unprepared(
     &db,
-    r#"INSERT INTO "person_nodes" ("owner_account", "node", "shared", "set_at") VALUES ('8', 'u8pc', false, 1)"#,
+    r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('8', 'u8pc', false, 1)"#,
   )
   .await
   .unwrap();
