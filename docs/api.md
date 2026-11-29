@@ -1878,7 +1878,11 @@ where the shell stands in an agent's program, else the owner.
     a person's own machine on its own owner's alone, else 403 `forbidden`;
   - a node no record names takes its first owner on the deployment's own call or the administrator's, else 403
     `forbidden`;
-  - an account's own record on a node it already stands on is changed on its own call as well.
+  - an account's own record on a node it already stands on is changed on its own call as well; a call naming an
+    account no record of the node names yet is judged as the node's owners' alone.
+- **Who may take a record away:** the deployment's own call, the account's own, the owner of the node's own
+  machine, and a head of a unit holding the node, the administrator judged as the person it is; every record of an
+  account at once, on the deployment's own call or the account's own. Any other is 403 `forbidden`.
   An authority that cannot be asked is 503 `access-unchecked`.
 - **A node another account holds as its own machine is 409 `node-taken` as `own` to every other account, and a
   further account comes onto it only co-owned;** two records naming one node without both co-owned are 409

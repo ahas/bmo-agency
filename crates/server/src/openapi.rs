@@ -3827,7 +3827,7 @@ pub const OPERATIONS: &[Operation] = &[
     ],
     body: None,
     answers: &[(204, None, false)],
-    codes: &["not-found"],
+    codes: &["not-found", "forbidden", "access-unchecked"],
   },
   Operation {
     method: "GET",

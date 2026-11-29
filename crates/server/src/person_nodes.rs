@@ -789,7 +789,8 @@ impl std::fmt::Display for SetRefused {
 /// Whether `setter` may set `account`'s record on the node `held` describes: a unit's node takes the unit's own
 /// people, those `standing` in a holding unit, on the deployment's own call or that of a person who `heads` a
 /// holding unit; any other node with owners takes another account on the deployment's own call or an owner's, a
-/// person's own machine on its own owner's alone, and an account's own record on its own call too; a node no
+/// person's own machine on its own owner's alone, so an account comes onto it only on an owner's call, its own
+/// call changing a record it already holds; a node no
 /// record names takes its first owner on the platform's call. The administrator is judged as the person it is
 /// wherever the node has an owner or a unit, so it designates no one onto a node it does not own.
 pub fn may_set(
@@ -840,12 +841,59 @@ pub fn may_set(
 
   match (setter, person) {
     (Setter::Deployment, _) => Ok(()),
-    (_, Some(person)) if person == account || held.records.iter().any(|(owner, _)| *owner == person) => {
-      Ok(())
-    }
+    (_, Some(person)) if held.records.iter().any(|(owner, _)| *owner == person) => Ok(()),
     (Setter::Person { person, .. }, _) => Err(SetRefused::NotOwner {
       node,
       owners: held.records.iter().map(|(owner, _)| owner.clone()).collect(),
+      person,
+    }),
+  }
+}
+
+/// Whether `setter` may take `account`'s record on the node `held` describes away: the deployment's own call; the
+/// account's own; the owner of the node's own machine; a head of a unit holding it, the administrator judged as the
+/// person it is. Every one of an account's records taken at once is the deployment's or the account's own call.
+pub fn may_clear(
+  setter: Setter,
+  account: &str,
+  held: Option<&Held<'_>>,
+  heads: bool,
+) -> Result<(), SetRefused> {
+  let Some(person) = setter.person() else { return Ok(()) };
+
+  if person.to_string() == account {
+    return Ok(());
+  }
+
+  let Some(held) = held else {
+    return Err(SetRefused::NotOwner {
+      node: String::new(),
+      owners: vec![account.to_owned()],
+      person,
+    });
+  };
+
+  if !held.units.is_empty() {
+    return if heads {
+      Ok(())
+    } else {
+      Err(SetRefused::NotHead {
+        node: held.node.to_owned(),
+        units: held.units.to_vec(),
+        person,
+      })
+    };
+  }
+
+  match held.records.iter().find(|(_, own)| *own) {
+    Some((owner, _)) if *owner == person.to_string() => Ok(()),
+    Some((owner, _)) => Err(SetRefused::OwnMachine {
+      node: held.node.to_owned(),
+      owner: owner.clone(),
+    }),
+    None => Err(SetRefused::NotOwner {
+      node: held.node.to_owned(),
+      owners: vec![account.to_owned()],
       person,
     }),
   }

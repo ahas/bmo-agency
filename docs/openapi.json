@@ -9713,11 +9713,19 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
           }
         },
         "x-codes": [
           "unauthorized",
-          "not-found"
+          "not-found",
+          "forbidden",
+          "access-unchecked"
         ],
         "parameters": [
           {
