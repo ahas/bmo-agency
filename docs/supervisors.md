@@ -212,7 +212,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **The settings an engine reads as it answers,** each by the name the engine reads it under, a number
   within its bounds or a switch, as the generation policy declares them (`policy/generation.toml`): the
-  answer ceiling held under the registration's window, and the rest sent as the run's sampling, a setting the
+  answer ceiling held under the registration's own window where it holds one, and the rest sent as the run's sampling, a setting the
   chat template reads under the template's own field.
 - **A setting it leaves out is the engine's own default,** which agency neither sets nor reads.
 - **A save that changes how its answers are generated starts every room afresh:** it asks a reset of every
@@ -426,8 +426,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 ### Its limit
 
-- **The window is its registration's.** The harness is told the registration's context window and
-  answer ceiling as the run starts (`docs/own-llm.md`, 「How requests go」).
+- **The window is its registration's.** The harness is told the registration's context window — on one
+  naming a card service, the window the instance on the turn's card opened — and answer ceiling as the run
+  starts (`docs/own-llm.md`, 「How requests go」, 「The context window」).
 - **A room's own session hands itself over at the handoff mark when its provider hands a full session
   over by a note,** as the registry's provider does (「What a provider declares for a conversation」
   above). This is the session of a supervisor of the `room` scope, which agency carries. A turn whose

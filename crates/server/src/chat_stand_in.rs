@@ -539,26 +539,28 @@ pub async fn registered_door(
 ) -> Result<Door, Refusal> {
   let placement = place_registered(ground, registration).await?;
   let held = crate::lines::pieces::registration_named(ground, registration).await?;
+  let window = cards::window(ground, &held, None).await?;
 
   Ok(Door::Gateway {
-    held: Box::new(GatewayModel::registration(machine, &held)),
+    held: Box::new(GatewayModel::registration(machine, &held, window)),
     placement,
   })
 }
 
 /// The door a turn on a registration naming a card service goes out through: as `registered_door`, placed
-/// on the node of the card its demand was granted.
+/// on the node of the card its demand was granted and sized to the window the instance there opened.
 pub async fn carded_door(
   ground: &Ground,
   machine: &Machine,
   registration: &str,
-  node: &str,
+  card: &cards::Held,
 ) -> Result<Door, Refusal> {
   let held = crate::lines::pieces::registration_named(ground, registration).await?;
+  let window = cards::window(ground, &held, Some(card)).await?;
 
   Ok(Door::Gateway {
-    held: Box::new(GatewayModel::registration(machine, &held)),
-    placement: Some(node.to_owned()),
+    held: Box::new(GatewayModel::registration(machine, &held, window)),
+    placement: Some(card.node.clone()),
   })
 }
 
@@ -609,7 +611,7 @@ async fn registered_road(
     }
 
     let door = match &card {
-      Some(card) => carded_door(ground, machine, &step.model, &card.node).await.map_err(refusal)?,
+      Some(card) => carded_door(ground, machine, &step.model, card).await.map_err(refusal)?,
       None => registered_door(ground, machine, &step.model).await.map_err(refusal)?,
     };
 

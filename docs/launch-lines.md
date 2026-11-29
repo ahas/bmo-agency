@@ -365,8 +365,9 @@
   shows — and the settings the place writes over the line's own. What differs is the registration's
   gateway name, with its node where it has several, at `medium` effort with thinking on and `low` with it
   off — thinking as the order's entry names it, else as the registration's default — and its endpoint:
-  the gateway's address, the registration's context window, the answer ceiling and the request wait,
-  each read from the registry as the program is started. Its records and first-run answers stand
+  the gateway's address, the registration's context window — on one naming a card service, the smallest
+  its standing instances opened (`docs/own-llm.md`, 「The context window」) — the answer ceiling and the
+  request wait, each read as the program is started. Its records and first-run answers stand
   under a home of the registration's own, and the gateway's key is read from its file by the
   settings' key helper. Each run is that program in a pane of its own, on the session its role gives it
   (`docs/own-llm.md`, 「A run on the worker line is composed as on Claude」).

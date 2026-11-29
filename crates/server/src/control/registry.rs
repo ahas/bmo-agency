@@ -57,7 +57,9 @@ pub struct Registration {
   pub name: String,
   pub label: String,
   pub model: String,
-  pub context_tokens: i64,
+  /// Its own context window; none on a registration naming a card service, where a run reads the window the
+  /// instance on its card opened (docs/own-llm.md, 「The context window」).
+  pub context_tokens: Option<i64>,
   pub answer_tokens: i64,
   pub thinking: bool,
   pub walked: bool,
@@ -286,7 +288,7 @@ pub async fn registered_model<C: ConnectionTrait>(
     "usedBy": referrers(db, name).await?,
     "healthy": healthy,
     "lastAnsweredAt": last_answered_at,
-    "contextTokens": row.try_get::<i64>("", "context_tokens")?,
+    "contextTokens": row.try_get::<Option<i64>>("", "context_tokens")?,
     "answerTokens": row.try_get::<i64>("", "answer_tokens")?,
     "thinking": flag(&row, "thinking")?,
     "languages": languages(&row)?,
@@ -582,7 +584,7 @@ pub async fn run_settings<C: ConnectionTrait>(
       .and_then(|one| one.answer_tokens)
       .or(held.as_ref().map(|held| held.answer_tokens))
       .unwrap_or(DEFAULT_ANSWER_TOKENS),
-    context_tokens: held.as_ref().map(|held| held.context_tokens),
+    context_tokens: held.as_ref().and_then(|held| held.context_tokens),
   })
 }
 
@@ -770,11 +772,11 @@ fn whole(field: &str, value: Option<&Value>, bounds: &WholeBounds, label: &str) 
 }
 
 /// Every field a registration holds apart from its name and its addresses, checked together, since
-/// the answer size is held to the window.
+/// the answer size is held to the window; a registration naming a card service holds no window of its own.
 struct Fields {
   label: String,
   model: String,
-  context_tokens: i64,
+  context_tokens: Option<i64>,
   answer_tokens: i64,
   thinking: bool,
   walked: bool,
@@ -782,7 +784,7 @@ struct Fields {
 }
 
 impl Fields {
-  fn checked(fields: &Value) -> Result<Self, Fault> {
+  fn checked(fields: &Value, service: Option<&str>) -> Result<Self, Fault> {
     let label = match fields.get("label").and_then(Value::as_str) {
       Some(label) if !label.trim().is_empty() && length(label) <= REGISTRY.label_most => {
         label.trim().to_owned()
@@ -798,12 +800,15 @@ impl Fields {
       Some(model) if MODEL.is_match(model) => model.to_owned(),
       _ => return refused("model", CONTROL_WORDS.registry.model.as_str()),
     };
-    let context_tokens = whole(
-      "contextTokens",
-      fields.get("contextTokens"),
-      &REGISTRY.context_tokens,
-      &CONTROL_WORDS.registry.context_label,
-    )?;
+    let context_tokens = match service {
+      Some(_) => None,
+      None => Some(whole(
+        "contextTokens",
+        fields.get("contextTokens"),
+        &REGISTRY.context_tokens,
+        &CONTROL_WORDS.registry.context_label,
+      )?),
+    };
     let answer_tokens = whole(
       "answerTokens",
       fields.get("answerTokens"),
@@ -811,7 +816,7 @@ impl Fields {
       &CONTROL_WORDS.registry.answer_label,
     )?;
 
-    if answer_tokens >= context_tokens {
+    if context_tokens.is_some_and(|window| answer_tokens >= window) {
       return refused("answerTokens", CONTROL_WORDS.registry.answer_under_window.as_str());
     }
 
@@ -846,6 +851,17 @@ impl Fields {
       i64::from(self.walked).into(),
       i64::from(self.keeps_research).into(),
     ]
+  }
+}
+
+/// The card service a change leaves a registration naming: the one it names, none where it names null, and else
+/// the one it stands naming, none on a new registration.
+fn named_card_service(body: &Value, held: Option<&Registration>) -> Result<Option<String>, Fault> {
+  match body.get("cardService") {
+    None => Ok(held.and_then(|held| held.card_service.clone())),
+    Some(Value::Null) => Ok(None),
+    Some(Value::String(service)) => checked_card_service(Some(service)),
+    Some(_) => refused("cardService", CONTROL_WORDS.registry.card_service.as_str()),
   }
 }
 
@@ -884,10 +900,32 @@ impl<C: ConnectionTrait> Change<'_, C> {
         .unwrap_or_else(|| json!(held.as_ref().is_some_and(|held| held.keeps_research))),
     });
 
+    let service = named_card_service(body, held.as_ref())?;
+
+    if let Some(service) = &service
+      && given(body, "contextTokens").is_some()
+    {
+      return refused(
+        "contextTokens",
+        fill_marks(&CONTROL_WORDS.registry.card_service_window, &[("name", name), ("service", service)]),
+      );
+    }
+
+    // One leaving its card service held no window, and takes the registry's smallest unless the change names
+    // one, as a new registration made with no window does.
+    let mut fields = fields;
+
+    if service.is_none()
+      && fields["contextTokens"].is_null()
+      && held.as_ref().is_some_and(|held| held.card_service.is_some())
+    {
+      fields["contextTokens"] = json!(REGISTRY.context_tokens.min);
+    }
+
     if held.is_none() {
       checked_name(name)?;
 
-      let fields = Fields::checked(&fields)?;
+      let fields = Fields::checked(&fields, service.as_deref())?;
       let mut values = vec![name.into()];
 
       values.extend(fields.values());
@@ -900,7 +938,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
       )
       .await?;
     } else {
-      let mut values = Fields::checked(&fields)?.values();
+      let mut values = Fields::checked(&fields, service.as_deref())?.values();
 
       values.push(name.into());
       run(
@@ -912,7 +950,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
       .await?;
     }
 
-    self.card_service(body, name, held.as_ref()).await?;
+    self.card_service(body, name, service, held.as_ref()).await?;
     self.languages(body, name).await?;
     self.most_runs(body, name).await?;
     self.account(body, name, held.as_ref()).await?;
@@ -1000,14 +1038,9 @@ impl<C: ConnectionTrait> Change<'_, C> {
     &mut self,
     body: &Value,
     name: &str,
+    service: Option<String>,
     held: Option<&Registration>,
   ) -> Result<(), Fault> {
-    let service = match body.get("cardService") {
-      None => held.and_then(|held| held.card_service.clone()),
-      Some(Value::Null) => None,
-      Some(Value::String(service)) => checked_card_service(Some(service))?,
-      Some(_) => return refused("cardService", CONTROL_WORDS.registry.card_service.as_str()),
-    };
     let role_files = match body.get("roleFiles") {
       None | Some(Value::Null) => held.is_some_and(|held| held.role_files),
       Some(Value::Bool(on)) => *on,

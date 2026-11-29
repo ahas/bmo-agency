@@ -142,10 +142,12 @@ never the model's name.
   in one transaction, so a refusal of any leaves the model as it stood. So one
   model's window, answer size and thinking stand in one place, and two registrations of one file never
   disagree about them.
-- **Its context window:** a whole number of tokens within the bounds the policy sets (「The context
-  window」 below).
+- **Its context window:** a whole number of tokens within the bounds the policy sets; none on a
+  registration naming a card service, whose runs read the window the instance on their card opened
+  (「The context window」 below).
 - **Its answer size:** the answer ceiling of a run on it where its order's entry names none, a whole
-  number of tokens within the policy's bounds and smaller than its window.
+  number of tokens within the policy's bounds and smaller than its window; on a registration naming a card
+  service, smaller than the window its card's instance opened, which is checked as a run is launched.
 - **Its thinking default:** on or off, what a run on it does where its order's entry leaves thinking to
   the registration.
 - **Whether it is walked:** on or off, kept with the registration.
@@ -203,13 +205,32 @@ never the model's name.
 
 ### The context window
 
-- **Each registration's own,** read afresh by every run on it: the window Claude Code is told (「How
-  requests go」 below), and the room the answer of a request with no tools is given (「Input size」
-  below). A change reaches the next run, with no deployment.
-- **Never empty:** a registration holds a window from the moment it is made, and a save that leaves it
-  out or gives what it does not take is refused, so what the console and the command show is what runs.
+- **One fact in one place.** The window a model takes is set where its engine opens it; a registration
+  whose engine stands on its own addresses states it, and a registration naming a card service reads it
+  from the card service and holds none of its own, so no second number can drift from what the engine
+  opened.
+- **A registration served at its own addresses holds its own,** read afresh by every run on it: the window
+  Claude Code is told (「How requests go」 below), and the room the answer of a request with no tools is
+  given (「Input size」 below). A change reaches the next run, with no deployment. It is never empty: such
+  a registration holds a window from the moment it is made, and a save that leaves it out or gives what it
+  does not take is refused, so what the console and the command show is what runs.
+- **A registration naming a card service reads the window its card's instance opened.** The card service's
+  adapter reports, with each instance standing, the window the engine there says it opened its model with
+  (the arbiter's `docs/placement.md`, 「An adapter's verbs」), and the master hands it on with every grant.
+  A run holding a card is sized to the window of the instance on that card; a run holding none, a worker's
+  program stood with nothing put in, to the smallest window the instances standing now opened, which is
+  unknown where any of them reports none. The
+  registration lists no window, the console and the command say it is read from its card, and a save that
+  names one for it is refused, naming the card service. One that stops naming a card service takes the
+  window the change names, else the registry's smallest, as a registration made with none does.
+- **A window the card service does not report is unknown, never guessed.** A run with tools on it is
+  refused before it starts, the sentence naming the registration, the card service and the node, since
+  Claude Code sized to a wrong window folds too late or too early; a request with no tools goes out with
+  no room reckoned from a window, and the engine's own refusal of a request past its window is the limit
+  (「Too large」 below). A run whose answer ceiling is not smaller than the window its card's instance
+  opened is refused likewise.
 - **The model list's own window sizes nothing:** a `max_model_len` a list carries is not read, so the
-  owner may hand a run less than the model serves.
+  owner may hand a run on a registration with addresses less than the model serves.
 - **A request with no tools run in its agent's host** is handed the window the bot read, since the host
   holds no store.
 - **A process holding no store** has no registry to read and refuses a request with no tools, naming
@@ -261,12 +282,14 @@ never the model's name.
   a model is chosen.
 - **The command:**
   - `bmo-agency agent --registered` lists every registration and its addresses, each address with
-    whether its key is usable, and the languages of a registration naming some.
+    whether its key is usable, and the languages of a registration naming some; a registration naming a
+    card service shows its window as read from its card's instance.
   - `bmo-agency agent --register <name> [--label <label>] [--model <model>] [--context <tokens>]
     [--answer <tokens>] [--thinking on|off] [--walked on|off] [--research on|off]
     [--card-service <service>|none] [--role-files on|off] [--languages <list>|none]` makes a
-    registration, every field but the label, the card service, the role files and the languages named,
-    or changes the named fields of one; `--role-files` here says whether the card service's instances keep
+    registration, every field but the label, the card service, the role files and the languages named —
+    and the window, which a registration naming a card service holds none of and `--context` is refused
+    for — or changes the named fields of one; `--role-files` here says whether the card service's instances keep
     role files, and `--languages` takes the languages as a comma-separated list, or `none` for every
     language.
   - `bmo-agency agent --register-address <name> <node label> <address> [--key-stdin | --no-key]
@@ -329,8 +352,8 @@ never the model's name.
   is named is refused, the sentence naming the setting.
 - **A registration naming a card service is served wherever the master grants it.** Its instances are the
   ones the master reports standing, each with the address callers reach it at and the file its key is
-  read from, as the engine's own deployment reports them; whether they keep role files is the
-  registration's.
+  read from, and the context window the engine opened its model with, as the engine's own deployment
+  reports them; whether they keep role files is the registration's.
 - **Every run on it asks a demand first:** a supervisor's turn, a role's run — a translation's request among
   them — alike ask the master for one card of the card service, with the
   session's key as the work it continues and agency's holder as the demand's shown reference. A request at
@@ -339,7 +362,8 @@ never the model's name.
   other is asked for that run. A session started on a slot whose lease holds a demand stands on that demand
   the same way, so a run holds one card however many turns it takes. A translation shares one with those out
   beside it (below).
-- **The run goes where the demand is granted.** A new session is placed on the card granted; a resumed
+- **The run goes where the demand is granted,** sized to the window the instance on the granted card opened
+  (「The context window」 above). A new session is placed on the card granted; a resumed
   session asks with its key, which brings it back to the card holding its state wherever that card is
   open, and is computed from its first token where another card answers. The run names the card's entry,
   `<name>@<node>`, once the gateway serves it, an engine the grant started being taken into the gateway's
@@ -1017,7 +1041,8 @@ never the model's name.
 
 - **The model runs only within its context limit,** counting system prompt, prompt and answer together.
 - **The limit is the context window of the request's registration** (「The context window」 above), read
-  at call time.
+  at call time; on a registration naming a card service whose window is unknown, the engine's own limit,
+  met as its refusal.
 - **Token-heavy text fills context fast:** some scripts are one or two characters per token.
 
 ### Sizing the answer
@@ -1030,7 +1055,8 @@ never the model's name.
   role's run, the answer ceiling its order's entry names on the registry's provider; and if nobody chose,
   a floor for a request with no tools and a larger floor for the rest.
 - **Fitting the context:** if the slot is larger than what remains of the context it shrinks to what
-  remains, and if too little remains the request is not sent.
+  remains, and if too little remains the request is not sent. Where the window is unknown nothing is
+  reckoned from it, and the slot stands as chosen.
 
 ### Too large
 
@@ -1050,7 +1076,8 @@ never the model's name.
   the registry's provider, and is the registration's answer size where the entry names none, never below
   the floor its own work declares: a work that writes a whole document in one tool call declares a floor
   that holds one. A run that thinks writes its thinking out of the same room, so a work may declare a
-  larger floor for such a run, given as far as a fraction of the registration's window allows.
+  larger floor for such a run, given as far as a fraction of the registration's window allows, and
+  whole where the window is unknown.
 - **Only registered models limit input.** Claude Code, Codex and OpenRouter runs have no place where
   agency blocks by request size.
 
@@ -1116,7 +1143,9 @@ never the model's name.
     handed over. It is the data root's since a session resumed across a deployment needs its record
     there, and the agents root is laid anew at every start of the bot. The key is the gateway's, from the
     key helper (「The keys」 above).
-  - **The window and the answer:** the context-tokens variable is the registration's context window, and
+  - **The window and the answer:** the context-tokens variable is the registration's context window, on one
+    naming a card service the window its card's instance opened, or for a program standing with no card
+    the smallest its standing instances opened (「The context window」 above), and
     the output-tokens variable the answer ceiling the run's order's entry names on the registry's
     provider, or the registration's answer size where the entry names none (「A repository pinned to a
     registration」 above).

@@ -10,7 +10,7 @@ fn registration(card_service: Option<&str>, most_runs: Option<i64>) -> Registrat
     name: "coder-flash".into(),
     label: "Coder Flash".into(),
     model: "coder-flash".into(),
-    context_tokens: 262_144,
+    context_tokens: card_service.is_none().then_some(262_144),
     answer_tokens: 16_384,
     thinking: false,
     walked: false,

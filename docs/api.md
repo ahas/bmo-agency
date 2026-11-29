@@ -369,7 +369,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   serves now, and `modelUse`, the engine's latest use; `settings` — `referenceOn`, `brainOn`, `toolsAllowed` (a
   list of capabilities, or null for everything), `persona`, `generation`, `updatedAt` and `updatedBy`; `generationSettings`, every generation setting with its bounds, as a
   repository's `samplingSettings` are answered (「repositories」), `max_tokens` held under the registration's
-  window; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
+  window where it holds one of its own; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
   file holds; `basePrompt` and `basePrompts`; `system`, the system prompt its next turn sends —
   `characters`, `hash` and `text` — where its turn shape is `pieces`, and null for the `window` shape; and
   `sessions`, its room sessions, each `chatId`, the room's `title`, `generation`, `systemResetAt`,
@@ -1254,7 +1254,8 @@ in the list standing for the provider's own default; `free`, whether it costs no
 prices it, else null; `inService`, whether it is served rather than superseded where the catalogue tells them
 apart, else null; and `contextTokens`, `answerTokens` and `thinking`, its window, its answer ceiling and its
 thinking default, named for a gateway road's member and the registry's registration and null for a model of
-the Claude CLI's catalogue, which states none of them. Claude Code's are the CLI's catalogue; a gateway
+the Claude CLI's catalogue, which states none of them; a registration naming a card service states no window,
+since a run on it reads the one its card's instance opened. Claude Code's are the CLI's catalogue; a gateway
 road's are its members; the registry's are its offered registrations. A catalogue that cannot be read answers
 the provider's refusal, never an empty list.
 
@@ -1263,10 +1264,12 @@ and the take-away all read or write the registrations, so the list holds exactly
 removed. A model's key names its provider and the model apart — `provider::model`, or the provider as a query
 and the model in the path. Each answer carries `name` beside its `key`, the registration's own name, which is
 what a road and a repository's pin name on the registry's provider; and the registration's own run
-settings, `contextTokens`, its window, `answerTokens`, its answer ceiling, and `thinking`, its thinking
-default — what a run on it does where its road leaves thinking to the provider (`docs/own-llm.md`,
+settings, `contextTokens`, its window, null on a registration naming a card service, whose runs read the
+window the instance on their card opened (`docs/own-llm.md`, 「The context window」), `answerTokens`, its answer
+ceiling, and `thinking`, its thinking default — what a run on it does where its road leaves thinking to the provider (`docs/own-llm.md`,
 「Registered models」), so a screen marks the entry's thinking equal to it as the default. A create starts a registration
-under its own name as its label, at the registry's smallest window and answer and with no address, filed under
+under its own name as its label, at the registry's smallest window — none where it names a card service —
+and answer and with no address, filed under
 a unit where the body names `unit` and its caller heads one, and is
 refused where the name already stands. `healthy` and `lastAnsweredAt` are read back: `healthy` is whether the
 engine answers now, and `lastAnsweredAt` the moment it last answered a probe, in seconds. Each answer carries

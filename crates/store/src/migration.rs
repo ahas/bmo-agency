@@ -19,6 +19,7 @@ mod m20271129_000003_agent_fallbacks;
 mod m20271129_000004_agent_label;
 mod m20271129_000005_queue_notices;
 mod m20271129_000006_transliterator_own_road;
+mod m20271129_000007_card_window;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -76,6 +77,9 @@ pub const QUEUE_NOTICES: &str = m20271129_000005_queue_notices::NAME;
 
 /// The migration that takes the transliterator off its asker's road.
 pub const TRANSLITERATOR_OWN_ROAD: &str = m20271129_000006_transliterator_own_road::NAME;
+
+/// The migration that takes a card service's registrations' own window away.
+pub const CARD_WINDOW: &str = m20271129_000007_card_window::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -286,6 +290,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271129_000004_agent_label::Migration),
       Box::new(m20271129_000005_queue_notices::Migration),
       Box::new(m20271129_000006_transliterator_own_road::Migration),
+      Box::new(m20271129_000007_card_window::Migration),
     ]
   }
 

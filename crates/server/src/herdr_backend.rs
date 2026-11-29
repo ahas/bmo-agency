@@ -2263,7 +2263,7 @@ impl HerdrSessions {
           prompt,
           privileged: context.privileged,
           resume,
-          card: card.as_ref().map(|card| card.node.as_str()),
+          card: card.as_ref(),
           run: &run,
           answers: &context.answers,
           generation,

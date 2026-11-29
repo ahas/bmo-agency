@@ -4025,7 +4025,8 @@ export interface components {
             lastAnsweredAt: number | null;
             /**
              * Format: int64
-             * @description Its window; null for a model that is no registration.
+             * @description Its window; null for a model that is no registration, and for a registration naming a card service, whose
+             *     runs read the window the instance on their card opened.
              */
             contextTokens: number | null;
             /**

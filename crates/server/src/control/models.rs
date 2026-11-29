@@ -975,7 +975,6 @@ impl Route for CreateModel {
       "name": name,
       "label": name,
       "model": model,
-      "contextTokens": REGISTRY.context_tokens.min,
       "answerTokens": REGISTRY.answer_tokens.min,
     });
 
@@ -983,6 +982,15 @@ impl Route for CreateModel {
       if let Some(value) = body.get(field) {
         change[field] = value.clone();
       }
+    }
+
+    // A registration naming a card service holds no window: a run on it reads the one its card's instance
+    // opened (docs/own-llm.md, 「The context window」); any other starts at the policy's least.
+    if super::registry::checked_card_service(body.get("cardService").and_then(Value::as_str))
+      .map_err(faulted)?
+      .is_none()
+    {
+      change["contextTokens"] = json!(REGISTRY.context_tokens.min);
     }
 
     match super::registry::change(db, &data_root, &change).await? {

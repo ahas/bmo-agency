@@ -84,6 +84,10 @@ pub struct GrantedCard {
   pub address: Option<String>,
   #[serde(default)]
   pub key_file: Option<String>,
+  /// The context window the instance on the card opened its model with, as its card service reports it;
+  /// none where the service reports none.
+  #[serde(default)]
+  pub context_tokens: Option<i64>,
 }
 
 /// Why a demand's card waits: a kebab-case code and an English sentence.
@@ -220,6 +224,10 @@ pub struct Instance {
   pub address: Option<String>,
   #[serde(default)]
   pub key_file: Option<String>,
+  /// The context window the instance opened its model with, as its card service reports it; none where the
+  /// service reports none.
+  #[serde(default)]
+  pub context_tokens: Option<i64>,
 }
 
 /// A service as the master's picture shows it: the instances standing now, and whether it is placed on a

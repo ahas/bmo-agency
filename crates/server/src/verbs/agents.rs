@@ -444,12 +444,17 @@ async fn registry_change(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Said, V
     let number = |field: &str| grouped(one[field].as_u64().unwrap_or_default() as usize);
     let flag = |field: &str| one[field].as_bool().unwrap_or_default();
 
+    // a registration naming a card service holds no window: a run on it reads the one its card's instance opened
+    let window = match one["contextTokens"].as_u64() {
+      Some(window) => format!("context {}", grouped(window as usize)),
+      None => "context as its card's instance opened it".to_owned(),
+    };
+
     said.line(format!(
-      "{} ({}): {}, context {}, answer {}, thinking {}, {}, {}",
+      "{} ({}): {}, {window}, answer {}, thinking {}, {}, {}",
       text(&one["name"]),
       text(&one["label"]),
       text(&one["model"]),
-      number("contextTokens"),
       number("answerTokens"),
       if flag("thinking") { "on" } else { "off" },
       if flag("walked") { "walked" } else { "not walked" },
@@ -807,7 +812,12 @@ async fn header(judging: Judging<'_>) -> Result<Vec<String>, Refused> {
         (None, many) => format!("{many} addresses"),
       };
 
-      format!("{} ({}, {addresses})", one.name, grouped(one.context_tokens.max(0) as usize))
+      let window = match one.context_tokens {
+        Some(window) => grouped(window.max(0) as usize),
+        None => "the window its card opened".to_owned(),
+      };
+
+      format!("{} ({window}, {addresses})", one.name)
     })
     .collect();
   let held = accounts(db).await?;

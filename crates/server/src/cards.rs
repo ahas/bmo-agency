@@ -223,6 +223,10 @@ pub struct Held {
   pub within: Option<i64>,
   /// Whether the run's own card was lent to this one, its engine standing down meanwhile.
   pub lent: bool,
+  /// The context window the instance on the card opened its model with, as its card service reports it:
+  /// the window a run on the card is sized to, none where the service reports none (docs/own-llm.md, 「The
+  /// context window」).
+  pub context_tokens: Option<i64>,
 }
 
 /// The master the configuration names.
@@ -269,6 +273,52 @@ pub async fn hold(
   served(ground, &registration.name, &service, &held.node, waiting).await?;
 
   Ok(Some(held))
+}
+
+/// The context window a run on a registration is sized to (docs/own-llm.md, 「The context window」): its own;
+/// on one naming a card service, the window the instance on the card the run holds opened, or, for a run that
+/// holds no card, the smallest the instances standing now opened, each of which must report one. A card service that reports no window leaves
+/// it unknown, and the run is refused rather than sized to a number that may be wrong.
+pub async fn window(
+  ground: &Ground,
+  registration: &Registration,
+  card: Option<&Held>,
+) -> Result<i64, Refusal> {
+  let Some(service) = &registration.card_service else {
+    return registration.context_tokens.ok_or_else(|| {
+      fault(fill_marks(&CONTROL_WORDS.registry.no_window, &[("name", &registration.name)]))
+    });
+  };
+  let (opened, at) = match card {
+    Some(card) => (card.context_tokens, card.node.clone()),
+    None => {
+      let Some(master) = master_of(ground) else {
+        return Err(no_master(&registration.name, service));
+      };
+      let standing = master.standing(service).await.map_err(|why| {
+        fault(fill_marks(
+          &CONTROL_WORDS.cards.window_unread,
+          &[("name", &registration.name), ("why", &why.to_string())],
+        ))
+      })?;
+      let instances = standing.map(|standing| standing.instances).unwrap_or_default();
+      // one instance whose window is unknown leaves the least unknown: the run may land on it
+      let opened = instances
+        .iter()
+        .map(|instance| instance.context_tokens)
+        .collect::<Option<Vec<i64>>>()
+        .and_then(|opened| opened.into_iter().min());
+
+      (opened, CONTROL_WORDS.cards.any_node.clone())
+    }
+  };
+
+  opened.ok_or_else(|| {
+    fault(fill_marks(
+      &CONTROL_WORDS.cards.no_window,
+      &[("name", &registration.name), ("service", service), ("node", &at)],
+    ))
+  })
 }
 
 // A run on a registration naming a card service where no master is named.
@@ -552,6 +602,7 @@ async fn held_for_all(asking: &SharedAsk, demand: Demand, asked: &AtomicI64) -> 
     asked: true,
     within: None,
     lent: false,
+    context_tokens: card.context_tokens,
   })
 }
 
@@ -759,6 +810,7 @@ pub async fn hold_on(
       asked: false,
       within: None,
       lent: false,
+      context_tokens: card.context_tokens,
     });
   }
 
@@ -782,6 +834,7 @@ pub async fn hold_on(
     asked: true,
     within: asking.ask.within,
     lent,
+    context_tokens: card.context_tokens,
   })
 }
 
@@ -1246,6 +1299,7 @@ pub async fn give_back_lease(
     asked: true,
     within,
     lent,
+    context_tokens: None,
   };
 
   Ok(give_back_on(db, master, data_root, &held).await)

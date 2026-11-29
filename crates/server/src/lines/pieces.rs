@@ -64,9 +64,10 @@ pub struct SupervisorTurn<'a> {
   pub privileged: bool,
   /// The harness session the turn goes on in, and the place it stands on; none opens a new one.
   pub resume: Option<(&'a str, Option<&'a str>)>,
-  /// The node of the card the turn holds, on a registration naming a card service, which the turn is
-  /// placed on whatever its session last stood on (docs/own-llm.md, 「An engine the arbiter stands」).
-  pub card: Option<&'a str>,
+  /// The card the turn holds, on a registration naming a card service: the turn is placed on its node whatever
+  /// its session last stood on, and sized to the window its instance opened (docs/own-llm.md, 「An engine the
+  /// arbiter stands」, 「The context window」).
+  pub card: Option<&'a crate::cards::Held>,
   pub run: &'a str,
   /// The messages the turn answers.
   pub answers: &'a [i64],
@@ -331,7 +332,10 @@ pub async fn compose(
 
   let gateway = match turn.provider {
     REGISTERED_PROVIDER => {
-      Some(GatewayModel::registration(machine, &registration_named(ground, turn.model).await?))
+      let registration = registration_named(ground, turn.model).await?;
+      let window = crate::cards::window(ground, &registration, turn.card).await?;
+
+      Some(GatewayModel::registration(machine, &registration, window))
     }
     road if crate::chat_stand_in::member_declared(road) => {
       let provider = harness_providers::provider(road)
@@ -442,7 +446,7 @@ pub async fn compose(
   let registration = gateway.registration.as_ref();
   let (placement, kept) = match (registration, turn.resume) {
     (None, _) => (None, None),
-    (Some(_), _) if turn.card.is_some() => (turn.card.map(str::to_owned), None),
+    (Some(_), _) if turn.card.is_some() => (turn.card.map(|card| card.node.clone()), None),
     (Some(_), Some((_, Some(node)))) => (Some(node.to_owned()), Some(node.to_owned())),
     (Some(_), Some((_, None))) => (super::standing::place_registered(ground, turn.model).await?, None),
     (Some(_), None) => {

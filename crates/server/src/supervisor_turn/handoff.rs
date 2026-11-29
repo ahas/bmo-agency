@@ -227,7 +227,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
       prompt: &instruction,
       privileged: true,
       resume: Some((&due.session, due.placement.as_deref())),
-      card: card.as_ref().map(|card| card.node.as_str()),
+      card: card.as_ref(),
       run: &run_name,
       answers: &[],
       generation: &due.generation,

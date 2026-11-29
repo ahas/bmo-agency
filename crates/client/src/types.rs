@@ -747,7 +747,8 @@ pub struct Model {
   pub healthy: Option<bool>,
   /// When the engine behind it last answered a health probe, in unix seconds, where it ever has.
   pub last_answered_at: Option<i64>,
-  /// Its window; null for a model that is no registration.
+  /// Its window; null for a model that is no registration, and for a registration naming a card service, whose
+  /// runs read the window the instance on their card opened.
   pub context_tokens: Option<i64>,
   /// Its answer ceiling; null for a model that is no registration.
   pub answer_tokens: Option<i64>,

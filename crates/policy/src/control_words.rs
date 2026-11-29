@@ -303,6 +303,8 @@ pub struct RegistryWords {
   pub card_service: String,
   pub card_role_files: String,
   pub card_service_address: String,
+  pub no_window: String,
+  pub card_service_window: String,
   pub languages: String,
   pub account: String,
   pub unit: String,
@@ -406,6 +408,14 @@ pub struct CardWords {
   pub stopped: String,
   /// With `{entry}` and `{seconds}`.
   pub unserved: String,
+  /// With `{name}`, `{service}` and `{node}`.
+  pub no_window: String,
+  /// Where a window is read for a run that holds no card.
+  pub any_node: String,
+  /// With `{name}` and `{why}`.
+  pub window_unread: String,
+  /// With `{answer}`, `{name}`, `{window}` and `{node}`.
+  pub answer_past_window: String,
 }
 
 crate::part!(pub CONTROL_WORDS: ControlWords = "control-words.toml");

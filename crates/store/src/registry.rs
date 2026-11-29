@@ -13,7 +13,8 @@ pub struct Registration {
   pub name: String,
   pub label: String,
   pub model: String,
-  pub context_tokens: i64,
+  /// Its own window; none on a registration naming a card service, whose runs read the one its card opened.
+  pub context_tokens: Option<i64>,
   pub answer_tokens: i64,
   pub thinking: bool,
   pub walked: bool,
@@ -100,7 +101,7 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
     read.push(Registration {
       label: row.try_get("label")?,
       model: row.try_get("model")?,
-      context_tokens: whole(row, "context_tokens")?.unwrap_or(0),
+      context_tokens: whole(row, "context_tokens")?,
       answer_tokens: whole(row, "answer_tokens")?.unwrap_or(0),
       thinking: flag(row, "thinking")?,
       walked: flag(row, "walked")?,

@@ -362,7 +362,7 @@ async fn view(
   };
   let settings = Settings::of(db, agent).await?;
   let window = match &registration_name {
-    Some(name) => registration(db, name).await?.map(|held| held.context_tokens),
+    Some(name) => registration(db, name).await?.and_then(|held| held.context_tokens),
     None => None,
   };
   let pinned_model: Option<String> = None;
@@ -626,7 +626,7 @@ async fn checked<C: ConnectionTrait>(
 
   if let Some(generation) = body.get("generation") {
     let window = match &pinned {
-      Some(name) => registration(db, name).await?.map(|held| held.context_tokens),
+      Some(name) => registration(db, name).await?.and_then(|held| held.context_tokens),
       None => None,
     };
 

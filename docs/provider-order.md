@@ -174,7 +174,8 @@ person's run goes out inside its road is `docs/supply.md`.
   window, answer ceiling and thinking default (`docs/cache-fallback.md`, 「The Codex road is a member of the
   gateway」 and the sections after it).
 - **The registry's provider:** an offered registration, one with an address or naming a card service, each
-  with its window, answer ceiling and thinking default (`docs/own-llm.md`, 「Registered models」). A
+  with its answer ceiling and thinking default, and with its window where it holds one: one naming a card
+  service holds none, its runs reading the window its card's instance opened (`docs/own-llm.md`, 「Registered models」). A
   registration a supervisor's road, an agent's road or a repository's pin names is not removed, and the
   refusal names each row that names it.
 - **A catalogue that cannot be read at the moment a road is written** keeps the model rather than refusing

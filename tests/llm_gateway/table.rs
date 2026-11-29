@@ -16,7 +16,7 @@ fn registration(name: &str, addresses: Vec<RegisteredAddress>) -> Registration {
     name: name.into(),
     label: name.into(),
     model: "served-model".into(),
-    context_tokens: 32_768,
+    context_tokens: Some(32_768),
     answer_tokens: 4_096,
     thinking: false,
     walked: false,

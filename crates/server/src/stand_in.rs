@@ -136,7 +136,8 @@ async fn registered_step(db: &DatabaseConnection, key: &str, asked: &Mapping) ->
     profile.and_then(|one| one.thinking_answer_floor),
     settings.context_tokens,
   ) {
-    (true, Some(floor), Some(window)) => floor.min(window / 4),
+    // a window a card service reports none of caps nothing (docs/own-llm.md, 「The context window」)
+    (true, Some(floor), window) => window.map_or(floor, |window| floor.min(window / 4)),
     _ => 0,
   };
   let floor = profile.and_then(|one| one.answer_floor).unwrap_or(0).max(thinking_floor);

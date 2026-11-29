@@ -1186,7 +1186,7 @@ async fn a_job_on_a_registered_model_is_held_where_its_final_answer_is_a_tool_ca
     name: "coder-flash".into(),
     label: "Coder Flash".into(),
     model: "coder-flash".into(),
-    context_tokens: 262_144,
+    context_tokens: Some(262_144),
     answer_tokens: 16_384,
     thinking: false,
     walked: false,
@@ -1201,7 +1201,11 @@ async fn a_job_on_a_registered_model_is_held_where_its_final_answer_is_a_tool_ca
     addresses: vec![],
   };
   let door = agency_server::lines::chat::Door::Gateway {
-    held: Box::new(agency_server::lines::standing::GatewayModel::registration(&machine, &registration)),
+    held: Box::new(agency_server::lines::standing::GatewayModel::registration(
+      &machine,
+      &registration,
+      262_144,
+    )),
     placement: None,
   };
   let job = Apart {

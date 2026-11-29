@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use harness_providers::claude_code::ClaudeCode;
 use harness_providers::registered::Registered;
 use harness_providers::{Machine, Provider};
+use policy::control_words::CONTROL_WORDS;
+use policy::fill_marks;
 use policy::providers::registered::REGISTERED;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -447,7 +449,8 @@ pub async fn registered_command(
     .map_err(|refused| fault(refused.error))?
     .filter(|held| held.offered())
     .ok_or_else(|| fault(format!("{}: {}", REGISTERED.presence.not_registered, run.model)))?;
-  let model = GatewayModel::registration(machine, &held);
+  let window = crate::cards::window(ground, &held, None).await?;
+  let model = GatewayModel::registration(machine, &held, window);
   let sampling = worker_sampling(ground, worker)
     .await?
     .map(|sampling| serde_json::to_string(&sampling))
@@ -518,13 +521,14 @@ pub struct GatewayModel {
 }
 
 impl GatewayModel {
-  /// A registration's model, its home under the registry's homes.
-  pub fn registration(machine: &Machine, held: &registry::Registration) -> Self {
+  /// A registration's model, its home under the registry's homes, sized to the window a run on it reads
+  /// (`cards::window`).
+  pub fn registration(machine: &Machine, held: &registry::Registration, window: i64) -> Self {
     Self {
       name: held.name.clone(),
       label: held.label.clone(),
       home: Registered::home(machine, &held.name),
-      context_tokens: held.context_tokens,
+      context_tokens: window,
       answer_tokens: held.answer_tokens,
       thinking: held.thinking,
       registration: Some(held.clone()),
@@ -629,6 +633,27 @@ pub async fn gateway_command(
     Placing::At(node) => node,
   };
   let placed = held.placed(&placement);
+  let answer_tokens = answer_tokens.unwrap_or(held.answer_tokens);
+
+  // A window read from a card leaves the answer ceiling unchecked until now: one that leaves no room in it is
+  // refused, since the program would fold at once and the engine refuse every request.
+  if held
+    .registration
+    .as_ref()
+    .is_some_and(|registration| registration.card_service.is_some())
+    && answer_tokens >= held.context_tokens
+  {
+    return Err(fault(fill_marks(
+      &CONTROL_WORDS.cards.answer_past_window,
+      &[
+        ("answer", &answer_tokens.to_string()),
+        ("name", &held.name),
+        ("window", &held.context_tokens.to_string()),
+        ("node", placement.as_deref().unwrap_or(&CONTROL_WORDS.cards.any_node)),
+      ],
+    )));
+  }
+
   // A person's run goes out under their own call key, and on their own key's member where its supply is
   // personal and its member is not theirs already (docs/own-llm.md, 「The keys」 and 「Personal members」;
   // docs/supply.md, 「Owned supply」).
@@ -681,9 +706,7 @@ pub async fn gateway_command(
       .map(|(name, value)| (name.clone(), Some(value.clone()))),
   );
 
-  for (variable, value) in
-    gateway_variables(ground, held, &home, &name, answer_tokens.unwrap_or(held.answer_tokens), &headers)
-  {
+  for (variable, value) in gateway_variables(ground, held, &home, &name, answer_tokens, &headers) {
     env.insert(variable.to_owned(), value);
   }
 

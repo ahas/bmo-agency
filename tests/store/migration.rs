@@ -6,9 +6,10 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
-  AGENT_FALLBACKS, AGENT_LABEL, BASELINE, BEFORE, FRONT_TABLES_GONE, JOB_END_CAUSE, JOB_START_TOLD,
-  MIGRATIONS_TABLE, Migrator, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES, SEAT_UNITS,
-  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
+  AGENT_FALLBACKS, AGENT_LABEL, BASELINE, BEFORE, CARD_WINDOW, FRONT_TABLES_GONE, JOB_END_CAUSE,
+  JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES,
+  SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, TRANSLITERATOR_OWN_ROAD,
+  UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -28,6 +29,7 @@ const JOB_END_CAUSE_SQL: &str = include_str!("../../crates/store/src/migration/j
 const AGENT_FALLBACKS_SQL: &str = include_str!("../../crates/store/src/migration/agent_fallbacks.sql");
 const AGENT_LABEL_SQL: &str = include_str!("../../crates/store/src/migration/agent_label.sql");
 const QUEUE_NOTICES_SQL: &str = include_str!("../../crates/store/src/migration/queue_notices.sql");
+const CARD_WINDOW_SQL: &str = include_str!("../../crates/store/src/migration/card_window.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -238,6 +240,7 @@ fn every_run() -> Vec<String> {
       AGENT_LABEL.to_owned(),
       QUEUE_NOTICES.to_owned(),
       TRANSLITERATOR_OWN_ROAD.to_owned(),
+      CARD_WINDOW.to_owned(),
     ])
     .collect()
 }
@@ -286,6 +289,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(AGENT_FALLBACKS_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_LABEL_SQL).await.unwrap();
   laid.db().execute_unprepared(QUEUE_NOTICES_SQL).await.unwrap();
+  laid.db().execute_unprepared(CARD_WINDOW_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

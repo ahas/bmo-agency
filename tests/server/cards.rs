@@ -5,8 +5,9 @@
 //! with their lease, a seat's
 //! admission reading its demand as it stands, a seat standing on its caller's own demand with none asked,
 //! one card shared by the runs out at once on a registration, kept for the runs still out when one is
-//! let go and given back, granted or still waiting, once none is; and a turn's card wait carried as the
-//! turn's typed state and its job's hold until the grant clears it.
+//! let go and given back, granted or still waiting, once none is; a turn's card wait carried as the
+//! turn's typed state and its job's hold until the grant clears it; and a run sized to the window its card's
+//! instance opened, never to one the registration types.
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -16,7 +17,7 @@ use std::time::Duration;
 use agency_server::cards::{
   Ask, Asking, CardWait, Gateway, SharedAsk, Sharing, WaitTold, give_back_lease, give_back_left,
   give_back_on, give_back_with_leases, hold_on, holding, only_supervisor_of_room, seat_card_on, share,
-  supervisor_rank, taken_from, terms, until_taken, watch_turn,
+  supervisor_rank, taken_from, terms, until_taken, watch_turn, window,
 };
 use agency_server::control::registry::{change, registration, view};
 use agency_server::herdr_backend::TurnChanged;
@@ -59,7 +60,7 @@ struct StandIn {
 type Shared = Arc<Mutex<StandIn>>;
 
 fn card(stand_in: &StandIn) -> Value {
-  json!([{ "nodeName": "n1", "address": stand_in.engine, "keyFile": stand_in.key_file }])
+  json!([{ "nodeName": "n1", "address": stand_in.engine, "keyFile": stand_in.key_file, "contextTokens": 131_072 }])
 }
 
 async fn ask(State(shared): State<Shared>, Json(body): Json<Value>) -> impl IntoResponse {
@@ -156,6 +157,22 @@ async fn stand_in(grant_after: u32, lends: bool, key_file: &str) -> (Master, Sha
     .route("/demands", axum::routing::post(ask))
     .route("/demands/{id}", get(read).delete(give_back))
     .route("/health", get(|| async { Json(json!({ "context": 65_536 })) }))
+    // The picture: `arena` standing on two nodes whose instances opened different windows, `bare` on one
+    // whose service reports none.
+    .route(
+      "/cluster",
+      get(|| async {
+        Json(json!({ "services": [
+          { "serviceName": "arena", "instances": [
+            { "nodeName": "n1", "address": "http://n1.test", "keyFile": null, "contextTokens": 131_072, "demands": 0 },
+            { "nodeName": "n2", "address": "http://n2.test", "keyFile": null, "contextTokens": 65_536, "demands": 0 },
+          ] },
+          { "serviceName": "bare", "instances": [
+            { "nodeName": "n3", "address": "http://n3.test", "keyFile": null, "demands": 0 },
+          ] },
+        ] }))
+      }),
+    )
     // The gateway's table: the granted card's entry served.
     .route("/v1/models", get(|| async { Json(json!({ "data": [{ "id": "flash@n1", "owned_by": "gateway" }] })) }))
     .with_state(shared.clone());
@@ -261,6 +278,7 @@ async fn a_run_waits_with_no_clock_until_its_demand_is_granted_and_gives_it_back
 
   assert_eq!(held.node, "n1");
   assert!(held.asked && !held.lent, "{held:?}");
+  assert_eq!(held.context_tokens, Some(131_072), "the window the card's instance opened is held");
   assert_eq!(said, vec!["Waiting for a card of arena: Every card is in use.".to_owned()]);
   assert_eq!(shared.lock().unwrap().reads[&held.demand], 4, "read until granted, however many reads");
   assert_eq!(shared.lock().unwrap().asked[0]["workKey"], "session-1");
@@ -471,6 +489,7 @@ async fn naming_a_card_service_takes_the_addresses_away_and_refuses_new_ones() {
 
   assert_eq!(held.card_service.as_deref(), Some("arena"));
   assert!(held.role_files && held.addresses.is_empty() && held.offered());
+  assert_eq!(held.context_tokens, None, "the window is its card's, so it keeps none of its own");
   assert!(held.holds_node("n4"), "a session goes wherever its demand is granted");
 
   let refused = change(db, data.path(), &address).await.unwrap();
@@ -481,6 +500,18 @@ async fn naming_a_card_service_takes_the_addresses_away_and_refuses_new_ones() {
 
   assert_eq!(shown["registrations"][0]["cardService"], "arena");
   assert_eq!(shown["registrations"][0]["roleFiles"], true);
+  assert!(shown["registrations"][0]["contextTokens"].is_null());
+
+  let typed =
+    change(db, data.path(), &json!({ "action": "save", "name": "flash", "contextTokens": 8_192 }))
+      .await
+      .unwrap();
+
+  assert!(
+    matches!(&typed, Err(why) if why.contains("arena")),
+    "a window typed beside the card's: {typed:?}"
+  );
+  assert_eq!(registration(db, "flash").await.unwrap().unwrap().context_tokens, None);
 
   let bad = change(db, data.path(), &save(json!({ "cardService": "Not A Service" }))).await.unwrap();
 
@@ -493,6 +524,76 @@ async fn naming_a_card_service_takes_the_addresses_away_and_refuses_new_ones() {
   assert!(
     held.card_service.is_none() && !held.offered(),
     "no address and no card service is offered nowhere"
+  );
+  assert_eq!(
+    held.context_tokens,
+    Some(32_768),
+    "one served at its own addresses holds its own window again"
+  );
+}
+
+#[tokio::test]
+async fn a_run_is_sized_to_the_window_its_card_s_instance_opened_and_refused_where_none_is_reported() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_, shared) = stand_in(1, false, &key_file(&home)).await;
+  let base = shared.lock().unwrap().base.clone();
+  let service = agency_server::Service::new(
+    scratch.db().clone(),
+    agency_server::config::Config::read(|name| (name == "AGENCY_ARBITER_URL").then(|| base.clone()))
+      .unwrap(),
+  );
+  let ground = agency_server::places::Ground::new(
+    &service,
+    &harness_providers::Machine::with_env(
+      vec![("HOME".to_owned(), home.path().to_string_lossy().into_owned())],
+      home.path().join("data"),
+    ),
+    None,
+  );
+
+  for (name, card_service) in [("flash", Some("arena")), ("bare", Some("bare")), ("own", None)] {
+    let mut body = json!({ "action": "save", "name": name, "model": name, "answerTokens": 4_096 });
+
+    match card_service {
+      Some(card_service) => body["cardService"] = json!(card_service),
+      None => body["contextTokens"] = json!(32_768),
+    }
+
+    change(scratch.db(), home.path(), &body).await.unwrap().unwrap();
+  }
+
+  let flash = registration(scratch.db(), "flash").await.unwrap().unwrap();
+  let bare = registration(scratch.db(), "bare").await.unwrap().unwrap();
+  let own = registration(scratch.db(), "own").await.unwrap().unwrap();
+  let card = |node: &str, opened: Option<i64>| agency_server::cards::Held {
+    demand: 1,
+    node: node.to_owned(),
+    service: "arena".to_owned(),
+    asked: true,
+    within: None,
+    lent: false,
+    context_tokens: opened,
+  };
+
+  assert_eq!(window(&ground, &flash, Some(&card("n1", Some(131_072)))).await.unwrap(), 131_072);
+  assert_eq!(
+    window(&ground, &flash, None).await.unwrap(),
+    65_536,
+    "with no card, the least any instance opened"
+  );
+  assert_eq!(
+    window(&ground, &own, None).await.unwrap(),
+    32_768,
+    "one at its own addresses keeps its own"
+  );
+
+  let unknown = window(&ground, &flash, Some(&card("n2", None))).await.unwrap_err();
+
+  assert!(unknown.detail.contains("arena") && unknown.detail.contains("n2"), "{unknown:?}");
+  assert!(
+    window(&ground, &bare, None).await.is_err(),
+    "no instance reports a window: unknown, not guessed"
   );
 }
 
@@ -508,7 +609,7 @@ async fn shared_ask(
     db,
     data.path(),
     &json!({
-      "action": "save", "name": "flash", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+      "action": "save", "name": "flash", "model": "m", "answerTokens": 4_096,
       "cardService": "arena", "roleFiles": true,
     }),
   )
@@ -665,7 +766,7 @@ async fn a_seat_s_admission_reads_its_demand_as_it_stands_and_answers_at_once() 
     scratch.db(),
     data.path(),
     &json!({
-      "action": "save", "name": "flash", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+      "action": "save", "name": "flash", "model": "m", "answerTokens": 4_096,
       "cardService": "arena", "roleFiles": true,
     }),
   )
@@ -715,7 +816,7 @@ async fn a_seat_standing_on_its_caller_s_own_demand_asks_none_and_leaves_it_to_i
     scratch.db(),
     data.path(),
     &json!({
-      "action": "save", "name": "flash", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+      "action": "save", "name": "flash", "model": "m", "answerTokens": 4_096,
       "cardService": "arena", "roleFiles": true,
     }),
   )

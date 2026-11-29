@@ -198,7 +198,7 @@ impl Route for ProviderModels {
           "efforts": model.efforts,
           "free": model.free,
           "inService": model.in_service,
-          "contextTokens": size.map(|size| size.0),
+          "contextTokens": size.and_then(|size| size.0),
           "answerTokens": size.map(|size| size.1),
           "thinking": size.map(|size| size.2),
         })
@@ -215,12 +215,13 @@ impl Route for ProviderModels {
 crate::moved!(ProviderModels);
 
 /// Each model's window, answer ceiling and thinking default, where its provider states them: the registry's
-/// registrations, and a gateway road's members; none for a provider whose catalogue states none.
+/// registrations, and a gateway road's members; none for a provider whose catalogue states none. A registration
+/// naming a card service states no window, since a run on it reads the one its card's instance opened.
 async fn model_sizes(
   ground: &Ground,
   provider: &dyn harness_providers::Provider,
   name: &str,
-) -> Result<std::collections::HashMap<String, (i64, i64, bool)>, Refused> {
+) -> Result<std::collections::HashMap<String, (Option<i64>, i64, bool)>, Refused> {
   if provider.unregistered().is_some() {
     return Ok(
       registry::registrations(&ground.db)
@@ -239,7 +240,7 @@ async fn model_sizes(
     harness_providers::member::road_members(&ground.machine(), name)
       .unwrap_or_default()
       .into_iter()
-      .map(|held| (held.member.name, (held.context_tokens, held.answer_tokens, held.thinking)))
+      .map(|held| (held.member.name, (Some(held.context_tokens), held.answer_tokens, held.thinking)))
       .collect(),
   )
 }

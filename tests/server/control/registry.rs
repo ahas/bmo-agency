@@ -245,5 +245,5 @@ async fn one_model_is_registered_once_for_one_owner() {
   let untouched = serde_json::json!({ "action": "save", "name": "first", "contextTokens": 65_536 });
 
   change(db, data.path(), &untouched).await.unwrap().unwrap();
-  assert_eq!(registration(db, "first").await.unwrap().unwrap().context_tokens, 65_536);
+  assert_eq!(registration(db, "first").await.unwrap().unwrap().context_tokens, Some(65_536));
 }
