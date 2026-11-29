@@ -90,7 +90,7 @@ seeds. The other crates and the server reach the store only through it.
     slot's balance — its `mode` and `account` naming it, its `amount`, its `currency`, when it was
     seen, and the request allowance read with it, used, ceiling, left and what it covers, each none where its
     provider states none (`docs/usage-windows.md`, 「Balances」);
-  - the roles' agents: `role_agents`, one row a seat of a role — its name, its role, the account whose seat it
+  - the roles' agents: `role_agents`, one row a seat of a role — its name (its key), its label or none, its role, the account whose seat it
     is or none, the provider and model
     its runs go out on or none, the effort, thinking, answer ceiling and advisor there, whether it is switched on,
     whether its kept session is kept warm, whether its runs keep their sessions, its compaction threshold or none,

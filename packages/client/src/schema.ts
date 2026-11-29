@@ -5783,7 +5783,13 @@ export interface components {
          *     road its runs go out on.
          */
         RoleAgent: {
+            /** @description its key, which every reference names it by and which never changes */
             name: string;
+            /**
+             * @description the name a screen shows it by, unique among its owner's agents; null where its key stands for it
+             * @default null
+             */
+            label: string | null;
             role: string;
             /**
              * Format: int64

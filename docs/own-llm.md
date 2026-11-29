@@ -121,9 +121,13 @@ never the model's name.
 ### What a registration holds
 
 - **Its name:** lowercase letters, digits and hyphens, beginning with a letter, unique in the registry.
-  It is the name the gateway serves it under, the model the registry's provider lists, and what an
-  order's entry, a repository's pin and a held session name. It is fixed once made.
-- **Its label:** how a screen shows it.
+  It is its key: the name the gateway serves it under, the model the registry's provider lists, and what an
+  order's entry, an agent's road, a repository's pin and a held session name. It is fixed once made.
+- **Its label:** the name a screen and a person show it by, any characters a person reads up to the
+  policy's length, a slash among them. Renaming a registration is changing its label, through the change
+  route like any other field, so no reference breaks. No two registrations of one owner are shown alike: a
+  label another registration of the same owner is shown by or named is refused, case aside, naming that
+  registration. The label is never a reference.
 - **Its addresses,** one or more, each a node the same model is served on: an OpenAI-compatible chat
   completions address ending in `/chat/completions`; a short label, unique within the registration,
   that names the node; a key or none (「The keys」 below); and whether the instance behind it keeps role

@@ -378,7 +378,8 @@ pub async fn change_model<C: ConnectionTrait>(db: &C, name: &str, model: &str) -
   Ok(())
 }
 
-/// Refuses a registration serving a model another registration of the same owner already serves, so one
+/// Refuses a registration shown by the label another registration of the same owner is shown by or named,
+/// and one serving a model another registration of the same owner already serves, so one
 /// model's settings stand in one place (docs/own-llm.md, 「What a registration holds」): the model `model`
 /// names, or the one the registration holds where it names none. A save reads it after its write inside its
 /// own transaction, so a refusal there leaves nothing written.
@@ -394,6 +395,26 @@ async fn registered_once<C: ConnectionTrait>(db: &C, name: &str, model: Option<&
       && other.owner_account == this.owner_account
       && other.owner_unit == this.owner_unit
   });
+
+  let label = this.label.to_lowercase();
+  let shown_alike = held.iter().find(|other| {
+    other.name != this.name
+      && other.owner_account == this.owner_account
+      && other.owner_unit == this.owner_unit
+      && (other.label.to_lowercase() == label || other.name.to_lowercase() == label)
+  });
+
+  if let Some(other) = shown_alike {
+    return refused(
+      "label",
+      format!(
+        "The registration {other} is already shown as {shown}, and no two registrations of one owner are shown \
+         alike. Choose another label, or change {other}'s first.",
+        other = other.name,
+        shown = this.label,
+      ),
+    );
+  }
 
   match twin {
     None => Ok(()),

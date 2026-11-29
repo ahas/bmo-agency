@@ -50,6 +50,7 @@ async fn a_roles_row_is_read_whole_and_a_role_the_store_does_not_hold_gives_noth
 fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents::RoleAgent {
   agency_server::role_agents::RoleAgent {
     name: name.to_owned(),
+    label: None,
     role: "translating".to_owned(),
     owner_account: None,
     owner_unit: None,

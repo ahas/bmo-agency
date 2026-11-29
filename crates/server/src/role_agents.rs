@@ -13,7 +13,11 @@ use crate::order::Entry;
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoleAgent {
+  /// Its key, which every reference names it by and which never changes.
   pub name: String,
+  /// The name a screen and a person show it by, none where its key stands for it; unique among the agents of
+  /// its owner, and never a reference (docs/role-agents.md, 「What an agent row holds」).
+  pub label: Option<String>,
   pub role: String,
   /// The login account whose seat it is, none for the deployment's own (docs/role-agents.md).
   pub owner_account: Option<i64>,
@@ -76,6 +80,7 @@ impl RoleAgent {
 
     Ok(Self {
       name: row.try_get("", "name")?,
+      label: text("label")?,
       role: row.try_get("", "role")?,
       provider: text("provider")?,
       model: text("model")?,
@@ -102,6 +107,11 @@ impl RoleAgent {
         .and_then(|kept| serde_json::from_str(&kept).ok())
         .unwrap_or_default(),
     })
+  }
+
+  /// The name it is shown by: its label, else its key.
+  pub fn shown(&self) -> &str {
+    self.label.as_deref().unwrap_or(&self.name)
   }
 
   /// Every road a run of it may go out on, in the order they are asked: its own, then its fallbacks; none where
@@ -257,6 +267,19 @@ pub async fn named<C: ConnectionTrait>(db: &C, name: &str) -> Result<Option<Role
     .transpose()
 }
 
+/// Another agent of the same owner shown by the name `agent` is shown by, none where its name is its own
+/// (docs/role-agents.md, 「What an agent row holds」). Names are told apart as a person reads them, case aside.
+pub async fn shown_twin<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<Option<RoleAgent>, Fault> {
+  let shown = agent.shown().to_lowercase();
+
+  Ok(every(db).await?.into_iter().find(|other| {
+    other.name != agent.name
+      && other.owner_account == agent.owner_account
+      && other.owner_unit == agent.owner_unit
+      && (other.shown().to_lowercase() == shown || other.name.to_lowercase() == shown)
+  }))
+}
+
 /// The name an agent added with none is given: its role and the first number no agent of the role holds.
 pub async fn next_name<C: ConnectionTrait>(db: &C, role: &str) -> Result<String, Fault> {
   let held: Vec<String> = every(db).await?.into_iter().map(|agent| agent.name).collect();
@@ -284,8 +307,9 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
     r#"INSERT INTO "role_agents"
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
-          "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+          "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
+         $22)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -295,7 +319,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "skills" = excluded."skills", "sessions" = excluded."sessions",
          "owner_account" = excluded."owner_account", "owner_unit" = excluded."owner_unit",
          "home_node" = excluded."home_node", "advisor" = excluded."advisor",
-         "follows_asker" = excluded."follows_asker", "fallbacks" = excluded."fallbacks""#,
+         "follows_asker" = excluded."follows_asker", "fallbacks" = excluded."fallbacks",
+         "label" = excluded."label""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -318,6 +343,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.advisor.clone().into(),
       agent.follows_asker.map(i64::from).into(),
       serde_json::to_string(&agent.fallbacks).unwrap_or_else(|_| "[]".to_owned()).into(),
+      agent.label.clone().into(),
     ],
   )
   .await?;
@@ -349,7 +375,9 @@ pub async fn listing<C: ConnectionTrait>(db: &C, role: &str) -> Result<String, F
         "free"
       };
 
-      format!("- {}: {road}, {standing}", agent.name)
+      let shown = agent.label.as_deref().map(|label| format!(" (shown as {label})")).unwrap_or_default();
+
+      format!("- {}{shown}: {road}, {standing}", agent.name)
     })
     .collect();
 

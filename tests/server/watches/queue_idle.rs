@@ -75,6 +75,7 @@ fn standing(open: Vec<Open>, free: &[&str]) -> Standing {
 fn agent(name: &str, role: &str, model: &str) -> RoleAgent {
   RoleAgent {
     name: name.to_owned(),
+    label: None,
     role: role.to_owned(),
     owner_account: None,
     owner_unit: None,

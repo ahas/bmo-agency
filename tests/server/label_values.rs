@@ -14,6 +14,7 @@ use crate::support::scratch::Scratch;
 fn agent(name: &str, role: &str, road: Option<(&str, &str)>, enabled: bool) -> RoleAgent {
   RoleAgent {
     name: name.to_owned(),
+    label: None,
     role: role.to_owned(),
     owner_account: None,
     owner_unit: None,

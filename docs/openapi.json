@@ -19792,7 +19792,16 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "its key, which every reference names it by and which never changes"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the name a screen shows it by, unique among its owner's agents; null where its key stands for it",
+            "default": null
           },
           "role": {
             "type": "string"
@@ -19942,6 +19951,7 @@
         },
         "required": [
           "name",
+          "label",
           "role",
           "ownerAccount",
           "ownerUnit",

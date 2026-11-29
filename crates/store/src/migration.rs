@@ -16,6 +16,7 @@ mod m20271128_000001_supervisor_accounts;
 mod m20271129_000001_job_start_told;
 mod m20271129_000002_job_end_cause;
 mod m20271129_000003_agent_fallbacks;
+mod m20271129_000004_agent_label;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -269,6 +270,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271129_000001_job_start_told::Migration),
       Box::new(m20271129_000002_job_end_cause::Migration),
       Box::new(m20271129_000003_agent_fallbacks::Migration),
+      Box::new(m20271129_000004_agent_label::Migration),
     ]
   }
 

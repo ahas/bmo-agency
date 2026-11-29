@@ -3923,7 +3923,11 @@ pub struct RoleChange {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoleAgent {
+  /// its key, which every reference names it by and which never changes
   pub name: String,
+  /// the name a screen shows it by, unique among its owner's agents; null where its key stands for it
+  #[serde(default)]
+  pub label: Option<String>,
   pub role: String,
   /// the login account whose seat it is; null for the deployment's own
   #[serde(default)]

@@ -48,8 +48,15 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **Kept in agency's store,** the `role_agents` table (`docs/store.md`), one row an agent:
   - **its owners,** `ownerAccount`, the login account whose seat it is, or `ownerUnit`, the organisation unit
     whose seat it is, neither for the deployment's own and never both;
-  - **its name,** its key, kebab-case, which a screen and a log show the agent by; an agent added with no
-    name is named after its role and a number, `coder-01`;
+  - **its name,** its key, kebab-case and fixed once the agent is added, which every reference names it by: an
+    item's `agent=` label, a run's record, a session, a log; an agent added with no name is named after its role
+    and a number, `coder-01`;
+  - **its label,** the name a screen, a listing and a person show it by, or none where its key stands for it.
+    A label holds any characters a person reads, a slash among them, up to 64, and is changed like any other
+    field (`role-agent set <key> --set label=…`, null giving the key back), so renaming an agent breaks no
+    reference. No two agents of one owner are shown alike: a label another agent of the same owner is shown
+    by, or that is another's key, is refused, case aside, naming that agent and the step past it. The label is
+    a check for a person's eyes and never a reference: nothing finds an agent by it;
   - **its role,** one the store holds;
   - **its road:** `provider` and `model`, both or neither, with `effort`, `thinking` (`on`, `off` or the
     provider's own), `answerTokens` and `advisor` (the model its program may consult, or none;
@@ -299,8 +306,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   carry, a model its provider does not hold, a provider without a model or a model without a provider, a
   bundle the policy does not declare, a skill no plugin of the release carries, and an advisor its provider
   does not take or its model is not paired with (`docs/provider-order.md`, 「The advisor」).
-- **`PATCH /role-agents/{agentName}`** changes any field of the row, each judged as the add judges it; a
-  field set to null is cleared, which for an override gives the role's own back.
+- **`PATCH /role-agents/{agentName}`** changes any field of the row but its key, each judged as the add
+  judges it; a field set to null is cleared, which for an override gives the role's own back. Renaming an
+  agent is changing its `label`. A label taken is refused 409 `label-taken` on the add and the change alike.
 - **`DELETE /role-agents/{agentName}`** removes an agent, and is refused 409 while it carries a run.
 - **An account removed for good takes every agent seated for it,** each slot request of the account given back first
   and the role session bound to it ended, so no run is left carrying one (`docs/api.md`, 「owners and organisation

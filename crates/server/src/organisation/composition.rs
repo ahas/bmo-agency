@@ -162,6 +162,7 @@ pub async fn role_off(ground: &Ground, person: i64, role: &str) -> bool {
 pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
   RoleAgent {
     name: name.unwrap_or_default(),
+    label: None,
     role: role.to_owned(),
     provider: None,
     model: None,

@@ -48,6 +48,7 @@ async fn account_service(composition: Value) -> (String, tokio::task::JoinHandle
 fn template(role: &str) -> RoleAgent {
   RoleAgent {
     name: format!("{role}-01"),
+    label: None,
     role: role.to_owned(),
     provider: None,
     model: None,

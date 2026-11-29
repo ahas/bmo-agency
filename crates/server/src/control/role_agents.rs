@@ -110,6 +110,31 @@ fn names(value: &Value, field: &str) -> Result<Option<Vec<String>>, Refused> {
   }
 }
 
+// The longest name an agent is shown by.
+const LABEL_MOST: usize = 64;
+
+// The agent's shown name held unique among its owner's agents, so no two read alike to a person; the key stays
+// every reference's (docs/role-agents.md, 「What an agent row holds」).
+async fn shown_once(ground: &Ground, agent: &RoleAgent) -> Result<(), Refused> {
+  let Some(twin) = role_agents::shown_twin(&ground.db, agent).await? else {
+    return Ok(());
+  };
+
+  Err(
+    Refused::new(
+      StatusCode::CONFLICT,
+      format!(
+        "The agent {twin} is already shown as {shown}, and no two agents of one owner are shown alike. Choose \
+         another label with `bmo role-agent set {name} --set label=<name>`, or change {twin}'s first.",
+        twin = twin.name,
+        shown = agent.shown(),
+        name = agent.name,
+      ),
+    )
+    .with_code("label-taken"),
+  )
+}
+
 /// The body's fields laid over an agent, each judged: its road against its role's line.
 pub(crate) async fn judged(
   ground: &Ground,
@@ -140,6 +165,22 @@ pub(crate) async fn judged(
 
   if agent.owner_account.is_some() && agent.owner_unit.is_some() {
     return Err(unprocessable("A row stands under an account or under a unit, never under both."));
+  }
+
+  // The name it is shown by, apart from its key; null gives the key back (docs/role-agents.md, 「What an agent row
+  // holds」). Any characters a person reads stand in it, a slash among them.
+  if let Some(label) = body.get("label") {
+    agent.label = text(label, "label")?;
+
+    if agent
+      .label
+      .as_ref()
+      .is_some_and(|label| label.chars().count() > LABEL_MOST || label.chars().any(char::is_control))
+    {
+      return Err(unprocessable(format!(
+        "label: at most {LABEL_MOST} characters with no control character, or null to show the agent by its key."
+      )));
+    }
   }
 
   // The node its runs stand on, its home (docs/role-agents.md, 「What an agent is」); null gives this machine
@@ -479,6 +520,7 @@ impl Route for RoleAgentCreate {
 
     let fresh = RoleAgent {
       name,
+      label: None,
       role,
       provider: None,
       model: None,
@@ -519,6 +561,7 @@ impl Route for RoleAgentCreate {
 
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), acting, &mut agent).await?;
+    shown_once(call.ground(), &agent).await?;
     role_agents::write(db, &agent).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
@@ -549,6 +592,7 @@ impl Route for RoleAgentChange {
 
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), acting, &mut agent).await?;
+    shown_once(call.ground(), &agent).await?;
     role_agents::write(db, &agent).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);

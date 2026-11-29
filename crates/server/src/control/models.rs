@@ -999,7 +999,8 @@ impl Route for CreateModel {
 
 crate::moved!(CreateModel);
 
-/// A model's registration changed: the model name it is registered under, the card service its engine is,
+/// A model's registration changed: the model name it is registered under, the label it is shown by, the card
+/// service its engine is,
 /// whether that service's instances keep role files, the languages it writes results in, the account it
 /// belongs to and the unit it stands under, each where the body names it. The account a registration belongs
 /// to is the owner's to set: a member's call naming it is refused (docs/supply.md, 「Owned supply」). A unit
@@ -1008,7 +1009,7 @@ crate::moved!(CreateModel);
 pub struct ChangeModel;
 
 // The fields of a registration a change hands to the registry beside its model name.
-const CHANGED_FIELDS: [&str; 5] = ["cardService", "roleFiles", "languages", "account", "unit"];
+const CHANGED_FIELDS: [&str; 6] = ["label", "cardService", "roleFiles", "languages", "account", "unit"];
 
 impl Route for ChangeModel {
   const METHOD: Method = Method::PATCH;
@@ -1042,7 +1043,8 @@ impl Route for ChangeModel {
     if model.is_none() && !fields {
       return Err(Refused::new(
         StatusCode::BAD_REQUEST,
-        "model, cardService, roleFiles, languages, account or unit is required",
+        "model, label, cardService, roleFiles, languages, account or unit is required; `bmo agency agent \
+         --registered` shows each registration's fields as they stand",
       ));
     }
 

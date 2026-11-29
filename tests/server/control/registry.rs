@@ -187,4 +187,23 @@ async fn one_model_is_registered_once_for_one_owner() {
 
   assert!(matches!(&moved, Err(Fault::Field(field, _)) if field == "model"));
   assert_eq!(registration(db, "second").await.unwrap().unwrap().model, "other-file");
+
+  let mut relabel = serde_json::json!({ "action": "save", "name": "second", "label": "Q38FN/DQ8" });
+
+  change(db, data.path(), &relabel).await.unwrap().unwrap();
+  assert_eq!(
+    registration(db, "second").await.unwrap().unwrap().label,
+    "Q38FN/DQ8",
+    "renamed by its label"
+  );
+
+  relabel["label"] = serde_json::json!("FIRST");
+
+  let shown_alike = change(db, data.path(), &relabel).await.unwrap();
+
+  assert!(
+    shown_alike.is_err_and(|sentence| sentence.contains("first")),
+    "a label another is named by"
+  );
+  assert_eq!(registration(db, "second").await.unwrap().unwrap().label, "Q38FN/DQ8");
 }
