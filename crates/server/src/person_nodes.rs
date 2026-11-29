@@ -63,6 +63,22 @@ pub async fn every(db: &DatabaseConnection) -> Result<Vec<PersonNode>, Refusal> 
   Ok(rows.iter().map(of_row).collect::<Result<_, _>>()?)
 }
 
+/// The record of an account on a node, where one stands.
+pub async fn record_of<C: ConnectionTrait>(
+  db: &C,
+  account: &str,
+  node: &str,
+) -> Result<Option<PersonNode>, Refusal> {
+  let row = one(
+    db,
+    r#"SELECT * FROM "person_nodes" WHERE "owner_account" = $1 AND "node" = $2"#,
+    vec![account.into(), node.into()],
+  )
+  .await?;
+
+  Ok(row.as_ref().map(of_row).transpose()?)
+}
+
 /// The node an account's runs stand on: its default node, else its own node, else the newest of the nodes its records
 /// name, else its isolation node;
 /// none for the administrator's account, whose runs are the owner's own (docs/account-isolation.md,

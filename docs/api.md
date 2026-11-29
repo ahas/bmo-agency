@@ -1873,6 +1873,11 @@ where the shell stands in an agent's program, else the owner.
   The service that binds an account to a machine sets its record once the machine is proven, and again when the
   account is bound to another; setting one node leaves the account's other records standing, and setting one
   `default` clears the mark on the account's others.
+- **A record is keyed by the account and the node,** the node by its key, the node service's `name`, never the
+  label it is shown by (`docs/person-nodes.md`, 「Working an account's records」). The default node is chosen by
+  setting a record `default`: a PUT carries every mark, so a caller changing one mark reads the record from the
+  listing and sends the others as they stand, as `bmo-agency node person set` and agency's person-node tools do
+  (`docs/tools.md`, 「The person-node tools」).
 - **A body may name `coOwned` as `shared`,** the mark's older name, read the same; a body naming both with
   different values is 400.
 - **The node is one the node service keeps as a hub node reserved for no service,** or, for the administrator's
@@ -2755,7 +2760,7 @@ input, so `bmo` finds it from any directory.
 | `reload` | `--path <file>`, repeatable, and `--now` | the store, the checkouts and the deploy tree, and the service for the documents moved |
 | `node work` (`work-node`) | `setup <node> [--root <dir>] [--install]`, `check`, `sync`, `runs <node> on\|off`, `remove <node>` or `teardown <node>`, the last an account's isolation node alone (`docs/account-isolation.md`, 「Taking it down」); no step lists the workplaces | the store, the node service, herdr, and for a teardown this machine's users, units and firewall |
 | `node claude-token` | `<account>`, and `--paste` to take a token from standard input | the store, and the account's program on this machine |
-| `node person` | none to list every account's node; `<account> <node>` to set one, with `--shared` where the node is shared with other accounts; `<account> --clear` to take it away | the store, and the node service for the node |
+| `node person` | `list [<account>]`, every record or one account's; `show <account> <node>`; `add <account> <node> [--own] [--co-owned] [--default]`, a record the account does not hold yet; `set <account> <node> [--own true\|false] [--co-owned true\|false] [--default true\|false]`, the marks named changed on a record that stands, the others kept; `remove <account> <node>`, or `remove <account> --all` for every record of the account (`docs/person-nodes.md`, 「Working an account's records」) | the store, and the node service for the node an add names |
 | `node pane` (`node-pane`) | `<node>` | the node service, and the login its pane starts |
 | `dev-server` | `start`, `restart` or `stop <checkout>`; `list [--sweep]`, the checkouts' dev servers and the runs' records; `pane <checkout>` | the repository's workbench and the checkout's dev-server pane, the runs' records, and the store |
 | `dev-pane` | `<checkout>` | the checkout's dev-server pane, and the store |

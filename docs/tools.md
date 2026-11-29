@@ -5,7 +5,8 @@ The tools agency itself provides to the tool host: each a folder of its own unde
 to a run of the worker role, ask for a secret by the name its reader reads, put the personal app such a run made for a person, let one BMO hand a line to
 another person's BMO and open a chat into that person's room, and let the
 platform's supervisor ask for a DeepSeek top-up, hand a supervisor whose program stands on a node its filing,
-stopping and reviewing of work, and let the owner's supervisors list, show, add, change and remove a role's agents.
+stopping and reviewing of work, and let the owner's supervisors list, show, add, change and remove a role's agents
+and the node records of an account.
 A tool that belongs to no one service is a repository of its own, not a folder
 here.
 
@@ -50,10 +51,11 @@ here.
   `node.admin` and `platform.payment`, on the record of a supervisor of no account or of the administrator's
   account, and none on any other record: not another account's supervisor's, a role agent's, a seat's run's or
   a job's (`docs/person-nodes.md`, 「Who reaches a node」). The capabilities that operate the platform, `deploy`,
-  `research.owner` and `agents.manage`, go on the same records alone, with the namespace the role agent tools stand
-  under, `agency`, beside the line's (「The role agent tools」 below). A supervisor whose program stands on a node
-  is written the namespaces, capabilities and shown entries that carry the work of its line's servers there
-  (`docs/person-nodes.md`, 「A supervisor's tools on a node」). Agency's own values stand under the issuer's
+  `research.owner`, `agents.manage` and `nodes.manage`, go on the same records alone, with the namespace the role
+  agent tools and the person-node tools stand under, `agency`, beside the line's (「The role agent tools」 and 「The
+  person-node tools」 below). A supervisor whose program stands on a node is written the namespaces, capabilities
+  and shown entries that carry the work of its line's servers there (`docs/person-nodes.md`, 「A supervisor's tools
+  on a node」). Agency's own values stand under the issuer's
   `labels`: the line, the store's address, the agent's place where it is a resident program, and the media
   the run's model reads natively under `reads` — each of `image`, `pdf` and `video` as
   `docs/provider-order.md` 「The media a model reads」 judges them from the road the run goes out on, with no
@@ -292,6 +294,31 @@ here.
   the tools that add, change, remove and move them one at a time (`docs/role-agents.md`, 「An agent's roads」).
 - **Its answer is the route's answer;** a removal, which the route answers with no body, answers the name removed. A
   refusal is a failed call carrying the route's status, code and sentence and the step past it.
+
+## The person-node tools
+
+- **`tools/person-nodes`** declares `agency/person_node_list`, `agency/person_node_show`, `agency/person_node_add`,
+  `agency/person_node_set` and `agency/person_node_remove` to a session holding `nodes.manage`: the records of the
+  nodes an account stands on, listed, shown, added, changed and taken away one at a time (`docs/person-nodes.md`,
+  「Working an account's records」).
+- **Only the owner's supervisors call them.** `nodes.manage` is one of the capabilities that operate the platform,
+  written into the record of a supervisor of no account or of the administrator's account alone, and the node
+  service's node tools ask it too. The tool refuses a record held by nobody, or one that does not hold the
+  capability, before agency is asked, telling it to ask the owner or to set the records from the console's node
+  screen.
+- **Each call acts as the deployment.** It reaches agency's server as every tool of agency's does, with the control
+  token: the listing asks `GET /person-nodes` and keeps the account named, where one is; the show picks the record
+  of the account and the node out of the same listing; the add asks `PUT /person-nodes/{ownerAccount}` with the
+  node and the three marks, each false where left out, and is refused before the PUT where the listing holds the
+  record already; the change reads the record from the listing, is refused where none stands or where it names no
+  mark, and asks the same PUT with the marks named and the others as the record holds them; the removal asks
+  `DELETE /person-nodes/{ownerAccount}?node=`, one record, and its entry is marked destructive.
+- **An account is its decimal id and a node its key,** the node service's `name`, never its label; an account that
+  is no decimal id, or a node left blank, is refused before agency is asked, so no removal reaches every record of
+  an account.
+- **Its answer is the route's answer,** the record with whether its node's link is up; a removal, which the route
+  answers with no body, answers the account and the node taken away. A refusal is a failed call carrying the
+  route's status, code and sentence and the step past it.
 
 ## The relay
 

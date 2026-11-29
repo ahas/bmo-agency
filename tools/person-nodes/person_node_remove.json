@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "account",
+    "node"
+  ],
+  "properties": {
+    "account": {
+      "type": "string",
+      "description": "The account, its decimal id."
+    },
+    "node": {
+      "type": "string",
+      "description": "The node, by its key, never its label."
+    }
+  }
+}

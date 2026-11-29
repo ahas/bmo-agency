@@ -34,6 +34,7 @@ dependencies = [
  "libc",
  "llm-gateway",
  "node-link",
+ "person-nodes-tool",
  "policy",
  "procfs",
  "regex",
@@ -2426,6 +2427,18 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "person-nodes-tool"
+version = "0.0.0"
+dependencies = [
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tool-call",
+]
 
 [[package]]
 name = "pest"

@@ -22,6 +22,7 @@ members = [
   "tools/app_put",
   "tools/deepseek_top_up",
   "tools/jobs",
+  "tools/person-nodes",
   "tools/relay",
   "tools/secret_request",
   "tools/skill_put",
@@ -246,6 +247,7 @@ app-put-tool = { path = "tools/app_put" }
 skill-put-tool = { path = "tools/skill_put" }
 deepseek-top-up-tool = { path = "tools/deepseek_top_up" }
 jobs-tool = { path = "tools/jobs" }
+person-nodes-tool = { path = "tools/person-nodes" }
 relay-tool = { path = "tools/relay" }
 secret-request-tool = { path = "tools/secret_request" }
 worker-ask-tool = { path = "tools/worker_ask" }

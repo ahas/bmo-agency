@@ -22,6 +22,12 @@ machine.
   five, its `add` keeping its own `--path`, `--label` and `--umbrella`; `supervisor` takes `list`, `show` and `set`,
   a supervisor being added and removed through the receiver, which keeps its room; `model` keeps its own steps of
   the same names (`docs/model-catalogue.md`).
+- **`node person` takes all five on an account's node records** (`docs/person-nodes.md`, 「Working an account's
+  records」), each record keyed by its account and its node, so `show`, `add`, `set` and `remove` name both:
+  `list [<account>]`, `show <account> <node>`, `add <account> <node> [--own] [--co-owned] [--default]`, `set
+  <account> <node> [--own true|false] [--co-owned true|false] [--default true|false]` and `remove <account>
+  <node>`, or `remove <account> --all` for every record of the account. Its marks are flags rather than `--set`,
+  and it works on the store as the deployment's own call rather than through the routes.
 - **An agent's roads are changed one at a time,** and `role-agent set` changes the first road alone
   (docs/role-agents.md, 「An agent's roads」): `role-agent road add <agent> --set provider=… --set account=… --set
   model=… [--position N]` adds one road, its `effort`, `thinking`, `answerTokens` and `advisor` set the same way, at

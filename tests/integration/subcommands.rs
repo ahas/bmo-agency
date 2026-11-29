@@ -14,6 +14,7 @@ const SUBCOMMANDS: &[&[&str]] = &[
   &["agent-status"],
   &["node", "claude-token"],
   &["node", "pane"],
+  &["node", "person", "list"],
   &["node", "work"],
   &["dev-server", "start"],
   &["dev-server", "restart"],

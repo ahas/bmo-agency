@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "account",
+    "node"
+  ],
+  "properties": {
+    "account": {
+      "type": "string",
+      "description": "The account, its decimal id."
+    },
+    "node": {
+      "type": "string",
+      "description": "The node, by its key, never its label."
+    },
+    "own": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether the node is the account's own machine; kept where left out."
+    },
+    "coOwned": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether the node is co-owned with other accounts; kept where left out."
+    },
+    "default": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether the node is the account's default node, the one its runs are placed on; kept where left out."
+    }
+  }
+}

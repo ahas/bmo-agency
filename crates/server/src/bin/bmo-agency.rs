@@ -19,6 +19,7 @@ use agency_server::verbs::claude_batch::{self, ClaudeBatch};
 use agency_server::verbs::dev_servers::{self, DevAction};
 use agency_server::verbs::models::{self, ModelsArgs};
 use agency_server::verbs::overtime::{self, OvertimeAsked};
+use agency_server::verbs::person_node::{self, PersonNodeVerb};
 use agency_server::verbs::process_memory::{self, MemoryArgs};
 use agency_server::verbs::reload::{self, TreeRedeploy};
 use agency_server::verbs::run_list::{self, ListArgs};
@@ -458,21 +459,10 @@ enum NodeVerb {
   },
   /// What a node's workspace in herdr runs, until the node leaves the list.
   Pane { name: String },
-  /// The node each account's runs stand on: listed with nothing named, set for an account, or taken away.
+  /// The records of the nodes each account stands on: listed, shown, added, changed or taken away.
   Person {
-    account: Option<String>,
-    node: Option<String>,
-    /// The node is co-owned with other accounts, each under a root of its own there.
-    #[arg(long, alias = "shared")]
-    co_owned: bool,
-    /// The node is the account's own machine: it has one, and another account comes onto it only co-owned.
-    #[arg(long)]
-    own: bool,
-    /// The node is the account's default node, the one its runs are placed on.
-    #[arg(long)]
-    default: bool,
-    #[arg(long)]
-    clear: bool,
+    #[command(subcommand)]
+    step: PersonNodeVerb,
   },
   /// The workplaces on the work nodes: listed with no step, or one node's set up, checked, synced, its
   /// heavy runs switched, or let go.
@@ -770,27 +760,7 @@ async fn run(verb: Verb) -> ExitCode {
     Verb::Node { what } => match what {
       NodeVerb::ClaudeToken { account, paste } => ended(token(&data_root, &account, paste).await),
       NodeVerb::Pane { name } => ended(node_pane::node_pane(&data_root, &name).await),
-      NodeVerb::Person {
-        account,
-        node,
-        co_owned,
-        own,
-        default,
-        clear,
-      } => ended(
-        agency_server::verbs::person_node::person_node(
-          &data_root,
-          account,
-          node,
-          agency_server::person_nodes::Marks {
-            co_owned,
-            own,
-            default,
-          },
-          clear,
-        )
-        .await,
-      ),
+      NodeVerb::Person { step } => ended(person_node::person_node(&data_root, step).await),
       NodeVerb::Work { step } => ended(work_node::work_node(&data_root, step).await),
     },
     Verb::NodePane { name } => ended(node_pane::node_pane(&data_root, &name).await),

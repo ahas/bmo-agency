@@ -29,7 +29,7 @@ desktop coding agent whose models and tools are served from elsewhere.
   owns it by a record like any other: the administrator's account is the one account whose record may name a node
   the node service keeps that is no hub node, such as this machine's SSH entry, since that record places no run
   (its runs stay here, 「Which node is a person's」) and only says whose the machine is. The road is `bmo-agency
-  node person <administrator's account> <node> --own`, or the same `PUT /person-nodes/{ownerAccount}` from the
+  node person add <administrator's account> <node> --own`, or the same `PUT /person-nodes/{ownerAccount}` from the
   console (`docs/api.md`, 「person-nodes」).
 
 ## An organisation's nodes
@@ -46,8 +46,8 @@ desktop coding agent whose models and tools are served from elsewhere.
   heads a holding unit, or of the deployment's own caller. The administrator's console call is judged as the
   person it names, its own login naming none as the administrator's account: it designates onto a unit's node only where that person heads a holding unit, so the
   administrator's account stands on an organisation's node only where the organisation puts it there.
-- **The verb `bmo-agency node person` designates no one onto a unit's node:** it reads no chain, and only the chain
-  says who stands in a unit, so such a designation goes through `PUT /person-nodes/{ownerAccount}`.
+- **The verb `bmo-agency node person add` designates no one onto a unit's node:** it reads no chain, and only the
+  chain says who stands in a unit, so such a designation goes through `PUT /person-nodes/{ownerAccount}`.
 - **A node no unit holds is set by its owners themselves:** the organisation's chain designates no one onto it.
   A person's own machine takes a further account only on its own owner's call; a node accounts stand on by
   designation takes another on a call of one of them or of the deployment's own caller; a shared node takes its
@@ -72,6 +72,9 @@ desktop coding agent whose models and tools are served from elsewhere.
 - **An account has one default node among its records,** marked `default`, set by the same callers as the record;
   where it marks none, its own node stands in for it, else its newest designation. The default node places the
   account's runs (below).
+- **A record is named by its account and its node,** the node by its key, the `name` the node service keeps fixed
+  for it, never the label it is shown by: renaming a node is changing its `label` at the node service (its
+  `docs/nodes.md`), which leaves every record naming it standing.
 - **A node an account stands on lends the account its place and nothing else:** it does not own the account's
   agents nor judge what they run. Which node a run of an agent stands on is the agent's home
   (`docs/role-agents.md`, 「What an agent is」), chosen from the nodes of its account — its own machine and its
@@ -128,12 +131,39 @@ desktop coding agent whose models and tools are served from elsewhere.
   node is heard. A role run's place is marked again with that node. A turn whose supervisor was removed while it
   waits waits no more and ends with it (`docs/supervisors.md`, 「Adding and removing a supervisor」).
 
+## Working an account's records
+
+- **An account's records are worked one at a time, by five steps of one shape,** on the CLI and through the tool
+  host alike, so what an agent learns on one holds on the other (`docs/cli.md`, 「One grammar for every noun」):
+
+  | Step | `bmo-agency node person` | Tool | Does |
+  |---|---|---|---|
+  | list | `list [<account>]` | `agency/person_node_list` | every record, or one account's, each marked own, co-owned and default where it is |
+  | show | `show <account> <node>` | `agency/person_node_show` | one record |
+  | add | `add <account> <node> [--own] [--co-owned] [--default]` | `agency/person_node_add` | a record the account does not hold yet, each mark false where left out |
+  | set | `set <account> <node> [--own true\|false] [--co-owned true\|false] [--default true\|false]` | `agency/person_node_set` | the marks named changed on a record that stands, every other mark kept as it stands |
+  | remove | `remove <account> <node>`, or `remove <account> --all` | `agency/person_node_remove` | one record taken away, or on the CLI every record of the account |
+
+- **The default node is chosen alone by setting it:** `node person set <account> <node> --default true`, or the
+  tool's set naming `default` true, marks that record and clears the mark on the account's others, its other marks
+  kept.
+- **An add on a node the account already stands on is refused,** pointing to set; **a set on a record that does
+  not stand is refused,** pointing to add, and so is a set naming no mark; a show or a removal of a record that
+  does not stand is refused naming the account and the node, pointing to the account's listing.
+- **The verb is the deployment's own call,** on the store: an add or a set is refused where the node is no hub
+  node the node service keeps reserved for no service (for the administrator's account any node it keeps), where
+  a unit holds the node, whose designations go through `PUT /person-nodes/{ownerAccount}` (「An organisation's
+  nodes」), and where another account's record names the node and the two are not both co-owned (「Several accounts
+  on one node」); each refusal says the step past it.
+- **The tools ask the routes as the deployment** (`docs/tools.md`, 「The person-node tools」), for the owner's
+  supervisors alone, and carry the routes' refusals.
+
 ## Several accounts on one node
 
 - **A node several accounts own together is co-owned,** a common workplace of its owners, each of whom reads and
   writes the node's resources directly; owned nodes and their owners are many to many. Co-owned is the record's
   `coOwned` mark, false unless the designation says so (`docs/api.md`, 「person-nodes」, and `bmo-agency node
-  person --co-owned`); it is no shared node (「Shared nodes and owned nodes」), which is a node the platform's
+  person add --co-owned`); it is no shared node (「Shared nodes and owned nodes」), which is a node the platform's
   services stand on and nobody owns. A record naming a node another account's record names is refused,
   `node-taken`, unless both records are co-owned, so no account lands on another's PC by a slip, and an account
   bound alone keeps its PC to itself.
@@ -724,12 +754,13 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
     again reads its caller afresh.
   - **the capabilities that operate the platform** go with the grant, on a record of a line that hands its runs
     tools: `deploy`, which the testbed's deploy asks, `research.owner`, which the research unit's taking,
-    dismissing, stopping and resuming of the research queue ask, and `agents.manage`, which agency's role agent tools
-    ask (`docs/tools.md`, 「The role agent tools」; `policy/person-nodes.toml`, `administrator_capabilities`). The
-    same records name the tool host's namespace those tools stand under, `agency`, beside the line's
-    (`administrator_namespaces`); a program at home keeps agency's own server under that name. No line gives
-    them, so a person's supervisor, a role agent, a seat's run and a job hold none of them, and its tool limit
-    narrows them as it narrows every other capability.
+    dismissing, stopping and resuming of the research queue ask, `agents.manage`, which agency's role agent tools
+    ask (`docs/tools.md`, 「The role agent tools」), and `nodes.manage`, which the node service's node tools and
+    agency's person-node tools ask (`docs/tools.md`, 「The person-node tools」; `policy/person-nodes.toml`,
+    `administrator_capabilities`). The same records name the tool host's namespace those tools stand under,
+    `agency`, beside the line's (`administrator_namespaces`); a program at home keeps agency's own server under
+    that name. No line gives them, so a person's supervisor, a role agent, a seat's run and a job hold none of
+    them, and its tool limit narrows them as it narrows every other capability.
 - **One read answers all of it for a caller and a node,** `GET /nodes/{nodeName}/access` (`docs/api.md`,
   「person-nodes」): the node's owners, whether it is shared, the units holding it, the caller's account, whether
   it holds the administrator's grant, and whether it reaches the node. The node tool asks it for each call, the

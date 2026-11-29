@@ -14,6 +14,7 @@ mod door_guard;
 mod machine_memory;
 mod machine_verbs;
 mod nouns;
+mod person_node_verb;
 mod places;
 mod record_secrets_verbs;
 mod runs;

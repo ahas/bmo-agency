@@ -1,0 +1,57 @@
+# The records of the nodes an account stands on listed, shown, added, changed and removed for the owner's supervisors
+# alone, acting as the deployment (docs/tools.md, 「The person-node tools」). Each call asks the `/person-nodes` routes
+# of agency's server here with its control token; the capability is one the records of the owner's supervisors alone
+# hold.
+[tool]
+name = "person-nodes"
+protocol = 1
+language = "rust"
+build = 'cargo build --release -p person-nodes-tool && cp "$BMO_CARGO_TARGET/release/person-nodes-tool" "$BMO_TOOL_OUT/"'
+check = 'cargo test -p agency-checks --test main tools::'
+run = ["person-nodes-tool"]
+
+[[entry]]
+namespace = "agency"
+name = "person_node_list"
+title = "List node records"
+description = "List the records of the nodes accounts stand on, every account's or one's, with each record's marks."
+input = "person_node_list.json"
+manual = "manual.md"
+capabilities = ["nodes.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "person_node_show"
+title = "Show a node record"
+description = "Show one account's record on one node, with its marks and whether the node's link is up."
+input = "person_node_show.json"
+manual = "manual.md"
+capabilities = ["nodes.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "person_node_add"
+title = "Add a node record"
+description = "Put an account onto a node it does not stand on yet, marked own, co-owned or default as named."
+input = "person_node_add.json"
+manual = "manual.md"
+capabilities = ["nodes.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "person_node_set"
+title = "Change a node record"
+description = "Change the marks of an account's record on a node the call names, every other mark kept as it stands."
+input = "person_node_set.json"
+manual = "manual.md"
+capabilities = ["nodes.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "person_node_remove"
+title = "Remove a node record"
+description = "Take an account's record on one node away, its other records standing."
+input = "person_node_remove.json"
+manual = "manual.md"
+capabilities = ["nodes.manage"]
+hints = { destructive = true }

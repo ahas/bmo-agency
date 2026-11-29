@@ -26,11 +26,14 @@ administrator_grants = ["node.admin", "platform.payment"]
 # its bundles give, and by no other caller's, a person's supervisor among them. The testbed's deploy asks deploy,
 # the research unit's taking, dismissing, stopping and resuming of the research queue ask research.owner, and
 # agency's role agent tools, listing, showing, adding, changing and removing a role's agents, ask agents.manage
-# (docs/tools.md, 「The role agent tools」).
-administrator_capabilities = ["deploy", "research.owner", "agents.manage"]
+# (docs/tools.md, 「The role agent tools」), and the node service's node tools and agency's person-node tools,
+# listing, showing, adding, changing and removing the nodes an account stands on, ask nodes.manage (「The
+# person-node tools」).
+administrator_capabilities = ["deploy", "research.owner", "agents.manage", "nodes.manage"]
 
 # The tool host's namespaces the entries of those capabilities stand under where no line names them: the same
-# records name them beside the line's, so a call to agency's role agent tools reaches its entry.
+# records name them beside the line's, so a call to agency's role agent tools or person-node tools reaches its
+# entry.
 administrator_namespaces = ["agency"]
 
 # The verbs of the CLI's bmo a node an account's record names may ask the home bridge to run here, each the first

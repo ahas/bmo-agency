@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "account": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The account whose records are listed, its decimal id; every account's where none is named."
+    }
+  }
+}
