@@ -232,8 +232,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   whatever the supervisor, as `docs/launch-lines.md` declares.
 - **The capabilities that operate the platform are the administrator's supervisors' alone:** `deploy`,
   `research.owner`, `agents.manage`, which a role's agents are managed under (`docs/tools.md`, 「The role agent
-  tools」), and `nodes.manage`, which the nodes an account stands on are managed under (`docs/tools.md`, 「The
-  person-node tools」), stand in the record of a supervisor of no account or of the administrator's account, and in
+  tools」), `nodes.manage`, which the nodes an account stands on are managed under (`docs/tools.md`, 「The
+  person-node tools」), and `accounts.manage`, which the people's accounts and the organisation are worked under
+  (bmo-web's `docs/verbs.md`), stand in the record of a supervisor of no account or of the administrator's account, and in
   no person's supervisor's (`docs/person-nodes.md`, 「Who reaches a node」).
 - **Every supervisor's program is handed the same servers,** whatever its scope and shape: the tool host's
   namespaces, the job service's plugin and agency's own, so every supervisor reads the queue, files items,

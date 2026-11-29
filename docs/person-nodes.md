@@ -755,9 +755,10 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
   - **the capabilities that operate the platform** go with the grant, on a record of a line that hands its runs
     tools: `deploy`, which the testbed's deploy asks, `research.owner`, which the research unit's taking,
     dismissing, stopping and resuming of the research queue ask, `agents.manage`, which agency's role agent tools
-    ask (`docs/tools.md`, 「The role agent tools」), and `nodes.manage`, which the node service's node tools and
-    agency's person-node tools ask (`docs/tools.md`, 「The person-node tools」; `policy/person-nodes.toml`,
-    `administrator_capabilities`). The same records name the tool host's namespace those tools stand under,
+    ask (`docs/tools.md`, 「The role agent tools」), `nodes.manage`, which the node service's node tools and
+    agency's person-node tools ask (`docs/tools.md`, 「The person-node tools」), and `accounts.manage`, which the web
+    console's account tool asks for the people's accounts and the organisation (bmo-web's `docs/verbs.md`;
+    `policy/person-nodes.toml`, `administrator_capabilities`). The same records name the tool host's namespace those tools stand under,
     `agency`, beside the line's (`administrator_namespaces`); a program at home keeps agency's own server under
     that name. No line gives them, so a person's supervisor, a role agent, a seat's run and a job hold none of
     them, and its tool limit narrows them as it narrows every other capability.

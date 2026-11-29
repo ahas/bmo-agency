@@ -1,9 +1,9 @@
 //! A supervisor's tools on a node and the capabilities that operate the platform (docs/person-nodes.md, 「A
 //! supervisor's tools on a node」 and 「Who reaches a node」): a person's supervisor, whose program stands on a node,
 //! is handed the tool host's namespaces carrying the work of the servers that run with this machine's addresses and
-//! secrets, and holds none of `deploy`, `research.owner`, `agents.manage` and `nodes.manage`; the administrator's
-//! supervisors and the deployment's own keep their servers and hold all four, their records naming the role agent
-//! tools' namespace.
+//! secrets, and holds none of `deploy`, `research.owner`, `agents.manage`, `nodes.manage` and `accounts.manage`;
+//! the administrator's supervisors and the deployment's own keep their servers and hold all five, their records
+//! naming the role agent tools' namespace.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -112,7 +112,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   let namespaces = words(&member, "namespaces");
   let shown = words(&member, "shown");
 
-  for operating in ["deploy", "research.owner", "agents.manage", "nodes.manage"] {
+  for operating in ["deploy", "research.owner", "agents.manage", "nodes.manage", "accounts.manage"] {
     assert!(!capabilities.contains(&operating.to_owned()), "{operating}: {member}");
   }
   for hosted in ["jobs.file", "documents.file", "web.read", "room.tools"] {
@@ -142,7 +142,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
     let capabilities = words(&record, "capabilities");
     let namespaces = words(&record, "namespaces");
 
-    for operating in ["deploy", "research.owner", "agents.manage", "nodes.manage"] {
+    for operating in ["deploy", "research.owner", "agents.manage", "nodes.manage", "accounts.manage"] {
       assert!(capabilities.contains(&operating.to_owned()), "{agent} {operating}: {record}");
     }
     assert!(!capabilities.contains(&"jobs.file".to_owned()), "{agent}: {record}");
