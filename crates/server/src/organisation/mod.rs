@@ -22,22 +22,19 @@ pub fn unchecked() -> Refused {
   .with_code("access-unchecked")
 }
 
-/// Whether the caller heads the unit, as the delegation chain answers the unit's link of `key` to its writers
-/// alone; the platform's call always does.
+/// Whether the caller heads the unit: the SDK's reach over a unit's rows (bmo-app-sdk's `docs/service.md`, 「The
+/// reach over a service's rows」), so the person heads it where the chain answers the unit's link of `key` to them
+/// as one who writes it now, a lock above withholding it; the platform's call always does. Where the account
+/// service does not answer, nothing is guessed.
 pub async fn heads(
   ground: &crate::places::Ground,
   acting: crate::access::Acting,
   key: &str,
   unit: i64,
 ) -> Result<bool, Refused> {
-  let crate::access::Acting::Person(person) = acting else { return Ok(true) };
-  let read = crate::chain::entry(&crate::apps::service(ground), key, &format!("unit:{unit}"), person)
+  let chain = resources::chain(ground);
+  bmo_app_service::Reach::new(&chain, key, resources::acting_of(acting))
+    .writes_unit(unit)
     .await
-    .map_err(|_| unchecked())?;
-
-  match read.status {
-    status if (200..300).contains(&status) => Ok(true),
-    403 | 404 => Ok(false),
-    _ => Err(unchecked()),
-  }
+    .map_err(|_| unchecked())
 }

@@ -119,8 +119,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   two owner columns; the SDK judges whose a row is, reaches a unit's rows where the chain answers the unit's link
   to the caller as one who writes it, narrows a list by its owner parameters and words the refusals. Where no
   account service is named, a member reaches no unit's rows. A change, an add under a unit and a removal of a
-  unit's row ask agency's head check on the same link, which goes on where the chain answers the link's entry to
-  the caller, and refuses a row of a unit the caller does not head in the SDK's words. A refusal the SDK words
+  unit's row ask the SDK's head check on the same link, which goes on where the chain answers the link's entry to
+  the caller with `writable` true, a lock above the link withholding it, and refuses a row of a unit the caller
+  does not head in the SDK's words. A refusal the SDK words
   carries `whoMay`, who may do what was refused, and `next`, the step to take instead, beside `code` and `error`,
   each where it says one.
 - **A section's write reaches a member's own rows alone.** Every row of agent management but a role is filed
@@ -2812,7 +2813,7 @@ names, else from the web unit's `env/web.env` under the data root where the proc
 It asks the chain's routes through the base library `bmo-chain` (bmo-chat's `docs/chain.md`), as agency the unit
 that declares its kinds. Where none is named, agency stands alone: no account heads any unit, and every chained setting says nothing, so
 its default stands. Whether a person heads a unit is the chain's answer of who writes the unit's link of the
-resource's kind, `GET /chain/kinds/{key}/links/unit:<id>` in the person's name, and the units under a unit are
+resource's kind, `GET /chain/kinds/{key}/links/unit:<id>` in the person's name answered with `writable` true, and the units under a unit are
 `GET /units/{unit}/subtree` in the reader's name. The authority is asked, as a record is issued for a person's account and as a resident program's turn begins, for the
 declared kinds with `GET /chain/kinds` and for each app's two settings for that person with `GET
 /chain/kinds/{key}/resolve?person=` (`docs/tools.md`, 「The apps a person reaches」). As its server stands, and

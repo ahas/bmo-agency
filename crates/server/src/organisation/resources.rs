@@ -32,8 +32,8 @@ pub fn refused(unit: i64, what: &str) -> Refused {
   bmo_app_service::refused(&Owner::unit(unit), what).into()
 }
 
-// Who the call acts for, as the SDK's reach reads it.
-fn acting_of(acting: Acting) -> bmo_app_service::Acting {
+/// Who the call acts for, as the SDK's reach reads it.
+pub(super) fn acting_of(acting: Acting) -> bmo_app_service::Acting {
   match acting {
     Acting::Platform => bmo_app_service::Acting::Platform,
     Acting::Person(person) => bmo_app_service::Acting::Person(person),
