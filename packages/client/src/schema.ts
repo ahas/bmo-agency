@@ -6169,6 +6169,11 @@ export interface components {
             role: string;
             /** @description kebab-case; the role and a number where none is named */
             name?: string | null;
+            /**
+             * @description the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its
+             *     key. Renaming an agent is changing this; its key never changes.
+             */
+            label?: string | null;
             provider?: string | null;
             model?: string | null;
             effort?: string | null;
@@ -6196,6 +6201,11 @@ export interface components {
          *     override gives the role's own back.
          */
         RoleAgentChange: {
+            /**
+             * @description the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its
+             *     key. Renaming an agent is changing this; its key never changes.
+             */
+            label?: string | null;
             provider?: string | null;
             model?: string | null;
             effort?: string | null;
@@ -7422,6 +7432,15 @@ export interface components {
         };
         /** @description instructions-withheld */
         InstructionsWithheld: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description label-taken */
+        LabelTaken: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12835,6 +12854,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["LabelTaken"];
             422: components["responses"]["UnprocessableEntity"];
         };
     };

@@ -4037,6 +4037,10 @@ pub struct FallbackMove {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoleAgentChange {
+  /// the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its
+  /// key. Renaming an agent is changing this; its key never changes.
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub label: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub provider: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]

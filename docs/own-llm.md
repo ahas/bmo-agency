@@ -126,8 +126,10 @@ never the model's name.
 - **Its label:** the name a screen and a person show it by, any characters a person reads up to the
   policy's length, a slash among them. Renaming a registration is changing its label, through the change
   route like any other field, so no reference breaks. No two registrations of one owner are shown alike: a
-  label another registration of the same owner is shown by or named is refused, case aside, naming that
-  registration. The label is never a reference.
+  label another registration of the same owner is shown by or named, and a new registration's name another
+  is shown by, is refused, case aside, naming that registration. The label is judged only where a change
+  moves the label or the owner, so two registrations the store already holds alike never block a change that
+  leaves both as they stand. The label is never a reference.
 - **Its addresses,** one or more, each a node the same model is served on: an OpenAI-compatible chat
   completions address ending in `/chat/completions`; a short label, unique within the registration,
   that names the node; a key or none (「The keys」 below); and whether the instance behind it keeps role
@@ -135,7 +137,9 @@ never the model's name.
 - **Its model:** the model's name as every one of its addresses serves it. One model is registered once
   for one owner: a registration, or a change of one's model, naming the model another registration of the
   same owner (the same account, the same unit, or the platform's) already serves is refused, naming that
-  registration and the step past it, which is changing that registration or removing it first. So one
+  registration and the step past it, which is changing that registration or removing it first; it is judged
+  only where a change moves the model or the owner. A change naming the model and other fields writes them
+  in one transaction, so a refusal of any leaves the model as it stood. So one
   model's window, answer size and thinking stand in one place, and two registrations of one file never
   disagree about them.
 - **Its context window:** a whole number of tokens within the bounds the policy sets (「The context

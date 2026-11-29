@@ -206,4 +206,44 @@ async fn one_model_is_registered_once_for_one_owner() {
     "a label another is named by"
   );
   assert_eq!(registration(db, "second").await.unwrap().unwrap().label, "Q38FN/DQ8");
+
+  // A change of the model and of the other fields is one transaction: a refusal of the fields leaves the model
+  // as it stood.
+  let relabelled = serde_json::json!({ "action": "save", "name": "second", "label": "FIRST" });
+  let both = change_with_model(db, data.path(), "second", Some("fresh-file"), Some(&relabelled))
+    .await
+    .unwrap();
+
+  assert!(both.is_err_and(|sentence| sentence.contains("first")), "the label refused");
+  assert_eq!(
+    registration(db, "second").await.unwrap().unwrap().model,
+    "other-file",
+    "and the model kept"
+  );
+
+  // A key another registration is shown by is refused as a label is.
+  relabel["label"] = serde_json::json!("third");
+  change(db, data.path(), &relabel).await.unwrap().unwrap();
+
+  let mut third = save("third", "third-file");
+
+  third["label"] = serde_json::json!("Third");
+
+  let keyed = change(db, data.path(), &third).await.unwrap();
+
+  assert!(keyed.is_err_and(|sentence| sentence.contains("second")), "a key another is shown by");
+  assert!(registration(db, "third").await.unwrap().is_none());
+
+  // Twins the store already holds block no save that leaves the label, the model and the owner as they stand.
+  scratch
+    .run(
+      r#"UPDATE "registered_models" SET "label" = 'third', "model" = 'other-file' WHERE "name" = 'first'"#,
+      vec![],
+    )
+    .await;
+
+  let untouched = serde_json::json!({ "action": "save", "name": "first", "contextTokens": 65_536 });
+
+  change(db, data.path(), &untouched).await.unwrap().unwrap();
+  assert_eq!(registration(db, "first").await.unwrap().unwrap().context_tokens, 65_536);
 }

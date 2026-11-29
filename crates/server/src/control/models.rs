@@ -1092,11 +1092,8 @@ impl Route for ChangeModel {
       );
     }
 
-    if let Some(model) = &model {
-      super::registry::change_model(db, &name, model).await.map_err(faulted)?;
-    }
-
-    if fields {
+    // The model and the other fields are written in one transaction, so a refusal of either leaves neither.
+    let save = fields.then(|| {
       let mut change = json!({ "action": "save", "name": name });
 
       for field in CHANGED_FIELDS {
@@ -1105,9 +1102,13 @@ impl Route for ChangeModel {
         }
       }
 
-      if let Err(sentence) = super::registry::change(db, &data_root, &change).await? {
-        return Err(Refused::new(StatusCode::BAD_REQUEST, sentence));
-      }
+      change
+    });
+
+    if let Err(sentence) =
+      super::registry::change_with_model(db, &data_root, &name, model.as_deref(), save.as_ref()).await?
+    {
+      return Err(Refused::new(StatusCode::BAD_REQUEST, sentence));
     }
 
     restand(&call);

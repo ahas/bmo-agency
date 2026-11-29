@@ -415,8 +415,8 @@ impl ActingFor {
 
 /// What a caller acts as. Its account is the supervisor's it is, else the role agent's
 /// of its name, else the seat's its run holds at its role and folder, each by its `ownerAccount`. It holds the
-/// administrator's grant where it is a supervisor of no account or of the administrator's account. A thrown-away session's place is read as its
-/// session's agent.
+/// administrator's grant where it is a supervisor of no account and no unit, or of the administrator's account. A
+/// thrown-away session's place is read as its session's agent.
 pub async fn acting_for<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
@@ -427,9 +427,12 @@ pub async fn acting_for<C: ConnectionTrait>(
 
   if let Some(supervisor) = crate::supervisors::named(db, &agent).await? {
     let account = supervisor.owner_account.map(|account| account.to_string());
-    let administrator = match &account {
-      None => true,
-      Some(account) => crate::account_isolation::owners_own(db, account).await?,
+    // A supervisor filed under an organisation unit is the unit's, never the administrator's, though it names no
+    // account.
+    let administrator = match (&account, supervisor.owner_unit) {
+      (None, None) => true,
+      (None, Some(_)) => false,
+      (Some(account), _) => crate::account_isolation::owners_own(db, account).await?,
     };
 
     return Ok(ActingFor {

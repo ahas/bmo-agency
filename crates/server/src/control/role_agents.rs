@@ -124,9 +124,11 @@ async fn shown_once(ground: &Ground, agent: &RoleAgent) -> Result<(), Refused> {
     Refused::new(
       StatusCode::CONFLICT,
       format!(
-        "The agent {twin} is already shown as {shown}, and no two agents of one owner are shown alike. Choose \
-         another label with `bmo role-agent set {name} --set label=<name>`, or change {twin}'s first.",
+        "The agent {twin}, shown as {other}, reads alike with {name}, shown as {shown}, and no two agents of one \
+         owner are shown alike. Choose another label with `bmo role-agent set {name} --set label=<name>`, or \
+         change {twin}'s first.",
         twin = twin.name,
+        other = twin.shown(),
         shown = agent.shown(),
         name = agent.name,
       ),
@@ -387,12 +389,17 @@ async fn home_judged(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> 
   match kept {
     None => {
       return Err(
-        unprocessable(format!("{node} is no node the node service keeps")).with_code("no-such-node"),
+        unprocessable(format!(
+          "{node} is no node the node service keeps: name a hub node the console's node screen lists, or join \
+           the machine to the hub first"
+        ))
+        .with_code("no-such-node"),
       );
     }
     Some(read) if read.kind != crate::peers::node::NodeKind::Jake => {
       return Err(unprocessable(format!(
-        "{node} is an ssh node: no agent place stands on it; the node's link carries the place only on a hub node"
+        "{node} is an ssh node: no agent place stands on it; the node's link carries the place only on a hub node, \
+         so name a hub node the console's node screen lists, or leave homeNode null for this machine"
       )));
     }
     Some(_) => {}
@@ -405,7 +412,8 @@ async fn home_judged(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> 
       Ok(())
     } else {
       Err(unprocessable(format!(
-        "{node} is a platform node: a person's agent runs on the person's own machine"
+        "{node} is a platform node: a person's agent runs on the person's own machine, so name a node the \
+         agent's account stands on, or leave homeNode null for this machine"
       )))
     };
   }
@@ -417,9 +425,13 @@ async fn home_judged(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> 
   }
 
   Err(unprocessable(format!(
-    "{node} belongs to account {}; an agent of {} cannot stand there, whoever writes it",
+    "{node} belongs to account {}; an agent of {} cannot stand there, whoever writes it: name a node {} stands \
+     on, or file the agent under the account {node} belongs to",
     owners.join(", account "),
-    account.as_deref().unwrap_or("the deployment")
+    account.as_deref().unwrap_or("the deployment"),
+    account
+      .as_deref()
+      .map_or_else(|| "no account".to_owned(), |account| format!("account {account}"))
   )))
 }
 

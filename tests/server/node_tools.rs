@@ -81,6 +81,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   rows::supervisor(db, "u60", &[("owner_account", 60i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "keeper", &[]).await;
+  rows::supervisor(db, "unit-keeper", &[("owner_unit", 5i64.into())]).await;
   scratch
     .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
     .await;
@@ -123,6 +124,17 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
     assert!(shown.contains(&entry.to_owned()), "{entry}: {member}");
   }
   assert!(member["grants"].as_array().is_none_or(Vec::is_empty), "{member}");
+
+  // A supervisor filed under an organisation unit names no account, yet is the unit's, never the administrator's.
+  let unit = issue("unit-keeper").await;
+
+  for operating in &policy::person_nodes::PERSON_NODES.administrator_capabilities {
+    assert!(!words(&unit, "capabilities").contains(operating), "{operating}: {unit}");
+  }
+  for namespace in &policy::person_nodes::PERSON_NODES.administrator_namespaces {
+    assert!(!words(&unit, "namespaces").contains(namespace), "{namespace}: {unit}");
+  }
+  assert!(unit["grants"].as_array().is_none_or(Vec::is_empty), "{unit}");
 
   for agent in ["u9", "keeper"] {
     let record = issue(agent).await;

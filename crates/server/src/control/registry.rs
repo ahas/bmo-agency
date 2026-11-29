@@ -367,7 +367,9 @@ pub async fn change_model<C: ConnectionTrait>(db: &C, name: &str, model: &str) -
     return refused("model", CONTROL_WORDS.registry.model.as_str());
   }
 
-  registered_once(db, name, Some(model)).await?;
+  let before = registration(db, name).await?;
+
+  registered_once(db, name, Some(model), before.as_ref()).await?;
   run(
     db,
     r#"UPDATE "registered_models" SET "model" = $1 WHERE "name" = $2"#,
@@ -378,40 +380,59 @@ pub async fn change_model<C: ConnectionTrait>(db: &C, name: &str, model: &str) -
   Ok(())
 }
 
-/// Refuses a registration shown by the label another registration of the same owner is shown by or named,
-/// and one serving a model another registration of the same owner already serves, so one
-/// model's settings stand in one place (docs/own-llm.md, 「What a registration holds」): the model `model`
-/// names, or the one the registration holds where it names none. A save reads it after its write inside its
-/// own transaction, so a refusal there leaves nothing written.
-async fn registered_once<C: ConnectionTrait>(db: &C, name: &str, model: Option<&str>) -> Result<(), Fault> {
+/// Refuses a registration shown by the label another registration of the same owner is shown by or named, or
+/// named by the label another is shown by, and one serving a model another registration of the same owner
+/// already serves, so one model's settings stand in one place (docs/own-llm.md, 「What a registration
+/// holds」): the model `model` names, or the one the registration holds where it names none. Each part is
+/// judged only where the change touches it against `before`, the registration as it stood, none for a new
+/// one: the label where its label or owner changes, the model where its model or owner changes, so a twin the
+/// store already holds never blocks a save that leaves it as it stands. A save reads it after its write inside
+/// its own transaction, so a refusal there leaves nothing written.
+async fn registered_once<C: ConnectionTrait>(
+  db: &C,
+  name: &str,
+  model: Option<&str>,
+  before: Option<&Registration>,
+) -> Result<(), Fault> {
   let held = registrations(db).await?;
   let Some(this) = held.iter().find(|one| one.name == name) else {
     return Ok(());
   };
   let model = model.unwrap_or(&this.model);
+  let owner_moved = before.is_none_or(|before| {
+    before.owner_account != this.owner_account || before.owner_unit != this.owner_unit
+  });
+  let label_changed = owner_moved || before.is_some_and(|before| before.label != this.label);
+  let model_changed = owner_moved || before.is_some_and(|before| before.model != model);
   let twin = held.iter().find(|other| {
-    other.name != this.name
+    model_changed
+      && other.name != this.name
       && other.model == model
       && other.owner_account == this.owner_account
       && other.owner_unit == this.owner_unit
   });
 
-  let label = this.label.to_lowercase();
+  let (label, key) = (this.label.to_lowercase(), this.name.to_lowercase());
   let shown_alike = held.iter().find(|other| {
-    other.name != this.name
+    label_changed
+      && other.name != this.name
       && other.owner_account == this.owner_account
       && other.owner_unit == this.owner_unit
-      && (other.label.to_lowercase() == label || other.name.to_lowercase() == label)
+      && (other.label.to_lowercase() == label
+        || other.name.to_lowercase() == label
+        || other.label.to_lowercase() == key)
   });
 
   if let Some(other) = shown_alike {
     return refused(
       "label",
       format!(
-        "The registration {other} is already shown as {shown}, and no two registrations of one owner are shown \
-         alike. Choose another label, or change {other}'s first.",
+        "The registration {other} is already shown as {shown}, which reads alike with {name}, shown as {label}, and \
+         no two registrations of one owner are shown alike. Choose another label, or change {other}'s first.",
         other = other.name,
-        shown = this.label,
+        shown = other.label,
+        name = this.name,
+        label = this.label,
       ),
     );
   }
@@ -888,7 +909,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
     self.card_service(body, name, held.as_ref()).await?;
     self.languages(body, name).await?;
     self.account(body, name, held.as_ref()).await?;
-    registered_once(self.db, name, None).await
+    registered_once(self.db, name, None, held.as_ref()).await
   }
 
   // The owner the registration belongs to, where the change names either axis: the account it is filed under,
@@ -1195,6 +1216,49 @@ pub async fn made(db: &sea_orm::DatabaseConnection, data_root: &Path, body: &Val
   }
 
   Ok(())
+}
+
+/// A registration's model changed, where one is named, and the fields of `save`, where given, saved after it,
+/// both in one transaction, so a refusal of either leaves nothing written: done, or the sentence refusing it.
+pub async fn change_with_model(
+  db: &sea_orm::DatabaseConnection,
+  data_root: &Path,
+  name: &str,
+  model: Option<&str>,
+  save: Option<&Value>,
+) -> Result<Result<(), String>, Refused> {
+  let written = db.begin().await?;
+  let mut change = Change {
+    db: &written,
+    data_root,
+    gone: vec![],
+  };
+
+  if let Some(model) = model {
+    match change_model(&written, name, model).await {
+      Ok(()) => {}
+      Err(Fault::Field(field, error)) => return Ok(Err(format!("{field}: {error}"))),
+      Err(Fault::Failed(failed)) => return Err(failed),
+    }
+  }
+
+  if let Some(save) = save {
+    match change.save(save, name).await {
+      Ok(()) => {}
+      Err(Fault::Field(_, error)) => return Ok(Err(error)),
+      Err(Fault::Failed(failed)) => return Err(failed),
+    }
+  }
+
+  let gone = std::mem::take(&mut change.gone);
+
+  written.commit().await?;
+
+  for address in gone {
+    keys::remove(data_root, address.key_file.as_deref(), address.key_owned);
+  }
+
+  Ok(Ok(()))
 }
 
 /// One change of the registry as a route makes it, from a body of the same shape: done, or the

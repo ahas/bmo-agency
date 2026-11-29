@@ -8303,7 +8303,9 @@
         "x-codes": [
           "unauthorized",
           "unprocessable-entity",
-          "conflict"
+          "unknown-role",
+          "conflict",
+          "label-taken"
         ],
         "requestBody": {
           "required": true,
@@ -8961,12 +8963,16 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "409": {
+            "$ref": "#/components/responses/LabelTaken"
           }
         },
         "x-codes": [
           "unauthorized",
           "not-found",
-          "unprocessable-entity"
+          "unprocessable-entity",
+          "label-taken"
         ],
         "parameters": [
           {
@@ -20868,6 +20874,13 @@
             ],
             "description": "kebab-case; the role and a number where none is named"
           },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its\nkey. Renaming an agent is changing this; its key never changes."
+          },
           "provider": {
             "type": [
               "string",
@@ -20975,6 +20988,13 @@
       "RoleAgentChange": {
         "type": "object",
         "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its\nkey. Renaming an agent is changing this; its key never changes."
+          },
           "provider": {
             "type": [
               "string",
@@ -24167,6 +24187,16 @@
       },
       "InstructionsWithheld": {
         "description": "instructions-withheld",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "LabelTaken": {
+        "description": "label-taken",
         "content": {
           "application/json": {
             "schema": {

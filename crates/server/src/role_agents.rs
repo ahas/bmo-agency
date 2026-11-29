@@ -267,16 +267,19 @@ pub async fn named<C: ConnectionTrait>(db: &C, name: &str) -> Result<Option<Role
     .transpose()
 }
 
-/// Another agent of the same owner shown by the name `agent` is shown by, none where its name is its own
-/// (docs/role-agents.md, 「What an agent row holds」). Names are told apart as a person reads them, case aside.
+/// Another agent of the same owner that reads alike with `agent`: shown by the name `agent` is shown by, keyed
+/// by it, or shown by `agent`'s key; none where no other does (docs/role-agents.md, 「What an agent row holds」).
+/// Names are told apart as a person reads them, case aside.
 pub async fn shown_twin<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<Option<RoleAgent>, Fault> {
-  let shown = agent.shown().to_lowercase();
+  let (shown, key) = (agent.shown().to_lowercase(), agent.name.to_lowercase());
 
   Ok(every(db).await?.into_iter().find(|other| {
+    let other_shown = other.shown().to_lowercase();
+
     other.name != agent.name
       && other.owner_account == agent.owner_account
       && other.owner_unit == agent.owner_unit
-      && (other.shown().to_lowercase() == shown || other.name.to_lowercase() == shown)
+      && (other_shown == shown || other.name.to_lowercase() == shown || other_shown == key)
   }))
 }
 

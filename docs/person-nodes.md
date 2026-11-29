@@ -648,7 +648,8 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
     reads off its agent」) and that seat's `ownerAccount`. A caller none of these names an account of is the
     deployment's own: the owner's supervisors, his jobs, his runs;
   - **the administrator's grant,** which a supervisor of no account or of the administrator's account holds, and
-    no other caller does: not an account's caller, and not a role agent, a seat's run or a job of the
+    no other caller does: not a supervisor filed under an organisation unit, which names no account yet is the
+    unit's, not an account's caller, and not a role agent, a seat's run or a job of the
     deployment's own, which owns no node and so reaches none through the tool. Agency writes it into the record of
     every session it issues for such a supervisor: the grants `policy/person-nodes.toml` names, `node.admin`, the
     resource the node tool reads as reaching every node, and `platform.payment`, the platform's own card, which

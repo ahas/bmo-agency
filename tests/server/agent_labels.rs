@@ -70,6 +70,11 @@ async fn no_two_agents_of_one_owner_are_shown_alike() {
     Some("coder-02"),
     "another's key"
   );
+  assert_eq!(
+    twin("bl/q38fn", Some("Other"), None).await.as_deref(),
+    Some("coder-01"),
+    "a key another is shown by, case aside"
+  );
   assert_eq!(twin("coder-01", Some("BL/Q38FN"), None).await, None, "its own name is its own");
   assert_eq!(twin("coder-03", Some("BL/Q38FN"), Some(7)).await, None, "another owner's agent");
 }

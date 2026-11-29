@@ -605,6 +605,7 @@ async fn an_account_s_caller_reaches_its_own_account_s_node_alone_and_a_supervis
 
   assert_eq!(acting.account, None, "a unit's supervisor acts for no account");
   assert_eq!(acting.unit, Some(5), "and is named by its unit");
+  assert!(!acting.administrator, "a unit's supervisor is never the administrator's");
 
   let acting = acts_as("coder-unit").await;
 

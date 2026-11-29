@@ -55,7 +55,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
     A label holds any characters a person reads, a slash among them, up to 64, and is changed like any other
     field (`role-agent set <key> --set label=…`, null giving the key back), so renaming an agent breaks no
     reference. No two agents of one owner are shown alike: a label another agent of the same owner is shown
-    by, or that is another's key, is refused, case aside, naming that agent and the step past it. The label is
+    by, or that is another's key, and a key another agent is shown by, is refused, case aside, naming that
+    agent and the step past it. The label is
     a check for a person's eyes and never a reference: nothing finds an agent by it;
   - **its role,** one the store holds;
   - **its road:** `provider` and `model`, both or neither, with `effort`, `thinking` (`on`, `off` or the
