@@ -1703,7 +1703,8 @@ new login the same way where it names neither, a name another account holds 409 
   them (below).
 - **`researchSupervisor`** names the supervisor whose brain a run of the search or browse line writes into
   (`docs/agent-roles.md`, 「The voyager and the seeker roles」), and the one whose brain a run of the worker
-  line reads and writes its lessons into (「The bundles」 there), or null for none. The kind
+  line that is no job's turn reads and writes its lessons into, a job's turn working for the supervisor that
+  ordered the job (「The bundles」 there), or null for none. The kind
   `agency.research-supervisor` stands at the platform and at units: for a run, the nearest link of the person
   the run stands for names the supervisor; the read here answers the platform's word. `PATCH /settings` takes a
   supervisor the store holds, or null; another name is refused 400 with `field`. `downgradeReturn` is always

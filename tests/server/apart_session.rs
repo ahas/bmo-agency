@@ -874,6 +874,69 @@ async fn a_worker_line_run_works_for_the_research_supervisor_s_brain_and_stays_i
   assert_ne!(record["holderName"], json!("agent-a"), "{record}");
 }
 
+// A job's run on the worker line works for the brain of the supervisor that ordered the job, its holder, ahead of
+// the research setting (docs/agent-roles.md, 「The bundles」).
+#[tokio::test]
+async fn a_job_s_run_works_for_the_brain_of_the_supervisor_that_ordered_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("mcp-host.sock");
+  let issued = issuing_host(&socket);
+  let machine = hosted(home.path(), &socket);
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+  agency_server::queue::settings::set(
+    scratch.db(),
+    agency_server::lines::token::RESEARCH_SUPERVISOR,
+    "agent-a",
+  )
+  .await
+  .unwrap();
+
+  let job: i64 = store::one(
+    scratch.db(),
+    r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+         "token_count", "started_at", "prompt")
+       VALUES (1, 1, 'agent-b', 1, 'some-checkout', 'running', 0, 0, 'p') RETURNING "id""#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap()
+  .try_get("", "id")
+  .unwrap();
+
+  let ground = ground(&scratch, &machine, None);
+  let coder = Apart {
+    provider: "deepseek".into(),
+    model: "deepseek-flash".into(),
+    cwd: "/tmp".into(),
+    role: Some("coder".into()),
+    ..Apart::default()
+  };
+  let mut env: BTreeMap<String, String> =
+    agency_server::lines::token::record_variables(&coder).into_iter().collect();
+
+  env.insert("BMO_RUN_NAME".to_owned(), format!("job-{job}"));
+
+  agency_server::lines::token::issue_for_run(
+    &ground,
+    "worker",
+    "some-checkout",
+    "/tmp",
+    &env,
+    None,
+    u64::MAX,
+  )
+  .await
+  .unwrap()
+  .expect("a token");
+
+  let record = issued.lock().unwrap().pop().expect("a record was issued");
+
+  assert_eq!(record["variables"]["BMO_BRAIN_AGENT"], json!("agent-b"), "{record}");
+}
+
 // A standing program's environment holds no turn's variables, the role its run holds among them: the record it
 // is handed is issued with the run's variables laid over the program's own, so a role's session on a road whose
 // program stands in a place holds its role's bundles (docs/agent-roles.md, 「Where the role is read」).

@@ -577,7 +577,7 @@ pub async fn issue(
     variables.insert("BMO_TURN_AGENT".to_owned(), supervisor);
   }
 
-  if let Some(supervisor) = brain_supervisor(ground, line, account).await? {
+  if let Some(supervisor) = brain_supervisor(ground, line, account, None).await? {
     variables.insert(BRAIN_AGENT.to_owned(), supervisor);
   }
 
@@ -754,7 +754,9 @@ pub async fn issue_for_run(
     variables.insert("BMO_TURN_AGENT".to_owned(), supervisor);
   }
 
-  if let Some(supervisor) = brain_supervisor(ground, line, account).await? {
+  if let Some(supervisor) =
+    brain_supervisor(ground, line, account, given("BMO_RUN_NAME").as_deref()).await?
+  {
     variables.insert(BRAIN_AGENT.to_owned(), supervisor);
   }
 
@@ -933,22 +935,51 @@ pub fn record_checkout(ground: &Ground, place: &Path, cwd: &str) -> PathBuf {
   }
 }
 
-/// The variable a run's record names the supervisor by whose brain its brain tools read and write: the one
-/// agency's `research_supervisor` setting names, none where it names none (docs/api.md, 「settings」).
+/// The variable a run's record names the supervisor by whose brain its brain tools read and write: the
+/// supervisor that ordered the job the run is a turn of, else the one agency's `research_supervisor` setting
+/// names, none where neither names one (docs/agent-roles.md, 「The bundles」).
 pub const BRAIN_AGENT: &str = "BMO_BRAIN_AGENT";
 
-/// The supervisor whose brain a run of `line` works for (docs/agent-roles.md, 「The bundles」): the one
-/// agency's research setting names; none for a line that works for no supervisor's brain.
+/// The supervisor whose brain a run of `line` works for (docs/agent-roles.md, 「The bundles」): the holder of
+/// the job the run, named `run`, is a turn of, the supervisor that ordered it; else the one agency's research
+/// setting names; none for a line that works for no supervisor's brain.
 pub async fn brain_supervisor(
   ground: &Ground,
   line: &str,
   account: Option<i64>,
+  run: Option<&str>,
 ) -> Result<Option<String>, Refusal> {
   if !RUN_LINES.works_for_brain(line) {
     return Ok(None);
   }
 
+  if let Some(run) = run
+    && let Some(holder) = job_holder(ground, run).await?
+  {
+    return Ok(Some(holder));
+  }
+
   research_supervisor(ground, account).await
+}
+
+/// The holder of the job a run named `run` is a turn of, the supervisor that ordered it: the job keeping that
+/// run name, else the job a run of the name `job-<id>` is the first turn of; none for a run of no job.
+async fn job_holder(ground: &Ground, run: &str) -> Result<Option<String>, Refusal> {
+  let row = store::one(
+    &ground.db,
+    r#"SELECT "holder_name" FROM "jobs" WHERE "run_name" = $1 OR 'job-' || "id"::text = $1
+       ORDER BY "id" DESC LIMIT 1"#,
+    vec![run.into()],
+  )
+  .await
+  .map_err(|why| Refusal::failed(why.to_string()))?;
+
+  Ok(
+    row
+      .and_then(|row| row.try_get::<String>("", "holder_name").ok())
+      .map(|holder| holder.trim().to_owned())
+      .filter(|holder| !holder.is_empty()),
+  )
 }
 
 /// The research supervisor in force for a run standing for `account`: the nearest link of that person's path
