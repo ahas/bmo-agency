@@ -84,6 +84,15 @@ repository, and a merge lets the item that waited on the pull request go on.
   sent it back — a new review item is filed for the new head, as an opening files one and by the same rule of
   who opened it; a latest item dropped files nothing.
 
+## Its reach
+
+- **The review job reaches bmo-review.** A review item names no role, so its job runs as the job role on the
+  worker line, or as whichever role the owner sets on the item; the worker line itself holds the capability
+  `review.code` and names the tool host's `review` namespace (`policy/run-lines.toml`, the worker line), so every
+  run of it reaches bmo-review's tools with `bmo use review/<tool>` whatever its role's bundles, and the tool host
+  hands the bmo-review skill with the first call (`docs/launch-lines.md`, 「Worker line」). No role's bundle
+  gives it, since a role the store already holds never takes a bundle the policy adds.
+
 ## After the pull request
 
 - **Merged:** every other item labelled with the same `pr` address — the item whose work stopped on the pull

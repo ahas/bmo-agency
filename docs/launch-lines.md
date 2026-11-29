@@ -324,7 +324,10 @@
   tools (`docs/worker-mcp.md`), shown to a run by its role's bundles (`docs/agent-roles.md`, 「The
   bundles」). The line's record names a third, `bmo`, which no configuration names: the brain's lessons form
   the `brain.lessons` bundle holds is reached there with `bmo use`, on the brain the record's
-  `BMO_BRAIN_AGENT` names, the line's policy marking it a line that works for a supervisor's brain. No other line is handed that file, so what is added to it reaches runs on the worker line
+  `BMO_BRAIN_AGENT` names, the line's policy marking it a line that works for a supervisor's brain. It names a
+  fourth, `review`, which no configuration names either: bmo-review's code review, which the line's own
+  capability `review.code` opens to every run of it whatever its role, reached with `bmo use`
+  (`docs/pull-request-reviews.md`, 「Its reach」). No other line is handed that file, so what is added to it reaches runs on the worker line
   and nothing else. So exactly one copy of each reaches a run, a checkout on another
   machine runs the same job, and changing any of it is a commit here rather than an edit to the
   machine. The deploy unit's `deploy.md` says what the whole of it adds up to and what to do when it moves.

@@ -168,8 +168,11 @@ carries.slash_commands = true
 carries.subagents = ["Explore", "general-purpose"]
 holds_stops = true
 guards_job_shell = true
-# `bmo` stands in the record alone, for the brain's lessons form `bmo use` reaches; no configuration names it.
-namespaces = ["web", "worker", "bmo"]
+# `bmo` and `review` stand in the record alone, reached with `bmo use`: `bmo` for the brain's lessons form, `review`
+# for bmo-review's code review, which a pull request's review job is told to use whatever role it runs as
+# (docs/pull-request-reviews.md, 「Its reach」); no configuration names either.
+capabilities = ["review.code"]
+namespaces = ["web", "worker", "bmo", "review"]
 # The gate's address and the path of its token file, which the queue tools read the titles' kept translations with.
 variables = ["BMO_GATE_URL", "BMO_GATE_TOKEN_FILE"]
 lessons = true

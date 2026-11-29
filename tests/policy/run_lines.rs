@@ -1,14 +1,16 @@
 use policy::run_lines::*;
 
 #[test]
-fn the_worker_line_keeps_its_session_and_leaves_its_tools_to_its_agents_role() {
+fn the_worker_line_keeps_its_session_and_leaves_its_tools_but_the_code_review_to_its_agents_role() {
   let worker = RUN_LINES.line("worker").expect("the worker line is declared");
 
   assert!(worker.keeps_session);
   assert!(!RUN_LINES.composes_typed_lines("worker"));
   assert!(RUN_LINES.composes_typed_lines("chat"));
   assert!(RUN_LINES.background_apart("chat") && !RUN_LINES.background_apart("worker"));
-  assert!(RUN_LINES.capabilities("worker").is_empty());
+  // A pull request's review job reaches bmo-review whatever its role (docs/pull-request-reviews.md, 「Its reach」).
+  assert_eq!(RUN_LINES.capabilities("worker"), ["review.code"]);
+  assert_eq!(RUN_LINES.namespaces("worker"), ["web", "worker", "bmo", "review"]);
   assert_eq!(
     RUN_LINES.capabilities("chat"),
     ["room.tools", "gate.translate", "gate.reference", "research.ask"],

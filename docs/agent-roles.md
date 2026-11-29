@@ -154,7 +154,9 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **Its bundles:** `queue.read`, the worker's own namespace, the queue's two reading verbs
   (`docs/worker-mcp.md`); `web.read`, web search and page fetch; and `brain.lessons`, the
   brain it reads before the work and writes its lessons into once the work is done. The site tools are the
-  voyager's and the seeker's alone.
+  voyager's and the seeker's alone. Beside them every run of the worker line, whatever its role, holds the line's
+  own `review.code`, bmo-review's code review a pull request's review job uses (`docs/pull-request-reviews.md`,
+  「Its reach」).
 - **Any job may name another role,** whichever the owner chose for the item (`docs/repositories.md`, 「A
   job」), and its run holds that role's prompt and bundles, on one of that role's agents, in the same
   repository's checkout.
