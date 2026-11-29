@@ -367,6 +367,7 @@ pub async fn change_model<C: ConnectionTrait>(db: &C, name: &str, model: &str) -
     return refused("model", CONTROL_WORDS.registry.model.as_str());
   }
 
+  registered_once(db, name, Some(model)).await?;
   run(
     db,
     r#"UPDATE "registered_models" SET "model" = $1 WHERE "name" = $2"#,
@@ -375,6 +376,36 @@ pub async fn change_model<C: ConnectionTrait>(db: &C, name: &str, model: &str) -
   .await?;
 
   Ok(())
+}
+
+/// Refuses a registration serving a model another registration of the same owner already serves, so one
+/// model's settings stand in one place (docs/own-llm.md, 「What a registration holds」): the model `model`
+/// names, or the one the registration holds where it names none. A save reads it after its write inside its
+/// own transaction, so a refusal there leaves nothing written.
+async fn registered_once<C: ConnectionTrait>(db: &C, name: &str, model: Option<&str>) -> Result<(), Fault> {
+  let held = registrations(db).await?;
+  let Some(this) = held.iter().find(|one| one.name == name) else {
+    return Ok(());
+  };
+  let model = model.unwrap_or(&this.model);
+  let twin = held.iter().find(|other| {
+    other.name != this.name
+      && other.model == model
+      && other.owner_account == this.owner_account
+      && other.owner_unit == this.owner_unit
+  });
+
+  match twin {
+    None => Ok(()),
+    Some(twin) => refused(
+      "model",
+      format!(
+        "The model {model} is already registered as {twin}, and one model is registered once for one owner. \
+         Change {twin}'s settings instead, or remove {twin} first.",
+        twin = twin.name,
+      ),
+    ),
+  }
 }
 
 /// A registration as the service a chat with no tool asks directly: the gateway, under the
@@ -835,7 +866,8 @@ impl<C: ConnectionTrait> Change<'_, C> {
 
     self.card_service(body, name, held.as_ref()).await?;
     self.languages(body, name).await?;
-    self.account(body, name, held.as_ref()).await
+    self.account(body, name, held.as_ref()).await?;
+    registered_once(self.db, name, None).await
   }
 
   // The owner the registration belongs to, where the change names either axis: the account it is filed under,

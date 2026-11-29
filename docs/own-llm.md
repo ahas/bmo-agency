@@ -128,7 +128,12 @@ never the model's name.
   completions address ending in `/chat/completions`; a short label, unique within the registration,
   that names the node; a key or none (「The keys」 below); and whether the instance behind it keeps role
   files, a role's saved prefix it restores on asking (「Role files」 below), off unless named.
-- **Its model:** the model's name as every one of its addresses serves it.
+- **Its model:** the model's name as every one of its addresses serves it. One model is registered once
+  for one owner: a registration, or a change of one's model, naming the model another registration of the
+  same owner (the same account, the same unit, or the platform's) already serves is refused, naming that
+  registration and the step past it, which is changing that registration or removing it first. So one
+  model's window, answer size and thinking stand in one place, and two registrations of one file never
+  disagree about them.
 - **Its context window:** a whole number of tokens within the bounds the policy sets (「The context
   window」 below).
 - **Its answer size:** the answer ceiling of a run on it where its order's entry names none, a whole

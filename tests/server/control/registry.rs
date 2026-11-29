@@ -158,3 +158,33 @@ async fn a_role_names_every_registration_an_agent_of_it_stands_on() {
 
   assert!(!referrers(db, "model-c").await.unwrap().contains(&"role worker".to_owned()));
 }
+
+// One model is registered once for one owner (docs/own-llm.md, 「What a registration holds」): a second
+// registration of a model, or a change moving one onto a model another serves, is refused naming the one that
+// serves it, and leaves nothing written.
+#[tokio::test]
+async fn one_model_is_registered_once_for_one_owner() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let db = scratch.db();
+  let data = tempfile::tempdir().unwrap();
+  let save = |name: &str, model: &str| {
+    serde_json::json!({
+      "action": "save", "name": name, "model": model,
+      "contextTokens": 32_768, "answerTokens": 4_096,
+    })
+  };
+
+  change(db, data.path(), &save("first", "shared-file")).await.unwrap().unwrap();
+
+  let twice = change(db, data.path(), &save("second", "shared-file")).await.unwrap();
+
+  assert!(twice.as_ref().is_err_and(|sentence| sentence.contains("first")), "{twice:?}");
+  assert!(registration(db, "second").await.unwrap().is_none(), "the refused save writes nothing");
+
+  change(db, data.path(), &save("second", "other-file")).await.unwrap().unwrap();
+
+  let moved = change_model(db, "second", "shared-file").await;
+
+  assert!(matches!(&moved, Err(Fault::Field(field, _)) if field == "model"));
+  assert_eq!(registration(db, "second").await.unwrap().unwrap().model, "other-file");
+}
