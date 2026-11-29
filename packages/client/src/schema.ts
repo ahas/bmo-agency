@@ -4478,6 +4478,11 @@ export interface components {
              *     alone.
              */
             unitId?: number | null;
+            /**
+             * @description `add-account` and `update-account` of an `api-key` account: the workspace its requests are spent in, null to
+             *     let it go and spend them in the key's default.
+             */
+            workspace?: string | null;
             key?: string | null;
             mode?: string | null;
             /**

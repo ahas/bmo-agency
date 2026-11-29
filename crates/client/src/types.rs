@@ -3431,6 +3431,10 @@ pub struct FallbackChange {
   /// alone.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub unit_id: Option<Option<i64>>,
+  /// `add-account` and `update-account` of an `api-key` account: the workspace its requests are spent in, null to
+  /// let it go and spend them in the key's default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub workspace: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub key: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -16723,6 +16723,13 @@
             "format": "int64",
             "description": "`update-account`: the organisation unit a platform account is given to, null to give it back; the owner's\nalone."
           },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`add-account` and `update-account` of an `api-key` account: the workspace its requests are spent in, null to\nlet it go and spend them in the key's default."
+          },
           "key": {
             "type": [
               "string",
