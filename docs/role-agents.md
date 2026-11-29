@@ -188,11 +188,15 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A job whose item names a model takes a free agent of its role on that model.** Its candidates are the
   agents of its role that are switched on, of the account of the supervisor that launches it or of a unit of
   that account's path (「A unit's seats run their people's work」 below), and whose road
-  runs that model. At the launch the agency takes the first candidate by name that is free (「When an agent is
+  runs that model. A supervisor of no account launches for the deployment's own, whose seats are those of no
+  account and those of the administrator's account, which are the platform's own as the administrator's
+  logins are; a person's supervisor takes neither. At the launch the agency takes the first candidate by name that is free (「When an agent is
   busy」), in the same step as it writes the job: every candidate's row is held while they are read and the job
   written, so two launches at once never take one agent. Where every candidate is busy the launch is refused,
   and where the role holds no candidate at all it is refused with the agents and roads the role holds; the job
-  is never let in on another agent in its place.
+  is never let in on another agent in its place. Where agents of the role do run the model and none is one
+  the launch may take, the refusal names each of them with why: switched off, or filed under an account or a
+  unit the launch may not take (`docs/repositories.md`, 「An agent an item names」).
 - **A run that names an agent takes that agent alone.** An ask naming an agent of the role by name is let in
   only on it, on its own road or one of its fallbacks (「An agent's fallback roads」), and waits for it however
   long it is busy or none of its roads can answer; it is never let in on another agent of the role. Every job asks so, the agent its launch took for a model as

@@ -1376,4 +1376,40 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   let (status, launched) = run_job(port, token, fourth, 74, on_model("claude-opus-5")).await;
 
   assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-02")), "{launched}");
+
+  // A free agent on the model filed under an account the deployment's own launch may not take: refused naming
+  // that agent and why, never as a model no agent runs; once that account is the administrator's, its seat is
+  // the platform's own and the launch takes it.
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "owner_account")
+         VALUES ('worker-09', 'worker', 'registered', 'bong-q38fn', 7)"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::settled(db).await;
+
+  let fifth = assigned_in(port, token, home.path(), db, 75).await;
+  let (status, refused) = run_job(port, token, fifth, 75, on_model("bong-q38fn")).await;
+  let why = refused["error"].as_str().unwrap_or_default();
+
+  assert_eq!((status, refused["code"].as_str()), (422, Some("no-candidate")), "{refused}");
+  assert!(
+    why.contains(
+      "- worker-09: registered/bong-q38fn, filed under account 7, which the deployment's own launch"
+    ) && !why.contains("no agent of that role that is switched on runs that model"),
+    "{why}"
+  );
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '7')
+         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
+      vec![store::settings::ADMINISTRATOR.into()],
+    )
+    .await;
+
+  let (status, launched) = run_job(port, token, fifth, 75, on_model("bong-q38fn")).await;
+
+  assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-09")), "{launched}");
 }

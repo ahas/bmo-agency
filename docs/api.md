@@ -2228,7 +2228,8 @@ service.
     name one from what it has learned; an agent the agency does not register is refused 422 `unknown-agent`;
     a call naming a model and no agent is filed only where that role holds an agent switched on, of the
     filing supervisor's account, whose road runs the model, and is otherwise refused 422 `no-candidate`,
-    nothing filed, its sentence naming the role, the model and the role's agents with their roads;
+    nothing filed, its sentence naming the role, the model and the role's agents with their roads, and the
+    agents on the model it may not take with why (`docs/repositories.md`, 「An agent an item names」);
   - **its steps are checked before it is filed** (`docs/job-review.md`, 「Stages」): a call whose
     `stepsCheck` is not the mark the check answers is refused 409 `steps-unchecked`, nothing filed, its
     sentence naming the agent the item runs on, the skills and the tools that agent holds, what the steps are
@@ -2435,7 +2436,8 @@ service.
   model, and free, chosen in the same transaction that writes the job with every candidate's row held, so two
   launches at once take two different agents; where every candidate is busy it is refused 409 `agent-busy`,
   its sentence naming each candidate and what it carries, and where none exists 422 `no-candidate`, its
-  sentence naming the role, the model and the role's agents with their roads, told to the item's orderer
+  sentence naming the role, the model and the role's agents with their roads, and the agents on the model the
+  launch may not take with why, told to the item's orderer
   (`item-no-candidate`). An item that names neither an agent nor a model, or names `auto`, refuses the launch
   422 `agent-unnamed`, the sentence
   naming the role it would run as and listing that role's agents, each with its road and whether it is free,

@@ -2843,8 +2843,8 @@ impl Seat {
 /// for the model its `model` label names, of the launching supervisor's `account`. 422 `agent-unnamed` for
 /// neither, listing the agents of the role it would run as so its supervisor names one; 422 `unknown-agent` for
 /// an agent the agency does not register; 422 `agent-names-no-road` for one that follows a supervisor's road,
-/// since no supervisor asks a job; and 422 `no-candidate` for a model no agent of the role runs. A refusal is
-/// told to the item's orderer once for that label, or for that role and model.
+/// since no supervisor asks a job; and 422 `no-candidate` for a model with no candidate the launch may take. A
+/// refusal is told to the item's orderer once for that label, or for that role and model.
 async fn item_seat(
   ground: &Arc<Ground>,
   item_id: i64,
@@ -2868,16 +2868,8 @@ async fn item_seat(
       });
     }
 
-    let agents = crate::role_agents::listing(db, role).await?;
-    let sentence = policy::fill_marks(
-      &policy::job_review::JOB_REVIEW.no_candidate,
-      &[
-        ("item", &format!("Item #{item_id}")),
-        ("model", model),
-        ("role", role),
-        ("agents", &agents),
-      ],
-    );
+    let (sentence, untaken) =
+      super::item_filings::no_candidate(ground, &format!("Item #{item_id}"), role, model, account).await?;
 
     if !ground.testing() {
       let ground = ground.clone();
@@ -2894,6 +2886,7 @@ async fn item_seat(
           &role,
           &model,
           &roads,
+          &untaken,
         )
         .await
         {

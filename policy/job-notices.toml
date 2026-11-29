@@ -16,6 +16,9 @@ role_order = "Item #{item} ({title}) carries the label role={label}, which names
 # An open item whose model no agent of its role that is switched on runs: `{item}`, `{title}`, `{model}`,
 # `{role}` and `{agents}`, the role's agents with their roads a line each.
 no_candidate_order = "Item #{item} ({title}) names model={model} for the {role} role, and no agent of that role that is switched on runs that model. The agents of the {role} role:\n{agents}"
+# An item whose launch was refused because the agents of its role on its model are none its launch may take:
+# `{item}`, `{title}`, `{model}`, `{role}`, `{untaken}`, each such agent a line with why, and `{agents}`.
+no_candidate_untaken_order = "Item #{item} ({title}) names model={model} for the {role} role, and agents of that role run that model, but none of them is one its launch may take. The agents on that model, and why each is not taken:\n{untaken}\n\nThe agents of the {role} role:\n{agents}"
 moved_order = "Item #{item} ({title}) is now {state}{merged} while its job {job} still runs on {worker}. The job runs to its end (run-to-end); the change holds from its item's next launch."
 closed_order = "Item #{item} ({title}) was closed as done by {by}."
 # An item opened, its lease moved, run out, or its paused queue resumed, by somebody other than its orderer

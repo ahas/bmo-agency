@@ -913,16 +913,18 @@ pub async fn tell_stuck(
     let (role, model) = (item.role(), item.asked_model().unwrap_or_default());
     let agents = crate::role_agents::roads_held(role, &standing.agents);
 
-    tell_no_candidate(db, vars, item.id, &item.as_item(), role, model, &agents).await?;
+    tell_no_candidate(db, vars, item.id, &item.as_item(), role, model, &agents, "").await?;
   }
 
   Ok(())
 }
 
-/// An item whose model no agent of its role runs told to its orderer, once for that role and model
-/// (docs/agent-control.md, 「An item's change is told to its orderer」): the role and the model told are kept by
-/// the item, so the same pair is not told again and another one is. `item` carries its title and what its
-/// orderer is found by. Answers whether it was told now.
+/// An item no launch takes for its model told to its orderer, once for that role and model (docs/agent-control.md,
+/// 「An item's change is told to its orderer」): the role and the model told are kept by the item, so the same pair
+/// is not told again and another one is. `item` carries its title and what its orderer is found by; `untaken` the
+/// agents of the role on the model its launch may not take, a line each with why, empty where none runs it.
+/// Answers whether it was told now.
+#[allow(clippy::too_many_arguments)]
 pub async fn tell_no_candidate(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -931,6 +933,7 @@ pub async fn tell_no_candidate(
   role: &str,
   model: &str,
   agents: &str,
+  untaken: &str,
 ) -> Result<bool, String> {
   if Receiver::of(vars).is_none() {
     return Ok(false);
@@ -951,12 +954,13 @@ pub async fn tell_no_candidate(
   let orderer = orderer(JobService::of(vars).as_ref(), &item).await?;
   let title = item["title"].as_str().unwrap_or_default();
 
-  let notice = job_notices::no_candidate(id, title, role, model, agents, &orderer);
+  let notice = job_notices::no_candidate(id, title, role, model, agents, untaken, &orderer);
 
   outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
   settings::set(db, &key, &pair).await.map_err(fault)?;
   println!(
-    "queue: item #{id} names model={model} for the {role} role, which no agent runs, owed to its orderer"
+    "queue: item #{id} names model={model} for the {role} role, which no agent it may take runs, owed to its \
+     orderer"
   );
 
   Ok(true)

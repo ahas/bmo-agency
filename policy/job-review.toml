@@ -70,6 +70,9 @@ agent_unnamed = "{item} names no agent and no model, and nothing chooses one for
 # What a supervisor filing or launching an item is answered with where its model is one no agent of its role
 # that is switched on runs (docs/repositories.md, 「An agent an item names」).
 no_candidate = "{item} names model={model} for the {role} role, and no agent of that role that is switched on runs that model, so no launch can take it; it is never launched on another agent in its place. The agents of the {role} role:\n{agents}\n\nName a model one of them runs with model=<model>, or one agent with agent=<name>, and call again."
+# What it is answered with where agents of the role run that model and none of them is one this launch may take:
+# `{item}`, `{model}`, `{role}`, `{untaken}`, each such agent a line with why it is not taken, and `{agents}`.
+no_candidate_untaken = "{item} names model={model} for the {role} role, and agents of that role run that model, but none of them is one this launch may take, so no launch can take it; it is never launched on another agent in its place. The agents on that model, and why each is not taken:\n{untaken}\n\nThe agents of the {role} role:\n{agents}\n\nName a model an agent this launch may take runs with model=<model>, or one agent with agent=<name>, and call again; an agent switched off, or filed under an account this launch may not take, is the owner's to switch on or file again."
 
 # The checks every report is examined by, in order, each with what it requires.
 [[checks]]

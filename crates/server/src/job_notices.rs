@@ -134,35 +134,43 @@ pub fn role_unknown(item: i64, title: &str, label: &str, roles: &[String], order
   )
 }
 
-/// An open item whose model no agent of its role that is switched on runs, so no launch takes it
-/// (docs/repositories.md, 「An agent an item names」): its role, its model and the role's agents with their roads.
+/// An open item no launch takes for its model (docs/repositories.md, 「An agent an item names」): its role, its
+/// model and the role's agents with their roads, and `untaken`, the agents of the role on that model that its
+/// launch may not take, a line each with why, empty where no agent of the role runs the model at all.
 pub fn no_candidate(
   item: i64,
   title: &str,
   role: &str,
   model: &str,
   agents: &str,
+  untaken: &str,
   orderer: &Orderer,
 ) -> Value {
   let number = item.to_string();
+  let (wording, heading) = if untaken.is_empty() {
+    (
+      &JOB_NOTICES.no_candidate_order,
+      format!("Item #{item} names a model no {role} agent runs"),
+    )
+  } else {
+    (
+      &JOB_NOTICES.no_candidate_untaken_order,
+      format!("Item #{item} names a model whose {role} agents its launch may not take"),
+    )
+  };
   let order = fill_marks(
-    &JOB_NOTICES.no_candidate_order,
+    wording,
     &[
       ("item", &number),
       ("title", title),
       ("model", model),
       ("role", role),
       ("agents", agents),
+      ("untaken", untaken),
     ],
   );
 
-  instruction(
-    "item-no-candidate",
-    item,
-    orderer,
-    format!("Item #{item} names a model no {role} agent runs"),
-    order,
-  )
+  instruction("item-no-candidate", item, orderer, heading, order)
 }
 
 /// An item moved while a job of agency's still runs on it: held, dropped, merged or leased by another holder.

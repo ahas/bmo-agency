@@ -82,6 +82,9 @@ pub struct JobReview {
   /// What a supervisor filing or launching an item whose model no agent of its role runs is answered with:
   /// `{item}`, `{model}`, `{role}` and `{agents}`, the role's agents a line each.
   pub no_candidate: String,
+  /// What it is answered with where agents of the role run the model and none is one the launch may take:
+  /// `{item}`, `{model}`, `{role}`, `{untaken}`, each such agent a line with why, and `{agents}`.
+  pub no_candidate_untaken: String,
 }
 
 /// One check a report is examined by.

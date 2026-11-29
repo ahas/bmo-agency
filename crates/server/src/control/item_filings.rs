@@ -104,7 +104,7 @@ fn skill_line(skills: &std::path::Path, name: &str) -> String {
 /// job runs as — switched on, of the filing supervisor's account and running that model, called by the role, the
 /// model and every such agent. A filing naming neither, or `auto`, is refused 409 `agent-unnamed` with the agents
 /// of that role so the supervisor names one from what it has learned; an agent the agency does not register is
-/// refused 422 `unknown-agent`, and a model no agent of the role runs 422 `no-candidate` with the role's agents.
+/// refused 422 `unknown-agent`, and a model with no candidate 422 `no-candidate` (「no_candidate」).
 pub async fn filed_agent(
   ground: &Ground,
   ask: &ItemFilingAsk,
@@ -146,15 +146,43 @@ pub async fn filed_agent(
   match candidates.into_iter().next() {
     Some(first) => Ok((first, called)),
     None => {
-      let agents = crate::role_agents::listing(&ground.db, &role).await?;
-      let sentence = fill_marks(
-        &JOB_REVIEW.no_candidate,
-        &[("item", "The item"), ("model", model), ("role", &role), ("agents", &agents)],
-      );
+      let (sentence, _) = no_candidate(ground, "The item", &role, model, account).await?;
 
       Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code("no-candidate"))
     }
   }
+}
+
+/// What a filing or a launch whose model has no candidate is answered with (docs/repositories.md, 「An agent an
+/// item names」): where agents of the role run the model and none is one the launch of `account` may take, each of
+/// them with why; else that no agent of the role runs it. Answers the sentence and those agents' lines, empty for
+/// the second.
+pub async fn no_candidate(
+  ground: &Ground,
+  item: &str,
+  role: &str,
+  model: &str,
+  account: Option<i64>,
+) -> Result<(String, String), Refused> {
+  let agents = crate::role_agents::listing(&ground.db, role).await?;
+  let untaken = crate::role_agents::untaken(ground, role, model, account).await?;
+  let wording = if untaken.is_empty() {
+    &JOB_REVIEW.no_candidate
+  } else {
+    &JOB_REVIEW.no_candidate_untaken
+  };
+  let sentence = fill_marks(
+    wording,
+    &[
+      ("item", item),
+      ("model", model),
+      ("role", role),
+      ("agents", &agents),
+      ("untaken", &untaken),
+    ],
+  );
+
+  Ok((sentence, untaken))
 }
 
 /// What an item's steps are checked against before it is filed (docs/job-review.md, 「Stages」): the agent its

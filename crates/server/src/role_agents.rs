@@ -167,14 +167,86 @@ impl RoleAgent {
     }
   }
 
-  /// Whether it is a candidate for an item naming this model in this role, for a launch of this account: switched
-  /// on, of the role, on a road that runs the model, and one the account may take — its own seat, or a seat of
-  /// a unit of its path (docs/role-agents.md, 「Which agent a run takes」).
-  pub fn candidate_for(&self, role: &str, model: &str, account: Option<i64>, units: &[i64]) -> bool {
-    self.enabled
-      && self.role == role
-      && self.may_take(account.map(|owner| owner.to_string()).as_deref(), units)
-      && self.runs(model)
+  /// Whether a job's launch may seat it (docs/role-agents.md, 「Which agent a run takes」): a seat its launcher's
+  /// account may take, and for the deployment's own launcher, of no account, a seat of the administrator's
+  /// account as well, which is the platform's own as the administrator's logins are.
+  pub fn launch_may_take(&self, launcher: &Launcher) -> bool {
+    self.may_take(launcher.account.map(|owner| owner.to_string()).as_deref(), &launcher.units)
+      || (launcher.account.is_none()
+        && self.owner_unit.is_none()
+        && self.owner_account.is_some()
+        && self.owner_account == launcher.administrator)
+  }
+
+  /// Whether it is a candidate for an item naming this model in this role, for this launcher: switched on, of
+  /// the role, on a road that runs the model, and a seat the launch may take (docs/role-agents.md, 「Which agent
+  /// a run takes」).
+  pub fn candidate_for(&self, role: &str, model: &str, launcher: &Launcher) -> bool {
+    self.role == role && self.runs(model) && self.untaken_for(role, model, launcher).is_none()
+  }
+
+  /// Why an agent of the role on the model is no candidate for this launcher, none where it is one or where it
+  /// is of another role or road, which the refusal names apart.
+  pub fn untaken_for(&self, role: &str, model: &str, launcher: &Launcher) -> Option<String> {
+    if self.role != role || !self.runs(model) {
+      return None;
+    }
+    if !self.enabled {
+      return Some("switched off".to_owned());
+    }
+    if self.launch_may_take(launcher) {
+      return None;
+    }
+
+    let launching = match launcher.account {
+      Some(account) => format!("a launch of account {account}"),
+      None => "the deployment's own launch, of no account,".to_owned(),
+    };
+
+    Some(match (self.owner_account, self.owner_unit) {
+      (Some(account), _) => format!("filed under account {account}, which {launching} may not take"),
+      (None, Some(unit)) => {
+        format!("filed under unit {unit}, outside the path {launching} may take seats on")
+      }
+      (None, None) => format!("the deployment's own seat, which {launching} may not take"),
+    })
+  }
+}
+
+/// Who launches a job, as the seats its launch may take are judged (docs/role-agents.md, 「Which agent a run
+/// takes」): the launching supervisor's account, none for the deployment's own; the units of that account's path;
+/// and the administrator's account, whose seats the deployment's own launch takes as the platform's own.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Launcher {
+  pub account: Option<i64>,
+  pub units: Vec<i64>,
+  pub administrator: Option<i64>,
+}
+
+impl Launcher {
+  /// The launcher of this account among a role's agents, its path and the administrator read from the store.
+  pub async fn of(
+    ground: &crate::places::Ground,
+    agents: &[RoleAgent],
+    account: Option<i64>,
+  ) -> Result<Self, Fault> {
+    let units = seat_units(ground, agents, account).await;
+    let administrator = one(
+      &ground.db,
+      r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
+      vec![store::settings::ADMINISTRATOR.into()],
+    )
+    .await?
+    .map(|row| row.try_get::<String>("", "value"))
+    .transpose()?
+    .as_deref()
+    .and_then(store::settings::leading_integer);
+
+    Ok(Self {
+      account,
+      units,
+      administrator,
+    })
   }
 }
 
@@ -211,14 +283,36 @@ pub async fn candidates(
   account: Option<i64>,
 ) -> Result<Vec<RoleAgent>, Fault> {
   let held = of_role(&ground.db, role).await?;
-  let units = seat_units(ground, &held, account).await;
+  let launcher = Launcher::of(ground, &held, account).await?;
 
-  Ok(
-    held
-      .into_iter()
-      .filter(|agent| agent.candidate_for(role, model, account, &units))
-      .collect(),
-  )
+  Ok(held.into_iter().filter(|agent| agent.candidate_for(role, model, &launcher)).collect())
+}
+
+/// The agents of a role on a model that a launch of this account may not take, a line each with why, as a
+/// refusal with no candidate names them; empty where no agent of the role runs the model at all
+/// (docs/repositories.md, 「An agent an item names」).
+pub async fn untaken(
+  ground: &crate::places::Ground,
+  role: &str,
+  model: &str,
+  account: Option<i64>,
+) -> Result<String, Fault> {
+  let held = of_role(&ground.db, role).await?;
+  let launcher = Launcher::of(ground, &held, account).await?;
+  let lines: Vec<String> = held
+    .iter()
+    .filter_map(|agent| {
+      let why = agent.untaken_for(role, model, &launcher)?;
+      let road = match (&agent.provider, &agent.model) {
+        (Some(provider), Some(model)) => format!("{provider}/{model}"),
+        _ => "the asking supervisor's road".to_owned(),
+      };
+
+      Some(format!("- {}: {road}, {why}", agent.name))
+    })
+    .collect();
+
+  Ok(lines.join("\n"))
 }
 
 /// The units a run of this account may take seats under: its path, when its role actually files seats under

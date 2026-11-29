@@ -142,7 +142,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **A model an item names is taken at the launch.** The `model` label names the model as an agent's road names
   it, `claude-opus-5`, or with its provider before it, `claude-code/claude-opus-5`; the role is the item's
   `role` label's, else the role a job runs as. The launch takes the first agent by name of that role,
-  switched on, of the launching supervisor's account, whose road runs that model, and free; the choice and the
+  switched on, of the launching supervisor's account, the deployment's own launcher taking the administrator's
+  seats beside those of no account, whose road runs that model, and free; the choice and the
   job's writing are one step, so two launches at once take two different agents (`docs/role-agents.md`,
   「Which agent a run takes」). The agent taken is the job's as if the item had named it: nothing about its agent,
   role or road changes after the launch.
@@ -162,10 +163,14 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   agent's next job is launched by the supervisor once the agent, or for a model any candidate, is free, as the
   idle agent's notice tells it (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it
   could take」).
-- **A model no agent of the role runs is refused** 422 `no-candidate`, at the filing (`docs/api.md`,
+- **A model with no candidate is refused** 422 `no-candidate`, at the filing (`docs/api.md`,
   「assignments and jobs」) and at the launch alike, its sentence naming the role, the model and the role's agents
   with their roads; the item is never launched on another agent in its place, and its orderer is told
-  (`item-no-candidate`, `docs/agent-control.md`, 「An item's change is told to its orderer」).
+  (`item-no-candidate`, `docs/agent-control.md`, 「An item's change is told to its orderer」). The sentence says
+  what holds: where no agent of the role runs the model, that no agent runs it; where agents of the role run it
+  and none is one the launch may take, each of them with why it is not taken, switched off or filed under an
+  account or a unit the launch may not take, so a refusal never says no agent runs a model that a listed agent
+  stands on.
 - **A launch whose item names neither an agent nor a model is refused** 422 `agent-unnamed`, an `agent` or a
   `model` label that is `auto` or empty alike, with the agents of the role it would run as and the item's
   orderer told once (`docs/agent-control.md`, 「An item's change is told to its orderer」). An agent that names

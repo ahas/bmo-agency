@@ -111,3 +111,61 @@ async fn a_run_that_holds_no_seat_goes_out_as_the_agent_its_road_was_taken_from(
 
   assert_eq!(taken(&busy, "claude-sonnet-5"), Some(("tr-b".to_owned(), "fable".to_owned())));
 }
+
+// A launch takes the seats its account may take, and the deployment's own, of no account, the administrator's
+// seats beside its own; an agent on the model it may not take is named with why, one of another road is not
+// (docs/role-agents.md, 「Which agent a run takes」).
+#[test]
+fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_no_other() {
+  use agency_server::role_agents::Launcher;
+
+  let filed = |name: &str, account: Option<i64>, unit: Option<i64>| agency_server::role_agents::RoleAgent {
+    role: "coder".to_owned(),
+    provider: Some("registered".to_owned()),
+    owner_account: account,
+    owner_unit: unit,
+    ..advised(name, "bong-q38fn", "none")
+  };
+  let deployment = |administrator: Option<i64>| Launcher {
+    account: None,
+    units: Vec::new(),
+    administrator,
+  };
+  let owners = filed("owners", Some(1), None);
+  let platform = filed("platform", None, None);
+  let units = filed("units", None, Some(4));
+
+  assert!(owners.candidate_for("coder", "bong-q38fn", &deployment(Some(1))));
+  assert!(owners.candidate_for("coder", "registered/bong-q38fn", &deployment(Some(1))));
+  assert!(platform.candidate_for("coder", "bong-q38fn", &deployment(Some(1))));
+  assert!(!units.candidate_for("coder", "bong-q38fn", &deployment(Some(1))));
+  assert_eq!(
+    owners.untaken_for("coder", "bong-q38fn", &deployment(None)).as_deref(),
+    Some("filed under account 1, which the deployment's own launch, of no account, may not take")
+  );
+
+  // A person's launch takes neither the administrator's seat nor the deployment's own.
+  let persons = Launcher {
+    account: Some(60),
+    units: Vec::new(),
+    administrator: Some(1),
+  };
+
+  assert!(!owners.candidate_for("coder", "bong-q38fn", &persons));
+  assert_eq!(
+    platform.untaken_for("coder", "bong-q38fn", &persons).as_deref(),
+    Some("the deployment's own seat, which a launch of account 60 may not take")
+  );
+
+  let off = agency_server::role_agents::RoleAgent {
+    enabled: false,
+    ..platform.clone()
+  };
+
+  assert_eq!(
+    off.untaken_for("coder", "bong-q38fn", &deployment(Some(1))).as_deref(),
+    Some("switched off")
+  );
+  assert_eq!(platform.untaken_for("coder", "claude-opus-5", &persons), None);
+  assert_eq!(platform.untaken_for("worker", "bong-q38fn", &persons), None);
+}
