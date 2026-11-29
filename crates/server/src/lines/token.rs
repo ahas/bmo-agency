@@ -423,6 +423,8 @@ async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>
     _ => None,
   };
 
+  unit_labels(ground, &mut request.labels, acting.unit).await;
+
   if space.is_none() && account.is_none() {
     return Ok(());
   }
@@ -435,6 +437,27 @@ async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>
   }
 
   Ok(())
+}
+
+// The labels naming the organisation unit a caller's agent row stands filed under and the company it stands in
+// (docs/tools.md, 「A tool's folder」), which the secret request answers a unit's place by; none where the row is
+// filed under no unit, whatever a caller's own labels said. The company is the account service's answer, left out
+// where it cannot be read.
+async fn unit_labels(ground: &Ground, labels: &mut Map<String, Value>, unit: Option<i64>) {
+  labels.remove("unit");
+  labels.remove("company");
+
+  let Some(unit) = unit else { return };
+
+  labels.insert("unit".to_owned(), json!(unit));
+
+  let service = crate::apps::service(ground);
+
+  if let Ok(read) = crate::chain::read(&service, &format!("/units/{unit}"), None).await
+    && let Some(company) = read.body["company"]["id"].as_i64()
+  {
+    labels.insert("company".to_owned(), json!(company));
+  }
 }
 
 /// The folder an organisation unit's secrets stand in, which the runs of agents filed under it are handed the

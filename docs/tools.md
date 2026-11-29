@@ -59,7 +59,10 @@ here.
   `labels`: the line, the store's address, the agent's place where it is a resident program, and the media
   the run's model reads natively under `reads` — each of `image`, `pdf` and `video` as
   `docs/provider-order.md` 「The media a model reads」 judges them from the road the run goes out on, with no
-  `reads` at all where the model reads none; an apart
+  `reads` at all where the model reads none; and, for a caller whose agent row stands filed under an organisation
+  unit (「The owner and the runner a record names」), the unit's number under `unit` and its company's under
+  `company`, the company read from the account service as the record is issued and left out where it cannot be
+  read; an apart
   session's caller adds labels of its own beside them (`docs/api.md`, 「sessions」), which agency's tools do not read. The turn's own variables stand in `variables`, beside the
   deployment's variables the run's line names in `policy/run-lines.toml` for the placed tools that read
   them, each where the deployment sets it in agency's environment — the chat and worker lines'
@@ -183,8 +186,10 @@ here.
   on no dot and not ending in `.previous`; `kind`, a registered kind's key, or `fields`, the field keys the reader
   expects, a trailing `*` marking a hidden value, one of the two; and `for`, what it is for. A name of another
   shape, both of `kind` and `fields` or neither, and an empty purpose are refused.
-- **The space it reads** is the record's data root's `env/`, or `env/users/<account>` where the record names the
-  account the session acts for (`docs/agent-ownership.md`, 「What the supervisor's row carries」). A file of the name
+- **The space it reads** is the space the record is handed secrets from (「The owner and the runner a record names」):
+  `env/units/<unit>` under the record's data root where its labels name a `unit`, else `env/users/<account>` where
+  the record names the account the session acts for (`docs/agent-ownership.md`, 「What the supervisor's row
+  carries」), else `env/` itself. A file of the name
   standing there is answered as saved, with its name and its path; the tool never opens it, and no answer carries a
   value.
 - **Where none is saved, it answers the console's request link:** the console's public address,
@@ -195,6 +200,14 @@ here.
   The console saves into that person's own space and opens the form for that person alone; a link naming no user is
   the platform administrator's request. A call outside a room's turn is refused, and where the address is empty
   the answer says it is not set in agency's settings and writes no link.
+- **A unit's session is answered its unit's own place instead,** since the console's request form saves into its
+  reader's own space alone: the secret store tab of the console's organisation screen at the unit, the console's
+  public address joined by one slash to `organization?company=<company>&unit=<unit>&tab=secrets` (bmo-web's
+  `docs/web.md`, 「System and organisation」, its section on the secret store), which a head of the unit opens,
+  with the file's name, the kind or the fields and the purpose said in words beside it and the path it is saved at.
+  It names no room, so it needs no room's turn; and since a save there puts no line in any room, the answer says
+  the work waits until the call, made again, answers the secret saved. Where the labels name no `company` the
+  answer says the unit's place could not be named and writes no link.
 
 ## The worker ask
 

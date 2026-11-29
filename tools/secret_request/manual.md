@@ -10,6 +10,10 @@ the data root's `env/`. The call answers one of two things, and it never opens t
   the value. Send the link where that person reads it: the room the work was asked in where they are in it, else
   their own chat. Only that person can save through it: the session's own person where the session acts for one,
   else the owner.
+- **Not saved, for an agent of an organisation unit:** the folder is the unit's own space, and the answer is the
+  link to that unit's secret store in the console, with the name, the shape and the purpose to save it under. Send
+  the link and those words where a head of the unit reads them; only a head of the unit can save there. A save there
+  puts no line in any room, so call again later: the work goes on once the call answers the secret saved.
 
 ## Arguments
 
@@ -35,6 +39,10 @@ Give `kind` or `fields`, never both.
   saying the work waits for the console's saved line.
 - Not saved, and the console's address is not set: `No secret <name> is saved, and the console's address is not
   set ...`. Say that the console's address is not set in agency's settings, and ask for no value in its place.
+- Not saved, for a unit: `No secret <name> is saved in organisation unit <unit>'s space. Send this link where a head
+  of the unit reads it: <link>`, then what to save there and that the work waits until a later call answers it
+  saved. Where the unit's company could not be read, the answer says so and writes no link: say so, and ask for no
+  value in its place.
 
 ## Refusals
 
@@ -50,6 +58,7 @@ An answer with `isError: true` is a refusal; its text says why.
 
 ## Waiting and using it
 
+- For a unit's agent, the work goes on only once the call, made again, answers the secret saved.
 - The work that needs the secret goes on only once the room carries the console's saved line naming that name: a
   line in the name of the person who saved it, saying it was saved to the secret store, its kind after it. Until
   then it waits, and nothing replaces the value. The saved line is the confirmation: never open the file to

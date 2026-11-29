@@ -137,6 +137,65 @@ fn a_person_s_session_reads_their_own_space_and_names_them_on_the_link() {
   assert!(saved.contains(&own.join("mail-imap").display().to_string()), "{saved}");
 }
 
+// "a unit's session is answered its unit's own place instead": its space is the unit's, and an unsaved secret is
+// answered the unit's secret store on the console's organisation screen with what to save there, needing no room;
+// with no company named, no link is written
+#[test]
+fn a_unit_s_session_reads_the_unit_s_space_and_is_answered_its_secret_store() {
+  let data = tempfile::tempdir().unwrap();
+  let unit = |company: Option<i64>| {
+    let mut session = session(data.path(), None, None);
+
+    session.labels.unit = Some(12);
+    session.labels.company = company;
+    session
+  };
+  let own = data.path().join("env").join("units").join("12");
+
+  std::fs::create_dir_all(data.path().join("env")).unwrap();
+  std::fs::write(data.path().join("env").join("mail-imap"), "x").unwrap();
+
+  let answer = text(&request_with(
+    &unit(Some(3)),
+    &fields("mail-imap", &["USER", "PASSWORD*"]),
+    Some("https://console.example/"),
+  ));
+
+  assert!(
+    answer.contains("No secret mail-imap is saved in organisation unit 12's space"),
+    "the platform's own file is not the unit's: {answer}"
+  );
+  assert!(
+    answer.contains("https://console.example/organization?company=3&unit=12&tab=secrets"),
+    "{answer}"
+  );
+  assert!(answer.contains("with the fields USER, PASSWORD*, for reading the inbox"), "{answer}");
+  assert!(answer.contains(&own.join("mail-imap").display().to_string()), "{answer}");
+  assert!(!answer.contains("?secret=") && !answer.contains("user="), "{answer}");
+  assert!(!answer.contains("\"isError\":true"), "{answer}");
+
+  let no_company = text(&request_with(
+    &unit(None),
+    &fields("mail-imap", &["USER"]),
+    Some("https://console.example"),
+  ));
+
+  assert!(no_company.contains("company could not be read"), "{no_company}");
+  assert!(!no_company.contains("organization?"), "{no_company}");
+
+  std::fs::create_dir_all(&own).unwrap();
+  std::fs::write(own.join("mail-imap"), "x").unwrap();
+
+  let saved = text(&request_with(
+    &unit(Some(3)),
+    &fields("mail-imap", &["USER"]),
+    Some("https://console.example"),
+  ));
+
+  assert!(saved.contains("is saved at"), "{saved}");
+  assert!(saved.contains(&own.join("mail-imap").display().to_string()), "{saved}");
+}
+
 // "a name no secret's file may carry, and a request naming both a kind and fields, are refused"
 #[test]
 fn a_bad_name_and_a_request_naming_kind_and_fields_are_refused() {

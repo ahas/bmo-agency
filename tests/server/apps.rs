@@ -29,6 +29,9 @@ type Table = Arc<Mutex<HashMap<(String, String), bool>>>;
 const COMPANY_PERSON: &str = "7";
 const OTHER_PERSON: &str = "8";
 
+/// The company every unit of the stand-in stands in.
+const UNIT_COMPANY: i64 = 3;
+
 fn table() -> Table {
   let held = HashMap::from([
     (("app.ledger.offered".to_owned(), COMPANY_PERSON.to_owned()), true),
@@ -73,6 +76,14 @@ async fn account_service(table: Table) -> String {
           axum::Json(json!({ "kind": key, "subject": { "person": person }, "value": value, "layers": [] }))
         },
       ),
+    )
+    .route(
+      "/units/{unit}",
+      axum::routing::get(|Path(unit): Path<i64>| async move {
+        axum::Json(
+          json!({ "id": unit, "name": "a unit", "company": { "id": UNIT_COMPANY, "name": "a company" } }),
+        )
+      }),
     )
     .with_state(table);
   let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -468,6 +479,60 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
 
   assert_eq!(shared["ownerAccount"], "8", "{shared}");
   assert!(shared.get("runner").is_none(), "{shared}");
+}
+
+// "A caller whose agent row stands filed under an organisation unit is handed that unit's space": its record names
+// the unit and its company under its labels, which the secret request answers the unit's place by, and the unit's
+// space as its secret space; an account's agent names neither label (docs/tools.md, 「A tool's folder」).
+#[tokio::test]
+async fn a_unit_s_record_names_the_unit_and_its_company_and_its_space() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("mcp-host.sock");
+  let issued = issuing_host(&socket);
+  let address = account_service(table()).await;
+  let more = BTreeMap::from([
+    ("WEB_ADDRESS".to_owned(), address),
+    ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
+    ("BMO_MCP_HOST_SOCKET".to_owned(), socket.to_string_lossy().into_owned()),
+    ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
+  ]);
+  let ground = seeded_with(db, home.path(), &more).await;
+
+  rows::supervisor(db, "unit12", &[("owner_unit", 12i64.into())]).await;
+  rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
+
+  let issue = |agent: &'static str| {
+    let (ground, issued) = (&ground, issued.clone());
+
+    async move {
+      let env = BTreeMap::from([("BMO_TURN_AGENT".to_owned(), agent.to_owned())]);
+
+      agency_server::lines::token::issue_for_run(ground, "chat", agent, "/tmp", &env, None, u64::MAX)
+        .await
+        .unwrap();
+
+      issued.lock().unwrap().pop().expect("a record was issued")
+    }
+  };
+
+  let unit = issue("unit12").await;
+
+  assert_eq!(unit["labels"]["unit"], json!(12), "{unit}");
+  assert_eq!(unit["labels"]["company"], json!(UNIT_COMPANY), "{unit}");
+  assert_eq!(
+    unit["secretSpace"],
+    json!(ground.roots.data.join("env").join("units").join("12")),
+    "{unit}"
+  );
+
+  let person = issue("u8").await;
+
+  assert!(
+    person["labels"].get("unit").is_none() && person["labels"].get("company").is_none(),
+    "{person}"
+  );
 }
 
 // "A company may choose not to read the platform's base": a record issued for a person whose chain resolves

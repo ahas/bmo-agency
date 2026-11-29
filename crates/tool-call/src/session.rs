@@ -37,6 +37,13 @@ pub struct Labels {
   /// A resident program's place, where each request reads which run is going.
   #[serde(default)]
   pub place: Option<PathBuf>,
+  /// The organisation unit the caller's agent row stands filed under, whose space its secrets are saved into
+  /// (docs/tools.md, 「The owner and the runner a record names」).
+  #[serde(default)]
+  pub unit: Option<i64>,
+  /// The company that unit stands in, where the account service answered it as the record was issued.
+  #[serde(default)]
+  pub company: Option<i64>,
 }
 
 /// One session's record, its field names camel case as the tool host writes them.

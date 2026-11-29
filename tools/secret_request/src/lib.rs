@@ -1,7 +1,8 @@
 //! `secret_request`: a supervisor asks for a secret a unit or a setting reads by its file name (docs/tools.md, 「The
 //! secret request」). Where a file of that name already stands in the space the session's secrets are saved into,
 //! the answer is its name and path, never its value; where none stands, the answer is the console's link the person
-//! saves it through, for the room the turn answers.
+//! saves it through, for the room the turn answers, or for a session of an organisation unit the unit's own secret
+//! store, which a head of the unit saves it in.
 
 use std::path::{Path, PathBuf};
 
@@ -52,14 +53,16 @@ pub fn secret_name(name: &str) -> bool {
     && name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '_' | '-'))
 }
 
-/// The folder the session's secrets are saved into: the data root's `env/`, or the person's own under it where
-/// the session acts for a person.
+/// The folder the session's secrets are saved into: the unit's own under the data root's `env/` where the session's
+/// agent row stands filed under an organisation unit, else the person's own where it acts for a person, else
+/// `env/` itself.
 pub fn space(session: &Session) -> PathBuf {
   let env = session.data_root().join("env");
 
-  match owner(session) {
-    Some(account) => env.join("users").join(account),
-    None => env,
+  match (session.labels.unit, owner(session)) {
+    (Some(unit), _) => env.join("units").join(unit.to_string()),
+    (None, Some(account)) => env.join("users").join(account),
+    (None, None) => env,
   }
 }
 
@@ -107,12 +110,10 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
     ));
   }
 
-  let what = match (input.kind.as_deref().map(str::trim), input.fields.as_deref()) {
-    (Some(kind), None) if !kind.is_empty() => format!("kind={}", encoded(kind)),
+  let shape = match (input.kind.as_deref().map(str::trim), input.fields.as_deref()) {
+    (Some(kind), None) if !kind.is_empty() => Shape::Kind(kind),
     (None, Some(fields)) if !fields.is_empty() && fields.iter().all(|field| !field.trim().is_empty()) => {
-      let fields: Vec<&str> = fields.iter().map(|field| field.trim()).collect();
-
-      format!("fields={}", encoded(&fields.join(",")))
+      Shape::Fields(fields.iter().map(|field| field.trim()).collect())
     }
     _ => {
       return Answer::failure(
@@ -125,6 +126,15 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
   if purpose.is_empty() {
     return Answer::failure("say in a few words what the secret is for");
   }
+
+  if let Some(unit) = session.labels.unit {
+    return unit_request(session, unit, name, &shape, purpose, &saved, console);
+  }
+
+  let what = match &shape {
+    Shape::Kind(kind) => format!("kind={}", encoded(kind)),
+    Shape::Fields(fields) => format!("fields={}", encoded(&fields.join(","))),
+  };
 
   let Some(chat) = Turn::of(session).chat else {
     return Answer::failure("this call answers no room's turn, and a link names the room it is saved from");
@@ -149,6 +159,60 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
   Answer::text(format!(
     "No secret {name} is saved. Send this link where the person it is for reads it: {link}\nThe work that needs it \
      waits until the room carries the console's saved line for {name}."
+  ))
+}
+
+// What the reader expects the file to hold: a registered kind's shape, or these field keys.
+enum Shape<'a> {
+  Kind(&'a str),
+  Fields(Vec<&'a str>),
+}
+
+impl Shape<'_> {
+  fn words(&self) -> String {
+    match self {
+      Self::Kind(kind) => format!("as the kind {kind}"),
+      Self::Fields(fields) => format!("with the fields {}", fields.join(", ")),
+    }
+  }
+}
+
+// An unsaved secret of a unit's session: the console's request form saves into its reader's own space alone, so the
+// answer is the secret store tab of the console's organisation screen at the unit, which a head of the unit opens,
+// and what to save there said in words (docs/tools.md, 「The secret request」).
+fn unit_request(
+  session: &Session,
+  unit: i64,
+  name: &str,
+  shape: &Shape<'_>,
+  purpose: &str,
+  saved: &Path,
+  console: Option<&str>,
+) -> Answer {
+  let Some(console) = console else {
+    return Answer::text(format!(
+      "No secret {name} is saved in organisation unit {unit}'s space, and the console's address is not set in \
+       agency's settings ({CONSOLE_ADDRESS}), so no link is written: say so, and ask for no value in its place."
+    ));
+  };
+  let Some(company) = session.labels.company else {
+    return Answer::text(format!(
+      "No secret {name} is saved in organisation unit {unit}'s space, and the unit's company could not be read, so \
+       no link to its secret store is written: say so, and ask for no value in its place."
+    ));
+  };
+  let link = format!(
+    "{}/organization?company={company}&unit={unit}&tab=secrets",
+    console.trim_end_matches('/')
+  );
+
+  Answer::text(format!(
+    "No secret {name} is saved in organisation unit {unit}'s space. Send this link where a head of the unit reads \
+     it: {link}\nSay with it that a head of the unit saves it there under the name {name}, {}, for {purpose}; it is \
+     then saved at {}. A save there puts no line in any room, so the work that needs it waits until this call, made \
+     again, answers the secret saved.",
+    shape.words(),
+    saved.display()
   ))
 }
 
