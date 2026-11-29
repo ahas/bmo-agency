@@ -687,7 +687,7 @@ pub async fn records_on<C: ConnectionTrait>(db: &C, node: &str) -> Result<Vec<(S
 }
 
 /// Who sets a record or gives a unit a node: the deployment's own call, or a person, the administrator among them
-/// judged as the person they are, with whether the console names them the administrator.
+/// judged as the person they are, with whether the store records their account as the administrator's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setter {
   Deployment,

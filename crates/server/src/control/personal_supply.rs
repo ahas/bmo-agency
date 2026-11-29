@@ -30,8 +30,10 @@ fn forbidden(why: &str) -> Refused {
 }
 
 // The person a call on their own keys acts for, or the refusal of a call naming none.
-fn person(call: &Call) -> Result<i64, Refused> {
-  Acting::of(call)?.person().ok_or_else(|| forbidden(&words().no_person))
+fn person(call: &Call) -> impl std::future::Future<Output = Result<i64, Refused>> + Send + 'static {
+  let acting = Acting::of(call);
+
+  async move { acting.await?.on_supply().person().ok_or_else(|| forbidden(&words().no_person)) }
 }
 
 fn unknown(id: &str) -> Refused {
@@ -117,7 +119,7 @@ impl Route for PersonalSupplyList {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let db = call.store();
-    let Acting::Person(user) = Acting::of(&call)? else {
+    let Acting::Person(user) = Acting::of(&call).await?.on_supply() else {
       return Ok(answer(StatusCode::OK, json!({ "people": people(db).await? })));
     };
     let rows = all(
@@ -152,7 +154,7 @@ impl Route for PersonalSupplyAdd {
   const PATH: &'static str = "/personal-supply";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let user = person(&call)?;
+    let user = person(&call).await?;
     let body = call.body().await?;
     let road = body
       .get("road")
@@ -224,7 +226,7 @@ impl Route for PersonalSupplyChange {
   const PATH: &'static str = "/personal-supply/{supplyId}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let user = person(&call)?;
+    let user = person(&call).await?;
     let id = call.param("supplyId").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let place = match body.get("place") {
@@ -306,7 +308,7 @@ impl Route for PersonalSupplyRemove {
   const PATH: &'static str = "/personal-supply/{supplyId}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let user = person(&call)?;
+    let user = person(&call).await?;
     let id = call.param("supplyId").unwrap_or_default().to_owned();
     let db = call.store();
     let key = own_key(db, user, &id).await?.ok_or_else(|| unknown(&id))?;
@@ -372,7 +374,7 @@ impl Route for OffBoarding {
   const PATH: &'static str = "/people/{user}/off-boarding";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    if Acting::of(&call)? != Acting::Platform {
+    if Acting::of(&call).await?.on_supply() != Acting::Platform {
       return Err(forbidden(&words().off_boarding));
     }
 

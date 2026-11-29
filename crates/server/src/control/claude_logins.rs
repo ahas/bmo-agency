@@ -373,7 +373,7 @@ impl Route for StartClaudeLogin {
   const PATH: &'static str = "/claude-logins";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?.on_supply();
     let body = call.body().await?;
 
     if let Acting::Person(user) = acting {
@@ -458,7 +458,7 @@ impl Route for ClaudeLoginCode {
   const PATH: &'static str = "/claude-logins/{login}/code";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?.on_supply();
     let login = call.param("login").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let code = text(&body, "code").map(str::to_owned).ok_or_else(|| {
@@ -534,7 +534,7 @@ impl Route for GiveUpClaudeLogin {
   const PATH: &'static str = "/claude-logins/{login}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?.on_supply();
     let login = call.param("login").unwrap_or_default().to_owned();
 
     // The CLI is ended before its directory is taken away, so it writes nothing there after; a pane on a node

@@ -22,19 +22,25 @@ use crate::places::Ground;
 use crate::role_agents::{self, RoleAgent};
 
 // The account the path names, refused where a caller naming a person names another.
-fn account_of(call: &Call) -> Result<i64, Refused> {
+fn account_of(call: &Call) -> impl std::future::Future<Output = Result<i64, Refused>> + Send + 'static {
   let account = call
     .param("ownerAccount")
     .map(str::trim)
     .and_then(|account| account.parse::<i64>().ok())
-    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is a user id"))?;
+    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is a user id"));
 
-  match Acting::of(call)? {
-    Acting::Person(person) if person != account => Err(
-      Refused::new(StatusCode::FORBIDDEN, "The signed-in person acts on their own agents alone")
-        .with_code("forbidden"),
-    ),
-    _ => Ok(account),
+  let acting = Acting::of(call);
+
+  async move {
+    let account = account?;
+
+    match acting.await?.person() {
+      Some(person) if person != account => Err(
+        Refused::new(StatusCode::FORBIDDEN, "The signed-in person acts on their own agents alone")
+          .with_code("forbidden"),
+      ),
+      _ => Ok(account),
+    }
   }
 }
 
@@ -173,7 +179,7 @@ impl Route for OwnAgentList {
   const PATH: &'static str = "/own-agents/{ownerAccount}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let person = account_of(&call)?;
+    let person = account_of(&call).await?;
 
     Ok(answer(StatusCode::OK, whole_view(call.ground(), person).await?))
   }
@@ -191,7 +197,7 @@ impl Route for OwnAgentModels {
   const PATH: &'static str = "/own-agents/{ownerAccount}/models/{providerName}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let person = account_of(&call)?;
+    let person = account_of(&call).await?;
     let name = call.param("providerName").unwrap_or_default().to_owned();
     let provider = super::harness::named(&name)?;
     let offered = super::harness::offered(Judging::of(call.ground()), call.machine(), provider)
@@ -246,7 +252,7 @@ impl Route for OwnAgentCreate {
   const PATH: &'static str = "/own-agents/{ownerAccount}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let person = account_of(&call)?;
+    let person = account_of(&call).await?;
     let body = call.body().await?;
     let ground = call.ground();
     let asked_role = body.get("role").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_owned();
@@ -346,7 +352,7 @@ impl Route for OwnAgentChange {
   const PATH: &'static str = "/own-agents/{ownerAccount}/{agentName}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let person = account_of(&call)?;
+    let person = account_of(&call).await?;
     let body = call.body().await?;
     let ground = call.ground();
     let name = call.param("agentName").unwrap_or_default().to_owned();
@@ -400,7 +406,7 @@ impl Route for OwnAgentBack {
   const PATH: &'static str = "/own-agents/{ownerAccount}/{agentName}/back";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let person = account_of(&call)?;
+    let person = account_of(&call).await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let ground = call.ground();
     let supply = own_agents::supply(ground, person).await?;
@@ -446,7 +452,7 @@ impl Route for OwnAgentDelete {
   const PATH: &'static str = "/own-agents/{ownerAccount}/{agentName}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let person = account_of(&call)?;
+    let person = account_of(&call).await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (agent, _, seat) = theirs(call.ground(), &name, person).await?;
 
@@ -541,7 +547,7 @@ impl Route for OwnInstructionsRead {
   const PATH: &'static str = "/own-instructions/{ownerAccount}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let person = account_of(&call)?;
+    let person = account_of(&call).await?;
 
     Ok(answer(StatusCode::OK, instructions_view(call.ground(), person).await?))
   }
@@ -581,7 +587,7 @@ impl Route for OwnInstructionsWrite {
   const PATH: &'static str = "/own-instructions/{ownerAccount}/judge";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let person = account_of(&call)?;
+    let person = account_of(&call).await?;
     let body = call.body().await?;
     let words = &PROMPT_LAYERS;
 

@@ -24,13 +24,17 @@ use crate::access::Acting;
 static WRITING: Mutex<()> = Mutex::new(());
 
 // The refusal of a member's call: who owns a member is the owner's to say.
-fn owner_only(call: &Call) -> Result<(), Refused> {
-  match Acting::of(call)? {
-    Acting::Platform => Ok(()),
-    Acting::Person(_) => Err(
-      Refused::new(StatusCode::FORBIDDEN, CONTROL_WORDS.registry.owner_only.as_str())
-        .with_code("forbidden"),
-    ),
+fn owner_only(call: &Call) -> impl std::future::Future<Output = Result<(), Refused>> + Send + 'static {
+  let acting = Acting::of(call);
+
+  async move {
+    match acting.await? {
+      Acting::Platform | Acting::Administrator(_) => Ok(()),
+      Acting::Person(_) => Err(
+        Refused::new(StatusCode::FORBIDDEN, CONTROL_WORDS.registry.owner_only.as_str())
+          .with_code("forbidden"),
+      ),
+    }
   }
 }
 
@@ -218,7 +222,7 @@ impl Route for ListGatewayMembers {
   const PATH: &'static str = "/gateway-members";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?.on_supply();
     let chain = crate::organisation::resources::chain(call.ground());
     let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
     let mut items: Vec<Value> = Vec::new();
@@ -244,7 +248,7 @@ impl Route for ChangeGatewayMember {
   const PATH: &'static str = "/gateway-members/{memberName}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    owner_only(&call)?;
+    owner_only(&call).await?;
 
     let name = call.param("memberName").unwrap_or_default().to_owned();
     let body = call.body().await?;

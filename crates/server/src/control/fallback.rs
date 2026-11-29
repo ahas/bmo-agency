@@ -188,7 +188,7 @@ impl Route for FallbackView {
   const PATH: &'static str = "/fallback";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?.on_supply();
     let db = call.store();
     let judging = Judging::of(call.ground());
     let machine = call.machine();
@@ -209,7 +209,7 @@ impl Route for FallbackView {
 
     // What the supervisors stand on now is the platform's, and names its account: a person reads it not.
     let active = match acting {
-      Acting::Platform => active_agent_usage(judging).await?,
+      Acting::Platform | Acting::Administrator(_) => active_agent_usage(judging).await?,
       Acting::Person(_) => Value::Null,
     };
     let mut view = json!({
@@ -239,7 +239,7 @@ fn bad(error: impl Into<String>) -> Refused {
 pub(super) async fn account_views(judging: Judging<'_>, acting: Acting) -> Result<Vec<Value>, Refused> {
   match acting {
     Acting::Person(user) => claude_accounts::views_of(judging, |one| one.owner_account == Some(user)).await,
-    Acting::Platform => {
+    Acting::Platform | Acting::Administrator(_) => {
       let administrator = claude_accounts::administrator(judging.db).await?;
 
       claude_accounts::views_of(judging, |one| claude_accounts::platform_owned(one, administrator)).await
@@ -466,7 +466,7 @@ impl Route for FallbackChange {
   const PATH: &'static str = "/fallback";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?.on_supply();
     let body = call.body().await?;
     let action = body.get("action").and_then(Value::as_str).unwrap_or_default();
 

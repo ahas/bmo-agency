@@ -279,7 +279,7 @@ impl Route for RepositoryList {
     let mut reach = crate::organisation::resources::Reach::listed(
       call.ground(),
       &chain,
-      Acting::of(&call)?,
+      Acting::of(&call).await?,
       call.query("ownerAccount").as_deref(),
       call.query("unit").as_deref(),
       call.query("unitSubtree").as_deref(),
@@ -314,7 +314,7 @@ impl Route for RepositoryRead {
 
     let chain = crate::organisation::resources::chain(call.ground());
     // A repository the reader does not reach is answered as none stood there, as an unseen account's supply is.
-    if !crate::organisation::resources::Reach::new(call.ground(), &chain, Acting::of(&call)?)
+    if !crate::organisation::resources::Reach::new(call.ground(), &chain, Acting::of(&call).await?)
       .reaches_row(repository.owner_account, repository.owner_unit)
       .await?
     {
@@ -477,7 +477,7 @@ impl Route for RepositoryCreate {
 
     // A member's repository is filed under their own account (docs/api.md, 「Who a caller acts for」), or under a
     // unit they head where the body names one (docs/repositories.md, 「An organisation's repository」).
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?;
     let unit = body.get("ownerUnit").and_then(Value::as_i64);
     let owner = match unit {
       Some(unit) => {

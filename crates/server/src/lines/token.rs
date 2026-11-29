@@ -142,6 +142,36 @@ pub async fn discipline(ground: &Ground) -> Result<String, String> {
     .map_err(|why| format!("mcp-host at {}: {why}", socket.display()))
 }
 
+/// Whether a record issued for `holder` now would hold `capability` among the capabilities that operate the
+/// platform: a supervisor, the holder by its own name, the administrator's grant reaches, its tool limit naming the
+/// capability where it names any. A record keeps what was true when it was issued, so a route that lets such a
+/// capability in reads this beside the record's own (docs/repositories.md, 「Removing a repository」).
+pub async fn operates_now(ground: &Ground, holder: &str, capability: &str) -> Result<bool, Refusal> {
+  // The holder itself is the supervisor: a session place's run under a role of its own holds no operating capability.
+  if crate::supervisors::named(&ground.db, holder).await?.is_none() {
+    return Ok(false);
+  }
+
+  let caller = Caller {
+    agent: holder,
+    role: None,
+    checkout: None,
+  };
+
+  if !acting_for(&ground.db, &ground.roots.data, caller)
+    .await?
+    .capabilities()
+    .iter()
+    .any(|held| held == capability)
+  {
+    return Ok(false);
+  }
+
+  let limits = crate::supervisor_limits::Limits::of(&ground.db, holder).await?;
+
+  Ok(!limits.narrowed(vec![capability.to_owned()]).is_empty())
+}
+
 /// What a record issued for an agent on a line reaches: the role it holds, its capabilities, the one road the
 /// supervisor's own row names where it is a supervisor's record, and the namespaces and the entries shown by name.
 struct Reach {

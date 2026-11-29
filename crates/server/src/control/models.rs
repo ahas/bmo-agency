@@ -882,7 +882,7 @@ impl Route for ListModels {
     let mut reach = crate::organisation::resources::Reach::listed(
       call.ground(),
       &chain,
-      Acting::of(&call)?,
+      Acting::of(&call).await?,
       call.query("ownerAccount").as_deref(),
       call.query("unit").as_deref(),
       call.query("unitSubtree").as_deref(),
@@ -957,7 +957,7 @@ impl Route for CreateModel {
     // heading the unit is the whole of who may file there (docs/api.md, 「Who a caller acts for」).
     if let Some(unit) =
       super::registry::checked_unit(body.get("unit").unwrap_or(&Value::Null)).map_err(faulted)?
-      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call)?, unit).await?
+      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call).await?, unit).await?
     {
       return Err(
         Refused::new(
@@ -1060,7 +1060,7 @@ impl Route for ChangeModel {
     }
 
     if let Some(account) = body.get("account") {
-      if Acting::of(&call)? != Acting::Platform {
+      if Acting::of(&call).await?.on_supply() != Acting::Platform {
         return Err(
           Refused::new(StatusCode::FORBIDDEN, CONTROL_WORDS.registry.owner_only.as_str())
             .with_code("forbidden"),
@@ -1081,7 +1081,7 @@ impl Route for ChangeModel {
     // A registration a unit owns is its heads' to change, heading the unit being the whole of who may; the
     // console section asks none of such a call (docs/api.md, 「Who a caller acts for」).
     if let Some(unit) = held.owner_unit
-      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call)?, unit).await?
+      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call).await?, unit).await?
     {
       return Err(crate::organisation::resources::refused(unit, &format!("the model {name}")));
     }
@@ -1090,7 +1090,7 @@ impl Route for ChangeModel {
     // carries one owner at most.
     if let Some(unit) = super::registry::checked_unit(body.get("unit").unwrap_or(&Value::Null))
       .map_err(|_| Refused::failed(&CONTROL_WORDS.registry.unit).with_field("unit"))?
-      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call)?, unit).await?
+      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call).await?, unit).await?
     {
       return Err(
         Refused::new(
@@ -1170,7 +1170,7 @@ impl Route for DeleteModel {
 
     // A registration a unit owns is its heads' to take away (docs/api.md, 「Who a caller acts for」).
     if let Some(unit) = held.owner_unit
-      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call)?, unit).await?
+      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call).await?, unit).await?
     {
       return Err(crate::organisation::resources::refused(unit, &format!("the model {name}")));
     }
@@ -1202,7 +1202,7 @@ impl Route for SetModelAddress {
     let node = call.param("node").unwrap_or_default().to_owned();
     let (provider, name) = super::walk_reads::model_key(&key, call.query("provider").as_deref());
 
-    if Acting::of(&call)? != Acting::Platform {
+    if Acting::of(&call).await?.on_supply() != Acting::Platform {
       return Err(
         Refused::new(StatusCode::FORBIDDEN, CONTROL_WORDS.registry.owner_only.as_str())
           .with_code("forbidden"),

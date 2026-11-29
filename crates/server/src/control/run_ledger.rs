@@ -114,7 +114,7 @@ impl Route for SearchRuns {
     let mut reach = crate::organisation::resources::Reach::listed(
       call.ground(),
       &chain,
-      crate::access::Acting::of(&call)?,
+      crate::access::Acting::of(&call).await?,
       call.query("ownerAccount").as_deref(),
       call.query("unit").as_deref(),
       call.query("unitSubtree").as_deref(),
@@ -223,9 +223,13 @@ impl Route for ReadRun {
 
     let chain = crate::organisation::resources::chain(call.ground());
     // A run the reader does not reach is answered as the ledger held none, as an unseen account's supply is.
-    if !crate::organisation::resources::Reach::new(call.ground(), &chain, crate::access::Acting::of(&call)?)
-      .reaches_row(run.owner_account, run.owner_unit)
-      .await?
+    if !crate::organisation::resources::Reach::new(
+      call.ground(),
+      &chain,
+      crate::access::Acting::of(&call).await?,
+    )
+    .reaches_row(run.owner_account, run.owner_unit)
+    .await?
     {
       return Ok(nothing_held(id));
     }

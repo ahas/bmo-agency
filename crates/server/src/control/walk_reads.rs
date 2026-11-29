@@ -93,18 +93,22 @@ async fn any_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
 // A custom provider is the administrator's and the deployment's own to add, change and remove: through its models
 // it writes any owner's registrations and their addresses, as the address route does (docs/api.md, 「providers,
 // models and model files」).
-fn platform_only(call: &Call) -> Result<(), Refused> {
-  if crate::access::Acting::of(call)? != crate::access::Acting::Platform {
-    return Err(
-      Refused::new(
-        StatusCode::FORBIDDEN,
-        policy::control_words::CONTROL_WORDS.registry.owner_only.as_str(),
-      )
-      .with_code("forbidden"),
-    );
-  }
+fn platform_only(call: &Call) -> impl std::future::Future<Output = Result<(), Refused>> + Send + 'static {
+  let acting = crate::access::Acting::of(call);
 
-  Ok(())
+  async move {
+    if acting.await?.on_supply() != crate::access::Acting::Platform {
+      return Err(
+        Refused::new(
+          StatusCode::FORBIDDEN,
+          policy::control_words::CONTROL_WORDS.registry.owner_only.as_str(),
+        )
+        .with_code("forbidden"),
+      );
+    }
+
+    Ok(())
+  }
 }
 
 // Whether a run goes out now on a model a custom provider lists: a slot request on the registry's road naming it,
@@ -171,7 +175,7 @@ impl Route for AddProvider {
   const PATH: &'static str = "/providers";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    platform_only(&call)?;
+    platform_only(&call).await?;
 
     let asked = call.body().await?;
     let name = custom_providers::added(call.store(), &call.data_root(), &asked)
@@ -201,7 +205,7 @@ impl Route for RemoveProvider {
       return Err(custom_providers::built_in(&name));
     }
 
-    platform_only(&call)?;
+    platform_only(&call).await?;
     custom_providers::removed(call.store(), &call.data_root(), &name)
       .await
       .map_err(field_refused)?;
@@ -243,7 +247,7 @@ impl Route for ChangeProvider {
 
     // A custom provider's form is changed field by field (docs/providers.md).
     if !ARCHIVE_PROVIDERS.contains(&name.as_str()) {
-      platform_only(&call)?;
+      platform_only(&call).await?;
       custom_providers::changed(call.store(), &call.data_root(), &name, &asked)
         .await
         .map_err(field_refused)?;
@@ -490,7 +494,7 @@ impl Route for ModelHealth {
       let mut reach = crate::organisation::resources::Reach::new(
         call.ground(),
         &chain,
-        crate::access::Acting::of(&call)?,
+        crate::access::Acting::of(&call).await?,
       );
       let reached = match &view {
         Some(view) => reach.reaches_row(view["account"].as_i64(), view["unit"].as_i64()).await?,

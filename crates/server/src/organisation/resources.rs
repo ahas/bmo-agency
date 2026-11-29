@@ -32,18 +32,22 @@ pub fn refused(unit: i64, what: &str) -> Refused {
   bmo_app_service::refused(&Owner::unit(unit), what).into()
 }
 
-/// Who the call acts for, as the SDK's reach reads it.
+/// Who the call acts for, as the SDK's reach reads it: the administrator as the person they are, the platform's own
+/// rows they reach being agency's to add (「Reach」).
 pub(super) fn acting_of(acting: Acting) -> bmo_app_service::Acting {
   match acting {
     Acting::Platform => bmo_app_service::Acting::Platform,
-    Acting::Person(person) => bmo_app_service::Acting::Person(person),
+    Acting::Person(person) | Acting::Administrator(person) => bmo_app_service::Acting::Person(person),
   }
 }
 
-/// The caller's reach over the rows of agent management, the SDK's reach on agency's kind.
+/// The caller's reach over the rows of agent management, the SDK's reach on agency's kind, and for the
+/// administrator the platform's own rows besides, those filed under no account and no unit, where a list names no
+/// owner (docs/api.md, 「Who a caller acts for」).
 pub struct Reach<'a> {
   ground: &'a Ground,
   reach: bmo_app_service::Reach<'a>,
+  platform_rows: bool,
 }
 
 impl<'a> Reach<'a> {
@@ -51,6 +55,7 @@ impl<'a> Reach<'a> {
     Self {
       ground,
       reach: bmo_app_service::Reach::new(chain, key(), acting_of(acting)),
+      platform_rows: acting.with_platform(),
     }
   }
 
@@ -64,6 +69,7 @@ impl<'a> Reach<'a> {
     unit: Option<&str>,
     subtree: Option<&str>,
   ) -> Result<Self, Refused> {
+    let narrowed = account.is_some() || unit.is_some();
     let narrowing = Narrowing {
       owner_account: account.map(str::to_owned),
       unit: unit.map(str::to_owned),
@@ -73,6 +79,7 @@ impl<'a> Reach<'a> {
     Ok(Self {
       ground,
       reach: bmo_app_service::Reach::listed(chain, key(), acting_of(acting), &narrowing).await?,
+      platform_rows: acting.with_platform() && !narrowed,
     })
   }
 
@@ -82,6 +89,10 @@ impl<'a> Reach<'a> {
     owner_account: Option<i64>,
     owner_unit: Option<i64>,
   ) -> Result<bool, Refused> {
+    if self.platform_rows && owner_account.is_none() && owner_unit.is_none() {
+      return Ok(true);
+    }
+
     Ok(self.reach.reads(&Owner::columns(owner_account, owner_unit)).await?)
   }
 
@@ -124,13 +135,23 @@ impl<'a> Reach<'a> {
       owners.entry(name).or_insert(pair);
     }
 
-    let owner = |name: &String| {
-      let (account, unit) = owners.get(name).copied().unwrap_or((None, None));
+    let pair = |name: &String| owners.get(name).copied().unwrap_or((None, None));
+    let (platform, others): (Vec<String>, Vec<String>) =
+      names.iter().cloned().partition(|name| self.platform_rows && pair(name) == (None, None));
+    let kept = self.reach.keep(others, |name: &String| {
+      let (account, unit) = pair(name);
 
       Owner::columns(account, unit)
-    };
+    });
+    let kept = kept.await?;
 
-    Ok(self.reach.keep(names.to_vec(), owner).await?)
+    Ok(
+      names
+        .iter()
+        .filter(|name| platform.contains(name) || kept.contains(name))
+        .cloned()
+        .collect(),
+    )
   }
 
   /// The owner pairs a member's aggregate read keeps, from the pairs the data shows: the accounts and units
@@ -159,7 +180,11 @@ impl<'a> Reach<'a> {
       }
     }
 
-    Ok(Some(Owners { accounts, units }))
+    Ok(Some(Owners {
+      accounts,
+      units,
+      platform: self.platform_rows,
+    }))
   }
 }
 
@@ -169,16 +194,22 @@ impl<'a> Reach<'a> {
 pub struct Owners {
   accounts: Vec<i64>,
   units: Vec<i64>,
+  platform: bool,
 }
 
 impl Owners {
   /// The rows kept, as SQL over the two owner columns named by `account` and `unit`: one's own account's, or a
-  /// unit's the caller heads; the platform's rows, filed under neither, stand for the platform's call alone.
+  /// unit's the caller heads; the platform's rows, filed under neither, stand for the administrator's call and the
+  /// platform's.
   pub fn predicate(&self, account: &str, unit: &str) -> String {
     let accounts = owned(&self.accounts);
     let units = owned(&self.units);
+    let platform = match self.platform {
+      true => format!(" OR ({account} IS NULL AND {unit} IS NULL)"),
+      false => String::new(),
+    };
 
-    format!(r#"({account} = ANY({accounts}) OR ({account} IS NULL AND {unit} = ANY({units})))"#)
+    format!(r#"({account} = ANY({accounts}) OR ({account} IS NULL AND {unit} = ANY({units})){platform})"#)
   }
 }
 

@@ -1,11 +1,12 @@
 //! Whose rows a call changes on the agent management routes (docs/api.md, 「Who a caller acts for」): the agency
 //! judges no person's permission — the service in front of it does, before a call is made — and keeps only the
-//! line between owners. A caller carrying no `Owner-Key` is the deployment's own and keeps every row; one
-//! carrying `Owner-Role: administrator` is the platform's and keeps every row too. A member, named by the key the
-//! front hands on, changes only the rows filed under their own account and those of the units the authority says
-//! they head (`crate::organisation::heads`), files what they add under their own account, and changes no
-//! role, the roles being the platform's presets. A supervisor's or another holder's work stands only on a
-//! repository of its own side (「works_on」).
+//! line between owners. A caller carrying no `Owner-Key` is the deployment's own, the platform's call, and keeps
+//! every row. A caller carrying a key is the person it names, whatever its `Owner-Role`: the administrator where
+//! the key names the administrator's account the store records, who reaches the platform's own rows beside their
+//! own, and a member otherwise; the administrator's console login naming no key is that account. A member changes only the rows filed under their own account and those of the
+//! units the authority says they head (`crate::organisation::heads`), files what they add under their own
+//! account, and changes no role, the roles being the platform's presets. A supervisor's or another holder's work
+//! stands only on a repository of its own side (「works_on」).
 
 use axum::http::{Method, StatusCode};
 
@@ -103,50 +104,50 @@ enum Row {
   Unjudged,
 }
 
-/// A member's change of a managed route, whose row is judged before the route answers.
+/// A console caller's change of a managed route, whose row is judged before the route answers.
 pub struct Owning {
-  acting: Acting,
+  key: Option<String>,
+  role: Option<String>,
   part: Part,
   name: Option<String>,
   ground: std::sync::Arc<Ground>,
 }
 
 /// The ownership a call's change needs judged (docs/api.md, 「Who a caller acts for」), none for a read, a route of
-/// another kind or the platform's own call; or the refusal of a member's key that names no user id.
-pub fn owning(call: &Call, method: &Method, path: &str) -> Result<Option<Owning>, Refused> {
-  let Some(part) = Part::of(path) else {
-    return Ok(None);
-  };
+/// another kind or the platform's own call, which names no key and no role.
+pub fn owning(call: &Call, method: &Method, path: &str) -> Option<Owning> {
+  let part = Part::of(path)?;
+  let named =
+    |header: &str| call.header(header).map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
+  let (key, role) = (named("owner-key"), named("owner-role"));
 
-  if matches!(method, &Method::GET | &Method::HEAD) {
-    return Ok(None);
+  if matches!(method, &Method::GET | &Method::HEAD) || key.is_none() && role.is_none() {
+    return None;
   }
 
-  let acting = Acting::of(call)?;
-
-  if acting == Acting::Platform {
-    return Ok(None);
-  }
-
-  Ok(Some(Owning {
-    acting,
+  Some(Owning {
+    key,
+    role,
     part,
     name: part.row_param().and_then(|param| call.param(param)).map(str::to_owned),
     ground: call.shared_ground(),
-  }))
+  })
 }
 
-/// Whether a member's change reaches a row they may change: a row of another account or of the platform is
-/// refused, and so is every change of a role; a route naming no row the store holds goes on to answer.
+/// Whether a console caller's change reaches a row they may change: a row of another account is refused, and for a
+/// member a row of the platform's and every change of a role; a route naming no row the store holds goes on to
+/// answer. A call naming no person agency reads is refused here.
 pub async fn judge(owning: Owning) -> Result<(), Refused> {
+  let acting = Acting::keyed(&owning.ground.db, owning.key.as_deref(), owning.role.as_deref()).await?;
+
   if owning.part == Part::Repositories {
-    crate::organisation::repositories::may_manage(&owning.ground, owning.acting).await?;
+    crate::organisation::repositories::may_manage(&owning.ground, acting).await?;
 
     if let Some(name) = &owning.name
       && let Some(held) = crate::repositories::named(&owning.ground.db, name).await?
       && let Some(unit) = held.owner_unit
     {
-      return crate::organisation::repositories::heads(&owning.ground, owning.acting, unit, name).await;
+      return crate::organisation::repositories::heads(&owning.ground, acting, unit, name).await;
     }
   }
 
@@ -154,15 +155,14 @@ pub async fn judge(owning: Owning) -> Result<(), Refused> {
     // A row a unit owns is its heads' alone, the chain's answer of who writes the unit's link; the same rule a
     // unit's repository stands on.
     Row::Owned(kind, name, _, Some(unit)) => {
-      if crate::organisation::resources::heads(&owning.ground, owning.acting, unit).await? {
+      if crate::organisation::resources::heads(&owning.ground, acting, unit).await? {
         Ok(())
       } else {
         Err(crate::organisation::resources::refused(unit, &format!("the {kind} {name}")))
       }
     }
-    Row::Owned(kind, name, owner, None) => {
-      owning.acting.may_change(owner, &format!("the {kind} {name}"))
-    }
+    Row::Owned(kind, name, owner, None) => acting.may_change(owner, &format!("the {kind} {name}")),
+    Row::Platform if acting.with_platform() => Ok(()),
     Row::Platform => Err(forbidden(
       "The signed-in person may not change a role: the roles are the platform's presets, the administrator's alone"
         .to_owned(),
@@ -233,35 +233,75 @@ async fn same_side(
   Ok(platform(account).await? && platform(owner).await?)
 }
 
-/// Whom a call on a person's own supply acts for (docs/api.md, 「Who a caller acts for」): a person the console
-/// names as a member, on their own accounts and keys alone, or the platform — the administrator, or the
-/// deployment's own caller carrying no key — on the platform's accounts and of each person's supply only the
-/// roads it serves.
+/// Whom a call acts for (docs/api.md, 「Who a caller acts for」): the platform — the deployment's own caller
+/// carrying no key — on every row; the administrator, the person whose account the store records as the
+/// administrator's, on their own rows and the platform's; or a member, on their own rows alone. Which a keyed call
+/// is, is read from the store, never from `Owner-Role`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Acting {
   Person(i64),
+  Administrator(i64),
   Platform,
 }
 
 impl Acting {
-  /// Whom the call acts for, or the refusal of a member's key that names no user id.
-  pub fn of(call: &Call) -> Result<Self, Refused> {
-    let Some(key) = call.header("owner-key").map(|key| key.trim().to_owned()).filter(|key| !key.is_empty())
-    else {
-      return Ok(Self::Platform);
-    };
+  /// Whom the call acts for, or the refusal of a key that names no user id. The call is read before the store is
+  /// asked, so no reference to it is held across the wait.
+  pub fn of(call: &Call) -> impl Future<Output = Result<Self, Refused>> + Send + 'static {
+    let (ground, key, role) = (call.shared_ground(), call.header("owner-key"), call.header("owner-role"));
 
-    if call
-      .header("owner-role")
-      .is_some_and(|role| role.trim().eq_ignore_ascii_case("administrator"))
-    {
-      return Ok(Self::Platform);
-    }
+    async move { Self::keyed(&ground.db, key.as_deref(), role.as_deref()).await }
+  }
 
-    key.parse::<i64>().map(Self::Person).map_err(|_| {
+  /// Whom a call carrying `key` and `role` acts for: the platform where it carries neither; else the person the key
+  /// names, the administrator where the store records their account as the administrator's. A call naming a role
+  /// and no key is a console login with no user, which `Owner-Role` alone never makes the platform: the
+  /// administrator's console login is the administrator's account the store records, refused where it records none,
+  /// and any other is refused as naming no person.
+  pub async fn keyed(
+    db: &sea_orm::DatabaseConnection,
+    key: Option<&str>,
+    role: Option<&str>,
+  ) -> Result<Self, Refused> {
+    let named = |text: Option<&str>| text.map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
+    let (key, role) = (named(key), named(role));
+    let unnamed = || {
       Refused::new(StatusCode::FORBIDDEN, "The signed-in person is named by no user id agency reads")
         .with_code("forbidden")
-    })
+    };
+    let person = match (key, role) {
+      (None, None) => return Ok(Self::Platform),
+      (Some(key), _) => key.parse::<i64>().map_err(|_| unnamed())?,
+      (None, Some(role)) if role.eq_ignore_ascii_case("administrator") => {
+        crate::account_isolation::administrator(db)
+          .await?
+          .and_then(|account| account.parse::<i64>().ok())
+          .ok_or_else(unnamed)?
+      }
+      (None, Some(_)) => return Err(unnamed()),
+    };
+
+    if crate::account_isolation::owners_own(db, &person.to_string()).await? {
+      Ok(Self::Administrator(person))
+    } else {
+      Ok(Self::Person(person))
+    }
+  }
+
+  /// Whom the call acts for on the platform's supply, its Claude accounts, keys and gateway members: the
+  /// administrator acts there as the platform, the platform's supply being the administrator's own (docs/supply.md,
+  /// 「Owned supply」); a member as themselves.
+  pub fn on_supply(self) -> Self {
+    match self {
+      Self::Administrator(_) => Self::Platform,
+      acting => acting,
+    }
+  }
+
+  /// Whether the caller reaches the platform's own rows, filed under no account and no unit, and changes the roles:
+  /// the platform and the administrator.
+  pub fn with_platform(self) -> bool {
+    !matches!(self, Self::Person(_))
   }
 
   /// Whether the caller reaches the rows filed under an account: the platform every account's, a person their
@@ -269,43 +309,45 @@ impl Acting {
   fn reaches(self, account: i64) -> bool {
     match self {
       Self::Platform => true,
-      Self::Person(user) => user == account,
+      Self::Person(user) | Self::Administrator(user) => user == account,
     }
   }
 
   /// Whether the caller may change a row filed under `owner`, none being the platform's, or the refusal naming
-  /// `what` it asked: the platform changes every row, a person the rows of the accounts they reach alone.
+  /// `what` it asked: the platform changes every row, the administrator the platform's and their own, a member
+  /// the rows of their own account alone.
   pub fn may_change(self, owner: Option<i64>, what: &str) -> Result<(), Refused> {
-    match (self, owner) {
-      (Self::Platform, _) => Ok(()),
-      (_, Some(owner)) if self.reaches(owner) => Ok(()),
-      (_, Some(_)) => Err(forbidden(format!(
+    match owner {
+      Some(owner) if self.reaches(owner) => Ok(()),
+      None if self.with_platform() => Ok(()),
+      Some(_) => Err(forbidden(format!(
         "The signed-in person may not change {what}: it is filed under another account"
       ))),
-      (_, None) => Err(forbidden(format!(
+      None => Err(forbidden(format!(
         "The signed-in person may not change {what}: it is the platform's, the administrator's alone"
       ))),
     }
   }
 
   /// The account a row the caller adds is filed under, given the one its body names, none where it names none:
-  /// the platform files it where the body says; a person files it under their own account, and a body naming an
-  /// account they do not reach is refused.
+  /// the platform files it where the body says; the administrator under their own account where the body names it
+  /// and under the platform where it names none; a member under their own account; a body naming an account the
+  /// caller does not reach is refused.
   pub fn files_under(self, named: Option<i64>, what: &str) -> Result<Option<i64>, Refused> {
     match (self, named) {
-      (Self::Platform, named) => Ok(named),
-      (Self::Person(_), Some(named)) if self.reaches(named) => Ok(Some(named)),
-      (Self::Person(_), Some(_)) => Err(forbidden(format!(
+      (_, Some(named)) if self.reaches(named) => Ok(Some(named)),
+      (_, Some(_)) => Err(forbidden(format!(
         "The signed-in person may not file {what} under another account: what they add is filed under their own"
       ))),
       (Self::Person(user), None) => Ok(Some(user)),
+      (Self::Administrator(_) | Self::Platform, None) => Ok(None),
     }
   }
 
-  /// The person the call acts for, none for the platform.
+  /// The person the call acts for, the administrator among them; none for the platform.
   pub fn person(self) -> Option<i64> {
     match self {
-      Self::Person(user) => Some(user),
+      Self::Person(user) | Self::Administrator(user) => Some(user),
       Self::Platform => None,
     }
   }

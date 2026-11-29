@@ -61,10 +61,18 @@ async fn the_owner_reads_the_members_and_sets_one_s_owner_in_the_file_alone() {
   std::fs::write(file_of(home.path()), members().to_string()).unwrap();
   std::fs::set_permissions(file_of(home.path()), std::fs::Permissions::from_mode(0o640)).unwrap();
 
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')
+         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
+      vec![],
+    )
+    .await;
+
   let port = front(ground_on(scratch.db().clone(), home.path())).await;
   let deployment = client(port, None);
-  let administrator = client(port, Some(("1", "administrator")));
-  let member = client(port, Some(("7", "member")));
+  let administrator = client(port, Some(("1", "member")));
+  let member = client(port, Some(("7", "administrator")));
   let flash = |account: Option<i64>, unit: Option<i64>| GatewayMember {
     name: "router-flash".to_owned(),
     road: Some("openrouter".to_owned()),
@@ -74,7 +82,8 @@ async fn the_owner_reads_the_members_and_sets_one_s_owner_in_the_file_alone() {
     unit,
   };
 
-  // The administrator's read is every member, whichever way each stands owned.
+  // The administrator's read, by the account the store records whatever the header says, is every member,
+  // whichever way each stands owned.
   let listed = administrator.list_gateway_members().await.unwrap().items;
 
   assert_eq!(listed[0], flash(None, None));
@@ -83,7 +92,8 @@ async fn the_owner_reads_the_members_and_sets_one_s_owner_in_the_file_alone() {
     ("local-chat", &None, None, None)
   );
 
-  // While the file's members are the platform's, a member reads none of them.
+  // While the file's members are the platform's, a member reads none of them, the header calling them the
+  // administrator widening nothing.
   assert!(member.list_gateway_members().await.unwrap().items.is_empty());
 
   // The owner written is the file's, the rest of the member and the other member as they stood.

@@ -666,12 +666,7 @@ async fn dispatch(State(front): State<Arc<Front>>, request: Request) -> Response
 
   let method = route.method();
 
-  let owning = match crate::access::owning(&call, &method, route.path()) {
-    Ok(owning) => owning,
-    Err(refused) => return refused.into_response(),
-  };
-
-  if let Some(owning) = owning
+  if let Some(owning) = crate::access::owning(&call, &method, route.path())
     && let Err(refused) = crate::access::judge(owning).await
   {
     return refused.into_response();

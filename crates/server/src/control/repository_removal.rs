@@ -84,19 +84,34 @@ fn withheld() -> Refused {
   )
 }
 
-/// Who asks, as a token is bound to it, where the caller may remove a repository at all: a run whose record holds
-/// the capability, by its holder; the control token's call as the platform, by the key it carries.
-fn remover(call: &Call) -> Result<String, Refused> {
-  match call.bearer() {
+/// Who asks, as a token is bound to it, where the caller may remove a repository at all: a run whose holder holds
+/// the capability, by its holder, its record's or what a record issued for it now would hold (「operates_now」); the
+/// control token's call carrying no key, as the deployment's own, or naming the administrator's account, by that
+/// account; a key naming any other account is a member's, whatever its `Owner-Role` (docs/api.md, 「Who a caller
+/// acts for」).
+fn remover(call: &Call) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
+  let run = match call.bearer() {
     Bearer::Run {
       holder,
       capabilities,
-    } if capabilities.contains(CAPABILITY) => Ok(format!("run:{holder}")),
-    Bearer::Run { .. } => Err(withheld()),
-    Bearer::Control => match Acting::of(call)? {
-      Acting::Platform => Ok(format!("control:{}", call.header("owner-key").unwrap_or_default().trim())),
-      Acting::Person(_) => Err(withheld()),
-    },
+    } => Some((holder.clone(), capabilities.contains(CAPABILITY))),
+    Bearer::Control => None,
+  };
+  let (acting, ground) = (Acting::of(call), call.shared_ground());
+
+  async move {
+    match run {
+      Some((holder, true)) => Ok(format!("run:{holder}")),
+      Some((holder, false)) if crate::lines::token::operates_now(&ground, &holder, CAPABILITY).await? => {
+        Ok(format!("run:{holder}"))
+      }
+      Some(_) => Err(withheld()),
+      None => match acting.await? {
+        Acting::Platform => Ok("control:".to_owned()),
+        Acting::Administrator(account) => Ok(format!("control:{account}")),
+        Acting::Person(_) => Err(withheld()),
+      },
+    }
   }
 }
 
@@ -110,7 +125,7 @@ impl Route for RepositoryDelete {
   const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let caller = remover(&call)?;
+    let caller = remover(&call).await?;
     let name = call.param("repositoryName").unwrap_or_default().to_owned();
     let ground = call.ground();
     let repository = repositories::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;

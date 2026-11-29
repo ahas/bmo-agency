@@ -966,6 +966,61 @@ async fn a_member_reads_the_log_of_the_agents_they_reach_alone() {
 }
 
 #[tokio::test]
+async fn the_administrator_reads_the_platform_s_log_and_their_own_and_the_header_makes_no_administrator() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+
+  scratch
+    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
+    .await;
+  supervisor(&scratch, "sup-nine", Some(9), None).await;
+  supervisor(&scratch, "sup-seven", Some(MEMBER), None).await;
+  supervisor(&scratch, "sup-unit", None, Some(5)).await;
+  supervisor(&scratch, "sup-plain", None, None).await;
+  line(&scratch, "sup-nine", "r-nine", AT, "the administrator's").await;
+  line(&scratch, "sup-seven", "r-seven", AT, "a member's").await;
+  line(&scratch, "sup-unit", "r-unit", AT, "the unit's").await;
+  line(&scratch, "sup-plain", "r-plain", AT, "the platform's").await;
+  stub.head(&[]);
+
+  for (run, text) in [("r-nine", "the administrator's"), ("r-plain", "the platform's")] {
+    let (status, body) = call(
+      port,
+      reqwest::Method::GET,
+      &format!("/log-lines?runId={run}"),
+      Some("9"),
+      Some("member"),
+    )
+    .await;
+
+    assert_eq!((status, texts(&body)), (200, vec![text.to_owned()]), "{run}: {body}");
+  }
+
+  for run in ["r-seven", "r-unit"] {
+    let (status, body) = call(
+      port,
+      reqwest::Method::GET,
+      &format!("/log-lines?runId={run}"),
+      Some("9"),
+      Some("member"),
+    )
+    .await;
+
+    assert_eq!((status, texts(&body)), (200, Vec::<String>::new()), "{run} is another's: {body}");
+  }
+
+  let (status, body) =
+    call(port, reqwest::Method::GET, "/log-lines?runId=r-plain", Some("7"), Some("administrator")).await;
+
+  assert_eq!(
+    (status, texts(&body)),
+    (200, Vec::<String>::new()),
+    "a key the store does not name as the administrator's reads no platform line: {body}"
+  );
+}
+
+#[tokio::test]
 async fn a_role_s_log_page_shows_a_member_only_their_own_agents_lines() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

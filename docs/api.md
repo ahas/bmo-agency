@@ -82,8 +82,27 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 
 - **The console names the signed-in person on a call** with `Owner-Key`, the account's user id, and
   `Owner-Role`, `administrator` or `member`, the same headers it sets on every call it relays.
-- **A caller carrying no key is the deployment's own** — a unit, a tool, a job, the shell — and keeps every
-  route's present behaviour. `Owner-Role: administrator` is the owner and keeps every access.
+- **A caller carrying neither header is the deployment's own** — a unit, a tool, a job, the shell — and keeps
+  every route's present behaviour. It alone is the platform's call, which reaches every row.
+- **A call carrying a key is the person it names, `Owner-Role: administrator` included.** `Owner-Role` widens no
+  reach on any route this section governs. Whether that person is the administrator is agency's own record of
+  the administrator's account, the store's `users_administrator` (`docs/account-isolation.md`, 「The scope」):
+  the key naming that account is the administrator's call, and a key naming any other account is a member's,
+  whatever role it carries. The administrator's account stands with the platform, so beside what it reaches
+  as a person it reaches the platform's own rows, those filed under no account and no unit, changes the roles,
+  and acts on the platform's supply as that supply's owner. Another account's rows, and the rows of a unit it
+  does not head, it reaches no more than any person does. A store naming no administrator's account leaves
+  every key a member's.
+- **A call naming `Owner-Role` and no key is a console login with no user, never the platform's.** Naming
+  `administrator`, as the administrator's own console login does, it is the administrator's account the store
+  records, refused 403 `forbidden` where it records none; naming any other role it names no person agency reads
+  and is refused 403 `forbidden`, as a key that is no user id is.
+- **The platform's supply is the administrator's own** (`docs/supply.md`, 「Owned supply」), so on the supply
+  routes, `/fallback`, `/accounts`, `/claude-logins`, `/personal-supply`, `/supply-test`, `/gateway-members`,
+  the registry's owner fields under `/models` and the custom providers, the administrator's call acts as the
+  platform does: it reads the platform's accounts and its own, each person's roads, and makes the changes
+  `docs/supply.md` gives the administrator alone, lending any account, filing an account under a unit and naming
+  a gateway member's or a registration's owner.
 - **A member's access to agent management is the console's.** Agent management is five parts, each under the
   console section of the agent management tab that holds it (the web's `docs/accounts.md`, 「Console
   sections」), a role's agents standing under the roles section with the roles:
@@ -141,8 +160,11 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   a body naming another account as `ownerAccount` is refused 403 `forbidden`; a member's change of a role
   agent keeps its filing the same way. A role is no account's: the roles are the platform's presets, and a
   member's `POST`, `PATCH` or `DELETE` under `/roles` is refused 403 `forbidden` whatever the section grants. A
-  path naming a row the store does not hold goes on to its route, which answers it as it does. The
-  administrator and the caller carrying no key change every row and file it where the body says.
+  path naming a row the store does not hold goes on to its route, which answers it as it does. The caller
+  carrying no key changes every row and files it where the body says. The administrator's call changes the rows
+  of its own account and the platform's, and those of the units it heads; a row it adds is filed under the
+  platform where the body names no owner, under its own account where the body names it, and a body naming
+  another account is refused 403 `forbidden` as a member's is.
 - **The lists answer the rows the caller reaches.** `GET /supervisors`, `/role-agents`, `/repositories`,
   `/models` and `/runs` answer a member the rows filed under their own account and those filed under the units
   they head, a head above heading the units below; rows of the platform's and of another account stand in no
@@ -150,19 +172,21 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   list takes `ownerAccount`, `unit`, and `unitSubtree=true` with `unit` — the named unit and every unit under
   it, the units below read off the account service — and answers only the rows both named and reached; a
   member may name their own account and a unit they head alone, refused 403 `forbidden` otherwise, and values
-  that are not ids or name both axes at once are refused 400. The administrator's and the deployment's own
-  calls name any owner and reach every row.
+  that are not ids or name both axes at once are refused 400. The deployment's own call names any owner
+  and reaches every row. The administrator's call names owners as a member does, and a list it narrows by no
+  owner holds the platform's rows beside the rows it reaches as a person.
 - **The run log and the usage answer the same reach.** A member's read of the log of a run, an agent or a job
   meets the lines written under the agents they reach alone, and a note they write goes into such a log only,
   refused 403 `forbidden` elsewhere; a member's usage figures stand over the work they reach (「log-lines」,
-  「accounts, rest and usage」). The administrator's and the deployment's own calls read and write every line
-  and group over everything.
+  「accounts, rest and usage」). The deployment's own call reads and writes every line and groups over
+  everything; the administrator's call reaches, beside what it reaches as a person, the lines and the work of the
+  platform's own agents, filed under no account and no unit.
 - **A person's own supply is theirs alone** (`docs/supply.md`, 「What a person brings」). On `/fallback`,
-  `/accounts`, `/claude-logins` and `/personal-supply`, a call naming a person with `Owner-Key` and
-  `Owner-Role: member` acts on that person's own Claude accounts and keys alone: what it reads holds no other
+  `/accounts`, `/claude-logins` and `/personal-supply`, a call naming a member with `Owner-Key`, whatever its
+  `Owner-Role`, acts on that person's own Claude accounts and keys alone: what it reads holds no other
   account, an account it adds is pinned to that person, a change naming another's account is answered 404
   `unknown-account` as if it stood nowhere, and the actions that order or choose the platform's accounts are
-  refused 403 `forbidden`. The administrator's and the deployment's own calls read the platform's accounts
+  refused 403 `forbidden`. The administrator's call and the deployment's own read the platform's accounts
   and the administrator's own alone in the lists, each carrying its `userId`, and of each person's supply only `personalSupply`: the person and the roads their
   supply serves; `GET /accounts` asked by `userName` or `user` still answers whether that person holds a login,
   as the job unit asks it. A key that is not a person's number is refused 403 `forbidden`.
@@ -563,8 +587,8 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 | POST | `/own-instructions/{ownerAccount}/judge` | Judge a person's own instructions, which the console then writes on their own link of its chain. |
 
 - **What they do is `docs/role-agents.md`, 「A person's own agents」, and `docs/prompt-layers.md`, 「The person's
-  instructions」.** A caller naming a person with `Owner-Key` and `Owner-Role: member` acts on that person's own
-  account alone, any other account in the path refused 403 `forbidden`; the deployment's own caller acts on the
+  instructions」.** A caller naming a person with `Owner-Key`, the administrator's account among them and whatever
+  its `Owner-Role`, acts on that person's own account alone, any other account in the path refused 403 `forbidden`; the deployment's own caller acts on the
   account the path names, as the console does for the signed-in person. These paths stand under no part of agent
   management: whether the person may make a change is the delegation chain's word for that person, never a console
   section.
@@ -1017,8 +1041,9 @@ account's and those of the units they head — alone: a line written under an ag
 every page and count, the reached names standing inside the query so a page keeps its cursors whole, and a log
 whose every agent lies outside reads as none stands there. A role's name carries no owner of its own, so its
 page goes on over the agents of it the reader reaches. A note a member posts `POST /log-lines` goes into the
-log of a reached agent only, refused 403 `forbidden` elsewhere; the deployment's own call and the
-administrator's read and write every line (「Who a caller acts for」).
+log of a reached agent only, refused 403 `forbidden` elsewhere; the deployment's own call reads and writes every
+line, and the administrator's the lines of the agents it reaches and of the platform's own (「Who a caller acts
+for」).
 
 `runId` names a run as its lines were written under it, or a run of the ledger by its id, whose lines
 are the ones written under its unit. Each line answers the ledger's `runId` where the ledger holds its run, and
@@ -1682,9 +1707,10 @@ new login the same way where it names neither, a name another account holds 409 
 | GET | `/org-units/{unit}/removal` | Count what removing an organisation unit for good would take, changing nothing. |
 | DELETE | `/org-units/{unit}` | Remove everything agency keeps of an organisation unit, for good. |
 
-- **The administrator's alone.** Each route takes the control token with `Owner-Role: administrator`, the console's
-  call for the administrator; any other caller — a member, or the deployment's own caller carrying no key — is
-  refused 403 `forbidden` before anything is read.
+- **The administrator's alone.** Each route takes the control token with an `Owner-Key` naming the
+  administrator's account (「Who a caller acts for」), the console's call for the administrator; any other caller
+  — a key naming another account, whatever its `Owner-Role`, a store naming no administrator's account, or the
+  deployment's own caller carrying no key — is refused 403 `forbidden` before anything is read.
 - **The numbers:** `{account}` is a login account's user id, the number `Owner-Key` carries and an owner column
   holds, never a Claude account's id; `{unit}` is an organisation unit's id, and `company`, a query parameter, the
   unit's company where the caller names it. Each is a positive decimal whole number, anything else refused 400
@@ -1852,10 +1878,17 @@ new login the same way where it names neither, a name another account holds 409 
 - **A change is judged whole before anything is written:** its fields, its placement, its node checkouts and its
   sampling each judged first, and a refusal of any of them leaves the repository as it stood.
 - **A removal is the owner's alone** (`docs/repositories.md`, 「Removing a repository」): the control token's
-  call carrying no `Owner-Key` or carrying `Owner-Role: administrator`, or a run's session token whose record
-  holds the capability `repositories.remove`, which the route takes beside the control token (「The control
-  port」). Any other caller, a member under any section and any chain setting among them, is refused 403
-  `removal-withheld`, with `whoMay` and `next`.
+  call carrying no `Owner-Key` or one whose `Owner-Key` names the administrator's account (「Who a caller acts
+  for」), whatever its `Owner-Role`, or a run's session token whose holder holds the capability
+  `repositories.remove`, which the route takes beside the control token (「The control port」). The holder holds it
+  where its record does, or where a record issued for it now would: a record keeps what was true when it was
+  issued, so an owner's supervisor whose program started before the capability reached it removes all the same,
+  and the shell verb `bmo repository remove`, which an agent's shell runs with its session token since it holds no
+  control token, is let in. Any other caller, a member under any section and any chain setting among them, is refused 403
+  `removal-withheld`, with `whoMay` and `next`. The administrator's call is judged on the row as any change of
+  it is: it removes a repository of its own account or the platform's, and one filed under another account is
+  refused 403 `forbidden` before the removal is weighed, as is one of a unit it does not head; the deployment's own
+  call and the owner's supervisors remove any.
 - **A removal takes two calls.** A call naming no `confirmation` removes nothing and answers 428
   `confirmation-required`, its body `RepositoryRemoval`: `code`, `error`, `next`, `repositoryName`, `checkouts`,
   each as the repository answers them, `confirmation`, the token, and `expiresAt`, when it lapses. The call
@@ -1941,10 +1974,11 @@ where the shell stands in an agent's program, else the owner.
   `not-a-hub-node`, and a node service that cannot answer is 502 `upstream-failed`. Taking away a record no
   account holds is 404 `not-found`.
 - **Who may set a record is the node's** (`docs/person-nodes.md`, 「An organisation's nodes」). The caller is the
-  person `Owner-Key` names, `Owner-Role: administrator` included, who is judged as that person here; a call
-  naming `Owner-Role: administrator` and no key, as the administrator's own console login does, is judged as the
-  administrator's account, refused 403 `forbidden` where the store names none; any other call carrying no key is
-  the deployment's own:
+  person `Owner-Key` names, judged as that person here and as the administrator where the key names the
+  administrator's account (「Who a caller acts for」), whatever its `Owner-Role`; a call naming `Owner-Role:
+  administrator` and no key, as the administrator's own console login does, is judged as the administrator's
+  account, refused 403 `forbidden` where the store names none, and one naming another role and no key is refused
+  403 `forbidden`; a call naming neither is the deployment's own:
   - a node a unit holds takes only an account standing in a holding unit or a unit under it, as the
     chain's path of the account names its units, else 403 `not-in-unit`; and only on the deployment's own call or a person's who
     heads a holding unit, else 403 `forbidden`;

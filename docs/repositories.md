@@ -69,9 +69,16 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   record holds the capability `repositories.remove`, and the deployment's own call carrying no person's key.
   `repositories.remove` is one of the capabilities that operate the platform, written into the record of a
   supervisor of no account or of the administrator's account alone (`docs/supervisors.md`), so the owner's
-  supervisors hold it and no person's supervisor and no job does. Anyone else, a member heading the unit the
+  supervisors hold it and no person's supervisor and no job does. A record keeps what was true when it was issued,
+  so the removal reads the holder's standing again as well: a supervisor whose record would be given the
+  capability now, its tool limit naming it where it names any, removes though its running program's record was
+  issued without it. Anyone else, a member heading the unit the
   repository is filed under among them, is refused 403 `removal-withheld`, the refusal naming who may remove it
-  and the step to take instead.
+  and the step to take instead. The console's call as the administrator's account is the person that account is,
+  read from the store and never from the role the console names (`docs/api.md`, 「Who a caller acts for」), so it
+  removes the platform's repositories and its own account's, and one filed under another account or under a unit
+  it does not head is refused as a change of that row; the owner's supervisors and the deployment's own call
+  remove any.
 - **The first call removes nothing.** It answers what the removal would take, the repository and every checkout
   of it, base, support and node, each with its path, node and the job holding it, together with a confirmation
   token and when the token lapses, ten minutes on (`policy/workers.toml`).

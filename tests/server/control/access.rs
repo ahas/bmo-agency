@@ -2,7 +2,9 @@
 //! route asked with the console's permission for the section of each, read and write apart, and the agent list
 //! read under any of the five; the administrator and a caller carrying no key unchecked; and a permission that
 //! could not be read refused, never guessed. A member's write reaches the rows of their own account alone, the
-//! roles none, and work stands only on a repository of its holder's side.
+//! roles none, and work stands only on a repository of its holder's side. The administrator is the account the
+//! store records as the administrator's, never a key the `Owner-Role` header calls one: that account reaches its
+//! own rows and the platform's, and another account's no more than a member does.
 
 use std::sync::{Arc, Mutex};
 
@@ -142,6 +144,17 @@ async fn member(port: u16, method: reqwest::Method, path: &str) -> (u16, Value) 
   call(port, method, path, Some("7"), Some("member")).await
 }
 
+// The store names `account` as the administrator's account, as the deployment's data move records it.
+async fn administrator_is(scratch: &Scratch, account: &str) {
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', $1)
+         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
+      vec![account.into()],
+    )
+    .await;
+}
+
 #[tokio::test]
 async fn who_owns_a_registration_is_not_a_member_s_to_set_even_with_the_models_write() {
   let scratch = Scratch::new().await;
@@ -188,11 +201,15 @@ async fn the_administrator_and_a_caller_carrying_no_key_are_not_checked() {
   let home = tempfile::tempdir().unwrap();
   let (port, granting) = granted(&scratch, home.path(), &[]).await;
 
-  let (administrator, _) =
-    call(port, reqwest::Method::POST, "/roles", Some("7"), Some("administrator")).await;
+  administrator_is(&scratch, "9").await;
+
+  let (administrator, _) = call(port, reqwest::Method::POST, "/roles", Some("9"), Some("member")).await;
   let (nobody, _) = call(port, reqwest::Method::POST, "/roles", None, None).await;
 
-  assert_ne!(administrator, 403, "the owner keeps every access");
+  assert_ne!(
+    administrator, 403,
+    "the administrator's account changes the roles, whatever the header says"
+  );
   assert_ne!(nobody, 403, "a unit's own call keeps the route's present behaviour");
   assert_eq!(granting.asked(), 0, "neither is asked of the account service");
 }
@@ -309,27 +326,80 @@ async fn a_member_changes_the_supervisors_repositories_and_role_agents_of_their_
 }
 
 #[tokio::test]
-async fn the_platform_s_rows_and_every_account_s_are_changed_by_the_administrator_and_the_keyless_caller() {
+async fn every_account_s_rows_are_the_keyless_caller_s_and_the_administrator_changes_its_own_and_the_platform_s()
+ {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (port, granting) = granted(&scratch, home.path(), &[]).await;
 
   rows(&scratch, home.path()).await;
+  administrator_is(&scratch, "7").await;
 
-  for side in ["platform", "eight"] {
+  for side in ["platform", "seven"] {
     for (path, body) in changes(side) {
       let (administrator, answer) =
-        send(port, reqwest::Method::PATCH, &path, Some("7"), Some("administrator"), body.clone()).await;
+        send(port, reqwest::Method::PATCH, &path, Some("7"), Some("member"), body).await;
 
-      assert_eq!(administrator, 200, "the administrator changes {path}: {answer}");
-
-      let (keyless, answer) = send(port, reqwest::Method::PATCH, &path, None, None, body).await;
-
-      assert_eq!(keyless, 200, "the deployment's own call changes {path}: {answer}");
+      assert_eq!(administrator, 200, "the administrator's account changes {path}: {answer}");
     }
   }
 
-  assert_eq!(granting.asked(), 0, "neither is asked of the account service");
+  for (path, body) in changes("eight") {
+    let (administrator, answer) =
+      send(port, reqwest::Method::PATCH, &path, Some("7"), Some("administrator"), body.clone()).await;
+
+    assert_eq!((administrator, &answer["code"]), (403, &json!("forbidden")), "{path}: {answer}");
+    assert!(answer["error"].as_str().unwrap().contains("another account"), "{path}: {answer}");
+
+    let (keyless, answer) = send(port, reqwest::Method::PATCH, &path, None, None, body).await;
+
+    assert_eq!(keyless, 200, "the deployment's own call changes {path}: {answer}");
+  }
+
+  // A key the store does not name as the administrator's is a member's, the header claiming otherwise.
+  for (path, body) in changes("platform") {
+    let (claimed, answer) =
+      send(port, reqwest::Method::PATCH, &path, Some("8"), Some("administrator"), body).await;
+
+    assert_eq!((claimed, &answer["code"]), (403, &json!("forbidden")), "{path}: {answer}");
+  }
+
+  assert_eq!(granting.asked(), 0, "no row of a unit is asked of the account service");
+}
+
+#[tokio::test]
+async fn the_administrator_lists_its_own_rows_and_the_platform_s_and_no_other_account_s() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _granting) = granted(&scratch, home.path(), &ROW_WRITES).await;
+
+  rows(&scratch, home.path()).await;
+  administrator_is(&scratch, "7").await;
+
+  for (path, head) in [("/supervisors", "sup"), ("/repositories", "repo"), ("/role-agents", "worker")] {
+    let names = |answer: &Value| -> Vec<String> {
+      let mut names: Vec<String> = answer["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["name"].as_str())
+        .filter(|name| ["platform", "seven", "eight"].iter().any(|side| *name == format!("{head}-{side}")))
+        .map(str::to_owned)
+        .collect();
+
+      names.sort();
+      names
+    };
+    let (status, answer) = call(port, reqwest::Method::GET, path, Some("7"), Some("administrator")).await;
+
+    assert_eq!(status, 200, "{path}: {answer}");
+    assert_eq!(names(&answer), [format!("{head}-platform"), format!("{head}-seven")], "{path}");
+
+    let (status, answer) = call(port, reqwest::Method::GET, path, Some("8"), Some("administrator")).await;
+
+    assert_eq!(status, 200, "{path}: {answer}");
+    assert_eq!(names(&answer), [format!("{head}-eight")], "{path}: the header widens no member's list");
+  }
 }
 
 #[tokio::test]
@@ -394,15 +464,27 @@ async fn the_roles_are_the_platform_s_and_a_role_s_agents_stand_under_the_roles_
     assert!(answer["error"].as_str().unwrap().contains("platform's presets"), "{path}: {answer}");
   }
 
-  let (administrator, answer) = send(
-    port,
-    reqwest::Method::PATCH,
-    "/roles/worker",
-    Some("7"),
-    Some("administrator"),
-    json!({ "description": "Works an item." }),
-  )
-  .await;
+  let role = |key: &'static str| {
+    send(
+      port,
+      reqwest::Method::PATCH,
+      "/roles/worker",
+      Some(key),
+      Some("administrator"),
+      json!({ "description": "Works an item." }),
+    )
+  };
+  let (claimed, answer) = role("7").await;
+
+  assert_eq!(
+    (claimed, &answer["code"]),
+    (403, &json!("forbidden")),
+    "the header makes no administrator: {answer}"
+  );
+
+  administrator_is(&scratch, "7").await;
+
+  let (administrator, answer) = role("7").await;
 
   assert_eq!(administrator, 200, "{answer}");
 }
@@ -515,4 +597,93 @@ async fn a_unit_s_repository_is_changed_by_its_heads_as_the_authority_says() {
       "{method} {path}: {status} {answer}"
     );
   }
+}
+
+#[tokio::test]
+async fn a_person_s_own_routes_take_another_account_from_no_key_the_administrator_s_among_them() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _granting) = granted(&scratch, home.path(), &[]).await;
+
+  administrator_is(&scratch, "7").await;
+
+  for path in ["/own-agents/8", "/own-instructions/8", "/personal-skills/8", "/personal-apps/8"] {
+    for (key, role) in [("7", "administrator"), ("9", "administrator")] {
+      let (status, answer) = call(port, reqwest::Method::GET, path, Some(key), Some(role)).await;
+
+      assert_eq!((status, &answer["code"]), (403, &json!("forbidden")), "{path} by {key}: {answer}");
+    }
+  }
+}
+
+#[tokio::test]
+async fn a_console_login_naming_a_role_and_no_key_is_never_the_platform() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _granting) = granted(&scratch, home.path(), &[]).await;
+
+  rows(&scratch, home.path()).await;
+
+  // Where the store names no administrator's account, the role alone names nobody.
+  for role in ["administrator", "member"] {
+    let (status, answer) = send(
+      port,
+      reqwest::Method::PATCH,
+      "/supervisors/sup-platform",
+      None,
+      Some(role),
+      json!({ "label": "X" }),
+    )
+    .await;
+
+    assert_eq!((status, &answer["code"]), (403, &json!("forbidden")), "{role}: {answer}");
+  }
+
+  administrator_is(&scratch, "7").await;
+
+  // The administrator's own console login is the administrator's account: its rows and the platform's, no other.
+  let (status, answer) = send(
+    port,
+    reqwest::Method::PATCH,
+    "/supervisors/sup-platform",
+    None,
+    Some("administrator"),
+    json!({ "label": "X" }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{answer}");
+
+  let (status, answer) = send(
+    port,
+    reqwest::Method::PATCH,
+    "/supervisors/sup-eight",
+    None,
+    Some("administrator"),
+    json!({ "label": "X" }),
+  )
+  .await;
+
+  assert_eq!((status, &answer["code"]), (403, &json!("forbidden")), "{answer}");
+
+  let (status, answer) =
+    call(port, reqwest::Method::GET, "/supervisors", None, Some("administrator")).await;
+  let names: Vec<&str> = answer["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .filter_map(|item| item["name"].as_str())
+    .collect();
+
+  assert_eq!(status, 200, "{answer}");
+  assert!(names.contains(&"sup-platform") && names.contains(&"sup-seven"), "{names:?}");
+  assert!(!names.contains(&"sup-eight"), "{names:?}");
+
+  let (status, answer) = call(port, reqwest::Method::GET, "/supervisors", None, Some("member")).await;
+
+  assert_eq!(
+    (status, &answer["code"]),
+    (403, &json!("forbidden")),
+    "a member's role alone names nobody: {answer}"
+  );
 }

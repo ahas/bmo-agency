@@ -197,10 +197,10 @@ impl Route for RunLogLines {
     };
     // Whose lines the reader reaches: a member reads the log only of agents they reach, and the reached names
     // stand inside the query itself, so a page keeps its cursors whole (docs/api.md, 「Who a caller acts for」).
-    let acting = crate::access::Acting::of(&call)?;
+    let acting = crate::access::Acting::of(&call).await?;
     let reached = match acting {
       crate::access::Acting::Platform => Reached::whole(),
-      crate::access::Acting::Person(_) => {
+      crate::access::Acting::Person(_) | crate::access::Acting::Administrator(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let met = store::all(
@@ -357,10 +357,10 @@ impl Route for AgentLogLines {
     let chat = call.query("chat").and_then(|chat| chat.parse::<i64>().ok());
     // A role's lines stand under its name and the names of its agents; a member reads only the lines of the
     // agents they reach, and those names alone go into the queries (docs/api.md, 「Who a caller acts for」).
-    let acting = crate::access::Acting::of(&call)?;
+    let acting = crate::access::Acting::of(&call).await?;
     let reached = match acting {
       crate::access::Acting::Platform => Reached::whole(),
-      crate::access::Acting::Person(_) => {
+      crate::access::Acting::Person(_) | crate::access::Acting::Administrator(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let own = all(
@@ -560,7 +560,7 @@ async fn job_reached(
 ) -> Result<Reached, Refused> {
   match acting {
     crate::access::Acting::Platform => Ok(Reached::whole()),
-    crate::access::Acting::Person(_) => {
+    crate::access::Acting::Person(_) | crate::access::Acting::Administrator(_) => {
       let chain = crate::organisation::resources::chain(ground);
       let mut reach = crate::organisation::resources::Reach::new(ground, &chain, acting);
       let met = all(
@@ -588,7 +588,7 @@ impl Route for JobLastLine {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let job = job_of(&call)?;
-    let acting = crate::access::Acting::of(&call)?;
+    let acting = crate::access::Acting::of(&call).await?;
     let reached = job_reached(call.ground(), call.store(), acting, job).await?;
     let reached_sql = reached.appended(2);
     let mut params = vec![job.into()];
@@ -637,7 +637,7 @@ impl Route for JobLines {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let job = job_of(&call)?;
     let db = call.store();
-    let acting = crate::access::Acting::of(&call)?;
+    let acting = crate::access::Acting::of(&call).await?;
     let reached = job_reached(call.ground(), db, acting, job).await?;
     let reached_sql = reached.appended(2);
     let params = || {
@@ -772,9 +772,9 @@ impl Route for WriteNote {
 
     // A note joins the log of an agent the caller reaches; a member writing into another's log is refused,
     // the deployment's own call stands (docs/api.md, 「Who a caller acts for」).
-    let acting = crate::access::Acting::of(&call)?;
+    let acting = crate::access::Acting::of(&call).await?;
 
-    if matches!(acting, crate::access::Acting::Person(_)) {
+    if acting != crate::access::Acting::Platform {
       let chain = crate::organisation::resources::chain(call.ground());
       let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
 

@@ -10,20 +10,28 @@ use crate::access::Acting;
 use crate::skills;
 
 // The account the path names, refused where a caller naming a person names another.
-pub(super) fn account_of(call: &Call) -> Result<String, Refused> {
+pub(super) fn account_of(
+  call: &Call,
+) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
   let account = call
     .param("ownerAccount")
     .map(str::trim)
     .filter(|account| !account.is_empty())
-    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is required"))?
-    .to_owned();
+    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is required"))
+    .map(str::to_owned);
 
-  match Acting::of(call)? {
-    Acting::Person(person) if person.to_string() != account => Err(
-      Refused::new(StatusCode::FORBIDDEN, "The signed-in person acts on their own account alone")
-        .with_code("forbidden"),
-    ),
-    _ => Ok(account),
+  let acting = Acting::of(call);
+
+  async move {
+    let account = account?;
+
+    match acting.await?.person() {
+      Some(person) if person.to_string() != account => Err(
+        Refused::new(StatusCode::FORBIDDEN, "The signed-in person acts on their own account alone")
+          .with_code("forbidden"),
+      ),
+      _ => Ok(account),
+    }
   }
 }
 
@@ -43,7 +51,7 @@ impl Route for ListPersonalSkills {
   const PATH: &'static str = "/personal-skills/{ownerAccount}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call)?;
+    let account = account_of(&call).await?;
     let ground = call.shared_ground();
     let skills = skills::list(&ground, &account).await?;
 
@@ -61,7 +69,7 @@ impl Route for GetPersonalSkill {
   const PATH: &'static str = "/personal-skills/{ownerAccount}/{name}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call)?;
+    let account = account_of(&call).await?;
     let name = name_of(&call);
     let (held, files) = skills::files(&call.ground().roots.data, &account, &name)?;
 
@@ -87,7 +95,7 @@ impl Route for PutPersonalSkill {
   const PATH: &'static str = "/personal-skills/{ownerAccount}/{name}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call)?;
+    let account = account_of(&call).await?;
     let name = name_of(&call);
     let ground = call.shared_ground();
     let asked: PersonalSkillSave = serde_json::from_value(call.body().await?)
@@ -108,7 +116,7 @@ impl Route for RemovePersonalSkill {
   const PATH: &'static str = "/personal-skills/{ownerAccount}/{name}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call)?;
+    let account = account_of(&call).await?;
     let name = name_of(&call);
     let ground = call.shared_ground();
 

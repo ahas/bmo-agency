@@ -64,7 +64,16 @@ fn written(path: &Path, text: &str) {
 }
 
 // Everything agency keeps of person 7, of person 8 beside them, and of no account, a row or a file of each kind.
+// Three owners' rows, account 1 standing as the administrator's account the store records.
 async fn three_owners(scratch: &Scratch, data: &Path) {
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')
+         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
+      vec![],
+    )
+    .await;
+
   let db = scratch.db();
 
   for (name, owner) in [("seven-bmo", Some(7i64)), ("eight-bmo", Some(8)), ("platform-bmo", None)] {
@@ -462,7 +471,12 @@ async fn only_the_administrator_removes_and_only_on_positive_whole_numbers() {
   let port = front(ground_on(scratch.db().clone(), home.path())).await;
   let company = OrgUnitRemovalQuery { company: Some(40) };
 
-  for caller in [client(port, Some(("7", "member"))), client(port, None)] {
+  // A key naming another account than the administrator's is a member's, whatever role the header claims.
+  for caller in [
+    client(port, Some(("7", "member"))),
+    client(port, Some(("7", "administrator"))),
+    client(port, None),
+  ] {
     assert_eq!(refused(caller.count_owner_removal(7).await), (403, "forbidden".to_owned()));
     assert_eq!(refused(caller.remove_owner(7).await), (403, "forbidden".to_owned()));
     assert_eq!(

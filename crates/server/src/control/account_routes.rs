@@ -96,7 +96,7 @@ impl Route for AccountHeld {
   const PATH: &'static str = "/accounts";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = crate::access::Acting::of(&call)?;
+    let acting = crate::access::Acting::of(&call).await?.on_supply();
     let machine = call.machine();
     let user = call.query("userName").or_else(|| call.query("user"));
     let mut items = Vec::new();
@@ -112,7 +112,7 @@ impl Route for AccountHeld {
     let administrator = super::claude_accounts::administrator(call.store()).await?;
     let shown = |account: &super::claude_accounts::Account| match acting {
       crate::access::Acting::Person(user) => account.owner_account == Some(user),
-      crate::access::Acting::Platform => {
+      crate::access::Acting::Platform | crate::access::Acting::Administrator(_) => {
         user.is_some() || super::claude_accounts::platform_owned(account, administrator)
       }
     };

@@ -29,10 +29,16 @@ static NAME: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(&REGISTRY.name_pattern).expect("the registry's name pattern reads"));
 
 // The person a call on their own local AIs acts for, or the refusal of a call naming none.
-fn person(call: &Call) -> Result<i64, Refused> {
-  Acting::of(call)?
-    .person()
-    .ok_or_else(|| Refused::new(StatusCode::FORBIDDEN, &words().no_person).with_code("forbidden"))
+fn person(call: &Call) -> impl std::future::Future<Output = Result<i64, Refused>> + Send + 'static {
+  let acting = Acting::of(call);
+
+  async move {
+    acting
+      .await?
+      .on_supply()
+      .person()
+      .ok_or_else(|| Refused::new(StatusCode::FORBIDDEN, &words().no_person).with_code("forbidden"))
+  }
 }
 
 fn unknown(name: &str) -> Refused {
@@ -118,7 +124,7 @@ impl Route for PersonalModelList {
   const PATH: &'static str = "/personal-models";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = person(&call)?;
+    let account = person(&call).await?;
     let items: Vec<Value> = local_ai::of_person(call.store(), account)
       .await?
       .iter()
@@ -141,7 +147,7 @@ impl Route for PersonalModelPut {
   const PATH: &'static str = "/personal-models/{name}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let account = person(&call)?;
+    let account = person(&call).await?;
     let name = call.param("name").unwrap_or_default().trim().to_owned();
     let registration = checked_name(account, &name)?;
     let body = call.body().await?;
@@ -276,7 +282,7 @@ impl Route for PersonalModelChange {
   const PATH: &'static str = "/personal-models/{name}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let account = person(&call)?;
+    let account = person(&call).await?;
     let name = call.param("name").unwrap_or_default().trim().to_owned();
     let body = call.body().await?;
     let Some(enabled) = body.get("enabled").and_then(Value::as_bool) else {
@@ -316,7 +322,7 @@ impl Route for PersonalModelRemove {
   const PATH: &'static str = "/personal-models/{name}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = person(&call)?;
+    let account = person(&call).await?;
     let name = call.param("name").unwrap_or_default().trim().to_owned();
     let ground = call.shared_ground();
     let held = local_ai::named(call.store(), account, &name).await?.ok_or_else(|| unknown(&name))?;

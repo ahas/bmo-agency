@@ -105,7 +105,8 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
 
   let port = front(ground_on(scratch.db().clone(), home.path())).await;
   let member = client(port, Some(("7", "member")));
-  let administrator = client(port, Some(("1", "administrator")));
+  // The administrator is account 1, which the store records, whatever role the console names.
+  let administrator = client(port, Some(("1", "member")));
   let deployment = client(port, None);
 
   let own = member.get_fallback().await.unwrap();
@@ -113,6 +114,12 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
   assert_eq!(ids(&own.accounts), ["seven"]);
   assert_eq!(own.accounts[0].user_id, Some(7));
   assert_eq!((own.active, own.personal_supply), (None, None));
+
+  // A member's key claiming the administrator's role reads their own still: the store names account 1 alone.
+  let claimed = client(port, Some(("7", "administrator"))).get_fallback().await.unwrap();
+
+  assert_eq!(ids(&claimed.accounts), ["seven"]);
+  assert_eq!(claimed.personal_supply, None);
 
   let platform = administrator.get_fallback().await.unwrap();
   let people: Vec<(i64, Vec<String>)> = platform

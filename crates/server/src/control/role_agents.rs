@@ -465,7 +465,7 @@ impl Route for RoleAgentList {
   const PATH: &'static str = "/role-agents";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?;
     let role = call.query("role");
     let carrying = role_agents::carrying_any(call.store()).await?;
     let following: Vec<String> = agent_roles::every(call.store())
@@ -557,7 +557,7 @@ impl Route for RoleAgentCreate {
       fallbacks: Vec::new(),
     };
     let mut agent = judged(call.ground(), fresh, &body).await?;
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?;
 
     // A role the person's composition turns off takes no agent of theirs (docs/role-agents.md, 「The agents an
     // account is given」).
@@ -601,7 +601,7 @@ impl Route for RoleAgentChange {
       .await?
       .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
     let mut agent = judged(call.ground(), held, &body).await?;
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?;
 
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), &mut agent).await?;
@@ -843,7 +843,7 @@ impl Route for RoleAgentRoadAdd {
     roads.insert(at, entry);
     roads_set(&mut agent, roads);
     // The same caller who may change the agent changes its roads: its owner's own, or the unit's head.
-    filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
+    filed(call.ground(), Acting::of(&call).await?, &mut agent).await?;
 
     let written = roads_written(call.store(), call.events(), &role, &agent).await;
 
@@ -890,7 +890,7 @@ impl Route for RoleAgentRoadChange {
 
     roads[at] = entry;
     roads_set(&mut agent, roads);
-    filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
+    filed(call.ground(), Acting::of(&call).await?, &mut agent).await?;
 
     let written = roads_written(call.store(), call.events(), &role, &agent).await;
 
@@ -923,7 +923,7 @@ impl Route for RoleAgentRoadRemove {
 
     roads.remove(at);
     roads_set(&mut agent, roads);
-    filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
+    filed(call.ground(), Acting::of(&call).await?, &mut agent).await?;
 
     let written = roads_written(call.store(), call.events(), &role, &agent).await;
 
@@ -967,7 +967,7 @@ impl Route for RoleAgentRoadMove {
 
     roads.insert(to, moved);
     roads_set(&mut agent, roads);
-    filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
+    filed(call.ground(), Acting::of(&call).await?, &mut agent).await?;
 
     let written = roads_written(call.store(), call.events(), &role, &agent).await;
 

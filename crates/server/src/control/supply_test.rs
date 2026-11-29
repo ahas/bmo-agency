@@ -88,7 +88,7 @@ impl Outcome {
       Self::Off => said(&words().off, &[]),
       Self::NoSource => match acting {
         Acting::Person(_) => said(&words().no_source_own, &[]),
-        Acting::Platform => said(&words().no_source_platform, &[]),
+        Acting::Platform | Acting::Administrator(_) => said(&words().no_source_platform, &[]),
       },
       Self::NoAddress(model) => said(&words().no_address, &[("model", model)]),
       Self::LoginNeeded => said(&words().login_needed, &[]),
@@ -239,7 +239,7 @@ fn login_stands(closed: Option<&LoginClosed>) -> bool {
 async fn logins_on(ground: &Ground, acting: Acting) -> Result<Vec<Account>, Refused> {
   let carrying = match acting {
     Acting::Person(person) => Carrying::Own(person),
-    Acting::Platform => Carrying::Platform,
+    Acting::Platform | Acting::Administrator(_) => Carrying::Platform,
   };
   let mut on = carried_for_user(&ground.db, carrying).await?;
 
@@ -308,7 +308,7 @@ async fn members(ground: &Ground, acting: Acting, road: &str) -> Result<Outcome,
       // The launcher lays the person's key beside each member of the road (docs/own-llm.md, 「Personal members」).
       Ok(asked(&machine, &key, &format!("{}@u{person}", first.member.name), wait).await)
     }
-    Acting::Platform => {
+    Acting::Platform | Acting::Administrator(_) => {
       let administrator = administrator(&ground.db).await?;
       let held = match held() {
         Ok(held) => held,
@@ -405,7 +405,7 @@ impl Route for SupplyTest {
   const PATH: &'static str = "/supply-test";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?.on_supply();
     let ground = call.shared_ground();
     let body = call.body().await?;
     let text = |name: &str| {

@@ -16,38 +16,52 @@ use crate::access::Acting;
 use crate::catalogue;
 
 // The account the path names, refused where a caller naming a person names another.
-fn account_of(call: &Call) -> Result<String, Refused> {
+fn account_of(call: &Call) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
   let account = call
     .param("ownerAccount")
     .map(str::trim)
     .filter(|account| !account.is_empty())
-    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is required"))?
-    .to_owned();
+    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is required"))
+    .map(str::to_owned);
 
-  match Acting::of(call)? {
-    Acting::Person(person) if person.to_string() != account => Err(
-      Refused::new(
-        StatusCode::FORBIDDEN,
-        "The signed-in person acts on their own account's catalogue alone",
-      )
-      .with_code("forbidden"),
-    ),
-    _ => Ok(account),
+  let acting = Acting::of(call);
+
+  async move {
+    let account = account?;
+
+    match acting.await?.person() {
+      Some(person) if person.to_string() != account => Err(
+        Refused::new(
+          StatusCode::FORBIDDEN,
+          "The signed-in person acts on their own account's catalogue alone",
+        )
+        .with_code("forbidden"),
+      ),
+      _ => Ok(account),
+    }
   }
 }
 
 // What the call names before anything is awaited: the account, the company the administrator asks for, and the
 // ground, so no reference to the call is held across an await.
-fn asked_of(call: &Call) -> Result<(String, Option<i64>, std::sync::Arc<crate::places::Ground>), Refused> {
-  let account = account_of(call)?;
+fn asked_of(
+  call: &Call,
+) -> impl std::future::Future<
+  Output = Result<(String, Option<i64>, std::sync::Arc<crate::places::Ground>), Refused>,
+> + Send
++ 'static {
+  let account = account_of(call);
   let company = match call.query("company") {
-    Some(company) => Some(company.trim().parse().map_err(|_| {
-      Refused::new(StatusCode::BAD_REQUEST, "company is a unit's id").with_field("company")
-    })?),
-    None => None,
+    Some(company) => company
+      .trim()
+      .parse()
+      .map(Some)
+      .map_err(|_| Refused::new(StatusCode::BAD_REQUEST, "company is a unit's id").with_field("company")),
+    None => Ok(None),
   };
+  let ground = call.shared_ground();
 
-  Ok((account, company, call.shared_ground()))
+  async move { Ok((account.await?, company?, ground)) }
 }
 
 fn app_of(call: &Call) -> String {
@@ -74,7 +88,7 @@ impl Route for ListCatalogue {
   const PATH: &'static str = "/catalogue/{ownerAccount}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let (account, company, ground) = asked_of(&call)?;
+    let (account, company, ground) = asked_of(&call).await?;
     let reader = catalogue::reader(&ground, &account, company).await?;
 
     Ok(answer(StatusCode::OK, json(&catalogue::list(&ground, &reader).await?)))
@@ -91,7 +105,7 @@ impl Route for CatalogueAppSource {
   const PATH: &'static str = "/catalogue/{ownerAccount}/apps/{appId}/source";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let (account, company, ground) = asked_of(&call)?;
+    let (account, company, ground) = asked_of(&call).await?;
     let (version, id) = (call.query("version"), app_of(&call));
     let reader = catalogue::reader(&ground, &account, company).await?;
     let source = catalogue::source(&ground, &reader, &id, version.as_deref()).await?;
@@ -110,7 +124,7 @@ impl Route for ShareCatalogueApp {
   const PATH: &'static str = "/catalogue/{ownerAccount}/apps";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let (account, company, ground) = asked_of(&call)?;
+    let (account, company, ground) = asked_of(&call).await?;
     let asked: CatalogueShare = body_of(&mut call).await?;
     let reader = catalogue::reader(&ground, &account, company).await?;
     let shared = catalogue::share(
@@ -140,7 +154,7 @@ macro_rules! app_route {
 
       #[allow(unused_mut)]
       async fn answer(&self, mut $call: Call) -> Result<Response, Refused> {
-        let (account, company, $ground) = asked_of(&$call)?;
+        let (account, company, $ground) = asked_of(&$call).await?;
         let $id = app_of(&$call);
         #[allow(clippy::let_unit_value, unused_variables)]
         let $a = $asked;
@@ -295,7 +309,7 @@ impl Route for SeenCatalogue {
   const PATH: &'static str = "/catalogue/{ownerAccount}/seen";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let (account, company, ground) = asked_of(&call)?;
+    let (account, company, ground) = asked_of(&call).await?;
     let reader = catalogue::reader(&ground, &account, company).await?;
     let at = catalogue::seen(&ground, &reader).await?;
 
@@ -313,7 +327,7 @@ impl Route for ListCataloguePromotions {
   const PATH: &'static str = "/catalogue-promotions";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call)?;
+    let acting = Acting::of(&call).await?;
     let ground = call.shared_ground();
 
     if let Acting::Person(person) = acting {

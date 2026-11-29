@@ -58,8 +58,8 @@ async fn count(scratch: &Scratch, name: &str) -> i64 {
     .await
 }
 
-// A tool host on the socket given answering two session records to the issuer token alone: one of the owner's
-// supervisors, holding the capability, and a job's, holding none.
+// A tool host on the socket given answering session records to the issuer token alone: one of the owner's
+// supervisors, holding the capability, a job's, holding none, and two supervisors' issued without it.
 fn session_host(socket: &Path) {
   let listener = tokio::net::UnixListener::bind(socket).unwrap();
   let app = axum::Router::new().route(
@@ -71,6 +71,9 @@ fn session_host(socket: &Path) {
         let record = match token.as_str() {
           "owner-token" => Some(("owner-supervisor", json!(["repositories.remove"]))),
           "job-token" => Some(("worker", json!([]))),
+          // Records issued before the capability existed: the owner's supervisor's, and a person's supervisor's.
+          "stale-token" => Some(("platform-bmo", json!(["deploy"]))),
+          "person-token" => Some(("person-bmo", json!([]))),
           _ => None,
         };
 
@@ -195,6 +198,23 @@ async fn only_the_owner_removes_a_repository() {
   assert!(said(&job).contains("Removing a repository is the owner's alone"), "{}", said(&job));
   assert!(said(&job).contains("Ask the owner"), "{}", said(&job));
 
+  // A supervisor's record keeps what it was issued with, so the holder is read again: the owner's supervisor whose
+  // record was issued before the capability existed is answered the confirmation, and a person's is refused.
+  crate::support::rows::supervisor(scratch.db(), "platform-bmo", &[]).await;
+  crate::support::rows::supervisor(scratch.db(), "person-bmo", &[("owner_account", 5i64.into())]).await;
+
+  let stale = remove(port, home, data, Some("stale-token"), &["kept"]);
+
+  assert!(said(&stale).contains("--confirm "), "{}", said(&stale));
+
+  let person = remove(port, home, data, Some("person-token"), &["kept"]);
+
+  assert!(
+    said(&person).contains("Removing a repository is the owner's alone"),
+    "{}",
+    said(&person)
+  );
+
   // A member is refused even the repository filed under their own account.
   let answer = reqwest::Client::new()
     .delete(format!("http://127.0.0.1:{port}/repositories/mine"))
@@ -209,6 +229,38 @@ async fn only_the_owner_removes_a_repository() {
 
   assert_eq!((status, body["code"].as_str()), (403, Some("removal-withheld")), "{body}");
   assert!(body["whoMay"].is_string() && body["next"].is_string(), "{body}");
+
+  // The administrator is the account the store records, never a key the header calls one: account 5 claiming the
+  // role is still a member. Account 9, the administrator's, whatever it claims, is answered the confirmation for the
+  // platform's repository, and refused another account's as any change of that row is.
+  scratch
+    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
+    .await;
+
+  let asked = |name: &'static str, key: &'static str, role: &'static str| async move {
+    let answer = reqwest::Client::new()
+      .delete(format!("http://127.0.0.1:{port}/repositories/{name}"))
+      .bearer_auth(TOKEN)
+      .header("Owner-Key", key)
+      .header("Owner-Role", role)
+      .send()
+      .await
+      .unwrap();
+    let status = answer.status().as_u16();
+    let body: Value = answer.json().await.unwrap();
+
+    (status, body["code"].as_str().map(str::to_owned), body)
+  };
+
+  for (name, key, role, expected) in [
+    ("mine", "5", "administrator", (403, "removal-withheld")),
+    ("kept", "9", "member", (428, "confirmation-required")),
+    ("mine", "9", "administrator", (403, "forbidden")),
+  ] {
+    let (status, code, body) = asked(name, key, role).await;
+
+    assert_eq!((status, code.as_deref()), (expected.0, Some(expected.1)), "{name} by {key}: {body}");
+  }
 
   // A token one caller was answered stands for that caller alone: the job cannot spend the deployment's.
   let first = remove(port, home, data, None, &["kept"]);

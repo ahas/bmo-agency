@@ -54,54 +54,25 @@ impl Route for ListPersonNodes {
 
 crate::moved!(ListPersonNodes);
 
-/// Who a call sets a record or gives a unit a node as: the person `Owner-Key` names, the administrator judged as that
-/// person; the administrator's account where the console names the administrator and no key, as its own login
-/// does; else the deployment's own call. Where no administrator's account stands, such a call is refused.
-fn setter_of(call: &Call) -> Result<Asked, Refused> {
-  let administrator = call
-    .header("owner-role")
-    .is_some_and(|role| role.trim().eq_ignore_ascii_case("administrator"));
-  let Some(key) = call.header("owner-key").map(|key| key.trim().to_owned()).filter(|key| !key.is_empty())
-  else {
-    return Ok(if administrator { Asked::Administrator } else { Asked::By(Setter::Deployment) });
-  };
-  let person = key.parse::<i64>().map_err(|_| {
-    Refused::new(StatusCode::FORBIDDEN, "The signed-in person is named by no user id agency reads")
-      .with_code("forbidden")
-  })?;
+/// Who a call sets a record or gives a unit a node as, read as every caller is (docs/api.md, 「Who a caller acts
+/// for」): the person `Owner-Key` names, the administrator where the store records that account as the
+/// administrator's and never by `Owner-Role`; the administrator's account where the console names the administrator
+/// and no key, as its own login does, refused where the store records none; else the deployment's own call.
+fn setter_of(call: &Call) -> impl std::future::Future<Output = Result<Setter, Refused>> + Send + 'static {
+  let acting = Acting::of(call);
 
-  Ok(Asked::By(Setter::Person {
-    person,
-    administrator,
-  }))
-}
-
-/// Who a call names before the store is read: a setter, or the administrator naming no person.
-enum Asked {
-  By(Setter),
-  Administrator,
-}
-
-impl Asked {
-  /// The setter, the administrator naming no person read as the administrator's account.
-  async fn setter(self, ground: &Ground) -> Result<Setter, Refused> {
-    match self {
-      Self::By(setter) => Ok(setter),
-      Self::Administrator => crate::account_isolation::administrator(&ground.db)
-        .await?
-        .and_then(|account| account.parse::<i64>().ok())
-        .map(|person| Setter::Person {
-          person,
-          administrator: true,
-        })
-        .ok_or_else(|| {
-          forbidden(
-            "The administrator's call names no person and the store names no administrator's account, so whose \
-             call it is cannot be judged"
-              .to_owned(),
-          )
-        }),
-    }
+  async move {
+    Ok(match acting.await? {
+      Acting::Platform => Setter::Deployment,
+      Acting::Administrator(person) => Setter::Person {
+        person,
+        administrator: true,
+      },
+      Acting::Person(person) => Setter::Person {
+        person,
+        administrator: false,
+      },
+    })
   }
 }
 
@@ -245,7 +216,7 @@ impl Route for SetPersonNode {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let account = account_of(&call)?;
-    let setter = setter_of(&call)?.setter(call.ground()).await?;
+    let setter = setter_of(&call).await?;
     let body = call.body().await?;
     let node = node_in(&body)?;
     let marks = marks_in(&body)?;
@@ -278,7 +249,7 @@ impl Route for ClearPersonNode {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let account = account_of(&call)?;
-    let setter = setter_of(&call)?.setter(call.ground()).await?;
+    let setter = setter_of(&call).await?;
     let node = given(&call, "node");
 
     may_clear(call.ground(), setter, &account, node.as_deref()).await?;
@@ -396,7 +367,7 @@ impl Route for SetUnitNode {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let unit = unit_of(&call)?;
-    let setter = setter_of(&call)?.setter(call.ground()).await?;
+    let setter = setter_of(&call).await?;
     let body = call.body().await?;
     let node = node_in(&body)?;
 
@@ -433,7 +404,7 @@ impl Route for ClearUnitNode {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let unit = unit_of(&call)?;
-    let setter = setter_of(&call)?.setter(call.ground()).await?;
+    let setter = setter_of(&call).await?;
     let node = given(&call, "node")
       .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "node is required").with_field("node"))?;
 

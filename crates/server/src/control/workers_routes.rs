@@ -720,10 +720,10 @@ impl Route for UsageRoute {
     let word = call.query("groupBy").unwrap_or_else(|| "model".to_owned());
     // A member's read stands over only the work they reach: the pairs that own the span's runs and jobs are
     // judged once, and their reaches filter every grouping (docs/api.md, 「accounts, rest and usage」).
-    let acting = crate::access::Acting::of(&call)?;
+    let acting = crate::access::Acting::of(&call).await?;
     let owners = match acting {
       crate::access::Acting::Platform => None,
-      crate::access::Acting::Person(_) => {
+      crate::access::Acting::Person(_) | crate::access::Acting::Administrator(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let pairs = owner_pairs_in_span(call.store(), after, before).await?;

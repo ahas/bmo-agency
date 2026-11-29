@@ -22,7 +22,7 @@ impl Route for ListAttachments {
   const PATH: &'static str = "/attachments/{ownerAccount}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call)?;
+    let account = account_of(&call).await?;
     let ground = call.shared_ground();
 
     Ok(answer(StatusCode::OK, json(&attachments::listing(&ground, &account).await?)))
@@ -39,7 +39,7 @@ impl Route for SetAttachments {
   const PATH: &'static str = "/attachments/{ownerAccount}/{holderKind}/{holder}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call)?;
+    let account = account_of(&call).await?;
     let kind = call.param("holderKind").unwrap_or_default().trim().to_owned();
     let holder = call.param("holder").unwrap_or_default().trim().to_owned();
     let ground = call.shared_ground();

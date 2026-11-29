@@ -87,13 +87,18 @@ fn forbidden() -> Refused {
   .with_code("forbidden")
 }
 
-/// The administrator's call alone: the control token with `Owner-Role: administrator`.
-fn administrator(call: &Call) -> Result<(), Refused> {
-  let named = call
-    .header("owner-role")
-    .is_some_and(|role| role.trim().eq_ignore_ascii_case("administrator"));
+/// The administrator's call alone: the control token with an `Owner-Key` naming the administrator's account, whatever
+/// its `Owner-Role` (docs/api.md, 「Who a caller acts for」).
+fn administrator(call: &Call) -> impl std::future::Future<Output = Result<(), Refused>> + Send + 'static {
+  let control = *call.bearer() == Bearer::Control;
+  let acting = crate::access::Acting::of(call);
 
-  if *call.bearer() == Bearer::Control && named { Ok(()) } else { Err(forbidden()) }
+  async move {
+    match acting.await? {
+      crate::access::Acting::Administrator(_) if control => Ok(()),
+      _ => Err(forbidden()),
+    }
+  }
 }
 
 /// A positive decimal whole number, or the refusal naming the field it was given as.
@@ -110,22 +115,31 @@ fn positive(given: &str, field: &str) -> Result<i64, Refused> {
     })
 }
 
-fn account_of(call: &Call) -> Result<i64, Refused> {
-  administrator(call)?;
-  positive(call.param("account").unwrap_or_default(), "account")
+fn account_of(call: &Call) -> impl std::future::Future<Output = Result<i64, Refused>> + Send + 'static {
+  let administrator = administrator(call);
+  let account = positive(call.param("account").unwrap_or_default(), "account");
+
+  async move {
+    administrator.await?;
+    account
+  }
 }
 
 /// The unit a call names, its company read where given and no further, since agency keys nothing by a company.
-fn unit_of(call: &Call) -> Result<i64, Refused> {
-  administrator(call)?;
+fn unit_of(call: &Call) -> impl std::future::Future<Output = Result<i64, Refused>> + Send + 'static {
+  let administrator = administrator(call);
+  let unit = positive(call.param("unit").unwrap_or_default(), "unit");
+  let company = call.query("company").map(|company| positive(&company, "company"));
 
-  let unit = positive(call.param("unit").unwrap_or_default(), "unit")?;
+  async move {
+    administrator.await?;
 
-  if let Some(company) = call.query("company") {
-    positive(&company, "company")?;
+    let unit = unit?;
+
+    company.transpose()?;
+
+    Ok(unit)
   }
-
-  Ok(unit)
 }
 
 async fn count<C: ConnectionTrait>(db: &C, sql: &str, values: Vec<sea_orm::Value>) -> Result<i64, Refused> {
@@ -711,7 +725,7 @@ impl Route for OwnerRemovalCount {
   const PATH: &'static str = "/owners/{account}/removal";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call)?;
+    let account = account_of(&call).await?;
     let counts = account_counts(call.ground(), Reach::of(call.machine()), account).await?;
 
     Ok(answer(StatusCode::OK, json!({ "counts": counts.json() })))
@@ -728,7 +742,7 @@ impl Route for OwnerRemoval {
   const PATH: &'static str = "/owners/{account}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call)?;
+    let account = account_of(&call).await?;
 
     none_held(call.ground(), "owner_account", account).await?;
 
@@ -782,7 +796,7 @@ impl Route for UnitRemovalCount {
   const PATH: &'static str = "/org-units/{unit}/removal";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let unit = unit_of(&call)?;
+    let unit = unit_of(&call).await?;
     let counts = unit_counts(call.ground(), unit).await?;
 
     Ok(answer(StatusCode::OK, json!({ "counts": counts.json() })))
@@ -799,7 +813,7 @@ impl Route for UnitRemoval {
   const PATH: &'static str = "/org-units/{unit}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let unit = unit_of(&call)?;
+    let unit = unit_of(&call).await?;
 
     none_held(call.ground(), "owner_unit", unit).await?;
 
