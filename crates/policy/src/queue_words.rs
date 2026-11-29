@@ -37,7 +37,6 @@ pub struct WorkerWords {
 #[serde(deny_unknown_fields)]
 pub struct PinWords {
   pub unknown: String,
-  pub no_line: String,
   pub no_model: String,
   pub unlisted: String,
 }

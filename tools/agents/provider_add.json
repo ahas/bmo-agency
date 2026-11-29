@@ -1,0 +1,125 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "protocol",
+    "addresses"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Its key, by the registry's rule for a name and none another provider holds; fixed once added."
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The name a screen shows it by, unique among the providers, case aside; its name where none is given."
+    },
+    "protocol": {
+      "type": "string",
+      "enum": [
+        "openai",
+        "anthropic"
+      ],
+      "description": "The shape its addresses are asked in: `openai`, an OpenAI-compatible address ending in `/chat/completions`, or `anthropic`, an Anthropic-compatible one ending in `/v1/messages`."
+    },
+    "keyFile": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The file name of a secret saved under the data root's `env/`, the key its addresses take; null for addresses that take none. The key's value is never given."
+    },
+    "addresses": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Its addresses, one or more; a list given replaces the list whole.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "node",
+          "url"
+        ],
+        "properties": {
+          "node": {
+            "type": "string",
+            "description": "Its node label, unique within the provider; joined to the provider's name by a hyphen, it is held to the registry's rule for a node label."
+          },
+          "url": {
+            "type": "string",
+            "description": "The address itself, ending in its protocol's path."
+          },
+          "mostRuns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "The most requests it is sent at once, a whole number from 1; null for no limit of its own."
+          }
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "description": "The registered models it serves, each its key, or an object of the key with settings saved on the model, which make it where the registry holds none of the key; a list given replaces the list whole.",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "description": "A registered model's key."
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The model's key in the registry."
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The model id its addresses are asked for."
+              },
+              "contextTokens": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Its window, in tokens."
+              },
+              "answerTokens": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Its answer size, in tokens."
+              },
+              "thinking": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Its thinking default."
+              }
+            }
+          }
+        ]
+      }
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Whether it is on, the owner's switch; on where none is given."
+    }
+  }
+}

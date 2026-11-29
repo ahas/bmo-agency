@@ -61,6 +61,7 @@ mod control {
   mod console_reads;
   mod consumer_calls;
   mod conversation_routes;
+  mod custom_providers;
   mod drain;
   mod endpoint_accounts;
   mod events_publish;

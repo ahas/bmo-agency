@@ -425,14 +425,9 @@ impl Fields {
       fields.pin = Some(match pin {
         Value::Null => None,
         Value::Object(_) => {
-          let judged = crate::order::judge_one(
-            Judging::of(ground),
-            &ground.machine(),
-            crate::queue::routes::job_line(),
-            pin,
-          )
-          .await
-          .map_err(|why| bad("pin", why))?;
+          let judged = crate::order::judge_one(Judging::of(ground), &ground.machine(), pin)
+            .await
+            .map_err(|why| bad("pin", why))?;
 
           Some((judged.provider, judged.model))
         }

@@ -112,6 +112,7 @@ async fn route(State(stand): State<Stand>, method: Method, uri: Uri) -> (StatusC
   let answer = json!({
     "name": "deepseek", "code": "deepseek", "label": "DeepSeek", "enabled": true, "registered": false,
     "gateway": true, "ownersEngine": false, "lines": ["chat"], "reason": null, "reasonCode": null, "foldRatioDefault": 0.5,
+    "builtIn": true, "road": "deepseek", "protocol": "openai", "addresses": null, "models": null,
     "quota": {
       "has": balance.is_some_and(|balance| balance > 0.0), "left": null, "window": null,
       "balance": balance, "currency": read.then_some(stand.currency),

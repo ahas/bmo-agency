@@ -3,7 +3,9 @@
 //! and a registration of several addresses once more under `<name>@<node>` for each, one address
 //! alone, so a session placed on a node asks that node only. A registration naming a card service is served
 //! the same way over the instances the arbiter's master reports standing, each under `<name>@<node>` even
-//! where one stands alone, since a run names the entry of the card its demand was granted. The table names
+//! where one stands alone, since a run names the entry of the card its demand was granted. Each address is asked
+//! in its protocol's shape, an OpenAI-compatible one as `openai/<model>` and an Anthropic-compatible one as
+//! `anthropic/<model>` (docs/providers.md, 「The form」). The table names
 //! each key by a variable and never a key; the launcher sets the variables from the key files in its
 //! child's environment. A person's own key for a road is laid as a personal member beside each member of
 //! that road (docs/own-llm.md, 「Personal members」), and every name a person's member or registration is
@@ -180,10 +182,41 @@ pub fn key_variable(key_file: &str) -> String {
   format!("BMO_KEY_{named}")
 }
 
-/// The chat completions address without its path's last two parts, which the OpenAI client adds; an address
-/// reached through its owner's PC asked at its port of this machine's loopback in place of its own host and port
-/// (docs/own-llm.md, 「A person's local AI」).
-fn api_base(address: &str, reach_port: Option<i64>) -> String {
+// The shape an address is asked in (docs/providers.md, 「The form」): an OpenAI-compatible one, or an
+// Anthropic-compatible one, which LiteLLM asks at its Messages API as it stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Protocol {
+  OpenAi,
+  Anthropic,
+}
+
+impl Protocol {
+  fn of(address: &RegisteredAddress) -> Protocol {
+    if address.protocol == "anthropic" { Protocol::Anthropic } else { Protocol::OpenAi }
+  }
+
+  // The LiteLLM provider an entry on it names.
+  fn provider(self) -> &'static str {
+    match self {
+      Protocol::OpenAi => "openai",
+      Protocol::Anthropic => "anthropic",
+    }
+  }
+
+  // The path its client puts after the base.
+  fn client_path(self) -> &'static str {
+    match self {
+      Protocol::OpenAi => "/chat/completions",
+      Protocol::Anthropic => "/v1/messages",
+    }
+  }
+}
+
+/// The address without the path its protocol's client adds: an OpenAI-compatible chat completions address
+/// without its `/chat/completions`, an Anthropic-compatible messages address without its `/v1/messages`; an
+/// address reached through its owner's PC asked at its port of this machine's loopback in place of its own host
+/// and port (docs/own-llm.md, 「A person's local AI」).
+fn api_base(address: &str, protocol: Protocol, reach_port: Option<i64>) -> String {
   let Ok(mut parsed) = url::Url::parse(address) else {
     return address.trim_end_matches('/').to_owned();
   };
@@ -192,7 +225,7 @@ fn api_base(address: &str, reach_port: Option<i64>) -> String {
     let _ = parsed.set_host(Some("127.0.0.1"));
     let _ = parsed.set_port(Some(port));
   }
-  let path = parsed.path().strip_suffix("/chat/completions").unwrap_or(parsed.path()).to_owned();
+  let path = parsed.path().strip_suffix(protocol.client_path()).unwrap_or(parsed.path()).to_owned();
   parsed.set_path(&path);
   parsed.as_str().trim_end_matches('/').to_owned()
 }
@@ -232,8 +265,10 @@ struct Params {
   #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
   extra_headers: std::collections::BTreeMap<String, String>,
   /// Thinking off where a request names nothing: the template's own default thinks for minutes on a
-  /// slow card, even on a turn that asked for none.
-  chat_template_kwargs: TemplateSettings,
+  /// slow card, even on a turn that asked for none. None for an Anthropic-compatible address, whose Messages
+  /// API holds no chat template.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  chat_template_kwargs: Option<TemplateSettings>,
 }
 
 #[derive(Clone, Serialize)]
@@ -277,6 +312,10 @@ pub fn laid_instances(mut registrations: Vec<Registration>, picture: Option<&Val
         Some(RegisteredAddress {
           node: instance.node_name,
           url: instance.address?,
+          protocol: "openai".to_owned(),
+          provider: None,
+          provider_node: None,
+          most_runs: None,
           key_file: instance.key_file,
           key_owned: false,
           placed_at: None,
@@ -329,14 +368,15 @@ pub fn gateway_table_with_personal(
       if let (Some(variable), Some(key_file)) = (&variable, &address.key_file) {
         key_files.insert(variable.clone(), key_file.clone());
       }
+      let protocol = Protocol::of(address);
       let params = Params {
-        model: format!("openai/{}", registration.model),
-        api_base: Some(api_base(&address.url, address.reach_port)),
+        model: format!("{}/{}", protocol.provider(), registration.model),
+        api_base: Some(api_base(&address.url, protocol, address.reach_port)),
         api_key: variable.map_or_else(|| "no-key".to_owned(), |variable| format!("os.environ/{variable}")),
         extra_headers: std::collections::BTreeMap::new(),
-        chat_template_kwargs: TemplateSettings {
+        chat_template_kwargs: (protocol == Protocol::OpenAi).then_some(TemplateSettings {
           enable_thinking: false,
-        },
+        }),
       };
       let info = address.role_files.then_some(Info { role_files: true });
       if registration.addresses.len() > 1 || registration.card_service.is_some() {
@@ -383,9 +423,9 @@ pub fn gateway_table_with_personal(
         api_base: member.api_base.clone(),
         api_key: format!("os.environ/{variable}"),
         extra_headers: member.headers.clone(),
-        chat_template_kwargs: TemplateSettings {
+        chat_template_kwargs: Some(TemplateSettings {
           enable_thinking: false,
-        },
+        }),
       },
       model_info: None,
     });

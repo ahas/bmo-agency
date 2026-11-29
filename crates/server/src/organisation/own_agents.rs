@@ -180,17 +180,12 @@ pub async fn seat(
   agent.enabled = true;
   agent.added_at = crate::now_ms();
 
-  laid(ground, &role.role, agent, road).await
+  laid(ground, agent, road).await
 }
 
-/// An agent laid on `road` — none clearing its road so it follows its asker — judged against its role's line, the
-/// effort, thinking, answer ceiling and advisor of another road dropped.
-pub async fn laid(
-  ground: &Ground,
-  role: &AgentRole,
-  agent: RoleAgent,
-  road: Option<&Road>,
-) -> Result<RoleAgent, Refused> {
+/// An agent laid on `road` — none clearing its road so it follows its asker — judged, the effort, thinking, answer
+/// ceiling and advisor of another road dropped.
+pub async fn laid(ground: &Ground, agent: RoleAgent, road: Option<&Road>) -> Result<RoleAgent, Refused> {
   let body = match road {
     Some(road) => json!({
       "provider": road.provider,
@@ -203,7 +198,7 @@ pub async fn laid(
     None => json!({ "provider": null, "model": null, "advisor": null }),
   };
 
-  crate::control::role_agents::judged(ground, role, agent, &body).await
+  crate::control::role_agents::judged(ground, agent, &body).await
 }
 
 /// The name of the person's next own agent of a role: the role and the person's mark, numbered past every seat

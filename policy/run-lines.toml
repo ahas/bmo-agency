@@ -2,9 +2,8 @@
 # room's turn of any conversational agent, a judgement, a job, a search, a browse
 # (docs/launch-lines.md, docs/agents.md). One table to a line, read by every side that composes a run of it.
 #
-# needs: what its program has to offer for the line to go out on it. The runners' tools are agency's own
-#   MCP servers and the co-worker gate, so a program that cannot withhold its own tools or gate each
-#   call does not carry them; every other line goes out on whatever program its road names.
+# needs: what its program has to offer for the line to go out as written. The runners' tools are agency's own
+#   MCP servers and the co-worker gate; every line goes out on whatever program its road names.
 # keeps_session: whether its turns follow one another in one program standing in the agent's pane; a line that
 #   stands none runs each run apart, whose session, a new one or a kept one, is its role's setting
 #   (docs/agents.md, 「Runs apart」).

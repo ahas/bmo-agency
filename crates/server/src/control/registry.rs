@@ -49,6 +49,13 @@ pub struct Address {
   /// The port of this machine's loopback the address is asked at through its owner's PC, none where it is asked
   /// as it stands (docs/own-llm.md, 「A person's local AI」).
   pub reach_port: Option<i64>,
+  /// The shape it is asked in, `openai` or `anthropic` (docs/providers.md, 「The form」).
+  pub protocol: String,
+  /// The custom provider that laid it, none for the model's own (docs/providers.md, 「A custom provider's
+  /// addresses on its models」).
+  pub provider: Option<String>,
+  /// How many requests it is sent at once, none for no limit of its own.
+  pub most_runs: Option<i64>,
 }
 
 /// One registration with its addresses in their order.
@@ -89,6 +96,22 @@ impl Registration {
   /// Whether a run may name it: it holds an address, or names a card service the master places.
   pub fn offered(&self) -> bool {
     !self.addresses.is_empty() || self.card_service.is_some()
+  }
+
+  /// How many runs it holds at once: its own most, else, where every address names one, what its addresses'
+  /// mosts add up to, the fewer of the two where both stand; none where neither does (docs/providers.md, 「One
+  /// model at several addresses」).
+  pub fn most_at_once(&self) -> Option<i64> {
+    let own = self.most_runs.filter(|most| *most > 0);
+    let seats = match self.addresses.is_empty() {
+      true => None,
+      false => self.addresses.iter().map(|address| address.most_runs.filter(|most| *most > 0)).sum(),
+    };
+
+    match (own, seats) {
+      (Some(own), Some(seats)) => Some(own.min(seats)),
+      (own, seats) => own.or(seats),
+    }
   }
 
   /// Whether a session placed on `node` may be resumed there: a node among its addresses, or any node on
@@ -137,6 +160,9 @@ pub async fn registrations<C: ConnectionTrait>(db: &C) -> Result<Vec<Registratio
           key_owned: flag(address, "key_owned")?,
           role_files: flag(address, "role_files")?,
           reach_port: address.try_get("", "reach_port")?,
+          protocol: address.try_get("", "protocol")?,
+          provider: address.try_get("", "provider")?,
+          most_runs: address.try_get("", "most_runs")?,
         });
       }
     }
@@ -624,6 +650,23 @@ pub async fn referrers<C: ConnectionTrait>(db: &C, name: &str) -> Result<Vec<Str
     }
   }
 
+  // A custom provider names it where its model list holds it (docs/providers.md).
+  let listing = names(
+    all(
+      db,
+      "SELECT provider FROM custom_provider_models WHERE registration = $1 ORDER BY provider",
+      vec![name.into()],
+    )
+    .await?,
+    "provider",
+  )?;
+
+  used.extend(
+    listing
+      .iter()
+      .map(|provider| fill_marks(&CONTROL_WORDS.registry.listed_by, &[("provider", provider)])),
+  );
+
   let entries = names(
     all(
       db,
@@ -658,6 +701,9 @@ pub async fn view<C: ConnectionTrait>(db: &C, data_root: &Path) -> Result<Value,
           "url": address.url,
           "key": keys::state(data_root, address.key_file.as_deref()),
           "roleFiles": address.role_files,
+          "protocol": address.protocol,
+          "provider": address.provider,
+          "mostRuns": address.most_runs,
         })
       })
       .collect();
@@ -694,7 +740,7 @@ fn given<'a>(body: &'a Value, key: &str) -> Option<&'a Value> {
   body.get(key).filter(|value| !value.is_null())
 }
 
-fn checked_name(name: &str) -> Result<(), Fault> {
+pub fn checked_name(name: &str) -> Result<(), Fault> {
   if NAME.is_match(name) {
     return Ok(());
   }
@@ -702,7 +748,7 @@ fn checked_name(name: &str) -> Result<(), Fault> {
   refused("name", CONTROL_WORDS.registry.name.as_str())
 }
 
-fn checked_node(node: &str) -> Result<(), Fault> {
+pub fn checked_node(node: &str) -> Result<(), Fault> {
   if NAME.is_match(node) {
     return Ok(());
   }
@@ -713,18 +759,35 @@ fn checked_node(node: &str) -> Result<(), Fault> {
 /// The address as the URL parser reads it: an http or https address whose path ends in the chat
 /// completions path, with no query, fragment or credentials.
 pub fn checked_url(address: &str) -> Result<String, Fault> {
+  checked_address(address, OPENAI)
+}
+
+/// The protocol an address is asked in where none is named: the OpenAI-compatible chat completions shape.
+pub const OPENAI: &str = "openai";
+
+/// The protocol of an Anthropic-compatible messages address.
+pub const ANTHROPIC: &str = "anthropic";
+
+/// An address of either protocol as the URL parser reads it: an http or https address whose path ends in the
+/// protocol's own path — the chat completions path for `openai`, the messages path for `anthropic` — with no
+/// query, fragment or credentials (docs/providers.md, 「The form」).
+pub fn checked_address(address: &str, protocol: &str) -> Result<String, Fault> {
   let Ok(parsed) = url::Url::parse(address) else {
     return refused("url", CONTROL_WORDS.registry.url_unread.as_str());
   };
+  let (path, shape) = match protocol {
+    ANTHROPIC => ("/v1/messages", CONTROL_WORDS.registry.messages_shape.as_str()),
+    _ => ("/chat/completions", CONTROL_WORDS.registry.url_shape.as_str()),
+  };
 
   if !matches!(parsed.scheme(), "http" | "https")
-    || !parsed.path().ends_with("/chat/completions")
+    || !parsed.path().ends_with(path)
     || parsed.query().is_some_and(|query| !query.is_empty())
     || parsed.fragment().is_some_and(|fragment| !fragment.is_empty())
     || !parsed.username().is_empty()
     || parsed.password().is_some()
   {
-    return refused("url", CONTROL_WORDS.registry.url_shape.as_str());
+    return refused("url", shape);
   }
 
   Ok(parsed.to_string())
@@ -740,10 +803,18 @@ pub fn checked_key_file(key_file: Option<&str>) -> Result<(), Fault> {
 }
 
 /// A key file an address names in the platform's secret space: one plain file name the registry's rule takes.
-fn checked_named_key_file(file: &str) -> Result<String, Fault> {
+pub fn checked_named_key_file(file: &str) -> Result<String, Fault> {
   match super::claude_account_changes::plain_secret(file) {
     Some(plain) if KEY_FILE.is_match(plain) => Ok(plain.to_owned()),
     _ => refused("keyFile", CONTROL_WORDS.registry.key_file_name.as_str()),
+  }
+}
+
+/// An address's most requests at once: a whole number from 1 (docs/providers.md, 「The form」).
+pub fn address_most(named: &Value) -> Result<i64, Fault> {
+  match named.as_i64() {
+    Some(most) if most >= 1 => Ok(most),
+    _ => refused("mostRuns", CONTROL_WORDS.registry.address_most.as_str()),
   }
 }
 
@@ -1047,6 +1118,23 @@ impl<C: ConnectionTrait> Change<'_, C> {
       Some(_) => return refused("roleFiles", CONTROL_WORDS.registry.card_role_files.as_str()),
     };
 
+    // A model a custom provider lists keeps the provider's addresses, which a card service would take away.
+    if service.is_some()
+      && let Some(provider) = one(
+        self.db,
+        "SELECT provider FROM custom_provider_models WHERE registration = $1 ORDER BY provider LIMIT 1",
+        vec![name.into()],
+      )
+      .await?
+      .map(|row| row.try_get::<String>("", "provider"))
+      .transpose()?
+    {
+      return refused(
+        "cardService",
+        fill_marks(&CONTROL_WORDS.registry.provider_card, &[("name", name), ("provider", &provider)]),
+      );
+    }
+
     run(
       self.db,
       "UPDATE registered_models SET card_service = $1, role_files = $2 WHERE name = $3",
@@ -1075,9 +1163,9 @@ impl<C: ConnectionTrait> Change<'_, C> {
     name: &str,
     node: &str,
     url: &str,
-    key_file: Option<&str>,
-    key_owned: bool,
+    (key_file, key_owned): (Option<&str>, bool),
     role_files: bool,
+    most_runs: Option<i64>,
   ) -> Result<(), Fault> {
     self.required(name).await?;
     checked_node(node)?;
@@ -1098,10 +1186,10 @@ impl<C: ConnectionTrait> Change<'_, C> {
 
     run(
       self.db,
-      "INSERT INTO registered_model_addresses (registration, node, position, url, key_file, key_owned, role_files)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      "INSERT INTO registered_model_addresses (registration, node, position, url, key_file, key_owned, role_files,
+       most_runs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (registration, node) DO UPDATE SET url = excluded.url, key_file = excluded.key_file,
-       key_owned = excluded.key_owned, role_files = excluded.role_files",
+       key_owned = excluded.key_owned, role_files = excluded.role_files, most_runs = excluded.most_runs",
       vec![
         name.into(),
         node.into(),
@@ -1110,6 +1198,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
         key_file.map(str::to_owned).into(),
         i64::from(key_file.is_some() && key_owned).into(),
         i64::from(role_files).into(),
+        most_runs.into(),
       ],
     )
     .await?;
@@ -1129,6 +1218,23 @@ impl<C: ConnectionTrait> Change<'_, C> {
     let node = text(body, "node");
     let url = text(body, "url");
     let standing = held.addresses.iter().find(|one| one.node == node).cloned();
+
+    if let Some(provider) = standing.as_ref().and_then(|standing| standing.provider.as_deref()) {
+      return refused(
+        "node",
+        fill_marks(
+          &CONTROL_WORDS.registry.provider_address,
+          &[("name", name), ("node", &node), ("provider", provider)],
+        ),
+      );
+    }
+
+    // Its most requests at once: as the change names it, else as the address stands, none on a new one.
+    let most_runs = match body.get("mostRuns") {
+      None => standing.as_ref().and_then(|standing| standing.most_runs),
+      Some(Value::Null) => None,
+      Some(named) => Some(address_most(named)?),
+    };
     let key = body.get("key");
     // A key file named rather than a key given: a secret the console's store wrote in the platform's space, which
     // agency neither writes nor removes (docs/own-llm.md, 「The keys」).
@@ -1159,7 +1265,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
     checked_url(&url)?;
 
     if let Some(file) = named {
-      self.set_address(name, &node, &url, Some(&file), false, role_files).await?;
+      self.set_address(name, &node, &url, (Some(&file), false), role_files, most_runs).await?;
       self.gone.extend(standing);
 
       return Ok(());
@@ -1169,20 +1275,24 @@ impl<C: ConnectionTrait> Change<'_, C> {
       Some(Value::String(key)) => {
         let key_file = keys::write(self.data_root, name, &node, key)?;
 
-        self.set_address(name, &node, &url, Some(&key_file), true, role_files).await?;
+        self
+          .set_address(name, &node, &url, (Some(&key_file), true), role_files, most_runs)
+          .await?;
         self
           .gone
           .extend(standing.filter(|standing| standing.key_file.as_deref() != Some(&key_file)));
       }
       Some(Value::Null) => {
-        self.set_address(name, &node, &url, None, false, role_files).await?;
+        self.set_address(name, &node, &url, (None, false), role_files, most_runs).await?;
         self.gone.extend(standing);
       }
       _ => {
         let (key_file, owned) =
           standing.map_or((None, false), |standing| (standing.key_file, standing.key_owned));
 
-        self.set_address(name, &node, &url, key_file.as_deref(), owned, role_files).await?;
+        self
+          .set_address(name, &node, &url, (key_file.as_deref(), owned), role_files, most_runs)
+          .await?;
       }
     }
 
@@ -1219,6 +1329,16 @@ impl<C: ConnectionTrait> Change<'_, C> {
       );
     };
 
+    if let Some(provider) = &address.provider {
+      return refused(
+        "node",
+        fill_marks(
+          &CONTROL_WORDS.registry.provider_address,
+          &[("name", name), ("node", node), ("provider", provider)],
+        ),
+      );
+    }
+
     run(
       self.db,
       "DELETE FROM registered_model_addresses WHERE registration = $1 AND node = $2",
@@ -1248,6 +1368,26 @@ impl<C: ConnectionTrait> Change<'_, C> {
 
     Ok(())
   }
+}
+
+/// A model's settings saved by the registry's own rules on a transaction another change holds — a provider's,
+/// whose model list names them (docs/providers.md, 「A custom provider's addresses on its models」) — and the
+/// addresses whose key files the save left nobody naming, for the caller to take away once it commits.
+pub async fn saved_on<C: ConnectionTrait>(
+  db: &C,
+  data_root: &Path,
+  name: &str,
+  body: &Value,
+) -> Result<Vec<Address>, Fault> {
+  let mut change = Change {
+    db,
+    data_root,
+    gone: vec![],
+  };
+
+  change.save(body, name).await?;
+
+  Ok(change.gone)
 }
 
 /// One change made in its transaction, and the key files it left nobody naming taken away once it has

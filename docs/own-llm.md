@@ -5,7 +5,7 @@ roads, as registered models.
 
 - **The registered models** are every road to a model the owner registers — an OpenAI-compatible chat
   completions address, an optional key, the model's name and its sizes — which one provider of
-  agency's, the registry's, offers on every line it carries. A registration is the whole declaration
+  agency's, the registry's, offers on every line. A registration is the whole declaration
   of such a model: one is added, changed and removed with no commit and no deployment, and no model,
   address, window or answer size of one is written in the code.
   - A run with tools — a supervisor's turn, a role's run — is Claude Code pointed at agency's gateway
@@ -43,9 +43,6 @@ roads, as registered models.
 - **The providers are programs, so they are code:** Claude Code, Codex, OpenRouter and the registry's
   provider are each a program or a client with its own launch line, its own records and its own reading
   of an answer, and a build carries the ones it was written with.
-- **Which lines the registry's provider carries:** every line but the browse (「Choosing a registered
-  model」 below). A line is a shape of the deployment's own work, so it is the deployment's to say which
-  provider carries it.
 - **The gateway's address and key file,** read in one place by every caller (「The gateway」 below).
 - **Nothing else:** no model, address, window, answer size or engine is named in the code beyond
   the seeds the store starts with (「The seeds」 below), which are the owner's once written.
@@ -132,8 +129,11 @@ never the model's name.
   leaves both as they stand. The label is never a reference.
 - **Its addresses,** one or more, each a node the same model is served on: an OpenAI-compatible chat
   completions address ending in `/chat/completions`; a short label, unique within the registration,
-  that names the node; a key or none (「The keys」 below); and whether the instance behind it keeps role
-  files, a role's saved prefix it restores on asking (「Role files」 below), off unless named.
+  that names the node; a key or none (「The keys」 below); whether the instance behind it keeps role
+  files, a role's saved prefix it restores on asking (「Role files」 below), off unless named; and its most
+  requests at once, or none (`docs/providers.md`, 「One model at several addresses」). An address a custom
+  provider laid is asked in that provider's protocol, OpenAI- or Anthropic-compatible, carries its key and its
+  most, and belongs to the provider (`docs/providers.md`, 「A custom provider's addresses on its models」).
 - **Its model:** the model's name as every one of its addresses serves it. One model is registered once
   for one owner: a registration, or a change of one's model, naming the model another registration of the
   same owner (the same account, the same unit, or the platform's) already serves is refused, naming that
@@ -160,6 +160,8 @@ never the model's name.
   reads it; agency acts on neither.
 - **Its most runs at once:** `mostRuns`, a whole number from 1, or none, which means no number of its own. It is
   how many jobs its engine serves at once, and it holds work back in three places, none of which ends a run:
+  Where it names none and every address names a most, the addresses' mosts added up stand as its most here,
+  and where both stand, the fewer (`docs/providers.md`, 「One model at several addresses」).
   - an agent whose road is the registration is not offered an item while that many jobs at work stand on such
     agents (`docs/agent-control.md`, 「An agent that cannot be used now」);
   - a slot request is not let in on the registration while that many runs stand let in on it: the road cannot
@@ -282,7 +284,8 @@ never the model's name.
   a model is chosen.
 - **The command:**
   - `bmo-agency agent --registered` lists every registration and its addresses, each address with
-    whether its key is usable, and the languages of a registration naming some; a registration naming a
+    whether its key is usable, its most requests at once where it names one and the custom provider that laid
+    it, and the languages of a registration naming some; a registration naming a
     card service shows its window as read from its card's instance.
   - `bmo-agency agent --register <name> [--label <label>] [--model <model>] [--context <tokens>]
     [--answer <tokens>] [--thinking on|off] [--walked on|off] [--research on|off]
@@ -304,7 +307,7 @@ never the model's name.
   `--register-address` does, its key named by a file in the platform's secret space rather than given
   (「The keys」 below; `docs/api.md`, 「providers, models and model files」).
 - **What a removal is refused for:** a registration a supervisor's road, an agent of a role —
-  switched on or off — a repository's pin or a model catalogue entry names is not removed, and the refusal names each of them
+  switched on or off — a repository's pin, a model catalogue entry or a custom provider's model list names is not removed, and the refusal names each of them
   (`docs/provider-order.md`, 「Models a provider holds」); each of those answers for itself whether it
   names the registration. The last address of a
   registration something names is not removed either.
@@ -319,14 +322,16 @@ never the model's name.
   its own disk and loads it back for the conversation's next request (`docs/work-nodes.md`). A request
   that reaches another node is computed from its first token, which on a long conversation is minutes
   of reading where the saved state loads in a fraction of a second.
-- **The gateway serves a registration twice over:** under its name, spread over all its addresses, for a
-  request that belongs to no session — a translation's part, a model list; and under `<name>@<node label>`,
+- **The gateway serves a registration twice over:** under its name, at whichever of its addresses has a free seat
+  (`docs/providers.md`, 「One model at several addresses」), for a request that belongs to no session — a translation's part, a model list; and under `<name>@<node label>`,
   one address alone, for each address of a registration that has more than one.
 - **A program is placed on one node:** a Claude Code program started for a new session on a
   registration with several addresses is given the name of one node, and every request of that session
   asks that node alone.
-- **Which node:** the one given a new session least recently, which the registry keeps for each
-  address, so sessions spread over the nodes. No node is probed first: a card another service holds
+- **Which node:** the one a smooth weighted round of the addresses, each weighing its most requests at once,
+  gives the session, then the one given a new session least recently, both of which the registry keeps for
+  each address, so sessions spread over the nodes as their mosts stand (`docs/providers.md`, 「One model at
+  several addresses」). No node is probed first: a card another service holds
   shows nothing a probe could read until a request waits on it.
 - **A new session its node refuses goes to the next node:** where the first run of a new session is
   refused by its node before any answer — a 502 or a 503, as a node answers when another service holds
@@ -603,7 +608,8 @@ never the model's name.
   on loopback. It serves the OpenAI-compatible API and Anthropic's Messages API in front, and asks an
   OpenAI-compatible backend at its chat completions path behind, translating the Messages API both ways:
   tool-use and tool-result blocks against tool calls, the streamed events, and an error in the shape the
-  caller reads.
+  caller reads. An Anthropic-compatible address a custom provider names is asked at its messages path in the
+  Messages API itself (`docs/providers.md`, 「The form」).
 - **A registration's most runs are a line at the front:** every model request naming a registration, by its
   name or pinned to one of its nodes, stands in that registration's line, a job's own requests and its
   subagents' alike. One that holds `mostRuns` is sent a request while fewer than that many requests on it are
@@ -612,6 +618,22 @@ never the model's name.
   leaves the line. The most is read off the registry on every beat, so a lowered one holds back the next
   request and cuts none in hand, and a raised one lets the waiting ones go at once. A registration with none is
   sent every request at once.
+- **Each address is a seat with its own most** (`docs/providers.md`, 「One model at several addresses」): an
+  address naming `mostRuns` is sent at most that many requests at once, counted under its seat, and one naming
+  none is counted with no limit. A custom provider's address is one seat across every model the provider lists,
+  `provider/<provider>@<label>`, since one engine stands behind it; a model's own address is its own seat,
+  `<name>@<node>`. A request is sent once both its registration and a seat have room, taking a place in each,
+  and gives both back when it ends:
+  - A request pinned to `<name>@<node>` waits for that node's seat alone.
+  - A request naming the registration alone takes the free seat with the fewest requests in hand, the
+    registration's order of its addresses among equals, and waits where every seat is full until the first
+    one frees. On a registration of several addresses it is sent under `<name>@<node>` of the node chosen,
+    its body's model rewritten, where the table serving holds that entry; a request its engine answered busy
+    chooses again when it stands in its line again.
+  - The waiting requests of every line are judged in the one order they came: each time a count changes, each
+    that can go goes in that order, so a request is passed only by later ones taking a place it cannot use,
+    and a pinned request on a full node holds back no later one that a free node serves.
+  - A registration naming a card service has no seats at the front: its card door chooses the node.
 - **A request its engine answers busy goes back into the line:** an answer of 429 to a model request on a
   registration is not handed to its caller. The request gives its place back, waits until a request in hand on
   any registration ends, or for the seconds the engine's `retry-after` names, held to the policy's most
@@ -637,8 +659,8 @@ never the model's name.
     it stands. The proxy checks nothing; the gateway's own key, checked at the front, is the only door.
 - **What a public caller may ask:** the OpenAI-compatible routes `/v1/models` and
   `/v1/chat/completions`, and Anthropic's Messages route `/v1/messages`, each under the public door's
-  prefix. A model is named by its registration's name, such as `flash-next`, which LiteLLM serves from
-  any of its addresses, or pinned to one node as `<name>@<node>`, such as `flash-next@n3`; a member of the
+  prefix. A model is named by its registration's name, such as `flash-next`, which the front sends to
+  whichever of its addresses has a free seat, or pinned to one node as `<name>@<node>`, such as `flash-next@n3`; a member of the
   gateway is named by its own name (「The gateway's members」 above).
 - **Its table is written from the registry:** the unit's process is agency's gateway launcher, the
   `llm-gateway` binary. It reads the registry out of the store the server runs on, at the address found
@@ -661,9 +683,10 @@ never the model's name.
   - A child is stopped by asking it to end and waiting until it has.
   - Tables left by a launcher that ended without stopping its children are removed as it starts.
 - **The launcher is the front:** it listens on the gateway's loopback port itself and streams every
-  request through to the child it serves from, and every answer back, as they stand. Of a request on the
-  chat completions path, the embeddings route or the Messages route it reads the model the body names, and
-  nothing else; of an answer it reads only whether it is streamed, by its content type
+  request through to the child it serves from, and every answer back, as they stand, but for the model a
+  request naming a registration alone is sent under, `<name>@<node>` of the address the front chose for it.
+  Of a request on the chat completions path, the embeddings route or the Messages route it reads the model the
+  body names, and nothing else; of an answer it reads only whether it is streamed, by its content type
   `text/event-stream`. It counts the requests in hand through each child.
   - The hop-by-hop headers are not handed on either way, a request asks for its answer unencoded, and an
     answer's content-encoding is not handed back.
@@ -715,7 +738,8 @@ never the model's name.
   own environment, else those two entries alone of the server's settings file under the data root's
   `env/`. Each entry asks its address's chat completions path, with the address's key, for the
   registration's model, and sends `enable_thinking` off in `chat_template_kwargs` where a request names
-  nothing. No entry holds a wait (「No request is given up on a clock」 below).
+  nothing; an Anthropic-compatible address's entry asks its messages path and carries no template words, its
+  thinking the request's own. No entry holds a wait (「No request is given up on a clock」 below).
 - **No request is given up on a clock.** A request is waited for until its backend answers or its
   connection is refused or broken, and a streamed answer that has sent no byte for the stall span counts
   as broken (the one exception, below).
@@ -1085,11 +1109,10 @@ never the model's name.
 
 ### Choosing a registered model
 
-- **The registry's provider carries every line but the browse:** the chat line every supervisor runs on,
-  the worker line and the search line as a Claude Code road, and the translate line as requests with no
-  tools (「A request with no tools」 above). A supervisor's or a role's order may name it on any of those
-  lines; the browse line, which needs a browser the registration's window does not carry, stays off it,
-  so the seeker role's order cannot name it (`docs/provider-order.md`, 「What a road is」).
+- **The registry's provider stands on every line,** as every provider does: the chat line every supervisor
+  runs on and the runner and worker lines as a Claude Code road, and the translate line as requests with no
+  tools (「A request with no tools」 above). A supervisor's or a role's order may name it on any line
+  (`docs/provider-order.md`, 「What a road is」).
 - **Jobs:** a job goes out on its role's order, reaching the registry where the order names it, or on the
   registration its repository pins (「A repository pinned to a registration」 below). A manual job run, an
   item or a work order that names a model of its own names a registration as `registered::<registration>`.
@@ -1128,7 +1151,7 @@ never the model's name.
 - **Runs with tools go to Claude Code,** the program every line was written for, pointed at the gateway
   under the registration's name (「The gateway」 above). The line is the one a Claude run of it takes — the
   chat line for a supervisor, a role's own line (「A run on the worker line is composed as on Claude」
-  below). Its program carries the search line, and an apart session on that line goes out in a place
+  below). An apart session on a runner line goes out in a place
   of its own as a member road's does, its program composed as a worker's job on the registration is
   (`docs/api.md`, 「sessions」); the session's caller names the registration, since a registration's window
   decides whether the instructions it hands in fit at all. The road changes only what

@@ -14,6 +14,15 @@ for name in ("litellm", "litellm.integrations"):
     sys.modules[name] = types.ModuleType(name)
 sys.modules["litellm.integrations.custom_logger"] = custom_logger
 
+# The proxy's router, which holds one Anthropic-compatible entry: messages-model.
+class Router:
+    def get_model_list(self, model_name=None):
+        return [{"litellm_params": {"model": "anthropic/served"}}] if model_name == "messages-model" else []
+proxy_server = types.ModuleType("litellm.proxy.proxy_server")
+proxy_server.llm_router = Router()
+sys.modules["litellm.proxy"] = types.ModuleType("litellm.proxy")
+sys.modules["litellm.proxy.proxy_server"] = proxy_server
+
 spec = importlib.util.spec_from_file_location("thinking", sys.argv[1])
 thinking = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(thinking)
@@ -64,5 +73,12 @@ describe("the gateway's thinking hook", () => {
     expect(format).toEqual({ ...message, output_config: { format: { type: "json_schema" } }, chat_template_kwargs: { enable_thinking: true } });
     // Only the Messages path is rewritten; a chat request is the gates' and is asked as it came.
     expect(chat).toEqual({ model: "pair-0-1", messages: [], thinking: { type: "enabled" } });
+  });
+
+  test("leaves an Anthropic-compatible address's thinking in the Messages request", async () => {
+    const asked = { ...message, model: "messages-model", thinking: { type: "enabled", budget_tokens: 2048 }, output_config: { effort: "high" } };
+    const [kept] = await hook([{ data: asked }]);
+
+    expect(kept).toEqual(asked);
   });
 });

@@ -24,8 +24,6 @@ pub struct Reasons {
   pub balance: String,
   /// No login of a provider that holds logins is open.
   pub no_login: String,
-  /// A provider on a named road whose program does not carry the key's line, with `{line}`.
-  pub uncarried: String,
   /// A provider on a named road that does not list the model named, with `{model}`.
   pub unlisted: String,
 }
@@ -59,8 +57,6 @@ pub struct Closed {
   pub reopens: String,
   /// With `{provider}` and `{command}`.
   pub person: String,
-  /// With `{providers}`, `{line}` and `{needs}`.
-  pub uncarried: String,
 }
 
 /// A job launched again on the next road.

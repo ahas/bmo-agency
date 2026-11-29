@@ -1237,6 +1237,11 @@ impl Route for SetModelAddress {
       Some(file) => change["keyFile"] = file.clone(),
     }
 
+    // Its most requests at once where the body names it, null for no limit of its own (docs/providers.md).
+    if let Some(most) = body.get("mostRuns") {
+      change["mostRuns"] = most.clone();
+    }
+
     match super::registry::made(db, &data_root, &change).await {
       Ok(()) => {}
       Err(Fault::Field(field, error)) => return Err(Refused::failed(error).with_field(field)),

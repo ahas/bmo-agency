@@ -1211,7 +1211,35 @@ pub const OPERATIONS: &[Operation] = &[
     }],
     body: Some("ProviderChange"),
     answers: &[(200, Some("Provider"), false)],
-    codes: &["not-found"],
+    codes: &["not-found", "built-in", "forbidden"],
+  },
+  Operation {
+    method: "POST",
+    path: "/providers",
+    id: "addProvider",
+    tag: "providers",
+    summary: "Add a custom provider from its form.",
+    params: &[],
+    body: Some("ProviderAdd"),
+    answers: &[(201, Some("Provider"), false)],
+    codes: &["provider-name-taken", "forbidden"],
+  },
+  Operation {
+    method: "DELETE",
+    path: "/providers/{providerName}",
+    id: "removeProvider",
+    tag: "providers",
+    summary: "Remove a custom provider; a built-in one is refused.",
+    params: &[Param {
+      name: "providerName",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "",
+    }],
+    body: None,
+    answers: &[(204, None, false)],
+    codes: &["not-found", "built-in", "forbidden"],
   },
   Operation {
     method: "GET",
@@ -5198,6 +5226,7 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "PlaceAsk" => g.subschema_for::<PlaceAsk>(),
     "PlaceChange" => g.subschema_for::<PlaceChange>(),
     "ProviderChange" => g.subschema_for::<ProviderChange>(),
+    "ProviderAdd" => g.subschema_for::<ProviderAdd>(),
     "GatewayMemberChange" => g.subschema_for::<GatewayMemberChange>(),
     "ModelChange" => g.subschema_for::<ModelChange>(),
     "TierChange" => g.subschema_for::<TierChange>(),
@@ -5314,6 +5343,8 @@ fn status_of(code: &str) -> u16 {
     | "personal-local-ai-withheld"
     | "role-off" => 403,
     "conflict"
+    | "built-in"
+    | "provider-name-taken"
     | "name-taken"
     | "label-taken"
     | "node-taken"

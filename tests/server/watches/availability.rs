@@ -70,3 +70,47 @@ fn a_registration_holds_its_runs_back_by_its_row_its_health_and_its_most_runs() 
     state::OFF
   );
 }
+
+// An address of a registration, with its most requests at once.
+fn address(node: &str, most_runs: Option<i64>) -> agency_server::control::registry::Address {
+  agency_server::control::registry::Address {
+    node: node.into(),
+    url: format!("http://{node}.test/v1/chat/completions"),
+    key_file: None,
+    key_owned: false,
+    role_files: false,
+    reach_port: None,
+    protocol: "openai".into(),
+    provider: None,
+    most_runs,
+  }
+}
+
+#[test]
+fn a_registration_whose_addresses_all_name_a_most_holds_their_sum_its_own_most_the_fewer() {
+  let seats = Registration {
+    addresses: vec![address("a", Some(2)), address("b", Some(1))],
+    ..registration(None, None)
+  };
+
+  assert_eq!(seats.most_at_once(), Some(3));
+  assert!(most_runs_met(&seats, 3).unwrap().contains("at most 3 runs at once"));
+  assert_eq!(most_runs_met(&seats, 2), None);
+  assert_eq!(
+    Registration {
+      most_runs: Some(2),
+      ..seats.clone()
+    }
+    .most_at_once(),
+    Some(2)
+  );
+  assert_eq!(
+    Registration {
+      addresses: vec![address("a", Some(2)), address("b", None)],
+      ..registration(None, None)
+    }
+    .most_at_once(),
+    None,
+    "an address with no limit of its own leaves the whole with none"
+  );
+}

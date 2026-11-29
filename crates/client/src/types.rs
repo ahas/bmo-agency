@@ -700,7 +700,7 @@ pub struct Provider {
   /// The family words such a road may name its advisor by beside a model of its own; empty where it takes none.
   #[serde(default)]
   pub advisor_words: Vec<String>,
-  /// The launch lines its program carries.
+  /// Every launch line, the same on every provider.
   pub lines: Vec<String>,
   pub quota: ProviderQuota,
   /// Why it cannot answer now, the English sentence, or null where it can.
@@ -723,6 +723,89 @@ pub struct Provider {
   /// out and no new run going out on it (docs/change-branches.md); absent where none goes
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub running_work: Option<String>,
+  /// Whether the build carries it: a built-in provider is switched and never removed (docs/providers.md).
+  pub built_in: bool,
+  /// The provider a road names to reach it: its own name for a built-in provider, `registered` for a custom one.
+  pub road: String,
+  /// The shape its addresses are asked in, `openai` or `anthropic`; null for Codex, which stands outside the form.
+  pub protocol: Option<String>,
+  /// A custom provider's addresses; null on a built-in provider, whose addresses are its declaration's.
+  pub addresses: Option<Vec<ProviderAddress>>,
+  /// The models a custom provider lists, each as the registry holds it; null on a built-in provider, whose models
+  /// are read through `/provider-models`.
+  pub models: Option<Vec<CustomProviderModel>>,
+}
+
+/// One address of a custom provider.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderAddress {
+  /// Its label, unique within the provider.
+  pub node: String,
+  /// The address, ending in the protocol's path: `/chat/completions` for `openai`, `/v1/messages` for `anthropic`.
+  pub url: String,
+  /// Its most requests at once, a whole number from 1, or null for no limit of its own.
+  #[serde(default)]
+  pub most_runs: Option<i64>,
+}
+
+/// One model a custom provider lists, its settings the model's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomProviderModel {
+  pub key: String,
+  pub label: String,
+  pub model: String,
+  /// Its window; null on a model naming a card service.
+  pub context_tokens: Option<i64>,
+  pub answer_tokens: i64,
+  pub thinking: bool,
+}
+
+/// One entry of a custom provider's model list as a change names it: a model's key, or the key with settings saved
+/// on the model by the registry's rules, which make it where the registry holds none of the key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ProviderModelEntry {
+  Key(String),
+  Settings(ProviderModelSettings),
+}
+
+/// A model's key with the settings a provider's change saves on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderModelSettings {
+  pub key: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub model: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub context_tokens: Option<i64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub answer_tokens: Option<i64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub thinking: Option<bool>,
+}
+
+/// The body that adds a custom provider from its whole form (docs/providers.md).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderAdd {
+  /// Its key: a lowercase letter, then lowercase letters, digits and hyphens; none another provider holds.
+  pub name: String,
+  /// The name a screen shows it by, unique among the providers case aside; its name where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub label: Option<String>,
+  /// `openai` or `anthropic`.
+  pub protocol: String,
+  /// The saved secret's file name under the data root's `env/`, or null for an address that takes no key.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub key_file: Option<String>,
+  pub addresses: Vec<ProviderAddress>,
+  #[serde(default)]
+  pub models: Vec<ProviderModelEntry>,
+  /// On where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub enabled: Option<bool>,
 }
 
 /// Model: one registration of the registry's provider and its health.
@@ -3266,6 +3349,21 @@ pub struct ProviderChange {
   /// default (docs/provider-presence.md, 「A provider's workspace」); absent leaves it as it stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub workspace: Option<Option<String>>,
+  /// A custom provider's label.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub label: Option<String>,
+  /// A custom provider's protocol, `openai` or `anthropic`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub protocol: Option<String>,
+  /// A custom provider's saved secret's file name, or null for no key.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub key_file: Option<Option<String>>,
+  /// A custom provider's addresses, the list replaced whole.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub addresses: Option<Vec<ProviderAddress>>,
+  /// A custom provider's models, the list replaced whole.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub models: Option<Vec<ProviderModelEntry>>,
 }
 
 /// One address of a registration set, its key named by a file in the platform's space of the secret store.
@@ -3277,6 +3375,10 @@ pub struct ModelAddressAsk {
   /// One plain file name under the data root's `env/`, or null or absent for no key. Agency keeps the name alone.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub key_file: Option<String>,
+  /// Its most requests at once, a whole number from 1, or null for no limit of its own; absent leaves it as it
+  /// stands (docs/providers.md, 「One model at several addresses」).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub most_runs: Option<Option<i64>>,
 }
 
 /// The body that saves or removes a registration, or sets or removes one of its addresses.

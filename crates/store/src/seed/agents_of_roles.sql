@@ -13,16 +13,7 @@ FROM "roles" r
 CROSS JOIN LATERAL generate_series(1, GREATEST(r."max_concurrent", 0)) AS n
 LEFT JOIN LATERAL (
   SELECT listed.entry FROM jsonb_array_elements(r."provider_order"::jsonb) WITH ORDINALITY AS listed(entry, place)
-  WHERE (r."active_provider" IS NULL AND NOT EXISTS (
-           SELECT 1 FROM (VALUES
-             ('codex', 'search'), ('codex', 'browse'), ('codex', 'translate'),
-             ('openrouter', 'search'), ('openrouter', 'browse'), ('openrouter', 'translate'),
-             ('deepseek', 'browse'), ('deepseek', 'translate'),
-             ('registered', 'browse')
-           ) AS uncarried("provider", "line")
-           WHERE uncarried."provider" = listed.entry ->> 'provider' AND uncarried."line" = r."line"
-         ))
-     OR listed.entry ->> 'provider' = r."active_provider"
+  WHERE r."active_provider" IS NULL OR listed.entry ->> 'provider' = r."active_provider"
   ORDER BY listed.place
   LIMIT 1
 ) AS picked ON true

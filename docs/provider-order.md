@@ -34,9 +34,9 @@ person's run goes out inside its road is `docs/supply.md`.
   - on the registry's provider, the answer ceiling, or none for the registration's own;
   - the advisor, a stronger model the run's program may consult, or none, where the provider takes one
     (「The advisor」 below).
-- **A road names only a provider agency carries and whose program carries the row's line** (the chat line
-  for a supervisor, the role's own line for an agent); a write naming another is refused with the provider and
-  why. A road on a provider that holds logins names an account of it the row's owner may use, and a road on any
+- **A road names only a provider agency carries,** on whatever line its row runs on (the chat line for a
+  supervisor, the role's own line for an agent): every provider stands on every line. A write naming another
+  is refused with the provider and why. A road on a provider that holds logins names an account of it the row's owner may use, and a road on any
   other provider names none; a write that does otherwise is refused, naming the account. A road of a person's or a
   unit's row may name no account on such a provider, and its run then takes the account its supply chooses
   (`docs/supply.md`).
@@ -185,7 +185,7 @@ person's run goes out inside its road is `docs/supply.md`.
 - **A subagent a run's program opens** stands inside that program and goes out on its road; it takes no road
   of its own (`docs/agent-roles.md`, 「Subagents」).
 - **A session a caller starts naming a provider and a model** goes out on exactly that, as a named road: the
-  provider must carry the line and hold the model, else it cannot answer.
+  provider must hold the model, else it cannot answer.
 
 ## The facts told
 

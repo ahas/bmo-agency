@@ -64,14 +64,6 @@ impl<E: std::fmt::Display> From<E> for Unrouted {
   }
 }
 
-/// The run line a job goes out on, which a provider that does not carry it never answers.
-pub fn job_line() -> &'static str {
-  JOB_LINE
-}
-
-// The line the job role's runs go out on.
-const JOB_LINE: &str = "worker";
-
 // What a checkout's repository pins: a provider, and one model of it (docs/repositories.md, 「A pinned
 // model」). A pin to a provider the owner turned off reads as none.
 pub async fn worker_pin(
@@ -167,7 +159,7 @@ pub async fn resolve_job_model(
 
 /// Every selection a job of a worker may go out on now, in the order the job walks them: the one it
 /// asked for where it named one, then the worker's walk on its tier, each kept only where its provider
-/// is on, carries the job's line and can answer on this machine.
+/// is on and can answer on this machine.
 pub async fn job_route_candidates(
   db: &DatabaseConnection,
   machine: &Machine,
@@ -198,9 +190,7 @@ pub async fn job_route_candidates(
     let Some(asked) = choice(&selection) else { continue };
     let provider = named(asked.provider).map_err(|refused| Unrouted(refused.error))?;
 
-    if !provider_enabled(db, asked.provider).await.map_err(|refused| Unrouted(refused.error))?
-      || !provider.declared().carries(job_line())
-    {
+    if !provider_enabled(db, asked.provider).await.map_err(|refused| Unrouted(refused.error))? {
       continue;
     }
 

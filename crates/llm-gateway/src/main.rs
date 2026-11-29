@@ -19,6 +19,7 @@ use llm_gateway::costs::Records;
 use llm_gateway::door::Door;
 use llm_gateway::front::{Front, Status, router};
 use llm_gateway::keys::read_key;
+use llm_gateway::lines::lines_of;
 use llm_gateway::supply::{self, Supply};
 use llm_gateway::table::{
   HOOKS, Personal, Table, gateway_table_with_personal, laid_instances, owners, personal_members,
@@ -89,7 +90,8 @@ async fn registry(address: &str) -> Result<Vec<Registration>, sqlx::Error> {
 /// The table of the registry and the members. A registration naming a card service is served by the
 /// instances the arbiter's master reports standing, its picture read on the same beat; a picture that
 /// cannot be read leaves the last good table standing (docs/own-llm.md, 「An engine the arbiter stands」).
-/// The front is told each registration naming a card service as the registry reads, whatever the table.
+/// The front is told each registration naming a card service, and every registration's line with its
+/// addresses' seats, as the registry reads, whatever the table.
 async fn registry_table(
   front: &Front,
   registry: Vec<Registration>,
@@ -103,16 +105,7 @@ async fn registry_table(
       .filter_map(|one| Some((one.name.clone(), one.card_service.clone()?)))
       .collect::<HashMap<_, _>>(),
   );
-  front.know_lines(
-    registry
-      .iter()
-      .map(|one| {
-        let most = one.most_runs.filter(|most| *most > 0).and_then(|most| usize::try_from(most).ok());
-
-        (one.name.clone(), most)
-      })
-      .collect::<HashMap<_, _>>(),
-  );
+  front.know_lines(lines_of(&registry));
   let picture = match (master, registry.iter().any(|one| one.card_service.is_some())) {
     (Some(master), true) => match master.picture().await {
       Ok(picture) => Some(picture),

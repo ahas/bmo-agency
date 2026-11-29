@@ -9,7 +9,7 @@ import { providerDeclaration } from "./provider-declaration";
 import declaredRegistered from "@agency/policy/providers/registered.toml";
 
 import type { ClaudeEndpoint, EndpointModel } from "./claude-code";
-import type { AgentAdapter, AgentProvider, AgentProviderName, HarnessRun, RunLine } from "./harness";
+import type { AgentAdapter, AgentProvider, AgentProviderName, HarnessRun } from "./harness";
 import type { OwnLlmService, OwnLlmSettings } from "./own-llm";
 import type { ProviderReasoning } from "./reasoning";
 import type { TierMapping } from "@agency/archive/model-tiers";
@@ -116,7 +116,6 @@ export function memberProvider(options: {
     capsAnswerTokens: declared.capsAnswerTokens,
     logins: null,
     resident: claudeResidentAt(endpoint, { interrupt: ["escape"], words_mid_turn: true }),
-    lines: policy.lines as RunLine[],
     serviceOf: async (model: string): Promise<OwnLlmService | null> => {
       const member = memberNamed(options.name, model);
 

@@ -70,8 +70,10 @@ impl Balance {
 pub struct Declared {
   /// The provider's name as a screen shows it.
   pub label: String,
-  /// The lines its program carries.
-  pub lines: Vec<String>,
+  /// The shape its addresses are asked in, `openai` or `anthropic`; none for a provider whose program stands
+  /// outside the one form every other provider answers (docs/providers.md, 「The form」).
+  #[serde(default)]
+  pub protocol: Option<String>,
   /// Whether a mapping of it carries a ceiling on the answer's tokens.
   pub caps_answer_tokens: bool,
   /// Whether its engine is the owner's own, so what a session on it reads stays with the owner
@@ -239,11 +241,6 @@ pub enum Turns {
 }
 
 impl Declared {
-  /// Whether its program carries a line.
-  pub fn carries(&self, line: &str) -> bool {
-    self.lines.iter().any(|one| one == line)
-  }
-
   /// The media a model of this provider reads natively: those of the longest rule whose `model` is a
   /// case-free start of the name the run goes out with, none where no rule reaches it
   /// (docs/provider-order.md, 「The media a model reads」).

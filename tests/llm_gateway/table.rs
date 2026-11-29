@@ -34,6 +34,10 @@ fn address(node: &str, url: &str, key_file: Option<&str>) -> RegisteredAddress {
   RegisteredAddress {
     node: node.into(),
     url: url.into(),
+    protocol: "openai".into(),
+    provider: None,
+    provider_node: None,
+    most_runs: None,
     key_file: key_file.map(str::to_owned),
     key_owned: false,
     placed_at: None,
@@ -110,6 +114,37 @@ fn a_local_ai_reached_through_its_owner_s_pc_is_asked_at_its_loopback_port() {
 
   assert_eq!(entry["model_name"], "u7-ollama");
   assert_eq!(entry["litellm_params"]["api_base"], "http://127.0.0.1:47300/v1");
+}
+
+// An Anthropic-compatible address is asked at its Messages API, its base the address without the
+// `/v1/messages` LiteLLM puts after it, the reach port still standing in for its host, and with no chat template's
+// settings; a registration of two addresses keeps its entry for each node.
+#[test]
+fn an_anthropic_address_is_served_as_anthropic_at_its_base_without_the_messages_path() {
+  let mut messages = address("box-gpu", "http://localhost:8080/v1/messages", Some("box.key"));
+  let mut reached = address("pc", "http://localhost:9000/api/v1/messages", None);
+
+  messages.protocol = "anthropic".into();
+  reached.protocol = "anthropic".into();
+  reached.reach_port = Some(47_301);
+
+  let config: Value =
+    serde_json::from_str(&gateway_table(&[registration("boxed", vec![messages, reached])]).text).unwrap();
+  let entries = config["model_list"].as_array().unwrap();
+
+  assert_eq!(
+    entries.iter().map(|entry| entry["model_name"].as_str().unwrap()).collect::<Vec<_>>(),
+    ["boxed", "boxed@box-gpu", "boxed", "boxed@pc"]
+  );
+  assert_eq!(
+    entries[1]["litellm_params"],
+    json!({
+      "model": "anthropic/served-model",
+      "api_base": "http://localhost:8080",
+      "api_key": "os.environ/BMO_KEY_BOX_KEY",
+    })
+  );
+  assert_eq!(entries[3]["litellm_params"]["api_base"], "http://127.0.0.1:47301/api");
 }
 
 #[test]

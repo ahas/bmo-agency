@@ -127,13 +127,15 @@ Bun.serve({
       }), { headers: { "content-type": "text/event-stream; charset=utf-8", "x-standin": table } });
     }
     // `x-standin-busy: <key>:<times>` answers 429 the first times a request carrying that key is asked, with a
-    // retry-after of no seconds, and writes each ask down.
+    // retry-after of no seconds, and writes each ask down with the model its body names.
     const busyAsk = request.headers.get("x-standin-busy");
     if (busyAsk) {
       const [key, times] = busyAsk.split(":");
       const seen = (busy.get(key) ?? 0) + 1;
       busy.set(key, seen);
-      log({ event: "busy-asked", key, seen });
+      let model = null;
+      try { model = JSON.parse(body).model; } catch {}
+      log({ event: "busy-asked", key, seen, model });
       if (seen <= Number(times)) {
         return new Response("busy", { status: 429, headers: { "retry-after": "0", "x-standin": table } });
       }
@@ -733,8 +735,9 @@ async fn a_request_and_its_answer_pass_as_they_stand() {
       &json!("POST"),
       &json!("/v1/messages"),
       &json!("?beta=true"),
-      &json!(r#"{"model":"pair-0-1"}"#)
-    )
+      &json!(r#"{"model":"pair-0-1@alpha"}"#)
+    ),
+    "a request naming a registration of two addresses alone is sent named for the node its line chose"
   );
   assert_eq!(asked["headers"]["authorization"], format!("Bearer {GATEWAY_KEY}"));
   assert_eq!(asked["headers"]["x-litellm-timeout"], "600");
@@ -765,7 +768,17 @@ async fn a_request_its_engine_answers_busy_is_sent_again_until_it_is_taken() {
     .await;
 
   assert_eq!(status, 200, "{body}");
-  assert_eq!(world.events("busy-asked").iter().filter(|one| one["key"] == "line").count(), 3);
+  let asked: Vec<Value> = world
+    .events("busy-asked")
+    .into_iter()
+    .filter(|one| one["key"] == "line")
+    .map(|one| one["model"].clone())
+    .collect();
+  assert_eq!(
+    asked,
+    vec![json!("pair-0-1@alpha"); 3],
+    "each time sent again it is named for the node it chose again"
+  );
 
   let (status, _, _) = world
     .ask("GET", "/v1/models", &[("authorization", &key), ("x-standin-busy", "plain:1")], "")

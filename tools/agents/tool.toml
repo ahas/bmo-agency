@@ -1,6 +1,7 @@
-# A role's agents listed, shown, added, changed and removed for the owner's supervisors alone, acting as the
-# deployment (docs/tools.md, 「The role agent tools」). Each call asks one `/role-agents` route of agency's server
-# here with its control token; the capability is one the records of the owner's supervisors alone hold.
+# A role's agents, and the providers their roads go out on, listed, shown, added, changed and removed for the owner's
+# supervisors alone, acting as the deployment (docs/tools.md, 「The role agent tools」). Each call asks one
+# `/role-agents` or `/providers` route of agency's server here with its control token; the capability is one the
+# records of the owner's supervisors alone hold.
 [tool]
 name = "agents"
 protocol = 1
@@ -51,6 +52,43 @@ name = "role_agent_remove"
 title = "Remove a role agent"
 description = "Remove an agent that carries no run."
 input = "role_agent_remove.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+hints = { destructive = true }
+
+[[entry]]
+namespace = "agency"
+name = "provider_list"
+title = "List providers"
+description = "List every provider, built-in and custom, with its switch, its form and what it has left."
+input = "provider_list.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "provider_add"
+title = "Add a provider"
+description = "Add a custom provider from its whole form: its name, label, protocol, key file, addresses and models."
+input = "provider_add.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "provider_set"
+title = "Change a provider"
+description = "Change the fields of a provider's form the call names; a built-in provider takes its switch and its workspace alone."
+input = "provider_set.json"
+manual = "manual.md"
+capabilities = ["agents.manage"]
+
+[[entry]]
+namespace = "agency"
+name = "provider_remove"
+title = "Remove a provider"
+description = "Remove a custom provider that leaves no model something names without an address."
+input = "provider_remove.json"
 manual = "manual.md"
 capabilities = ["agents.manage"]
 hints = { destructive = true }

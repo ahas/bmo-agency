@@ -165,7 +165,7 @@ pub async fn review_app(ground: &Ground, input: &str) -> Result<String, String> 
     .ok_or_else(|| format!("the role {} carries no prompt", ROLES.app_review))?;
   let system = composed(&trees, Some(&role), None)?;
 
-  if taken.provider == crate::control::registry::PROVIDER {
+  if on_the_gateway(&taken.provider) {
     recorded(ground, (Work::Review, "English"), &taken, &system, input).await
   } else if taken.provider == crate::lines::runner::PROVIDER {
     let entry = held.agent_of_road(&taken.provider, &taken.model).and_then(RoleAgent::entry);
@@ -305,7 +305,7 @@ pub async fn translate(
   let system =
     noted_system(&system_prompt(&trees, role.as_deref(), purpose).map_err(Refused::NoAnswer)?, note);
   let input = input(language, text, terms);
-  let answer = if taken.provider == crate::control::registry::PROVIDER {
+  let answer = if on_the_gateway(&taken.provider) {
     recorded(ground, (Work::Translation(purpose), language), &taken, &system, &input).await
   } else if taken.provider == crate::lines::runner::PROVIDER {
     let entry = held.agent_of_road(&taken.provider, &taken.model).and_then(RoleAgent::entry);
@@ -399,7 +399,10 @@ async fn recorded(
 
   log.apart_started(db, &taken.provider, &taken.model).await;
 
-  let answered = on_registry(ground, &taken.model, system, input).await;
+  let answered = match taken.provider == crate::control::registry::PROVIDER {
+    true => on_registry(ground, &taken.model, system, input).await,
+    false => on_gateway(ground, &taken.model, system, input).await,
+  };
   let back = answered.as_ref().map_or(0, |(text, _)| text.chars().count());
 
   log
@@ -436,6 +439,14 @@ async fn recorded(
 // One translation on the registry's provider: on a registration naming a card service, the card every
 // translation out on it at once shares, asked by the first and given back once the last is answered or
 // has failed, and the request naming the card's entry (docs/own-llm.md, 「An engine the arbiter stands」).
+/// Whether a road's provider serves its models on agency's model gateway, the registry's and every member road's
+/// alike, so a request with no tools goes out there by the model's name (docs/providers.md, 「Where it is
+/// changed」: every line stands on every provider).
+fn on_the_gateway(provider: &str) -> bool {
+  provider == crate::control::registry::PROVIDER
+    || harness_providers::provider(provider).is_some_and(|found| found.models_on_gateway())
+}
+
 async fn on_registry(
   ground: &Ground,
   registration: &str,

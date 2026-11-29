@@ -4,7 +4,6 @@
 
 use harness_providers::{ARCHIVE_PROVIDERS, Machine, Offered, OfferedModel, Provider, Reason, provider};
 use policy::control_words::CONTROL_WORDS;
-use policy::fill_marks;
 use policy::reasoning::REASONING;
 use sea_orm::DatabaseConnection;
 
@@ -104,9 +103,6 @@ pub async fn offered_registrations(db: &DatabaseConnection) -> Result<Vec<String
   )
 }
 
-/// The code of the reason a provider whose program does not carry a line gives.
-pub const NOT_CARRIED: &str = "line-not-carried";
-
 /// Why this machine cannot use a provider now, or nothing where it can: the machine's answer, then the
 /// registry's where the provider's models are registrations.
 pub async fn missing(
@@ -122,26 +118,6 @@ pub async fn missing(
     Some(reason) if offered_registrations(db).await?.is_empty() => Ok(Some(reason)),
     _ => Ok(None),
   }
-}
-
-/// Why a row on this line may not be put on a provider, or nothing where it may: the provider
-/// cannot answer here, or its program does not carry the line.
-pub async fn offered_reason(
-  db: &DatabaseConnection,
-  machine: &Machine,
-  provider: &dyn Provider,
-  line: &str,
-) -> Result<Option<Reason>, Refused> {
-  if let Some(missing) = missing(db, machine, provider).await? {
-    return Ok(Some(missing));
-  }
-
-  let declared = provider.declared();
-
-  Ok((!declared.carries(line)).then(|| Reason {
-    code: NOT_CARRIED.to_owned(),
-    text: fill_marks(&CONTROL_WORDS.fallback.not_carried, &[("provider", &declared.label)]),
-  }))
 }
 
 /// What a provider offers an order's entry, read afresh: the registrations a run may name, each taking

@@ -12,7 +12,7 @@ import { providerDeclaration } from "./provider-declaration";
 import declaredRegistered from "@agency/policy/providers/registered.toml";
 
 import type { ClaudeEndpoint, EndpointModel } from "./claude-code";
-import type { AgentAdapter, AgentProvider, HarnessRun, RunLine } from "./harness";
+import type { AgentAdapter, AgentProvider, HarnessRun } from "./harness";
 import type { OwnLlmService, OwnLlmSettings } from "./own-llm";
 import type { TierMapping } from "@agency/archive/model-tiers";
 import type { Archive } from "@agency/archive/archive";
@@ -224,7 +224,7 @@ async function unavailable(): Promise<string | null> {
   return null;
 }
 
-export function registeredProvider(options: { lines: readonly RunLine[] }): AgentProvider {
+export function registeredProvider(): AgentProvider {
   const carried = claudeCodeAt(registeredEndpoint);
 
   return {
@@ -241,7 +241,6 @@ export function registeredProvider(options: { lines: readonly RunLine[] }): Agen
     // An agent on a registered model stands Claude Code on the gateway in its pane.
     resident: claudeResidentAt(registeredEndpoint, declaredRegistered.resident as { interrupt: string[]; words_mid_turn: boolean }),
     serviceOf,
-    lines: options.lines,
     runSettings,
     place: (run, archive, now) => placeRegistered(run, archive, now),
     // A worker pinned to a registration, and a job naming one, run on it with its own defaults.

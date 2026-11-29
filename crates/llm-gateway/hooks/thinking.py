@@ -21,6 +21,22 @@ THINKING_ON = frozenset({"enabled", "adaptive"})
 THINKING_OFF = "disabled"
 
 
+def asks_messages(model) -> bool:
+    """Whether every entry the table holds for the model is an Anthropic-compatible address (docs/providers.md,
+    「The form」): such a backend reads a Messages request's own thinking and has no chat template, so nothing is
+    moved into one for it."""
+    try:
+        from litellm.proxy.proxy_server import llm_router
+    except ImportError:
+        return False
+    if llm_router is None or not isinstance(model, str):
+        return False
+    entries = [entry for entry in llm_router.get_model_list(model_name=model) or [] if isinstance(entry, dict)]
+    return bool(entries) and all(
+        str((entry.get("litellm_params") or {}).get("model", "")).startswith("anthropic/") for entry in entries
+    )
+
+
 def carry_thinking(data: dict) -> dict:
     """The Messages request body with its thinking choice moved into `chat_template_kwargs`.
 
@@ -56,7 +72,7 @@ def carry_thinking(data: dict) -> dict:
 
 class ThinkingCarrier(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
-        if call_type != "anthropic_messages":
+        if call_type != "anthropic_messages" or asks_messages(data.get("model")):
             return data
         return carry_thinking(data)
 

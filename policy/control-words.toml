@@ -16,16 +16,14 @@ unknown_key = "Unknown fallback key: {key}"
 models_retired = "Per-provider model settings are retired. Use the model tier settings."
 order = "The order must name each of {providers} once."
 all_off = "Not every provider can be turned off: keep at least one on."
-not_carried = "{provider} cannot carry this run."
 provider_switch = "A provider's name and an on or off value are needed."
 run_mode = "The run mode is automatic or one provider."
 unknown_action = "Unknown fallback action."
 not_offered = "The {key} key cannot be put on {mode}."
 # What a tier screen's cell says where a work key cannot go out on a provider: one short clause, and the whole
-# of why beside it, {provider} the provider's label and {line} the key's line.
+# of why beside it, {provider} the provider's label.
 cell_off = "Switched off."
 cell_off_detail = "{provider} is switched off in the provider order, so the key goes out on it only once it is turned on."
-cell_not_carried_detail = "{provider}'s program does not carry the {line} line the key runs on, so the key never goes out on it."
 cell_unsettled = "A choice to review."
 cell_unsettled_detail = "An owner's choice for this key on {provider} from before the tiers waits for review on the tier screen."
 cell_unresolved = "No mapping."
@@ -138,8 +136,8 @@ unknown = "The sampling has no setting {name}."
 # An agent's own switches and its registration: an {agent} not known, one that answers in no room, the
 # {gates} its turn passes, the {levels}, {roles} and {kinds} a choice must be one of, an owner that is no
 # account id, and an agent whose registration cannot end, by its {label}: one the deployment seeds, and
-# one a turn holds now. A fixed model's refusals name the {providers} agency carries, a provider's {label},
-# and the {line} an agent's runs go out on.
+# one a turn holds now. A fixed model's refusals name the {providers} agency carries and a provider's
+# {label}.
 [agents]
 not_found = "There is no agent {agent}."
 no_gates = "{agent} answers in no room, so its turns pass no gate."
@@ -159,7 +157,6 @@ model_registration = "There is no registered model {name}."
 model_registration_missing = "A fixed model names a provider and a model, or a registered model."
 model_route_only = "{agent} answers on no supervisor route: only a supervisor selects one, and any agent may keep a fixed model."
 model_provider = "A fixed model's provider is one of {providers}."
-model_line = "{label} does not carry {agent}'s line, {line}."
 model_none = "{label} takes no model of its own to fix."
 
 # The roles: a {name} out of its shape of at most {most} characters, one a role already holds, or none the
@@ -297,6 +294,39 @@ unknown_member = "Not a member of the gateway: {name}"
 members_unread = "The gateway's members file could not be read: {why}"
 key_file_name = "A key file is one plain file name in the platform's secret space."
 key_both = "An address gives a key or names a key file, not both."
+# An address a custom provider laid on a model, which the model's own address route leaves alone
+# (docs/providers.md, 「A custom provider's addresses on its models」).
+provider_address = "The address {node} of {name} is the provider {provider}'s: change it on the provider."
+# A model a custom provider lists, which a card service would take its addresses from.
+provider_card = "{name} is listed by the provider {provider}, whose addresses a card service would take away: take it off the provider first."
+# What names a model where a custom provider lists it.
+listed_by = "provider {provider}"
+# An address asked in the Anthropic protocol.
+messages_shape = "An Anthropic-compatible address is an http(s) address ending in /v1/messages."
+# An address's most requests at once.
+address_most = "An address's most requests at once is a whole number from 1, or null for no limit of its own."
+
+# Providers in one form (docs/providers.md): what adding, changing and removing a provider is refused for.
+[providers]
+# A provider the build carries, which is switched and never removed or reshaped.
+built_in = "{name} is a built-in provider: it is switched on or off and never removed, and its addresses, key and models are its own declaration's."
+# A name no provider holds.
+unknown = "No provider is named {name}."
+# A name a built-in or another custom provider already holds.
+name_taken = "A provider named {name} already stands."
+# A label another provider is shown by.
+label_taken = "The label {label} is already the provider {other}'s."
+label = "A label is a provider's name as a screen shows it, at most {most} characters."
+protocol = "A protocol is openai or anthropic."
+addresses = "A provider names one or more addresses, each with a node label, an address and its most requests at once."
+node_twice = "The node label {node} stands twice."
+node_long = "The node label {node} of the provider {provider} joins as {joined}, which no node label may be."
+models = "A provider's models are a list of the registry's models, each named once by its key."
+model_twice = "The model {model} stands twice."
+not_registered = "{model} is not a model of the registry."
+card_model = "{model} names a card service, whose addresses are the arbiter's: it is never a custom provider's."
+node_taken = "{model} already has its own address {node}."
+fields = "A provider is changed by label, protocol, keyFile, addresses, models or enabled."
 
 # The model catalogue: a source, a {what}'s word, a field's {label} out of its {min} and {max}, a label
 # or a note past its {most} characters, a {name} not catalogued or being switched to, an {engine} serving

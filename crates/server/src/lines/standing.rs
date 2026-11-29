@@ -745,9 +745,13 @@ pub async fn place_registered(ground: &Ground, model: &str) -> Result<Option<Str
   }
 }
 
-// Where a new session on a registration stands: on one of several addresses, the one given a new
-// session least recently — an address never given one first, and the registration's own order among
-// equals — recorded as given now; on a registration of one address, nowhere in particular.
+// Where a new session on a registration stands: on one of several addresses, by a smooth weighted round, each
+// address weighted by its most requests at once, one where it names none. Every address gains its weight, the
+// address standing highest is given the session — the one given a session least recently, then the
+// registration's own order, among equals — and gives the whole of the weights back; so sessions spread over the
+// addresses as their mosts stand, and an address newly added joins the round at once rather than catching up on
+// the sessions the others were given. Recorded as given now; on a registration of one address, nowhere in
+// particular (docs/providers.md, 「One model at several addresses」).
 async fn place_registration(
   ground: &Ground,
   held: &registry::Registration,
@@ -758,32 +762,57 @@ async fn place_registration(
 
   let rows = all(
     &ground.db,
-    r#"SELECT "node", "placed_at" FROM "registered_model_addresses" WHERE "registration" = $1
-       ORDER BY "position", "node""#,
+    r#"SELECT "node", "placed_at", "placed_weight", "most_runs" FROM "registered_model_addresses"
+       WHERE "registration" = $1 ORDER BY "position", "node""#,
     vec![held.name.as_str().into()],
   )
   .await?;
-  let mut placed = Vec::with_capacity(rows.len());
+  let mut round = Vec::with_capacity(rows.len());
+  let mut mosts = Vec::with_capacity(rows.len());
 
   for row in rows {
-    placed.push((
+    let most = row.try_get::<Option<i64>>("", "most_runs")?.filter(|most| *most > 0).unwrap_or(1);
+
+    mosts.push(most);
+    round.push((
       row.try_get::<String>("", "node")?,
+      row.try_get::<i64>("", "placed_weight")? + most,
       row.try_get::<Option<i64>>("", "placed_at")?.unwrap_or(-1),
     ));
   }
 
-  let Some((node, _)) = placed.iter().min_by_key(|(_, at)| *at).cloned() else {
+  let whole: i64 = mosts.iter().sum();
+  let Some(chosen) = round
+    .iter()
+    .enumerate()
+    .max_by(|(at, one), (other_at, other)| {
+      one.1.cmp(&other.1).then(other.2.cmp(&one.2)).then(other_at.cmp(at))
+    })
+    .map(|(at, _)| at)
+  else {
     return Ok(None);
   };
 
-  run(
-    &ground.db,
-    r#"UPDATE "registered_model_addresses" SET "placed_at" = $1 WHERE "registration" = $2 AND "node" = $3"#,
-    vec![(now_ms() / 1000).into(), held.name.as_str().into(), node.as_str().into()],
-  )
-  .await?;
+  for (at, (node, weight, _)) in round.iter().enumerate() {
+    let given = at == chosen;
 
-  Ok(Some(node))
+    run(
+      &ground.db,
+      r#"UPDATE "registered_model_addresses" SET "placed_weight" = $1,
+           "placed_at" = CASE WHEN $2 THEN $3 ELSE "placed_at" END
+         WHERE "registration" = $4 AND "node" = $5"#,
+      vec![
+        (if given { weight - whole } else { *weight }).into(),
+        given.into(),
+        (now_ms() / 1000).into(),
+        held.name.as_str().into(),
+        node.as_str().into(),
+      ],
+    )
+    .await?;
+  }
+
+  Ok(Some(round[chosen].0.clone()))
 }
 
 /// The settings a run on the gateway is handed: those given, where a run is given any, with the helper that

@@ -157,8 +157,6 @@ impl Closed {
 /// What one provider of the walk answers of itself for the row now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
-  /// It is no road of this row: its program does not carry the row's line.
-  NoRoad,
   /// It cannot answer now, and why.
   Cannot(Closed),
   /// It can, on this road.
@@ -180,9 +178,6 @@ pub struct Resolution {
   pub supervisor: bool,
   /// Every provider of the walk in its order, with what it answered.
   pub steps: Vec<Step>,
-  /// The row's line, and the providers of its order whose program cannot carry it.
-  pub line: String,
-  pub uncarried: Vec<String>,
   /// Whether the caller fixed the road or the owner forced the row's provider, so the walk was that road
   /// alone.
   pub fixed: bool,
@@ -294,17 +289,15 @@ impl Resolution {
       match &step.answer {
         Answer::Can(_) => break,
         Answer::Cannot(closed) => passed.push(closed),
-        Answer::NoRoad => {}
       }
     }
 
     passed
   }
 
-  /// The head of the walk: the first provider of the order that is a road of the row, on the model it would
-  /// go out on there.
+  /// The head of the walk: the first provider of the order, on the model it would go out on there.
   pub fn head(&self) -> Option<Road> {
-    let step = self.steps.iter().find(|step| step.answer != Answer::NoRoad)?;
+    let step = self.steps.first()?;
 
     match &step.answer {
       Answer::Can(road) => Some(road.clone()),
@@ -344,19 +337,6 @@ impl Resolution {
 
     if let Some(at) = self.reopens_at() {
       lines.push(fill_marks(&words.reopens, &[("at", &moment_words(at))]));
-    }
-
-    if !self.uncarried.is_empty() {
-      let needs = policy::run_lines::RUN_LINES.line(&self.line).map(|declared| declared.needs.join(", "));
-
-      lines.push(fill_marks(
-        &words.uncarried,
-        &[
-          ("providers", &self.uncarried.join(", ")),
-          ("line", &self.line),
-          ("needs", &needs.unwrap_or_default()),
-        ],
-      ));
     }
 
     if let Some((provider, command)) = self.command() {
@@ -521,21 +501,15 @@ pub async fn resolve(ground: &Ground, ask: &Ask<'_>) -> Result<Resolution, Strin
     ..*ask
   };
   let mut steps = vec![];
-  let mut uncarried = vec![];
 
   for entry in walked {
     let provider = harness::named(&entry.provider).map_err(|refused| refused.error)?;
     let mut asked = step(ground, &machine, ask, provider, entry).await?;
 
-    if asked.answer == Answer::NoRoad {
-      uncarried.push(entry.provider.clone());
-    }
-
     // A provider this job already left is one that cannot answer it, for the reason it was left.
     if let Some(left) = ask.left.iter().find(|left| {
       left.provider == entry.provider && (left.account.is_none() || left.account == entry.account)
-    }) && asked.answer != Answer::NoRoad
-    {
+    }) {
       asked.answer = Answer::Cannot(left.clone());
     }
 
@@ -552,8 +526,6 @@ pub async fn resolve(ground: &Ground, ask: &Ask<'_>) -> Result<Resolution, Strin
     row: ask.row.name().to_owned(),
     supervisor: matches!(ask.row, Row::Supervisor(_)),
     steps,
-    line: ask.line.to_owned(),
-    uncarried,
     fixed: ask.fixed.is_some(),
     chosen_by: None,
     no_road: None,
@@ -561,7 +533,7 @@ pub async fn resolve(ground: &Ground, ask: &Ask<'_>) -> Result<Resolution, Strin
 }
 
 // One provider of the walk asked whether it can answer for the row now, every part of the answer its own
-// member's: whether its program carries the row's line, the owner's switch, its presence on this machine,
+// member's: the owner's switch, its presence on this machine,
 // the balance it offers where the entry's model costs, the quota it has left above the row's share and the
 // logins it holds.
 async fn step(
@@ -580,16 +552,6 @@ async fn step(
   };
   let refused = |refused: crate::control::Refused| refused.error;
   let cannot = |closed: Closed| Ok(step(Answer::Cannot(closed)));
-
-  if !provider.declared().carries(ask.line) {
-    if ask.fixed.is_some() {
-      let reason = fill_marks(&ROADS.reasons.uncarried, &[("line", ask.line)]);
-
-      return cannot(Closed::plain(name, reason));
-    }
-
-    return Ok(step(Answer::NoRoad));
-  }
 
   if !harness::provider_enabled(db, name).await.map_err(refused)? {
     return cannot(Closed::plain(name, &ROADS.reasons.off));

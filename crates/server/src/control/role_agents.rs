@@ -153,13 +153,8 @@ fn name_taken(name: &str) -> Refused {
   )
 }
 
-/// The body's fields laid over an agent, each judged: its road against its role's line.
-pub(crate) async fn judged(
-  ground: &Ground,
-  role: &AgentRole,
-  held: RoleAgent,
-  body: &Value,
-) -> Result<RoleAgent, Refused> {
+/// The body's fields laid over an agent, each judged.
+pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Result<RoleAgent, Refused> {
   let held_road = (held.provider.clone(), held.model.clone());
   let mut agent = held;
 
@@ -337,7 +332,7 @@ pub(crate) async fn judged(
         "advisor": agent.advisor,
       }]);
 
-      order::judge(Judging::of(ground), &ground.machine(), &role.line, &entry, Empty::Refused)
+      order::judge(Judging::of(ground), &ground.machine(), &entry, Empty::Refused)
         .await
         .map_err(|refusal| {
           let error = if refusal.field == order::ADVISOR {
@@ -561,7 +556,7 @@ impl Route for RoleAgentCreate {
       follows_asker: None,
       fallbacks: Vec::new(),
     };
-    let mut agent = judged(call.ground(), &held, fresh, &body).await?;
+    let mut agent = judged(call.ground(), fresh, &body).await?;
     let acting = Acting::of(&call)?;
 
     // A role the person's composition turns off takes no agent of theirs (docs/role-agents.md, 「The agents an
@@ -605,7 +600,7 @@ impl Route for RoleAgentChange {
     let role = agent_roles::named(db, &held.role)
       .await?
       .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
-    let mut agent = judged(call.ground(), &role, held, &body).await?;
+    let mut agent = judged(call.ground(), held, &body).await?;
     let acting = Acting::of(&call)?;
 
     filed(call.ground(), acting, &mut agent).await?;
@@ -665,14 +660,9 @@ pub fn queue_told(call: &Call) {
   tokio::spawn(async move { crate::watches::queue_idle::agents_changed(&ground.db, ground.vars()).await });
 }
 
-/// A road a body names, judged against its role's line as every road is, its account against the agent's owner
-/// (docs/role-agents.md, 「An agent's roads」).
-async fn road_judged(
-  ground: &Ground,
-  role: &AgentRole,
-  agent: &RoleAgent,
-  body: &Value,
-) -> Result<order::Entry, Refused> {
+/// A road a body names, judged as every road is, its account against the agent's owner (docs/role-agents.md, 「An
+/// agent's roads」).
+async fn road_judged(ground: &Ground, agent: &RoleAgent, body: &Value) -> Result<order::Entry, Refused> {
   let field = |name: &str| text(body.get(name).unwrap_or(&Value::Null), name);
   let (Some(provider), Some(model)) = (field("provider")?, field("model")?) else {
     return Err(unprocessable("A road names its provider together with its model."));
@@ -695,22 +685,17 @@ async fn road_judged(
     advisor: field("advisor")?,
   };
 
-  entry_judged(ground, role, agent, &entry).await?;
+  entry_judged(ground, agent, &entry).await?;
 
   Ok(entry)
 }
 
-// One road judged as every road is: its provider and model against the role's line, its advisor against its
-// provider, and its account registered, on a provider that holds logins, and one the agent's owner may use.
-async fn entry_judged(
-  ground: &Ground,
-  role: &AgentRole,
-  agent: &RoleAgent,
-  entry: &order::Entry,
-) -> Result<(), Refused> {
+// One road judged as every road is: its provider and model, its advisor against its provider, and its account
+// registered, on a provider that holds logins, and one the agent's owner may use.
+async fn entry_judged(ground: &Ground, agent: &RoleAgent, entry: &order::Entry) -> Result<(), Refused> {
   let judged = json!([entry]);
 
-  order::judge(Judging::of(ground), &ground.machine(), &role.line, &judged, Empty::Refused)
+  order::judge(Judging::of(ground), &ground.machine(), &judged, Empty::Refused)
     .await
     .map_err(|refusal| {
       unprocessable(if refusal.field == order::ADVISOR {
@@ -840,7 +825,7 @@ impl Route for RoleAgentRoadAdd {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (mut agent, role) = road_target(call.store(), &name).await?;
-    let entry = road_judged(call.ground(), &role, &agent, &body).await?;
+    let entry = road_judged(call.ground(), &agent, &body).await?;
     let mut roads = agent.roads();
 
     if held_twice(&roads, &entry, None) {
@@ -897,7 +882,7 @@ impl Route for RoleAgentRoadChange {
       }
     }
 
-    let entry = road_judged(call.ground(), &role, &agent, &merged).await?;
+    let entry = road_judged(call.ground(), &agent, &merged).await?;
 
     if held_twice(&roads, &entry, Some(at)) {
       return Err(unprocessable(format!("{} already holds the road {}.", agent.name, road_words(&entry))));

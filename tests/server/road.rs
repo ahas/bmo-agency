@@ -57,8 +57,6 @@ fn resolution(steps: Vec<Step>) -> Resolution {
     row: "worker".into(),
     supervisor: false,
     steps,
-    line: "worker".into(),
-    uncarried: vec![],
     fixed: false,
     chosen_by: None,
     no_road: None,
@@ -69,7 +67,6 @@ fn resolution(steps: Vec<Step>) -> Resolution {
 fn the_first_provider_that_can_answer_carries_the_run_and_every_one_passed_says_why() {
   let walked = resolution(vec![
     step("deepseek", Answer::Cannot(Closed::plain("deepseek", "its balance is spent"))),
-    step("codex", Answer::NoRoad),
     step("claude-code", Answer::Can(road("claude-code"))),
     step("openrouter", Answer::Can(road("openrouter"))),
   ]);
@@ -894,8 +891,6 @@ fn a_run_walks_the_open_accounts_of_the_roads_from_the_one_it_goes_out_on() {
     row: "coder-01".to_owned(),
     supervisor: false,
     steps,
-    line: "worker".to_owned(),
-    uncarried: vec![],
     fixed: false,
     chosen_by: None,
     no_road: None,

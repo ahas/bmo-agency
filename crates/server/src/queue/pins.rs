@@ -1,6 +1,6 @@
 //! A worker's pin as the providers that would run it read it (docs/own-llm.md, 「A worker pinned to a
 //! provider」): `auto` for none, a provider, or `<provider>::<model>` on a provider a pin may name a model
-//! of. Each provider answers for itself which lines it carries and whether a pin names one of its models;
+//! of. Each provider answers for itself whether a pin names one of its models;
 //! the registrations a model names are read from the store here, and a catalogue from where its provider
 //! keeps it.
 
@@ -8,7 +8,6 @@ use harness_providers::{ARCHIVE_PROVIDERS, Provider};
 use policy::fill_marks;
 use policy::queue_words::QUEUE_WORDS;
 
-use super::routes::job_line;
 use crate::control::Refused;
 use crate::control::claude_accounts::Judging;
 use crate::control::harness::{self, named};
@@ -45,10 +44,6 @@ pub async fn pin_choice(ground: &Ground, value: &str) -> Result<Result<Pin, Stri
 
   let provider = named(name)?;
   let label = &provider.declared().label;
-
-  if !provider.declared().carries(job_line()) {
-    return Ok(Err(fill_marks(&QUEUE_WORDS.pins.no_line, &[("label", label)])));
-  }
 
   let Some(model) = model else {
     return Ok(Ok(Pin {

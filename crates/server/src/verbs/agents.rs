@@ -471,8 +471,20 @@ async fn registry_change(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Said, V
       };
 
       let kept = if address["roleFiles"].as_bool().unwrap_or_default() { ", role files" } else { "" };
+      let most = address["mostRuns"]
+        .as_i64()
+        .map(|most| format!(", at most {most} at once"))
+        .unwrap_or_default();
+      let laid = address["provider"]
+        .as_str()
+        .map(|provider| format!(", the provider {provider}'s"))
+        .unwrap_or_default();
 
-      said.line(format!("  {} {} {key}{kept}", text(&address["node"]), text(&address["url"])));
+      said.line(format!(
+        "  {} {} {key}{kept}{most}{laid}",
+        text(&address["node"]),
+        text(&address["url"])
+      ));
     }
 
     let naming: Vec<String> = one["referrers"].as_array().into_iter().flatten().map(text).collect();

@@ -175,6 +175,11 @@ impl RunLines {
     self.0.get(name)
   }
 
+  /// The name of every line, in the policy's sorted order; every provider stands on each.
+  pub fn names(&self) -> Vec<&str> {
+    self.0.keys().map(String::as_str).collect()
+  }
+
   /// What a supervisor's tool limit names beside the tool host's capabilities on the line; none for a line the
   /// policy does not name.
   pub fn held(&self, name: &str) -> &[Held] {

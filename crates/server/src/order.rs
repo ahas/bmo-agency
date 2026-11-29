@@ -218,14 +218,12 @@ pub enum Empty {
   FollowsSupervisor,
 }
 
-/// An order a write hands in, judged for a row whose runs go out on `line` (docs/api.md, 「supervisors」): a
-/// list of providers agency carries, empty only where `empty` takes one, each once, whose program carries the line, each on a model it
-/// holds at an effort the model takes. A catalogue that cannot be read refuses
+/// An order a write hands in, judged (docs/api.md, 「supervisors」): a list of providers agency carries, empty
+/// only where `empty` takes one, each once, each on a model it holds at an effort the model takes. A catalogue that cannot be read refuses
 /// nothing.
 pub async fn judge(
   judging: Judging<'_>,
   machine: &Machine,
-  line: &str,
   entries: &Value,
   empty: Empty,
 ) -> Result<Order, Refusal> {
@@ -252,16 +250,6 @@ pub async fn judge(
       return Err(refused(
         field,
         format!("{} stands in the order twice; name each provider once.", entry.provider),
-      ));
-    }
-
-    if !provider.declared().carries(line) {
-      return Err(refused(
-        field,
-        format!(
-          "{} does not carry the {line} line; leave it out of this order, or choose a provider that carries it.",
-          entry.provider
-        ),
       ));
     }
 
@@ -308,18 +296,11 @@ pub async fn judge(
   })
 }
 
-/// A provider and one model of it a write names — a repository's pin — judged as one entry of an order for `line` is: a provider agency carries whose program
-/// carries the line, on a model it holds. Answers the refusal's sentence.
-pub async fn judge_one(
-  judging: Judging<'_>,
-  machine: &Machine,
-  line: &str,
-  named: &Value,
-) -> Result<Pin, String> {
+/// A provider and one model of it a write names — a repository's pin — judged as one entry of an order is: a
+/// provider agency carries, on a model it holds. Answers the refusal's sentence.
+pub async fn judge_one(judging: Judging<'_>, machine: &Machine, named: &Value) -> Result<Pin, String> {
   let entry = serde_json::json!([{ "provider": named["provider"], "model": named["model"] }]);
-  let judged = judge(judging, machine, line, &entry, Empty::Refused)
-    .await
-    .map_err(|refusal| refusal.error)?;
+  let judged = judge(judging, machine, &entry, Empty::Refused).await.map_err(|refusal| refusal.error)?;
 
   judged
     .entries

@@ -624,7 +624,7 @@ async fn a_start_passes_over_a_number_whose_place_still_stands() {
 }
 
 #[tokio::test]
-async fn a_start_on_a_road_whose_program_does_not_carry_the_line_says_why() {
+async fn a_start_on_a_road_agency_does_not_carry_says_why() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let machine = machine(home.path());
@@ -639,8 +639,8 @@ async fn a_start_on_a_road_whose_program_does_not_carry_the_line_says_why() {
   };
 
   assert_eq!(carried("claude-code").await, None, "Claude Code carries the search line");
+  assert_eq!(carried("codex").await, None, "every provider stands on every line");
   assert!(carried("nobody").await.unwrap().contains("no provider this build carries"));
-  assert!(carried("codex").await.is_some(), "Codex's program does not carry the search line");
   assert_eq!(
     agency_server::control::session_ops::line_not_carried(&ground, &apart("codex", "/tmp"))
       .await

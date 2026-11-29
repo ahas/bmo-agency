@@ -9,6 +9,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::claude_accounts::Judging;
+use super::custom_providers::{self, Custom};
+use super::fault::Fault;
 use super::harness::{self, named, provider_enabled, set_provider_enabled};
 use super::{Call, Refused, Route, answer, registry};
 use crate::places::Ground;
@@ -36,7 +38,7 @@ async fn provider_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
     "ownersEngine": declared.owners_engine,
     "takesAdvisor": provider.takes_advisor(),
     "advisorWords": provider.advisor_words(),
-    "lines": declared.lines,
+    "lines": policy::run_lines::RUN_LINES.names(),
     "quota": quota,
     "reason": missing.as_ref().map(|missing| missing.text.clone()),
     "reasonCode": missing.as_ref().map(|missing| missing.code.clone()),
@@ -48,7 +50,93 @@ async fn provider_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
     "workspace": declared.workspace_header.as_deref().and_then(|header| {
       super::gateway_members::road_header(&harness_machine::members::path(&ground.roots.data), name, header)
     }),
+    // Its place in the one form (docs/providers.md): built in, reached by its own name, its addresses and models its
+    // declaration's.
+    "builtIn": true,
+    "road": name,
+    "protocol": declared.protocol,
+    "addresses": Value::Null,
+    "models": Value::Null,
   }))
+}
+
+/// A custom provider as the routes answer it: its form over the registry's provider's view, whose road its runs go
+/// out on (docs/providers.md, 「Built-in and custom providers」).
+async fn custom_view(ground: &Ground, custom: &Custom) -> Result<Value, Refused> {
+  let mut shown = provider_view(ground, registry::PROVIDER).await?;
+  let form = custom_providers::form(&ground.db, custom).await?;
+
+  for (field, value) in form {
+    shown[field] = value;
+  }
+
+  shown["reason"] = Value::Null;
+  shown["reasonCode"] = Value::Null;
+  shown["takesWorkspace"] = json!(false);
+  shown["workspace"] = Value::Null;
+
+  Ok(shown)
+}
+
+/// Any provider by its name: a built-in one, else a custom one, else 404.
+async fn any_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
+  if ARCHIVE_PROVIDERS.contains(&name) {
+    return provider_view(ground, name).await;
+  }
+
+  match custom_providers::named(&ground.db, name).await? {
+    Some(custom) => custom_view(ground, &custom).await,
+    None => Err(Refused::new(StatusCode::NOT_FOUND, format!("no provider named {name}"))),
+  }
+}
+
+// A custom provider is the administrator's and the deployment's own to add, change and remove: through its models
+// it writes any owner's registrations and their addresses, as the address route does (docs/api.md, 「providers,
+// models and model files」).
+fn platform_only(call: &Call) -> Result<(), Refused> {
+  if crate::access::Acting::of(call)? != crate::access::Acting::Platform {
+    return Err(
+      Refused::new(
+        StatusCode::FORBIDDEN,
+        policy::control_words::CONTROL_WORDS.registry.owner_only.as_str(),
+      )
+      .with_code("forbidden"),
+    );
+  }
+
+  Ok(())
+}
+
+// Whether a run goes out now on a model a custom provider lists: a slot request on the registry's road naming it,
+// by its name or pinned to one of its nodes, let in on a seat.
+async fn going_on_custom(db: &sea_orm::DatabaseConnection, name: &str) -> Result<bool, Refused> {
+  let Some(custom) = custom_providers::named(db, name).await? else {
+    return Ok(false);
+  };
+
+  for model in custom_providers::listed(&custom) {
+    let row = store::one(
+      db,
+      r#"SELECT 1 AS "one" FROM "role_slot_requests" WHERE "provider" = $1 AND "state" = 'active'
+           AND "seat" IS NOT NULL AND ("model" = $2 OR "model" LIKE $2 || '@%') LIMIT 1"#,
+      vec![registry::PROVIDER.into(), model.as_str().into()],
+    )
+    .await?;
+
+    if row.is_some() {
+      return Ok(true);
+    }
+  }
+
+  Ok(false)
+}
+
+// A change's refusal as a route answers it: a field's refusal 400 with the field, a failure as it stands.
+fn field_refused(fault: Fault) -> Refused {
+  match fault {
+    Fault::Field(field, error) => Refused::new(StatusCode::BAD_REQUEST, error).with_field(field),
+    Fault::Failed(failed) => failed,
+  }
 }
 
 /// `GET /providers`: every provider this build carries.
@@ -65,11 +153,65 @@ impl Route for ListProviders {
       listed.push(provider_view(call.ground(), name).await?);
     }
 
+    for custom in custom_providers::every(call.store()).await? {
+      listed.push(custom_view(call.ground(), &custom).await?);
+    }
+
     Ok(answer(StatusCode::OK, json!({ "items": listed, "more": false })))
   }
 }
 
 crate::moved!(ListProviders);
+
+/// `POST /providers`: a custom provider added from its whole form (docs/providers.md).
+pub struct AddProvider;
+
+impl Route for AddProvider {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/providers";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    platform_only(&call)?;
+
+    let asked = call.body().await?;
+    let name = custom_providers::added(call.store(), &call.data_root(), &asked)
+      .await
+      .map_err(field_refused)?;
+
+    // The models it lists gained addresses, so every program standing on one is stood again.
+    super::models::restand(&call);
+
+    Ok(answer(StatusCode::CREATED, any_view(call.ground(), &name).await?))
+  }
+}
+
+crate::moved!(AddProvider);
+
+/// `DELETE /providers/{providerName}`: a custom provider removed; a built-in one is refused.
+pub struct RemoveProvider;
+
+impl Route for RemoveProvider {
+  const METHOD: Method = Method::DELETE;
+  const PATH: &'static str = "/providers/{providerName}";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let name = call.param("providerName").unwrap_or_default().to_owned();
+
+    if ARCHIVE_PROVIDERS.contains(&name.as_str()) {
+      return Err(custom_providers::built_in(&name));
+    }
+
+    platform_only(&call)?;
+    custom_providers::removed(call.store(), &call.data_root(), &name)
+      .await
+      .map_err(field_refused)?;
+    super::models::restand(&call);
+
+    Ok(axum::response::IntoResponse::into_response(StatusCode::NO_CONTENT))
+  }
+}
+
+crate::moved!(RemoveProvider);
 
 /// `GET /providers/{providerName}`: one provider.
 pub struct ProviderRoute;
@@ -81,7 +223,7 @@ impl Route for ProviderRoute {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("providerName").unwrap_or_default().to_owned();
 
-    Ok(answer(StatusCode::OK, provider_view(call.ground(), &name).await?))
+    Ok(answer(StatusCode::OK, any_view(call.ground(), &name).await?))
   }
 }
 
@@ -99,8 +241,41 @@ impl Route for ChangeProvider {
     let name = call.param("providerName").unwrap_or_default().to_owned();
     let asked = call.body().await?;
 
+    // A custom provider's form is changed field by field (docs/providers.md).
     if !ARCHIVE_PROVIDERS.contains(&name.as_str()) {
-      return Err(Refused::new(StatusCode::NOT_FOUND, format!("no provider named {name} in this build")));
+      platform_only(&call)?;
+      custom_providers::changed(call.store(), &call.data_root(), &name, &asked)
+        .await
+        .map_err(field_refused)?;
+      super::models::restand(&call);
+
+      let mut shown = any_view(call.ground(), &name).await?;
+
+      if asked.get("enabled").and_then(Value::as_bool) == Some(false)
+        && going_on_custom(call.store(), &name).await?
+      {
+        shown["runningWork"] = serde_json::json!(super::role_agents::RUN_TO_END);
+      }
+
+      return Ok(answer(StatusCode::OK, shown));
+    }
+
+    // A built-in provider is switched and its workspace chosen; a field of the form beyond those is its declaration's
+    // and refused as such, and a field the form does not hold is refused naming it.
+    if let Some(field) = asked.as_object().and_then(|fields| {
+      fields
+        .keys()
+        .find(|field| !matches!(field.as_str(), "name" | "enabled" | "workspace"))
+        .cloned()
+    }) {
+      return Err(match field.as_str() {
+        "label" | "protocol" | "keyFile" | "addresses" | "models" => custom_providers::built_in(&name),
+        _ => Refused::new(
+          StatusCode::BAD_REQUEST,
+          policy::control_words::CONTROL_WORDS.providers.fields.as_str(),
+        )
+        .with_field(field),
+      });
     }
 
     if let Some(enabled) = asked.get("enabled").and_then(Value::as_bool) {

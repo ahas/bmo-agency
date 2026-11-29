@@ -3,7 +3,8 @@
 //! the text, one request with thinking off on the registry's provider, its route refusing what is no
 //! translation, and a translation on a registration naming a card service with no engine standing asking its
 //! demand, waiting for the granted card's entry and going out on it, never moved off the registry; and a
-//! translation on the registry naming no wait of its own, waited for however long the gateway takes.
+//! translation on the registry naming no wait of its own, waited for however long the gateway takes; and a
+//! translation on a gateway member's road asked of the gateway under the member.
 
 use std::collections::{BTreeMap, HashMap};
 use std::os::unix::fs::PermissionsExt;
@@ -29,7 +30,6 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use bmo_agency_client::TranslationTerm;
 use harness_providers::Machine;
-use policy::providers::claude_code::CLAUDE_CODE;
 use policy::providers::registered::REGISTERED;
 use policy::roles::ROLES;
 use policy::run_lines::RUN_LINES;
@@ -123,7 +123,7 @@ fn a_translation_s_prompt_is_the_role_s_then_its_purpose_s() {
 }
 
 #[test]
-fn the_translator_is_a_runner_with_a_role_of_its_own_and_a_line_two_providers_carry() {
+fn the_translator_is_a_runner_with_a_role_of_its_own_and_a_line_of_its_own() {
   let role = ROLES.role(&ROLES.translate).expect("the translator role");
 
   assert!(role.bundles.is_empty(), "no web, no tool");
@@ -134,7 +134,6 @@ fn the_translator_is_a_runner_with_a_role_of_its_own_and_a_line_two_providers_ca
   assert_eq!((profile.kind.as_str(), profile.line.as_str()), ("runner", LINE));
   assert_eq!(profile.default_route_mode, "registered", "the registered model first");
   assert!(RUN_LINES.line(LINE).is_some());
-  assert!(REGISTERED.declared.carries(LINE) && CLAUDE_CODE.declared.carries(LINE));
 }
 
 #[test]
@@ -582,4 +581,68 @@ fn what_a_translation_spent_is_what_the_gateway_s_answer_counts() {
     Some(3)
   );
   assert_eq!(spent_of(&json!({ "choices": [] })), None);
+}
+
+// The model each request named to the stand-in gateway.
+type Models = Arc<Mutex<Vec<String>>>;
+
+async fn named_model(State(models): State<Models>, Json(body): Json<Value>) -> Json<Value> {
+  models.lock().unwrap().push(body["model"].as_str().unwrap_or_default().to_owned());
+  Json(json!({
+    "choices": [{ "message": { "content": "the text, rendered" } }],
+    "usage": { "prompt_tokens": 41, "completion_tokens": 7 },
+  }))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_translation_on_a_gateway_member_s_road_is_one_request_to_the_gateway_under_the_member() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let models: Models = Arc::default();
+  let app = axum::Router::new()
+    .route("/v1/chat/completions", post(named_model))
+    .with_state(models.clone());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  crate::support::grounds::deepseek_road(home.path());
+
+  let service = Service::new(db.clone(), Config::read(|_| None).unwrap());
+  let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/nowhere".to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_LLM_GATEWAY_URL".to_owned(), base),
+    ],
+    data.clone(),
+  );
+  let ground = Ground::new(&service, &machine, None);
+
+  store::seed::settle(db, &deployment(&machine)).await.unwrap();
+  // The translator runs on DeepSeek's member alone, a provider whose program once carried no translation.
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"deepseek","model":"deepseek-flash"}]'
+         WHERE "name" = 'translator'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+
+  let translated = translate(&ground, "document", "English", (None, &[]), "the text").await.unwrap();
+
+  assert_eq!(
+    (translated.provider.as_str(), translated.model.as_str(), translated.text.as_str()),
+    ("deepseek", "deepseek-flash", "the text, rendered")
+  );
+  assert_eq!(
+    *models.lock().unwrap(),
+    ["deepseek-flash"],
+    "asked of the gateway under the member's name"
+  );
 }

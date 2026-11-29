@@ -240,8 +240,8 @@ pub async fn registration_named(ground: &Ground, model: &str) -> Result<Registra
     .ok_or_else(|| fault(format!("{}: {model}", REGISTERED.presence.not_registered)))
 }
 
-/// The provider a supervisor is pinned to, where it carries a supervisor's answers and its model has an
-/// address where the registry serves it; otherwise the sentence saying why its turns cannot go out.
+/// The provider a supervisor is pinned to, where agency carries it and its model has an address where the
+/// registry serves it; otherwise the sentence saying why its turns cannot go out.
 pub async fn pinned_provider(
   ground: &Ground,
   provider: Option<&str>,
@@ -255,20 +255,11 @@ pub async fn pinned_provider(
     return Err(fill_marks(&refused.no_provider, &[("provider", provider)]));
   };
 
-  if !carries_answers(found) {
-    return Err(fill_marks(&refused.no_line, &[("label", &found.declared().label)]));
-  }
-
   if found.not_registered().is_some() && registration_named(ground, model).await.is_err() {
     return Err(fill_marks(&refused.no_model, &[("model", model)]));
   }
 
   Ok(found)
-}
-
-/// Whether the provider carries a supervisor's answers: it declares the supervisor's line.
-pub fn carries_answers(provider: &dyn harness_providers::Provider) -> bool {
-  provider.declared().lines.iter().any(|line| line == LINE)
 }
 
 /// Whether a supervisor's program on the provider takes the platform's harness opening where the supervisor

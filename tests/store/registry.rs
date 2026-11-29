@@ -1,5 +1,5 @@
 //! The model registry read out of the store in the registry's order (docs/own-llm.md, 「Registered
-//! models」).
+//! models」), an address a custom provider laid with its provider, protocol and most (docs/providers.md).
 
 use store::open_read;
 use store::registry::{RegisteredAddress, Registration, registrations};
@@ -7,13 +7,14 @@ use store::registry::{RegisteredAddress, Registration, registrations};
 use crate::support::scratch::Scratch;
 
 // Written out of order, so the reading's own order is what the test sees.
-const ROWS: [&str; 6] = [
+const ROWS: [&str; 7] = [
   "INSERT INTO registered_models VALUES ('local-0-1', 'Local 0.1', 'ko2', 32768, 4096, 1, 0, 200, 1)",
   "INSERT INTO registered_models VALUES ('local-model', 'Local model', 'qwen', 65536, 8192, 0, 1, 100, 0)",
   "INSERT INTO registered_model_addresses VALUES ('local-0-1', 'bravo', 2, 'http://127.0.0.1:18023/v1/chat/completions', NULL, 0, NULL)",
   "INSERT INTO registered_model_addresses (registration, node, position, url, key_file, key_owned, placed_at, role_files) VALUES ('local-0-1', 'alpha', 1, 'http://127.0.0.1:18021/v1/chat/completions', 'alpha-llm.token', 0, 1700000000, 1)",
   "INSERT INTO registered_model_addresses VALUES ('local-model', 'd-vex', 1, 'https://llm.example.com/v1/chat/completions', 'registered/local-model-d-vex.key', 1, NULL)",
   "UPDATE registered_models SET most_runs = 2 WHERE name = 'local-0-1'",
+  "UPDATE registered_model_addresses SET provider = 'lab', node = 'lab-bravo', protocol = 'anthropic', most_runs = 1, url = 'http://127.0.0.1:18023/v1/messages' WHERE node = 'bravo'",
 ];
 
 fn expected() -> Vec<Registration> {
@@ -40,6 +41,10 @@ fn expected() -> Vec<Registration> {
         placed_at: None,
         role_files: false,
         reach_port: None,
+        protocol: "openai".into(),
+        provider: None,
+        provider_node: None,
+        most_runs: None,
       }],
     },
     Registration {
@@ -65,15 +70,23 @@ fn expected() -> Vec<Registration> {
           placed_at: Some(1_700_000_000),
           role_files: true,
           reach_port: None,
+          protocol: "openai".into(),
+          provider: None,
+          provider_node: None,
+          most_runs: None,
         },
         RegisteredAddress {
-          node: "bravo".into(),
-          url: "http://127.0.0.1:18023/v1/chat/completions".into(),
+          node: "lab-bravo".into(),
+          url: "http://127.0.0.1:18023/v1/messages".into(),
           key_file: None,
           key_owned: false,
           placed_at: None,
           role_files: false,
           reach_port: None,
+          protocol: "anthropic".into(),
+          provider: Some("lab".into()),
+          provider_node: Some("bravo".into()),
+          most_runs: Some(1),
         },
       ],
     },

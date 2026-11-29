@@ -53,3 +53,64 @@ fn a_run_names_its_card_terms_to_the_door_and_only_what_reads_is_taken() {
   );
   assert!(CardTerms::default().headers().is_empty());
 }
+
+// A new session on a registration of several addresses is placed by a smooth weighted round of their mosts
+// (docs/providers.md, 「One model at several addresses」): an address serving two at once is given two sessions of
+// every three, and an address added joins the round at once rather than taking every session until it catches up.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_is_placed_by_a_round_weighted_by_each_address_s_most() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::ground_on(scratch.db().clone(), home.path());
+
+  scratch
+    .run(
+      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens", "thinking",
+           "walked", "added_at", "keeps_research") VALUES ('pair', 'pair', 'served', 32768, 2048, 0, 0, 1, 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "registered_model_addresses" ("registration", "node", "position", "url", "most_runs") VALUES
+           ('pair', 'a', 1, 'http://a.test/v1/chat/completions', 2),
+           ('pair', 'b', 2, 'http://b.test/v1/chat/completions', 1)"#,
+      vec![],
+    )
+    .await;
+
+  let mut placed = vec![];
+
+  for _ in 0..6 {
+    placed.push(
+      agency_server::lines::standing::place_registered(&ground, "pair")
+        .await
+        .unwrap()
+        .unwrap(),
+    );
+  }
+
+  assert_eq!(placed, ["a", "b", "a", "a", "b", "a"]);
+
+  scratch
+    .run(
+      r#"INSERT INTO "registered_model_addresses" ("registration", "node", "position", "url") VALUES
+           ('pair', 'c', 3, 'http://c.test/v1/chat/completions')"#,
+      vec![],
+    )
+    .await;
+
+  let mut next = vec![];
+
+  for _ in 0..4 {
+    next.push(
+      agency_server::lines::standing::place_registered(&ground, "pair")
+        .await
+        .unwrap()
+        .unwrap(),
+    );
+  }
+
+  assert_eq!(next.iter().filter(|node| *node == "c").count(), 1, "{next:?}");
+  assert_eq!(next.iter().filter(|node| *node == "a").count(), 2, "{next:?}");
+}

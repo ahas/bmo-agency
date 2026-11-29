@@ -22,6 +22,7 @@ mod m20271129_000006_transliterator_own_road;
 mod m20271129_000007_card_window;
 mod m20271129_000008_node_owners;
 mod m20271130_000001_road_accounts;
+mod m20271130_000002_custom_providers;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -91,9 +92,12 @@ pub const ROAD_ACCOUNTS: &str = m20271130_000001_road_accounts::NAME;
 
 pub use m20271130_000001_road_accounts::written_out as roads_written_out;
 
+/// The migration that makes the custom providers and gives a model's address its provider, protocol and most.
+pub const CUSTOM_PROVIDERS: &str = m20271130_000002_custom_providers::NAME;
+
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 69] = [
+pub const OWN_TABLES: [&str; 72] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -126,6 +130,9 @@ pub const OWN_TABLES: [&str; 69] = [
   "model_uses",
   "registered_models",
   "registered_model_addresses",
+  "custom_providers",
+  "custom_provider_addresses",
+  "custom_provider_models",
   "card_demands",
   "node_workplaces",
   "person_nodes",
@@ -304,6 +311,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271129_000007_card_window::Migration),
       Box::new(m20271129_000008_node_owners::Migration),
       Box::new(m20271130_000001_road_accounts::Migration),
+      Box::new(m20271130_000002_custom_providers::Migration),
     ]
   }
 

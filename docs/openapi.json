@@ -2992,6 +2992,49 @@
         "x-codes": [
           "unauthorized"
         ]
+      },
+      "post": {
+        "operationId": "addProvider",
+        "tags": [
+          "providers"
+        ],
+        "summary": "Add a custom provider from its form.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Provider"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProviderNameTaken"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "provider-name-taken",
+          "forbidden"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderAdd"
+              }
+            }
+          }
+        }
       }
     },
     "/providers/{providerName}": {
@@ -3057,11 +3100,19 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/BuiltIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-codes": [
           "unauthorized",
-          "not-found"
+          "not-found",
+          "built-in",
+          "forbidden"
         ],
         "parameters": [
           {
@@ -3084,6 +3135,47 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "removeProvider",
+        "tags": [
+          "providers"
+        ],
+        "summary": "Remove a custom provider; a built-in one is refused.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/BuiltIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "built-in",
+          "forbidden"
+        ],
+        "parameters": [
+          {
+            "name": "providerName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
       }
     },
     "/gateway-members": {
@@ -15264,7 +15356,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The launch lines its program carries."
+            "description": "Every launch line, the same on every provider."
           },
           "quota": {
             "$ref": "#/components/schemas/ProviderQuota"
@@ -15315,6 +15407,41 @@
               "null"
             ],
             "description": "on a switch thrown off, what it does to the runs going out on it now: `run-to-end`, each finishing as it went\nout and no new run going out on it (docs/change-branches.md); absent where none goes"
+          },
+          "builtIn": {
+            "type": "boolean",
+            "description": "Whether the build carries it: a built-in provider is switched and never removed (docs/providers.md)."
+          },
+          "road": {
+            "type": "string",
+            "description": "The provider a road names to reach it: its own name for a built-in provider, `registered` for a custom one."
+          },
+          "protocol": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The shape its addresses are asked in, `openai` or `anthropic`; null for Codex, which stands outside the form."
+          },
+          "addresses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProviderAddress"
+            },
+            "description": "A custom provider's addresses; null on a built-in provider, whose addresses are its declaration's."
+          },
+          "models": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CustomProviderModel"
+            },
+            "description": "The models a custom provider lists, each as the registry holds it; null on a built-in provider, whose models\nare read through `/provider-models`."
           }
         },
         "required": [
@@ -15334,7 +15461,12 @@
           "foldRatioDefault",
           "keyFile",
           "takesWorkspace",
-          "workspace"
+          "workspace",
+          "builtIn",
+          "road",
+          "protocol",
+          "addresses",
+          "models"
         ],
         "description": "Provider: one provider agency carries, with its switch, what it declares and what it has left."
       },
@@ -15446,6 +15578,72 @@
         ],
         "description": "A request allowance as a provider states it (docs/usage-windows.md, 「Balances」): how many requests of the\nday are used, the day's ceiling and how many are left."
       },
+      "ProviderAddress": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "type": "string",
+            "description": "Its label, unique within the provider."
+          },
+          "url": {
+            "type": "string",
+            "description": "The address, ending in the protocol's path: `/chat/completions` for `openai`, `/v1/messages` for `anthropic`."
+          },
+          "mostRuns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its most requests at once, a whole number from 1, or null for no limit of its own.",
+            "default": null
+          }
+        },
+        "required": [
+          "node",
+          "url",
+          "mostRuns"
+        ],
+        "description": "One address of a custom provider."
+      },
+      "CustomProviderModel": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "contextTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its window; null on a model naming a card service."
+          },
+          "answerTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "thinking": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "model",
+          "contextTokens",
+          "answerTokens",
+          "thinking"
+        ],
+        "description": "One model a custom provider lists, its settings the model's own."
+      },
       "ProviderChange": {
         "type": "object",
         "properties": {
@@ -15461,9 +15659,153 @@
               "null"
             ],
             "description": "The workspace its requests are spent in, on a provider that takes one: a workspace's id, or null for the key's\ndefault (docs/provider-presence.md, 「A provider's workspace」); absent leaves it as it stands."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom provider's label."
+          },
+          "protocol": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom provider's protocol, `openai` or `anthropic`."
+          },
+          "keyFile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom provider's saved secret's file name, or null for no key."
+          },
+          "addresses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProviderAddress"
+            },
+            "description": "A custom provider's addresses, the list replaced whole."
+          },
+          "models": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProviderModelEntry"
+            },
+            "description": "A custom provider's models, the list replaced whole."
           }
         },
         "description": "The body that throws a provider's switch."
+      },
+      "ProviderModelEntry": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/ProviderModelSettings"
+          }
+        ],
+        "description": "One entry of a custom provider's model list as a change names it: a model's key, or the key with settings saved\non the model by the registry's rules, which make it where the registry holds none of the key."
+      },
+      "ProviderModelSettings": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contextTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "answerTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "thinking": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "description": "A model's key with the settings a provider's change saves on it."
+      },
+      "ProviderAdd": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its key: a lowercase letter, then lowercase letters, digits and hyphens; none another provider holds."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name a screen shows it by, unique among the providers case aside; its name where absent."
+          },
+          "protocol": {
+            "type": "string",
+            "description": "`openai` or `anthropic`."
+          },
+          "keyFile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The saved secret's file name under the data root's `env/`, or null for an address that takes no key."
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderAddress"
+            }
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderModelEntry"
+            },
+            "default": []
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "On where absent."
+          }
+        },
+        "required": [
+          "name",
+          "protocol",
+          "addresses",
+          "models"
+        ],
+        "description": "The body that adds a custom provider from its whole form (docs/providers.md)."
       },
       "GatewayMemberPage": {
         "type": "object",
@@ -15843,6 +16185,14 @@
               "null"
             ],
             "description": "One plain file name under the data root's `env/`, or null or absent for no key. Agency keeps the name alone."
+          },
+          "mostRuns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its most requests at once, a whole number from 1, or null for no limit of its own; absent leaves it as it\nstands (docs/providers.md, 「One model at several addresses」)."
           }
         },
         "required": [
@@ -25370,6 +25720,16 @@
           }
         }
       },
+      "BuiltIn": {
+        "description": "built-in",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "CheckoutNotMade": {
         "description": "checkout-not-made",
         "content": {
@@ -25922,6 +26282,16 @@
       },
       "PersonalLocalAiWithheld": {
         "description": "personal-local-ai-withheld",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ProviderNameTaken": {
+        "description": "provider-name-taken",
         "content": {
           "application/json": {
             "schema": {

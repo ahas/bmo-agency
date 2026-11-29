@@ -3552,8 +3552,9 @@ them run a browser, and whose a place is.
   5. on a registration the arbiter stands, the arbiter's master answers that every node its card service is
      placed on is held by a claim or a lower tier, so no card can be loaded for it now;
   6. the registration's engine answers that it stands aside, with its reason;
-  7. the registration's most runs at once (its `mostRuns`, `docs/own-llm.md`, 「What a registration holds」) are
-     met: as many jobs at work stand on agents whose road is that registration.
+  7. the registration's most runs at once (its `mostRuns`, or its addresses' mosts added up where every address
+     names one, `docs/own-llm.md`, 「What a registration holds」) are met: as many jobs at work stand on agents
+     whose road is that registration.
   A registration's health is asked once a pass for every registration an agent's road names; a master or an
   engine that does not answer gives no reason, so nothing unknown holds an agent back.
 - **The reasons are said with their figures:** the node's name, the provider's name, the road, when the block

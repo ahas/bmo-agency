@@ -1,6 +1,6 @@
 [package]
 name = "agents-tool"
-description = "Lists, shows, adds, changes and removes a role's agents for the owner's supervisors, through agency's server."
+description = "Lists, shows, adds, changes and removes a role's agents and the providers for the owner's supervisors, through agency's server."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

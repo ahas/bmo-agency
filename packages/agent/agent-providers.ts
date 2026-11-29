@@ -41,13 +41,6 @@ export async function roadService(name: AgentProviderName, model: string, archiv
   return await provider(name, providers).serviceOf?.(model, archive ?? undefined) ?? null;
 }
 
-// Whether a provider carries a line: every line its program carries, where it names none of its own.
-export function carriesWorkLine(name: AgentProviderName, line: string, providers: readonly AgentProvider[] = providerImplementations()): boolean {
-  const lines = provider(name, providers).lines;
-
-  return lines === undefined || lines.includes(line);
-}
-
 // Every program the providers are carried on, each once however many providers it serves.
 export function harnessImplementations(): AgentAdapter[] {
   return [...new Set(providerImplementations().map((one) => one.adapter))];

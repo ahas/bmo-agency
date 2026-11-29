@@ -694,7 +694,8 @@ export interface paths {
         /** Providers in walk order. */
         get: operations["listProviders"];
         put?: never;
-        post?: never;
+        /** Add a custom provider from its form. */
+        post: operations["addProvider"];
         delete?: never;
         options?: never;
         head?: never;
@@ -712,7 +713,8 @@ export interface paths {
         get: operations["getProvider"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove a custom provider; a built-in one is refused. */
+        delete: operations["removeProvider"];
         options?: never;
         head?: never;
         /** Change a provider. */
@@ -3946,7 +3948,7 @@ export interface components {
              * @default []
              */
             advisorWords: string[];
-            /** @description The launch lines its program carries. */
+            /** @description Every launch line, the same on every provider. */
             lines: string[];
             quota: components["schemas"]["ProviderQuota"];
             /** @description Why it cannot answer now, the English sentence, or null where it can. */
@@ -3979,6 +3981,19 @@ export interface components {
              *     out and no new run going out on it (docs/change-branches.md); absent where none goes
              */
             runningWork?: string | null;
+            /** @description Whether the build carries it: a built-in provider is switched and never removed (docs/providers.md). */
+            builtIn: boolean;
+            /** @description The provider a road names to reach it: its own name for a built-in provider, `registered` for a custom one. */
+            road: string;
+            /** @description The shape its addresses are asked in, `openai` or `anthropic`; null for Codex, which stands outside the form. */
+            protocol: string | null;
+            /** @description A custom provider's addresses; null on a built-in provider, whose addresses are its declaration's. */
+            addresses: components["schemas"]["ProviderAddress"][] | null;
+            /**
+             * @description The models a custom provider lists, each as the registry holds it; null on a built-in provider, whose models
+             *     are read through `/provider-models`.
+             */
+            models: components["schemas"]["CustomProviderModel"][] | null;
         };
         /** @description ProviderQuota: what a provider has left as an order reads it. */
         ProviderQuota: {
@@ -4025,6 +4040,33 @@ export interface components {
             /** @description What the allowance covers, a kebab-case word a screen words it by, or null where it covers every request. */
             scope: string | null;
         };
+        /** @description One address of a custom provider. */
+        ProviderAddress: {
+            /** @description Its label, unique within the provider. */
+            node: string;
+            /** @description The address, ending in the protocol's path: `/chat/completions` for `openai`, `/v1/messages` for `anthropic`. */
+            url: string;
+            /**
+             * Format: int64
+             * @description Its most requests at once, a whole number from 1, or null for no limit of its own.
+             * @default null
+             */
+            mostRuns: number | null;
+        };
+        /** @description One model a custom provider lists, its settings the model's own. */
+        CustomProviderModel: {
+            key: string;
+            label: string;
+            model: string;
+            /**
+             * Format: int64
+             * @description Its window; null on a model naming a card service.
+             */
+            contextTokens: number | null;
+            /** Format: int64 */
+            answerTokens: number;
+            thinking: boolean;
+        };
         /** @description The body that throws a provider's switch. */
         ProviderChange: {
             enabled?: boolean | null;
@@ -4033,6 +4075,47 @@ export interface components {
              *     default (docs/provider-presence.md, 「A provider's workspace」); absent leaves it as it stands.
              */
             workspace?: string | null;
+            /** @description A custom provider's label. */
+            label?: string | null;
+            /** @description A custom provider's protocol, `openai` or `anthropic`. */
+            protocol?: string | null;
+            /** @description A custom provider's saved secret's file name, or null for no key. */
+            keyFile?: string | null;
+            /** @description A custom provider's addresses, the list replaced whole. */
+            addresses?: components["schemas"]["ProviderAddress"][] | null;
+            /** @description A custom provider's models, the list replaced whole. */
+            models?: components["schemas"]["ProviderModelEntry"][] | null;
+        };
+        /**
+         * @description One entry of a custom provider's model list as a change names it: a model's key, or the key with settings saved
+         *     on the model by the registry's rules, which make it where the registry holds none of the key.
+         */
+        ProviderModelEntry: string | components["schemas"]["ProviderModelSettings"];
+        /** @description A model's key with the settings a provider's change saves on it. */
+        ProviderModelSettings: {
+            key: string;
+            model?: string | null;
+            /** Format: int64 */
+            contextTokens?: number | null;
+            /** Format: int64 */
+            answerTokens?: number | null;
+            thinking?: boolean | null;
+        };
+        /** @description The body that adds a custom provider from its whole form (docs/providers.md). */
+        ProviderAdd: {
+            /** @description Its key: a lowercase letter, then lowercase letters, digits and hyphens; none another provider holds. */
+            name: string;
+            /** @description The name a screen shows it by, unique among the providers case aside; its name where absent. */
+            label?: string | null;
+            /** @description `openai` or `anthropic`. */
+            protocol: string;
+            /** @description The saved secret's file name under the data root's `env/`, or null for an address that takes no key. */
+            keyFile?: string | null;
+            addresses: components["schemas"]["ProviderAddress"][];
+            /** @default [] */
+            models: components["schemas"]["ProviderModelEntry"][];
+            /** @description On where absent. */
+            enabled?: boolean | null;
         };
         /** @description The gateway's members, in the members file's order. */
         GatewayMemberPage: {
@@ -4205,6 +4288,12 @@ export interface components {
             url: string;
             /** @description One plain file name under the data root's `env/`, or null or absent for no key. Agency keeps the name alone. */
             keyFile?: string | null;
+            /**
+             * Format: int64
+             * @description Its most requests at once, a whole number from 1, or null for no limit of its own; absent leaves it as it
+             *     stands (docs/providers.md, 「One model at several addresses」).
+             */
+            mostRuns?: number | null;
         };
         /** @description ModelCatalogueView: */
         ModelCatalogueView: {
@@ -7787,6 +7876,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description built-in */
+        BuiltIn: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description checkout-not-made */
         CheckoutNotMade: {
             headers: {
@@ -8284,6 +8382,15 @@ export interface components {
         };
         /** @description personal-local-ai-withheld */
         PersonalLocalAiWithheld: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description provider-name-taken */
+        ProviderNameTaken: {
             headers: {
                 [name: string]: unknown;
             };
@@ -10055,6 +10162,33 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    addProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderAdd"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Provider"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["ProviderNameTaken"];
+        };
+    };
     getProvider: {
         parameters: {
             query?: never;
@@ -10077,6 +10211,30 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    removeProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["BuiltIn"];
         };
     };
     changeProvider: {
@@ -10104,7 +10262,9 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["BuiltIn"];
         };
     };
     listGatewayMembers: {

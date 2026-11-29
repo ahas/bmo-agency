@@ -114,7 +114,7 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
   Ok(out)
 }
 
-// Every provider the build carries for a road's chooser, each with the lines its program carries and how it
+// Every provider the build carries for a road's chooser, each with every line, alike on each, and how it
 // stands for the person: `off` `owner` where the owner's switch holds it, `chain` where their chain closes it
 // with `from`, the link that said so, and null where its sources stand open for them
 // (docs/supply.md, 「A closed provider is read as closed, not as absent」).
@@ -128,7 +128,7 @@ async fn providers_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refu
     out.push(json!({
       "name": name,
       "label": declared.label,
-      "lines": declared.lines,
+      "lines": policy::run_lines::RUN_LINES.names(),
       "off": off.as_ref().map(|off| off.word()),
       "from": off.as_ref().and_then(|off| off.link()),
     }));
@@ -357,7 +357,7 @@ impl Route for OwnAgentChange {
         .await?
         .required("road-choice-withheld", "choose a road")?;
       own_agents::carried(ground, person, road.as_ref()).await?;
-      agent = own_agents::laid(ground, &role.role, agent, road.as_ref()).await?;
+      agent = own_agents::laid(ground, agent, road.as_ref()).await?;
     }
 
     if let Some(enabled) = body.get("enabled") {
@@ -413,7 +413,7 @@ impl Route for OwnAgentBack {
       })?;
     let agent = match role_agents::named(call.store(), &name).await? {
       Some(agent) if agent.owner_account == Some(person) => {
-        let mut agent = own_agents::laid(ground, &role.role, agent, seat.road.as_ref()).await?;
+        let mut agent = own_agents::laid(ground, agent, seat.road.as_ref()).await?;
 
         agent.enabled = true;
         agent

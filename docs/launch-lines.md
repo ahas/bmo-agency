@@ -28,9 +28,9 @@
   a side effect of other work and never to a line the item does not need.
 - **Which provider carries a piece of work is a different question** and is not settled here: every
   supervisor and every agent of a role stands on one road in agency's store, the owner sets it in the
-  console, the program that runs the work follows from the road's provider (`docs/provider-order.md`), and a
-  provider whose program cannot carry that work's line is refused as a road rather than silently standing in
-  for it.
+  console, and the program that runs the work follows from the road's provider (`docs/provider-order.md`).
+  Every provider stands on every line: no provider declares lines of its own, and none is refused as a road
+  for the line its work runs on.
 - **The model, the effort and the thinking are the road's.** A supervisor's turn and a role's run go out with
   the model, the effort level and the thinking its road names (`docs/provider-order.md`, 「Effort and
   thinking」). On Claude Code the level is the
@@ -137,25 +137,18 @@
   and a headless run of any of them is the same program on the same gateway.
 - Which provider runs a piece of work is its road's, judged for quota and whether it can answer now
   (`docs/provider-order.md`, 「Whether a road can answer」), so a program is picked in exactly one place.
-- **What a route may promise is what the program really carries.** Each harness says what its
-  program offers — a gate on every tool call, a tool set made of the MCP servers it is handed alone
-  — and each line what it needs of its program: Claude Code offers both and so carries every line;
-  Codex and dsh offer no gate on a tool call and carry a chat round and a job, each as a portable run the
-  fallback runner hands over; dsh with every tool row of its own off also carries the search line,
-  whose tools are the run's MCP servers alone, and the browse line stays Claude Code's.
-- **A runner line's apart session goes out on any road whose program carries the line.** A consumer
+- **A runner line's apart session goes out on any road.** A consumer
   that composes a runner's instructions itself starts an apart session on the line with them
   (`docs/api.md`, 「sessions」) and names the provider and model: on Claude Code each turn is a run apart in a
   pane of its own; on a road whose program carries its own turns — a member road's, the registry's — each turn
   goes into a place of the session's own, composed as a worker's job on that road is (the member's or the
   registration's home, window, answer ceiling and wait), with the line's instructions as its system prompt,
   the line's MCP servers as its tools and nothing of the program's own, and the session token its place
-  carries issued with the labels and the capabilities the session named. A provider whose program does not
-  carry the line refuses the start.
-- A role names the one line its runs go out on and a supervisor stands on the chat line, so a provider
-  whose program does not carry that line, or that cannot be used here (no Codex executable, no gateway
-  key, no OpenRouter key, no DeepSeek key file), is offered on the console as unavailable with the reason
-  beside it and refused by the control API as an entry of the order.
+  carries issued with the labels and the capabilities the session named. A provider agency does not carry, or
+  one the owner switched off, refuses the start.
+- A role names the one line its runs go out on and a supervisor stands on the chat line; a provider that
+  cannot be used here (no Codex executable, no gateway key, no OpenRouter key, no DeepSeek key file) is
+  offered on the console as unavailable with the reason beside it, whatever the line.
 - The lines themselves are the owner's alone: a flag added, removed or reordered rewrites the prefix
   every warm session of that line stands on, so what an implementation may not do is move one.
 ## What is fixed
@@ -168,8 +161,7 @@
   translator's is its role's and purpose's, whole.
 - **Chat session** (`chatArgs`): the model, effort and thinking the supervisor's road names, read out of
   agency's store at every launch (`docs/provider-order.md`). None is written in code and no constant stands
-  behind any — a supervisor always names a road, and a provider that cannot carry the chat line is refused as
-  the road is written. The console is the one place
+  behind any — a supervisor always names a road. The console is the one place
   they are chosen, and the line, the record of the session, the keepalive's cache policy and the check for a
   runtime downgrade all read that one answer. The system prompt is the layers `docs/prompt-layers.md` states,
   each whole (`docs/agent-documents.md`, 「A supervisor of the window shape」): the platform's harness opening,
@@ -423,7 +415,9 @@
   「translations」), on the first road of the translator role's agents that can answer (`docs/provider-order.md`,
   「Whether a road can answer」). A translation holds no seat of the role: it goes out with the effort and the
   advisor of the agent that road was taken from, the first agent standing on it that carries no run, else the
-  first that does (`docs/role-agents.md`, 「Which agent a run takes」). On the registry's provider, the registered translation model answers. Its system prompt is the translator role's prompt
+  first that does (`docs/role-agents.md`, 「Which agent a run takes」). A translation, and an app review on the same
+  runner, goes out on Claude Code as a run of the CLI, and on every provider the gateway serves — the registry's
+  and each member road's — as one request with no tools to the gateway under the road's model. On the registry's provider, the registered translation model answers. Its system prompt is the translator role's prompt
   as the store holds it (`docs/agent-roles.md`) and then the instructions of the purpose asked —
   `prompts/agents/translator/instructions.md` for a document's part, `worker.md` for a text a job reads,
   `record.md` for a job's record the owner reads, that one after the plain-writing rulebook, and the

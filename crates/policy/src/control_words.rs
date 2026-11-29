@@ -21,14 +21,12 @@ pub struct FallbackWords {
   pub models_retired: String,
   pub order: String,
   pub all_off: String,
-  pub not_carried: String,
   pub provider_switch: String,
   pub run_mode: String,
   pub unknown_action: String,
   pub not_offered: String,
   pub cell_off: String,
   pub cell_off_detail: String,
-  pub cell_not_carried_detail: String,
   pub cell_unsettled: String,
   pub cell_unsettled_detail: String,
   pub cell_unresolved: String,
@@ -171,7 +169,6 @@ pub struct AgentsWords {
   pub model_registration_missing: String,
   pub model_route_only: String,
   pub model_provider: String,
-  pub model_line: String,
   pub model_none: String,
 }
 
@@ -316,6 +313,46 @@ pub struct RegistryWords {
   pub key_file_name: String,
   /// An address that both gives a key and names a key file.
   pub key_both: String,
+  /// With `{name}`, `{node}` and `{provider}`.
+  pub provider_address: String,
+  /// With `{name}` and `{provider}`.
+  pub provider_card: String,
+  /// With `{provider}`.
+  pub listed_by: String,
+  pub messages_shape: String,
+  pub address_most: String,
+}
+
+/// Providers in one form (docs/providers.md).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProvidersWords {
+  /// With `{name}`.
+  pub built_in: String,
+  /// With `{name}`.
+  pub unknown: String,
+  /// With `{name}`.
+  pub name_taken: String,
+  /// With `{label}` and `{other}`.
+  pub label_taken: String,
+  /// With `{most}`.
+  pub label: String,
+  pub protocol: String,
+  pub addresses: String,
+  /// With `{node}`.
+  pub node_twice: String,
+  /// With `{node}`, `{provider}` and `{joined}`.
+  pub node_long: String,
+  pub models: String,
+  /// With `{model}`.
+  pub model_twice: String,
+  /// With `{model}`.
+  pub not_registered: String,
+  /// With `{model}`.
+  pub card_model: String,
+  /// With `{model}` and `{node}`.
+  pub node_taken: String,
+  pub fields: String,
 }
 
 /// The model catalogue.
@@ -389,6 +426,7 @@ pub struct ControlWords {
   pub generation: GenerationWords,
   pub tiers: TiersWords,
   pub registry: RegistryWords,
+  pub providers: ProvidersWords,
   pub models: ModelsWords,
   pub supervisor_roster: SupervisorRosterWords,
   pub supervisor_reset: SupervisorResetWords,

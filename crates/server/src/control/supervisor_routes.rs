@@ -320,14 +320,13 @@ async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<
     "answerTokens": named("answerTokens").unwrap_or_else(|| json!(kept.and_then(|road| road.answer_tokens))),
     "advisor": advisor_of(body, kept),
   }]);
-  let judged =
-    order::judge(Judging::of(ground), &ground.machine(), CHAT_LINE, &entry, order::Empty::Refused)
-      .await
-      .map_err(|refusal| {
-        let field = if refusal.field == order::ADVISOR { order::ADVISOR } else { "provider" };
+  let judged = order::judge(Judging::of(ground), &ground.machine(), &entry, order::Empty::Refused)
+    .await
+    .map_err(|refusal| {
+      let field = if refusal.field == order::ADVISOR { order::ADVISOR } else { "provider" };
 
-        bad(field, refusal.error)
-      })?;
+      bad(field, refusal.error)
+    })?;
 
   Ok(judged.entries.into_iter().next())
 }

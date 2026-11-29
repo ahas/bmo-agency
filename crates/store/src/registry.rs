@@ -41,8 +41,19 @@ pub struct Registration {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegisteredAddress {
   pub node: String,
-  /// The OpenAI-compatible chat completions address.
+  /// The address: an OpenAI-compatible chat completions address, or an Anthropic-compatible messages address
+  /// where its protocol says so.
   pub url: String,
+  /// The shape it is asked in, `openai` or `anthropic` (docs/providers.md, 「The form」).
+  pub protocol: String,
+  /// The custom provider that laid it, none for the model's own address (docs/providers.md, 「A custom
+  /// provider's addresses on its models」).
+  pub provider: Option<String>,
+  /// The provider's own label of the address, which its seat is counted under across every model it serves.
+  pub provider_node: Option<String>,
+  /// How many requests it is sent at once, none for no limit of its own (docs/providers.md, 「One model at
+  /// several addresses」).
+  pub most_runs: Option<i64>,
   /// The key's file under the data root's `env/`, absent where the address takes no key.
   pub key_file: Option<String>,
   /// Whether agency wrote that file.
@@ -74,8 +85,8 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
   .fetch_all(&mut *store)
   .await?;
   let addresses = sqlx::query(
-    "SELECT registration, node, url, key_file, key_owned, placed_at, role_files, reach_port \
-     FROM registered_model_addresses ORDER BY registration, position, node",
+    "SELECT registration, node, url, key_file, key_owned, placed_at, role_files, reach_port, protocol, provider, \
+     most_runs FROM registered_model_addresses ORDER BY registration, position, node",
   )
   .fetch_all(&mut *store)
   .await?;
@@ -88,9 +99,18 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
       if address.try_get::<String, _>("registration")? != name {
         continue;
       }
+      let node: String = address.try_get("node")?;
+      let provider: Option<String> = address.try_get("provider")?;
       served.push(RegisteredAddress {
-        node: address.try_get("node")?,
+        provider_node: provider
+          .as_deref()
+          .and_then(|provider| node.strip_prefix(&format!("{provider}-")))
+          .map(str::to_owned),
+        node,
         url: address.try_get("url")?,
+        protocol: address.try_get("protocol")?,
+        provider,
+        most_runs: whole(address, "most_runs")?,
         key_file: address.try_get("key_file")?,
         key_owned: flag(address, "key_owned")?,
         placed_at: whole(address, "placed_at")?,

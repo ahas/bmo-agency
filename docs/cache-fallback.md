@@ -472,9 +472,8 @@ When a demotion first catches — when a healthy session first drops — two thi
     what a provider has left」);
   - **no login open** — where it holds logins, none of its logins is open by the account judgement
     below, each account's own reason beside it.
-- **A provider whose program does not carry a row's line is never that row's road**
-  (`docs/provider-order.md`, 「What a road is」), so availability is asked only of providers that carry
-  it. Whether a provider has quota is asked beside availability, never in place of it
+- **Every provider of a row's order is asked,** whatever the row's line, since every provider stands on
+  every line (`docs/provider-order.md`, 「What a road is」). Whether a provider has quota is asked beside availability, never in place of it
   (`docs/usage-windows.md`, 「What reads a provider's quota」).
 - **A road whose provider cannot answer now takes no run,** and says its reason; an account the judgement
   closes is passed over inside the Claude Code road.
@@ -667,8 +666,8 @@ When a demotion first catches — when a healthy session first drops — two thi
   - **A job's turn goes out on its agent's road.** The launch asks the road judgement as the job's work parts
     are read (`docs/api.md`, 「assignments and jobs」), and the turn goes on in the role's session kept at that
     path on that provider and model where one is valid (`docs/sessions.md`, 「A role's session」).
-- **A search or a browse run goes out on the road of its role's agent** like any role's run, each such road
-  one whose program carries its line (`docs/agent-roles.md`, 「The voyager and the seeker roles」).
+- **A search or a browse run goes out on the road of its role's agent** like any role's run, on whichever
+  provider that road names (`docs/agent-roles.md`, 「The voyager and the seeker roles」).
 
 ### A turned-off provider is not used
 

@@ -884,7 +884,7 @@ async fn most_runs_met<C: ConnectionTrait>(db: &C, road: &Entry) -> Result<Optio
     return Ok(None);
   };
 
-  if held.most_runs.is_none_or(|most| most < 1) {
+  if held.most_at_once().is_none() {
     return Ok(None);
   }
 

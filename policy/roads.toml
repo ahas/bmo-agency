@@ -15,8 +15,6 @@ quota = "its {window} window is full"
 # A provider that holds logins, none of the logins the run may go out on open; each login's own reason
 # follows it.
 no_login = "no login of it is open"
-# A provider on the road a caller named whose program does not carry the row's line.
-uncarried = "its program does not carry the {line} line"
 # A provider on the road a caller named that does not list the model named.
 unlisted = "it lists no model {model}"
 
@@ -40,8 +38,6 @@ named = "Nothing can carry the work on the road it was asked on."
 provider = "{provider}: {reason}"
 reopens = "The first road reopens on its own at {at}."
 person = "To reopen {provider} now: {command}"
-# The providers on whose program a row's line cannot go out, where some are: the line and what it needs.
-uncarried = "{providers}: no program of theirs carries the {line} line, which needs {needs}."
 
 [job]
 # The line a job's prompt is opened with as it goes out again on the next road, ahead of its own words.

@@ -754,10 +754,10 @@ async fn a_run_reads_its_prompt_bundles_and_threshold_off_the_agent_it_is_let_in
 }
 
 // A role that holds no agent is given its agents from what its row names (docs/role-agents.md, 「The roles the
-// policy seeds」): as many as its count, each on the first road of its order whose program carries the role's
-// line, or on the provider forced on it.
+// policy seeds」): as many as its count, each on the first road of its order, whatever its line, since every
+// provider stands on every line (docs/providers.md), or on the provider forced on it.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_role_is_given_its_agents_on_the_first_road_of_its_order_that_carries_its_line() {
+async fn a_role_is_given_its_agents_on_the_first_road_of_its_order_whatever_its_line() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
@@ -808,7 +808,7 @@ async fn a_role_is_given_its_agents_on_the_first_road_of_its_order_that_carries_
   assert_eq!(
     roads,
     [
-      // The worker line and the search line stand on the order's first road.
+      // The worker, search, browse and translate lines all stand on the order's first road.
       ("worker", 2, "deepseek".to_owned(), "deepseek-flash".to_owned(), Some("high".to_owned())),
       (
         "voyager",
@@ -817,15 +817,14 @@ async fn a_role_is_given_its_agents_on_the_first_road_of_its_order_that_carries_
         "deepseek-flash".to_owned(),
         Some("high".to_owned())
       ),
-      // The browse line is carried by Claude Code alone, and the translate line by no road before the registry.
+      ("seeker", 2, "deepseek".to_owned(), "deepseek-flash".to_owned(), Some("high".to_owned())),
       (
-        "seeker",
+        "translator",
         2,
-        "claude-code".to_owned(),
-        "claude-opus-5-5".to_owned(),
+        "deepseek".to_owned(),
+        "deepseek-flash".to_owned(),
         Some("high".to_owned())
       ),
-      ("translator", 2, "registered".to_owned(), "flash-next-coder".to_owned(), None),
       // A forced provider stands on its forced model, at the effort the order names for it.
       (
         "producer",
@@ -1299,8 +1298,8 @@ async fn an_ask_is_judged_only_while_it_holds_its_role() {
 // A slot of a role whose agents follow their asker while naming roads of their own (docs/role-agents.md, 「An agent
 // that follows its asker」): the transliterator, seeded on its own roads, keeps them when a supervisor asks; set
 // following its asker, it goes out on its asking supervisor's road; on its agent's
-// own road where no supervisor asks or the asker's road cannot answer, as OpenRouter's, whose program does not
-// carry the search line, cannot; and on its own road alone once the agent's own setting says it does not follow.
+// own road where no supervisor asks or the asker's road cannot answer, as OpenRouter's, whose balance is spent,
+// cannot; and on its own road alone once the agent's own setting says it does not follow.
 // A turn's entry is the asker's on the asker's provider and the agent's own elsewhere.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_its_own() {

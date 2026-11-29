@@ -73,16 +73,16 @@ fn unprocessable(error: impl Into<String>) -> Refused {
 }
 
 /// A composition a caller wrote, judged: its shape, every role one agency holds, at most the policy's agents a
-/// role, and each road judged against its role's line as an agent's road is.
+/// role, and each road judged as an agent's road is.
 pub async fn judge(ground: &Ground, value: &Value) -> Result<Composition, Refused> {
   let composition: Composition = serde_json::from_value(value.clone()).map_err(|why| {
     unprocessable(format!("A composition is {{ roles: {{ <role>: {{ off, agents }} }} }}: {why}"))
   })?;
 
   for (name, said) in &composition.roles {
-    let Some(role) = agent_roles::named(&ground.db, name).await? else {
+    if agent_roles::named(&ground.db, name).await?.is_none() {
       return Err(unprocessable(agent_roles::unknown(name)));
-    };
+    }
     let agents = said.agents.as_deref().unwrap_or_default();
 
     if agents.len() > ORGANISATION.composition.most_agents {
@@ -100,7 +100,7 @@ pub async fn judge(ground: &Ground, value: &Value) -> Result<Composition, Refuse
       }
 
       if road.provider.is_some() {
-        crate::control::role_agents::judged(ground, &role, fresh(name, None), &road_body(road)).await?;
+        crate::control::role_agents::judged(ground, fresh(name, None), &road_body(road)).await?;
       }
     }
   }
@@ -277,7 +277,7 @@ async fn seat(
   agent.added_at = crate::now_ms();
 
   match road {
-    Some(road) => crate::control::role_agents::judged(ground, role, agent, &road_body(road)).await,
+    Some(road) => crate::control::role_agents::judged(ground, agent, &road_body(road)).await,
     None => Ok(agent),
   }
 }

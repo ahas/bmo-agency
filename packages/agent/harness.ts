@@ -342,11 +342,9 @@ export interface AgentAdapter {
   // stream it is: its own, which a road carrying the program under another name still prints.
   // Absent where it prints nothing the log reads as events.
   streamFormat?: AgentProviderName;
-  // What this program can really give a line. A program that cannot withhold its own tools or
-  // gate each call cannot be a runner however plainly a route says it is, and a route saying so
-  // would only buy a run that threw on its first answer — so the implementation names what it
-  // offers, and a provider whose program does not carry a line is refused for every work key on
-  // that line, with the reason shown where the owner chooses.
+  // What this program can really give a line: a gate on each tool call, a tool set of the MCP
+  // servers it is handed alone. The implementation names what it offers; no provider is refused a
+  // line for it.
   offers: readonly RunCapability[];
   // The word this harness's own program understands as an order to fold the session it is
   // resuming. Only the harness knows it, so a caller that wants a fold asks for this rather than
@@ -522,9 +520,6 @@ export interface AgentProvider {
   // The model is looked up in the archive given, or the provider settings' archive where none is.
   // Absent on every provider whose runs are a program's.
   serviceOf?(model: string, archive?: Archive): Promise<OwnLlmService | null>;
-  // The lines the provider carries, where it carries fewer than its program could: a key on any other
-  // line is not offered it and never walks to it. Absent where every line its program carries is its.
-  lines?: readonly RunLine[];
   // Where a new session of this run is to stand, for a provider whose model is served in several
   // places and whose session must keep to one of them: the provider chooses, records its choice, and
   // answers the place, or null where the model has one place only. Absent on every other provider.

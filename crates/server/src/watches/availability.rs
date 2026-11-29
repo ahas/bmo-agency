@@ -86,7 +86,7 @@ pub fn health_unusable(held: &Registration, aside: Option<&str>) -> Option<Strin
 
 /// Whether a registration's most runs are met by `runs` jobs at work on it: why, where they are.
 pub fn most_runs_met(held: &Registration, runs: usize) -> Option<String> {
-  let most = held.most_runs.filter(|most| *most > 0)?;
+  let most = held.most_at_once()?;
 
   (i64::try_from(runs).unwrap_or(i64::MAX) >= most).then(|| {
     fill_marks(

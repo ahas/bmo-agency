@@ -92,7 +92,6 @@ pub struct Answer {
 pub struct Refused {
   pub no_pin: String,
   pub no_provider: String,
-  pub no_line: String,
   pub no_model: String,
   pub echoed: String,
   pub empty: String,

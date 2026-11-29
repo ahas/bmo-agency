@@ -14,9 +14,12 @@ for name in ("litellm", "litellm.integrations"):
     sys.modules[name] = types.ModuleType(name)
 sys.modules["litellm.integrations.custom_logger"] = custom_logger
 
-# The proxy's router, which holds one table entry: pair-0-1 with thinking off by its template words.
+# The proxy's router: pair-0-1 with thinking off by its template words, and messages-model at an Anthropic-compatible
+# address.
 class Router:
     def get_model_list(self, model_name=None):
+        if model_name == "messages-model":
+            return [{"litellm_params": {"model": "anthropic/served"}}]
         return [{"litellm_params": {"chat_template_kwargs": {"enable_thinking": False}}}] if model_name == "pair-0-1" else []
 proxy_server = types.ModuleType("litellm.proxy.proxy_server")
 proxy_server.llm_router = Router()
@@ -87,6 +90,14 @@ describe("the gateway's sampling hook", () => {
     expect(entry!.chat_template_kwargs).toEqual({ enable_thinking: false, preserve_thinking: true });
     expect(own!.chat_template_kwargs).toEqual({ enable_thinking: true, preserve_thinking: true });
     expect(unknown!.chat_template_kwargs).toEqual({ preserve_thinking: true });
+  });
+
+  test("writes no template words for an Anthropic-compatible address, which has no chat template", async () => {
+    const header = { "x-bmo-sampling": JSON.stringify({ temperature: 0.6, chat_template_kwargs: { preserve_thinking: false } }) };
+    const [messages] = await hook([{ ...sent(header), model: "messages-model" }]);
+
+    expect(messages!.temperature).toBe(0.6);
+    expect(messages!.chat_template_kwargs).toBeUndefined();
   });
 
   test("takes the thinking of every answer before the last question out where the template is told not to keep it", async () => {

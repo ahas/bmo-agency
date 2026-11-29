@@ -46,7 +46,7 @@ use tokio::task::JoinHandle;
 
 use crate::costs::{Cost, Records};
 use crate::door::{Door, Seat};
-use crate::lines::Lines;
+use crate::lines::{Line, Lines, Pass};
 use crate::streams::{SESSION_HEADER, Streams};
 use crate::supply::{Payer, Supply};
 use crate::table::Owner;
@@ -370,7 +370,7 @@ impl Front {
 
   /// Every registration by its name, with its most runs at once as the registry now reads, none where it holds no
   /// number: its requests stand in its line, and those beyond its most wait at the front until one in hand ends.
-  pub fn know_lines(&self, registrations: HashMap<String, Option<usize>>) {
+  pub fn know_lines(&self, registrations: HashMap<String, Line>) {
     self.lines.know(registrations);
   }
 
@@ -541,6 +541,24 @@ impl Front {
     Ok((Bytes::from(serde_json::to_vec(&named).expect("a body read is written")), Some(seat)))
   }
 
+  // The body a model request is sent with: as it came, or, where its line chose the node of a registration of
+  // several addresses, its model renamed `<name>@<node>` of that node, if the table serving holds that entry; a
+  // table not yet serving a node the registry newly holds is sent the registration's name, as it came.
+  fn sent_body(bytes: &Bytes, pass: Option<&Pass>, names: &BTreeSet<String>) -> Bytes {
+    let Some(sent_as) = pass.and_then(Pass::sent_as).filter(|name| names.contains(*name)) else {
+      return bytes.clone();
+    };
+    let Ok(mut named) = serde_json::from_slice::<Value>(bytes) else {
+      return bytes.clone();
+    };
+    let Some(fields) = named.as_object_mut() else {
+      return bytes.clone();
+    };
+
+    fields.insert("model".to_owned(), Value::String(sent_as.to_owned()));
+    Bytes::from(serde_json::to_vec(&named).expect("a body read is written"))
+  }
+
   /// One request, refused without the key, else carried to the child serving now and its answer
   /// carried back as it comes.
   pub async fn handle(self: &Arc<Self>, request: Request) -> Response {
@@ -587,26 +605,25 @@ impl Front {
       if let Some(refusal) = withheld {
         return refusal;
       }
-      // A model request waits its turn in its registration's line, and holds its place until its answer ends.
+      // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
+      // holds both places until its answer ends.
       let pass = match model.as_deref() {
         Some(named) if carding => self.lines.enter(named).await,
         _ => None,
       };
       let door = self.door.as_ref().filter(|_| carding && self.stands());
-      match (door, model.as_deref()) {
+      let (bytes, seat) = match (door, model.as_deref()) {
         (Some(door), Some(named)) => match self.carded(door, bytes, named, &terms_of(&parts.headers)).await
         {
-          Ok((bytes, seat)) => {
-            let resend = pass.is_some().then(|| bytes.clone());
-            (Body::from(bytes), model, (seat, pass), resend)
-          }
+          Ok(carded) => carded,
           Err((status, said)) => return text(status, said),
         },
-        _ => {
-          let resend = pass.is_some().then(|| bytes.clone());
-          (Body::from(bytes), model, (None, pass), resend)
-        }
-      }
+        _ => (bytes, None),
+      };
+      // A request holding a place is written out once the child it goes to is known, named for the node its
+      // seat is at where that child serves the node's entry.
+      let resend = pass.is_some().then(|| bytes.clone());
+      (Body::from(bytes), model, (seat, pass), resend)
     } else {
       (body, None, (None, None), None)
     };
@@ -651,15 +668,21 @@ impl Front {
       .insert(header::HOST, HeaderValue::from_str(&format!("127.0.0.1:{port}")).expect("an address"));
     let target = parts.uri.path_and_query().map_or("/", |at| at.as_str()).to_owned();
     parts.uri = target.parse().expect("a path and query read off a request");
-    let mut body = Some(body);
+    let mut body = resend.is_none().then_some(body);
 
-    // A request on a registration its engine answers busy is not handed back: it gives its place in the line
-    // back, waits for a request in hand to end or for the engine's own word on when to ask again, stands at the
-    // end of its line again and is sent once more, for as long as its caller waits.
+    // A request on a registration its engine answers busy is not handed back: it gives its places back, waits
+    // for a request in hand to end or for the engine's own word on when to ask again, stands at the end of its
+    // line again, under the name it came with, so it may be given another node's seat, and is sent once more,
+    // named for that node, for as long as its caller waits.
     let (answer, connection) = loop {
       let sent = match body.take() {
         Some(body) => body,
-        None => Body::from(resend.clone().unwrap_or_default()),
+        None => Body::from(
+          resend
+            .as_ref()
+            .map(|bytes| Self::sent_body(bytes, pass.as_ref(), &serving.names))
+            .unwrap_or_default(),
+        ),
       };
       let upstream = hyper::Request::from_parts(head_of(&parts), sent);
       // No wait of the front's own: a slow card may write nothing for minutes, and the request's own wait

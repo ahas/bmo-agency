@@ -1,7 +1,7 @@
 use policy::providers::*;
 
 #[test]
-fn every_provider_reads_and_names_the_lines_its_program_carries() {
+fn every_provider_reads_and_says_why_its_effort_is_refused() {
   for declared in [
     &claude_code::CLAUDE_CODE.declared,
     &codex::CODEX.declared,
@@ -9,7 +9,6 @@ fn every_provider_reads_and_names_the_lines_its_program_carries() {
     &registered::REGISTERED.declared,
   ] {
     assert!(!declared.label.is_empty());
-    assert!(declared.carries("chat"), "{} carries the chat", declared.label);
     assert!(
       declared.effort.launch == Launch::Either || declared.effort.fault.is_some(),
       "{} says why",
@@ -30,13 +29,6 @@ fn a_launch_rule_holds_what_each_provider_declares() {
     Some("This harness requires explicit effort")
   );
   assert_eq!(claude_code::CLAUDE_CODE.declared.effort.vocabulary().first(), Some(&None));
-}
-
-#[test]
-fn deepseek_carries_the_search_line_and_claude_code_alone_the_browse_line() {
-  assert!(deepseek::DEEPSEEK.declared.carries("search"));
-  assert!(!deepseek::DEEPSEEK.declared.carries("browse"));
-  assert!(claude_code::CLAUDE_CODE.declared.carries("browse"));
 }
 
 #[test]

@@ -319,7 +319,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   room's `supervisors` list, and asks `POST /supervisors` for the supervisor's half. Agency holds no room's
   list.
 - **A road is refused** 400 `bad-request` with `field` beside `error`, naming the field: no provider or no
-  model, a provider agency does not carry, a provider whose program does not carry the chat line, a model the
+  model, a provider agency does not carry, a model the
   provider does not hold — a catalogue that reads and does not name it, a member its gateway road does not
   hold, a registration with no address —, an effort the model does not take, and an advisor (`field`
   `advisor`) on a provider that takes none, one that is neither a model the catalogue holds nor a family word,
@@ -574,7 +574,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   supplied that no longer stands), `supplied` (`road`, its `provider`, `model` and `effort` or null to follow the
   asker, and `from`, the link whose composition supplied it or null for the platform's own rule; null for an agent
   of the person's own) and `changed`; and `providers`, every provider the build carries with its `name`, `label`
-  and `lines`, each with `off` — `owner` where the owner's switch stands it off, `chain` where the person's chain
+  and `lines`, every line agency runs and the same on each, each with `off` — `owner` where the owner's switch stands it off, `chain` where the person's chain
   closes it, `from` naming the link that said so, and null where its sources stand open for the person
   (`docs/supply.md`, 「A closed provider is read as closed, not as absent」).
 - **`GET /own-agents/{ownerAccount}/models/{providerName}`** answers `provider` and `models`, the provider's offered
@@ -718,9 +718,9 @@ standing branch checkout. Its prompt is the caller's, whole, and its answer is t
 carry no clock: each lasts until it ends or is stopped. A start that hands no instructions opens on the role's
 prompt. Beside them its road is checked, and the start may name the rest below:
 
-- **The road's check:** a provider agency does not carry, one the owner switched off, or one whose program does
-  not carry the line — the slot's for a role's session, the one named for a conversation — is refused 503
-  `line-not-carried`, the sentence saying which (`docs/launch-lines.md`, 「Providers and what a route may
+- **The road's check:** a provider agency does not carry, or one the owner switched off, is refused 503
+  `line-not-carried` on whatever line the session stands — the slot's for a role's session, the one named for
+  a conversation — the sentence saying which (`docs/launch-lines.md`, 「Providers and what a route may
   promise」).
 - **`demandId` and `within`:** on a registration naming a card service, a granted demand of the caller's
   own that every turn of the session stands on, with no other asked, or the caller's granted demand each
@@ -1188,9 +1188,11 @@ node's link keeps of that checkout instead.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/providers` | Every provider agency carries, with its switch and what it has left. |
+| GET | `/providers` | Every provider, built-in and custom, with its switch, its form and what it has left. |
+| POST | `/providers` | Add a custom provider from its form (`docs/providers.md`). |
 | GET | `/providers/{providerName}` | One provider. |
-| PATCH | `/providers/{providerName}` | Throw the owner's switch on a provider, or set the workspace its requests are spent in where it takes one (`docs/provider-presence.md`, 「A provider's workspace」); thrown off while a run goes out on it, the answer names `runningWork` `run-to-end` (`docs/change-branches.md`). |
+| PATCH | `/providers/{providerName}` | Throw the owner's switch on a provider, or set the workspace its requests are spent in where it takes one (`docs/provider-presence.md`, 「A provider's workspace」); change the fields of a custom provider's form the body names; thrown off while a run goes out on it, the answer names `runningWork` `run-to-end` (`docs/change-branches.md`). |
+| DELETE | `/providers/{providerName}` | Remove a custom provider; a built-in one is refused. |
 | GET | `/models` | The registered models the caller reaches. |
 | POST | `/models` | Register a model. |
 | GET | `/models/{modelKey}` | One registered model the caller reaches, and its health. |
@@ -1209,7 +1211,8 @@ node's link keeps of that checkout instead.
 | PATCH | `/gateway-members/{memberName}` | Set or take away a member's owner. |
 
 Each provider answers `name`, `code` (its name, the kebab-case word a screen words it by), `label`,
-`enabled`, `registered`, `gateway`, its `lines`, and `quota`: what it has left as the order reads it
+`enabled`, `registered`, `gateway`, `lines`, every line agency runs, the same on every provider since every
+provider stands on every line, and `quota`: what it has left as the order reads it
 (`docs/provider-order.md`, 「Quota: what a provider has left」) — `left`, a fraction from 0 to 1 or null where
 it reports none, `window`, the name of the window that counted, `balance` for a provider that keeps one,
 with `currency` and `balanceSeenAt`, the currency it is in and when it was seen in epoch seconds,
@@ -1259,6 +1262,40 @@ A provider's change throws the owner's switch on it; the last provider left on i
 nothing would answer. A provider that is off answers on no road (`docs/provider-order.md`, 「The owner's
 switch on a provider」).
 
+Every provider answers its place in the form (`docs/providers.md`): `builtIn`, whether the build carries it;
+`road`, the provider a road names to reach it, its own name for a built-in provider and `registered` for a
+custom one; and `protocol`, `openai` or `anthropic`, null for Codex, which stands outside the form. A custom
+provider answers the rest of its form beside them: `keyFile`, the saved secret's name or null; `addresses`, each
+`node`, `url` and `mostRuns`, a whole number from 1 or null; and `models`, each model it lists as the registry
+holds it, `key`, `label`, `model`, `contextTokens`, `answerTokens` and `thinking`. A built-in provider answers
+`addresses` and `models` null, its own declaration's, read through `/provider-models`. Every other field a custom
+provider answers is the registry's provider's, whose road it goes out on, and its `reason` and `reasonCode` are
+null. The list answers the built-in providers in the build's order, then the custom ones in the order they were
+added.
+
+`POST /providers` adds a custom provider: `name`, the registry's rule for a name and none another provider holds,
+refused 409 `provider-name-taken`; `label`, its name where none is given; `protocol`; `keyFile`, a file under the data root's `env/`, by
+the registry's rule for a key file, or null; `addresses`, one or more, each `node`, `url` held to the protocol's path (`/chat/completions`
+for `openai`, `/v1/messages` for `anthropic`) and `mostRuns`; `models`, each a model's key, or an object of `key`
+with any of `model`, `contextTokens`, `answerTokens` and `thinking`, saved on the model by the registry's rules and
+making it where the registry holds none of the key; and `enabled`, on where absent. It answers 201 with the
+provider as the read answers it. A field the form refuses is 400 with the sentence and its `field`: a label another
+provider is shown by, case aside; a node label twice, or one whose joined label (the provider's name, a hyphen and
+the node label) the registry's rule refuses; a model twice, one the registry holds none of with no settings
+named, or one naming a card service; a model's own address under the joined label.
+
+A custom provider's `PATCH` takes any of `label`, `protocol`, `keyFile`, `addresses`, `models` and `enabled`, a
+list replacing the list it names whole; any other field is 400. A built-in provider's `PATCH` naming any of them
+but `enabled` is refused 409 `built-in`, and one naming a field no provider holds is 400 with its `field`. Each change lays the provider's addresses on its models again in the
+transaction it writes in (`docs/providers.md`, 「A custom provider's addresses on its models」); one that would
+leave a model something names with no address, while the provider stays on, is refused 400 naming what names it.
+Adding, changing and removing a custom provider are the administrator's and the deployment's own, since its
+models write any owner's registrations: a member's call is refused 403 `forbidden`. Each stands every program on a
+model the provider lists again, as a change of a model does, and a custom provider switched off while a run goes
+out on a model it lists answers `runningWork` `run-to-end`.
+`DELETE /providers/{providerName}` answers 204 for a custom provider, refused 400 likewise, 409 `built-in` for a built-in
+provider and 404 for a name no provider holds.
+
 `GET /provider-models/{providerName}` answers `provider`, `models` and `staleReadAt`, the moment of a stale
 read in epoch seconds or null, with the models an order's entry may name on that provider
 (`docs/provider-order.md`, 「Models a provider holds」). Each model is `id`; `efforts`, the levels it takes, null
@@ -1286,8 +1323,8 @@ a unit where the body names `unit` and its caller heads one, and is
 refused where the name already stands. `healthy` and `lastAnsweredAt` are read back: `healthy` is whether the
 engine answers now, and `lastAnsweredAt` the moment it last answered a probe, in seconds. Each answer carries
 `usedBy`, every supervisor whose road names it, every role an agent of which stands on
-it and every repository whose pin names it, and a take-away is refused 409
-while any does. Each answer carries `cardService`, the arbiter service the registration's engine is or null,
+it, every repository whose pin names it and every custom provider whose model list names it, and a take-away is refused 400
+naming them while any does. Each answer carries `cardService`, the arbiter service the registration's engine is or null,
 and `roleFiles`, whether that service's instances keep role files; the create and the change take both, and a
 change names at least one of `model`, `cardService`, `roleFiles`, `languages`, `mostRuns`, `account` and `unit`. Each
 answer carries `mostRuns`, how many jobs its engine serves at once or null for no number of its own; the create and
@@ -1305,13 +1342,17 @@ arbiter stands」). A registration's addresses are the registry's, set by the ad
 `PUT /models/{modelKey}/addresses/{node}` adds the address of the node the path names, or changes the one standing
 there in place, as the command's `--register-address` does, its key named rather than given: it takes `url`, held to
 the registry's rule (an http or https address ending in `/chat/completions`), and `keyFile`, one plain file name
-under the data root's `env/` — the platform's space of the console's secret store — or null or absent for no key.
+under the data root's `env/` — the platform's space of the console's secret store — or null or absent for no key. It
+takes `mostRuns` too, the address's most requests at once, a whole number from 1 or null for no limit of its own,
+left as it stands where absent (`docs/providers.md`, 「One model at several addresses」).
 Agency keeps the name alone: it neither writes, reads back nor removes that file, and a key file it wrote for the
 address before is taken away (`docs/own-llm.md`, 「The keys」). The node is a node label by the registry's rule. It
 answers 200 with the model as the read answers it, and stands every program on a pin naming the model again as a
 change does. It is the administrator's and the deployment's own: a member's call is refused 403 `forbidden`. A key
 naming no registration of the registry's provider is 404, and a registration naming a card service, a node label,
-an address or a key file the registry refuses, 400 with the registry's sentence and the `field` it names.
+an address or a key file the registry refuses, 400 with the registry's sentence and the `field` it names. An
+address a custom provider laid is the provider's: the route refuses to change or remove it, 400 naming the
+provider.
 
 The model catalogue is a resource of its own, never of `/models`: the files the deployment's own engines
 serve, each with its sizes, its source, its nodes and the registration it stands behind, and the latest
@@ -1793,8 +1834,8 @@ new login the same way where it names neither, a name another account holds 409 
 - **`prefixDocuments`** is the paths of the documents a run's prefix carries at the repository's path, in order
   (`docs/worker-bench.md`, 「Prefix documents」); the add and the change take the list whole, an empty list
   clearing it, and refuse an empty path or one that climbs with `..`.
-- **A pin** names a provider agency carries whose program carries the worker line and a model it holds,
-  judged as an order's entry is (「supervisors」); null clears it. A changed pin reaches the repository's next
+- **A pin** names a provider agency carries and a model it holds, judged as an order's entry is
+  (「supervisors」); null clears it. A changed pin reaches the repository's next
   job; a job already going finishes where it went out.
 - **A change that names a node other than the one the repository stands on places it there,** and one that
   names none brings it back: the node must be one the node service keeps and that takes jobs (「nodes」), refused

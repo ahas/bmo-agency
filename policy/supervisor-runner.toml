@@ -101,7 +101,6 @@ echoed_line = "a line of its system prompt \"{line}…\""
 [refused]
 no_pin = "The supervisor has no pinned model, so it cannot answer."
 no_provider = "The provider {provider} the supervisor is pinned to is not in this build."
-no_line = "The {label} provider does not carry a supervisor's answers."
 no_model = "The model {model} the supervisor is pinned to is missing or has no address."
 echoed = "{name}'s answer repeated what it was given, so it was not sent: {echoed}"
 empty = "{name}'s answer was empty."

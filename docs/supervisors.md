@@ -883,7 +883,7 @@ rule to.
   console's dialog shows them, nothing written until all have passed:
   - the name follows the supervisors policy's pattern, and no supervisor holds it yet;
   - the label is given;
-  - the road names a provider that carries the chat line and a model it holds — on the registry's
+  - the road names a provider agency carries and a model it holds — on the registry's
     provider, an offered registration — with an effort the model takes (`docs/provider-order.md`, 「What a
     road is」);
   - the repository its items go to, where it names one, is a repository the store holds

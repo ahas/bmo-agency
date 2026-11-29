@@ -94,6 +94,22 @@ def entry_template_words(model) -> dict:
     return {}
 
 
+def asks_messages(model) -> bool:
+    """Whether every entry the table holds for the model is an Anthropic-compatible address (docs/providers.md,
+    「The form」): such a backend reads a Messages request's own thinking and has no chat template, so nothing is
+    moved into one for it."""
+    try:
+        from litellm.proxy.proxy_server import llm_router
+    except ImportError:
+        return False
+    if llm_router is None or not isinstance(model, str):
+        return False
+    entries = [entry for entry in llm_router.get_model_list(model_name=model) or [] if isinstance(entry, dict)]
+    return bool(entries) and all(
+        str((entry.get("litellm_params") or {}).get("model", "")).startswith("anthropic/") for entry in entries
+    )
+
+
 def is_question(message: dict) -> bool:
     """Whether a message is a question the template renders past thinking up to: a user message carrying
     anything beside tool results, or a system turn, which reaches the template as a user message."""
@@ -138,6 +154,8 @@ def carry_sampling(data: dict) -> dict:
     thinking taken out where its template words say the template drops it."""
     named = named_in(header_value(data, SAMPLING_HEADER))
     data.update(sampling_of(named))
+    if asks_messages(data.get("model")):
+        return data
     words = template_words_of(named)
     if words:
         own = data.get(TEMPLATE_FIELD)

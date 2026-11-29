@@ -812,8 +812,8 @@ pub async fn on_slot(
 }
 
 /// Why a thrown-away session on a runner line cannot go out on the provider its start names, in one sentence:
-/// a provider this build does not carry, one the owner switched off, or one whose program does not carry the
-/// line; none where it can, and for a session on the worker line, whose provider the backend judges.
+/// a provider this build does not carry, or one the owner switched off; none where it can, and for a session on
+/// the worker line, whose provider the backend judges.
 pub async fn line_not_carried(
   ground: &crate::places::Ground,
   apart: &Apart,
@@ -822,11 +822,11 @@ pub async fn line_not_carried(
     return Ok(None);
   };
   let provider = apart.provider.as_str();
-  let Some(declared) = harness_providers::provider(provider) else {
+  if harness_providers::provider(provider).is_none() {
     return Ok(Some(format!(
       "{provider} is no provider this build carries, so the {line} line cannot go out on it"
     )));
-  };
+  }
 
   if !crate::control::harness::provider_enabled(&ground.db, provider)
     .await
@@ -835,11 +835,7 @@ pub async fn line_not_carried(
     return Ok(Some(format!("{provider} is switched off, so the {line} line cannot go out on it")));
   }
 
-  Ok((!declared.declared().carries(line)).then(|| {
-    format!(
-      "{provider}'s program does not carry the {line} line: its tools are not the run's MCP servers alone"
-    )
-  }))
+  Ok(None)
 }
 
 /// Work a route answers with, carried to its end on a task of its own: a caller that lets go of the

@@ -14,8 +14,7 @@ export interface DeclaredProvider {
   };
 }
 
-// What a provider takes from its file. The lines it carries name the deployment's lines, so they are
-// read by the deployment that composes the provider, never here.
+// What a provider takes from its file.
 export type ProviderDeclaration = Pick<AgentProvider, "label" | "efforts" | "effortFault" | "capsAnswerTokens">;
 
 export function providerDeclaration(file: unknown): ProviderDeclaration {

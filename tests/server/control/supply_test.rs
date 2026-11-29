@@ -326,6 +326,7 @@ async fn an_address_names_a_key_file_of_the_platform_s_space_set_by_the_platform
   let address = |key_file: Option<&str>| ModelAddressAsk {
     url: "http://[::1]:9/v1/chat/completions".to_owned(),
     key_file: key_file.map(str::to_owned),
+    most_runs: None,
   };
 
   // The console wrote the secret; agency names it and never touches it.

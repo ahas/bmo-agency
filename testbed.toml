@@ -264,7 +264,7 @@ command = '''
 set -eu
 rm -rf tools/agents/.placed
 mkdir -p tools/agents/.placed
-cp bin/agents-tool tools/agents/tool.toml tools/agents/role_agent_list.json tools/agents/role_agent_show.json tools/agents/role_agent_add.json tools/agents/role_agent_set.json tools/agents/role_agent_remove.json tools/agents/manual.md tools/agents/.placed/
+cp bin/agents-tool tools/agents/tool.toml tools/agents/role_agent_list.json tools/agents/role_agent_show.json tools/agents/role_agent_add.json tools/agents/role_agent_set.json tools/agents/role_agent_remove.json tools/agents/provider_list.json tools/agents/provider_add.json tools/agents/provider_set.json tools/agents/provider_remove.json tools/agents/manual.md tools/agents/.placed/
 bmo-pocket put tools/agents/.placed --placed --service agency --allow agents.manage
 '''
 

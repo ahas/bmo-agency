@@ -275,7 +275,9 @@ here.
 
 - **`tools/agents`** declares `agency/role_agent_list`, `agency/role_agent_show`, `agency/role_agent_add`,
   `agency/role_agent_set` and `agency/role_agent_remove` to a session holding `agents.manage`: a role's agents, its
-  seats, listed, shown, added, changed and removed (`docs/role-agents.md`, 「Changing the agents」).
+  seats, listed, shown, added, changed and removed (`docs/role-agents.md`, 「Changing the agents」). Beside them it
+  declares `agency/provider_list`, `agency/provider_add`, `agency/provider_set` and `agency/provider_remove`: the
+  providers the agents' roads go out on, listed, added, changed and removed (`docs/providers.md`).
 - **Only the owner's supervisors call them.** `agents.manage` is one of the capabilities that operate the platform,
   which agency writes into the record of a supervisor of no account or of the administrator's account alone
   (`docs/person-nodes.md`, 「Who reaches a node」), so the tool host refuses every other session before the tool
@@ -292,8 +294,17 @@ here.
   names it by. The name and the role are arguments of their own, and a change naming either in its fields is
   refused before agency is asked. The roads are never fields: the route refuses `roads`, and the manual points to
   the tools that add, change, remove and move them one at a time (`docs/role-agents.md`, 「An agent's roads」).
+- **The provider entries,** `agency/provider_list`, `agency/provider_add`, `agency/provider_set` and
+  `agency/provider_remove`, ask the `/providers` routes the console asks (`docs/providers.md`): the listing asks
+  `GET /providers` and takes no arguments; the add asks `POST /providers` with the whole form of a custom provider,
+  `name`, `label`, `protocol`, `keyFile`, `addresses` and `models` and `enabled`, as the call gives it; the change
+  asks `PATCH /providers/{providerName}` with the named fields alone, a built-in provider taking `enabled` and
+  `workspace` alone, and a change naming `name` refused before agency is asked; the removal asks
+  `DELETE /providers/{providerName}`, and its entry is marked destructive. A session without the capability is
+  refused as for the agents, told to change the providers in the console.
 - **Its answer is the route's answer;** a removal, which the route answers with no body, answers the name removed. A
-  refusal is a failed call carrying the route's status, code and sentence and the step past it.
+  refusal is a failed call carrying the route's status, code, sentence and the field it names where it names one,
+  and the step past it.
 
 ## The person-node tools
 
