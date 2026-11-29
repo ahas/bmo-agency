@@ -4001,7 +4001,11 @@ view and a person's room may not mend it alone.
     repository, why nothing deploys it and the items with their commits. Nothing deploys it where agency holds
     no checkout of it here, or where the testbed declaration in its checkout names no `[deploy] root` and the
     testbed refused the deployment the flush asked, since the testbed deploys nothing a commit's declaration
-    does not place. It is told once for each set of waiting commits of the repository, so a later flush that
+    does not place. A close writes no waiting pair for a repository whose declaration names no `[deploy] root`
+    or that has no declaration at all, since its commit is live at the merge (the job service's `docs/cli.md`,
+    「`bmo-job job close`」), so this telling meets a repository agency holds no checkout of, or one whose
+    declaration here names no root while the one the close read did. It is told once for each set of waiting
+    commits of the repository, so a later flush that
     finds the same commits tells nothing more, and one that finds another commit waiting tells again. The
     set told stands in the settings row `deploy_stalls` (`docs/store.md`).
   - **A commit that waits too long is told.** Each commit waiting for its repository's batch deployment is timed
