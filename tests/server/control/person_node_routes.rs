@@ -61,6 +61,7 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
       agent: "u7".into(),
       account: Some("7".into()),
       administrator: false,
+      administrator_account: None,
       reaches: true,
       root: Some("/home/tester/node-root/accounts/7".into()),
     }
@@ -78,6 +79,7 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
       agent: String::new(),
       account: None,
       administrator: false,
+      administrator_account: None,
       reaches: false,
       root: None,
     },

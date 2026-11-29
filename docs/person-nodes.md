@@ -44,8 +44,10 @@ desktop coding agent whose models and tools are served from elsewhere.
 - **Who may be designated onto an organisation's node, and by whom:** only an account standing in a holding unit
   or a unit under it, as the chain's path of the account names its units, and only on the call of a person who
   heads a holding unit, or of the deployment's own caller. The administrator's console call is judged as the
-  person it names: it designates onto a unit's node only where that person heads a holding unit, so the
+  person it names, its own login naming none as the administrator's account: it designates onto a unit's node only where that person heads a holding unit, so the
   administrator's account stands on an organisation's node only where the organisation puts it there.
+- **The verb `bmo-agency node person` designates no one onto a unit's node:** it reads no chain, and only the chain
+  says who stands in a unit, so such a designation goes through `PUT /person-nodes/{ownerAccount}`.
 - **A node no unit holds is set by its owners themselves:** the organisation's chain designates no one onto it.
   A person's own machine takes a further account only on its own owner's call; a node accounts stand on by
   designation takes another on a call of one of them or of the deployment's own caller; a shared node takes its

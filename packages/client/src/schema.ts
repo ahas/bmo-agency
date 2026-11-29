@@ -7134,6 +7134,11 @@ export interface components {
              *     administrator's account owns.
              */
             administrator: boolean;
+            /**
+             * @description The administrator's account where the caller holds the grant, the account it owns nodes as; null otherwise.
+             * @default null
+             */
+            administratorAccount: string | null;
             reaches: boolean;
             /**
              * @description The node path of the caller's account's workplace root where its record names the node co-owned; null

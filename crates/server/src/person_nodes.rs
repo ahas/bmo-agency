@@ -512,6 +512,8 @@ pub struct Access {
   /// Whether it holds the administrator's grant, which reaches the shared nodes and the nodes the administrator's
   /// account owns.
   pub administrator: bool,
+  /// The administrator's account where the caller holds the grant, the account it owns nodes as; none otherwise.
+  pub administrator_account: Option<String>,
   pub reaches: bool,
   /// The node path of the workplace root of the caller's account, where its record names the node co-owned and the
   /// node's workplace is set up; the node tool runs the caller's command inside it.
@@ -555,6 +557,7 @@ pub async fn access<C: ConnectionTrait>(
     agent: caller.agent.to_owned(),
     account,
     administrator,
+    administrator_account: administrators,
     reaches,
     root,
   })
