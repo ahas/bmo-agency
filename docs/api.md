@@ -70,6 +70,10 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 - **A field a body may leave out is optional in the document and the clients,** and a body that leaves it out
   asks nothing of it: a change leaves it as it stands, an ask takes its default. A caller sends only what it
   means; where a route reads `null` as a value of its own — clearing a field, `auto` — the route says so.
+- **A path segment is percent-decoded once before a route reads it,** so a name escaped the standard way and
+  the same name written plain reach the same record, and a segment may carry a reserved character, `/`
+  among them, escaped. A segment whose escape is not a `%` followed by two hex digits, or that decodes to
+  bytes that are not UTF-8, is answered 400 `bad-path-escape`.
 - No path carries a version. A gateway mounts the service under `/api/agency/` and passes the path on
   unchanged.
 

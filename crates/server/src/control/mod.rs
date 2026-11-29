@@ -631,6 +631,10 @@ async fn dispatch(State(front): State<Arc<Front>>, request: Request) -> Response
   let Some((route, params)) = found else {
     return Refused::new(StatusCode::NOT_FOUND, "not found").into_response();
   };
+  let params = match decoded_params(params) {
+    Ok(params) => params,
+    Err(refused) => return refused.into_response(),
+  };
   let call = Call {
     request,
     ground: front.ground.clone(),
@@ -660,6 +664,48 @@ async fn dispatch(State(front): State<Arc<Front>>, request: Request) -> Response
     Ok(response) => response,
     Err(refused) => refused.into_response(),
   }
+}
+
+// The route's params as the path means them: each segment percent-decoded once, as `docs/api.md`, 「The
+// control port」, states. A segment whose escape is malformed or that decodes to bytes that are not UTF-8 is
+// refused 400.
+fn decoded_params(params: Vec<(String, String)>) -> Result<Vec<(String, String)>, Refused> {
+  params
+    .into_iter()
+    .map(|(key, raw)| {
+      let refused = || {
+        Refused::new(
+          StatusCode::BAD_REQUEST,
+          format!("The path segment for `{key}` holds an invalid escape."),
+        )
+        .with_code("bad-path-escape")
+      };
+
+      if !escapes_well_formed(&raw) {
+        return Err(refused());
+      }
+
+      let value = percent_encoding::percent_decode_str(&raw)
+        .decode_utf8()
+        .map_err(|_| refused())?
+        .into_owned();
+
+      Ok((key, value))
+    })
+    .collect()
+}
+
+// Whether every `%` of a segment opens an escape of two hex digits. The percent-encoding crate's decoder
+// hands a malformed escape on as written and reports nothing, so the refusal the boundary states needs this
+// one check of its own beside it.
+fn escapes_well_formed(segment: &str) -> bool {
+  let bytes = segment.as_bytes();
+
+  bytes
+    .iter()
+    .enumerate()
+    .filter(|(_, byte)| **byte == b'%')
+    .all(|(at, _)| bytes.get(at + 1..at + 3).is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit)))
 }
 
 // A call refused because the server drains, with when to ask again.

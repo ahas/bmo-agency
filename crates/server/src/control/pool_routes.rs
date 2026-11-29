@@ -25,11 +25,9 @@ fn bad(error: impl Into<String>) -> Refused {
   Refused::new(StatusCode::BAD_REQUEST, error)
 }
 
-// A place named in a path: a checkout path is one segment of it, percent-encoded.
+// A place named in a path: a checkout path is one segment of it, percent-encoded, which the front decodes.
 fn place_named(call: &Call) -> String {
-  percent_encoding::percent_decode_str(call.param("placeId").unwrap_or_default())
-    .decode_utf8_lossy()
-    .into_owned()
+  call.param("placeId").unwrap_or_default().to_owned()
 }
 
 // A slot step that did not go through, in the line's own words.
