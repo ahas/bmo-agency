@@ -1,6 +1,7 @@
-//! One run of a supervisor's turn: the lines its record leaves are labelled with the provider it went out on.
+//! One run of a supervisor's turn: the lines its record leaves are labelled with the provider it went out on, and
+//! a run past its turn's time bound is told to stop.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use agency_server::Service;
 use agency_server::config::Config;
@@ -36,6 +37,7 @@ async fn the_lines_a_turn_leaves_are_labelled_with_its_own_provider() {
     tally: None,
     started: Instant::now(),
     last_tally: Instant::now(),
+    bound: None,
     cut: None,
     shown: None,
   };
@@ -75,6 +77,7 @@ async fn the_text_a_turn_writes_is_read_from_its_session_while_it_runs() {
     tally: None,
     started: Instant::now(),
     last_tally: Instant::now(),
+    bound: None,
     cut: None,
     shown: Some(OutputWatch {
       outputs: &outputs,
@@ -118,6 +121,7 @@ async fn a_pane_program_s_progress_and_answer_are_filed_as_their_lines() {
     tally: None,
     started: Instant::now(),
     last_tally: Instant::now(),
+    bound: None,
     cut: None,
     shown: None,
   };
@@ -141,4 +145,48 @@ async fn a_pane_program_s_progress_and_answer_are_filed_as_their_lines() {
     (Some("turn-1:1"), Some("succeeded"))
   );
   assert!(written[4].text.contains("\"inputTokens\":10"));
+}
+
+// A run whose words have spent its turn's bound, the runs before it counted, is told to stop and keeps the bound as
+// the reason it was cut; one with time left, or held to no bound, goes on.
+#[tokio::test]
+async fn a_run_past_its_turns_bound_is_told_to_stop() {
+  let service = Service::new(DatabaseConnection::Disconnected, Config::read(|_| None).unwrap());
+  let machine = Machine::with_env([("HOME".to_owned(), "/home/tester".to_owned())], "/data");
+  let ground = Ground::new(&service, &machine, None);
+  let mut log = RunLog::new(Target {
+    agent: "sample-agent".to_owned(),
+    run: "chat:1:1".to_owned(),
+    chat_id: Some(1),
+    job_id: None,
+  });
+  let hour = Duration::from_secs(3600);
+  let mut watched = Watched {
+    ground: &ground,
+    log: &mut log,
+    source: "claude-code",
+    run: "chat:1:1".to_owned(),
+    guard: None,
+    tally: None,
+    started: Instant::now(),
+    last_tally: Instant::now(),
+    bound: None,
+    cut: None,
+    shown: None,
+  };
+
+  assert!(!watched.stopping(), "a run held to no bound goes on");
+
+  watched.bound = Some((hour, 0));
+
+  assert!(!watched.stopping(), "a run with time left goes on");
+
+  watched.bound = Some((hour, 3_600_000));
+
+  assert!(watched.stopping(), "a run whose earlier runs spent the bound stops");
+  assert!(
+    watched.cut.as_deref().is_some_and(|why| why.contains("60-minute bound")),
+    "{:?}",
+    watched.cut
+  );
 }

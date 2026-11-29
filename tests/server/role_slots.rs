@@ -1295,7 +1295,8 @@ async fn an_ask_is_judged_only_while_it_holds_its_role() {
 }
 
 // A slot of a role whose agents follow their asker while naming roads of their own (docs/role-agents.md, 「An agent
-// that follows its asker」): the transliterator, seeded so, goes out on its asking supervisor's road; on its agent's
+// that follows its asker」): the transliterator, seeded on its own roads, keeps them when a supervisor asks; set
+// following its asker, it goes out on its asking supervisor's road; on its agent's
 // own road where no supervisor asks or the asker's road cannot answer, as OpenRouter's, whose program does not
 // carry the search line, cannot; and on its own road alone once the agent's own setting says it does not follow.
 // A turn's entry is the asker's on the asker's provider and the agent's own elsewhere.
@@ -1341,7 +1342,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
 
   let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
 
-  assert!(role.follows_asker, "the transliterator is seeded following its asker");
+  assert!(!role.follows_asker, "the transliterator is seeded on its own roads, never its asker's");
 
   let road_of = async |key: &str, asked_by: Option<&str>| {
     let run = Asked {
@@ -1367,6 +1368,17 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
     (running.provider, running.model)
   };
   let own = ("deepseek".to_owned(), "deepseek-flash".to_owned());
+
+  assert_eq!(
+    road_of("seeded", Some("chat")).await,
+    own,
+    "the seeded transliterator keeps its own road"
+  );
+
+  // A role the owner sets following its asker takes the asker's road.
+  scratch
+    .run(r#"UPDATE "roles" SET "follows_asker" = 1 WHERE "name" = 'transliterator'"#, vec![])
+    .await;
 
   assert_eq!(
     road_of("asked", Some("chat")).await,

@@ -1,8 +1,9 @@
 //! A turn that goes nowhere, read off its run as it streams (docs/supervisors.md, 「A turn that goes
 //! nowhere」): the tool calls and results its log takes, judged by repetition first — the same tool failing
-//! again and again, calls that repeat themselves and learn nothing — and by a cap on its calls last. No
-//! clock cuts a turn. The cap bounds the words a turn takes rather than one run of them: a run starts from
-//! what the runs before it on the same words spent, which the room's session keeps.
+//! again and again, calls that repeat themselves and learn nothing — and by a cap on its calls last; and the
+//! turn's time bound (docs/supervisors.md, 「A turn's time bound」). The cap and the bound hold the words a turn
+//! takes rather than one run of them: a run starts from what the runs before it on the same words spent, which
+//! the room's session keeps.
 
 use policy::fill_marks;
 use policy::supervisor_runner::{Limits, SUPERVISOR_RUNNER};
@@ -21,9 +22,27 @@ fn too_many_calls(calls: i64) -> String {
   fill_marks(&SUPERVISOR_RUNNER.cut.too_many_calls, &[("calls", &calls.to_string())])
 }
 
+/// The longest a supervisor's turn runs on its words before it is cut.
+pub fn turn_bound(limits: &Limits) -> std::time::Duration {
+  std::time::Duration::from_secs(u64::try_from(limits.minutes).unwrap_or_default().saturating_mul(60))
+}
+
+/// Why a turn that has run `ms` on its words is cut at its bound, or nothing where it has time left.
+pub fn past_bound(bound: std::time::Duration, ms: i64) -> Option<String> {
+  let bound_ms = i64::try_from(bound.as_millis()).unwrap_or(i64::MAX);
+
+  (ms >= bound_ms).then(|| {
+    let minutes = (bound_ms / 60_000).max(1);
+
+    fill_marks(&SUPERVISOR_RUNNER.cut.too_long, &[("minutes", &minutes.to_string())])
+  })
+}
+
 /// Why a turn whose words already stand at a net is cut before its run starts, or nothing.
 pub fn spent_out(limits: &Limits, spent: Spent) -> Option<String> {
-  (spent.calls >= limits.calls).then(|| too_many_calls(spent.calls))
+  (spent.calls >= limits.calls)
+    .then(|| too_many_calls(spent.calls))
+    .or_else(|| past_bound(turn_bound(limits), spent.ms))
 }
 
 /// How alike two texts are by their pairs of characters (the Sørensen–Dice coefficient), from 0 to 1, the

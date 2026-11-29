@@ -30,7 +30,8 @@ const GATEWAY_KEY: &str = "gateway-key-0123456789";
 // events, `x-standin-count` of them `x-standin-gap` milliseconds apart, ending the stream where it names
 // `whole` and holding it open with nothing more where it names `stall`, and writes down its caller going;
 // echoes every other request, the model list's and the model information routes' with each name its table
-// holds as a model of the list's `data`, named as LiteLLM names it there; holds `/held` open until the test lets it go; ends at `/die`; and writes down its stop. A
+// holds as a model of the list's `data`, named as LiteLLM names it there; answers a request carrying
+// `x-standin-busy` busy as many times as it names; holds `/held` open until the test lets it go; ends at `/die`; and writes down its stop. A
 // `fail-start` file beside it makes it end before it answers.
 const STANDIN: &str = r#"
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -51,6 +52,7 @@ process.on("SIGTERM", () => {
   log({ event: "stopped" });
   process.exit(0);
 });
+const busy = new Map();
 Bun.serve({
   hostname: "127.0.0.1",
   port: Number(at("--port")),
@@ -123,6 +125,18 @@ Bun.serve({
         },
         cancel: gone,
       }), { headers: { "content-type": "text/event-stream; charset=utf-8", "x-standin": table } });
+    }
+    // `x-standin-busy: <key>:<times>` answers 429 the first times a request carrying that key is asked, with a
+    // retry-after of no seconds, and writes each ask down.
+    const busyAsk = request.headers.get("x-standin-busy");
+    if (busyAsk) {
+      const [key, times] = busyAsk.split(":");
+      const seen = (busy.get(key) ?? 0) + 1;
+      busy.set(key, seen);
+      log({ event: "busy-asked", key, seen });
+      if (seen <= Number(times)) {
+        return new Response("busy", { status: 429, headers: { "retry-after": "0", "x-standin": table } });
+      }
     }
     const named = { "/v1/models": "id", "/model/info": "model_name", "/model_group/info": "model_group" }[url.pathname];
     const listed = named ? { data: [...new Set(models)].map((name) => ({ [named]: name })) } : {};
@@ -730,6 +744,34 @@ async fn a_request_and_its_answer_pass_as_they_stand() {
   // A child's own failure comes back as it came.
   let (status, _, _) = world.ask("GET", "/v1/models", &[("x-standin-status", "500")], "").await;
   assert_eq!(status, 500);
+}
+
+// A request on a registration its engine answers busy is not handed back busy: the front sends it again from its
+// line until the engine takes it, and its caller reads the answer that came then; a request on a name standing on
+// no registration is handed the engine's 429 as it came.
+#[tokio::test]
+async fn a_request_its_engine_answers_busy_is_sent_again_until_it_is_taken() {
+  let world = World::new(PAIR).await.start().await;
+  let _table = world.serving(None).await;
+  let key = format!("Bearer {GATEWAY_KEY}");
+
+  let (status, _, body) = world
+    .ask(
+      "POST",
+      "/v1/messages",
+      &[("authorization", &key), ("x-standin-busy", "line:2")],
+      r#"{"model":"pair-0-1"}"#,
+    )
+    .await;
+
+  assert_eq!(status, 200, "{body}");
+  assert_eq!(world.events("busy-asked").iter().filter(|one| one["key"] == "line").count(), 3);
+
+  let (status, _, _) = world
+    .ask("GET", "/v1/models", &[("authorization", &key), ("x-standin-busy", "plain:1")], "")
+    .await;
+
+  assert_eq!(status, 429, "a request on no registration is handed its 429");
 }
 
 #[tokio::test]

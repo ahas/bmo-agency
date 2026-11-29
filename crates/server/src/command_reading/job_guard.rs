@@ -19,9 +19,9 @@ use super::records::{CliRecords, command_refusal, print_mode_refusal};
 use super::removal::removal_refusal;
 use super::testbed::{Classified, testbed_refusal};
 use super::writes::{
-  Checkouts, ForeignCheckout, Standing, foreign_command_write, foreign_file_write, foreign_refusal,
-  may_write, sealed_command_write, sealed_file_write, sealed_refusal, structure_command_write,
-  structure_file_write, structure_refusal,
+  Checkouts, DeployTree, ForeignCheckout, Standing, deploy_command_write, deploy_file_write,
+  foreign_command_write, foreign_file_write, foreign_refusal, may_write, sealed_command_write,
+  sealed_file_write, sealed_refusal, structure_command_write, structure_file_write, structure_refusal,
 };
 
 /// The file tools that write, whose calls the guard reads for the file they name.
@@ -51,6 +51,11 @@ pub trait JobGround {
   /// store cannot be read.
   fn code_checkouts(&self) -> impl Future<Output = Checkouts> {
     async { Checkouts::default() }
+  }
+  /// The deploy tree of every repository agency holds a checkout of on this machine, as its testbed declaration
+  /// names it; none where the store cannot be read.
+  fn deploy_trees(&self) -> impl Future<Output = Vec<DeployTree>> {
+    async { Vec::new() }
   }
 }
 
@@ -109,6 +114,15 @@ pub fn code_refusal(checkout: &ForeignCheckout, why: &str) -> String {
   )
 }
 
+/// What a refusal of a supervisor's write into a deploy tree says.
+pub fn deploy_refusal(tree: &DeployTree, why: &str) -> String {
+  format!(
+    "refused: {why} — {root} is where {repository} stands live, and a supervisor deploys only through the testbed's hosted deploy tool: a change lands through a job's close and goes live with its repository's batch deployment (docs/live-claude-guard.md, 「A supervisor deploys only through the hosted tool」).",
+    root = tree.root,
+    repository = tree.repository,
+  )
+}
+
 /// Why a supervisor's shell command or file tool's call may not write where it would, or nothing: a code checkout
 /// agency holds, written into or changed through git there.
 pub async fn supervisor_refusal(
@@ -118,6 +132,24 @@ pub async fn supervisor_refusal(
   cwd: Option<&str>,
   ground: &impl JobGround,
 ) -> Option<String> {
+  let standing = Standing {
+    at: cwd.map(str::to_owned),
+    home: home.to_owned(),
+  };
+  let trees = ground.deploy_trees().await;
+
+  if let Some(path) = path
+    && let Some(tree) = deploy_file_write(path, &trees)
+  {
+    return Some(deploy_refusal(tree, "it edits a file there"));
+  }
+
+  if let Some(command) = command
+    && let Some((tree, why)) = deploy_command_write(command, &trees, &standing)
+  {
+    return Some(deploy_refusal(tree, &why));
+  }
+
   let checkouts = ground.code_checkouts().await;
 
   if checkouts.foreign.is_empty() {
@@ -128,11 +160,6 @@ pub async fn supervisor_refusal(
     return foreign_file_write(path, &checkouts)
       .map(|checkout| code_refusal(checkout, "it edits a file there"));
   }
-
-  let standing = Standing {
-    at: cwd.map(str::to_owned),
-    home: home.to_owned(),
-  };
 
   let command = command?;
 

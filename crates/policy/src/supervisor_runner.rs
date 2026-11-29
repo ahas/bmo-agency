@@ -12,6 +12,7 @@ pub struct Limits {
   pub repeat_window: usize,
   pub likeness: f64,
   pub calls: i64,
+  pub minutes: i64,
 }
 
 /// How a room's words read in a turn.
@@ -104,6 +105,7 @@ pub struct Cut {
   pub too_many_calls: String,
   pub failing: String,
   pub repeating: String,
+  pub too_long: String,
   pub mark: String,
   pub notice: String,
   pub instruction: Vec<String>,

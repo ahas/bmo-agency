@@ -676,6 +676,74 @@ pub fn structure_refusal(why: &str) -> String {
   )
 }
 
+/// A repository's deploy tree on this machine: the root its testbed declaration names, which only the testbed's
+/// deployment writes (docs/live-claude-guard.md, 「A supervisor deploys only through the hosted tool」).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeployTree {
+  pub repository: String,
+  pub root: String,
+}
+
+// A deploy tree as a place a command may write, by every spelling of its root.
+struct Deployed<'a> {
+  tree: &'a DeployTree,
+  patterns: Vec<Regex>,
+}
+
+impl<'a> Deployed<'a> {
+  fn of(tree: &'a DeployTree, home: &str) -> Self {
+    let patterns = spellings(&tree.root, home)
+      .iter()
+      .filter_map(|spelling| Regex::new(&format!("{}{BOUNDARY}", regex::escape(spelling))).ok())
+      .collect();
+
+    Self { tree, patterns }
+  }
+}
+
+impl WriteTarget for Deployed<'_> {
+  fn label(&self) -> String {
+    format!("{} ({}'s deploy tree)", self.tree.root, self.tree.repository)
+  }
+
+  fn names(&self, text: &str) -> bool {
+    self.patterns.iter().any(|pattern| pattern.is_match(text))
+  }
+
+  fn git_writers(&self) -> &'static [&'static str] {
+    GIT_TREE_WRITERS
+  }
+
+  fn follows_cd(&self) -> bool {
+    true
+  }
+
+  fn names_from(&self, word: &str, at: &str) -> bool {
+    within(&resolved(at, word), &self.tree.root)
+  }
+
+  fn stands_in(&self, at: &str) -> bool {
+    within(at, &self.tree.root)
+  }
+}
+
+/// The deploy tree a command would write into, with why, or nothing; `standing` is where the shell stands and the
+/// home its paths are spelled under.
+pub fn deploy_command_write<'a>(
+  command: &str,
+  trees: &'a [DeployTree],
+  standing: &Standing,
+) -> Option<(&'a DeployTree, String)> {
+  trees.iter().find_map(|tree| {
+    reason_at(command, &Deployed::of(tree, &standing.home), standing, 0).map(|why| (tree, why))
+  })
+}
+
+/// The deploy tree a file tool's target lies in, or nothing.
+pub fn deploy_file_write<'a>(path: &str, trees: &'a [DeployTree]) -> Option<&'a DeployTree> {
+  trees.iter().find(|tree| within(path, &tree.root))
+}
+
 /// The checkout a command would write into that is another worker's, with why, or nothing; `standing` is where
 /// the shell stands and the home its paths are spelled under.
 pub fn foreign_command_write<'a>(

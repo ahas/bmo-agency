@@ -166,7 +166,9 @@ never the model's name.
     (`docs/role-slots.md`, 「The line」);
   - the gateway sends the registration at most that many requests at once, and holds each further one until a
     request in hand ends (「The gateway」 below), so the engine is never asked past it and no run fails on a
-    refusal for it.
+    refusal for it. A job's subagents count there as the job's own requests do: each asks under the job's
+    registration (「Its subagents are its own registration's」 below), so a job running three subagents at once
+    holds three of the most while they ask, and nothing else on the engine goes past it.
   Lowered under runs already at work, it ends none of them: each goes on, its requests waiting their turn in the
   gateway, and nothing new is let in until fewer than the new most run (`docs/change-branches.md`). A role's own
   cap still counts.
@@ -578,12 +580,22 @@ never the model's name.
   OpenAI-compatible backend at its chat completions path behind, translating the Messages API both ways:
   tool-use and tool-result blocks against tool calls, the streamed events, and an error in the shape the
   caller reads.
-- **A registration's most runs are a line at the front:** a model request naming a registration that holds
-  `mostRuns`, by its name or pinned to one of its nodes, is sent on while fewer than that many requests on it
-  are in hand, and otherwise waits, with no clock of its own, until one ends, its answer streamed to its end or
-  its caller gone. The most is read off the registry on every beat, so a lowered one holds back the next
+- **A registration's most runs are a line at the front:** every model request naming a registration, by its
+  name or pinned to one of its nodes, stands in that registration's line, a job's own requests and its
+  subagents' alike. One that holds `mostRuns` is sent a request while fewer than that many requests on it are
+  in hand; the rest wait, with no clock of their own, in the order they came, and the first of them goes once
+  one in hand ends, its answer streamed to its end or its caller gone. A waiting request whose caller goes
+  leaves the line. The most is read off the registry on every beat, so a lowered one holds back the next
   request and cuts none in hand, and a raised one lets the waiting ones go at once. A registration with none is
   sent every request at once.
+- **A request its engine answers busy goes back into the line:** an answer of 429 to a model request on a
+  registration is not handed to its caller. The request gives its place back, waits until a request in hand on
+  any registration ends, or for the seconds the engine's `retry-after` names, held to the policy's most
+  (`policy/gateway.toml`, `busy_most_seconds`), or the policy's own span where it names none
+  (`busy_again_seconds`), then stands at the end of its line again and is sent once more, as often as the
+  engine answers busy and for as long as its caller waits. So a run's turn never ends on its engine being busy.
+  A 429 to any other request, one naming a member of a provider's road among them, is handed back as it
+  came, since that is the provider's own limit, which the road judgement reads.
 - **Where its callers find it:** every caller — a run with tools and a request with none alike — reads
   the gateway's address in one place, an environment variable where the process names one and a loopback
   default otherwise. The bot names none. A check that stands a launcher of its own on another port names

@@ -15,7 +15,9 @@ use tokio::sync::OnceCell;
 use super::live_claude;
 use crate::command_reading::job_guard::JobGround;
 use crate::command_reading::testbed::Classified;
-use crate::command_reading::writes::{Checkouts, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree};
+use crate::command_reading::writes::{
+  Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
+};
 use crate::control::claude_accounts::{accounts, machine_config_dir};
 use crate::control::item_filings::{ASKED_BY, OWNER};
 use crate::queue::holds::JOB_HOLDER;
@@ -151,6 +153,25 @@ impl JobGround for StoreGround {
     {
       eprintln!("job-guard: {why}");
     }
+  }
+
+  async fn deploy_trees(&self) -> Vec<DeployTree> {
+    let (Some(db), Some(home)) = (self.db().await, self.machine.var("HOME").map(Path::new)) else {
+      return Vec::new();
+    };
+
+    crate::watches::machine_turn::local_checkouts(db)
+      .await
+      .into_iter()
+      .filter_map(|(repository, checkout)| {
+        let root = crate::watches::machine_turn::deploy_root(&checkout, home)?;
+
+        Some(DeployTree {
+          repository,
+          root: root.to_string_lossy().into_owned(),
+        })
+      })
+      .collect()
   }
 
   async fn code_checkouts(&self) -> Checkouts {
