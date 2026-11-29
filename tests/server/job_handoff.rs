@@ -328,6 +328,7 @@ async fn a_running_job_whose_model_changed_opens_its_next_session_on_the_handoff
 
   let sessions = StandIn::answering(&[(handoff, "left-1"), ("Stage two is done.", "next-1")]);
   let left = Resumed {
+    account: None,
     provider: "claude-code".to_owned(),
     model: "claude-sonnet-5".to_owned(),
     session: "left-1".to_owned(),
@@ -515,6 +516,7 @@ async fn a_review_turn_whose_session_record_is_gone_opens_on_the_run_log_and_not
       .unwrap();
   let (taken, _) = road.going().expect("a road");
   let left = Resumed {
+    account: None,
     provider: taken.provider.clone(),
     model: taken.model.clone(),
     session: "gone-1".to_owned(),
@@ -619,6 +621,7 @@ async fn a_review_turn_whose_prefix_moved_mid_job_asks_its_session_for_the_hando
       .unwrap();
   let (taken, _) = road.going().expect("a road");
   let left = Resumed {
+    account: None,
     provider: taken.provider.clone(),
     model: taken.model.clone(),
     session: "left-1".to_owned(),

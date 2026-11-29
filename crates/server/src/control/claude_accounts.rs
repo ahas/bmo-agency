@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use store::{all, run};
 
-use super::{Refused, set_setting, setting};
+use super::{Refused, setting};
 use crate::now_ms;
 use crate::places::Ground;
 
@@ -45,8 +45,6 @@ impl<'a> Judging<'a> {
 pub const SEED_ACCOUNT: &str = "default";
 
 // The settings the walk reads: the account chosen to run on now, and the login in use.
-pub(crate) const CHOSEN_KEY: &str = "claude_account_chosen";
-pub(crate) const IN_USE_KEY: &str = "claude_account_in_use";
 
 // The file a directory account's login sits in.
 pub const CREDENTIAL_FILE: &str = ".credentials.json";
@@ -241,7 +239,7 @@ impl Credential {
         "ANTHROPIC_DEFAULT_SONNET_MODEL",
         "ANTHROPIC_DEFAULT_HAIKU_MODEL",
       ],
-      Self::ApiKey { .. } => &["CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY"],
+      Self::ApiKey { .. } => &["CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_CUSTOM_HEADERS"],
     }
   }
 
@@ -387,6 +385,8 @@ pub struct Account {
   pub lendable: bool,
   /// The base prompt a worker's run on it opens on, where it names one (docs/base-prompts.md).
   pub base_prompt: Option<String>,
+  /// The workspace an `api-key` account's requests are spent in, where its key belongs to no one workspace.
+  pub workspace: Option<String>,
   /// The token for the work nodes its mark of one found gone names, as the token file's moment stood then;
   /// a token written since stands clear of it.
   pub node_token_gone: Option<String>,
@@ -579,7 +579,7 @@ pub async fn accounts(db: &DatabaseConnection) -> Result<Vec<Account>, Refused> 
     db,
     r#"SELECT a.id, a.name, a.place, a.enabled, a.credential_kind, a.credential_path, a.endpoint_url,
        a.key_file, a.endpoint_models, a.needs_login_at, a.owner_account, a.owner_unit, a.node, a.lendable, a.base_prompt,
-       s."value" AS node_token_gone
+       a.workspace, s."value" AS node_token_gone
      FROM claude_accounts a
      LEFT JOIN "settings" s ON s."key" = $1 || a.id
      ORDER BY a.place, a.rowid"#,
@@ -611,6 +611,7 @@ pub async fn accounts(db: &DatabaseConnection) -> Result<Vec<Account>, Refused> 
         node: row.try_get("", "node")?,
         lendable: row.try_get("", "lendable")?,
         base_prompt: row.try_get("", "base_prompt")?,
+        workspace: row.try_get::<Option<String>>("", "workspace")?.filter(|held| !held.trim().is_empty()),
         node_token_gone: row.try_get("", "node_token_gone")?,
       }),
       Err(why) => eprintln!("claude account {id}: left out, {why}"),
@@ -831,27 +832,32 @@ pub async fn forget_windows(db: &DatabaseConnection, account: &str) -> Result<()
   Ok(())
 }
 
-// The logins that are on, in the order the road takes them: the account the owner chose where one was
-// chosen, so it carries the next run whenever it can answer; then the login in use; then the owner's order.
+// The accounts that are on, by their places: the order a person's own accounts are taken in on their supply, and
+// the one a run on a road that names no account reads (docs/cache-fallback.md, 「The Claude Code provider's
+// accounts」).
 async fn road_order(db: &DatabaseConnection) -> Result<Vec<Account>, Refused> {
-  let enabled: Vec<Account> = accounts(db).await?.into_iter().filter(|one| one.enabled).collect();
-  let mut heads = Vec::new();
+  Ok(accounts(db).await?.into_iter().filter(|one| one.enabled).collect())
+}
 
-  for key in [CHOSEN_KEY, IN_USE_KEY] {
-    if let Some(id) = setting(db, key).await?
-      && enabled.iter().any(|one| one.id == id)
-      && !heads.contains(&id)
-    {
-      heads.push(id);
+/// The supervisors and agents whose roads name this account, by name (docs/api.md, 「Accounts」).
+pub async fn rows_naming(db: &DatabaseConnection, id: &str) -> Result<Vec<String>, Refused> {
+  let names =
+    |roads: Vec<crate::order::Entry>| roads.iter().any(|road| road.account.as_deref() == Some(id));
+  let mut rows = Vec::new();
+
+  for supervisor in crate::supervisors::every(db).await.map_err(|fault| Refused::failed(fault.detail))? {
+    if names(supervisor.roads()) {
+      rows.push(supervisor.name.clone());
     }
   }
 
-  let (mut first, rest): (Vec<Account>, Vec<Account>) =
-    enabled.into_iter().partition(|one| heads.contains(&one.id));
+  for agent in crate::role_agents::every(db).await.map_err(|fault| Refused::failed(fault.detail))? {
+    if names(agent.roads()) {
+      rows.push(agent.name.clone());
+    }
+  }
 
-  first.sort_by_key(|one| heads.iter().position(|head| *head == one.id));
-
-  Ok(first.into_iter().chain(rest).collect())
+  Ok(rows)
 }
 
 /// Why a login cannot answer now.
@@ -1014,15 +1020,6 @@ pub fn judged(mut account: Account, data_root: &Path, now: i64) -> Account {
   account
 }
 
-/// The account the owner chose to run on now, where the one chosen is on.
-pub async fn chosen_account(db: &DatabaseConnection) -> Result<Option<Account>, Refused> {
-  let Some(id) = setting(db, CHOSEN_KEY).await? else {
-    return Ok(None);
-  };
-
-  Ok(accounts(db).await?.into_iter().find(|one| one.enabled && one.id == id))
-}
-
 /// The user who administers the platform, where the multi-user model names one.
 pub async fn administrator(db: &DatabaseConnection) -> Result<Option<i64>, Refused> {
   Ok(
@@ -1118,6 +1115,38 @@ pub async fn walk_for_user(
   Ok(open)
 }
 
+/// The accounts a road names, in its order, whether or not they answer now: each registered one of `ids` that is
+/// on (docs/cache-fallback.md, 「The Claude Code provider's accounts」).
+pub async fn named_accounts(db: &DatabaseConnection, ids: &[String]) -> Result<Vec<Account>, Refused> {
+  let held = accounts(db).await?;
+
+  Ok(
+    ids
+      .iter()
+      .filter_map(|id| held.iter().find(|one| one.id == *id && one.enabled).cloned())
+      .collect(),
+  )
+}
+
+/// The accounts a road names that answer `model` now, in its order (docs/cache-fallback.md, 「The account
+/// judgement」).
+pub async fn walk_named(
+  judging: Judging<'_>,
+  ids: &[String],
+  model: Option<&str>,
+) -> Result<Vec<Account>, Refused> {
+  let now = now_ms();
+  let mut open = Vec::new();
+
+  for account in named_accounts(judging.db, ids).await? {
+    if open_now(judging, &account, model, now).await? {
+      open.push(judged(account, judging.data_root, now));
+    }
+  }
+
+  Ok(open)
+}
+
 /// The logins the platform's own work is offered, in order.
 pub async fn walk_for(judging: Judging<'_>) -> Result<Vec<Account>, Refused> {
   walk_for_user(judging, None, None).await
@@ -1158,26 +1187,6 @@ pub async fn account_open(judging: Judging<'_>, id: &str, now: i64) -> Result<bo
   };
 
   open_now(judging, &account, None, now).await
-}
-
-/// The login the road's runs go out on now, where one is held and is still on.
-pub async fn in_use(db: &DatabaseConnection) -> Result<Option<String>, Refused> {
-  let enabled = accounts(db).await?;
-
-  Ok(
-    setting(db, IN_USE_KEY)
-      .await?
-      .filter(|id| enabled.iter().any(|one| one.enabled && &one.id == id)),
-  )
-}
-
-/// That the road's runs go out on this login now, written only where it moved.
-pub async fn hold_in_use(db: &DatabaseConnection, id: &str) -> Result<(), Refused> {
-  if setting(db, IN_USE_KEY).await?.as_deref() != Some(id) {
-    set_setting(db, IN_USE_KEY, id).await?;
-  }
-
-  Ok(())
 }
 
 // Whether a credential file holds something to renew itself with: a name that speaks of refreshing
@@ -1261,8 +1270,6 @@ pub async fn views_of(
   shown: impl Fn(&Account) -> bool,
 ) -> Result<Vec<Value>, Refused> {
   let now = now_ms();
-  let chosen = chosen_account(judging.db).await?.map(|one| one.id);
-  let serving = open_accounts(judging).await?.first().map(|one| one.id.clone());
   let mut views = Vec::new();
 
   for account in accounts(judging.db).await?.into_iter().filter(|one| shown(one)) {
@@ -1289,8 +1296,8 @@ pub async fn views_of(
       "login": login_standing(&account, now),
       "onToken": account.carrying_token(judging.data_root, now).is_some(),
       "loginEndsAt": login_end(&account).map(|end| (end / 1000.0).floor() as i64),
-      "chosen": chosen.as_deref() == Some(account.id.as_str()),
-      "serving": serving.as_deref() == Some(account.id.as_str()),
+      "workspace": account.workspace,
+      "roads": rows_naming(judging.db, &account.id).await?.len(),
       "restUntil": rest,
       "session": session,
       "week": week,

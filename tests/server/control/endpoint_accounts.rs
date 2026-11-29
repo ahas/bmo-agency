@@ -275,6 +275,7 @@ async fn an_endpoints_refusal_marks_or_rests_its_account_and_the_walk_moves_on()
       Service::new(logins.scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
     let ground = Ground::new(&service, &machine, None);
     let walking = Walking {
+      accounts: Default::default(),
       ground: &ground,
       model: MODEL,
     };
@@ -335,6 +336,7 @@ async fn a_turn_that_does_not_take_an_endpoint_account_passes_it_over_and_writes
     Service::new(logins.scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
   let walking = Walking {
+    accounts: Default::default(),
     ground: &ground,
     model: MODEL,
   };

@@ -165,6 +165,7 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     label: None,
     role: role.to_owned(),
     provider: None,
+    account: None,
     model: None,
     effort: None,
     thinking: None,

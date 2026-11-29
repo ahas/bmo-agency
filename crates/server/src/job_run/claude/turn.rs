@@ -608,6 +608,7 @@ pub async fn carry(asked: &WorkAsked<'_>, shown: &dyn Shows) -> Result<TurnEnd, 
     &Walking {
       ground: asked.ground,
       model,
+      accounts: &work.accounts,
     },
     &work.work_key,
     user,

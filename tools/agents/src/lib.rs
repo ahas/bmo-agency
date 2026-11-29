@@ -322,7 +322,7 @@ fn next(entry: &str, status: u16, code: Option<&str>) -> &'static str {
       "Wait for its run to end and remove it again, or set `enabled` false with agency/role_agent_set so it takes no further run."
     }
     (_, 422, _) => {
-      "Fix the field the sentence names and call again; a fallback road is changed one at a time with agent_fallback_add, agent_fallback_remove or agent_fallback_move."
+      "Fix the field the sentence names and call again; a road is changed one at a time with agent_road_add, agent_road_set, agent_road_remove or agent_road_move."
     }
     (_, 401, _) => "Agency's server refused the deployment's control token; tell the owner.",
     _ => "Act on what the sentence says, or tell the owner.",

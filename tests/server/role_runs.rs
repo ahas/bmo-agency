@@ -46,6 +46,7 @@ async fn role_session(sessions: &HerdrSessions, folder: &std::path::Path) -> Ses
 // The work parts of a role session's turn as the session's route lays them on it.
 fn asked(name: &str, unit: Option<&str>) -> WorkParts {
   WorkParts {
+    accounts: Default::default(),
     provider: "claude-code".into(),
     model: "claude-sonnet-5".into(),
     mapping: Mapping {

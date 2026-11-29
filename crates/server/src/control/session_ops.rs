@@ -145,6 +145,26 @@ pub fn work_asked(body: &Value) -> Result<WorkAsk, Refused> {
   })
 }
 
+// The accounts a role's session's turn walks: those of its agent's roads on the session's provider and model, or
+// of the asking supervisor's where the agent holds no road there and a supervisor asked its slot.
+async fn walked_for(db: &sea_orm::DatabaseConnection, agent: &str, apart: &Apart) -> Vec<String> {
+  if let Ok(Some(held)) = crate::role_agents::named(db, agent).await {
+    let walked = crate::order::walked_on(&held.roads(), &apart.provider, &apart.model);
+
+    if !walked.is_empty() {
+      return walked;
+    }
+  }
+
+  match apart.asked_by.as_deref() {
+    Some(name) => match crate::supervisors::named(db, name).await {
+      Ok(Some(supervisor)) => crate::order::walked_on(&supervisor.roads(), &apart.provider, &apart.model),
+      _ => Vec::new(),
+    },
+    None => Vec::new(),
+  }
+}
+
 /// The work parts a role's session's turn goes out with: the session's provider, model, effort and folder, the
 /// answer ceiling its role's entry for that provider names — the asking supervisor's where the role follows
 /// it — and what the turn names of its own, a run name and a title given where it names none.
@@ -188,6 +208,7 @@ pub async fn work_of(
     // working」).
     hears_words: asked.hears_words.unwrap_or(true),
     variables: asked.variables.unwrap_or_default(),
+    accounts: walked_for(db, agent, apart).await,
   }
 }
 

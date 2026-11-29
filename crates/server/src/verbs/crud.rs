@@ -217,50 +217,56 @@ fn listed(answer: Option<&Value>) -> Vec<String> {
     .collect()
 }
 
-/// One change of an agent's fallback roads (docs/role-agents.md, 「An agent's fallback roads」; docs/cli.md,
-/// 「An agent's fallback roads」).
+/// One change of a supervisor's or an agent's roads (docs/role-agents.md, 「An agent's roads」; docs/cli.md, 「An
+/// agent's roads are changed one at a time」).
 #[derive(Clone, Debug)]
-pub enum Fallback {
+pub enum Road {
   /// A road added, its fields `--set field=value` each, at a position or last.
   Add {
-    agent: String,
+    row: String,
     fields: Vec<String>,
     position: Option<usize>,
   },
-  /// The fallback at a position removed.
-  Remove { agent: String, position: usize },
-  /// The fallback at a position moved to another.
+  /// The road at a position changed, its fields `--set field=value` each.
+  Set {
+    row: String,
+    position: usize,
+    fields: Vec<String>,
+  },
+  /// The road at a position removed.
+  Remove { row: String, position: usize },
+  /// The road at a position moved to another.
   Move {
-    agent: String,
+    row: String,
     position: usize,
     to: usize,
   },
 }
 
-/// One change of an agent's fallback roads, answered as the agent then stands, or the route's refusal with the step
-/// past it.
-pub async fn fallback(change: Fallback) -> Result<Answer, VerbError> {
-  let noun = "role-agent fallback";
+/// One change of a row's roads in `collection`, answered as the row then stands, or the route's refusal with the
+/// step past it.
+pub async fn road(collection: Collection, change: Road) -> Result<Answer, VerbError> {
+  let noun = format!("{} road", collection.noun);
   let Some(token) = control_token() else {
     return Err(VerbError::Refused(format!("{noun}: {CONTROL_TOKEN} is not set in this process.")));
   };
-  let agent = match &change {
-    Fallback::Add { agent, .. } | Fallback::Remove { agent, .. } | Fallback::Move { agent, .. } => {
-      agent.trim()
+  let row = match &change {
+    Road::Add { row, .. } | Road::Set { row, .. } | Road::Remove { row, .. } | Road::Move { row, .. } => {
+      row.trim()
     }
   };
 
-  if agent.is_empty()
-    || !agent.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '-' | '_'))
+  if row.is_empty() || !row.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '-' | '_'))
   {
     return Err(VerbError::Refused(format!(
-      "{noun}: `{agent}` is no agent's name; `role-agent list` lists the names it holds"
+      "{noun}: `{row}` is no row's name; `{} list` lists the names it holds",
+      collection.noun
     )));
   }
 
-  let at = format!("{}/{agent}/fallbacks", ROLE_AGENTS.path);
+  let at = format!("{}/{row}/roads", collection.path);
   let (method, path, body) = match &change {
-    Fallback::Add {
+    Road::Add {
       fields: pairs,
       position,
       ..
@@ -273,8 +279,17 @@ pub async fn fallback(change: Fallback) -> Result<Answer, VerbError> {
 
       (Method::POST, at, Some(Value::Object(body)))
     }
-    Fallback::Remove { position, .. } => (Method::DELETE, format!("{at}/{position}"), None),
-    Fallback::Move { position, to, .. } => {
+    Road::Set {
+      position,
+      fields: pairs,
+      ..
+    } => {
+      let body = fields(pairs).map_err(|why| VerbError::Refused(format!("{noun} set: {why}")))?;
+
+      (Method::PATCH, format!("{at}/{position}"), Some(Value::Object(body)))
+    }
+    Road::Remove { position, .. } => (Method::DELETE, format!("{at}/{position}"), None),
+    Road::Move { position, to, .. } => {
       (Method::POST, format!("{at}/{position}/move"), Some(serde_json::json!({ "to": to })))
     }
   };
@@ -291,7 +306,7 @@ pub async fn fallback(change: Fallback) -> Result<Answer, VerbError> {
     let next = if error.contains('`') {
       String::new()
     } else {
-      format!(" `role-agent show {agent}` shows its road and its fallbacks as they stand.")
+      format!(" `{} show {row}` shows its roads as they stand.", collection.noun)
     };
 
     return Err(VerbError::Refused(format!("{noun}: {error}{next}")));

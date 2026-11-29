@@ -352,12 +352,21 @@ pub fn account_env(
         .filter(|key| !key.is_empty())
         .ok_or_else(|| fault(format!("The key of account {} cannot be read.", account.id)))?;
 
+      // The workspace its requests are spent in goes out as the header every request names it in, where the
+      // account names one (docs/cache-fallback.md, 「The Claude Code provider's accounts」).
       Ok(BTreeMap::from([
         ("CLAUDE_CONFIG_DIR".to_owned(), Some(home.to_string_lossy().into_owned())),
         ("ANTHROPIC_API_KEY".to_owned(), Some(key)),
         ("ANTHROPIC_AUTH_TOKEN".to_owned(), None),
         ("ANTHROPIC_BASE_URL".to_owned(), None),
         ("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), None),
+        (
+          "ANTHROPIC_CUSTOM_HEADERS".to_owned(),
+          account
+            .workspace
+            .as_ref()
+            .map(|workspace| format!("anthropic-workspace-id: {workspace}")),
+        ),
       ]))
     }
   }

@@ -117,7 +117,6 @@ pub struct AccountsWords {
   pub order: String,
   pub last_off: String,
   pub last_gone: String,
-  pub chosen_off: String,
   pub base_prompt: String,
   pub secret_needed: String,
   pub secret_name: String,

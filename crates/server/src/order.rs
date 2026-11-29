@@ -21,6 +21,10 @@ use cache_siren::{FULL, Slot};
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
   pub provider: String,
+  /// The account it goes out on, where the provider holds logins; none on a provider that holds none, and on a
+  /// person's or a unit's road whose supply chooses it (docs/provider-order.md, 「What a road is」).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub account: Option<String>,
   pub model: String,
   #[serde(default)]
   pub effort: Option<String>,
@@ -36,8 +40,8 @@ pub struct Entry {
 }
 
 impl Entry {
-  /// Whether this road is another than `other` in what its sessions stand on: its provider, model, effort,
-  /// thinking or answer ceiling. The advisor stands outside the prefix a session's cache keeps, so a road that
+  /// Whether this road is another than `other` in what its sessions stand on: its provider, account, model,
+  /// effort, thinking or answer ceiling. The advisor stands outside the prefix a session's cache keeps, so a road that
   /// moved only its advisor has not moved (docs/provider-order.md, 「The advisor」).
   pub fn moved_from(&self, other: &Entry) -> bool {
     Entry {
@@ -57,6 +61,18 @@ impl Entry {
   }
 
   /// Whether the entry asks the run to think, where it names it.
+  /// Whether this road and `other` are one run's to walk: the same provider, model, effort, thinking, answer
+  /// ceiling and advisor, on another account (docs/provider-order.md, 「A row's roads, in their order」).
+  pub fn walks_with(&self, other: &Entry) -> bool {
+    Entry {
+      account: None,
+      ..self.clone()
+    } == Entry {
+      account: None,
+      ..other.clone()
+    }
+  }
+
   pub fn thinks(&self) -> Option<bool> {
     match self.thinking.as_deref() {
       Some("on") => Some(true),
@@ -64,6 +80,25 @@ impl Entry {
       _ => None,
     }
   }
+}
+
+/// The accounts a run on `provider` and `model` walks over a row's roads, in order (docs/provider-order.md, 「A
+/// row's roads, in their order」): from the first road on that provider and model, its account and that of each road
+/// after it that is one run's to walk with it; empty where that road names no account or none stands.
+pub fn walked_on(roads: &[Entry], provider: &str, model: &str) -> Vec<String> {
+  let Some(at) = roads.iter().position(|road| road.provider == provider && road.model == model) else {
+    return Vec::new();
+  };
+
+  if roads[at].account.is_none() {
+    return Vec::new();
+  }
+
+  roads[at..]
+    .iter()
+    .take_while(|road| road.walks_with(&roads[at]))
+    .filter_map(|road| road.account.clone())
+    .collect()
 }
 
 /// A row's order, and the provider the owner forced as the row's active provider where
@@ -104,6 +139,7 @@ impl Order {
 
     Entry {
       provider: fixed.provider.clone(),
+      account: own.and_then(|entry| entry.account.clone()),
       model: fixed.model.clone(),
       effort: own.and_then(|entry| entry.effort.clone()),
       thinking: own.and_then(|entry| entry.thinking.clone()),

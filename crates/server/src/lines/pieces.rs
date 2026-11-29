@@ -170,6 +170,23 @@ pub(crate) async fn walked_login_for(
   // (docs/supply.md, 「Choosing a source as a run starts」).
   let run_agent =
     crate::apart_places::session_agent(&ground.roots.data, agent).unwrap_or_else(|| agent.to_owned());
+  // A row whose roads name their accounts goes out on the first of those accounts that answers, in its list's
+  // order (docs/provider-order.md, 「A row's roads, in their order」).
+  let named = named_accounts(ground, &run_agent).await;
+
+  if !named.is_empty() {
+    let login = claude_accounts::walk_named(claude_accounts::Judging::of(ground), &named, None)
+      .await
+      .map_err(|refused| fault(refused.error))?
+      .into_iter()
+      .find(|login| !on_node || login.runs_on_nodes());
+
+    return match login {
+      Some(login) => Ok(Some(login)),
+      None => Err(fault(format!("{agent}: no Claude login its roads name answers now"))),
+    };
+  }
+
   let carrying =
     crate::supply::carrying(crate::supply::chosen_for(&ground.roots.data, &run_agent).as_ref());
   let login = claude_accounts::walk_for_user(claude_accounts::Judging::of(ground), carrying, None)
@@ -188,6 +205,30 @@ pub(crate) async fn walked_login_for(
   }
 
   Ok(login)
+}
+
+// The accounts a supervisor's or an agent's roads on Claude Code name, in its list's order; none where its roads
+// name none.
+async fn named_accounts(ground: &Ground, agent: &str) -> Vec<String> {
+  let roads = match crate::supervisors::named(&ground.db, agent).await {
+    Ok(Some(supervisor)) => supervisor.roads(),
+    _ => match crate::role_agents::named(&ground.db, agent).await {
+      Ok(Some(held)) => held.roads(),
+      _ => Vec::new(),
+    },
+  };
+
+  roads
+    .into_iter()
+    .filter(|road| road.provider == "claude-code")
+    .filter_map(|road| road.account)
+    .fold(Vec::new(), |mut named, account| {
+      if !named.contains(&account) {
+        named.push(account);
+      }
+
+      named
+    })
 }
 
 /// The registration a run names, with an address, or the refusal naming it.

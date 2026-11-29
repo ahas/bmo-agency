@@ -11,8 +11,8 @@ text = "File work a repository owns with file_item and act on each queue notice 
 [[memory]]
 key = "agency.fallback"
 type = "tip"
-recall_condition = "an agent's road cannot answer, adding or ordering an agent's fallback roads"
-text = "An agent's fallback road is changed with agent_fallback_add, agent_fallback_remove and agent_fallback_move, and stands in only where its road cannot answer for a clear reason, never for an error a turn met."
+recall_condition = "an agent's road cannot answer, adding or ordering an agent's roads or the accounts they name"
+text = "An agent's roads are one list changed with agent_road_add, agent_road_set, agent_road_remove and agent_road_move, each Claude Code road naming its account; a later road stands in only where those above cannot answer for a clear reason, never for an error a turn met."
 
 
 [[memory]]

@@ -222,6 +222,7 @@ fn hosted(home: &std::path::Path, socket: &std::path::Path) -> Machine {
 // A turn's work parts on a runner line's work key, its variables the run's own.
 fn work(variables: &[(&str, &str)]) -> WorkParts {
   WorkParts {
+    accounts: Default::default(),
     provider: "claude-code".into(),
     model: "claude-sonnet-5".into(),
     mapping: Mapping {

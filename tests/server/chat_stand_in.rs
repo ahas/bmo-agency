@@ -288,6 +288,7 @@ async fn a_claude_code_step_stands_claude_code_on_its_login_and_not_on_the_gatew
   let ground = ground_on(DatabaseConnection::Disconnected, home.path(), &[]);
   let login_home = home.path().join("login");
   let login = Account {
+    workspace: None,
     id: "main".into(),
     name: "main".into(),
     place: 0,

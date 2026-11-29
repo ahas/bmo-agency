@@ -138,6 +138,7 @@ async fn a_conversation_stands_on_the_provider_and_model_it_names_and_switches_b
     prompt: "do the work".into(),
     context: TurnContext {
       work: Some(WorkParts {
+        accounts: Default::default(),
         provider: "claude-code".into(),
         model: "claude-sonnet-5".into(),
         mapping: agent_session::Mapping {

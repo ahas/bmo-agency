@@ -42,6 +42,11 @@ pub fn view(agent: &RoleAgent, role_follows: bool, carrying: &[String]) -> Value
 
   shown["followsSupervisor"] = json!(agent.follows(role_follows));
   shown["carries"] = json!(carrying.contains(&agent.name));
+  shown["roads"] = json!(agent.roads());
+
+  if let Some(shown) = shown.as_object_mut() {
+    shown.remove("fallbacks");
+  }
 
   shown
 }
@@ -158,11 +163,11 @@ pub(crate) async fn judged(
   let held_road = (held.provider.clone(), held.model.clone());
   let mut agent = held;
 
-  // Its fallback roads are added, removed and moved one at a time (docs/role-agents.md, 「An agent's fallback
-  // roads」), never written whole here.
-  if body.get("fallbacks").is_some() {
+  // Its roads are added, changed, removed and moved one at a time (docs/role-agents.md, 「An agent's roads」), never
+  // written whole here; the fields below change its first road.
+  if body.get("roads").is_some() || body.get("fallbacks").is_some() {
     return Err(unprocessable(
-      "fallbacks: change an agent's fallback roads one at a time with POST /role-agents/{name}/fallbacks, DELETE /role-agents/{name}/fallbacks/{position} or POST /role-agents/{name}/fallbacks/{position}/move.",
+      "roads: change an agent's roads one at a time with POST /role-agents/{name}/roads, PATCH or DELETE /role-agents/{name}/roads/{position} or POST /role-agents/{name}/roads/{position}/move.",
     ));
   }
 
@@ -208,6 +213,13 @@ pub(crate) async fn judged(
 
   if let Some(model) = body.get("model") {
     agent.model = text(model, "model")?;
+  }
+
+  // The first road's account; a road moved to another provider naming none keeps none.
+  if let Some(account) = body.get("account") {
+    agent.account = text(account, "account")?;
+  } else if agent.provider != held_road.0 {
+    agent.account = None;
   }
 
   if let Some(effort) = body.get("effort") {
@@ -336,6 +348,10 @@ pub(crate) async fn judged(
 
           unprocessable(error)
         })?;
+
+      if let Some(first) = agent.entry() {
+        account_judged(&ground.db, &first, agent.owner_account, agent.owner_unit).await?;
+      }
     }
     _ => {
       return Err(unprocessable(
@@ -525,6 +541,7 @@ impl Route for RoleAgentCreate {
       label: None,
       role,
       provider: None,
+      account: None,
       model: None,
       effort: None,
       thinking: None,
@@ -648,12 +665,17 @@ pub fn queue_told(call: &Call) {
   tokio::spawn(async move { crate::watches::queue_idle::agents_changed(&ground.db, ground.vars()).await });
 }
 
-/// A fallback road a body names, judged as an agent's own road is against its role's line (docs/role-agents.md,
-/// 「An agent's fallback roads」).
-async fn fallback_judged(ground: &Ground, role: &AgentRole, body: &Value) -> Result<order::Entry, Refused> {
+/// A road a body names, judged against its role's line as every road is, its account against the agent's owner
+/// (docs/role-agents.md, 「An agent's roads」).
+async fn road_judged(
+  ground: &Ground,
+  role: &AgentRole,
+  agent: &RoleAgent,
+  body: &Value,
+) -> Result<order::Entry, Refused> {
   let field = |name: &str| text(body.get(name).unwrap_or(&Value::Null), name);
   let (Some(provider), Some(model)) = (field("provider")?, field("model")?) else {
-    return Err(unprocessable("A fallback road names its provider together with its model."));
+    return Err(unprocessable("A road names its provider together with its model."));
   };
   let answer_tokens = match body.get("answerTokens") {
     None | Some(Value::Null) => None,
@@ -665,12 +687,27 @@ async fn fallback_judged(ground: &Ground, role: &AgentRole, body: &Value) -> Res
   };
   let entry = order::Entry {
     provider,
+    account: field("account")?,
     model,
     effort: field("effort")?,
     thinking: field("thinking")?,
     answer_tokens,
     advisor: field("advisor")?,
   };
+
+  entry_judged(ground, role, agent, &entry).await?;
+
+  Ok(entry)
+}
+
+// One road judged as every road is: its provider and model against the role's line, its advisor against its
+// provider, and its account registered, on a provider that holds logins, and one the agent's owner may use.
+async fn entry_judged(
+  ground: &Ground,
+  role: &AgentRole,
+  agent: &RoleAgent,
+  entry: &order::Entry,
+) -> Result<(), Refused> {
   let judged = json!([entry]);
 
   order::judge(Judging::of(ground), &ground.machine(), &role.line, &judged, Empty::Refused)
@@ -683,7 +720,47 @@ async fn fallback_judged(ground: &Ground, role: &AgentRole, body: &Value) -> Res
       })
     })?;
 
-  Ok(entry)
+  account_judged(&ground.db, entry, agent.owner_account, agent.owner_unit).await
+}
+
+/// The account a road names judged (docs/provider-order.md, 「What a road is」): none on a provider that holds no
+/// logins; on one that does, a registered account the row's owner may use — the platform's for a row of no person
+/// and no unit, the person's own or one lent for a person's, the unit's own for a unit's.
+pub async fn account_judged(
+  db: &sea_orm::DatabaseConnection,
+  entry: &order::Entry,
+  owner: Option<i64>,
+  unit: Option<i64>,
+) -> Result<(), Refused> {
+  let holds_logins =
+    harness_providers::provider(&entry.provider).is_some_and(|provider| provider.holds_logins());
+  let Some(id) = &entry.account else { return Ok(()) };
+
+  if !holds_logins {
+    return Err(unprocessable(format!(
+      "account: {} holds no logins, so a road on it names no account.",
+      entry.provider
+    )));
+  }
+
+  let accounts = crate::control::claude_accounts::accounts(db).await?;
+  let Some(account) = accounts.iter().find(|one| one.id == *id) else {
+    return Err(unprocessable(format!("account: no account {id} is registered.")));
+  };
+  let administrator = crate::control::claude_accounts::administrator(db).await?;
+  let usable = match (owner, unit) {
+    (_, Some(unit)) => account.owner_unit == Some(unit),
+    (Some(person), None) if Some(person) != administrator => {
+      account.owner_account == Some(person) || account.lendable
+    }
+    _ => crate::control::claude_accounts::platform_owned(account, administrator),
+  };
+
+  if !usable {
+    return Err(unprocessable(format!("account: {id} is no account this row's owner may use.")));
+  }
+
+  Ok(())
 }
 
 // A position a path names, counted from 0.
@@ -694,8 +771,8 @@ fn position(call: &Call) -> Result<usize, Refused> {
     .ok_or_else(|| unprocessable("position: a whole number counted from 0."))
 }
 
-// The agent a fallback route names and its role, held for its change.
-async fn fallback_target(
+// The agent a road route names and its role, held for its change.
+async fn road_target(
   db: &sea_orm::DatabaseConnection,
   name: &str,
 ) -> Result<(RoleAgent, AgentRole), Refused> {
@@ -704,18 +781,35 @@ async fn fallback_target(
     .await?
     .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
 
-  if held.entry().is_none() {
-    return Err(unprocessable(format!(
-      "{name} names no road of its own, so it holds no fallback; give it a road first."
-    )));
-  }
-
   Ok((held, role))
 }
 
-// The agent written with its fallbacks changed, answered as the routes answer an agent, with the branch its running
+/// The agent's roads set to this list: the first road's fields on the row, the rest after it.
+pub fn roads_set(agent: &mut RoleAgent, roads: Vec<order::Entry>) {
+  let mut roads = roads.into_iter();
+  let first = roads.next();
+
+  agent.provider = first.as_ref().map(|road| road.provider.clone());
+  agent.account = first.as_ref().and_then(|road| road.account.clone());
+  agent.model = first.as_ref().map(|road| road.model.clone());
+  agent.effort = first.as_ref().and_then(|road| road.effort.clone());
+  agent.thinking = first.as_ref().and_then(|road| road.thinking.clone());
+  agent.answer_tokens = first.as_ref().and_then(|road| road.answer_tokens);
+  agent.advisor = first.as_ref().and_then(|road| road.advisor.clone());
+  agent.fallbacks = roads.collect();
+}
+
+// Whether a list holds this road twice: the same provider, account and model.
+fn held_twice(roads: &[order::Entry], road: &order::Entry, besides: Option<usize>) -> bool {
+  roads.iter().enumerate().any(|(at, held)| {
+    Some(at) != besides
+      && (&held.provider, &held.account, &held.model) == (&road.provider, &road.account, &road.model)
+  })
+}
+
+// The agent written with its roads changed, answered as the routes answer an agent, with the branch its running
 // work takes (docs/change-branches.md).
-async fn fallbacks_written(
+async fn roads_written(
   db: &sea_orm::DatabaseConnection,
   events: &crate::events::Bus,
   role: &AgentRole,
@@ -734,103 +828,145 @@ async fn fallbacks_written(
   Ok(answer(StatusCode::OK, shown))
 }
 
-/// `POST /role-agents/{agentName}/fallbacks`: one fallback road added to an agent at a position, last where none
-/// is named.
-pub struct RoleAgentFallbackAdd;
+/// `POST /role-agents/{agentName}/roads`: one road added to an agent's list at a position, last where none is
+/// named.
+pub struct RoleAgentRoadAdd;
 
-impl Route for RoleAgentFallbackAdd {
+impl Route for RoleAgentRoadAdd {
   const METHOD: Method = Method::POST;
-  const PATH: &'static str = "/role-agents/{agentName}/fallbacks";
+  const PATH: &'static str = "/role-agents/{agentName}/roads";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
-    let (mut agent, role) = fallback_target(call.store(), &name).await?;
-    let entry = fallback_judged(call.ground(), &role, &body).await?;
+    let (mut agent, role) = road_target(call.store(), &name).await?;
+    let entry = road_judged(call.ground(), &role, &agent, &body).await?;
+    let mut roads = agent.roads();
 
-    if agent
-      .roads()
-      .iter()
-      .any(|road| (&road.provider, &road.model) == (&entry.provider, &entry.model))
-    {
-      return Err(unprocessable(format!(
-        "{} already holds the road {}/{}, as its own or a fallback.",
-        agent.name, entry.provider, entry.model
-      )));
+    if held_twice(&roads, &entry, None) {
+      return Err(unprocessable(format!("{} already holds the road {}.", agent.name, road_words(&entry))));
     }
 
     let at = match body.get("position") {
-      None | Some(Value::Null) => agent.fallbacks.len(),
+      None | Some(Value::Null) => roads.len(),
       Some(position) => whole(position)
         .and_then(|position| usize::try_from(position).ok())
-        .filter(|position| *position <= agent.fallbacks.len())
-        .ok_or_else(|| {
-          unprocessable("position: a whole number from 0 to the number of fallbacks it holds.")
-        })?,
+        .filter(|position| *position <= roads.len())
+        .ok_or_else(|| unprocessable("position: a whole number from 0 to the number of roads it holds."))?,
     };
 
-    agent.fallbacks.insert(at, entry);
-    // The same caller who may change the agent changes its fallbacks: its owner's own, or the unit's head.
+    roads.insert(at, entry);
+    roads_set(&mut agent, roads);
+    // The same caller who may change the agent changes its roads: its owner's own, or the unit's head.
     filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
 
-    let written = fallbacks_written(call.store(), call.events(), &role, &agent).await;
+    let written = roads_written(call.store(), call.events(), &role, &agent).await;
 
     queue_told(&call);
     written
   }
 }
 
-crate::moved!(RoleAgentFallbackAdd);
+crate::moved!(RoleAgentRoadAdd);
 
-/// `DELETE /role-agents/{agentName}/fallbacks/{position}`: one fallback road of an agent removed.
-pub struct RoleAgentFallbackRemove;
+/// `PATCH /role-agents/{agentName}/roads/{position}`: one road of an agent's list changed, a field given as null
+/// cleared.
+pub struct RoleAgentRoadChange;
 
-impl Route for RoleAgentFallbackRemove {
-  const METHOD: Method = Method::DELETE;
-  const PATH: &'static str = "/role-agents/{agentName}/fallbacks/{position}";
-
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let name = call.param("agentName").unwrap_or_default().to_owned();
-    let (mut agent, role) = fallback_target(call.store(), &name).await?;
-    let at = position(&call)?;
-
-    if at >= agent.fallbacks.len() {
-      return Err(Refused::new(
-        StatusCode::NOT_FOUND,
-        format!("{} holds no fallback at position {at}.", agent.name),
-      ));
-    }
-
-    agent.fallbacks.remove(at);
-    // The same caller who may change the agent changes its fallbacks: its owner's own, or the unit's head.
-    filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
-
-    let written = fallbacks_written(call.store(), call.events(), &role, &agent).await;
-
-    queue_told(&call);
-    written
-  }
-}
-
-crate::moved!(RoleAgentFallbackRemove);
-
-/// `POST /role-agents/{agentName}/fallbacks/{position}/move`: one fallback road of an agent moved to `to`.
-pub struct RoleAgentFallbackMove;
-
-impl Route for RoleAgentFallbackMove {
-  const METHOD: Method = Method::POST;
-  const PATH: &'static str = "/role-agents/{agentName}/fallbacks/{position}/move";
+impl Route for RoleAgentRoadChange {
+  const METHOD: Method = Method::PATCH;
+  const PATH: &'static str = "/role-agents/{agentName}/roads/{position}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
-    let (mut agent, role) = fallback_target(call.store(), &name).await?;
+    let (mut agent, role) = road_target(call.store(), &name).await?;
     let at = position(&call)?;
-
-    if at >= agent.fallbacks.len() {
+    let mut roads = agent.roads();
+    let Some(held) = roads.get(at).cloned() else {
       return Err(Refused::new(
         StatusCode::NOT_FOUND,
-        format!("{} holds no fallback at position {at}.", agent.name),
+        format!("{} holds no road at position {at}.", agent.name),
+      ));
+    };
+    let mut merged = serde_json::to_value(&held).unwrap_or(Value::Null);
+
+    if let (Some(merged), Some(asked)) = (merged.as_object_mut(), body.as_object()) {
+      for (key, value) in asked {
+        merged.insert(key.clone(), value.clone());
+      }
+    }
+
+    let entry = road_judged(call.ground(), &role, &agent, &merged).await?;
+
+    if held_twice(&roads, &entry, Some(at)) {
+      return Err(unprocessable(format!("{} already holds the road {}.", agent.name, road_words(&entry))));
+    }
+
+    roads[at] = entry;
+    roads_set(&mut agent, roads);
+    filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
+
+    let written = roads_written(call.store(), call.events(), &role, &agent).await;
+
+    queue_told(&call);
+    written
+  }
+}
+
+crate::moved!(RoleAgentRoadChange);
+
+/// `DELETE /role-agents/{agentName}/roads/{position}`: one road of an agent's list removed.
+pub struct RoleAgentRoadRemove;
+
+impl Route for RoleAgentRoadRemove {
+  const METHOD: Method = Method::DELETE;
+  const PATH: &'static str = "/role-agents/{agentName}/roads/{position}";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let name = call.param("agentName").unwrap_or_default().to_owned();
+    let (mut agent, role) = road_target(call.store(), &name).await?;
+    let at = position(&call)?;
+    let mut roads = agent.roads();
+
+    if at >= roads.len() {
+      return Err(Refused::new(
+        StatusCode::NOT_FOUND,
+        format!("{} holds no road at position {at}.", agent.name),
+      ));
+    }
+
+    roads.remove(at);
+    roads_set(&mut agent, roads);
+    filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
+
+    let written = roads_written(call.store(), call.events(), &role, &agent).await;
+
+    queue_told(&call);
+    written
+  }
+}
+
+crate::moved!(RoleAgentRoadRemove);
+
+/// `POST /role-agents/{agentName}/roads/{position}/move`: one road of an agent's list moved to `to`.
+pub struct RoleAgentRoadMove;
+
+impl Route for RoleAgentRoadMove {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/role-agents/{agentName}/roads/{position}/move";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let body = call.body().await?;
+    let name = call.param("agentName").unwrap_or_default().to_owned();
+    let (mut agent, role) = road_target(call.store(), &name).await?;
+    let at = position(&call)?;
+    let mut roads = agent.roads();
+
+    if at >= roads.len() {
+      return Err(Refused::new(
+        StatusCode::NOT_FOUND,
+        format!("{} holds no road at position {at}.", agent.name),
       ));
     }
 
@@ -838,21 +974,29 @@ impl Route for RoleAgentFallbackMove {
       .get("to")
       .and_then(whole)
       .and_then(|to| usize::try_from(to).ok())
-      .filter(|to| *to < agent.fallbacks.len())
+      .filter(|to| *to < roads.len())
       .ok_or_else(|| {
         unprocessable("to: the position it moves to, a whole number counted from 0 within the list.")
       })?;
-    let moved = agent.fallbacks.remove(at);
+    let moved = roads.remove(at);
 
-    agent.fallbacks.insert(to, moved);
-    // The same caller who may change the agent changes its fallbacks: its owner's own, or the unit's head.
+    roads.insert(to, moved);
+    roads_set(&mut agent, roads);
     filed(call.ground(), Acting::of(&call)?, &mut agent).await?;
 
-    let written = fallbacks_written(call.store(), call.events(), &role, &agent).await;
+    let written = roads_written(call.store(), call.events(), &role, &agent).await;
 
     queue_told(&call);
     written
   }
 }
 
-crate::moved!(RoleAgentFallbackMove);
+crate::moved!(RoleAgentRoadMove);
+
+// A road as a sentence names it: its provider and model, and its account where it names one.
+fn road_words(road: &order::Entry) -> String {
+  match &road.account {
+    Some(account) => format!("{}/{} on {account}", road.provider, road.model),
+    None => format!("{}/{}", road.provider, road.model),
+  }
+}

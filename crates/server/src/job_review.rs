@@ -35,6 +35,9 @@ const FINAL: &str = "final";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Resumed {
   pub provider: String,
+  /// The account the session was opened on, where its provider holds logins.
+  #[serde(default)]
+  pub account: Option<String>,
   pub model: String,
   pub session: String,
   #[serde(default)]
@@ -434,6 +437,11 @@ pub async fn session_left(db: &DatabaseConnection, id: i64, taken: &Road, end: &
   };
   let resumed = Resumed {
     provider: taken.provider.clone(),
+    account: end
+      .reply
+      .as_ref()
+      .and_then(|reply| reply.account.clone())
+      .or_else(|| taken.account.clone()),
     model: taken.model.clone(),
     session,
     effort: end.went_out.as_ref().and_then(|went| went.effort.clone()),

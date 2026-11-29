@@ -61,14 +61,14 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
     agent and the step past it. The label is
     a check for a person's eyes and never a reference: nothing finds an agent by it;
   - **its role,** one the store holds;
-  - **its road:** `provider` and `model`, both or neither, with `effort`, `thinking` (`on`, `off` or the
-    provider's own), `answerTokens` and `advisor` (the model its program may consult, or none;
-    `docs/provider-order.md`, 「The advisor」), each where it is set;
+  - **its roads,** `roads`, an ordered list, each a road: `provider`, `account` where the provider holds logins,
+    `model`, `effort`, `thinking` (`on`, `off` or the provider's own), `answerTokens` and `advisor` (the model
+    its program may consult, or none; `docs/provider-order.md`, 「The advisor」), each where it is set; none where
+    it follows its asker alone (「An agent's roads」 below). The first road's fields stand on the agent as
+    `provider`, `account`, `model`, `effort`, `thinking`, `answerTokens` and `advisor` for a reader that reads
+    one road;
   - **whether it follows its asker,** `followsAsker`: true or false, or none where its role's setting stands
     (「An agent that follows its asker」 below);
-  - **its fallback roads,** `fallbacks`, an ordered list, each a road as its own is — `provider` and `model`,
-    with `effort`, `thinking`, `answerTokens` and `advisor` where set — none where it holds none (「An agent's
-    fallback roads」 below);
   - **whether it is switched on,** `enabled`; an agent switched off takes no run and counts for nothing;
   - **whether its kept session is kept warm** between runs, `keepsCache`: the session its last answered run
     kept is pinged before its cache cools, so its next run there resumes it warm
@@ -87,15 +87,14 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
 - **An agent may follow the supervisor that asks its run while it names a road of its own.** A run of it that a
   supervisor asks goes out on that supervisor's own provider, model and effort as they stand when it is asked, as
-  an agent that names no road does; the agent's own road is its fallback, named and kept on the agent, and the
-  run goes out on it where no supervisor asked, where the asking supervisor names no road, or where that
-  supervisor's road cannot answer now. The asker's road is taken first, and only a run that road cannot take
-  goes out on the agent's own. A run let in on its own road in place of its asker's is logged once as it is let
-  in, naming the agent's own road it went out on and the asking supervisor, its road and the sentence that road
-  answered.
+  an agent that names no road does; the agent's own roads follow the asker's, and the run goes out on them where
+  no supervisor asked, where the asking supervisor names no road, or where none of that supervisor's roads can
+  answer now. The asker's roads are taken first, and only a run they cannot take goes out on the agent's own. A
+  run let in on the agent's own roads in place of its asker's is logged once as it is let in, naming the road it
+  went out on and the asking supervisor, its roads and the sentences they answered.
 - **The setting is the role's, and each agent's own stands over it.** A role says whether its agents follow
   their asker, `followsAsker` on the role, false unless set; an agent says it for itself, true or false, or
-  none for the role's. An agent that names no road follows its asker whatever either says, and has no fallback.
+  none for the role's. An agent that holds no road follows its asker whatever either says.
 - **The supervisor a run is asked for is the one its slot names as `askedBy`** (`docs/role-slots.md`, 「Who
   takes a slot」). A caller that names none, a unit asking for its own work among them, has its run go out on
   the agent's own road.
@@ -108,40 +107,43 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   transliterator roles」): a narration's spoken words go out on its agents' own roads, whichever supervisor's
   narration asks them.
 
-## An agent's fallback roads
+## An agent's roads
 
-- **An agent may hold fallback roads after its own,** in the order a person sets: each a road of its own,
-  checked as its own road is as it is added, and never the agent's own road again. Its own road stays its
-  primary: every run of it asks that road first, and a fallback is asked only where the road before it cannot
-  answer for a clear reason. An agent that names no road of its own holds none.
+- **An agent holds its roads as one list, in the order a person sets** (`docs/provider-order.md`, 「A row's roads,
+  in their order」). Every road of it is checked as it is added — its provider carried and its program carrying the
+  role's line, its account one the agent's owner may use, its model one the provider holds — and no road stands
+  twice. No road of the list is the agent's in a way another is not: a run asks the list from the top, and a road
+  is asked only where every road above it cannot take the run for a clear reason.
 - **A clear reason is one the road judgement reads before anything goes out** (「Availability: whether a
   provider can answer now」 in `docs/cache-fallback.md`): the owner's switch on the provider off; no credential
-  for it on this machine; its balance spent; no login of it open; its program not carrying the run's line; or a
-  block standing on the road whose kind is `access` or `limit` (`docs/provider-order.md`, 「A road that
-  fails」). Nothing a run met on its way is one: a turn that ended on an error, a request the provider refused,
-  an answer that never came, a block of the kind `outage` or of none, a node not heard from, an engine stopped
-  that starts on demand. A road refused for any of these is waited for as it always is, never left for a
-  fallback.
+  for it on this machine; its balance spent; the road's account closed by the account judgement; its program not
+  carrying the run's line; or a block standing on the road whose kind is `access` or `limit`
+  (`docs/provider-order.md`, 「A road that fails」). Nothing a run met on its way is one: a turn that ended on an
+  error, a request the provider refused, an answer that never came, a block of the kind `outage` or of none, a
+  node not heard from, an engine stopped that starts on demand. A road refused for any of these is waited for as
+  it always is, never left for the next.
 - **Where it applies:** every run let in on the agent — a role's run and a job alike. A run of an agent that
-  follows its asker asks the asker's road, then its own, then its fallbacks. A run that names no agent asks
-  every candidate agent's own road before any agent's fallback, so a fallback is taken only where no agent of
-  the role can take the run on its own road. A supervisor holds none: it stands on its one road
+  follows its asker asks the asker's roads, then the agent's. A run that names no agent asks every candidate
+  agent's first road before any agent's second, and so on down the lists, so a later road is taken only where no
+  agent of the role can take the run on an earlier one. A supervisor holds a list the same way
   (`docs/supervisors.md`).
-- **A job that went out on a fallback stays on it to its end,** turn after turn and through its review; the
-  agent's next run asks its own road first again. A job whose road can no longer answer for a clear reason
-  when its next turn is due moves to the next fallback that answers, on the same agent, seat, checkout and
-  item, and its next session opens on the handoff of the one it left (`docs/sessions.md`, 「The handoff a
-  job's session leaves」), so it goes on with the work where that session stopped.
-- **A run on a fallback is never hidden.** A run let in on one logs which fallback it took and the reason the road
-  before it gave. A job that moves onto one says so in a line of its run log and in the handoff note on its item,
-  its row names the fallback's provider and model as the road it stands on, and its roads list each road a turn
-  went out on with why it moved (`docs/api.md`, 「assignments and jobs」). The agent's own road stays its road: a
-  screen shows the fallbacks beside it, never in its place.
-- **They are added, removed and moved one at a time,** never written whole: `POST /role-agents/{name}/fallbacks`
-  adds one at a position, last where none is named; `DELETE /role-agents/{name}/fallbacks/{position}` removes one;
-  `POST /role-agents/{name}/fallbacks/{position}/move` moves one to another position (`docs/api.md`,
-  「role-agents」). Each answers the agent as it stands, with `runningWork` `run-to-end`: a run already let in
-  keeps the road it went out on, and the list holds from the next (`docs/change-branches.md`).
+- **A job that went out on a road stays on it to its end,** turn after turn and through its review; the agent's
+  next run asks its list from the top again. A job whose road can no longer answer for a clear reason when its
+  next turn is due moves to the next road of the list that answers, on the same agent, seat, checkout and item,
+  and its next session opens on the handoff of the one it left (`docs/sessions.md`, 「The handoff a job's session
+  leaves」), so it goes on with the work where that session stopped.
+- **A run on a road below the first is never hidden.** A run let in on one logs which road it took and the reason
+  each road above it gave. A job that moves onto one says so in a line of its run log and in the handoff note on
+  its item, its row names that road's provider, account and model as the road it stands on, and its roads list
+  each road a turn went out on with why it moved (`docs/api.md`, 「assignments and jobs」).
+- **They are added, changed, removed and moved one at a time,** never written whole: `POST
+  /role-agents/{name}/roads` adds one at a position, last where none is named; `PATCH
+  /role-agents/{name}/roads/{position}` changes one's fields; `DELETE /role-agents/{name}/roads/{position}`
+  removes one; `POST /role-agents/{name}/roads/{position}/move` moves one to another position (`docs/api.md`,
+  「role-agents」). A write of the agent's own `provider`, `account`, `model`, `effort`, `thinking`,
+  `answerTokens` or `advisor` changes the first road, and adds it where the list is empty. Each answers the agent
+  as it stands, with `runningWork` `run-to-end`: a run already let in keeps the road it went out on, and the list
+  holds from the next (`docs/change-branches.md`).
 
 ## What a run reads off its agent
 
@@ -200,7 +202,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   the launch may take, the refusal names each of them with why: switched off, or filed under an account or a
   unit the launch may not take (`docs/repositories.md`, 「An agent an item names」).
 - **A run that names an agent takes that agent alone.** An ask naming an agent of the role by name is let in
-  only on it, on its own road or one of its fallbacks (「An agent's fallback roads」), and waits for it however
+  only on it, on one road of its list (「An agent's roads」), and waits for it however
   long it is busy or none of its roads can answer; it is never let in on another agent of the role. Every job asks so, the agent its launch took for a model as
   much as one its item names, and a job's launch is refused while its agent is busy (「Agency starts no job by
   itself」 below).
@@ -221,8 +223,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   take, is free, and whose road can answer now,** taken by name where several are free; the agents hold no
   order of priority, and a unit's seat stands in the pool beside the account's own. A run a
   supervisor asks may take an agent that names no road, or one that follows its asker, on that supervisor's
-  road, and a run no supervisor asks passes the agents that name no road over and takes one that follows its
-  asker on that agent's own road.
+  road, and a run no supervisor asks passes the agents that hold no road over and takes one that follows its
+  asker on that agent's own roads.
 - **A run that names a road takes an agent of that road alone.** An ask naming a provider and a model, or a
   model alone, is let in only on an agent whose road is that one, and waits for such an agent however long
   it takes; where no agent of the role stands on that road it is let in on an agent that names none, and

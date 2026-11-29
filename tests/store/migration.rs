@@ -8,7 +8,7 @@ use sea_orm_migration::MigratorTrait;
 use store::migration::{
   AGENT_FALLBACKS, AGENT_LABEL, BASELINE, BEFORE, CARD_WINDOW, FRONT_TABLES_GONE, JOB_END_CAUSE,
   JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE,
-  QUEUE_NOTICES, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG,
+  QUEUE_NOTICES, ROAD_ACCOUNTS, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG,
   TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
@@ -31,6 +31,7 @@ const AGENT_LABEL_SQL: &str = include_str!("../../crates/store/src/migration/age
 const QUEUE_NOTICES_SQL: &str = include_str!("../../crates/store/src/migration/queue_notices.sql");
 const CARD_WINDOW_SQL: &str = include_str!("../../crates/store/src/migration/card_window.sql");
 const NODE_OWNERS_SQL: &str = include_str!("../../crates/store/src/migration/node_owners.sql");
+const ROAD_ACCOUNTS_SQL: &str = include_str!("../../crates/store/src/migration/road_accounts.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -109,7 +110,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   );
   let accounts = columns("claude_accounts").await;
   assert_eq!(
-    accounts[accounts.len() - 9..],
+    accounts[accounts.len() - 10..],
     [
       "rowid",
       "owner_account",
@@ -119,7 +120,8 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
       "base_prompt",
       "node",
       "lendable",
-      "owner_unit"
+      "owner_unit",
+      "workspace"
     ]
   );
   let settings = columns("supervisor_settings").await;
@@ -243,6 +245,7 @@ fn every_run() -> Vec<String> {
       TRANSLITERATOR_OWN_ROAD.to_owned(),
       CARD_WINDOW.to_owned(),
       NODE_OWNERS.to_owned(),
+      ROAD_ACCOUNTS.to_owned(),
     ])
     .collect()
 }
@@ -293,6 +296,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(QUEUE_NOTICES_SQL).await.unwrap();
   laid.db().execute_unprepared(CARD_WINDOW_SQL).await.unwrap();
   laid.db().execute_unprepared(NODE_OWNERS_SQL).await.unwrap();
+  laid.db().execute_unprepared(ROAD_ACCOUNTS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -396,4 +400,60 @@ async fn the_node_owners_migration_keeps_every_record_and_marks_the_node_that_pl
       "8 pc-8 false true",
     ]
   );
+}
+
+#[tokio::test]
+async fn a_platform_row_on_claude_code_is_written_out_as_the_accounts_it_walked_in_their_order() {
+  let scratch = Scratch::blank().await;
+  let db = scratch.db();
+
+  store::migration::up(db).await.unwrap();
+  db.execute_unprepared(
+    r#"
+INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+  VALUES ('login-1', 'login-1', 1, 1, 'directory', '/tmp/one', 1),
+         ('login-2', 'login-2', 2, 1, 'directory', '/tmp/two', 1),
+         ('off', 'off', 3, 0, 'directory', '/tmp/three', 1);
+INSERT INTO "settings" ("key", "value") VALUES ('claude_account_chosen', 'login-2');
+INSERT INTO "role_agents" ("name", "role", "provider", "model", "effort", "enabled", "keeps_cache", "added_at",
+    "sessions", "fallbacks")
+  VALUES ('coder-01', 'coder', 'claude-code', 'claude-opus-5-5', 'medium', 1, 0, 1, 'keep',
+    '[{"provider":"deepseek","model":"deepseek-flash"}]');
+INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled", "keeps_cache", "added_at", "sessions",
+    "owner_account")
+  VALUES ('mine', 'coder', 'claude-code', 'claude-opus-5-5', 1, 0, 1, 'keep', 7);
+"#,
+  )
+  .await
+  .unwrap();
+
+  store::migration::roads_written_out(db).await.unwrap();
+
+  let row = |name: &str| {
+    let name = name.to_owned();
+
+    async move {
+      store::one(
+        db,
+        r#"SELECT "account", "fallbacks" FROM "role_agents" WHERE "name" = $1"#,
+        vec![name.into()],
+      )
+      .await
+      .unwrap()
+      .unwrap()
+    }
+  };
+  let written = row("coder-01").await;
+  let later: serde_json::Value =
+    serde_json::from_str(&written.try_get::<String>("", "fallbacks").unwrap()).unwrap();
+
+  // The chosen account first, then the owner's order; one switched off is none of them; the later road kept after.
+  assert_eq!(written.try_get::<Option<String>>("", "account").unwrap().as_deref(), Some("login-2"));
+  assert_eq!(later[0]["account"], "login-1");
+  assert_eq!(later[0]["effort"], "medium");
+  assert_eq!(later[1]["provider"], "deepseek");
+  assert_eq!(later.as_array().unwrap().len(), 2);
+
+  // A person's row is left to their supply.
+  assert_eq!(row("mine").await.try_get::<Option<String>>("", "account").unwrap(), None);
 }

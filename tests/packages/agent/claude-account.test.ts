@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { codeRoot } from "@agency/support/roots";
 import { Archive } from "@agency/archive/archive";
 import { scratchDir } from "@agency/test-support/scratch";
-import { CLAUDE_ACCOUNT_NAME_MAX, accountRecordsDir, chooseClaudeAccount, chosenAccountOffReason, chosenClaudeAccount, recordedAccount, recordsDirOf, runAccountFor, setClaudeAccountEnabled, SEED_ACCOUNT_ID, SEED_ACCOUNT_NAME, addClaudeAccount, addNamedClaudeAccount, claudeAccount, claudeAccountChangeFault, claudeAccountId, claudeAccounts, claudeCredentialFault, credentialFilePath, enabledClaudeAccounts, lastAccountOffReason, machineConfigDir, newClaudeAccountFault, seedClaudeAccount, updateClaudeAccount } from "@agency/agent/claude-account";
+import { CLAUDE_ACCOUNT_NAME_MAX, accountRecordsDir, recordedAccount, recordsDirOf, runAccountFor, setClaudeAccountEnabled, SEED_ACCOUNT_ID, SEED_ACCOUNT_NAME, addClaudeAccount, addNamedClaudeAccount, claudeAccount, claudeAccountChangeFault, claudeAccountId, claudeAccounts, claudeCredentialFault, credentialFilePath, enabledClaudeAccounts, lastAccountOffReason, machineConfigDir, newClaudeAccountFault, seedClaudeAccount, updateClaudeAccount } from "@agency/agent/claude-account";
 import controlAnswers from "@agency/policy/control-words.toml";
 import { fillMarks } from "@agency/support/marks";
 import { scratchArchive } from "@agency/test-support/store";
@@ -264,35 +264,6 @@ async function twoAccounts(): Promise<Archive> {
 
   return store;
 }
-
-// The account the owner chose to run on now: one setting beside the rows, only ever naming an account that
-// is on, and let go with that account the moment it is turned off, removed or the order is reset.
-describe("the account chosen to run on now", () => {
-  test("is none with nothing said, and one that is on once chosen", async () => {
-    const store = await twoAccounts();
-
-    expect(await chosenClaudeAccount(store)).toBeNull();
-
-    await chooseClaudeAccount(store, "second-account");
-
-    expect((await chosenClaudeAccount(store))?.id).toBe("second-account");
-    // The order the owner dragged is not touched by it.
-    expect((await claudeAccounts(store)).map((one) => one.id)).toEqual([SEED_ACCOUNT_ID, "second-account", "token-account"]);
-
-    await chooseClaudeAccount(store, null);
-    expect(await chosenClaudeAccount(store)).toBeNull();
-  });
-
-  test("refuses an account that is off or not there", async () => {
-    const store = await twoAccounts();
-
-    await setClaudeAccountEnabled(store, "second-account", false);
-
-    expect(() => chooseClaudeAccount(store, "second-account")).toThrow(chosenAccountOffReason);
-    expect(() => chooseClaudeAccount(store, "nobody")).toThrow(fillMarks(answers.unknown, { id: "nobody" }));
-    expect(await chosenClaudeAccount(store)).toBeNull();
-  });
-});
 
 // An endpoint account is Claude Code run against another provider's Anthropic-compatible endpoint
 // (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」): a configuration home of

@@ -94,7 +94,7 @@ about a message is not agency's: the judgement records belong to the units that 
 - **A job's log names every Claude account its turn was passed over on,** refusing it or with a window full, in a
   note written as the walk passes it over: the account, its own words, and the account the turn goes out on
   next, or that none is left
-  (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」).
+  (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」).
 - **A room forgotten takes its lines with it,** but a job's: a job's turns are logged under its room
   and belong to the job, which outlives the room (`docs/api.md`, 「sessions」, forgetting a room).
 

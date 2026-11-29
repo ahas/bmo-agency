@@ -7,7 +7,7 @@ mod types;
 
 pub use client::{AgencyClient, Answer, ClientFailure, ListAccountsQuery, OrgUnitRemovalQuery};
 pub use tools::{
-  AGENT_FALLBACK_ADD, AGENT_FALLBACK_MOVE, AGENT_FALLBACK_REMOVE, FILE_ITEM, QUEUE_DECIDE, REVIEW_JOB,
+  AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, FILE_ITEM, QUEUE_DECIDE, REVIEW_JOB,
   STOP_JOB, TOOLS, Tool,
 };
 pub use types::*;

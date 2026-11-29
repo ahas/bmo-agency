@@ -41,6 +41,7 @@ fn issuing_host(socket: &std::path::Path) {
 // A role's turn's work parts, under the run name given.
 fn work(cwd: &str, run: &str) -> WorkParts {
   WorkParts {
+    accounts: Default::default(),
     provider: "claude-code".into(),
     model: "claude-sonnet-5".into(),
     mapping: Mapping {

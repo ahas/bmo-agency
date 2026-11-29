@@ -49,6 +49,7 @@ fn ground(scratch: &Scratch, machine: &Machine) -> Ground {
 
 fn work() -> WorkParts {
   WorkParts {
+    accounts: Default::default(),
     provider: "claude-code".into(),
     model: MODEL.into(),
     mapping: Mapping {

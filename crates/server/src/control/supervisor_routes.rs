@@ -90,11 +90,13 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "brainFolder": supervisor.brain_folder,
     "repository": supervisor.repository,
     "provider": road.map(|road| &road.provider),
+    "account": road.and_then(|road| road.account.as_ref()),
     "model": road.map(|road| &road.model),
     "effort": road.and_then(|road| road.effort.as_ref()),
     "thinking": road.and_then(|road| road.thinking.as_ref()),
     "answerTokens": road.and_then(|road| road.answer_tokens),
     "advisor": road.and_then(|road| road.advisor.as_ref()),
+    "roads": supervisor.roads(),
     "warming": supervisor.warming,
     "foldRatio": supervisor.fold_ratio,
     "cardRank": supervisor.card_rank,
@@ -209,16 +211,20 @@ impl Route for SupervisorRoad {
       .await
       .map_err(Refused::failed)?;
     let answers = resolution.road().is_some();
-    let road = supervisor.road.as_ref();
+    // The road its next turn goes out on: the first of its list that can answer, else its first.
+    let going = resolution.going().map(|(_, entry)| entry.clone()).or_else(|| supervisor.road.clone());
+    let road = going.as_ref();
 
     Ok(answer(
       StatusCode::OK,
       json!({
         "supervisor": name,
         "provider": road.map(|road| &road.provider),
+        "account": road.and_then(|road| road.account.as_ref()),
         "model": road.map(|road| &road.model),
         "effort": road.and_then(|road| road.effort.as_ref()),
         "thinking": road.and_then(|road| road.thinking.as_ref()),
+        "roads": supervisor.roads(),
         "answers": answers,
         "reason": (!answers).then(|| resolution.sentence()),
       }),
@@ -287,7 +293,8 @@ fn retired(body: &Value) -> Result<(), Refused> {
 // where the body names it not, and its effort, thinking, answer ceiling and advisor, kept only while the provider
 // and model stay; none where the body names no field of a road. An advisor refused is refused under its own field.
 async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<Option<Entry>, Refused> {
-  const FIELDS: [&str; 6] = ["provider", "model", "effort", "thinking", "answerTokens", "advisor"];
+  const FIELDS: [&str; 7] =
+    ["provider", "account", "model", "effort", "thinking", "answerTokens", "advisor"];
 
   if !FIELDS.iter().any(|field| body.get(*field).is_some()) {
     return Ok(None);
@@ -303,8 +310,10 @@ async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<
 
   let kept = held.filter(|road| road.provider == provider && road.model == model);
   let named = |field: &str| body.get(field).cloned();
+  let same_provider = held.filter(|road| road.provider == provider);
   let entry = json!([{
     "provider": provider,
+    "account": named("account").unwrap_or_else(|| json!(same_provider.and_then(|road| road.account.clone()))),
     "model": model,
     "effort": named("effort").unwrap_or_else(|| json!(kept.and_then(|road| road.effort.clone()))),
     "thinking": named("thinking").unwrap_or_else(|| json!(kept.and_then(|road| road.thinking.clone()))),
@@ -553,6 +562,10 @@ impl Route for SupervisorChange {
     retired(&body)?;
 
     let road = road_of(call.ground(), &body, held.road.as_ref()).await?.or(held.road.clone());
+
+    if let Some(road) = &road {
+      super::role_agents::account_judged(call.store(), road, held.owner_account, held.owner_unit).await?;
+    }
     // A road the body moves — another provider, model, effort, thinking or answer ceiling — is what makes the
     // supervisor's sessions go, as the settings route's moved thinking does (docs/supervisors.md, 「Where a
     // supervisor's turn runs」). An advisor alone moves no session: the program takes it as it is started again on
@@ -654,7 +667,8 @@ impl Route for SupervisorChange {
       call.store(),
       r#"UPDATE "supervisors" SET "label" = $2, "provider" = $3, "model" = $4, "effort" = $5, "thinking" = $6,
            "answer_tokens" = $7, "warming" = $8, "fold_ratio" = $9, "repository" = $10, "voice" = $11,
-           "updated_at" = $12, "card_rank" = $13, "aliases" = $14, "advisor" = $15, "name_tag" = $16, "icon" = $17
+           "updated_at" = $12, "card_rank" = $13, "aliases" = $14, "advisor" = $15, "name_tag" = $16, "icon" = $17,
+           "account" = $18
          WHERE "name" = $1"#,
       vec![
         name.clone().into(),
@@ -674,6 +688,7 @@ impl Route for SupervisorChange {
         road.as_ref().and_then(|road| road.advisor.clone()).into(),
         name_tag.into(),
         icon.into(),
+        road.as_ref().and_then(|road| road.account.clone()).into(),
       ],
     )
     .await?;
@@ -696,6 +711,205 @@ impl Route for SupervisorChange {
 }
 
 crate::moved!(SupervisorChange);
+
+// A road a body names for a supervisor's list, judged as its first road is, its account against its owner.
+async fn supervisor_road(ground: &Ground, held: &Supervisor, body: &Value) -> Result<Entry, Refused> {
+  let Some(road) = road_of(ground, body, None).await? else {
+    return Err(bad("provider", "A supervisor's road names its provider and its model."));
+  };
+
+  super::role_agents::account_judged(&ground.db, &road, held.owner_account, held.owner_unit).await?;
+
+  Ok(road)
+}
+
+// The supervisor's roads written as this list: the first road's fields on the row, the rest after it; its sessions
+// handed over where its first road moved, and the row answered as the routes answer it.
+async fn supervisor_roads_written(
+  ground: &Ground,
+  sessions: Option<crate::herdr_backend::Shared>,
+  held: &Supervisor,
+  roads: Vec<Entry>,
+) -> Result<Response, Refused> {
+  let Some(first) = roads.first() else {
+    return Err(bad("position", "A supervisor holds one road at least."));
+  };
+
+  run(
+    &ground.db,
+    r#"UPDATE "supervisors" SET "provider" = $2, "account" = $3, "model" = $4, "effort" = $5, "thinking" = $6,
+         "answer_tokens" = $7, "advisor" = $8, "fallbacks" = $9, "updated_at" = $10
+       WHERE "name" = $1"#,
+    vec![
+      held.name.clone().into(),
+      first.provider.clone().into(),
+      first.account.clone().into(),
+      first.model.clone().into(),
+      first.effort.clone().into(),
+      first.thinking.clone().into(),
+      first.answer_tokens.into(),
+      first.advisor.clone().into(),
+      serde_json::to_string(&roads[1..]).map_err(Refused::failed)?.into(),
+      now_ms().into(),
+    ],
+  )
+  .await?;
+
+  let moved = held.road.as_ref().is_none_or(|was| first.moved_from(was));
+
+  if moved && let Some(sessions) = sessions {
+    let name = held.name.clone();
+
+    tokio::spawn(async move { sessions.road_moved(&name).await });
+  }
+
+  let supervisor =
+    supervisors::named(&ground.db, &held.name).await?.ok_or_else(|| not_found(&held.name))?;
+
+  Ok(answer(StatusCode::OK, view(ground, &supervisor).await?))
+}
+
+// A position a path names, counted from 0, within a list of this length, or past its end where `end` allows it.
+fn road_position(call: &Call, name: &str, length: usize) -> Result<usize, Refused> {
+  call
+    .param("position")
+    .and_then(|position| position.parse::<usize>().ok())
+    .filter(|position| *position < length)
+    .ok_or_else(|| Refused::new(StatusCode::NOT_FOUND, format!("{name} holds no road at that position.")))
+}
+
+// Whether a list holds this road already: the same provider, account and model.
+fn holds_road(roads: &[Entry], road: &Entry, besides: Option<usize>) -> bool {
+  roads.iter().enumerate().any(|(at, held)| {
+    Some(at) != besides
+      && (&held.provider, &held.account, &held.model) == (&road.provider, &road.account, &road.model)
+  })
+}
+
+/// `POST /supervisors/{supervisorName}/roads`: one road added to a supervisor's list at a position, last where none
+/// is named (docs/supervisors.md, 「What a supervisor row holds」).
+pub struct SupervisorRoadAdd;
+
+impl Route for SupervisorRoadAdd {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/supervisors/{supervisorName}/roads";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let body = call.body().await?;
+    let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    let road = supervisor_road(call.ground(), &held, &body).await?;
+    let mut roads = held.roads();
+
+    if holds_road(&roads, &road, None) {
+      return Err(bad("provider", format!("{name} already holds that road.")));
+    }
+
+    let at = match body.get("position") {
+      None | Some(Value::Null) => roads.len(),
+      Some(position) => position
+        .as_u64()
+        .and_then(|position| usize::try_from(position).ok())
+        .filter(|position| *position <= roads.len())
+        .ok_or_else(|| {
+          bad("position", "position: a whole number from 0 to the number of roads it holds.")
+        })?,
+    };
+
+    roads.insert(at, road);
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads).await
+  }
+}
+
+crate::moved!(SupervisorRoadAdd);
+
+/// `PATCH /supervisors/{supervisorName}/roads/{position}`: one road of a supervisor's list changed.
+pub struct SupervisorRoadChange;
+
+impl Route for SupervisorRoadChange {
+  const METHOD: Method = Method::PATCH;
+  const PATH: &'static str = "/supervisors/{supervisorName}/roads/{position}";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let body = call.body().await?;
+    let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    let mut roads = held.roads();
+    let at = road_position(&call, &name, roads.len())?;
+    let mut merged = serde_json::to_value(&roads[at]).unwrap_or(Value::Null);
+
+    if let (Some(merged), Some(asked)) = (merged.as_object_mut(), body.as_object()) {
+      for (key, value) in asked {
+        merged.insert(key.clone(), value.clone());
+      }
+    }
+
+    let road = supervisor_road(call.ground(), &held, &merged).await?;
+
+    if holds_road(&roads, &road, Some(at)) {
+      return Err(bad("provider", format!("{name} already holds that road.")));
+    }
+
+    roads[at] = road;
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads).await
+  }
+}
+
+crate::moved!(SupervisorRoadChange);
+
+/// `DELETE /supervisors/{supervisorName}/roads/{position}`: one road of a supervisor's list removed, never its last.
+pub struct SupervisorRoadRemove;
+
+impl Route for SupervisorRoadRemove {
+  const METHOD: Method = Method::DELETE;
+  const PATH: &'static str = "/supervisors/{supervisorName}/roads/{position}";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    let mut roads = held.roads();
+    let at = road_position(&call, &name, roads.len())?;
+
+    if roads.len() == 1 {
+      return Err(bad("position", "A supervisor holds one road at least, so its last is not removed."));
+    }
+
+    roads.remove(at);
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads).await
+  }
+}
+
+crate::moved!(SupervisorRoadRemove);
+
+/// `POST /supervisors/{supervisorName}/roads/{position}/move`: one road of a supervisor's list moved to `to`.
+pub struct SupervisorRoadMove;
+
+impl Route for SupervisorRoadMove {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/supervisors/{supervisorName}/roads/{position}/move";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let body = call.body().await?;
+    let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    let mut roads = held.roads();
+    let at = road_position(&call, &name, roads.len())?;
+    let to = body
+      .get("to")
+      .and_then(Value::as_u64)
+      .and_then(|to| usize::try_from(to).ok())
+      .filter(|to| *to < roads.len())
+      .ok_or_else(|| {
+        bad("to", "to: the position it moves to, a whole number counted from 0 within the list.")
+      })?;
+    let moved = roads.remove(at);
+
+    roads.insert(to, moved);
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads).await
+  }
+}
+
+crate::moved!(SupervisorRoadMove);
 
 // Whether the query switches a flag on.
 fn switched(call: &Call, name: &str) -> bool {

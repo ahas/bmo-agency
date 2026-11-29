@@ -5,7 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Archive } from "@agency/archive/archive";
-import { addNamedClaudeAccount, chooseClaudeAccount, claudeAccountInUse, holdClaudeAccount, SEED_ACCOUNT_ID, setClaudeAccountEnabled } from "@agency/agent/claude-account";
+import { addNamedClaudeAccount, SEED_ACCOUNT_ID, setClaudeAccountEnabled } from "@agency/agent/claude-account";
 import {
   accountFailure,
   ClaudeAccountFailed,
@@ -121,114 +121,6 @@ describe("the logins a work key is offered", () => {
 
     expect(await claudeAccountOpen(archive, SEED_ACCOUNT_ID)).toBe(false);
     expect(await walkingClaudeAccount(archive)).toBe(second);
-  });
-
-});
-
-// The account the owner chose to run on now is where the walk starts, and the order after it is the owner's order
-// as it stands: the choice moves automatic runs and rewrites nothing else.
-describe("the account chosen to run on now", () => {
-  async function threeAccounts(): Promise<{ archive: Archive; second: string; third: string }> {
-    const { archive, second } = await twoAccounts();
-    const dir = join(root, "third-login");
-
-    mkdirSync(dir, { recursive: true });
-
-    return { archive, second, third: (await addNamedClaudeAccount(archive, { name: "Third", credential: { kind: "directory", path: dir } })).id };
-  }
-
-  test("is walked first, and the rest of the order follows from the top", async () => {
-    const { archive, second, third } = await threeAccounts();
-
-    await chooseClaudeAccount(archive, third);
-
-    expect((await claudeAccountWalk(archive)).map((one) => one.id)).toEqual([third, SEED_ACCOUNT_ID, second]);
-    expect(await walkingClaudeAccount(archive)).toBe(third);
-  });
-
-  test("carries a run it cannot answer on to the next login in the order", async () => {
-    const { archive, second } = await twoAccounts();
-    const asked: string[] = [];
-
-    await chooseClaudeAccount(archive, second);
-
-    const answer = await onClaudeAccounts({ archive, config }, "bmo", run(), async (attempt) => {
-      asked.push(attempt.account?.id ?? "none");
-
-      if (attempt.account?.id === second) {
-        throw new ClaudeLimitError(hour);
-      }
-
-      return "an answer";
-    });
-
-    expect(answer).toBe("an answer");
-    expect(asked).toEqual([second, SEED_ACCOUNT_ID]);
-    expect(await isAccountResting(archive, second)).toBe(true);
-    expect(await walkingClaudeAccount(archive)).toBe(SEED_ACCOUNT_ID);
-  });
-});
-
-// A login in use is used to the end: once the road went on to the next login while the one ahead of
-// it was out, every run stays there when that one answers again — the first account of the order and
-// the chosen one alike — and moves only when the login in use stops answering or the owner chooses.
-describe("the login in use", () => {
-  async function answered(archive: Archive, key: string, failing: string | null = null): Promise<string[]> {
-    const asked: string[] = [];
-
-    await onClaudeAccounts({ archive, config }, key, run(), async (attempt) => {
-      asked.push(attempt.account?.id ?? "none");
-
-      if (attempt.account?.id === failing) {
-        throw new ClaudeLimitError(hour);
-      }
-
-      return "an answer";
-    });
-
-    return asked;
-  }
-
-  async function carriedPastSpent(archive: Archive, second: string): Promise<void> {
-    expect(await answered(archive, "bmo", SEED_ACCOUNT_ID)).toEqual([SEED_ACCOUNT_ID, second]);
-    expect(await claudeAccountInUse(archive)).toBe(second);
-  }
-
-  test("is left for the next login when its login goes", async () => {
-    const { archive, second } = await twoAccounts();
-
-    await holdClaudeAccount(archive, second);
-    await archive.claudeAccounts().setClaudeAccountLogin(second, Math.floor(Date.now() / 1000));
-
-    expect(await answered(archive, "bmo")).toEqual([SEED_ACCOUNT_ID]);
-    expect(await claudeAccountInUse(archive)).toBe(SEED_ACCOUNT_ID);
-  });
-
-  test("is not moved back by a run that went out on the login before the road moved", async () => {
-    const { archive, second } = await twoAccounts();
-    let release = (): void => {};
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const asked: string[] = [];
-    let wentOut = (): void => {};
-    const out = new Promise<void>((resolve) => { wentOut = resolve; });
-
-    // A run that went out on the first login and is still going when another run spends it: the road
-    // moves only once the run has gone out, however long its login takes to be read.
-    const early = onClaudeAccounts({ archive, config }, "bmo", run(), async (attempt) => {
-      asked.push(attempt.account?.id ?? "none");
-      wentOut();
-      await held;
-
-      return "an answer";
-    });
-
-    await out;
-    await carriedPastSpent(archive, second);
-    release();
-    await early;
-
-    expect(asked).toEqual([SEED_ACCOUNT_ID]);
-    expect(await claudeAccountInUse(archive)).toBe(second);
   });
 
 });

@@ -1792,10 +1792,62 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A supervisor's one road, and whether it can take a turn now. */
+        /** A supervisor's roads, the one its next turn goes out on, and whether it can take a turn now. */
         get: operations["getSupervisorRoad"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supervisors/{supervisorName}/roads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add one road to a supervisor's list, at a position. */
+        post: operations["addSupervisorRoad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supervisors/{supervisorName}/roads/{position}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove one road of a supervisor's list, never its last. */
+        delete: operations["removeSupervisorRoad"];
+        options?: never;
+        head?: never;
+        /** Change one road of a supervisor's list. */
+        patch: operations["changeSupervisorRoad"];
+        trace?: never;
+    };
+    "/supervisors/{supervisorName}/roads/{position}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move one road of a supervisor's list to another position. */
+        post: operations["moveSupervisorRoad"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2188,7 +2240,7 @@ export interface paths {
         patch: operations["changeRoleAgent"];
         trace?: never;
     };
-    "/role-agents/{agentName}/fallbacks": {
+    "/role-agents/{agentName}/roads": {
         parameters: {
             query?: never;
             header?: never;
@@ -2197,15 +2249,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add one fallback road to an agent, at a position. */
-        post: operations["addRoleAgentFallback"];
+        /** Add one road to an agent's list, at a position. */
+        post: operations["addRoleAgentRoad"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/role-agents/{agentName}/fallbacks/{position}": {
+    "/role-agents/{agentName}/roads/{position}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2215,14 +2267,15 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove one fallback road of an agent. */
-        delete: operations["removeRoleAgentFallback"];
+        /** Remove one road of an agent's list. */
+        delete: operations["removeRoleAgentRoad"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change one road of an agent's list. */
+        patch: operations["changeRoleAgentRoad"];
         trace?: never;
     };
-    "/role-agents/{agentName}/fallbacks/{position}/move": {
+    "/role-agents/{agentName}/roads/{position}/move": {
         parameters: {
             query?: never;
             header?: never;
@@ -2231,8 +2284,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move one fallback road of an agent to another position. */
-        post: operations["moveRoleAgentFallback"];
+        /** Move one road of an agent's list to another position. */
+        post: operations["moveRoleAgentRoad"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4248,8 +4301,8 @@ export interface components {
              */
             active: components["schemas"]["FallbackActive"] | null;
             /**
-             * @description The Claude accounts the caller reads, as the road walks them: a person's own alone, and the platform's
-             *     on the administrator's and the deployment's own calls.
+             * @description The Claude accounts the caller reads, as they are registered: a person's own alone, and the platform's on
+             *     the administrator's and the deployment's own calls.
              * @default []
              */
             accounts: components["schemas"]["FallbackAccount"][];
@@ -4350,6 +4403,17 @@ export interface components {
              * @default false
              */
             lendable: boolean;
+            /**
+             * @description The workspace an `api-key` account's requests are spent in, or null.
+             * @default null
+             */
+            workspace: string | null;
+            /**
+             * Format: int64
+             * @description How many roads of supervisors and agents name it.
+             * @default 0
+             */
+            roads: number;
             /** @description One of `none` (no login held on this machine), `standing`, `ending` or `gone`. */
             login: string;
             /**
@@ -4363,8 +4427,6 @@ export interface components {
              * @default false
              */
             onToken: boolean;
-            chosen: boolean;
-            serving: boolean;
             /**
              * Format: int64
              * @description epoch seconds
@@ -5544,10 +5606,15 @@ export interface components {
             /** @description the repository its TODO items go to */
             repository: string | null;
             /**
-             * @description its one road's provider, every turn of it going out there; null where its row names no road
+             * @description its first road's provider; null where its row names no road
              * @default null
              */
             provider: string | null;
+            /**
+             * @description its first road's account, where the provider holds logins
+             * @default null
+             */
+            account: string | null;
             /** @default null */
             model: string | null;
             /**
@@ -5571,6 +5638,12 @@ export interface components {
              * @default null
              */
             advisor: string | null;
+            /**
+             * @description its roads in order, a turn going out on the first that can answer (docs/supervisors.md, 「What a supervisor row
+             *     holds」)
+             * @default []
+             */
+            roads: components["schemas"]["AgentRoad"][];
             /** @description for each provider, whether its prefix is kept warm there */
             warming: {
                 [key: string]: boolean;
@@ -5609,6 +5682,28 @@ export interface components {
             service: string;
             number: string;
             secret: string;
+        };
+        /** @description AgentRoad: one road of a supervisor's or an agent's list (docs/role-agents.md, 「An agent's roads」). */
+        AgentRoad: {
+            provider: string;
+            /**
+             * @description the account it goes out on, where the provider holds logins; null on a provider that holds none, and on a
+             *     person's or a unit's road whose supply chooses it
+             * @default null
+             */
+            account: string | null;
+            model: string;
+            /** @default null */
+            effort: string | null;
+            /** @default null */
+            thinking: string | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            answerTokens: number | null;
+            /** @default null */
+            advisor: string | null;
         };
         /** @description SupervisorRegistered: a supervisor registered, and what became of its brain. */
         SupervisorRegistered: {
@@ -5680,10 +5775,16 @@ export interface components {
         SupervisorRoad: {
             supervisor: string;
             /**
-             * @description its road's provider, null where its row names no road
+             * @description the provider of the road its next turn goes out on — the first of its list that can answer, else its first —
+             *     null where its row names no road
              * @default null
              */
             provider: string | null;
+            /**
+             * @description that road's account, where its provider holds logins
+             * @default null
+             */
+            account: string | null;
             /** @default null */
             model: string | null;
             /** @default null */
@@ -5693,13 +5794,64 @@ export interface components {
              * @default null
              */
             thinking: string | null;
-            /** @description whether a turn would go out on its road now */
+            /**
+             * @description its roads in order (docs/supervisors.md, 「What a supervisor row holds」)
+             * @default []
+             */
+            roads: components["schemas"]["AgentRoad"][];
+            /** @description whether a turn would go out on one of its roads now */
             answers: boolean;
             /**
              * @description the sentence a turn would fail with where its road cannot take it, null where it can
              * @default null
              */
             reason: string | null;
+        };
+        /**
+         * @description RoadAdd: one road added to a supervisor's or an agent's list, at `position` counted from 0, or last where none is
+         *     named.
+         */
+        RoadAdd: {
+            provider: string;
+            /**
+             * @description the account it goes out on, where the provider holds logins; null on a provider that holds none, and on a
+             *     person's or a unit's road whose supply chooses it
+             * @default null
+             */
+            account: string | null;
+            model: string;
+            /** @default null */
+            effort: string | null;
+            /** @default null */
+            thinking: string | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            answerTokens: number | null;
+            /** @default null */
+            advisor: string | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            position: number | null;
+        };
+        /** @description RoadChange: the fields a change of one road of a list names; a field given as null is cleared. */
+        RoadChange: {
+            provider?: string | null;
+            account?: string | null;
+            model?: string | null;
+            effort?: string | null;
+            thinking?: string | null;
+            /** Format: int64 */
+            answerTokens?: number | null;
+            advisor?: string | null;
+        };
+        /** @description FallbackMove: the position a road of a list, or a role in the roles' order, moves to, counted from 0. */
+        FallbackMove: {
+            /** Format: int64 */
+            to: number;
         };
         /** @description Relay: one line handed to another person's BMO, and what came of it. */
         Relay: {
@@ -5996,8 +6148,13 @@ export interface components {
              * @default null
              */
             ownerUnit: number | null;
-            /** @description its road's provider, or null where it follows the supervisor that asks it */
+            /** @description its first road's provider, or null where it holds no road and follows the supervisor that asks it */
             provider: string | null;
+            /**
+             * @description its first road's account, where the provider holds logins
+             * @default null
+             */
+            account: string | null;
             model: string | null;
             effort: string | null;
             /** @description `on`, `off`, or null for the provider's own */
@@ -6047,11 +6204,11 @@ export interface components {
              */
             carries: boolean;
             /**
-             * @description its fallback roads in order, asked only where the road before them cannot answer for a clear reason
-             *     (docs/role-agents.md, 「An agent's fallback roads」)
+             * @description its roads in order, a later one asked only where those above it cannot answer for a clear reason
+             *     (docs/role-agents.md, 「An agent's roads」)
              * @default []
              */
-            fallbacks: components["schemas"]["FallbackRoad"][];
+            roads: components["schemas"]["AgentRoad"][];
             /**
              * @description on a change, what the change does to the run it carries: `run-to-end`, the run finishing as it was admitted
              *     and the change holding from the next admission (docs/change-branches.md); absent where it carries none
@@ -6064,25 +6221,6 @@ export interface components {
          * @enum {string}
          */
         RoleSessions: "keep" | "fresh";
-        /**
-         * @description FallbackRoad: one fallback road of an agent, a road as its own is (docs/role-agents.md, 「An agent's fallback
-         *     roads」).
-         */
-        FallbackRoad: {
-            provider: string;
-            model: string;
-            /** @default null */
-            effort: string | null;
-            /** @default null */
-            thinking: string | null;
-            /**
-             * Format: int64
-             * @default null
-             */
-            answerTokens: number | null;
-            /** @default null */
-            advisor: string | null;
-        };
         /** @description RoleAsk: the body that adds a role. */
         RoleAsk: {
             name: string;
@@ -6116,11 +6254,6 @@ export interface components {
             };
             /** @description whether its agents follow the supervisor that asks a run of them */
             followsAsker?: boolean | null;
-        };
-        /** @description FallbackMove: the position a fallback road, or a role in the roles' order, moves to, counted from 0. */
-        FallbackMove: {
-            /** Format: int64 */
-            to: number;
         };
         /** @description RoleSessionPage: the sessions a role's runs opened, newest first. */
         RoleSessionPage: {
@@ -6351,6 +6484,8 @@ export interface components {
              */
             label?: string | null;
             provider?: string | null;
+            /** @description the first road's account, where its provider holds logins */
+            account?: string | null;
             model?: string | null;
             effort?: string | null;
             thinking?: string | null;
@@ -6383,6 +6518,8 @@ export interface components {
              */
             label?: string | null;
             provider?: string | null;
+            /** @description the first road's account, where its provider holds logins */
+            account?: string | null;
             model?: string | null;
             effort?: string | null;
             thinking?: string | null;
@@ -6403,27 +6540,6 @@ export interface components {
              *     now; null gives its role's setting back
              */
             followsAsker?: boolean | null;
-        };
-        /** @description FallbackAdd: one fallback road added to an agent, at `position` counted from 0, or last where none is named. */
-        FallbackAdd: {
-            provider: string;
-            model: string;
-            /** @default null */
-            effort: string | null;
-            /** @default null */
-            thinking: string | null;
-            /**
-             * Format: int64
-             * @default null
-             */
-            answerTokens: number | null;
-            /** @default null */
-            advisor: string | null;
-            /**
-             * Format: int64
-             * @default null
-             */
-            position: number | null;
         };
         /** @description RepositoryList: every repository. */
         RepositoryList: {
@@ -7443,11 +7559,17 @@ export interface components {
              */
             stage?: number | null;
         };
-        /** @description One fallback road added to an agent (docs/role-agents.md, 「An agent's fallback roads」). */
-        AddFallback: {
+        /** @description One road added to an agent's list (docs/role-agents.md, 「An agent's roads」). */
+        AddRoad: {
             /** @description the agent's name */
             agent: string;
             provider: string;
+            /**
+             * @description the account it goes out on, where the provider holds logins; null on a provider that holds none, and on a
+             *     person's or a unit's road whose supply chooses it
+             * @default null
+             */
+            account: string | null;
             model: string;
             /** @default null */
             effort: string | null;
@@ -7467,23 +7589,41 @@ export interface components {
              */
             position: number | null;
         };
-        /** @description One fallback road of an agent removed. */
-        RemoveFallback: {
+        /** @description One road of an agent's list changed. */
+        SetRoad: {
             /** @description the agent's name */
             agent: string;
             /**
              * Format: int64
-             * @description the fallback's position, counted from 0
+             * @description the road's position, counted from 0
+             */
+            position: number;
+            provider?: string | null;
+            account?: string | null;
+            model?: string | null;
+            effort?: string | null;
+            thinking?: string | null;
+            /** Format: int64 */
+            answerTokens?: number | null;
+            advisor?: string | null;
+        };
+        /** @description One road of an agent's list removed. */
+        RemoveRoad: {
+            /** @description the agent's name */
+            agent: string;
+            /**
+             * Format: int64
+             * @description the road's position, counted from 0
              */
             position: number;
         };
-        /** @description One fallback road of an agent moved. */
-        MoveFallback: {
+        /** @description One road of an agent's list moved. */
+        MoveRoad: {
             /** @description the agent's name */
             agent: string;
             /**
              * Format: int64
-             * @description the fallback's position, counted from 0
+             * @description the road's position, counted from 0
              */
             position: number;
             /**
@@ -12343,6 +12483,121 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    addSupervisorRoad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoadAdd"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supervisor"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeSupervisorRoad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+                position: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supervisor"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    changeSupervisorRoad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+                position: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoadChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supervisor"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    moveSupervisorRoad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+                position: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FallbackMove"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supervisor"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listRelays: {
         parameters: {
             query: {
@@ -13252,7 +13507,7 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
-    addRoleAgentFallback: {
+    addRoleAgentRoad: {
         parameters: {
             query?: never;
             header?: never;
@@ -13263,7 +13518,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FallbackAdd"];
+                "application/json": components["schemas"]["RoadAdd"];
             };
         };
         responses: {
@@ -13281,7 +13536,7 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
-    removeRoleAgentFallback: {
+    removeRoleAgentRoad: {
         parameters: {
             query?: never;
             header?: never;
@@ -13307,7 +13562,37 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
-    moveRoleAgentFallback: {
+    changeRoleAgentRoad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentName: string;
+                position: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoadChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAgent"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    moveRoleAgentRoad: {
         parameters: {
             query?: never;
             header?: never;

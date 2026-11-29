@@ -23,8 +23,8 @@ use std::future::Future;
 use super::failure::{AccountFailure, Failure, names_model};
 use super::renewal::{Renewing, renewed};
 use crate::control::claude_accounts::{
-  self, Account, Carrying, Judging, account_open, carried_for_user, full_window_until, hold_in_use, in_use,
-  next_reset, reopens_at, walk_for_user,
+  self, Account, Carrying, Judging, carried_for_user, full_window_until, named_accounts, next_reset,
+  reopens_at, walk_for_user, walk_named,
 };
 use crate::keepalive::logins;
 use crate::now_ms;
@@ -37,6 +37,9 @@ use policy::providers::claude_code::CLAUDE_CODE;
 pub struct Walking<'a> {
   pub ground: &'a Ground,
   pub model: &'a str,
+  /// The accounts the turn's road names, in the order it walks them; empty where its supply orders them
+  /// (docs/provider-order.md, 「A row's roads, in their order」).
+  pub accounts: &'a [String],
 }
 
 impl Walking<'_> {
@@ -91,12 +94,23 @@ pub async fn on_accounts<T, A: Attempt<T>>(
 ) -> Result<T, Failure> {
   let db = &walking.ground.db;
   let user: Carrying = user.into();
-  let mut walk = walk_for_user(walking.judging(), user, Some(walking.model)).await.map_err(refused)?;
+  let named = !walking.accounts.is_empty();
+  let mut walk = if named {
+    walk_named(walking.judging(), walking.accounts, Some(walking.model))
+      .await
+      .map_err(refused)?
+  } else {
+    walk_for_user(walking.judging(), user, Some(walking.model)).await.map_err(refused)?
+  };
 
   walk.retain(|account| attempt.takes(account));
 
   if walk.is_empty() {
-    let carried = carried_for_user(db, user).await.map_err(refused)?;
+    let carried = if named {
+      named_accounts(db, walking.accounts).await.map_err(refused)?
+    } else {
+      carried_for_user(db, user).await.map_err(refused)?
+    };
     let (taken, passed): (Vec<Account>, Vec<Account>) =
       carried.into_iter().partition(|account| attempt.takes(account));
 
@@ -141,11 +155,7 @@ pub async fn on_accounts<T, A: Attempt<T>>(
       };
 
       let mut failed = match tried {
-        Ok(result) => {
-          hold_where_moved(walking.ground, &account.id).await?;
-
-          return Ok(result);
-        }
+        Ok(result) => return Ok(result),
         Err(failed) => failed,
       };
       let failure = match failed.account_failure() {
@@ -266,31 +276,6 @@ async fn closed(walking: &Walking<'_>, key: &str, carried: &[Account]) -> Result
       detail: format!("claude {key}: every login that carries this run waits for a person ({names})"),
     },
   })
-}
-
-// What a run that answered leaves behind: the login it went out on becomes the one in use where no login
-// is in use or the one in use can no longer answer.
-async fn hold_where_moved(ground: &Ground, account: &str) -> Result<(), Failure> {
-  let db = &ground.db;
-  let judging = Judging::of(ground);
-  let now = now_ms();
-  let held = in_use(db).await.map_err(refused)?;
-
-  if held.as_deref() == Some(account) {
-    return Ok(());
-  }
-
-  if let Some(held) = &held
-    && account_open(judging, held, now).await.map_err(refused)?
-  {
-    return Ok(());
-  }
-
-  if !account_open(judging, account, now).await.map_err(refused)? {
-    return Ok(());
-  }
-
-  hold_in_use(db, account).await.map_err(refused)
 }
 
 // What a limit met on a login rests as it is passed over (docs/cache-fallback.md, 「Automatic walks only on

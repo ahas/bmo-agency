@@ -12,6 +12,7 @@ fn account(kind: &str) -> Account {
   let path = "/logins/spare".into();
 
   Account {
+    workspace: None,
     id: "spare".into(),
     name: "spare login".into(),
     place: 1,

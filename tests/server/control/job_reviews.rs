@@ -680,6 +680,7 @@ async fn the_review_names_the_language_the_run_writes_its_results_in() {
     .await;
 
   let road = |provider: &str, model: &str| Resumed {
+    account: None,
     provider: provider.to_owned(),
     model: model.to_owned(),
     session: "s".to_owned(),

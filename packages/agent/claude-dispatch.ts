@@ -1,5 +1,5 @@
 import { accountFailure, ClaudeLimitError } from "./claude-failure";
-import { chosenClaudeAccount, claudeAccountInUse, claudeAccounts, enabledClaudeAccounts, endpointKeyHeld, holdClaudeAccount, recordedAccount } from "./claude-account";
+import { claudeAccounts, enabledClaudeAccounts, endpointKeyHeld, recordedAccount } from "./claude-account";
 import { providerSettingsArchive } from "./provider-order";
 import { clearLoginIfBack, markLoginGone, tellAboutLogin, withRenewedLogin } from "./claude-login";
 import { isAccountResting, restFallbackDefaultMs, restUntilFor, writeRest } from "./rest-state";
@@ -54,23 +54,16 @@ async function needsLogin(archive: Archive, account: string): Promise<boolean> {
 }
 
 /**
- * The logins the road offers a run, in order: the login in use first while it can
- * answer, then the open ones in the owner's order, started on the account the owner chose to run on now
- * where the owner chose one, and where none is open the chosen account and the order as they stand, so the
- * run fails honestly on the first login instead of not happening at all. A login in use is used to the end:
- * an account ahead of it, or the chosen one, answering again moves nothing.
+ * The logins the road offers a run, in order: the open ones in the owner's order, and where none is open the order as
+ * it stands, so the run fails honestly on the first login instead of not happening at all. No account is chosen and
+ * none is held in use: a run walks the accounts its road names (docs/cache-fallback.md, 「The accounts are
+ * registered, never walked」).
  */
 export async function openClaudeAccounts(archive: Archive): Promise<ClaudeAccount[]> {
-  const chosen = await chosenClaudeAccount(archive);
-  const enabled = await enabledClaudeAccounts(archive);
-  const ordered = chosen === null ? enabled : [chosen, ...enabled.filter((one) => one.id !== chosen.id)];
+  const ordered = await enabledClaudeAccounts(archive);
   const open = await filterInOrder(ordered, (account) => claudeAccountOpen(archive, account.id));
-  const inUse = await claudeAccountInUse(archive);
-  const walk = inUse === null || !open.some((one) => one.id === inUse)
-    ? open
-    : [...open.filter((one) => one.id === inUse), ...open.filter((one) => one.id !== inUse)];
 
-  return walk.length > 0 ? walk : ordered;
+  return open.length > 0 ? open : ordered;
 }
 
 /**
@@ -117,20 +110,6 @@ export async function claudeAccountWalk(archive: Archive, user: number | null = 
   return (await openClaudeAccounts(archive))
     .filter((account) => carries(account.id))
     .map((account) => ({ id: account.id, name: account.name, credential: account.credential }));
-}
-
-// What a run that answered leaves behind: the login it went out on becomes the one in use where no
-// login is in use or the one in use can no longer answer. A run that answers on another login while
-// the one in use still answers — one that went out before the road moved and finished after — does
-// not move it back.
-async function holdWhereMoved(archive: Archive, account: string): Promise<void> {
-  const inUse = await claudeAccountInUse(archive);
-
-  if (inUse === account || (inUse !== null && await claudeAccountOpen(archive, inUse)) || !await claudeAccountOpen(archive, account)) {
-    return;
-  }
-
-  await holdClaudeAccount(archive, account);
 }
 
 export interface ClaudeDispatchDeps {
@@ -189,11 +168,7 @@ export async function onClaudeAccounts<T>(
       // The login is renewed by one run and not by several: where its credential is close to its
       // end, this run takes the account's own lock on the way out and the others wait for what it
       // wrote. Away from that window nothing is held at all.
-      const result = await withRenewedLogin({ archive }, account, () => attempt({ ...run, account }));
-
-      await holdWhereMoved(archive, account.id);
-
-      return result;
+      return await withRenewedLogin({ archive }, account, () => attempt({ ...run, account }));
     } catch (error) {
       const failure = accountFailure({ error });
 

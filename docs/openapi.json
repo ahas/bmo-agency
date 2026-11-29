@@ -7383,7 +7383,7 @@
         "tags": [
           "supervisors"
         ],
-        "summary": "A supervisor's one road, and whether it can take a turn now.",
+        "summary": "A supervisor's roads, the one its next turn goes out on, and whether it can take a turn now.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -7417,6 +7417,245 @@
             }
           }
         ]
+      }
+    },
+    "/supervisors/{supervisorName}/roads": {
+      "post": {
+        "operationId": "addSupervisorRoad",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Add one road to a supervisor's list, at a position.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Supervisor"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoadAdd"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/supervisors/{supervisorName}/roads/{position}": {
+      "patch": {
+        "operationId": "changeSupervisorRoad",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Change one road of a supervisor's list.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Supervisor"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the road's position, counted from 0"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoadChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeSupervisorRoad",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Remove one road of a supervisor's list, never its last.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Supervisor"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the road's position, counted from 0"
+            }
+          }
+        ]
+      }
+    },
+    "/supervisors/{supervisorName}/roads/{position}/move": {
+      "post": {
+        "operationId": "moveSupervisorRoad",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Move one road of a supervisor's list to another position.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Supervisor"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the road's position, counted from 0"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FallbackMove"
+              }
+            }
+          }
+        }
       }
     },
     "/relays": {
@@ -9167,13 +9406,13 @@
         ]
       }
     },
-    "/role-agents/{agentName}/fallbacks": {
+    "/role-agents/{agentName}/roads": {
       "post": {
-        "operationId": "addRoleAgentFallback",
+        "operationId": "addRoleAgentRoad",
         "tags": [
           "roles"
         ],
-        "summary": "Add one fallback road to an agent, at a position.",
+        "summary": "Add one road to an agent's list, at a position.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9216,20 +9455,20 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FallbackAdd"
+                "$ref": "#/components/schemas/RoadAdd"
               }
             }
           }
         }
       }
     },
-    "/role-agents/{agentName}/fallbacks/{position}": {
-      "delete": {
-        "operationId": "removeRoleAgentFallback",
+    "/role-agents/{agentName}/roads/{position}": {
+      "patch": {
+        "operationId": "changeRoleAgentRoad",
         "tags": [
           "roles"
         ],
-        "summary": "Remove one fallback road of an agent.",
+        "summary": "Change one road of an agent's list.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9272,19 +9511,82 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "description": "the fallback's position, counted from 0"
+              "description": "the road's position, counted from 0"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoadChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeRoleAgentRoad",
+        "tags": [
+          "roles"
+        ],
+        "summary": "Remove one road of an agent's list.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAgent"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "unprocessable-entity"
+        ],
+        "parameters": [
+          {
+            "name": "agentName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the road's position, counted from 0"
             }
           }
         ]
       }
     },
-    "/role-agents/{agentName}/fallbacks/{position}/move": {
+    "/role-agents/{agentName}/roads/{position}/move": {
       "post": {
-        "operationId": "moveRoleAgentFallback",
+        "operationId": "moveRoleAgentRoad",
         "tags": [
           "roles"
         ],
-        "summary": "Move one fallback road of an agent to another position.",
+        "summary": "Move one road of an agent's list to another position.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9327,7 +9629,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "description": "the fallback's position, counted from 0"
+              "description": "the road's position, counted from 0"
             }
           }
         ],
@@ -15924,7 +16226,7 @@
             "items": {
               "$ref": "#/components/schemas/FallbackAccount"
             },
-            "description": "The Claude accounts the caller reads, as the road walks them: a person's own alone, and the platform's\non the administrator's and the deployment's own calls.",
+            "description": "The Claude accounts the caller reads, as they are registered: a person's own alone, and the platform's on\nthe administrator's and the deployment's own calls.",
             "default": []
           },
           "personalSupply": {
@@ -16187,6 +16489,20 @@
             "description": "Whether the account goes out for another person's run on a platform source.",
             "default": false
           },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace an `api-key` account's requests are spent in, or null.",
+            "default": null
+          },
+          "roads": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many roads of supervisors and agents name it.",
+            "default": 0
+          },
           "login": {
             "type": "string",
             "description": "One of `none` (no login held on this machine), `standing`, `ending` or `gone`."
@@ -16203,12 +16519,6 @@
             "type": "boolean",
             "description": "Whether its runs here go out on its token for the work nodes now, its login here having ended, waiting\nfor a person or near its end (docs/cache-fallback.md, 「A directory account carries on by its token」).",
             "default": false
-          },
-          "chosen": {
-            "type": "boolean"
-          },
-          "serving": {
-            "type": "boolean"
           },
           "restUntil": {
             "type": [
@@ -16263,11 +16573,11 @@
           "userId",
           "node",
           "lendable",
+          "workspace",
+          "roads",
           "login",
           "loginEndsAt",
           "onToken",
-          "chosen",
-          "serving",
           "restUntil",
           "session",
           "week",
@@ -19263,7 +19573,15 @@
               "string",
               "null"
             ],
-            "description": "its one road's provider, every turn of it going out there; null where its row names no road",
+            "description": "its first road's provider; null where its row names no road",
+            "default": null
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "its first road's account, where the provider holds logins",
             "default": null
           },
           "model": {
@@ -19305,6 +19623,14 @@
             ],
             "description": "the model its program may consult, a model of the provider or a family word; null for none",
             "default": null
+          },
+          "roads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRoad"
+            },
+            "description": "its roads in order, a turn going out on the first that can answer (docs/supervisors.md, 「What a supervisor row\nholds」)",
+            "default": []
           },
           "warming": {
             "type": "object",
@@ -19365,11 +19691,13 @@
           "brainFolder",
           "repository",
           "provider",
+          "account",
           "model",
           "effort",
           "thinking",
           "answerTokens",
           "advisor",
+          "roads",
           "warming",
           "foldRatio",
           "cardRank",
@@ -19400,6 +19728,64 @@
           "secret"
         ],
         "description": "SupervisorAccount: one of a supervisor's accounts on a chat service: the service's key, the account's number\nthere and the name of the saved secret its sign-in is kept in."
+      },
+      "AgentRoad": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the account it goes out on, where the provider holds logins; null on a provider that holds none, and on a\nperson's or a unit's road whose supply chooses it",
+            "default": null
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "thinking": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "answerTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          },
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "provider",
+          "account",
+          "model",
+          "effort",
+          "thinking",
+          "answerTokens",
+          "advisor"
+        ],
+        "description": "AgentRoad: one road of a supervisor's or an agent's list (docs/role-agents.md, 「An agent's roads」)."
       },
       "SupervisorRegistered": {
         "type": "object",
@@ -19592,7 +19978,15 @@
               "string",
               "null"
             ],
-            "description": "its road's provider, null where its row names no road",
+            "description": "the provider of the road its next turn goes out on — the first of its list that can answer, else its first —\nnull where its row names no road",
+            "default": null
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "that road's account, where its provider holds logins",
             "default": null
           },
           "model": {
@@ -19617,9 +20011,17 @@
             "description": "`on`, `off`, or null for the provider's own",
             "default": null
           },
+          "roads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRoad"
+            },
+            "description": "its roads in order (docs/supervisors.md, 「What a supervisor row holds」)",
+            "default": []
+          },
           "answers": {
             "type": "boolean",
-            "description": "whether a turn would go out on its road now"
+            "description": "whether a turn would go out on one of its roads now"
           },
           "reason": {
             "type": [
@@ -19633,13 +20035,144 @@
         "required": [
           "supervisor",
           "provider",
+          "account",
           "model",
           "effort",
           "thinking",
+          "roads",
           "answers",
           "reason"
         ],
         "description": "SupervisorRoad: a supervisor's one road, and whether a turn would go out on it now."
+      },
+      "RoadAdd": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the account it goes out on, where the provider holds logins; null on a provider that holds none, and on a\nperson's or a unit's road whose supply chooses it",
+            "default": null
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "thinking": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "answerTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          },
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          }
+        },
+        "required": [
+          "provider",
+          "account",
+          "model",
+          "effort",
+          "thinking",
+          "answerTokens",
+          "advisor",
+          "position"
+        ],
+        "description": "RoadAdd: one road added to a supervisor's or an agent's list, at `position` counted from 0, or last where none is\nnamed."
+      },
+      "RoadChange": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thinking": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answerTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "RoadChange: the fields a change of one road of a list names; a field given as null is cleared."
+      },
+      "FallbackMove": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "description": "FallbackMove: the position a road of a list, or a role in the roles' order, moves to, counted from 0."
       },
       "Relay": {
         "type": "object",
@@ -20437,7 +20970,15 @@
               "string",
               "null"
             ],
-            "description": "its road's provider, or null where it follows the supervisor that asks it"
+            "description": "its first road's provider, or null where it holds no road and follows the supervisor that asks it"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "its first road's account, where the provider holds logins",
+            "default": null
           },
           "model": {
             "type": [
@@ -20541,12 +21082,12 @@
             "description": "whether a run stands let in on it now",
             "default": false
           },
-          "fallbacks": {
+          "roads": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/FallbackRoad"
+              "$ref": "#/components/schemas/AgentRoad"
             },
-            "description": "its fallback roads in order, asked only where the road before them cannot answer for a clear reason\n(docs/role-agents.md, 「An agent's fallback roads」)",
+            "description": "its roads in order, a later one asked only where those above it cannot answer for a clear reason\n(docs/role-agents.md, 「An agent's roads」)",
             "default": []
           },
           "runningWork": {
@@ -20564,6 +21105,7 @@
           "ownerAccount",
           "ownerUnit",
           "provider",
+          "account",
           "model",
           "effort",
           "thinking",
@@ -20580,7 +21122,7 @@
           "followsAsker",
           "followsSupervisor",
           "carries",
-          "fallbacks"
+          "roads"
         ],
         "description": "RoleAgent: one agent of a role as its row holds it (docs/role-agents.md): one seat of the role, on the one\nroad its runs go out on."
       },
@@ -20591,55 +21133,6 @@
           "fresh"
         ],
         "description": "RoleSessions: whether a role's runs go on in the session an earlier run left while its cache is warm,\n`keep`, or each open a session of its own, `fresh`."
-      },
-      "FallbackRoad": {
-        "type": "object",
-        "properties": {
-          "provider": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "effort": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "thinking": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "answerTokens": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "default": null
-          },
-          "advisor": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "provider",
-          "model",
-          "effort",
-          "thinking",
-          "answerTokens",
-          "advisor"
-        ],
-        "description": "FallbackRoad: one fallback road of an agent, a road as its own is (docs/role-agents.md, 「An agent's fallback\nroads」)."
       },
       "RoleAsk": {
         "type": "object",
@@ -20767,19 +21260,6 @@
           }
         },
         "description": "RoleChange: the fields a change of a role names; a prompt, a description or the skills given as null clears\nit."
-      },
-      "FallbackMove": {
-        "type": "object",
-        "properties": {
-          "to": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        "required": [
-          "to"
-        ],
-        "description": "FallbackMove: the position a fallback road, or a role in the roles' order, moves to, counted from 0."
       },
       "RoleSessionPage": {
         "type": "object",
@@ -21433,6 +21913,13 @@
               "null"
             ]
           },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the first road's account, where its provider holds logins"
+          },
           "model": {
             "type": [
               "string",
@@ -21547,6 +22034,13 @@
               "null"
             ]
           },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the first road's account, where its provider holds logins"
+          },
           "model": {
             "type": [
               "string",
@@ -21641,64 +22135,6 @@
           }
         },
         "description": "RoleAgentChange: the fields a change of an agent names; a field given as null is cleared, which for an\noverride gives the role's own back."
-      },
-      "FallbackAdd": {
-        "type": "object",
-        "properties": {
-          "provider": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "effort": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "thinking": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "answerTokens": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "default": null
-          },
-          "advisor": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "position": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "default": null
-          }
-        },
-        "required": [
-          "provider",
-          "model",
-          "effort",
-          "thinking",
-          "answerTokens",
-          "advisor",
-          "position"
-        ],
-        "description": "FallbackAdd: one fallback road added to an agent, at `position` counted from 0, or last where none is named."
       },
       "RepositoryList": {
         "type": "object",
@@ -24560,7 +24996,7 @@
         ],
         "description": "ReviewJob: a move on a job's report under review as the supervisor asks it, everything but the agent its\nplugin was started for."
       },
-      "AddFallback": {
+      "AddRoad": {
         "type": "object",
         "properties": {
           "agent": {
@@ -24569,6 +25005,14 @@
           },
           "provider": {
             "type": "string"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the account it goes out on, where the provider holds logins; null on a provider that holds none, and on a\nperson's or a unit's road whose supply chooses it",
+            "default": null
           },
           "model": {
             "type": "string"
@@ -24615,6 +25059,7 @@
         "required": [
           "agent",
           "provider",
+          "account",
           "model",
           "effort",
           "thinking",
@@ -24622,9 +25067,9 @@
           "advisor",
           "position"
         ],
-        "description": "One fallback road added to an agent (docs/role-agents.md, 「An agent's fallback roads」)."
+        "description": "One road added to an agent's list (docs/role-agents.md, 「An agent's roads」)."
       },
-      "RemoveFallback": {
+      "SetRoad": {
         "type": "object",
         "properties": {
           "agent": {
@@ -24634,16 +25079,59 @@
           "position": {
             "type": "integer",
             "format": "int64",
-            "description": "the fallback's position, counted from 0"
+            "description": "the road's position, counted from 0"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thinking": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answerTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "agent",
           "position"
         ],
-        "description": "One fallback road of an agent removed."
+        "description": "One road of an agent's list changed."
       },
-      "MoveFallback": {
+      "RemoveRoad": {
         "type": "object",
         "properties": {
           "agent": {
@@ -24653,7 +25141,26 @@
           "position": {
             "type": "integer",
             "format": "int64",
-            "description": "the fallback's position, counted from 0"
+            "description": "the road's position, counted from 0"
+          }
+        },
+        "required": [
+          "agent",
+          "position"
+        ],
+        "description": "One road of an agent's list removed."
+      },
+      "MoveRoad": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "the agent's name"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "the road's position, counted from 0"
           },
           "to": {
             "type": "integer",
@@ -24666,7 +25173,7 @@
           "position",
           "to"
         ],
-        "description": "One fallback road of an agent moved."
+        "description": "One road of an agent's list moved."
       },
       "ReleaseWorker": {
         "type": "object",
@@ -25740,37 +26247,48 @@
       "route": "POST /job-reviews"
     },
     {
-      "name": "agent_fallback_add",
-      "description": "Add one fallback road to an agent: a provider and model, with its effort, thinking, answerTokens and advisor where given, at a position counted from 0, or last. A fallback is asked only where the road before it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, no login open, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as the agent's own is, and one it holds already is refused.",
+      "name": "agent_road_add",
+      "description": "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.",
       "input": {
-        "$ref": "#/components/schemas/AddFallback"
+        "$ref": "#/components/schemas/AddRoad"
       },
       "output": {
         "$ref": "#/components/schemas/RoleAgent"
       },
-      "route": "POST /role-agents/{agentName}/fallbacks"
+      "route": "POST /role-agents/{agentName}/roads"
     },
     {
-      "name": "agent_fallback_remove",
-      "description": "Remove one fallback road of an agent, by its position counted from 0; the agent is answered with the fallbacks it then holds.",
+      "name": "agent_road_set",
+      "description": "Change one road of an agent's list, by its position counted from 0: its provider, account, model, effort, thinking, answerTokens or advisor, a field given as null cleared; the agent is answered with its roads as they then stand.",
       "input": {
-        "$ref": "#/components/schemas/RemoveFallback"
+        "$ref": "#/components/schemas/SetRoad"
       },
       "output": {
         "$ref": "#/components/schemas/RoleAgent"
       },
-      "route": "DELETE /role-agents/{agentName}/fallbacks/{position}"
+      "route": "PATCH /role-agents/{agentName}/roads/{position}"
     },
     {
-      "name": "agent_fallback_move",
-      "description": "Move one fallback road of an agent from its position to `to`, both counted from 0, so it is asked earlier or later; the agent is answered with its fallbacks in their new order.",
+      "name": "agent_road_remove",
+      "description": "Remove one road of an agent's list, by its position counted from 0; the agent is answered with the roads it then holds.",
       "input": {
-        "$ref": "#/components/schemas/MoveFallback"
+        "$ref": "#/components/schemas/RemoveRoad"
       },
       "output": {
         "$ref": "#/components/schemas/RoleAgent"
       },
-      "route": "POST /role-agents/{agentName}/fallbacks/{position}/move"
+      "route": "DELETE /role-agents/{agentName}/roads/{position}"
+    },
+    {
+      "name": "agent_road_move",
+      "description": "Move one road of an agent's list from its position to `to`, both counted from 0, so it is asked earlier or later; the agent is answered with its roads in their new order.",
+      "input": {
+        "$ref": "#/components/schemas/MoveRoad"
+      },
+      "output": {
+        "$ref": "#/components/schemas/RoleAgent"
+      },
+      "route": "POST /role-agents/{agentName}/roads/{position}/move"
     },
     {
       "name": "assign_worker",

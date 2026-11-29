@@ -338,33 +338,67 @@ enum RowVerb {
   },
   /// Remove the row.
   Remove { name: String },
-  /// An agent's fallback roads, changed one at a time (docs/cli.md, 「An agent's fallback roads」).
-  Fallback {
+  /// An agent's roads, changed one at a time (docs/cli.md, 「An agent's roads are changed one at a time」).
+  Road {
     #[command(subcommand)]
-    what: FallbackVerb,
+    what: RoadVerb,
   },
 }
 
-/// One change of an agent's fallback roads.
+/// One change of a supervisor's or an agent's roads.
 #[derive(Subcommand)]
-enum FallbackVerb {
-  /// Add a fallback road, `--set provider=… --set model=…` and its effort, thinking, answerTokens or advisor,
-  /// at `--position`, counted from 0, or last.
+enum RoadVerb {
+  /// Add a road, `--set provider=… --set account=… --set model=…` and its effort, thinking, answerTokens or
+  /// advisor, at `--position`, counted from 0, or last.
   Add {
-    agent: String,
+    row: String,
     #[arg(long = "set", value_name = "FIELD=VALUE", required = true)]
     fields: Vec<String>,
     #[arg(long)]
     position: Option<usize>,
   },
-  /// Remove the fallback at a position, counted from 0.
-  Remove { agent: String, position: usize },
-  /// Move the fallback at a position to another.
+  /// Change the road at a position, counted from 0, `--set field=value` each.
+  Set {
+    row: String,
+    position: usize,
+    #[arg(long = "set", value_name = "FIELD=VALUE", required = true)]
+    fields: Vec<String>,
+  },
+  /// Remove the road at a position, counted from 0.
+  Remove { row: String, position: usize },
+  /// Move the road at a position to another.
   Move {
-    agent: String,
+    row: String,
     position: usize,
     to: usize,
   },
+}
+
+impl RoadVerb {
+  fn change(self) -> crud::Road {
+    match self {
+      Self::Add {
+        row,
+        fields,
+        position,
+      } => crud::Road::Add {
+        row,
+        fields,
+        position,
+      },
+      Self::Set {
+        row,
+        position,
+        fields,
+      } => crud::Road::Set {
+        row,
+        position,
+        fields,
+      },
+      Self::Remove { row, position } => crud::Road::Remove { row, position },
+      Self::Move { row, position, to } => crud::Road::Move { row, position, to },
+    }
+  }
 }
 
 /// One step on the roles: the grammar's five, and a move in their order.
@@ -402,7 +436,7 @@ impl RowVerb {
       Self::Add { name, fields } => Step::Add(name, fields),
       Self::Set { name, fields } => Step::Set(name, fields),
       Self::Remove { name } => Step::Remove(name),
-      Self::Fallback { .. } => unreachable!("a fallback change is no row step"),
+      Self::Road { .. } => unreachable!("a road change is no row step"),
     }
   }
 }
@@ -495,6 +529,11 @@ enum SupervisorVerb {
     name: String,
     #[arg(long = "set", value_name = "FIELD=VALUE", required = true)]
     fields: Vec<String>,
+  },
+  /// A supervisor's roads, changed one at a time (docs/cli.md, 「An agent's roads are changed one at a time」).
+  Road {
+    #[command(subcommand)]
+    what: RoadVerb,
   },
 }
 
@@ -714,31 +753,8 @@ async fn run(verb: Verb) -> ExitCode {
       }
     },
     Verb::RoleAgent {
-      what: RowVerb::Fallback { what },
-    } => ended(
-      crud::fallback(match what {
-        FallbackVerb::Add {
-          agent,
-          fields,
-          position,
-        } => crud::Fallback::Add {
-          agent,
-          fields,
-          position,
-        },
-        FallbackVerb::Remove { agent, position } => crud::Fallback::Remove { agent, position },
-        FallbackVerb::Move {
-          agent,
-          position,
-          to,
-        } => crud::Fallback::Move {
-          agent,
-          position,
-          to,
-        },
-      })
-      .await,
-    ),
+      what: RowVerb::Road { what },
+    } => ended(crud::road(crud::ROLE_AGENTS, what.change()).await),
     Verb::RoleAgent { what } => ended(crud::run(crud::ROLE_AGENTS, what.step()).await),
     Verb::Role { what } => ended(match what {
       RoleVerb::List => crud::run(crud::ROLES, crud::Step::List).await,
@@ -819,6 +835,7 @@ async fn run(verb: Verb) -> ExitCode {
         supervisor_follow::follow(&data_root, &agent, &room).await.map(|()| Answer::default())
       }
       SupervisorVerb::Reset(args) => supervisor_reset::reset(args).await,
+      SupervisorVerb::Road { what } => crud::road(crud::SUPERVISORS, what.change()).await,
       SupervisorVerb::List => crud::run(crud::SUPERVISORS, crud::Step::List).await,
       SupervisorVerb::Show { name } => crud::run(crud::SUPERVISORS, crud::Step::Show(name)).await,
       SupervisorVerb::Set { name, fields } => {

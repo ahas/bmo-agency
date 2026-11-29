@@ -74,8 +74,11 @@ pub struct Supervisor {
   pub turn_shape: String,
   /// The repository its TODO items go to.
   pub repository: Option<String>,
-  /// The one road its turns go out on, where its row names one (docs/provider-order.md, 「What a road is」).
+  /// The first road of its list, where its row names one (docs/provider-order.md, 「A row's roads, in their
+  /// order」).
   pub road: Option<Entry>,
+  /// The roads after its first, in order.
+  pub later: Vec<Entry>,
   /// For each provider, whether its prefix is kept warm while idle there.
   pub warming: BTreeMap<String, bool>,
   pub fold_ratio: f64,
@@ -99,6 +102,11 @@ impl Supervisor {
       .zip(model)
       .map(|(provider, model)| Entry {
         provider,
+        account: row
+          .try_get::<Option<String>>("", "account")
+          .ok()
+          .flatten()
+          .filter(|account| !account.is_empty()),
         model,
         effort: row
           .try_get::<Option<String>>("", "effort")
@@ -133,6 +141,12 @@ impl Supervisor {
       turn_shape: row.try_get("", "turn_shape")?,
       repository: row.try_get("", "repository")?,
       road,
+      later: row
+        .try_get::<Option<String>>("", "fallbacks")
+        .ok()
+        .flatten()
+        .and_then(|kept| serde_json::from_str(&kept).ok())
+        .unwrap_or_default(),
       warming: serde_json::from_str(&warming).unwrap_or_default(),
       fold_ratio: row.try_get("", "fold_ratio")?,
       card_rank: row.try_get::<Option<i32>>("", "card_rank")?.and_then(|rank| u32::try_from(rank).ok()),
@@ -169,10 +183,16 @@ impl Supervisor {
     self.road.clone()
   }
 
-  /// Its road as the road judgement takes it: the one road, nothing forced over it and nothing after it (docs/provider-order.md, 「Whether a road can answer」).
+  /// Every road of its list, in order (docs/provider-order.md, 「A row's roads, in their order」).
+  pub fn roads(&self) -> Vec<Entry> {
+    self.road.iter().cloned().chain(self.later.iter().cloned()).collect()
+  }
+
+  /// Its roads as the road judgement takes them: its list in order, nothing forced over it
+  /// (docs/provider-order.md, 「Whether a road can answer」).
   pub fn order(&self) -> Order {
     Order {
-      entries: self.road.iter().cloned().collect(),
+      entries: self.roads(),
       forced: None,
     }
   }

@@ -176,6 +176,7 @@ fn a_turn_question_names_its_session_its_run_and_the_question_as_the_caller_read
 
 fn work(hears: bool) -> WorkParts {
   WorkParts {
+    accounts: Default::default(),
     provider: "claude-code".into(),
     model: "opus".into(),
     mapping: Mapping {

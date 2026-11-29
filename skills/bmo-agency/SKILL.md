@@ -1,6 +1,6 @@
 ---
 name: bmo-agency
-description: How a supervisor files, approves, launches, reviews, stops and closes queue work, and changes an agent's fallback roads, with agency's tools: how each is called, the arguments it takes and what to do on each refusal.
+description: How a supervisor files, approves, launches, reviews, stops and closes queue work, and changes an agent's roads, with agency's tools: how each is called, the arguments it takes and what to do on each refusal.
 ---
 
 # bmo-agency
@@ -11,8 +11,8 @@ Agency supplies, delivers and controls agents. Its tools reach you two ways:
   shows it (`mcp__agency__file_item`), else through the shell: `bmo use agency/file_item --json '{...}'`. Each
   one's manual comes with its first call; `bmo use agency/<tool> --describe` prints it again.
 - **Agency's own MCP server, `agency`:** `mcp__agency__assign_worker`, `mcp__agency__release_worker`,
-  `mcp__agency__run_job`, `mcp__agency__queue_decide`, `mcp__agency__agent_fallback_add`,
-  `mcp__agency__agent_fallback_remove` and `mcp__agency__agent_fallback_move`. The job service's tools named below are its own MCP server's, `job`
+  `mcp__agency__run_job`, `mcp__agency__queue_decide`, `mcp__agency__agent_road_add`,
+  `mcp__agency__agent_road_set`, `mcp__agency__agent_road_remove` and `mcp__agency__agent_road_move`. The job service's tools named below are its own MCP server's, `job`
   (`mcp__job__job_lease_next` and the rest).
 
 Never reach agency's routes by hand: every step here is one of these tools or a `bmo` command.
@@ -175,23 +175,25 @@ the absolute rules keep for the owner waits for his word.
 `not-owner`, and you say so. Name the job by `jobId`, or by `itemId` for the item's starting, running or reviewing
 job, with the reason as one short line. A stopped work order is resumed only on his word.
 
-## An agent's fallback roads
+## An agent's roads
 
-An agent's own road is its primary. Its fallback roads, in order, are asked only where the road before them
-cannot answer for a clear reason read before anything goes out: the provider switched off, no credential for it,
-its balance spent, no login open, or a block for a refused access or a limit. A turn that ended on an error, a
-refused request or an outage block never moves a run onto a fallback. A job that moves onto one goes on there to
-its end, its new session opening on the handoff of the one it left.
+An agent holds its roads as one list, each a provider, its account where the provider holds logins (a
+subscription login or an API key of Claude Code), and a model. A run goes out on the first road that can take it,
+and a later road is asked only where those above it cannot answer for a clear reason read before anything goes
+out: the provider switched off, no credential for it, its balance spent, the road's account closed, or a block for
+a refused access or a limit. A turn that ended on an error, a refused request or an outage block never moves a run
+to the next road. A job that moves onto one goes on there to its end, its new session opening on the handoff of the
+one it left.
 
 | Tool | Arguments | Does |
 |---|---|---|
-| `mcp__agency__agent_fallback_add` | `agent`, `provider`, `model`; `effort`, `thinking`, `answerTokens`, `advisor`, `position` (from 0; last where left out) | adds one fallback road |
-| `mcp__agency__agent_fallback_remove` | `agent`, `position` | removes the fallback at that position |
-| `mcp__agency__agent_fallback_move` | `agent`, `position`, `to` | moves the fallback to `to` |
+| `mcp__agency__agent_road_add` | `agent`, `provider`, `account` (on Claude Code), `model`; `effort`, `thinking`, `answerTokens`, `advisor`, `position` (from 0; last where left out) | adds one road to its list |
+| `mcp__agency__agent_road_set` | `agent`, `position`; the fields it changes | changes the road at that position |
+| `mcp__agency__agent_road_remove` | `agent`, `position` | removes the road at that position |
+| `mcp__agency__agent_road_move` | `agent`, `position`, `to` | moves the road to `to` |
 
-Each answers the agent with its `fallbacks` in order, and `runningWork` `run-to-end` where it carries a run: that run
-keeps the road it went out on. Never write `fallbacks` with a change of the agent: the list changes one road at a
-time.
+Each answers the agent with its `roads` in order, and `runningWork` `run-to-end` where it carries a run: that run
+keeps the road it went out on. Never write `roads` with a change of the agent: the list changes one road at a time.
 
 ## When a tool refuses
 
@@ -212,5 +214,5 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
 | `conflict`, `gone` | The job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
 | `upstream-failed` | The job service did not answer; call again once it does. |
-| status 422 on a fallback | The road is one the agent already holds or its own, or the agent names no road of its own; name another road. |
-| status 404 on a fallback | The agent holds no fallback at that position; read the agent's `fallbacks` and use a position it lists. |
+| status 422 on a road | The road is one the agent already holds, or its account is not registered or not one its owner may use; name another road. |
+| status 404 on a road | The agent holds no road at that position; read the agent's `roads` and use a position it lists. |

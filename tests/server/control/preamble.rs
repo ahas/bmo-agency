@@ -431,6 +431,7 @@ async fn a_review_turn_carried_into_a_fresh_session_opens_it_on_the_bundle_while
       .unwrap();
   let (taken, _) = road.going().expect("a road");
   let left = agency_server::job_review::Resumed {
+    account: None,
     provider: taken.provider.clone(),
     model: taken.model.clone(),
     session: "gone-1".to_owned(),

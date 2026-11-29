@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use bmo_agency_client::SupportCount;
 use futures_util::future::BoxFuture;
 use harness_providers::{ARCHIVE_PROVIDERS, Machine};
-use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use policy::verb_words::VERB_WORDS;
 use policy::workers::WORKERS;
@@ -33,7 +32,6 @@ use crate::control::registry::{self, registrations};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::text::grouped;
-use store::all;
 
 /// What the verb is asked: every flag it reads.
 #[derive(clap::Parser, Debug, Default, Clone)]
@@ -75,15 +73,9 @@ pub struct AgentsArgs {
   #[arg(long, value_delimiter = ',')]
   pub languages: Option<Vec<String>>,
   #[arg(long)]
-  pub account_order: Option<String>,
-  #[arg(long)]
   pub account_on: Option<String>,
   #[arg(long)]
   pub account_off: Option<String>,
-  #[arg(long)]
-  pub account_reset: bool,
-  #[arg(long)]
-  pub account_use: Option<String>,
   #[arg(long)]
   pub account_add: Option<String>,
   #[arg(long)]
@@ -105,6 +97,9 @@ pub struct AgentsArgs {
   /// The base prompt a run on the account opens with, or none.
   #[arg(long, allow_hyphen_values = true)]
   pub base_prompt: Option<String>,
+  /// The workspace an api-key account's requests are spent in, or none.
+  #[arg(long, allow_hyphen_values = true)]
+  pub workspace: Option<String>,
   #[arg(long)]
   pub name: Option<String>,
   #[arg(long)]
@@ -268,13 +263,8 @@ pub async fn agents(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Said, VerbEr
     return registry_change(stand, args).await;
   }
 
-  if args.account_order.is_some()
-    || args.account_on.is_some()
-    || args.account_off.is_some()
-    || args.account_reset
-    || args.account_use.is_some()
-  {
-    return account_order(Judging::of(stand.ground), args).await;
+  if args.account_on.is_some() || args.account_off.is_some() {
+    return account_switch(Judging::of(stand.ground), args).await;
   }
 
   if args.account_add.is_some() || args.account_set.is_some() || args.account_remove.is_some() {
@@ -536,43 +526,12 @@ struct OrderedAccount<'a> {
   enabled: bool,
 }
 
-// The account order put back, set, switched, or one chosen to run on; printed as it then stands with
-// the account runs go out on now.
-async fn account_order(judging: Judging<'_>, args: &AgentsArgs) -> Result<Said, VerbError> {
+// An account switched on or off, printed with every account as it then stands.
+async fn account_switch(judging: Judging<'_>, args: &AgentsArgs) -> Result<Said, VerbError> {
   let db = judging.db;
   let mut said = Said::default();
   let no_account = |named: &str| fill_marks(&VERB_WORDS.agents.no_account, &[("named", named)]);
   let changed: Result<Result<(), String>, Refused> = async {
-    if args.account_reset {
-      let order: Vec<(String, bool)> = all(db, "SELECT id FROM claude_accounts ORDER BY rowid", vec![])
-        .await?
-        .iter()
-        .map(|row| row.try_get::<String>("", "id").map(|id| (id, true)))
-        .collect::<Result<_, _>>()?;
-
-      changes::set_order(db, &order).await?;
-      changes::choose(db, None).await?;
-    }
-
-    if let Some(order) = &args.account_order {
-      let mut ids = Vec::new();
-
-      // Each part is whichever of the two the owner typed; the order itself is always by id.
-      for named in order.split(',') {
-        match account_named(db, named.trim()).await? {
-          Some(account) => ids.push(json!(account.id)),
-          None => return Ok(Err(no_account(named.trim()))),
-        }
-      }
-
-      let held = accounts(db).await?;
-      let Some(order) = changes::order_to_save(&json!(ids), &held) else {
-        return Ok(Err(CONTROL_WORDS.accounts.order.clone()));
-      };
-
-      changes::set_order(db, &order).await?;
-    }
-
     for (named, enabled) in [(&args.account_on, true), (&args.account_off, false)] {
       let Some(named) = named else { continue };
       let Some(account) = account_named(db, named).await? else {
@@ -580,19 +539,6 @@ async fn account_order(judging: Judging<'_>, args: &AgentsArgs) -> Result<Said, 
       };
 
       changes::update(db, &account.id, None, None, Some(enabled), BasePromptGiven::Keep).await?;
-    }
-
-    if let Some(asked) = &args.account_use {
-      let id = if asked == "auto" {
-        None
-      } else {
-        match account_named(db, asked).await? {
-          Some(account) => Some(account.id),
-          None => return Ok(Err(no_account(asked))),
-        }
-      };
-
-      changes::choose(db, id.as_deref()).await?;
     }
 
     Ok(Ok(()))
@@ -616,7 +562,6 @@ async fn account_order(judging: Judging<'_>, args: &AgentsArgs) -> Result<Said, 
     .collect();
 
   said.line(serde_json::to_string(&order).unwrap_or_default());
-  said.line(account_use_line(judging).await.map_err(failed)?);
 
   Ok(said)
 }
@@ -703,8 +648,14 @@ async fn account_change(
     let held = accounts(db).await.map_err(failed)?;
     let added = held.iter().rev().find(|one| one.name == name.trim());
 
+    if let (Some(added), Some(workspace)) = (added, &args.workspace)
+      && let Err(refused) = changes::set_workspace(db, &added.id, Some(workspace)).await
+    {
+      return Ok(said.refused(refused.error));
+    }
+
     if let Some(added) = added {
-      said.line(account_line(added));
+      said.line(account_line(&by_id(&added.id).await?));
     }
   }
 
@@ -713,7 +664,16 @@ async fn account_change(
       return Ok(said.refused(no_account(named)));
     };
 
-    if args.name.is_none() && !credential_given && base == BasePromptGiven::Keep {
+    if let Some(workspace) = &args.workspace {
+      let workspace = (workspace != "none").then_some(workspace.as_str());
+
+      if let Err(refused) = changes::set_workspace(db, &held.id, workspace).await {
+        return Ok(said.refused(refused.error));
+      }
+    }
+
+    if args.name.is_none() && !credential_given && base == BasePromptGiven::Keep && args.workspace.is_none()
+    {
       return Ok(said.misread(VERB_WORDS.agents.account_set.clone()));
     }
 
@@ -821,12 +781,6 @@ async fn header(judging: Judging<'_>) -> Result<Vec<String>, Refused> {
     })
     .collect();
   let held = accounts(db).await?;
-  let as_added: Vec<String> = all(db, "SELECT id FROM claude_accounts ORDER BY rowid", vec![])
-    .await?
-    .iter()
-    .map(|row| row.try_get::<String>("", "id"))
-    .collect::<Result<_, _>>()?;
-  let default = held.iter().zip(&as_added).all(|(one, id)| one.enabled && &one.id == id);
   let order: Vec<String> = held
     .iter()
     .map(|one| format!("{} ({}, {})", one.id, one.name, if one.enabled { "on" } else { "off" }))
@@ -838,47 +792,8 @@ async fn header(judging: Judging<'_>) -> Result<Vec<String>, Refused> {
       "registered models: {}",
       if registered.is_empty() { "none".to_owned() } else { registered.join(", ") }
     ),
-    format!("account order: {}{}", order.join(" → "), if default { " [default]" } else { "" }),
-    account_use_line(judging).await?,
+    format!("accounts: {}", order.join(", ")),
   ])
-}
-
-// Which account runs go out on now, and the one chosen to run on where there is one. Where the two
-// differ the chosen one is resting or its login is gone, or the login in use is still being spent to its
-// end, and the line says which.
-async fn account_use_line(judging: Judging<'_>) -> Result<String, Refused> {
-  let views = claude_accounts::views(judging).await?;
-  let flag = |view: &&Value, field: &str| view[field].as_bool().unwrap_or_default();
-  let serving = views.iter().find(|view| flag(view, "serving"));
-  let chosen = views.iter().find(|view| flag(view, "chosen"));
-  let using = match serving {
-    None => "account in use: none".to_owned(),
-    Some(serving) => format!("account in use: {} ({})", text(&serving["id"]), text(&serving["name"])),
-  };
-  let Some(chosen) = chosen else {
-    return Ok(format!("{using}; chosen: none, walks the account order"));
-  };
-
-  if flag(&chosen, "serving") {
-    return Ok(format!("{using}; chosen: {}", text(&chosen["id"])));
-  }
-
-  let why = if let Some(until) = chosen["restUntil"].as_i64() {
-    let at = chrono::DateTime::from_timestamp(until, 0)
-      .map(|at| at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
-      .unwrap_or_default();
-
-    format!("resting at its limit until {at}")
-  } else if chosen["login"] == "gone" {
-    "its login is gone".to_owned()
-  } else {
-    match serving {
-      None => "not answering".to_owned(),
-      Some(serving) => format!("next once {} is spent", text(&serving["id"])),
-    }
-  };
-
-  Ok(format!("{using}; chosen: {} ({}), {why}", text(&chosen["id"]), text(&chosen["name"])))
 }
 
 /// by the node's, under the same parent, written from the home where the base's path is under it.

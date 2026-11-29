@@ -562,7 +562,6 @@ export async function updateClaudeAccount(archive: Archive, id: string, change: 
     ...(asked.credential === undefined ? {} : credentialColumns(asked.credential)),
     basePrompt: asked.basePrompt,
   });
-  await letChoiceGoIfOff(archive);
 
   return await claudeAccount(archive, id) as ClaudeAccount;
 }
@@ -577,85 +576,6 @@ export async function updateClaudeAccount(archive: Archive, id: string, change: 
 /** One account turned on or off, its place and every other account's left where they are. */
 export async function setClaudeAccountEnabled(archive: Archive, id: string, enabled: boolean): Promise<void> {
   await updateClaudeAccount(archive, id, { enabled });
-}
-
-// The account the owner chose to run on now. Choosing it makes it the login in use, and wherever the
-// login in use cannot answer the walk starts on it and goes on through the order from the top, so
-// choosing one moves where every automatic run goes without touching the order the owner dragged: it is
-// one setting naming one account by id beside the rows, and nothing else says it.
-// Only an account that is on can be chosen, and the choice goes with the account the moment that
-// account is turned off or removed, so turning it back on later does not quietly bring it back.
-
-const chosenAccountKey = "claude_account_chosen";
-
-export const chosenAccountOffReason: string = controlAnswers.accounts.chosen_off;
-
-// The login in use. A login in use is used to the end: every automatic run starts on it for as long
-// as it answers, rather than moving back the moment an account ahead of it or the chosen one answers
-// again, since the sessions and warm caches belong to the login that opened them and the owner spends one
-// account's window before the next. One setting naming one account, so a restart starts every run
-// where the road stood; the owner's choice moves it.
-const inUseAccountKey = "claude_account_in_use";
-
-/** The login in use, or nothing where none is held or the one held is no longer on. */
-export async function claudeAccountInUse(archive: Archive): Promise<string | null> {
-  const id = await archive.settings().getSetting(inUseAccountKey);
-
-  return id !== null && (await enabledClaudeAccounts(archive)).some((one) => one.id === id) ? id : null;
-}
-
-/** That the road's runs go out on this login now, written only where it moved. */
-export async function holdClaudeAccount(archive: Archive, id: string): Promise<void> {
-  if (await archive.settings().getSetting(inUseAccountKey) !== id) {
-    await archive.settings().setSetting(inUseAccountKey, id);
-  }
-}
-
-/** Why an account cannot be chosen to run on now, or nothing. */
-export function chooseClaudeAccountFault(id: string, held: readonly ClaudeAccount[]): string | null {
-  const account = held.find((one) => one.id === id);
-
-  if (account === undefined) {
-    return fillMarks(controlAnswers.accounts.unknown, { id });
-  }
-
-  return account.enabled ? null : chosenAccountOffReason;
-}
-
-/** The account the walk starts on, or nothing where it walks the order from the top. */
-export async function chosenClaudeAccount(archive: Archive): Promise<ClaudeAccount | null> {
-  const id = await archive.settings().getSetting(chosenAccountKey);
-
-  return id === null ? null : ((await enabledClaudeAccounts(archive)).find((one) => one.id === id) ?? null);
-}
-
-/** One account chosen to run on now, or the choice let go with nothing. */
-export async function chooseClaudeAccount(archive: Archive, id: string | null): Promise<void> {
-  // Letting the choice go hands the road back to the order, so the login in use goes with it and
-  // the next run starts on the first open account of the order.
-  if (id === null) {
-    await archive.settings().deleteSetting(inUseAccountKey);
-    await archive.settings().deleteSetting(chosenAccountKey);
-
-    return;
-  }
-
-  const fault = chooseClaudeAccountFault(id, await claudeAccounts(archive));
-
-  if (fault !== null) {
-    throw new Error(fault);
-  }
-
-  // A choice is the owner saying where runs go now: it is a switch, so the login in use moves with it.
-  await archive.settings().setSetting(inUseAccountKey, id);
-  await archive.settings().setSetting(chosenAccountKey, id);
-}
-
-// A choice naming an account that is no longer on is let go rather than left to wake again.
-async function letChoiceGoIfOff(archive: Archive): Promise<void> {
-  if (await archive.settings().getSetting(chosenAccountKey) !== null && await chosenClaudeAccount(archive) === null) {
-    await archive.settings().deleteSetting(chosenAccountKey);
-  }
 }
 
 function accountOf(row: ClaudeAccountRow): ClaudeAccount | null {

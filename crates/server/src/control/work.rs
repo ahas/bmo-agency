@@ -1170,6 +1170,7 @@ async fn first_wait(
       path: None,
       fixed: Some(crate::order::Entry {
         provider: taken.provider.clone(),
+        account: taken.account.clone(),
         model: taken.model.clone(),
         effort: entry.effort.clone(),
         thinking: None,
@@ -1297,6 +1298,7 @@ pub(crate) async fn role_work_parts(
     work_key: role.to_owned(),
     hears_words: true,
     variables,
+    accounts: entry.account.iter().cloned().collect(),
   })
 }
 
@@ -1899,6 +1901,10 @@ pub trait Carrier {
     entry: &Entry,
     prompt: &str,
   ) -> impl Future<Output = Result<TurnEnd, String>>;
+
+  /// The accounts the next turn walks, in order, as its resolution answered them (docs/provider-order.md, 「A row's
+  /// roads, in their order」): nothing kept, unless the carrier keeps them.
+  fn walks(&mut self, _accounts: Vec<String>) {}
 }
 
 /// The job a walk of roads carries: its id, its worker, the holder that asked it, its `holderName`, and the
@@ -2397,6 +2403,10 @@ pub async fn carry_job<C: Carrier>(
       kept_roads(ground, job.id, &roads, &values, resolution.chosen_by).await;
     }
 
+    let walked = resolution.walked_accounts();
+
+    carrier.walks(walked.clone());
+
     let carried = Box::pin(carrier.carry(&taken, &entry, &prompt));
     let (end, ran_out) = Box::pin(metered_carry(ground, job, &taken, &chosen, carried)).await?;
     let end = end?;
@@ -2494,7 +2504,16 @@ pub async fn carry_job<C: Carrier>(
     prompt = crate::job_handoff::ahead(&handoff.text, &continued(&ended_on, &stopped, job.prompt));
     keep_turn_words(&ground.db, job.id, Some(&prompt)).await;
     last_stop = road::BlockKind::of_words(&stopped);
-    left.push(Closed::plain(&taken.provider, stopped));
+    // Every account the turn walked is a road it left, each by its own account; a road that named none is left
+    // whole.
+    if walked.is_empty() {
+      left.push(Closed::plain(&taken.provider, stopped));
+    } else {
+      left.extend(walked.iter().map(|account| Closed {
+        account: Some(account.clone()),
+        ..Closed::plain(&taken.provider, stopped.clone())
+      }));
+    }
     refused_everywhere = matches!(
       &end.failure,
       Some(agent_session::Failure::Account {
@@ -3054,6 +3073,8 @@ struct OnSession<'a, S: Sessions> {
   resume: Option<crate::job_review::Resumed>,
   // The prompt a turn of its review goes out with where that session cannot be continued on the road taken.
   carried: Option<String>,
+  // The accounts the next turn walks, as its resolution answered them.
+  walked: Vec<String>,
 }
 
 impl<S: Sessions + Send + Sync> OnSession<'_, S> {
@@ -3062,6 +3083,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
   async fn slot(&self, id: i64, taken: &Road, parts: &WorkParts) -> Result<Option<Request>, String> {
     let fixed = crate::order::Entry {
       provider: taken.provider.clone(),
+      account: taken.account.clone(),
       model: taken.model.clone(),
       effort: parts.mapping.effort.clone(),
       thinking: None,
@@ -3331,12 +3353,20 @@ pub async fn paused_seats_given_back(ground: &Ground) {
 }
 
 impl<S: Sessions + Send + Sync> Carrier for OnSession<'_, S> {
+  fn walks(&mut self, accounts: Vec<String>) {
+    self.walked = accounts;
+  }
+
   async fn carry(&mut self, taken: &Road, entry: &Entry, prompt: &str) -> Result<TurnEnd, String> {
     let ground = self.ground;
     let member = self.member;
     let id = member["id"].as_i64().unwrap_or_default();
-    let parts =
+    let mut parts =
       role_work_parts(ground, self.role, self.worker, self.room, self.name, self.title, entry).await?;
+
+    if !self.walked.is_empty() {
+      parts.accounts = std::mem::take(&mut self.walked);
+    }
 
     self.roads += 1;
 
@@ -3653,6 +3683,7 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     .map_or_else(|| name.clone(), |line| line.trim_start_matches("# ").to_owned());
   let entry = Entry {
     provider: left.provider.clone(),
+    account: left.account.clone(),
     model: left.model.clone(),
     effort: None,
     thinking: None,
@@ -3854,6 +3885,7 @@ pub async fn launched<S: Sessions + Send + Sync>(
     began: now_ms(),
     resume,
     carried,
+    walked: Vec::new(),
   };
 
   carry_job(

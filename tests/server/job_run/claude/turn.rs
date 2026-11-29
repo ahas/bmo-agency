@@ -43,6 +43,7 @@ use crate::support::scratch::Scratch;
 
 fn work(resume: Resume) -> WorkParts {
   WorkParts {
+    accounts: Default::default(),
     provider: "claude-code".into(),
     model: "opus".into(),
     mapping: Mapping {

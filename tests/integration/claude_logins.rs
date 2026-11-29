@@ -86,14 +86,6 @@ impl Bench {
         .await;
     }
 
-    scratch
-      .run(
-        r#"INSERT INTO "settings" ("key", "value") VALUES ('claude_account_in_use', 'main')
-           ON CONFLICT ("key") DO UPDATE SET "value" = 'main'"#,
-        vec![],
-      )
-      .await;
-
     Self {
       scratch,
       homes,
@@ -117,6 +109,7 @@ impl Bench {
 
   fn walking_on<'a>(&'a self, model: &'a str) -> Walking<'a> {
     Walking {
+      accounts: Default::default(),
       ground: &self.ground,
       model,
     }
@@ -291,7 +284,6 @@ async fn a_full_window_rests_the_login_it_was_met_on_and_no_other() {
   assert_eq!(turn.tried, [Some("main".to_owned()), Some("default".to_owned())]);
   assert!(bench.setting("rest_until:main").await.is_some());
   assert_eq!(bench.setting("rest_until:default").await, None);
-  assert_eq!(bench.setting("claude_account_in_use").await.as_deref(), Some("default"));
 
   bench
     .scratch
@@ -301,7 +293,7 @@ async fn a_full_window_rests_the_login_it_was_met_on_and_no_other() {
   let mut turn = Turn::full_on(vec!["main", "default"]);
   let walked = on_accounts(&bench.walking(), "bmo", None, &mut turn).await;
 
-  assert!(matches!(walked, Err(Failure::Limit { account: Some(ref last), .. }) if last == "main"));
+  assert!(matches!(walked, Err(Failure::Limit { account: Some(ref last), .. }) if last == "default"));
   assert!(bench.setting("rest_until:main").await.is_some());
   assert!(bench.setting("rest_until:default").await.is_some());
 }

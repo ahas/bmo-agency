@@ -285,7 +285,7 @@
   session's cached prefix, so a session pays for it once; the job's prompt carries no trailer, and of
   its item's notes only as many as fit the policy's bytes (`docs/api.md`, 「assignments and jobs」). A
   run that goes out on a Claude account naming a base prompt of its own
-  (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」) takes the account's base in
+  (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」) takes the account's base in
   the harness opening's place, with the role's prompt and the same rules after it, as one file named by
   what it holds and given with `--system-prompt-file`; so a run on an endpoint account opens on the base
   its endpoint's harness runs on rather than on the platform's opening (`docs/base-prompts.md`). The base
@@ -500,7 +500,7 @@
   left out of its prompt; every Claude line also carries the configuration directory of the
   account its run was put on, and that account's token where the account is a token account,
   or its endpoint's base URL, key and model ids where it is an endpoint account
-  (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」), so what a run goes out
+  (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」), so what a run goes out
   under is a login agency chose rather than whatever the machine happens to hold; no line sets the
   share of its model's window a session compacts at, so every program, the worker line's included,
   compacts at its own default (`docs/sessions.md`, 「Session compaction」), and only a run on a registered

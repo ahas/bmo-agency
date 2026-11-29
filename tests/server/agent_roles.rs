@@ -49,6 +49,7 @@ async fn a_roles_row_is_read_whole_and_a_role_the_store_does_not_hold_gives_noth
 // An agent of a role on Claude Code, on a model, with an advisor.
 fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents::RoleAgent {
   agency_server::role_agents::RoleAgent {
+    account: None,
     name: name.to_owned(),
     label: None,
     role: "translating".to_owned(),

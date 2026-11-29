@@ -683,7 +683,7 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     the registration's where its records home is that registration's or it is pointed at agency's
     gateway, and the Claude Code road's otherwise — a program on an endpoint account, pointed at
     another provider's endpoint under that account's own home, included (`docs/cache-fallback.md`,
-    「The Claude Code road is a list of accounts」). An endpoint of its own does not take a program off
+    「The Claude Code provider's accounts」). An endpoint of its own does not take a program off
     the Claude Code road: it is closed when Claude Code is off, like any of that road's.
   - It is read the way Claude Code's program is: the turn goes in with `agent.prompt` and its answer
     is read out of the transcript. A supervisor's turn goes on in its scope's session, and a role's run

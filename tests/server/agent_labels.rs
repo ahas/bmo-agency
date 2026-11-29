@@ -8,6 +8,7 @@ use crate::support::scratch::Scratch;
 
 fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAgent {
   RoleAgent {
+    account: None,
     name: name.to_owned(),
     label: label.map(str::to_owned),
     role: "coder".to_owned(),

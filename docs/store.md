@@ -27,7 +27,8 @@ seeds. The other crates and the server reach the store only through it.
 - **The tables, by what they keep:**
   - the supervisors: `supervisors`, one row a supervisor — its name, label, owner account, the words that
     call it, its prompt and brain folders, its session scope and turn shape, whether the deployment seeds it,
-    its road — `provider`, `model`, `effort`, `thinking`, `answer_tokens` and `advisor` —, its warming per provider as a
+    its roads in order (`roads`, a JSON list, each a provider, the account where the provider holds logins, a model,
+    and the effort, thinking, answer ceiling and advisor there), its warming per provider as a
     JSON object, its compaction threshold, its card rank, the repository its items go to, and when it was made and last
     changed in epoch milliseconds (`docs/supervisors.md`, 「What a supervisor row holds」); a room forgotten
     leaves every row of it, since a supervisor is its account's and never a room's;
@@ -58,18 +59,20 @@ seeds. The other crates and the server reach the store only through it.
   - the supervisor's own documents the owner keeps a text of: `chat_documents`, one row a document's
     name and its text, with when and by whom it was last saved (`docs/agent-documents.md`,
     「A supervisor of the window shape」);
-  - the accounts: `claude_accounts`, one row an account of the Claude Code road — its id, name,
-    place, on/off, when it was added and when its login was found gone; its `credential_kind`,
+  - the accounts: `claude_accounts`, one row an account of the Claude Code provider — its id, name, its place among
+    its owner's accounts, which a person's run on personal supply takes them in (`docs/supply.md`), on/off, when it
+    was added and when its login was found gone; its `credential_kind`,
     `directory`, `token`, `endpoint` or `api-key`, and its `credential_path`, the configuration directory, the
     token file or the endpoint or `api-key` account's own configuration home; for an endpoint account its
     `endpoint_url`, its `key_file` and its `endpoint_models`, a JSON object from the family words
     `opus`, `sonnet` and `haiku` to the endpoint's model ids, empty on the other kinds; for an `api-key`
-    account its `key_file`, the secret's path under the data root's `env/`; its `owner_account`, the person it belongs
+    account its `key_file`, the secret's path under the data root's `env/`, and its `workspace`, a workspace's id or
+    none; its `owner_account`, the person it belongs
     to, or its `owner_unit`, the organisation unit it belongs to, or neither for the platform's; its `node`, the
     node a person's login was signed in on and stands on, or none; whether it is `lendable` to another person's
     run; and its
     `base_prompt`, the name of a kept base prompt or none, which a kept prompt cannot be removed
-    from under (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」,
+    from under (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」,
     `docs/base-prompts.md`, `docs/supply.md`);
   - what people bring and what they spend (`docs/supply.md`): `personal_supply`, one row a person's or an
     organisation unit's own key for a gateway road — the person or the unit, one of them, the road, the secret's name, its place, on/off, when it was added and when
@@ -91,11 +94,12 @@ seeds. The other crates and the server reach the store only through it.
     seen, and the request allowance read with it, used, ceiling, left and what it covers, each none where its
     provider states none (`docs/usage-windows.md`, 「Balances」);
   - the roles' agents: `role_agents`, one row a seat of a role — its name (its key), its label or none, its role, the account whose seat it
-    is or none, the provider and model
-    its runs go out on or none, the effort, thinking, answer ceiling and advisor there, whether it is switched on,
+    is or none, its roads in order (`roads`, a JSON list, each a provider, the account where the provider holds
+    logins, a model, and the effort, thinking, answer ceiling and advisor there; empty where it holds none),
+    whether it is switched on,
     whether its kept session is kept warm, whether its runs keep their sessions, its compaction threshold or none,
-    whether it follows the supervisor that asks its run or none for its role's setting, its fallback roads in
-    order (`fallbacks`, a JSON list, empty where it holds none), and the prompt, bundles and skills it lays over
+    whether it follows the supervisor that asks its run or none for its role's setting, and the prompt, bundles
+    and skills it lays over
     its role's, each none where the role's own stands (`docs/role-agents.md`);
   - the agents' attachments: `agent_attachments`, one row an item attached to a holder — the account, the holder's
     kind, `supervisor` or `agent`, its name, the item's kind, `skill` or `mcp`, its name, and when it was attached
@@ -235,8 +239,6 @@ seeds. The other crates and the server reach the store only through it.
     (`docs/agent-control.md`, 「The host」);
   - an agent's sampling, `agent_sampling:*`, and its own gate switches, `agent_gate:*`, which agency keeps
     and a turn's consumer reads;
-  - the Claude account chosen to run on and the one in use, `claude_account_chosen` and
-    `claude_account_in_use`;
   - a supervisor's session record, `agent_session:*`;
   - the replacements supervisors' sessions owe, kept until they are made: `handoff_owed:*` by the agent, why
     its one session across rooms owes one, and `room_handoff_owed:*` by the agent and the room, as JSON, the

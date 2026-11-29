@@ -126,6 +126,9 @@ pub async fn reads(ground: &Ground, provider: &str, model: &str) -> Vec<policy::
 #[serde(rename_all = "camelCase")]
 pub struct Closed {
   pub provider: String,
+  /// The account of the road it closes, where the road names one.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub account: Option<String>,
   pub reason: String,
   /// Whether the reason is a block a failure of no clear kind left, an outage, which an agent's fallback does not
   /// stand in for (docs/role-agents.md, 「An agent's fallback roads」).
@@ -142,6 +145,7 @@ impl Closed {
   pub fn plain(provider: &str, reason: impl Into<String>) -> Self {
     Self {
       provider: provider.to_owned(),
+      account: None,
       reason: reason.into(),
       outage: false,
       command: None,
@@ -225,6 +229,30 @@ impl Resolution {
       Answer::Can(road) => Some((road, &step.entry)),
       _ => None,
     })
+  }
+
+  /// The accounts a run that goes out now walks, in order (docs/provider-order.md, 「A row's roads, in their
+  /// order」): the account of the road it goes out on, then that of each road after it that is one run's to walk with
+  /// it and can answer, up to the first that is not; none where the road names no account, whose run takes the
+  /// accounts its supply orders.
+  pub fn walked_accounts(&self) -> Vec<String> {
+    let Some(at) = self.steps.iter().position(|step| matches!(step.answer, Answer::Can(_))) else {
+      return Vec::new();
+    };
+    let first = &self.steps[at];
+
+    if first.entry.account.is_none() {
+      return Vec::new();
+    }
+
+    self.steps[at..]
+      .iter()
+      .take_while(|step| step.entry.walks_with(&first.entry))
+      .filter_map(|step| match &step.answer {
+        Answer::Can(road) => road.account.clone(),
+        _ => None,
+      })
+      .collect()
   }
 
   /// The step the road work goes out on now stands on, with its entry.
@@ -504,8 +532,9 @@ pub async fn resolve(ground: &Ground, ask: &Ask<'_>) -> Result<Resolution, Strin
     }
 
     // A provider this job already left is one that cannot answer it, for the reason it was left.
-    if let Some(left) = ask.left.iter().find(|left| left.provider == entry.provider)
-      && asked.answer != Answer::NoRoad
+    if let Some(left) = ask.left.iter().find(|left| {
+      left.provider == entry.provider && (left.account.is_none() || left.account == entry.account)
+    }) && asked.answer != Answer::NoRoad
     {
       asked.answer = Answer::Cannot(left.clone());
     }
@@ -583,7 +612,14 @@ async fn step(
     });
   }
 
-  let account = if provider.holds_logins() {
+  let account = if provider.holds_logins()
+    && let Some(id) = &entry.account
+  {
+    match named_login(ground, name, id, &entry.model).await? {
+      Ok(()) => Some(id.clone()),
+      Err(closed) => return cannot(closed),
+    }
+  } else if provider.holds_logins() {
     match logins(ground, ask, name, &entry.model, &quota).await? {
       Ok(account) => account,
       Err(closed) => return cannot(closed),
@@ -808,6 +844,46 @@ async fn balance_spent(ground: &Ground, provider: &dyn Provider, model: Option<&
   })
 }
 
+// Whether the one account a road names answers its model now (docs/cache-fallback.md, 「The account judgement」):
+// it is registered, and the account judgement finds it open; where it does not, the road is closed with that
+// account's own reason, what a person does where a person can and the moment it reopens where it rests.
+async fn named_login(
+  ground: &Ground,
+  name: &str,
+  id: &str,
+  model: &str,
+) -> Result<Result<(), Closed>, String> {
+  let judging = Judging::of(ground);
+  let refused = |refused: crate::control::Refused| refused.error;
+  let accounts = claude_accounts::accounts(&ground.db).await.map_err(refused)?;
+  let Some(account) = accounts.into_iter().find(|one| one.id == id) else {
+    return Ok(Err(Closed {
+      account: Some(id.to_owned()),
+      ..Closed::plain(name, format!("{}: no account {id} is registered", ROADS.reasons.no_login))
+    }));
+  };
+  let Some(why) = claude_accounts::closed_why(judging, &account, Some(model), now_ms())
+    .await
+    .map_err(refused)?
+  else {
+    return Ok(Ok(()));
+  };
+  let reopens_at = match why {
+    claude_accounts::LoginClosed::Resting(until)
+    | claude_accounts::LoginClosed::ModelResting { until, .. } => Some(until),
+    _ => None,
+  };
+
+  Ok(Err(Closed {
+    provider: name.to_owned(),
+    account: Some(id.to_owned()),
+    reason: format!("{}: {}", ROADS.reasons.no_login, why.reason(&account)),
+    outage: false,
+    command: why.command(&account, &ground.machine()),
+    reopens_at,
+  }))
+}
+
 // The login a provider that holds logins offers the run on `model` first: of the logins open to that model,
 // the one with quota left that the quota read counted first, else the account judgement's first.
 // A login whose model rests is closed to this run and open to others. Where every login is closed, the
@@ -867,6 +943,7 @@ async fn logins(
 
   Ok(Err(Closed {
     provider: name.to_owned(),
+    account: None,
     reason: format!("{}: {}", ROADS.reasons.no_login, reasons.join("; ")),
     outage: false,
     command,

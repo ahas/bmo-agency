@@ -211,6 +211,11 @@ pub struct WorkParts {
   pub hears_words: bool,
   #[serde(default)]
   pub variables: BTreeMap<String, String>,
+  /// The accounts its turn walks, in order, where its road names them: the account of the road it goes out on,
+  /// then those of the roads after it that are one run's to walk with it; empty where its supply orders them
+  /// (docs/provider-order.md, 「A row's roads, in their order」).
+  #[serde(default)]
+  pub accounts: Vec<String>,
 }
 
 /// The line a work turn is laid on: its model, and the effort, the tier and the answer ceiling it names

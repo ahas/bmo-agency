@@ -8,9 +8,9 @@ carries both.
   accumulated context as material it must refuse. The demotion happens at the provider's side, at run
   time, with no advance signal; agency catches it after the fact by comparing the model a run reported
   against the model it launched.
-- When an account answers nothing at all, agency walks the **account order** inside the Claude Code road
-  to find one that will. It never leaves the run's one road for another provider or model
-  (`docs/provider-order.md`).
+- When an account answers nothing at all, the run goes on on the next road of its row's list, each road
+  naming its own account; no account is walked to by itself (`docs/provider-order.md`, 「A row's roads, in
+  their order」).
 
 No sanitiser reads the words that cross a session boundary agency owns
 (「No sanitiser stands on a session's boundary」 below), so a passage the safeguard catches is answered
@@ -19,7 +19,7 @@ after the fact, by the demotion detection and its heal (「Demotion detection an
 None of this is a turn-content decision. Which words a turn carries, which room or rule governs it,
 which references it loads, and whether an answer is acceptable are the caller's (`docs/api.md`).
 Agency's part is the boundary those words cross on the way into and out of the session it owns, the
-model it launched, the account the run went out on, and the walk it runs when a login will not answer.
+model it launched, and the account the run went out on.
 
 ## No sanitiser stands on a session's boundary
 
@@ -152,36 +152,37 @@ When a demotion first catches — when a healthy session first drops — two thi
   misread costs only one new session — the answer is not wrong — where a job quietly answering on a
   lower model and ending costs more.
 
-## When no account answers at all — the account order
+## The accounts are registered, never walked
 
-- **Above demotion, one more layer.** Demotion is an account still answering, at a lower sibling. This
-  layer is an account answering nothing at all: the run then goes to the next account of the same road.
-  Once no account is left, the road cannot answer, and the run fails or waits as its road says; no other
-  provider or model is walked to.
+- **Above demotion, one more layer.** Demotion is an account still answering, at a lower sibling. This layer is
+  an account answering nothing at all: the run then goes on on the next road of its row's list
+  (`docs/provider-order.md`, 「A row's roads, in their order」). Once no road of the list can answer, the run
+  fails or waits as its line says; no row's run walks from one account to another by itself. A person's run on
+  a road that names no account takes that person's own accounts as their supply orders them (`docs/supply.md`).
 
-### Each supervisor and each agent stands on one road
+### Each supervisor and each agent holds its roads
 
-- **There is no order of providers anywhere.** Every supervisor and every agent of a role stands on one road
-  — a provider, a model, the effort and the thinking — and its runs go out on it alone
-  (`docs/provider-order.md`). This document adds what happens inside the Claude Code road — the accounts — and
-  what each provider answers for itself as a run starts.
+- **There is no order of providers or of accounts anywhere but a row's own list.** Every supervisor and every
+  agent of a role holds a list of roads — each a provider, the account where the provider holds logins, a model,
+  the effort and the thinking — and its runs go out on the first of them that can answer
+  (`docs/provider-order.md`). This document adds what an account of the Claude Code provider is, how one is
+  judged open, and what each provider answers for itself as a run starts.
 - **The owner's switch on each provider stays one for the deployment:** a provider that is off cannot
   answer now, so no run goes out on a road of it, and turning it on again lets those roads answer. The last
   provider left on is not turned off (`docs/provider-order.md`, 「The owner's switch on a provider」).
-- **The Claude Code road is itself a list of accounts** (「The Claude Code road is a list of accounts」),
-  walked the same way whichever row stands on it.
 - **Outside the console:** `bmo-agency agent --provider-on <provider>` and `--provider-off <provider>`
   change a provider's switch, and with no argument the switches show at the top of the listing.
 
-### The Claude Code road is a list of accounts
+### The Claude Code provider's accounts
 
-- **Agency holds several Claude logins, and each is an account:** a name the owner gives it, a place in
-  the account order, an on/off, and where its credential is reached.
+- **Agency holds several Claude credentials, and each is an account:** a name the owner gives it, an on/off,
+  and where its credential is reached. The accounts are registered, and nothing more: they hold no order among
+  themselves, no account is chosen over the others and none is kept in use, and a run goes out on an account
+  only through a road naming it.
 - **What an account is known by is not what it is called.** Every account carries an identifier of its
-  own that never moves, and that is what its sessions, its usage windows, its rest and the chosen
-  account all name; the name is the owner's to rewrite at will, and rewriting it changes nothing the
-  account already holds. Two accounts share neither, so a list never holds two that cannot be told
-  apart.
+  own that never moves, and that is what its sessions, its usage windows, its rest and every road naming it
+  name; the name is the owner's to rewrite at will, and rewriting it changes nothing the account already holds.
+  Two accounts share neither, so a list never holds two that cannot be told apart.
 - **A credential is reached one of four ways, each a kind of account that answers for itself:**
   - **A directory account** names an absolute configuration directory, whose login the CLI keeps in
     that directory's own credentials file.
@@ -196,14 +197,15 @@ When a demotion first catches — when a healthy session first drops — two thi
     neither expires nor renews.
   - **An `api-key` account** is Claude Code on Anthropic's own API with an Anthropic API key: it names a
     configuration home of its own and the secret holding the key under the data root's `env/`, a person's
-    `users/<user>/<name>`, an organisation unit's `units/<unit>/<name>` or a plain name for the platform's. It is paid by the request, so it has no usage
-    windows, and its key neither expires nor renews.
+    `users/<user>/<name>`, an organisation unit's `units/<unit>/<name>` or a plain name for the platform's, and
+    the workspace its requests are spent in where the key belongs to no one workspace, a workspace's id. It is
+    paid by the request, so it has no usage windows, and its key neither expires nor renews.
 - **What is kept is where a credential is, never a credential.** No token, no key and no file body
   enters the store, a log line, a document or a report; the reader that opens a credential file keeps
   only the moment it expires, and an endpoint account's key file is read only as a run is launched.
 - **The account is handed over in the environment, with one exception in a flag.** Every line's flags,
-  its system prompt and the tools it is shown are what they were, so a run moved to another account
-  stands on the line it always stood on and only the cache it is warm in changes.
+  its system prompt and the tools it is shown are what they were, so a run on another account stands on the
+  line it always stood on and only the cache it is warm in changes.
   - A directory account is handed its configuration home, and any token the launching process carried
     goes with it, since a token left in place would answer for the run instead of the login the owner
     chose. The one token it is handed is its own token for the work nodes, beside that home, while it
@@ -213,9 +215,11 @@ When a demotion first catches — when a healthy session first drops — two thi
     authorisation token, and the model ids its map names for each family; every other credential the
     launching process carried goes with it.
   - An `api-key` account is handed its configuration home and its key as `ANTHROPIC_API_KEY`, read from its
-    secret as the run is launched; every other credential the launching process carried goes. A person's, and an
-    organisation unit's carrying a person of its path, goes out here or on that person's own node, carried by the
-    link with the run's variables; the platform's never goes out on a node, since its key stays on this machine.
+    secret as the run is launched, and its workspace, where it names one, as the `anthropic-workspace-id` header
+    of every request (`ANTHROPIC_CUSTOM_HEADERS`); every other credential the launching process carried goes. A
+    person's, and an organisation unit's carrying a person of its path, goes out here or on that person's own
+    node, carried by the link with the run's variables; the platform's never goes out on a node, since its key
+    stays on this machine.
   - A person's directory account signed in on their node is handed the configuration directory there, and no
     token (`docs/supply.md`, 「Signing a person's login in」).
   - **The exception:** an account may name a base prompt (`docs/base-prompts.md`), and a run on the worker
@@ -227,113 +231,53 @@ When a demotion first catches — when a healthy session first drops — two thi
   them, spend and rest belong to it, because a login is what they belong to: a session opened under one
   account cannot be resumed under another, one account's windows say nothing about another's, and each
   account's cache is warmed on its own.
-- **An account that refuses a run rests alone, and the run goes out on the next account.** A run that comes
-  back with its account's own refusal — the CLI asking for `/login`, or the API answering 403, the firewall
-  in front of it among them — passes that account over the way a full window does:
+- **An account that refuses a run rests alone, and the run goes on on the next road of its list.** A run that
+  comes back with its account's own refusal — the CLI asking for `/login`, or the API answering 403, the firewall
+  in front of it among them — closes that account the way a full window does:
   - it is marked as waiting for a person and the owner is told once (「A login that is about to end」);
   - where its credential would lift that mark at once — a directory or token account whose file states a
     moment still ahead — the account also rests for the span the Claude Code provider's policy names
     (`policy/providers/claude-code.toml`, `[login]`), written under it alone by the one writer of rests, so
     no other account rests for it and the credential's own moment cannot open it again before the rest
-    ends. A credential already past its moment, and an endpoint account's key, hold the mark until a person
-    signs in or writes the key again, so they take no rest;
+    ends. A credential already past its moment, and an endpoint or `api-key` account's key, hold the mark until
+    a person signs in or writes the key again, so they take no rest;
   - a directory account that the refusal hands to its token for the work nodes (「A login that is about to
-    end」) takes no rest and is not passed over: the same run goes out again on the same account, on that
-    token, once, and its log says so;
-  - otherwise the same run goes out on the next account of its walk. A job's log says which account refused and in
-    its own words, the job keeps the account it moved to among its roads with that refusal as the reason
-    (`docs/api.md`, 「assignments and jobs」), and its prompt on the next account opens with the line saying
-    it continues work already in the checkout, since the session it was on belongs to the account that
-    refused.
-  - Only where every account of the walk refused does the run end, on the login failure naming each account
-    with its words and saying a person must sign in to it again.
+    end」) takes no rest: the same run goes out again on the same account, on that token, once, and its log says
+    so;
+  - otherwise the run goes on on the next road of its row's list that can answer. A job's log says which account
+    refused and in its own words, the job keeps the road it moved to among its roads with that refusal as the
+    reason (`docs/api.md`, 「assignments and jobs」), and its prompt on the next road opens with the line saying it
+    continues work already in the checkout, since the session it was on belongs to the account that refused.
+  - Only where every road of the list refused does the run end, on the login failure naming each account with
+    its words and saying a person must sign in to it again.
 - **An account whose login is near its end is renewed before a run goes out on it, never during the run,**
-  unless the run goes out on its token for the work nodes, which renews nothing.
-  As the walk reaches such an account, the run renews the login in a short step of its own: the one run that
-  takes the account's lock renews it with one run of the CLI and lets the lock go before its turn goes out,
-  and every other run on the account waits only for that step, saying so in its log as it starts waiting
-  and as it goes out. A renewal refused on the login is that account's refusal for each of those runs, so the
-  walk carries them to the next account as above (「A login that is about to end」).
-- **A road names the provider; the Claude Code road holds the accounts.** The account order is one list for
-  the deployment, and it is what every run on the Claude Code road walks.
+  unless the run goes out on its token for the work nodes, which renews nothing. As a run's road reaches such an
+  account, the run renews the login in a short step of its own: the one run that takes the account's lock renews
+  it with one run of the CLI and lets the lock go before its turn goes out, and every other run on the account
+  waits only for that step, saying so in its log as it starts waiting and as it goes out. A renewal refused on the
+  login is that account's refusal for each of those runs, so each goes on on the next road of its list as above
+  (「A login that is about to end」).
 - **An account belongs to a person or to the platform:** its `owner_account` names the person, or none for the
-  platform's. A person's run on personal supply walks that person's own accounts alone, in the list's order; a
-  person's run on a platform source walks the accounts marked lendable alone, whoever owns them, save that
-  person's own, and none is marked until the administrator marks one (`docs/supply.md`, 「The lendable
-  accounts」). An account of the administrator's is the owner's own personal supply (`docs/supply.md`, 「Owned
-  supply」): a run of no account or of the administrator's walks it with the platform's accounts, lent or not,
-  and it goes out for another person's run only once it is marked lendable.
+  platform's. A road of a person's row names an account that person may use; which a person's run goes out on,
+  and who pays for it, is `docs/supply.md`. An account of the administrator's is the owner's own personal supply
+  (`docs/supply.md`, 「Owned supply」).
 - **A person's account is made by that person alone:** an account added with a signed-in person's headers is
   pinned to that person, and a person reads and changes their own accounts alone (`docs/api.md`, 「Who a caller
   acts for」).
-- **The account order is each account's own place and on/off, held together,** so the two cannot
-  disagree and a turned-off account keeps its place. An account order is refused unless it holds every
-  registered account once each with at least one on.
-- **With nothing said, the order is the order the accounts were added in, all on** — what a fresh
-  installation has and what the owner resets it to. There is no stored default to remove, since the
-  accounts are the owner's own list from the start.
-- **A fresh installation has one account,** standing for the login the machine already holds, so
-  nothing answers differently until a second is added.
+- **An account that is off is closed:** no road naming it goes out, and turning it on again opens it. An account
+  is removed only while no road of a row names it, the refusal naming the rows that do.
+- **A fresh installation has one account,** standing for the login the machine already holds, and every row
+  seeded on Claude Code names it, so nothing answers differently until a second is added.
 - **Outside the console,** an account named by its id or its given name:
   - `bmo-agency agent --account-add <name> --path <dir|file> [--kind directory|token|endpoint|api-key]` adds an
-    account at the end of the order, on; an `api-key` account also takes `--key-file <secret>`, its path being
-    its configuration home; an endpoint account also takes `--endpoint <url>`,
-    `--key-file <path>`, `--models opus=<id>,sonnet=<id>,haiku=<id>` and `--base-prompt <name>`, its
-    path being its configuration home
+    account, on; an `api-key` account also takes `--key-file <secret>` and `--workspace <id>`, its path being its
+    configuration home; an endpoint account also takes `--endpoint <url>`, `--key-file <path>`,
+    `--models opus=<id>,sonnet=<id>,haiku=<id>` and `--base-prompt <name>`, its path being its configuration home
   - `bmo-agency agent --account-set <account>` changes the same fields, `--base-prompt none` letting
-    the account's base go, and `--account-remove <account>` removes an account that is not the last
-  - `bmo-agency agent --account-order <account,…>` sets the order
+    the account's base go and `--workspace none` its workspace, and `--account-remove <account>` removes an
+    account no road names
   - `bmo-agency agent --account-on <account>` and `--account-off <account>` change on/off
-  - `bmo-agency agent --account-reset` puts the order back to the default
-  - with no argument the account order shows beside the providers' switches, marked where it is still
-    the default
-
-### The login in use is used to the end
-
-- **One login is in use, for the whole road.** Every run on Claude Code — a supervisor's turn, a role's
-  run, a session opened after a restart — starts its account walk on that login for as long as it can
-  answer, behind the chosen account while that one can answer, and
-  ahead of the order.
-- **A login coming back moves nothing, except the chosen one.** An earlier account answering again is no
-  reason to leave the login in use; the road moves only when that login stops answering, when the owner
-  chooses an account, or when the chosen account can answer again (「Running on one account now」). A
-  session and its warm cache belong to the login that opened them, and the owner spends one account's
-  window before the next, so moving off a login that still answers throws the sessions away for nothing.
-- **What is kept:** one setting naming the login in use, so a restart or a deployment starts every run
-  where the road stood. It is written by the first run that answers while no login is in use or while
-  the one in use cannot answer, and by the owner's choice.
-- **A login in use that cannot answer is walked past like any other** — off, removed, at its limit or
-  waiting for a person — and the walk goes on from the chosen account and then the order from the top;
-  the login that answers there becomes the one in use.
-
-### Running on one account now
-
-- **The owner can name the account the road runs on now,** from a row on the console or with the command
-  below. That account is the chosen one, and choosing it is a switch: it becomes the login in use at once,
-  so the next run of every supervisor and role on Claude Code goes out on it. The chosen account heads every
-  account walk whenever it can answer; while it cannot, the login in use answers where it can, then every
-  other account that is on, from the top.
-- **The choice leaves the order alone.** It is one setting beside the accounts' rows, naming one account
-  by its id; neither the order nor any switch is rewritten to express it. With nothing chosen the walk
-  is the account order as it stands.
-- **Only an account that is on can be chosen.** Choosing one that is off is refused; turning the chosen
-  account off, removing it or resetting the order lets the choice go with it.
-- **A chosen account that cannot answer is walked past like any other:** it is not the account serving
-  now — the first open account is — and the account that answers becomes the login in use. The choice
-  stays, and once the chosen account can answer again — its windows reopened, its login signed in again
-  — the next run goes out on it; a run already going finishes where it went out.
-- **What moves, and when.** The choice changes the head of the walk and nothing else, so everything that
-  already happens when the head moves happens at the next run, not at the click: a run already going
-  finishes on the login it went out on; the next chat round asks the receiver for the old session's
-  handoff, then closes it and opens a fresh one on the chosen login (`docs/sessions.md`, 「A restart
-  hands the session over」); the next role run goes out on the chosen account, resuming the role's
-  session kept under that login where one is valid, or opening one (`docs/sessions.md`, 「A role's
-  session」). A turn on a session already held stays on that session's own login, since no other login can
-  reach it.
-- **Outside the console:**
-  - `bmo-agency agent --account-use <account>` chooses an account by its id or name
-  - `bmo-agency agent --account-use auto` lets the choice go, back to the order
-  - with no argument the listing names the chosen account and the one runs go out on now
+  - with no argument the accounts show beside the providers' switches
 
 ### A login that is about to end
 
@@ -380,8 +324,8 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **A renewal that fails on the login ends the runs waiting on it.** The holder records the refusal
   beside the account's lock, against the moment the credential it could not renew states, before it lets
   the lock go. So it, every run that waited on it, and every run after them while that credential stands
-  end as that login's failure without another renewal, and the walk marks the login, tells the owner once
-  and carries each run to the next login. A credential written since, by a person signing in again,
+  end as that login's failure without another renewal: the login is marked, the owner told once, and each
+  run goes on on the next road of its list. A credential written since, by a person signing in again,
   states another moment, and the record no longer holds. A renewal that meets a full window rests the
   login as a turn would. A renewal that fails any other way is said, and the run goes out regardless, its
   own CLI renewing as it goes out.
@@ -394,22 +338,22 @@ When a demotion first catches — when a healthy session first drops — two thi
   a login already marked or past its end is not run on for a renewal at all.
 - **An endpoint account has no login to end.** Its key states no ending and is renewed by nobody, so it
   takes no renewal lock, is never warned about, and is marked as waiting for a person only when the
-  endpoint refuses its key or its balance (「Automatic walks only on providers, in order」).
+  endpoint refuses its key or its balance (「A run goes out on one road's account」).
 - **An account's token for the work nodes is a login of its own** (`docs/work-nodes.md`, 「The logins on
   a node」), counted and warned about separately; a node login found gone is marked for the nodes alone,
   and the account's login here is neither marked nor passed over for it. It is also what a directory
   account carries on by here once its login here ends (「A directory account carries on by its token」).
-- **A login that has ended is marked, and the mark is the walk's instruction:** the account's row says
-  it waits for a person, the walk passes it over, and its work moves to the next account; with none left
-  the road cannot answer. A directory account that carries on by its token is the exception: the mark
-  stands, and the walk offers the account on that token.
+- **A login that has ended is marked, and the mark closes it:** the account's row says it waits for a person,
+  no road naming it goes out, and its work moves to the next road of its list; with none left the row cannot
+  answer. A directory account that carries on by its token is the exception: the mark stands, and its roads go
+  out on that token.
 - **The mark is lifted by the credential, not by anybody's word.** Signing in again writes a moment in
-  the future, and the walk's own reading of that credential takes the mark off, so no console action is
-  needed to put the account back in the order. An endpoint account's mark is lifted by its key file
+  the future, and the judgement's own reading of that credential takes the mark off, so no console action is
+  needed to open the account again. An endpoint account's mark is lifted by its key file
   being written after the mark, or by the owner changing the account, since a balance topped up at the
   endpoint leaves nothing on this side to read. A subscription's file states a moment ahead at almost any
   time, so the mark a run's refusal writes there is lifted at once; the rest written beside it (「The Claude
-  Code road is a list of accounts」) is what keeps the account out of the walk, and it ends at its own moment.
+  Code provider's accounts」) is what keeps the account closed, and it ends at its own moment.
   An account that carries on by its token takes no such rest: its mark lifts only off a credential written
   after the mark, by a person signing in again, so a file that still states a moment ahead neither sends the
   next run back to the login that refused it nor tells the owner again.
@@ -539,15 +483,17 @@ When a demotion first catches — when a healthy session first drops — two thi
 
 - **One place judges a run's road:** the road judgement (`docs/provider-order.md`, 「Whether a road can
   answer」). It is asked for a supervisor's turn or a role's run as the run starts, and answers whether that
-  run goes out now on its road — the provider, the model, the effort and the thinking the road names and,
-  where the provider holds logins, the account — or why it cannot: no quota left, or unable to
-  answer now (「Availability: whether a provider can answer now」).
-- **The account.** Where the provider holds logins, the first login the account judgement offers
-  (「The account judgement」), the chosen account and the login in use heading the walk.
+  run goes out now on the first road of its row's list that can take it — the provider, the account where the
+  provider holds logins, the model, the effort and the thinking the road names — or why none can, each road with
+  its reason: no quota left, or unable to answer now (「Availability: whether a provider can answer now」).
+- **The account.** Where the provider holds logins, the account the road names, while the account judgement
+  finds it open (「The account judgement」); a road whose account is closed cannot answer, and the next road is
+  judged.
 - **Runs on another's road** — a repository's pinned model, a run of an agent that names no road on the road of
   the supervisor that asks it (the `coder` role as seeded), a session whose caller names its provider and
-  model — are `docs/provider-order.md`'s, 「Runs on another's road」; the account walk inside the Claude Code road
-  is the same for each of them.
+  model — are `docs/provider-order.md`'s, 「Runs on another's road」; a run there on Claude Code goes out on the
+  account the borrowed road names, or, where a caller names a provider and a model alone, on the first open
+  account registered.
 - **Every line asks it, and none keeps a judgement of its own:** a supervisor's turn, a job's launch and its
   relaunch, every other role's run, and the warming, which warms no provider that cannot answer now. The
   judgement knows no provider by name: every provider's answer is its own member's.
@@ -594,11 +540,11 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **A full window that names its reset closes its login until that reset, however old its reading,**
   since nothing but a newer reading can say it came back early: a newer reading that finds it short of
   full opens the login at once, and the reset opens it on time. A login spent until a day later
-  therefore stays out of every walk until then, even where its token has lapsed and the reader can no
+  therefore stays closed until then, even where its token has lapsed and the reader can no
   longer ask for it.
 - **A full window that names no reset closes its login only while its reading is fresh,** a bounded
   window, since a quota can come back and nothing tells this side but the next reading; past that it
-  closes nothing, so the walk never leaves a login shut forever on a reading no one can refresh, and the
+  closes nothing, so the judgement never leaves a login shut forever on a reading no one can refresh, and the
   next run settles it — one that answers renews its own token and takes a fresh reading, one still spent
   meets the provider's refusal, which rests it as any refusal does.
 - **A rest written from a run's refusal or its own usage is not a reading:** it closes the login until
@@ -606,24 +552,21 @@ When a demotion first catches — when a healthy session first drops — two thi
   before the refusal's own moment. A done run's usage reported to agency rests the
   login only where a window of it reads full, all of it used (`docs/api.md`, 「accounts, rest and
   usage」); a window short of full rests nothing, and the login takes runs until its provider refuses it.
-- **A closed login is never offered.** The walk offers the open logins in its order and none other.
-- **A run none of whose logins answers goes out on none.** It ends without launching anything, and
-  whatever receives that failure reads it as it reads any limit or lost login, beginning no rest, since
-  the run went out on no login.
+- **A road whose account is closed is never offered.** It cannot answer, and the run's next road is judged.
+- **A run none of whose roads answers goes out on none.** It ends without launching anything, and whatever
+  receives that failure reads it as it reads any limit or lost login, beginning no rest, since the run went out
+  on no login.
 
-### Automatic walks only on providers, in order
+### A run goes out on one road's account
 
-- **The Claude turn:** if Claude Code is on and its turn is reached, the chosen account answers where it
-  can, then the login in use (「The login in use is used to the end」); otherwise the account order is
-  walked from the top and the first open account answers. The Claude Code turn is closed only when every
-  account is.
-- **A run that fails on the account rather than on the work** — its limit reached, its login gone or
-  refusing it — moves to the next open account before the walk leaves the Claude Code turn. A job's log
-  and its roads say which account it left and why; any other work that asked never learns the first account
-  was tried. A failure of the work itself moves nothing, and neither does the service being down, since no
-  other account would answer that either. A login passed over for its limit or its refusal is put to rest
-  as it is passed, under that login, so nothing that reads the failure afterwards writes a rest under
-  another. Where a limit, a window read full or the outage closes the last open login of the platform's own
+- **A run on Claude Code goes out on the account its road names,** and on no other: the account judgement says
+  whether it is open as the run starts, and a closed one is a road that cannot answer, so the run's next road is
+  judged (`docs/provider-order.md`, 「A row's roads, in their order」).
+- **A run that fails on the account rather than on the work** — its limit reached, its login gone or refusing
+  it — rests that account as the failure says and goes on on the next road of its row's list that can answer. A
+  job's log and its roads say which road it left and why. A failure of the work itself moves nothing, and neither
+  does the service being down. An account closed for its limit or its refusal is put to rest as the run leaves
+  it, under that account, so nothing that reads the failure afterwards writes a rest under another. Where a limit, a window read full or the outage closes the last open login of the platform's own
   work, agency publishes the silence once as `rest.changed` (`docs/api.md`, 「accounts, rest and usage」), and
   the consumer holding the owner's chat says it; a refusal's rest is told as the login notice tells it
   (below), never as a limit.
@@ -631,7 +574,7 @@ When a demotion first catches — when a healthy session first drops — two thi
   - **One model's own limit.** An answer that names the run's own model as the limit reached — Claude
     Code's "You've reached your Fable limit" on a run of a Fable model and its kin, the name being a word
     of the model's id — rests that model on that login and nothing else: the login stays open to every
-    other model, and the run moves to the next login that carries the model. The rest runs until the reset
+    other model, and the run goes on on the next road of its list. The rest runs until the reset
     the answer names, else until the soonest reset the login's windows name, else until the next reading.
   - **The login's own limit.** An answer that names its reset rests the login until then. One that names
     none rests the login only where the windows confirm it, a window of the login's own read full
@@ -641,33 +584,32 @@ When a demotion first catches — when a healthy session first drops — two thi
   - Each rest is said once in the machine's log, naming the login, the model where it is one model's, and
     until when, or that the next reading decides; the run's failure carries the same, so the job it ends
     says which model on which login rests and until when, and so does every run its rest holds back.
-- **An endpoint account is walked like any other, and its refusals are read as account failures.** The
-  endpoint answers in HTTP status codes rather than in a subscription's words:
+- **An endpoint or `api-key` account's refusals are read as account failures.** The endpoint answers in HTTP
+  status codes rather than in a subscription's words:
   - a 401, the key refused, is its login gone, so the account is marked as waiting for a person;
   - a 402, the balance spent, is marked the same way, since only the owner topping the balance up
     opens it again;
   - a 429, too many requests at once, is a limit that names no reset, so the run's model rests on the
     account for a short while, no longer than a reading of a login's windows stands, since no reader asks
     an endpoint account;
-  - in each case the work moves to the next open account, as from any login.
+  - in each case the work goes on on the next road of its list, as from any login.
 - **A login gone, or its token for the work nodes, is told the way the login watch tells it:** marked as
   waiting for a person and published once as `account-login-notice`. Agency says nothing in a room
   itself.
 - **A supervisor's program left on a closed login is taken down.** The loop in a supervisor's pane starts
   the program its place holds again on the login written into it, so the login watch takes down every
   supervisor's program whose login the judgement closes, unless a turn is in it; the supervisor's next turn
-  stands its program again on the login the walk offers then. A program that names no login of its own is
+  stands its program again on the account its first open road names then. A program that names no login of its own is
   the machine's and is left alone. A role's run keeps no program between runs, so nothing of a role is
   left standing on a closed login.
 - **Which of the two a failure is, is one judgement,** read off the run's ending through the program's
   own failure reading, in one place every run asks, so no two lines read the same failure differently.
-- **A line that spawns once takes the first open account rather than walking.** Search and browse runs
-  are each one process given the account their run is offered first, and a pieces-shaped turn on Claude
-  Code takes the first open account the same way. Everything that can be launched again is carried
-  account by account.
-- **Never walking off the road:** a run whose road has no quota left, cannot answer now, is not
-  run or ends with no answer goes out on no other provider or model (`docs/provider-order.md`, 「A road that
-  fails」). With Claude Code off, a supervisor whose road is on it fails its turns and a job on it waits.
+- **A line that spawns once takes the account of its first open road.** Search and browse runs are each one
+  process given the account their run's road names, and a pieces-shaped turn on Claude Code takes it the same
+  way.
+- **Never off the list:** a run none of whose roads has quota left or can answer now goes out on no road its
+  row's list does not hold (`docs/provider-order.md`, 「A road that fails」). With Claude Code off, a supervisor
+  all of whose roads are on it fails its turns and a job on it waits.
 - **Who receives that failure, each in its own place:**
   - **A supervisor's turn** ends failed with the failure, naming its road (`docs/supervisors.md`, 「Where a
     supervisor's turn runs」); a failure that is the work's own — the provider refusing the request for its
@@ -681,8 +623,8 @@ When a demotion first catches — when a healthy session first drops — two thi
     answer kept as the road's block, and the job waits for that block to open, its sentence in `heldFor`,
     however long that takes, then goes out again, keeping the session it had, and no other provider or model is
     tried. It is never failed for that. A failure of the work itself moves nothing and ends the job as it stands.
-  - **A job every account of which refused it ends on that refusal.** Where its turn ended on the login
-    failure of every account of the Claude Code walk refusing it, the job ends failed with that failure,
+  - **A job every road of which refused it ends on that refusal.** Where every road of its agent's list ended
+    on its account's refusal, the job ends failed with that failure,
     naming each account a person must sign in to, rather than holding its seat and its checkout until the
     refusals' rests end.
   - **A blocked road stays passed over for a while.** A road a job's turn leaves for its provider's failure is
@@ -698,13 +640,13 @@ When a demotion first catches — when a healthy session first drops — two thi
     - **A request the road refused closes no road:** a registered model's turn that ends on a 400, 413 or
       422 — a conversation grown past the registration's window among them — is the backend answering the
       request, not the road gone (`docs/own-llm.md`, 「A turn at the input limit」).
-    - **A registration closed for an outage is asked again before it is passed over:** a run's walk asks
+    - **A registration closed for an outage is asked again before it is passed over:** a run's judgement asks
       the engine behind the registration for its health, and an engine that answers opens the road again
       at once, while a registration whose engine gives no health waits out its minute.
       A registration whose engine the arbiter stands (`docs/own-llm.md`, 「An engine the arbiter stands」)
       is asked through the arbiter's master instead: a stopped engine is no outage, and the road stays
       open while its card service is placed on a node no claim and no lower tier holds.
-  - **A gate** is no run of agency's and is in no walk here (`docs/own-llm.md`, 「Gates are not agency's
+  - **A gate** is no run of agency's and goes out on no row's roads (`docs/own-llm.md`, 「Gates are not agency's
     runs」).
 - **Re-checked just before running:** on/off is checked again just before a run starts. A provider turned
   off while waiting for a lock is not launched anew, a request already running is left to finish, and
@@ -735,8 +677,7 @@ When a demotion first catches — when a healthy session first drops — two thi
   warmed, since turning off is the owner saying not to use that provider and no row overrides that. A
   turned-off provider is one that cannot answer now, so a supervisor's turn on it fails and a job on it waits
   (`docs/repositories.md`, 「A pinned model」).
-- **A turned-off account is passed over the same way:** the Claude Code road does not walk it and its
-  sessions are not warmed.
+- **A turned-off account is closed the same way:** no road naming it goes out and its sessions are not warmed.
 - **No per-model off:** turning off a provider closes every road on it, and changing a row's model is done on
   that row's road.
 
@@ -820,8 +761,8 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **Each window and run belongs to a slot:** the provider that reported it, and the account too where
   that provider holds logins, built by one constructor so no writer decides for itself whether an account
   belongs on a row. Two accounts report windows of the same names, so neither can overwrite the other.
-- **Which provider and account serve a row now is answered in one place** — the row's road, and, where its
-  provider holds logins, the login the provider walks to now.
+- **Which provider and account serve a row now is answered in one place** — the first road of the row's list
+  that can answer, and the account it names.
 - **Sessions follow the same principle:** Claude Code sessions and Codex threads are shown with their own
   mode and model, a Claude session with the account it was opened under. A session is offered back
   only to a run on the account that opened it.

@@ -142,6 +142,7 @@ async fn a_role_sessions_turn_goes_out_on_the_sessions_road_with_the_parts_it_na
   assert_eq!(
     work,
     WorkParts {
+      accounts: Default::default(),
       provider: "claude-code".into(),
       model: "opus-5".into(),
       mapping: Mapping {

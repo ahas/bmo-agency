@@ -355,7 +355,6 @@ pub async fn off_board(
   let local_ais = super::personal_models::off_board(&written, user).await?;
 
   written.commit().await?;
-  super::claude_account_changes::let_choice_go_if_off(db).await?;
   crate::call_keys::revoke(db, data_root, user).await?;
 
   Ok(OffBoarded {

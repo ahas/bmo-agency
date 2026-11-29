@@ -21,6 +21,7 @@ mod m20271129_000005_queue_notices;
 mod m20271129_000006_transliterator_own_road;
 mod m20271129_000007_card_window;
 mod m20271129_000008_node_owners;
+mod m20271130_000001_road_accounts;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -84,6 +85,11 @@ pub const CARD_WINDOW: &str = m20271129_000007_card_window::NAME;
 
 /// The migration that names the co-owned mark, gives an account its default node and stands the units' nodes.
 pub const NODE_OWNERS: &str = m20271129_000008_node_owners::NAME;
+
+/// The migration that names each road's account and writes a platform row's Claude Code road out per account.
+pub const ROAD_ACCOUNTS: &str = m20271130_000001_road_accounts::NAME;
+
+pub use m20271130_000001_road_accounts::written_out as roads_written_out;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -297,6 +303,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271129_000006_transliterator_own_road::Migration),
       Box::new(m20271129_000007_card_window::Migration),
       Box::new(m20271129_000008_node_owners::Migration),
+      Box::new(m20271130_000001_road_accounts::Migration),
     ]
   }
 

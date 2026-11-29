@@ -41,7 +41,7 @@ platform pays for takes it.
   root's `env/`; agency is handed the name alone and reads the file only where a run or the gateway hands its key
   on. Its value never enters the store, a log line, a response or a command line.
 - **A Claude login or an `api-key` account of a person is a Claude account whose `owner_account` is that person**
-  (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」). A login is signed in on the person's
+  (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」). A login is signed in on the person's
   node (「Signing a person's login in」 below) and kept in a configuration directory there.
 - **A gateway key of a person is a row of personal supply:** the person, the road it serves (`codex`,
   `deepseek` or `openrouter`), the secret's name, its place among that person's keys of the road, an on/off and
@@ -314,7 +314,7 @@ platform pays for takes it.
     source.
   - **with nothing left,** the run is stopped (「Running out mid-turn」), saying why (「Why none is left」).
 - **The order is asked afresh for every run,** so a personal login that reopens is taken again from the next
-  run, and the platform's rule of using the login in use to its end does not hold for a person's run.
+  run.
 - **With no hook registered, or one that does not answer,** the order is personal supply alone: the platform's
   supply is off for other people until the consumer answers for it, and a person's run never goes out on it
   without a reservation.

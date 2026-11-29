@@ -185,14 +185,6 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
     );
   }
 
-  for asked in [
-    json!({ "action": "set-account-order", "order": ["main", "owner", "seven", "eight"] }),
-    json!({ "action": "choose-account", "account": "seven" }),
-    json!({ "action": "clear-account-choice" }),
-  ] {
-    assert_eq!(refused(member.change_fallback(&change(asked)).await), (403, "forbidden".to_owned()));
-  }
-
   // Any account is lent once the administrator marks it, the administrator's own among them; a person may mark
   // none, their own neither.
   let lent = deployment

@@ -30,6 +30,9 @@ pub struct RoleAgent {
   /// Its road: the provider and model its runs go out on, both or neither. An agent naming neither follows
   /// the supervisor that asks it.
   pub provider: Option<String>,
+  /// The account its first road goes out on, where the provider holds logins (docs/role-agents.md, 「An agent's
+  /// roads」).
+  pub account: Option<String>,
   pub model: Option<String>,
   pub effort: Option<String>,
   /// `on`, `off`, or none for the provider's own.
@@ -83,6 +86,11 @@ impl RoleAgent {
       label: text("label")?,
       role: row.try_get("", "role")?,
       provider: text("provider")?,
+      account: row
+        .try_get::<Option<String>>("", "account")
+        .ok()
+        .flatten()
+        .filter(|held| !held.trim().is_empty()),
       model: text("model")?,
       effort: text("effort")?,
       thinking: text("thinking")?,
@@ -114,8 +122,8 @@ impl RoleAgent {
     self.label.as_deref().unwrap_or(&self.name)
   }
 
-  /// Every road a run of it may go out on, in the order they are asked: its own, then its fallbacks; none where
-  /// it names no road of its own, since such an agent holds no fallback.
+  /// Every road a run of it may go out on, in the order they are asked (docs/role-agents.md, 「An agent's roads」):
+  /// its first road, kept on its row, then the rest; none where it holds no road and follows its asker.
   pub fn roads(&self) -> Vec<Entry> {
     self.entry().into_iter().chain(self.fallbacks.iter().cloned()).collect()
   }
@@ -124,6 +132,7 @@ impl RoleAgent {
   pub fn entry(&self) -> Option<Entry> {
     Some(Entry {
       provider: self.provider.clone()?,
+      account: self.account.clone(),
       model: self.model.clone()?,
       effort: self.effort.clone(),
       thinking: self.thinking.clone(),
@@ -440,9 +449,9 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
     r#"INSERT INTO "role_agents"
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
-          "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label")
+          "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22)
+         $22, $23)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -453,7 +462,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "owner_account" = excluded."owner_account", "owner_unit" = excluded."owner_unit",
          "home_node" = excluded."home_node", "advisor" = excluded."advisor",
          "follows_asker" = excluded."follows_asker", "fallbacks" = excluded."fallbacks",
-         "label" = excluded."label""#,
+         "label" = excluded."label", "account" = excluded."account""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -477,6 +486,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.follows_asker.map(i64::from).into(),
       serde_json::to_string(&agent.fallbacks).unwrap_or_else(|_| "[]".to_owned()).into(),
       agent.label.clone().into(),
+      agent.account.clone().into(),
     ],
   )
   .await?;

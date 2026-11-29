@@ -86,7 +86,7 @@ side of a remote agent, the rotation, and what a dropped node does.
     node in the node's directory for that account, and the setup names the command that makes the
     token;
   - pushing to the repository's remote is the node's own credential, and the setup tries it;
-  - an endpoint account (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」) is
+  - an endpoint account (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」) is
     not offered on a node at all: its key file is a credential file, it has no token for the nodes,
     and its runs stand on this machine alone.
 - **The row says what is missing,** one thing per line, and a node with anything missing is not ready:

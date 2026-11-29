@@ -679,6 +679,7 @@ async fn write(
   {
     road = Some(crate::order::Entry {
       provider: PROVIDER.to_owned(),
+      account: None,
       model: registration.clone(),
       effort: None,
       thinking: None,
@@ -698,7 +699,7 @@ async fn write(
   run(
     db,
     r#"UPDATE "supervisors" SET "provider" = $1, "model" = $2, "effort" = $3, "thinking" = $4,
-         "answer_tokens" = $5, "advisor" = $7
+         "answer_tokens" = $5, "advisor" = $7, "account" = $8
        WHERE "name" = $6"#,
     vec![
       road.as_ref().map(|road| road.provider.clone()).into(),
@@ -708,6 +709,7 @@ async fn write(
       road.as_ref().and_then(|road| road.answer_tokens).into(),
       row.try_get::<String>("", "name")?.into(),
       road.as_ref().and_then(|road| road.advisor.clone()).into(),
+      road.as_ref().and_then(|road| road.account.clone()).into(),
     ],
   )
   .await?;

@@ -43,8 +43,8 @@ flowchart TD
 
 ## Whether a provider can answer here
 
-- **Claude Code** always can: whether one of its logins answers is the account walk's judgement
-  (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」).
+- **Claude Code** always can: whether a road's account answers is the account judgement
+  (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」).
 - **Codex, OpenRouter, DeepSeek and the Anthropic API** can where the gateway's key file and at least one member of their road
   stand, and every member's own key file under the data root's `env` directory is private to its owner and
   not empty. A member road holds no login of its own.

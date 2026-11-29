@@ -12,10 +12,8 @@ use regex::Regex;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde_json::Value;
 
-use super::claude_accounts::{
-  Account, CHOSEN_KEY, Credential, CredentialKind, EndpointModels, IN_USE_KEY, accounts, chosen_account,
-};
-use super::{Refused, set_setting, setting};
+use super::Refused;
+use super::claude_accounts::{Account, Credential, CredentialKind, EndpointModels, accounts};
 use crate::now_ms;
 use crate::text::length;
 use store::{one, run};
@@ -457,6 +455,42 @@ pub async fn set_unit(db: &DatabaseConnection, id: &str, unit: Option<i64>) -> R
 /// Whether an account, whoever owns it, lends itself to another person's run on a platform source: the one
 /// switch, which the caller has already been judged the administrator to set (docs/supply.md, 「The lendable
 /// accounts」).
+/// The workspace an `api-key` account's requests are spent in set, or taken away with none; refused on another
+/// kind of account and for an id other than letters, digits, `_` and `-` (docs/cache-fallback.md, 「The Claude Code
+/// provider's accounts」).
+pub async fn set_workspace(
+  db: &DatabaseConnection,
+  id: &str,
+  workspace: Option<&str>,
+) -> Result<(), Refused> {
+  let held = accounts(db).await?;
+  let Some(account) = held.iter().find(|one| one.id == id) else {
+    return Err(Refused::failed(no_such(id)));
+  };
+  let workspace = workspace.map(str::trim).filter(|workspace| !workspace.is_empty());
+
+  if workspace.is_some() && account.credential.kind() != CredentialKind::ApiKey {
+    return Err(Refused::failed(format!(
+      "The account {id} is no api-key account, so it names no workspace"
+    )));
+  }
+
+  if workspace.is_some_and(|workspace| {
+    !workspace.chars().all(|one| one.is_ascii_alphanumeric() || one == '_' || one == '-')
+  }) {
+    return Err(Refused::failed("workspace: a workspace's id — letters, digits, `_` and `-` — or none."));
+  }
+
+  run(
+    db,
+    "UPDATE claude_accounts SET workspace = $1 WHERE id = $2",
+    vec![workspace.map(str::to_owned).into(), id.into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
 pub async fn set_lendable(db: &DatabaseConnection, id: &str, lendable: bool) -> Result<(), Refused> {
   let held = accounts(db).await?;
 
@@ -568,7 +602,7 @@ pub async fn update(
     super::claude_accounts::forget_windows(db, id).await?;
   }
 
-  let_choice_go_if_off(db).await
+  Ok(())
 }
 
 /// One account removed by its id, or the refusal: the last one stays, since every road needs an
@@ -584,9 +618,24 @@ pub async fn remove(db: &DatabaseConnection, id: &str) -> Result<(), Refused> {
     return Err(Refused::failed(CONTROL_WORDS.accounts.last_gone.as_str()));
   }
 
+  let naming = crate::control::claude_accounts::rows_naming(db, id).await?;
+
+  if !naming.is_empty() {
+    return Err(
+      Refused::new(
+        axum::http::StatusCode::CONFLICT,
+        format!(
+          "The account {id} is named by the roads of {}: take it off those roads first",
+          naming.join(", ")
+        ),
+      )
+      .with_code("account-in-use"),
+    );
+  }
+
   run(db, "DELETE FROM claude_accounts WHERE id = $1", vec![id.into()]).await?;
 
-  let_choice_go_if_off(db).await
+  Ok(())
 }
 
 /// An order over exactly the accounts held, as the entries it saves: every one once, its id alone —
@@ -635,38 +684,6 @@ pub async fn set_order(db: &DatabaseConnection, order: &[(String, bool)]) -> Res
   }
 
   written.commit().await?;
-
-  let_choice_go_if_off(db).await
-}
-
-/// One account chosen to run on now, which moves the login in use with it; or the choice let go,
-/// which hands the road back to the order.
-pub async fn choose(db: &DatabaseConnection, id: Option<&str>) -> Result<(), Refused> {
-  let Some(id) = id else {
-    for key in [IN_USE_KEY, CHOSEN_KEY] {
-      run(db, r#"DELETE FROM "settings" WHERE "key" = $1"#, vec![key.into()]).await?;
-    }
-
-    return Ok(());
-  };
-
-  match accounts(db).await?.iter().find(|one| one.id == id) {
-    None => return Err(Refused::failed(no_such(id))),
-    Some(account) if !account.enabled => {
-      return Err(Refused::failed(CONTROL_WORDS.accounts.chosen_off.as_str()));
-    }
-    Some(_) => {}
-  }
-
-  set_setting(db, IN_USE_KEY, id).await?;
-  set_setting(db, CHOSEN_KEY, id).await
-}
-
-/// A choice naming an account that is no longer on, let go rather than left to wake again.
-pub async fn let_choice_go_if_off(db: &DatabaseConnection) -> Result<(), Refused> {
-  if setting(db, CHOSEN_KEY).await?.is_some() && chosen_account(db).await?.is_none() {
-    run(db, r#"DELETE FROM "settings" WHERE "key" = $1"#, vec![CHOSEN_KEY.into()]).await?;
-  }
 
   Ok(())
 }

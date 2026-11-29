@@ -892,8 +892,8 @@ pub struct Fallback {
   /// The agent serving the chat now and what it has used; null on a person's call.
   #[serde(default)]
   pub active: Option<FallbackActive>,
-  /// The Claude accounts the caller reads, as the road walks them: a person's own alone, and the platform's
-  /// on the administrator's and the deployment's own calls.
+  /// The Claude accounts the caller reads, as they are registered: a person's own alone, and the platform's on
+  /// the administrator's and the deployment's own calls.
   #[serde(default)]
   pub accounts: Vec<FallbackAccount>,
   /// Each person's supply as the roads it serves, on the administrator's and the deployment's own calls alone.
@@ -1255,6 +1255,12 @@ pub struct FallbackAccount {
   /// Whether the account goes out for another person's run on a platform source.
   #[serde(default)]
   pub lendable: bool,
+  /// The workspace an `api-key` account's requests are spent in, or null.
+  #[serde(default)]
+  pub workspace: Option<String>,
+  /// How many roads of supervisors and agents name it.
+  #[serde(default)]
+  pub roads: i64,
   /// One of `none` (no login held on this machine), `standing`, `ending` or `gone`.
   pub login: String,
   /// epoch seconds
@@ -1263,8 +1269,6 @@ pub struct FallbackAccount {
   /// for a person or near its end (docs/cache-fallback.md, 「A directory account carries on by its token」).
   #[serde(default)]
   pub on_token: bool,
-  pub chosen: bool,
-  pub serving: bool,
   /// epoch seconds
   pub rest_until: Option<i64>,
   pub session: Option<UsageWindow>,
@@ -1701,9 +1705,13 @@ pub struct Rest {
 #[serde(rename_all = "camelCase")]
 pub struct SupervisorRoad {
   pub supervisor: String,
-  /// its road's provider, null where its row names no road
+  /// the provider of the road its next turn goes out on — the first of its list that can answer, else its first —
+  /// null where its row names no road
   #[serde(default)]
   pub provider: Option<String>,
+  /// that road's account, where its provider holds logins
+  #[serde(default)]
+  pub account: Option<String>,
   #[serde(default)]
   pub model: Option<String>,
   #[serde(default)]
@@ -1711,7 +1719,10 @@ pub struct SupervisorRoad {
   /// `on`, `off`, or null for the provider's own
   #[serde(default)]
   pub thinking: Option<String>,
-  /// whether a turn would go out on its road now
+  /// its roads in order (docs/supervisors.md, 「What a supervisor row holds」)
+  #[serde(default)]
+  pub roads: Vec<AgentRoad>,
+  /// whether a turn would go out on one of its roads now
   pub answers: bool,
   /// the sentence a turn would fail with where its road cannot take it, null where it can
   #[serde(default)]
@@ -3751,9 +3762,12 @@ pub struct Supervisor {
   pub brain_folder: Option<String>,
   /// the repository its TODO items go to
   pub repository: Option<String>,
-  /// its one road's provider, every turn of it going out there; null where its row names no road
+  /// its first road's provider; null where its row names no road
   #[serde(default)]
   pub provider: Option<String>,
+  /// its first road's account, where the provider holds logins
+  #[serde(default)]
+  pub account: Option<String>,
   #[serde(default)]
   pub model: Option<String>,
   /// a level of the effort scale; null for the provider's own
@@ -3768,6 +3782,10 @@ pub struct Supervisor {
   /// the model its program may consult, a model of the provider or a family word; null for none
   #[serde(default)]
   pub advisor: Option<String>,
+  /// its roads in order, a turn going out on the first that can answer (docs/supervisors.md, 「What a supervisor row
+  /// holds」)
+  #[serde(default)]
+  pub roads: Vec<AgentRoad>,
   /// for each provider, whether its prefix is kept warm there
   pub warming: BTreeMap<String, bool>,
   /// its compaction threshold
@@ -4048,8 +4066,11 @@ pub struct RoleAgent {
   /// the organisation unit whose seat it is; null where it is no unit's
   #[serde(default)]
   pub owner_unit: Option<i64>,
-  /// its road's provider, or null where it follows the supervisor that asks it
+  /// its first road's provider, or null where it holds no road and follows the supervisor that asks it
   pub provider: Option<String>,
+  /// its first road's account, where the provider holds logins
+  #[serde(default)]
+  pub account: Option<String>,
   pub model: Option<String>,
   pub effort: Option<String>,
   /// `on`, `off`, or null for the provider's own
@@ -4083,10 +4104,10 @@ pub struct RoleAgent {
   /// whether a run stands let in on it now
   #[serde(default)]
   pub carries: bool,
-  /// its fallback roads in order, asked only where the road before them cannot answer for a clear reason
-  /// (docs/role-agents.md, 「An agent's fallback roads」)
+  /// its roads in order, a later one asked only where those above it cannot answer for a clear reason
+  /// (docs/role-agents.md, 「An agent's roads」)
   #[serde(default)]
-  pub fallbacks: Vec<FallbackRoad>,
+  pub roads: Vec<AgentRoad>,
   /// on a change, what the change does to the run it carries: `run-to-end`, the run finishing as it was admitted
   /// and the change holding from the next admission (docs/change-branches.md); absent where it carries none
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4112,12 +4133,15 @@ pub struct RoleAgentAsk {
   pub fields: RoleAgentChange,
 }
 
-/// FallbackRoad: one fallback road of an agent, a road as its own is (docs/role-agents.md, 「An agent's fallback
-/// roads」).
+/// AgentRoad: one road of a supervisor's or an agent's list (docs/role-agents.md, 「An agent's roads」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct FallbackRoad {
+pub struct AgentRoad {
   pub provider: String,
+  /// the account it goes out on, where the provider holds logins; null on a provider that holds none, and on a
+  /// person's or a unit's road whose supply chooses it
+  #[serde(default)]
+  pub account: Option<String>,
   pub model: String,
   #[serde(default)]
   pub effort: Option<String>,
@@ -4129,17 +4153,38 @@ pub struct FallbackRoad {
   pub advisor: Option<String>,
 }
 
-/// FallbackAdd: one fallback road added to an agent, at `position` counted from 0, or last where none is named.
+/// RoadAdd: one road added to a supervisor's or an agent's list, at `position` counted from 0, or last where none is
+/// named.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct FallbackAdd {
+pub struct RoadAdd {
   #[serde(flatten)]
-  pub road: FallbackRoad,
+  pub road: AgentRoad,
   #[serde(default)]
   pub position: Option<i64>,
 }
 
-/// FallbackMove: the position a fallback road, or a role in the roles' order, moves to, counted from 0.
+/// RoadChange: the fields a change of one road of a list names; a field given as null is cleared.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadChange {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub account: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub model: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub effort: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub thinking: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub answer_tokens: Option<Option<i64>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub advisor: Option<Option<String>>,
+}
+
+/// FallbackMove: the position a road of a list, or a role in the roles' order, moves to, counted from 0.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FallbackMove {
   pub to: i64,
@@ -4156,6 +4201,9 @@ pub struct RoleAgentChange {
   pub label: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub provider: Option<Option<String>>,
+  /// the first road's account, where its provider holds logins
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub account: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub model: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
@@ -5491,34 +5539,46 @@ pub struct OwnInstructionsAsk {
   pub agents: Option<BTreeMap<String, String>>,
 }
 
-/// One fallback road added to an agent (docs/role-agents.md, 「An agent's fallback roads」).
+/// One road added to an agent's list (docs/role-agents.md, 「An agent's roads」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct AddFallback {
+pub struct AddRoad {
   /// the agent's name
   pub agent: String,
   #[serde(flatten)]
-  pub road: FallbackRoad,
+  pub road: AgentRoad,
   /// where it stands, counted from 0; last where none is named
   #[serde(default)]
   pub position: Option<i64>,
 }
 
-/// One fallback road of an agent removed.
+/// One road of an agent's list changed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct RemoveFallback {
+#[serde(rename_all = "camelCase")]
+pub struct SetRoad {
   /// the agent's name
   pub agent: String,
-  /// the fallback's position, counted from 0
+  /// the road's position, counted from 0
+  pub position: i64,
+  #[serde(flatten)]
+  pub change: RoadChange,
+}
+
+/// One road of an agent's list removed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RemoveRoad {
+  /// the agent's name
+  pub agent: String,
+  /// the road's position, counted from 0
   pub position: i64,
 }
 
-/// One fallback road of an agent moved.
+/// One road of an agent's list moved.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct MoveFallback {
+pub struct MoveRoad {
   /// the agent's name
   pub agent: String,
-  /// the fallback's position, counted from 0
+  /// the road's position, counted from 0
   pub position: i64,
   /// the position it moves to, counted from 0
   pub to: i64,

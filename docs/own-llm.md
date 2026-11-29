@@ -432,7 +432,7 @@ never the model's name.
 - **Health is the master's, not an address's.** An instance answers health only while its engine stands,
   and one that is stopped is no outage. The registration is `healthy` while its card service is placed on
   a node no claim and no lower tier holds, and a walk that would pass it for an outage asks the master
-  (`docs/cache-fallback.md`, 「Automatic walks only on providers, in order」).
+  (`docs/cache-fallback.md`, 「A run goes out on one road's account」).
 - **A stopped engine never closes the road.** Such a registration is offered whether or not any instance
   stands at the moment, so the registry's provider can answer for an order or a pin that names it with no
   engine up anywhere (`docs/cache-fallback.md`, 「Availability: whether a provider can answer now」). The
@@ -960,7 +960,7 @@ never the model's name.
 
 - **A run on the registry's provider that does not answer fails on its road,** as on any provider: no other
   provider or model is tried (`docs/provider-order.md`, 「A road that fails」, `docs/cache-fallback.md`,
-  「Automatic walks only on providers, in order」).
+  「A run goes out on one road's account」).
 - **A registration that answers it cannot serve now holds the job.** A 5xx from its gateway, a service bench's
   503 among them, or a refused connection is the registration's answer for the turn: the job waits on its
   road, its `heldFor` naming the answer, until the block that answer wrote opens, and goes out again keeping

@@ -247,7 +247,11 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 | GET | `/supervisors/{supervisorName}` | One supervisor the caller reaches: its row, order, warming, threshold, gates, sampling, voice, and what it stands on now. |
 | GET | `/supervisors/{supervisorName}/rooms` | The rooms a supervisor's turns went into, each with its last run there. |
 | GET | `/supervisors/{supervisorName}/reset-point` | A supervisor's reset point alone. |
-| GET | `/supervisors/{supervisorName}/road` | A supervisor's one road, and whether it can take a turn now. |
+| GET | `/supervisors/{supervisorName}/road` | A supervisor's roads, the one its next turn goes out on, and whether it can take a turn now. |
+| POST | `/supervisors/{supervisorName}/roads` | Add one road to a supervisor's list, at a position. |
+| PATCH | `/supervisors/{supervisorName}/roads/{position}` | Change one road of a supervisor's list. |
+| DELETE | `/supervisors/{supervisorName}/roads/{position}` | Remove one road of a supervisor's list, never its last. |
+| POST | `/supervisors/{supervisorName}/roads/{position}/move` | Move one road of a supervisor's list to another position. |
 | GET | `/supervisors/{supervisorName}/settings` | A supervisor's settings, its system prompt and its room sessions. |
 | PATCH | `/supervisors/{supervisorName}/settings` | Change a supervisor's reference switch, persona, generation settings, registration or thinking. |
 | GET | `/supervisors/{supervisorName}/sleep` | Whether a supervisor sleeps, at what hour, and its record. |
@@ -443,9 +447,10 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 | POST | `/role-agents` | Add an agent to a role. |
 | PATCH | `/role-agents/{agentName}` | Change any field of an agent. |
 | DELETE | `/role-agents/{agentName}` | Remove an agent that carries no run. |
-| POST | `/role-agents/{agentName}/fallbacks` | Add one fallback road to an agent, at a position. |
-| DELETE | `/role-agents/{agentName}/fallbacks/{position}` | Remove one fallback road of an agent. |
-| POST | `/role-agents/{agentName}/fallbacks/{position}/move` | Move one fallback road of an agent to another position. |
+| POST | `/role-agents/{agentName}/roads` | Add one road to an agent's list, at a position. |
+| PATCH | `/role-agents/{agentName}/roads/{position}` | Change one road of an agent's list. |
+| DELETE | `/role-agents/{agentName}/roads/{position}` | Remove one road of an agent's list. |
+| POST | `/role-agents/{agentName}/roads/{position}/move` | Move one road of an agent's list to another position. |
 | POST | `/composed-agents/{ownerAccount}` | Make a person's agents as the sign-up composition resolved for them says. |
 | GET | `/signup-composition` | The sign-up composition standing for a unit or a person, and the subject's own link. |
 | POST | `/signup-composition/judge` | Judge a sign-up composition's value, which the console then writes on its chain. |
@@ -500,19 +505,21 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 - **Role agents.** `GET /role-agents` answers `items`, every agent the caller reaches by role and by name,
   narrowed to one role's by `role` and to one owner's by `ownerAccount`, `unit` and `unitSubtree` (「Who a
   caller acts for」); each is its row (`docs/role-agents.md`, 「What an agent row holds」):
-  `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `model`, `effort`, `thinking`, `answerTokens`, `advisor`, `enabled`,
+  `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
   `keepsCache`, `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
-  own setting or its role's, `carries`, whether a run stands let in on it now, and `fallbacks`, its fallback
-  roads in order, each `provider`, `model`, `effort`, `thinking`, `answerTokens` and `advisor`, an empty list
-  where it holds none (`docs/role-agents.md`, 「An agent's fallback roads」). A role's `agents` are answered
+  own setting or its role's, `carries`, whether a run stands let in on it now, and `roads`, its roads in order, each `provider`, `account`
+  (null on a provider that holds no logins), `model`, `effort`, `thinking`, `answerTokens` and `advisor`, an empty
+  list where it holds none (`docs/role-agents.md`, 「An agent's roads」). A role's `agents` are answered
   the same way. `POST /role-agents` takes `role` and
   may add any other field, `name` being the role and a number where none is named, and answers 201 with the
-  agent; `PATCH /role-agents/{agentName}` changes the fields the body names, a field given as null cleared,
+  agent; `PATCH /role-agents/{agentName}` changes the fields the body names, a field given as null cleared, a road field
+  changing the first road and adding it where the list is empty,
   and answers 200, with `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
   admitted and the change holds from the next admission (`docs/change-branches.md`). Both refuse 422 a role the store does not hold (`unknown-role`), a name out of the
-  pattern, a provider without a model or a model without a provider, a road judged as a supervisor's road is
+  pattern, a provider without a model or a model without a provider, a provider that holds logins without an
+  account, an account on a provider that holds none or one the agent's owner may not use, a road judged as a supervisor's road is
   against the role's line, a bundle the policy does not declare, and a `followsAsker` that is not true, false or
   null; `POST` refuses 409 a name
   already taken. `DELETE /role-agents/{agentName}` answers 204, 404 for an agent the store does not hold and
@@ -521,16 +528,17 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   own account or, naming `ownerUnit`, under a unit they head, and changes and removes those and the seats
   filed under the units they head alone; a body naming both owners is refused 422 (「Who a caller acts
   for」).
-- **An agent's fallback roads are changed one at a time** (`docs/role-agents.md`, 「An agent's fallback roads」),
-  never by `PATCH /role-agents/{agentName}`, which refuses `fallbacks` 422. `POST
-  /role-agents/{agentName}/fallbacks` takes a road — `provider` and `model`, and `effort`, `thinking`,
-  `answerTokens` and `advisor` where given — and `position`, counted from 0, the end where none is named; `DELETE
-  /role-agents/{agentName}/fallbacks/{position}` takes none; `POST .../fallbacks/{position}/move` takes `to`, the
-  position it moves to. Each answers 200 with the agent, `runningWork` `run-to-end` where it carries a run, and
-  refuses 404 an agent the store does not hold or a position it holds no fallback at; 422 a road judged as the
-  agent's own road is and refused the same way, a road the agent already holds, its own road or a fallback, an
-  agent that names no road of its own, and a position past the list's end. The same caller who may change the
-  agent may change its fallbacks.
+- **An agent's roads are changed one at a time** (`docs/role-agents.md`, 「An agent's roads」), never written whole
+  by `PATCH /role-agents/{agentName}`, which refuses `roads` 422. `POST /role-agents/{agentName}/roads` takes a
+  road — `provider`, `account` where the provider holds logins and `model`, and `effort`, `thinking`,
+  `answerTokens` and `advisor` where given — and `position`, counted from 0, the end where none is named; `PATCH
+  /role-agents/{agentName}/roads/{position}` takes the fields it changes; `DELETE
+  /role-agents/{agentName}/roads/{position}` takes none; `POST .../roads/{position}/move` takes `to`, the position
+  it moves to. Each answers 200 with the agent, `runningWork` `run-to-end` where it carries a run, and refuses 404
+  an agent the store does not hold or a position it holds no road at; 422 a road judged as a road is and refused
+  the same way, a road the agent already holds, and a position past the list's end. The same caller who may change
+  the agent may change its roads. A supervisor's roads are changed the same way through
+  `/supervisors/{supervisorName}/roads`, which refuses the removal of its last road 422.
 - **`DELETE /roles/{roleName}`** answers 204; 404 `not-found` for a role the store does not hold, and 409
   `conflict` while a run of it goes or waits, or for a role the roles policy names as a default.
 - **`GET /roles/{roleName}/sessions` answers `items`,** the sessions the role's runs opened, newest first, a
@@ -1310,14 +1318,14 @@ serve, each with its sizes, its source, its nodes and the registration it stands
 choice for each engine (`docs/model-catalogue.md`). Its entries are not models, and `/models` neither lists
 nor changes them.
 
-The fallback's view answers `accounts`, every Claude account with its kind, path, place, switch, login
-standing, `onToken` — whether its runs here go out on its token for the work nodes now
-(`docs/cache-fallback.md`, 「A directory account carries on by its token」) —, whether it is chosen and in
-use, its rest and its own `session`, `week` and `balance`, the same the
-accounts list answers (「accounts, rest and usage」); and `active`, the account runs on Claude Code go out on
-now. Its change takes the account actions `add-account`, `update-account`, `remove-account`, `set-account-order`,
-`set-account-enabled`, `choose-account` and `clear-account-choice` (`docs/cache-fallback.md`, 「The Claude
-Code road is a list of accounts」); no road and no route action is any part of it.
+The fallback's view answers `accounts`, every Claude account with its kind, path, workspace where an `api-key`
+account names one, switch, login standing, `onToken` — whether its runs here go out on its token for the work nodes
+now (`docs/cache-fallback.md`, 「A directory account carries on by its token」) —, its rest and its own `session`,
+`week` and `balance`, the same the accounts list answers (「accounts, rest and usage」), and `roads`, how many roads
+of supervisors and agents name it. Its change takes the account actions `add-account`, `update-account`,
+`remove-account` and `set-account-enabled` (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」), an
+`api-key` account's `workspace` among the fields the first two take; `remove-account` is refused 409 `account-in-use`
+while a road names the account, naming the rows. No order of accounts and no choice of one is any part of it.
 
 A sign-in (`docs/cache-fallback.md`, 「Signing an account in from the console」) starts with `account`, a
 directory account's id, or `name`, a new account's name, and answers 201 with `login`, the sign-in's identifier,
@@ -2551,10 +2559,9 @@ service.
   A job answers `roads`, every road its turns went out on in
   order — each `provider`, `model`, `account` (null off a provider that holds logins), `at` in epoch
   milliseconds and `reason`, why the road before it was left, null on the first — and its report ends
-  saying where it ran and why it moved. A turn the Claude Code walk carried to the next account because
-  the one before refused it (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」) adds
-  a road of the same provider and model on that account, its `reason` the refused account and its own
-  words. Where none of its role's agents has quota, the job stays `running`
+  saying where it ran and why it moved. A turn that went on on the next road of its agent's list because the
+  account before refused it (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」) adds that road,
+  its `reason` the refused account and its own words. Where none of its role's agents has quota, the job stays `running`
   and answers `heldFor`, the reason it waits; it goes out again as soon as a provider has quota, and
   `heldFor` is null whenever a turn is out and not waiting for its card. A job on its item's model or
   a pinned model never moves: it waits for that one. A failure of the work itself moves nothing. A job
@@ -2740,7 +2747,7 @@ input, so `bmo` finds it from any directory.
 
 | Noun | Takes | Calls |
 |---|---|---|
-| `agent` (`agents`) | the agent flags `--help` prints: the providers' switches and the account order, the accounts and their kinds, an account's endpoint, key file, model map and base prompt, the registered models, the supervisors, roles and repositories with their orders, and a supervisor's gates | the store at the data root, and the service for what it must be told |
+| `agent` (`agents`) | the agent flags `--help` prints: the providers' switches, the accounts and their kinds, an account's endpoint, key file, model map and base prompt, the registered models, the supervisors, roles and repositories with their orders, and a supervisor's gates | the store at the data root, and the service for what it must be told |
 | `agent status` (`agent-status`) | `status`, `stop`, `failure`, `submit`, `start` or `shell`, `--place <dir>`, `--hold-tasks`, `--hold-text-tool-call`, `--hold-wording`, `--compose-typed`, `--carry-background`, `--refuse-claude` or `--guard-job`; `shell` alone needs no place and answers a shell call rewritten to close its standard input, refused where `--refuse-claude` is given and the command starts Claude Code, and where `--guard-job` is given and the job guard refuses it (`docs/live-claude-guard.md`), which reads agency's store, asks the testbed's `classify` verb and, for a write of `STRUCTURE.md`, reads the job's item from the job service; with `--guard-job` it also answers a call of the file tools that write, refused where the file lies in another worker's checkout or is `STRUCTURE.md` the job's item does not open, and let through as it came otherwise; with `--carry-background` a stop writes the background tasks it names running into the place's background record, and a submit the notice it is handed (`docs/agent-control.md`, 「Background work on a line that carries it apart」) | the agent's place, and the service for a typed line |
 | `model` (`models`) | `add`, `set`, `remove`, `use` or `run-use`, with an entry's file, bytes, hash, engine, registration and settings; `--entry` and `--placed` for an installer; `--json` | the store's model catalogue |
 | `session fold` | `--role <role>`, `--path <path>`, `--model <model>`, `--all` or `--dry-run` | the roles' kept sessions, and the store |
@@ -2796,17 +2803,10 @@ tool is a thin call of one route through the agency's own client.
 - `queue_decide` calls `POST /queue/decisions`, naming the agent its server was started for as `agentName` where
   it was started for one: a decision on the recommendation an idle agent's notice made for an item
   (`docs/agent-control.md`, 「A notice's recommendation is answered with a decision」).
-- `agent_fallback_add`, `agent_fallback_remove` and `agent_fallback_move` call `POST
-  /role-agents/{agentName}/fallbacks`, `DELETE /role-agents/{agentName}/fallbacks/{position}` and `POST
-  .../fallbacks/{position}/move`, each naming the agent, and answer the agent with its `fallbacks` as they then
-  stand (`docs/role-agents.md`, 「An agent's fallback roads」).
-
-## The clients
-
-`crates/client` is the Rust client (`bmo-agency-client`) and `packages/client` the TypeScript package
-`@agency/client`, both generated from `docs/openapi.json`: every body as a type and a typed call for every
-route. A caller uses one of them and writes no client of its own.
-
+- `agent_road_add`, `agent_road_set`, `agent_road_remove` and `agent_road_move` call `POST
+  /role-agents/{agentName}/roads`, `PATCH /role-agents/{agentName}/roads/{position}`, `DELETE
+  /role-agents/{agentName}/roads/{position}` and `POST .../roads/{position}/move`, each naming the agent, and answer
+  the agent with its `roads` as they then stand (`docs/role-agents.md`, 「An agent's roads」).
 - **Installing the package.** `bun pm pack` in `packages/client` writes `agency-client-<version>.tgz`, and a
   downstream checkout names that file in its dependencies as a `file:` address. The pack carries the
   manifest, the entry point and the generated types; `openapi-fetch` comes with it as the package's one

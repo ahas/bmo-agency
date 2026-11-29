@@ -957,25 +957,33 @@ impl AgencyClient {
     Self::answered(self.request(Method::POST, &["assignments"]).json(body)).await
   }
 
-  /// `POST /role-agents/{agentName}/fallbacks`: Add one fallback road to an agent, at a position.
-  pub async fn create_role_agent_fallbacks(
+  /// `POST /role-agents/{agentName}/roads`: Add one road to an agent's list, at a position.
+  pub async fn create_role_agent_roads(&self, agent_name: &str, body: &RoadAdd) -> Answer<RoleAgent> {
+    Self::answered(self.request(Method::POST, &["role-agents", agent_name, "roads"]).json(body)).await
+  }
+
+  /// `PATCH /role-agents/{agentName}/roads/{position}`: Change one road of an agent's list.
+  pub async fn update_role_agent_road(
     &self,
     agent_name: &str,
-    body: &FallbackAdd,
+    position: i64,
+    body: &RoadChange,
   ) -> Answer<RoleAgent> {
-    Self::answered(self.request(Method::POST, &["role-agents", agent_name, "fallbacks"]).json(body)).await
-  }
-
-  /// `DELETE /role-agents/{agentName}/fallbacks/{position}`: Remove one fallback road of an agent.
-  pub async fn delete_role_agent_fallback(&self, agent_name: &str, position: i64) -> Answer<RoleAgent> {
     let position = position.to_string();
 
-    Self::answered(self.request(Method::DELETE, &["role-agents", agent_name, "fallbacks", &position])).await
+    Self::answered(self.request(Method::PATCH, &["role-agents", agent_name, "roads", &position]).json(body))
+      .await
   }
 
-  /// `POST /role-agents/{agentName}/fallbacks/{position}/move`: Move one fallback road of an agent to another
-  /// position.
-  pub async fn create_role_agent_fallback_move(
+  /// `DELETE /role-agents/{agentName}/roads/{position}`: Remove one road of an agent's list.
+  pub async fn delete_role_agent_road(&self, agent_name: &str, position: i64) -> Answer<RoleAgent> {
+    let position = position.to_string();
+
+    Self::answered(self.request(Method::DELETE, &["role-agents", agent_name, "roads", &position])).await
+  }
+
+  /// `POST /role-agents/{agentName}/roads/{position}/move`: Move one road of an agent's list to another position.
+  pub async fn create_role_agent_road_move(
     &self,
     agent_name: &str,
     position: i64,
@@ -985,7 +993,7 @@ impl AgencyClient {
 
     Self::answered(
       self
-        .request(Method::POST, &["role-agents", agent_name, "fallbacks", &position, "move"])
+        .request(Method::POST, &["role-agents", agent_name, "roads", &position, "move"])
         .json(body),
     )
     .await
@@ -1242,6 +1250,55 @@ impl AgencyClient {
   /// `GET /supervisors/{supervisorName}/road`: A supervisor's one road, and whether it can take a turn now.
   pub async fn get_supervisor_road(&self, supervisor_name: &str) -> Answer<SupervisorRoad> {
     Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "road"])).await
+  }
+
+  /// `POST /supervisors/{supervisorName}/roads`: Add one road to a supervisor's list, at a position.
+  pub async fn create_supervisor_roads(&self, supervisor_name: &str, body: &RoadAdd) -> Answer<Supervisor> {
+    Self::answered(self.request(Method::POST, &["supervisors", supervisor_name, "roads"]).json(body)).await
+  }
+
+  /// `PATCH /supervisors/{supervisorName}/roads/{position}`: Change one road of a supervisor's list.
+  pub async fn update_supervisor_road(
+    &self,
+    supervisor_name: &str,
+    position: i64,
+    body: &RoadChange,
+  ) -> Answer<Supervisor> {
+    let position = position.to_string();
+
+    Self::answered(
+      self
+        .request(Method::PATCH, &["supervisors", supervisor_name, "roads", &position])
+        .json(body),
+    )
+    .await
+  }
+
+  /// `DELETE /supervisors/{supervisorName}/roads/{position}`: Remove one road of a supervisor's list, never its
+  /// last.
+  pub async fn delete_supervisor_road(&self, supervisor_name: &str, position: i64) -> Answer<Supervisor> {
+    let position = position.to_string();
+
+    Self::answered(self.request(Method::DELETE, &["supervisors", supervisor_name, "roads", &position]))
+      .await
+  }
+
+  /// `POST /supervisors/{supervisorName}/roads/{position}/move`: Move one road of a supervisor's list to another
+  /// position.
+  pub async fn create_supervisor_road_move(
+    &self,
+    supervisor_name: &str,
+    position: i64,
+    body: &FallbackMove,
+  ) -> Answer<Supervisor> {
+    let position = position.to_string();
+
+    Self::answered(
+      self
+        .request(Method::POST, &["supervisors", supervisor_name, "roads", &position, "move"])
+        .json(body),
+    )
+    .await
   }
 
   /// `GET /supervisors/{supervisorName}/settings`: A supervisor's settings, its system prompt and its room

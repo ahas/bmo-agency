@@ -13,7 +13,8 @@ role's own back):
 - `ownerAccount` or `ownerUnit`: the account or the organisation unit whose seat it is, never both; neither for the
   deployment's own.
 - `homeNode`: the node its runs go out on; null for this machine.
-- `provider` and `model`: its road, both or neither; neither makes it follow the supervisor that asks it.
+- `provider`, `account` and `model`: its first road, provider and model both or neither, `account` where the provider
+  holds logins; neither makes it follow the supervisor that asks it.
 - `effort`, `thinking` (`on`, `off`, or null for the provider's own), `answerTokens`, `advisor`: how its runs go out
   on that road.
 - `followsAsker`: true or false, or null for its role's setting.
@@ -23,9 +24,10 @@ role's own back):
 - `foldRatio`: the share of its model's window a session may fill before it is folded, above 0 and at most 1.
 - `prompt`, `bundles`, `skills`: what it lays over its role's preset.
 
-Its fallback roads are never written in `fields`: add, remove and move them one at a time with `agent_fallback_add`,
-`agent_fallback_remove` and `agent_fallback_move` (the routes `POST /role-agents/{name}/fallbacks`,
-`DELETE /role-agents/{name}/fallbacks/{position}` and `POST /role-agents/{name}/fallbacks/{position}/move`).
+Its roads are never written whole in `fields`, which change its first road alone: add, change, remove and move
+them one at a time with `agent_road_add`, `agent_road_set`, `agent_road_remove` and `agent_road_move` (the routes
+`POST /role-agents/{name}/roads`, `PATCH` and `DELETE /role-agents/{name}/roads/{position}` and
+`POST /role-agents/{name}/roads/{position}/move`). A road on Claude Code names its `account`.
 
 A change holds from the next run: a run already let in finishes on the agent as it stood.
 
@@ -107,7 +109,7 @@ the `error` sentence says why and `next` the step past it.
 | status 404, `not-found` | Call `agency/role_agent_list` and name the agent exactly as it lists it. |
 | status 422, `unknown-role` | Name a role the store holds; the listing shows each agent under its role. |
 | status 422, `unprocessable-entity` | Fix the field the sentence names (a provider or model agency does not carry, a road half named, a bundle or skill unknown, an advisor not taken, a label too long) and call again. |
-| status 422, `fallbacks: ...` | Change fallback roads one at a time with `agent_fallback_add`, `agent_fallback_remove` or `agent_fallback_move`. |
+| status 422, `roads: ...` | Change roads one at a time with `agent_road_add`, `agent_road_set`, `agent_road_remove` or `agent_road_move`. |
 | status 409, `label-taken` | Choose another label, or change the label of the agent the sentence names first. |
 | status 409 on an add, `An agent is already named ...` | Choose another name, or change that agent with `agency/role_agent_set`. |
 | status 409 on a remove, `... carries a run now` | Wait for its run to end and remove it again, or set `enabled` false so it takes no further run. |

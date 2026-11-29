@@ -19,6 +19,7 @@ const CACHE: PlaceCache = PlaceCache {
 
 fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
   RoleAgent {
+    account: None,
     name: "coder-01".to_owned(),
     label: None,
     role: "coder".to_owned(),

@@ -74,6 +74,7 @@ fn standing(open: Vec<Open>, free: &[&str]) -> Standing {
 // An agent of a role on a road of Claude Code's, switched on.
 fn agent(name: &str, role: &str, model: &str) -> RoleAgent {
   RoleAgent {
+    account: None,
     name: name.to_owned(),
     label: None,
     role: role.to_owned(),

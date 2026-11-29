@@ -288,8 +288,8 @@ here.
 - **The fields are those of an agent's row** (`docs/role-agents.md`, 「What an agent row holds」), by their names
   in the row: its label among them, which is how an agent is renamed, its name being the key every reference
   names it by. The name and the role are arguments of their own, and a change naming either in its fields is
-  refused before agency is asked. Fallback roads are never fields: the route refuses them, and the manual points to
-  the routes that add, remove and move them one at a time (`docs/role-agents.md`, 「An agent's fallback roads」).
+  refused before agency is asked. The roads are never fields: the route refuses `roads`, and the manual points to
+  the tools that add, change, remove and move them one at a time (`docs/role-agents.md`, 「An agent's roads」).
 - **Its answer is the route's answer;** a removal, which the route answers with no body, answers the name removed. A
   refusal is a failed call carrying the route's status, code and sentence and the step past it.
 

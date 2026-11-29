@@ -17,11 +17,14 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **What it is told:** its own prompt folder, the documents its system prompt is composed from, and its
   brain folder, whose base persona its system prompt ends with (`docs/agent-documents.md`).
 - **How it converses:** its session scope and its turn shape (「One runner」 below).
-- **Where it runs — its road:** one provider, one model of it, the effort and the thinking its turns go out
-  with there, the advisor its program may consult where the provider takes one (`docs/provider-order.md`, 「The
-  advisor」) and, on the registry's provider, the answer ceiling (`docs/provider-order.md`, 「What a road
-  is」). Every supervisor names its own, set on its row as an agent's is set on the agent; its turns go out on
-  it and on no other, and no other provider or model stands in when it cannot answer.
+- **Where it runs — its roads:** a list in the order a person sets, one road at least, each one provider, the
+  account where the provider holds logins, one model of it, the effort and the thinking its turns go out with
+  there, the advisor its program may consult where the provider takes one (`docs/provider-order.md`, 「The
+  advisor」) and, on the registry's provider, the answer ceiling (`docs/provider-order.md`, 「What a road is」).
+  Every supervisor holds its own, set on its row as an agent's are set on the agent (`docs/role-agents.md`,
+  「An agent's roads」); a turn goes out on the first of them that can take it and on no road the list does not
+  hold. The first road's fields stand on the row as `provider`, `account`, `model` and the rest, a write of them
+  changing the first road, and the list is changed one road at a time through `/supervisors/{name}/roads`.
 - **Its card rank:** the rank the demands of every run for it are asked at on an engine the arbiter stands, the
   lower first, or none for the default (`docs/own-llm.md`, 「An engine the arbiter stands」). What the rank
   means is the arbiter's; which supervisor stands at which is the owner's to set here.
@@ -321,19 +324,22 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 ## Where a supervisor's turn runs
 
-- **On its road, judged as the turn starts:** its provider must have quota left and be able to
-  answer now (`docs/provider-order.md`, 「Whether a road can answer」). The turn goes out on the model, the
+- **On the first road of its list that can take it, judged as the turn starts:** that road's provider must have
+  quota left and be able to answer now (`docs/provider-order.md`, 「Whether a road can answer」). The turn goes out on the model, the
   effort and the thinking the road names.
 - **A road that cannot take the turn fails it plainly.** The turn ends failed at once with the sentence that
   says why — the road, its reason, the moment it reopens where a window names one, and what a person does
   where only a person can reopen it — and nothing stands in: no other provider or model answers, and the turn
-  does not wait. A road that fails under the turn — a limit met, a credential or balance refused, the
-  provider unable to answer — ends the turn failed with that failure in the same way (`docs/provider-order.md`,
-  「A road that fails」). On Claude Code the accounts are still walked inside the road
-  (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」). The next turn judges the road
-  again.
+  does not wait. A road that fails under the turn for its account — a limit met, a credential or balance
+  refused — rests that account (`docs/cache-fallback.md`, 「A run goes out on one road's account」) and ends the
+  turn failed with that failure; the supervisor's program standing on that account is taken down, and its next
+  turn stands it again on the first road of its list whose account answers (`docs/provider-order.md`, 「A row's
+  roads, in their order」). A road that fails under the turn
+  otherwise — the provider unable to answer — ends the turn failed with that failure in the same way
+  (`docs/provider-order.md`, 「A road that fails」). The next turn judges its list from the top again.
 - **A road the owner changes replaces the supervisor's sessions through their handoff,** whatever its scope:
-  - what moves a road: its provider, model, effort, thinking or answer ceiling changed on the row's route or
+  - what moves a road: the first road's provider, account, model, effort, thinking or answer ceiling changed on
+    the row's route or
     the settings route, a registration pinned anew, and a change of the registered models that leaves the
     program standing on a model its road no longer names or on an address its registration no longer holds;
   - the replacement is owed as the change is written and made while the agent is quiet: the one session

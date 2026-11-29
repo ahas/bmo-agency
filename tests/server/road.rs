@@ -19,6 +19,7 @@ use crate::support::scratch::Scratch;
 
 fn entry(provider: &str, model: &str) -> Entry {
   Entry {
+    account: None,
     provider: provider.into(),
     model: model.into(),
     effort: None,
@@ -761,6 +762,7 @@ async fn one_model_s_limit_leaves_the_login_s_other_models_running() {
     .unwrap();
 
   let walking = Walking {
+    accounts: Default::default(),
     ground: &ground,
     model: FABLE,
   };
@@ -825,4 +827,88 @@ fn a_road_that_moved_only_its_advisor_has_not_moved() {
     None,
     "a provider that takes no advisor carries none"
   );
+}
+
+// A road on Claude Code named on one account (docs/provider-order.md, 「A row's roads, in their order」).
+fn on_account(account: &str) -> Entry {
+  Entry {
+    account: Some(account.to_owned()),
+    ..entry("claude-code", "claude-opus-5-5")
+  }
+}
+
+#[test]
+fn a_list_of_logins_and_keys_of_one_provider_and_model_is_walked_in_its_own_order() {
+  use agency_server::order::walked_on;
+
+  // A subscription, a key, another subscription, another key: one run walks them in the list's order.
+  let roads = [on_account("login-1"), on_account("key-1"), on_account("login-2"), on_account("key-2")];
+
+  assert_eq!(
+    walked_on(&roads, "claude-code", "claude-opus-5-5"),
+    ["login-1", "key-1", "login-2", "key-2"]
+  );
+
+  // A road of another provider between them ends the walk there; what follows it is the next run's.
+  let parted = [on_account("login-1"), entry("deepseek", "deepseek-flash"), on_account("key-1")];
+
+  assert_eq!(walked_on(&parted, "claude-code", "claude-opus-5-5"), ["login-1"]);
+
+  // A road on another effort is no road of the same walk.
+  let harder = Entry {
+    effort: Some("high".to_owned()),
+    ..on_account("key-1")
+  };
+
+  assert_eq!(
+    walked_on(&[on_account("login-1"), harder], "claude-code", "claude-opus-5-5"),
+    ["login-1"]
+  );
+
+  // A road naming no account leaves the accounts to its supply.
+  assert!(
+    walked_on(&[entry("claude-code", "claude-opus-5-5")], "claude-code", "claude-opus-5-5").is_empty()
+  );
+}
+
+#[test]
+fn a_run_walks_the_open_accounts_of_the_roads_from_the_one_it_goes_out_on() {
+  let can = |account: &str| Step {
+    provider: "claude-code".to_owned(),
+    entry: on_account(account),
+    answer: Answer::Can(Road {
+      provider: "claude-code".to_owned(),
+      model: "claude-opus-5-5".to_owned(),
+      account: Some(account.to_owned()),
+    }),
+  };
+  let closed = |account: &str| Step {
+    provider: "claude-code".to_owned(),
+    entry: on_account(account),
+    answer: Answer::Cannot(Closed {
+      account: Some(account.to_owned()),
+      ..Closed::plain("claude-code", "no login of it is open")
+    }),
+  };
+  let resolution = |steps: Vec<Step>| Resolution {
+    row: "coder-01".to_owned(),
+    supervisor: false,
+    steps,
+    line: "worker".to_owned(),
+    uncarried: vec![],
+    fixed: false,
+    chosen_by: None,
+    no_road: None,
+  };
+
+  // The first login is spent: the run goes out on the first key, then walks the second login and the second key.
+  let walked = resolution(vec![closed("login-1"), can("key-1"), can("login-2"), can("key-2")]);
+
+  assert_eq!(walked.going().and_then(|(road, _)| road.account.clone()).as_deref(), Some("key-1"));
+  assert_eq!(walked.walked_accounts(), ["key-1", "login-2", "key-2"]);
+
+  // A closed account later in the list is passed over within the walk.
+  let resting = resolution(vec![can("login-1"), closed("key-1"), can("login-2")]);
+
+  assert_eq!(resting.walked_accounts(), ["login-1", "login-2"]);
 }

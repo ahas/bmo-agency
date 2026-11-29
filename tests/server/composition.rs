@@ -86,6 +86,7 @@ async fn roles(scratch: &Scratch) {
 
 fn template(role: &str) -> RoleAgent {
   RoleAgent {
+    account: None,
     name: format!("{role}-01"),
     label: None,
     role: role.to_owned(),

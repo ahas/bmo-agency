@@ -370,8 +370,6 @@ async fn claude_accounts_gone(db: &DatabaseConnection, ids: &[String]) -> Result
     written.commit().await?;
   }
 
-  super::claude_account_changes::let_choice_go_if_off(db).await?;
-
   Ok(ids.len() as i64)
 }
 

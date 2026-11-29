@@ -146,7 +146,7 @@ flowchart TD
   - a text of 1 to 200,000 characters;
   - a prompt an account names is not removed, and the refusal names the accounts;
   - an account's base names a prompt that is kept, or none, set where the account is added or changed
-    (`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」).
+    (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」).
 - **A save reaches the agents that choose the prompt by a reset, and the accounts by nothing.**
   - The text of a base an agent chooses saved, and an agent's change of choice, ask a reset of every
     session of that agent and of a worker's support workers (`docs/session-resets.md`, 「Where it is

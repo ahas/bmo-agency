@@ -1064,6 +1064,7 @@ async fn a_role_session_s_turn_on_a_claude_code_pane_is_adopted_and_its_end_reac
 // A job's turn's work parts as the job line names them, under the job's run name.
 fn job_work(cwd: &str, run: &str) -> agent_session::WorkParts {
   agent_session::WorkParts {
+    accounts: Default::default(),
     provider: "claude-code".into(),
     model: "claude-sonnet-5".into(),
     mapping: agent_session::Mapping {

@@ -272,11 +272,6 @@ async fn changed_account(judging: Judging<'_>, acting: Acting, id: &str) -> Resu
   if theirs { Ok(()) } else { Err(unknown_account(id)) }
 }
 
-/// The refusal of a person's call ordering or choosing the platform's accounts.
-fn platform_only() -> Refused {
-  Refused::new(StatusCode::FORBIDDEN, CONTROL_WORDS.accounts.platform_only.as_str()).with_code("forbidden")
-}
-
 /// What of an account's credential a change sends, whether the account is added or changed, or the
 /// refusal: a kind is one the credential kinds name, and a path, an endpoint and a key file are text. The
 /// model map is an object from a family word to the endpoint's model id, read as the row keeps it.
@@ -342,22 +337,7 @@ async fn own_change(
   let text = |field: &str| body.get(field).and_then(Value::as_str);
   let switch = body.get("enabled").and_then(Value::as_bool);
 
-  if matches!(acting, Acting::Person(_))
-    && matches!(action, "set-account-order" | "choose-account" | "clear-account-choice")
-  {
-    return Err(platform_only());
-  }
-
   match action {
-    "set-account-order" => {
-      let held = accounts(db).await?;
-      let order = changes::order_to_save(body.get("order").unwrap_or(&Value::Null), &held)
-        .ok_or_else(|| bad(CONTROL_WORDS.accounts.order.as_str()))?;
-
-      changes::set_order(db, &order).await?;
-
-      return accounts_answer(judging, acting).await.map(Some);
-    }
     "set-account-enabled" => {
       let (Some(id), Some(enabled)) = (text("account"), switch) else {
         return Err(bad(CONTROL_WORDS.accounts.switch.as_str()));
@@ -366,18 +346,6 @@ async fn own_change(
       changed_account(judging, acting, id).await?;
 
       changes::update(db, id, None, None, Some(enabled), BasePromptGiven::Keep).await?;
-
-      return accounts_answer(judging, acting).await.map(Some);
-    }
-    "choose-account" => {
-      let id = text("account").ok_or_else(|| bad(CONTROL_WORDS.accounts.run_on.as_str()))?;
-
-      changes::choose(db, Some(id)).await?;
-
-      return accounts_answer(judging, acting).await.map(Some);
-    }
-    "clear-account-choice" => {
-      changes::choose(db, None).await?;
 
       return accounts_answer(judging, acting).await.map(Some);
     }
@@ -398,7 +366,11 @@ async fn own_change(
         node: None,
       };
 
-      changes::add_owned(db, name, &given, base_prompt_given(body)?, &owning).await?;
+      let added = changes::add_owned(db, name, &given, base_prompt_given(body)?, &owning).await?;
+
+      if let Some(workspace) = body.get("workspace").and_then(Value::as_str) {
+        changes::set_workspace(db, &added, Some(workspace)).await?;
+      }
 
       return accounts_answer(judging, acting).await.map(Some);
     }
@@ -429,6 +401,16 @@ async fn own_change(
         }
 
         changes::set_lendable(db, id, lendable).await?;
+      }
+
+      // The workspace an api-key account's requests are spent in, set, or taken away with null.
+      match body.get("workspace") {
+        None => {}
+        Some(Value::Null) => changes::set_workspace(db, id, None).await?,
+        Some(Value::String(workspace)) => changes::set_workspace(db, id, Some(workspace)).await?,
+        Some(_) => {
+          return Err(bad("workspace: a workspace's id, or null for none.").with_field("workspace"));
+        }
       }
 
       // The organisation an account of no person's belongs to, set or taken away by the owner alone

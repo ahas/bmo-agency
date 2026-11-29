@@ -23,20 +23,23 @@ pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id
 /// What `review_job` does, as its server and the document both say it.
 pub const REVIEW_JOB: &str = "Answer the check due on a job's report under review: ask the worker, send the work back, pass it, or put it to the owner.";
 
-/// What `agent_fallback_add` does, as its server and the document both say it.
-pub const AGENT_FALLBACK_ADD: &str = "Add one fallback road to an agent: a provider and model, with its effort, thinking, answerTokens and advisor where given, at a position counted from 0, or last. A fallback is asked only where the road before it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, no login open, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as the agent's own is, and one it holds already is refused.";
+/// What `agent_road_add` does, as its server and the document both say it.
+pub const AGENT_ROAD_ADD: &str = "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.";
 
-/// What `agent_fallback_remove` does, as its server and the document both say it.
-pub const AGENT_FALLBACK_REMOVE: &str = "Remove one fallback road of an agent, by its position counted from 0; the agent is answered with the fallbacks it then holds.";
+/// What `agent_road_set` does, as its server and the document both say it.
+pub const AGENT_ROAD_SET: &str = "Change one road of an agent's list, by its position counted from 0: its provider, account, model, effort, thinking, answerTokens or advisor, a field given as null cleared; the agent is answered with its roads as they then stand.";
 
-/// What `agent_fallback_move` does, as its server and the document both say it.
-pub const AGENT_FALLBACK_MOVE: &str = "Move one fallback road of an agent from its position to `to`, both counted from 0, so it is asked earlier or later; the agent is answered with its fallbacks in their new order.";
+/// What `agent_road_remove` does, as its server and the document both say it.
+pub const AGENT_ROAD_REMOVE: &str = "Remove one road of an agent's list, by its position counted from 0; the agent is answered with the roads it then holds.";
+
+/// What `agent_road_move` does, as its server and the document both say it.
+pub const AGENT_ROAD_MOVE: &str = "Move one road of an agent's list from its position to `to`, both counted from 0, so it is asked earlier or later; the agent is answered with its roads in their new order.";
 
 /// What `queue_decide` does, as its server and the document both say it.
 pub const QUEUE_DECIDE: &str = "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.";
 
 /// The tools the agency's MCP server lists.
-pub const TOOLS: [Tool; 10] = [
+pub const TOOLS: [Tool; 11] = [
   Tool {
     name: "file_item",
     description: FILE_ITEM,
@@ -59,25 +62,32 @@ pub const TOOLS: [Tool; 10] = [
     route: "POST /job-reviews",
   },
   Tool {
-    name: "agent_fallback_add",
-    description: AGENT_FALLBACK_ADD,
-    input: "AddFallback",
+    name: "agent_road_add",
+    description: AGENT_ROAD_ADD,
+    input: "AddRoad",
     output: "RoleAgent",
-    route: "POST /role-agents/{agentName}/fallbacks",
+    route: "POST /role-agents/{agentName}/roads",
   },
   Tool {
-    name: "agent_fallback_remove",
-    description: AGENT_FALLBACK_REMOVE,
-    input: "RemoveFallback",
+    name: "agent_road_set",
+    description: AGENT_ROAD_SET,
+    input: "SetRoad",
     output: "RoleAgent",
-    route: "DELETE /role-agents/{agentName}/fallbacks/{position}",
+    route: "PATCH /role-agents/{agentName}/roads/{position}",
   },
   Tool {
-    name: "agent_fallback_move",
-    description: AGENT_FALLBACK_MOVE,
-    input: "MoveFallback",
+    name: "agent_road_remove",
+    description: AGENT_ROAD_REMOVE,
+    input: "RemoveRoad",
     output: "RoleAgent",
-    route: "POST /role-agents/{agentName}/fallbacks/{position}/move",
+    route: "DELETE /role-agents/{agentName}/roads/{position}",
+  },
+  Tool {
+    name: "agent_road_move",
+    description: AGENT_ROAD_MOVE,
+    input: "MoveRoad",
+    output: "RoleAgent",
+    route: "POST /role-agents/{agentName}/roads/{position}/move",
   },
   Tool {
     name: "assign_worker",

@@ -228,6 +228,7 @@ async fn a_run_of_a_role_that_follows_its_supervisor_waits_on_that_road_and_neve
       role: "coder",
       path: Some("/scratch/chat"),
       fixed: Some(agency_server::order::Entry {
+        account: None,
         provider: "deepseek".into(),
         model: "deepseek-flash".into(),
         effort: None,
@@ -922,6 +923,7 @@ async fn a_role_of_both_kinds_of_agent_seats_a_supervisors_run_in_one_order() {
   // A run naming a road no agent stands on is let in on an agent that names none; with none of those free it
   // waits, and it is never refused while the role holds one.
   let pinned = agency_server::order::Entry {
+    account: None,
     provider: "claude-code".to_owned(),
     model: "claude-opus-5".to_owned(),
     effort: Some("high".to_owned()),

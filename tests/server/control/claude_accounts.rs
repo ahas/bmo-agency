@@ -116,93 +116,6 @@ async fn a_login_rests_until_a_full_window_s_reset_and_on_one_naming_none_only_w
   assert_eq!(rest(&read).await, None, "a keeping that cannot be read closes nothing");
 }
 
-// A chosen account that cannot answer is not the one serving: the first open account is, and once the
-// chosen one can answer again it heads the walk and serves (docs/cache-fallback.md, 「Running on one account
-// now」).
-#[tokio::test]
-async fn a_chosen_account_spent_until_its_reset_is_not_serving_and_serves_again_once_it_reopens() {
-  let scratch = Scratch::new().await;
-  let db = scratch.db();
-  let now = now_ms() / 1000;
-  let windows = Keeping::new(db.clone(), vec![Arc::new(HalfHour)]);
-  let week = |used: f64| Window {
-    name: "seven_day".into(),
-    utilization: used,
-    resets_at: Some(now + 3 * 86_400),
-    duration_minutes: None,
-    limit_name: None,
-  };
-  let judging = Judging {
-    db,
-    windows: &windows,
-    data_root: Path::new("/nonexistent"),
-  };
-  let serving = || async {
-    views(judging)
-      .await
-      .unwrap()
-      .into_iter()
-      .filter(|view| view["serving"] == true)
-      .map(|view| view["id"].as_str().unwrap_or_default().to_owned())
-      .collect::<Vec<_>>()
-  };
-
-  let logins = tempfile::tempdir().unwrap();
-  let (first_home, second_home) = (logins.path().join("first"), logins.path().join("second"));
-
-  signed_in(&first_home);
-  signed_in(&second_home);
-  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
-         VALUES ('first', 'first', 1, 1, 'directory', $1, 0),
-                ('second', 'second', 2, 1, 'directory', $2, 0)"#,
-      vec![
-        first_home.to_string_lossy().into_owned().into(),
-        second_home.to_string_lossy().into_owned().into(),
-      ],
-    )
-    .await;
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('claude_account_chosen', 'first'),
-           ('claude_account_in_use', 'first')"#,
-      vec![],
-    )
-    .await;
-
-  // Its week is full until a day three days away, read an hour ago by a reading no reader renewed since.
-  let first = Slot {
-    mode: "claude-code",
-    account: "first",
-  };
-
-  windows.replace(first, &[week(1.0)], now - 3600).await.unwrap();
-
-  assert_eq!(serving().await, vec!["second".to_owned()]);
-  assert_eq!(
-    open_accounts(judging)
-      .await
-      .unwrap()
-      .iter()
-      .map(|one| one.id.as_str())
-      .collect::<Vec<_>>(),
-    vec!["second"]
-  );
-
-  // Its window reopens, and the next run goes out on the chosen account again, ahead of the one in use.
-  scratch
-    .run(
-      r#"UPDATE "settings" SET "value" = 'second' WHERE "key" = 'claude_account_in_use'"#,
-      vec![],
-    )
-    .await;
-  windows.replace(first, &[week(0.1)], now - 10).await.unwrap();
-
-  assert_eq!(serving().await, vec!["first".to_owned()]);
-}
-
 #[tokio::test]
 async fn each_account_s_view_carries_its_own_headline_windows_and_an_endpoint_account_none() {
   let scratch = Scratch::new().await;
@@ -374,6 +287,7 @@ fn a_setting_reads_as_parseint_would() {
 fn the_earliest_moment_under_an_expiring_name_answers_in_milliseconds() {
   let dir = tempfile::tempdir().unwrap();
   let account = Account {
+    workspace: None,
     id: "a".into(),
     name: "a".into(),
     place: 1,

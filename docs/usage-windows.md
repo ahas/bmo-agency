@@ -3,7 +3,7 @@
 How agency keeps the usage windows of every account that has them: the share of each limit an
 account has used and when that limit resets. Directory and token accounts have them; an endpoint
 account is paid by the request and has none, so it holds no window slot and no window reader asks it
-(`docs/cache-fallback.md`, 「The Claude Code road is a list of accounts」). What a paid account has left
+(`docs/cache-fallback.md`, 「The Claude Code provider's accounts」). What a paid account has left
 is its balance, kept beside the windows (「Balances」 below). The account judgement, the road judgement's
 reading of what a provider has left, the fallback's view and the quota source all read them from here
 (`docs/cache-fallback.md`, 「The account judgement」, `docs/provider-order.md`, 「Quota: what a provider has
@@ -174,7 +174,7 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
   account's unread mark (`docs/cache-fallback.md`, 「The account judgement」). An endpoint account has no
   window for it to read, and the judgement asks it nothing here.
 - **The rest a run's limit begins** reads its login's windows where the answer names no reset
-  (`docs/cache-fallback.md`, 「Automatic walks only on providers, in order」): a login's own limit rests
+  (`docs/cache-fallback.md`, 「A run goes out on one road's account」): a login's own limit rests
   the login only where a window of its own reads full, until that window resets; one model's
   limit rests that model on the login until the soonest reset any of its windows names. Where no window
   names one, the next reading decides: a model's rest written then holds until a reading of its login is
@@ -212,10 +212,9 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
 - **A provider with usage windows has left what its window with the least left has left:** one less the
   used fraction of that window, the five-hour and the weekly window weighed alike. Codex's windows are
   read under the empty account (「The Codex reader」).
-- **Claude Code's quota is read account by account:** each account open to the run's model, by its own
-  window with the least left, so the provider has quota while one of those accounts has any left, and
-  the account walk offers that account first (`docs/cache-fallback.md`, 「The account
-  judgement」). An endpoint account has no window, and has quota while the account judgement holds it open.
+- **Claude Code's quota is read account by account:** the account a road names, open to the run's model, by
+  its own window with the least left, so the road has quota while that account has any left
+  (`docs/cache-fallback.md`, 「The account judgement」). An endpoint account has no window, and has quota while the account judgement holds it open.
 - **A window read full and not reset is no quota left;** anything short of full is quota, and no share
   of it is held back.
 - **A provider whose member reads its quota from a balance — DeepSeek and OpenRouter —** has quota while

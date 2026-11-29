@@ -83,6 +83,7 @@ fn role_seed(role: &Role, texts: RoleTexts) -> RoleSeed {
       .iter()
       .map(|entry| Entry {
         provider: entry.provider.clone(),
+        account: None,
         model: entry.model.clone(),
         effort: entry.effort.clone(),
         thinking: entry.thinking.map(|on| if on { "on" } else { "off" }.to_owned()),

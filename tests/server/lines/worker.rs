@@ -97,6 +97,7 @@ async fn tracer(scratch: &Scratch) {
 // An account of a kind, on no base prompt unless it is given one.
 fn account(id: &str, credential: Credential, base_prompt: Option<&str>) -> Account {
   Account {
+    workspace: None,
     id: id.into(),
     name: id.into(),
     place: 0,

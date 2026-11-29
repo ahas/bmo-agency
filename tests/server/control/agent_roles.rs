@@ -483,10 +483,10 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   );
 }
 
-// An agent's fallback roads are added, moved and removed one at a time, each judged as its own road is, and never
-// written whole by a change of the agent (docs/role-agents.md, 「An agent's fallback roads」).
+// An agent's roads are one list, added, changed, moved and removed one at a time, each judged as every road is, its
+// account among them, and never written whole by a change of the agent (docs/role-agents.md, 「An agent's roads」).
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_s_fallback_roads_are_added_moved_and_removed_one_at_a_time() {
+async fn an_agent_s_roads_are_added_changed_moved_and_removed_one_at_a_time() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -495,14 +495,22 @@ async fn an_agent_s_fallback_roads_are_added_moved_and_removed_one_at_a_time() {
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let port = server.port;
-  let at = "/role-agents/worker-01/fallbacks";
+  let at = "/role-agents/worker-01/roads";
+  let models = |shown: &Value| {
+    shown["roads"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|road| road["model"].as_str().unwrap().to_owned())
+      .collect::<Vec<_>>()
+  };
   let (status, shown) = ask(reqwest::Method::GET, port, "/role-agents?role=worker", None).await;
 
   assert_eq!(status, 200, "{shown}");
   assert_eq!(
-    shown["items"][0]["fallbacks"],
-    json!([]),
-    "an agent holds none until one is added: {shown}"
+    models(&shown["items"][0]),
+    ["deepseek-flash"],
+    "its first road is its list's first: {shown}"
   );
 
   let (status, own) = ask(
@@ -512,7 +520,25 @@ async fn an_agent_s_fallback_roads_are_added_moved_and_removed_one_at_a_time() {
     Some(json!({ "provider": "deepseek", "model": "deepseek-flash" })),
   )
   .await;
-  assert_eq!(status, 422, "its own road again is refused: {own}");
+  assert_eq!(status, 422, "a road it holds already is refused: {own}");
+
+  let (status, unregistered) = ask(
+    reqwest::Method::POST,
+    port,
+    at,
+    Some(json!({ "provider": "claude-code", "account": "nobody", "model": "claude-opus-4-6" })),
+  )
+  .await;
+  assert_eq!(status, 422, "an account no one registered is refused: {unregistered}");
+
+  let (status, keyless) = ask(
+    reqwest::Method::POST,
+    port,
+    at,
+    Some(json!({ "provider": "deepseek", "account": "main", "model": "deepseek-pro" })),
+  )
+  .await;
+  assert_eq!(status, 422, "a provider that holds no logins names no account: {keyless}");
 
   let (status, added) = ask(
     reqwest::Method::POST,
@@ -522,52 +548,38 @@ async fn an_agent_s_fallback_roads_are_added_moved_and_removed_one_at_a_time() {
   )
   .await;
   assert_eq!(status, 200, "{added}");
-  assert_eq!(added["fallbacks"][0]["model"], "claude-opus-4-6", "{added}");
-  assert_eq!(added["fallbacks"][0]["effort"], "high", "{added}");
+  assert_eq!(models(&added), ["deepseek-flash", "claude-opus-4-6"]);
+  assert_eq!(added["roads"][1]["effort"], "high", "{added}");
 
-  let (status, twice) = ask(
-    reqwest::Method::POST,
-    port,
-    at,
-    Some(json!({ "provider": "claude-code", "model": "claude-opus-4-6" })),
-  )
-  .await;
-  assert_eq!(status, 422, "a road it holds already is refused: {twice}");
-
-  let (status, second) = ask(
+  let (status, first) = ask(
     reqwest::Method::POST,
     port,
     at,
     Some(json!({ "provider": "claude-code", "model": "claude-sonnet-4-6", "position": 0 })),
   )
   .await;
-  assert_eq!(status, 200, "{second}");
+  assert_eq!(status, 200, "{first}");
   assert_eq!(
-    second["fallbacks"]
-      .as_array()
-      .unwrap()
-      .iter()
-      .map(|road| road["model"].as_str().unwrap())
-      .collect::<Vec<_>>(),
-    ["claude-sonnet-4-6", "claude-opus-4-6"],
-    "added at the position named"
+    models(&first),
+    ["claude-sonnet-4-6", "deepseek-flash", "claude-opus-4-6"],
+    "added where named"
   );
+  assert_eq!(first["provider"], "claude-code", "the first road stands on the row: {first}");
+  assert_eq!(first["model"], "claude-sonnet-4-6", "{first}");
+
+  let (status, changed) =
+    ask(reqwest::Method::PATCH, port, &format!("{at}/2"), Some(json!({ "effort": "low" }))).await;
+  assert_eq!(status, 200, "{changed}");
+  assert_eq!(changed["roads"][2]["effort"], "low", "{changed}");
 
   let (status, moved) =
-    ask(reqwest::Method::POST, port, &format!("{at}/0/move"), Some(json!({ "to": 1 }))).await;
+    ask(reqwest::Method::POST, port, &format!("{at}/0/move"), Some(json!({ "to": 2 }))).await;
   assert_eq!(status, 200, "{moved}");
-  assert_eq!(
-    moved["fallbacks"]
-      .as_array()
-      .unwrap()
-      .iter()
-      .map(|road| road["model"].as_str().unwrap())
-      .collect::<Vec<_>>(),
-    ["claude-opus-4-6", "claude-sonnet-4-6"]
-  );
+  assert_eq!(models(&moved), ["deepseek-flash", "claude-opus-4-6", "claude-sonnet-4-6"]);
+  assert_eq!(moved["model"], "deepseek-flash", "{moved}");
 
   let (status, whole) =
-    ask(reqwest::Method::PATCH, port, "/role-agents/worker-01", Some(json!({ "fallbacks": [] }))).await;
+    ask(reqwest::Method::PATCH, port, "/role-agents/worker-01", Some(json!({ "roads": [] }))).await;
   assert_eq!(status, 422, "a whole list is never written: {whole}");
   assert!(whole["error"].as_str().unwrap().contains("one at a time"), "{whole}");
 
@@ -576,12 +588,12 @@ async fn an_agent_s_fallback_roads_are_added_moved_and_removed_one_at_a_time() {
 
   let (status, removed) = ask(reqwest::Method::DELETE, port, &format!("{at}/0"), None).await;
   assert_eq!(status, 200, "{removed}");
-  assert_eq!(removed["fallbacks"][0]["model"], "claude-sonnet-4-6", "{removed}");
+  assert_eq!(models(&removed), ["claude-opus-4-6", "claude-sonnet-4-6"], "{removed}");
 
   let (status, unknown) = ask(
     reqwest::Method::POST,
     port,
-    "/role-agents/nobody/fallbacks",
+    "/role-agents/nobody/roads",
     Some(json!({ "provider": "claude-code", "model": "claude-opus-4-6" })),
   )
   .await;
