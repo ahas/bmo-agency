@@ -8460,6 +8460,7 @@
           "role-off",
           "unknown-role",
           "too-many-agents",
+          "agent-added-meanwhile",
           "road-not-supplied",
           "access-unchecked"
         ],
@@ -23987,6 +23988,16 @@
       },
       "AccountOrName": {
         "description": "account-or-name",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AgentAddedMeanwhile": {
+        "description": "agent-added-meanwhile",
         "content": {
           "application/json": {
             "schema": {

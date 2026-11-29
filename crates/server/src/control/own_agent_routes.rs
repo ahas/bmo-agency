@@ -290,7 +290,25 @@ impl Route for OwnAgentCreate {
     let name = own_agents::next_name(ground, &role, person).await?;
     let agent = own_agents::seat(ground, &role, name, person, road.as_ref()).await?;
 
-    role_agents::write(call.store(), &agent).await?;
+    // Checked and written alone, so two adds at once never land on one name (docs/role-agents.md, 「Every write
+    // of an agent row is checked and written as one step」).
+    if let Err(clash) = role_agents::write_alone(call.store(), &agent, true).await? {
+      let reason = match clash {
+        role_agents::Clash::Named => format!("another add took the name {} first", agent.name),
+        role_agents::Clash::Shown(twin) => {
+          format!("the agent {} is shown as {} already", twin.name, twin.shown())
+        }
+      };
+
+      return Err(
+        Refused::new(
+          StatusCode::CONFLICT,
+          format!("The agent was not added: {reason}. Make the same call again to add it under the next free name."),
+        )
+        .with_code("agent-added-meanwhile"),
+      );
+    }
+
     seats_changed(call.store(), call.events(), &agent.role).await?;
     queue_told(&call);
 

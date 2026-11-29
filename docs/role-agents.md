@@ -310,6 +310,12 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **`PATCH /role-agents/{agentName}`** changes any field of the row but its key, each judged as the add
   judges it; a field set to null is cleared, which for an override gives the role's own back. Renaming an
   agent is changing its `label`. A label taken is refused 409 `label-taken` on the add and the change alike.
+- **Every write of an agent row is checked and written as one step:** the check that its key is free on an
+  add, the check that no other agent of its owner reads alike with it, and the write itself run in one
+  transaction holding the store's lock on agent rows, so two adds or changes arriving at once never leave two
+  agents under one key or shown alike; the second is refused 409 as it would be had it come after the first.
+  An agent a person adds of their own, named by the agency, is refused 409 `agent-added-meanwhile` where
+  another add took that name first, and the same call made again adds it under the next free name.
 - **`DELETE /role-agents/{agentName}`** removes an agent, and is refused 409 while it carries a run.
 - **An account removed for good takes every agent seated for it,** each slot request of the account given back first
   and the role session bound to it ended, so no run is left carrying one (`docs/api.md`, 「owners and organisation

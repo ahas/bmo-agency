@@ -3331,6 +3331,7 @@ pub const OPERATIONS: &[Operation] = &[
       "role-off",
       "unknown-role",
       "too-many-agents",
+      "agent-added-meanwhile",
       "road-not-supplied",
       "access-unchecked",
     ],
@@ -5061,11 +5062,34 @@ fn status_of(code: &str) -> u16 {
     | "instructions-withheld"
     | "personal-local-ai-withheld"
     | "role-off" => 403,
-    "conflict" | "name-taken" | "label-taken" | "node-taken" | "seeded" | "running" | "no-turn"
-    | "not-owner" | "worker-on-node" | "agent-busy" | "node-not-attached" | "no-runner"
-    | "no-older-version" | "withdrawn" | "awaiting-approval" | "locked" | "too-many-agents"
-    | "road-not-supplied" | "supplied-agent" | "secret-missing" | "installed-copy" | "line-takes-none"
-    | "node-not-ready" | "login-elsewhere" | "no-pc" | "no-port" | "no-cli" => 409,
+    "conflict"
+    | "name-taken"
+    | "label-taken"
+    | "node-taken"
+    | "seeded"
+    | "running"
+    | "no-turn"
+    | "not-owner"
+    | "worker-on-node"
+    | "agent-busy"
+    | "node-not-attached"
+    | "no-runner"
+    | "no-older-version"
+    | "withdrawn"
+    | "awaiting-approval"
+    | "locked"
+    | "too-many-agents"
+    | "agent-added-meanwhile"
+    | "road-not-supplied"
+    | "supplied-agent"
+    | "secret-missing"
+    | "installed-copy"
+    | "line-takes-none"
+    | "node-not-ready"
+    | "login-elsewhere"
+    | "no-pc"
+    | "no-port"
+    | "no-cli" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,

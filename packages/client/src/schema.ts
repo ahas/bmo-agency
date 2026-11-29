@@ -7259,6 +7259,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description agent-added-meanwhile */
+        AgentAddedMeanwhile: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description agent-busy */
         AgentBusy: {
             headers: {

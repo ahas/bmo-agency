@@ -113,27 +113,38 @@ fn names(value: &Value, field: &str) -> Result<Option<Vec<String>>, Refused> {
 // The longest name an agent is shown by.
 const LABEL_MOST: usize = 64;
 
-// The agent's shown name held unique among its owner's agents, so no two read alike to a person; the key stays
-// every reference's (docs/role-agents.md, 「What an agent row holds」).
-async fn shown_once(ground: &Ground, agent: &RoleAgent) -> Result<(), Refused> {
-  let Some(twin) = role_agents::shown_twin(&ground.db, agent).await? else {
-    return Ok(());
-  };
+// The agent checked and written alone (docs/role-agents.md, 「Every write of an agent row is checked and written
+// as one step」): an add whose key another took meanwhile, and any write shown alike with another agent of its
+// owner, refused 409 naming that agent and the step past it.
+async fn written_alone(ground: &Ground, agent: &RoleAgent, fresh: bool) -> Result<(), Refused> {
+  match role_agents::write_alone(&ground.db, agent, fresh).await? {
+    Ok(()) => Ok(()),
+    Err(role_agents::Clash::Named) => Err(name_taken(&agent.name)),
+    Err(role_agents::Clash::Shown(twin)) => Err(
+      Refused::new(
+        StatusCode::CONFLICT,
+        format!(
+          "The agent {twin}, shown as {other}, reads alike with {name}, shown as {shown}, and no two agents of one \
+           owner are shown alike. Choose another label with `bmo role-agent set {name} --set label=<name>`, or \
+           change {twin}'s first.",
+          twin = twin.name,
+          other = twin.shown(),
+          shown = agent.shown(),
+          name = agent.name,
+        ),
+      )
+      .with_code("label-taken"),
+    ),
+  }
+}
 
-  Err(
-    Refused::new(
-      StatusCode::CONFLICT,
-      format!(
-        "The agent {twin}, shown as {other}, reads alike with {name}, shown as {shown}, and no two agents of one \
-         owner are shown alike. Choose another label with `bmo role-agent set {name} --set label=<name>`, or \
-         change {twin}'s first.",
-        twin = twin.name,
-        other = twin.shown(),
-        shown = agent.shown(),
-        name = agent.name,
-      ),
-    )
-    .with_code("label-taken"),
+// An add refused for a key another agent holds.
+fn name_taken(name: &str) -> Refused {
+  Refused::new(
+    StatusCode::CONFLICT,
+    format!(
+      "An agent is already named {name}; choose another name, or change that agent with `bmo role-agent set {name}`."
+    ),
   )
 }
 
@@ -522,12 +533,7 @@ impl Route for RoleAgentCreate {
     }
 
     if role_agents::named(db, &name).await?.is_some() {
-      return Err(Refused::new(
-        StatusCode::CONFLICT,
-        format!(
-          "An agent is already named {name}; choose another name, or change that agent with `bmo role-agent set {name}`."
-        ),
-      ));
+      return Err(name_taken(&name));
     }
 
     let fresh = RoleAgent {
@@ -573,8 +579,7 @@ impl Route for RoleAgentCreate {
 
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), acting, &mut agent).await?;
-    shown_once(call.ground(), &agent).await?;
-    role_agents::write(db, &agent).await?;
+    written_alone(call.ground(), &agent, true).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 
@@ -604,8 +609,7 @@ impl Route for RoleAgentChange {
 
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), acting, &mut agent).await?;
-    shown_once(call.ground(), &agent).await?;
-    role_agents::write(db, &agent).await?;
+    written_alone(call.ground(), &agent, false).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 

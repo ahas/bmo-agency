@@ -1,7 +1,7 @@
 //! A role's agents as the store keeps them (docs/role-agents.md): one row a seat of a role, with the one road
 //! its runs go out on, read at every use so a change the owner makes holds from the next admission.
 
-use sea_orm::{ConnectionTrait, QueryResult};
+use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait};
 use serde::Serialize;
 use store::{Fault, all, one, run};
 
@@ -300,6 +300,42 @@ fn kept(list: &Option<Vec<String>>) -> Option<String> {
   list
     .as_ref()
     .map(|list| serde_json::to_string(list).unwrap_or_else(|_| "[]".to_owned()))
+}
+
+/// What keeps an agent from being written alone.
+#[derive(Debug)]
+pub enum Clash {
+  /// An add whose key another agent took.
+  Named,
+  /// Another agent of the same owner reads alike with it.
+  Shown(Box<RoleAgent>),
+}
+
+/// The agent checked and written as one step (docs/role-agents.md, 「Every write of an agent row is checked and
+/// written as one step」): inside one transaction holding the store's lock on agent rows, an add (`fresh`) is
+/// refused where its key is taken and any write where another agent of its owner reads alike with it, so two
+/// writes arriving at once are judged one after the other. Nothing is written on a clash.
+pub async fn write_alone<C: ConnectionTrait + TransactionTrait>(
+  db: &C,
+  agent: &RoleAgent,
+  fresh: bool,
+) -> Result<Result<(), Clash>, Fault> {
+  let transaction = db.begin().await?;
+
+  run(&transaction, r#"SELECT pg_advisory_xact_lock(hashtext('role_agents'))"#, vec![]).await?;
+
+  if fresh && named(&transaction, &agent.name).await?.is_some() {
+    return Ok(Err(Clash::Named));
+  }
+
+  if let Some(twin) = shown_twin(&transaction, agent).await? {
+    return Ok(Err(Clash::Shown(Box::new(twin))));
+  }
+
+  write(&transaction, agent).await?;
+  transaction.commit().await?;
+
+  Ok(Ok(()))
 }
 
 /// The agent written whole: added where the store holds none of its name, and every field replaced where it
