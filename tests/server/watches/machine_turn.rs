@@ -374,3 +374,43 @@ async fn a_job_whose_work_spans_repositories_waits_until_every_waiting_pair_s_co
     "the summing pair alone, read in the job's own checkout"
   );
 }
+
+// A job whose checkout encloses another standing job's, as the built-in worker's at the repositories' root
+// encloses every repository's, is not put in the machine's turn by that other job's test
+// (docs/role-agents.md, 「A testbed run belongs to the nearest standing job」).
+#[tokio::test(flavor = "multi_thread")]
+async fn another_job_s_test_under_an_enclosing_checkout_marks_that_job_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let db = &ground.db;
+
+  deepseek_balance(&ground, 5.0).await;
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+
+  for (id, worker, path, agent) in [
+    (61_i64, "worker", "/checkouts", agents[0].name.as_str()),
+    (62, "first", "/checkouts/first", agents[1].name.as_str()),
+  ] {
+    scratch
+      .run(
+        r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+             "state", "started_at", "prompt", "item_agent")
+           VALUES ($1, $1, 0, 'harness', 0, $2, 'running', 0, 'work', $3)"#,
+        vec![id.into(), worker.into(), agent.into()],
+      )
+      .await;
+    agency_server::control::work::job_seat(&ground, id, &ask(id, path, agent))
+      .await
+      .unwrap()
+      .unwrap();
+  }
+
+  let inner_tests = Reading {
+    checkouts: ["/checkouts/first".to_owned()].into(),
+    ..Reading::default()
+  };
+
+  assert_eq!(mark(db, &inner_tests).await.unwrap(), vec![62], "the inner job alone");
+}

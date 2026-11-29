@@ -97,9 +97,9 @@ async fn next_slot<C: sea_orm::ConnectionTrait>(db: &C, repository: &str) -> Res
 
 /// The next support checkout of a repository whose checkouts are all held, recorded and held for the item; none
 /// where the repository does not grow or, given `seating`, its item names no agent a launch would seat. Refused
-/// 409 `agent-busy`, naming the rule of how much an agent carries, where every agent of `seating` is carrying a run or spoken for by a hold no job has started
-/// on, and 422 `no-worker-free` where the machine has no room, naming each reason. A borrowing gives no
-/// `seating`, and is bounded by the machine's room alone.
+/// 409 `agent-busy` where every agent of `seating` carries its run at work or is spoken for by a hold no job has
+/// started on, naming the rule of how much an agent carries, and 422 `no-worker-free` where the machine has no
+/// room, naming each reason. A borrowing gives no `seating`, and is bounded by the machine's room alone.
 pub(crate) async fn grow(
   ground: &Ground,
   repository: &Repository,

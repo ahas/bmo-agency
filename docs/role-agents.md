@@ -292,8 +292,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   item's close is testing, the close line the same status prints run in the job's checkout.
 - **A testbed run belongs to the nearest standing job.** Where the checkout of one standing job holds the
   checkout of another, as the built-in `worker` checkout at the repositories' root holds every repository's, a run
-  in the inner one is that inner job's alone, so another repository's test never puts the outer job in the
-  machine's turn. A run in a folder no other standing job works in stays the outer job's.
+  in the inner one is that inner job's alone and leaves the outer job at work; a run in a folder no other
+  standing job works in is the outer job's.
 - **An item carries a pair of labels for each repository its work was closed in** (the job service's
   `docs/cli.md`, 「`bmo-job job close`」): `close-phase:<repository>`, which the close writes `testing` while it
   checks and `waiting-batch` once its commit is merged and waits for that repository's batch deployment, and

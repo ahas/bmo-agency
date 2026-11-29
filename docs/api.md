@@ -2494,7 +2494,7 @@ service.
   agent takes the first agent by name of its role, switched on, of the holder's account, whose road runs the
   model, and free, chosen in the same transaction that writes the job with every candidate's row held, so two
   launches at once take two different agents; where every candidate is busy it is refused 409 `agent-busy`,
-  its sentence naming each candidate and what it carries, and where none exists 422 `no-candidate`, its
+  its sentence naming each candidate and what it carries and the rule, one run at work for each agent, and where none exists 422 `no-candidate`, its
   sentence naming the role, the model and the role's agents with their roads, and the agents on the model the
   launch may not take with why, told to the item's orderer
   (`item-no-candidate`). An item that names neither an agent nor a model, or names `auto`, refuses the launch
@@ -2505,8 +2505,9 @@ service.
   the assignment held; the item's orderer is told once for that label (`item-unlaunchable`,
   `docs/agent-control.md`, 「An item's change is told to its orderer」), and the mark is let go as a job of the
   item is launched. A launch naming an agent that is busy (`docs/role-agents.md`, 「When an agent is busy」) is
-  refused 409 `agent-busy` at once, its sentence naming the agent and the job or run it carries at work, an
-  agent whose every job stands in the machine's turn being free: nothing is written,
+  refused 409 `agent-busy` at once, its sentence naming the agent, the job or run it carries at work and the
+  rule with its limit, one run at work for each agent, an agent whose every job stands in the machine's turn
+  being free, as the queue's standing and its notices read it: nothing is written,
   the assignment stays held, and no request waits to start it later. The orderer is told once the agent is
   free (`item-awaits-launch`), and launches it then. An item's `model` label beside an `agent` label is not
   read. The job answers `chosenBy` `item`, its agent having

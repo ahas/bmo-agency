@@ -207,7 +207,7 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
 | `steps-unchecked` | Check the steps against the skills and tools it names, then file again with `stepsCheck` set to its mark. |
 | `no-worker-free` | No worker of that repository is free; give the lease back and launch the item when one frees. |
-| `agent-busy` | The agent is carrying other work; give the lease back and launch the item once it ends. |
+| `agent-busy` | The agent already carries its one run at work, as the sentence says; give the lease back and launch the item once the agent is told idle again. |
 | `not-owner` | Only the owner stops a job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
