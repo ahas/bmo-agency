@@ -103,11 +103,13 @@ async fn registry_table(
       .filter_map(|one| Some((one.name.clone(), one.card_service.clone()?)))
       .collect::<HashMap<_, _>>(),
   );
-  front.know_most(
+  front.know_lines(
     registry
       .iter()
-      .filter_map(|one| {
-        Some((one.name.clone(), usize::try_from(one.most_runs.filter(|most| *most > 0)?).ok()?))
+      .map(|one| {
+        let most = one.most_runs.filter(|most| *most > 0).and_then(|most| usize::try_from(most).ok());
+
+        (one.name.clone(), most)
       })
       .collect::<HashMap<_, _>>(),
   );

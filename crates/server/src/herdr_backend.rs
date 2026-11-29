@@ -58,7 +58,7 @@ use crate::run_log::lines::Line;
 use crate::run_log::{RunLog, Target};
 use crate::session_output::{OutputWatch, Outputs};
 use crate::session_questions::Questions;
-use crate::supervisor_turn::guard::{Spent, spent_out};
+use crate::supervisor_turn::guard::{Spent, spent_out, turn_bound};
 use crate::supervisor_turn::handoff::{Due, Speaker, Why, hand_over};
 use crate::supervisor_turn::overtaken;
 use crate::supervisor_turn::run::{NoAnswer, Reply, Tally, let_go, run_turn};
@@ -2290,6 +2290,7 @@ impl HerdrSessions {
         log,
         guarded,
         Some(&tally),
+        Some(turn_bound(&SUPERVISOR_RUNNER.limits)),
         Some(shown),
       )
       .await?;
@@ -2762,6 +2763,7 @@ impl HerdrSessions {
             &mut log,
             false,
             None,
+            None,
             Some(shown),
           )
           .await
@@ -2960,6 +2962,7 @@ impl HerdrSessions {
       log,
       false,
       None,
+      Some(turn_bound(&SUPERVISOR_RUNNER.limits)),
       Some(shown),
     )
     .await
@@ -3746,6 +3749,7 @@ impl HerdrSessions {
       None,
       &mut log,
       false,
+      None,
       None,
       None,
     )

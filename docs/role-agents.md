@@ -102,9 +102,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   that road's model, effort and thinking.
 - **A job of a role whose agents follow their asker** walks the asking supervisor's road first and its agents'
   own roads after it (`docs/repositories.md`, 「A job」).
-- **The transliterator follows its asker** (`docs/agent-roles.md`, 「The translator and the transliterator
-  roles」): a narration's spoken words go out on the road of the supervisor whose narration asks them, and on
-  its agents' own roads where none is named.
+- **The transliterator does not follow its asker** (`docs/agent-roles.md`, 「The translator and the
+  transliterator roles」): a narration's spoken words go out on its agents' own roads, whichever supervisor's
+  narration asks them.
 
 ## An agent's fallback roads
 

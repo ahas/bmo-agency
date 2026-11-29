@@ -186,6 +186,29 @@ fn streamed(headers: &header::HeaderMap) -> bool {
     .is_some_and(|essence| essence.trim().eq_ignore_ascii_case(EVENT_STREAM))
 }
 
+// The head of a request sent on, made again for each time a request its engine answered busy is sent once more.
+fn head_of(parts: &axum::http::request::Parts) -> axum::http::request::Parts {
+  let mut head = Request::new(()).into_parts().0;
+
+  head.method = parts.method.clone();
+  head.uri = parts.uri.clone();
+  head.version = parts.version;
+  head.headers = parts.headers.clone();
+  head
+}
+
+// How long a request its engine answered busy waits at most before it stands in its line again: the seconds the
+// engine's `retry-after` names, held to the policy's most, else the policy's own span.
+fn busy_wait(headers: &header::HeaderMap) -> Duration {
+  let policy = &policy::gateway::GATEWAY;
+  let named = headers
+    .get(header::RETRY_AFTER)
+    .and_then(|said| said.to_str().ok())
+    .and_then(|said| said.trim().parse::<u64>().ok());
+
+  Duration::from_secs(named.unwrap_or(policy.busy_again_seconds).min(policy.busy_most_seconds))
+}
+
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 // A request in hand through one child, let go when the answer ends however it ends.
@@ -345,10 +368,10 @@ impl Front {
     *self.card_services.lock().unwrap() = card_services;
   }
 
-  /// Each registration's most runs at once, by its name, as the registry now reads: its requests beyond it wait
-  /// at the front until one in hand ends.
-  pub fn know_most(&self, most: HashMap<String, usize>) {
-    self.lines.know(most);
+  /// Every registration by its name, with its most runs at once as the registry now reads, none where it holds no
+  /// number: its requests stand in its line, and those beyond its most wait at the front until one in hand ends.
+  pub fn know_lines(&self, registrations: HashMap<String, Option<usize>>) {
+    self.lines.know(registrations);
   }
 
   fn status_of(held: &Held) -> Status {
@@ -548,7 +571,7 @@ impl Front {
     }
     // A model request's body is read whole for the model it names, which a card is asked by and a cut
     // stream is told by.
-    let (body, model, seat) = if naming {
+    let (body, model, (seat, mut pass), resend) = if naming {
       let bytes = match axum::body::to_bytes(body, usize::MAX).await {
         Ok(bytes) => bytes,
         Err(fault) => {
@@ -573,13 +596,19 @@ impl Front {
       match (door, model.as_deref()) {
         (Some(door), Some(named)) => match self.carded(door, bytes, named, &terms_of(&parts.headers)).await
         {
-          Ok((bytes, seat)) => (Body::from(bytes), model, (seat, pass)),
+          Ok((bytes, seat)) => {
+            let resend = pass.is_some().then(|| bytes.clone());
+            (Body::from(bytes), model, (seat, pass), resend)
+          }
           Err((status, said)) => return text(status, said),
         },
-        _ => (Body::from(bytes), model, (None, pass)),
+        _ => {
+          let resend = pass.is_some().then(|| bytes.clone());
+          (Body::from(bytes), model, (None, pass), resend)
+        }
       }
     } else {
-      (body, None, (None, None))
+      (body, None, (None, None), None)
     };
     let request = Request::from_parts(parts, body);
     // Counted in hand under the lock the child is taken under, so a take that retires that child in
@@ -622,27 +651,50 @@ impl Front {
       .insert(header::HOST, HeaderValue::from_str(&format!("127.0.0.1:{port}")).expect("an address"));
     let target = parts.uri.path_and_query().map_or("/", |at| at.as_str()).to_owned();
     parts.uri = target.parse().expect("a path and query read off a request");
-    let upstream = hyper::Request::from_parts(parts, body);
+    let mut body = Some(body);
 
-    // No wait of the front's own: a slow card may write nothing for minutes, and the request's own wait
-    // is the child's to keep.
-    let asked = async {
-      let stream = TcpStream::connect(("127.0.0.1", port)).await.map_err(|fault| fault.to_string())?;
-      let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-        .await
-        .map_err(|fault| fault.to_string())?;
-      let connection = Owned(tokio::spawn(async move {
-        let _ = connection.await;
-      }));
-      let answer = sender.send_request(upstream).await.map_err(|fault| fault.to_string())?;
-      Ok::<_, String>((answer, connection))
-    };
-    let (answer, connection) = match asked.await {
-      Ok(asked) => asked,
-      Err(fault) => {
-        drop(in_hand);
-        return text(StatusCode::BAD_GATEWAY, format!("the gateway could not reach its table: {fault}"));
+    // A request on a registration its engine answers busy is not handed back: it gives its place in the line
+    // back, waits for a request in hand to end or for the engine's own word on when to ask again, stands at the
+    // end of its line again and is sent once more, for as long as its caller waits.
+    let (answer, connection) = loop {
+      let sent = match body.take() {
+        Some(body) => body,
+        None => Body::from(resend.clone().unwrap_or_default()),
+      };
+      let upstream = hyper::Request::from_parts(head_of(&parts), sent);
+      // No wait of the front's own: a slow card may write nothing for minutes, and the request's own wait
+      // is the child's to keep.
+      let asked = async {
+        let stream = TcpStream::connect(("127.0.0.1", port)).await.map_err(|fault| fault.to_string())?;
+        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+          .await
+          .map_err(|fault| fault.to_string())?;
+        let connection = Owned(tokio::spawn(async move {
+          let _ = connection.await;
+        }));
+        let answer = sender.send_request(upstream).await.map_err(|fault| fault.to_string())?;
+        Ok::<_, String>((answer, connection))
+      };
+      let (answer, connection) = match asked.await {
+        Ok(asked) => asked,
+        Err(fault) => {
+          drop(in_hand);
+          return text(StatusCode::BAD_GATEWAY, format!("the gateway could not reach its table: {fault}"));
+        }
+      };
+
+      if answer.status() != StatusCode::TOO_MANY_REQUESTS || pass.is_none() || resend.is_none() {
+        break (answer, connection);
       }
+
+      let wait = busy_wait(answer.headers());
+
+      drop((answer, connection, pass.take()));
+      self.lines.after_busy(wait).await;
+      pass = match model.as_deref() {
+        Some(named) => self.lines.enter(named).await,
+        None => None,
+      };
     };
 
     let (mut parts, body) = answer.into_parts();
@@ -651,7 +703,7 @@ impl Front {
     }
     if listing && payer != Payer::Platform {
       let listed = self.listed(payer, body).await;
-      drop((in_hand, connection, seat));
+      drop((in_hand, connection, seat, pass));
       return match listed {
         Ok(listed) => Response::from_parts(parts, listed),
         Err(fault) => text(StatusCode::BAD_GATEWAY, format!("the model list could not be read: {fault}")),
@@ -659,7 +711,7 @@ impl Front {
     }
     // The request stays in hand, and its connection to the child open, until its answer has been
     // carried whole or its caller has gone, or, streamed, has gone silent for the stall span.
-    let kept = (in_hand, connection, seat);
+    let kept = (in_hand, connection, seat, pass);
     if !streamed(&parts.headers) {
       let carried = BodyDataStream::new(body).map(move |chunk| {
         let _ = &kept;

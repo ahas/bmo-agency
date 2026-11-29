@@ -240,10 +240,13 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The transliterator is the voice unit's,** asked for a slot under its name with the search line, and
   holds no bundle (the voice's `docs/boundary-api.md`). It carries no seeded prompt: the voice unit hands
   every session its own instructions, and the search line reads no role prompt.
-- **The transliterator follows its asker,** as its declaration seeds it: a slot asked for a supervisor's
-  narration naming that supervisor as `askedBy` goes out on that supervisor's road, and one naming none, or
-  whose supervisor's road cannot answer now, goes out on its agent's own road (`docs/role-agents.md`, 「An
-  agent that follows its asker」).
+- **The transliterator never follows its asker,** as its declaration seeds it: a slot asked for a supervisor's
+  narration goes out on its agent's own road whether it names that supervisor as `askedBy` or not, so a
+  transliteration never takes a run of the engine the supervisor stands on, nor counts against that
+  registration's most runs at once (`docs/own-llm.md`, 「What a registration holds」). Its agents' roads are
+  their own, seeded from its declaration's order, and every store holds the role apart from its asker,
+  whenever it was seeded. The owner may still set it, or one of its agents, following its asker
+  (`docs/role-agents.md`, 「An agent that follows its asker」).
 
 ## The upkeep role
 

@@ -6,3 +6,9 @@ stall_seconds = 180
 # it gives up saying so: the launcher takes a standing instance into a new table on its beat, and a new table
 # answers once its child has started (docs/own-llm.md, 「An engine the arbiter stands」).
 serve_seconds = 600
+# A request on a registration its engine answers busy (429) is not handed back to its caller: it gives its place
+# in the registration's line back and waits, then stands at the end of the line again and is sent once more
+# (docs/own-llm.md, 「The gateway」). It waits until a request in hand ends, or for the seconds the engine's
+# `retry-after` names, held to the most below, or, where it names none, for this many seconds.
+busy_again_seconds = 2
+busy_most_seconds = 60

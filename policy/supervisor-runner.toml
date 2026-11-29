@@ -24,8 +24,8 @@ turn_stage = "chat"
 # The note a session hands over with is no note where it says only this.
 no_note = "none"
 
-# Where a turn is cut short as going nowhere (「A turn that goes nowhere」): repetition first, the caps on
-# its calls and its time last.
+# Where a turn is cut short (「A turn that goes nowhere」, 「A turn's time bound」): repetition first, the cap on
+# its calls after it, and its time bound, which holds on every supervisor's turn whatever its provider declares.
 [limits]
 # How many failed results of one tool in a row cut the turn.
 failures = 6
@@ -35,8 +35,12 @@ repeats = 8
 repeat_window = 8
 # How alike two inputs of one tool are, from 0 to 1, to be one call repeated.
 likeness = 0.9
-# The most tool calls a turn's words take. No clock cuts a turn.
+# The most tool calls a turn's words take.
 calls = 80
+# The most minutes a turn's words run, the wait for the agent's program and its engine's card not counted. A
+# turn past it is cut and ends failed, so the words it was answering wait in the room's queue for its next
+# turn and the room's consumer tells the room, as after any failed turn.
+minutes = 30
 
 # How a room's words read in a turn (「Whose words are whose」).
 [words]
@@ -110,6 +114,7 @@ empty = "{name}'s answer was empty."
 too_many_calls = "No answer came after {calls} tool calls."
 failing = "The {tool} tool failed {count} times in a row."
 repeating = "It repeated nearly the same {tool} call {count} times and learned nothing."
+too_long = "It ran past its {minutes}-minute bound with no answer; the words it was answering wait for its next turn."
 mark = "[turn cut]"
 notice = "{name}'s turn was cut short. {reason} From the next message it answers on a new session."
 instruction = [

@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use agency_server::command_reading::job_guard::JobGround;
 use agency_server::command_reading::testbed::Classified;
-use agency_server::command_reading::writes::{Checkouts, ForeignCheckout, SealedTree};
+use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
 use agency_server::verbs::agent_status::{CLOSED_INPUT, Refuses, shell_hook};
 use serde_json::{Value, json};
 
@@ -21,6 +21,7 @@ struct Stand {
   dirs: Vec<String>,
   opening: Option<i64>,
   checkouts: Checkouts,
+  trees: Vec<DeployTree>,
   opens_structure: bool,
   asked_dirs: Mutex<usize>,
   asked_checkouts: Mutex<usize>,
@@ -58,6 +59,10 @@ impl JobGround for Stand {
 
   async fn code_checkouts(&self) -> Checkouts {
     self.checkouts.clone()
+  }
+
+  async fn deploy_trees(&self) -> Vec<DeployTree> {
+    self.trees.clone()
   }
 }
 
@@ -326,5 +331,53 @@ async fn a_supervisor_writes_in_no_code_checkout_and_reads_and_writes_elsewhere(
   assert_eq!(
     shell_hook(&file_call("Write", "/home/tester/notes/a.md"), SUPERVISOR, HOME, &stand).await,
     None
+  );
+}
+
+// A supervisor deploys only through the hosted tool: a shell command or a file tool's call that writes into a
+// repository's deploy tree, by any spelling of its root, is refused, whether or not any code checkout stands; a
+// read of the tree and a write into the data root beside it go through.
+#[tokio::test]
+async fn a_supervisor_writes_into_no_deploy_tree() {
+  let stand = Stand {
+    trees: vec![DeployTree {
+      repository: "web".to_owned(),
+      root: "/home/tester/.local/share/bmo-web".to_owned(),
+    }],
+    ..Stand::default()
+  };
+
+  for command in [
+    "cp target/release/web /home/tester/.local/share/bmo-web/deploy/bin/web",
+    "ln -sfn /home/tester/.local/share/bmo-web/deploy-releases/abc ~/.local/share/bmo-web/deploy",
+    "cd $HOME/.local/share/bmo-web/deploy && git checkout main",
+  ] {
+    match answered(command, SUPERVISOR, &stand).await {
+      Answered::Refused(why) => {
+        assert!(why.contains("deploys only through the testbed's hosted deploy tool"), "{why}")
+      }
+      Answered::Sent(sent) => panic!("{command} went through as {sent}"),
+    }
+  }
+
+  for command in [
+    "ls /home/tester/.local/share/bmo-web/deploy",
+    "echo x > /home/tester/.local/share/bmo/data/notes.md",
+  ] {
+    assert!(matches!(answered(command, SUPERVISOR, &stand).await, Answered::Sent(_)), "{command}");
+  }
+
+  let refused = shell_hook(
+    &file_call("Write", "/home/tester/.local/share/bmo-web/deploy/settings.toml"),
+    SUPERVISOR,
+    HOME,
+    &stand,
+  )
+  .await
+  .unwrap();
+
+  assert!(
+    refused.contains("web's deploy tree") || refused.contains("where web stands live"),
+    "{refused}"
   );
 }

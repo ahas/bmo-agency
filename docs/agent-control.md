@@ -1339,8 +1339,9 @@ flowchart TD
 ```
 
 - **No run is cut on a clock.** A run ends when it finishes, when it fails on its own or when somebody
-  stops it. A clock on a run only says when to ask about it. A job's turn is the one run with a hard
-  bound of its own, below: it holds an item and the queue behind it, and a turn the tool clock cannot
+  stops it. A clock on a run only says when to ask about it. Two turns carry a hard bound of their own
+  instead: a job's turn, below, which holds an item and the queue behind it, and a supervisor's turn, which
+  holds every room it answers (`docs/supervisors.md`, 「A turn's time bound」); a turn the tool clock cannot
   reach must still not hold them for ever.
 - **Which runs carry a clock.** A role's run, a chat round, a keepalive ping and a fold carry none. A
   voice run carries ten minutes for the speaking of its line, on this machine's card or a node; past it
@@ -1399,8 +1400,9 @@ it names a job.
   worker, the job and the item, and the supervisor judges it as a job's call. A role's run and a
   supervisor's turn hold no job, so no ask is opened on their calls and nobody judges one: a call that
   goes silent and idle while it still begins processes runs on until it ends, or until whoever asked for
-  the run, or the owner, stops it. The hard bound below is a job's alone too (`docs/supervisors.md`, 「A
-  supervisor's long work」).
+  the run, or the owner, stops it. The hard bound below is a job's; a supervisor's turn is held to a bound of
+  its own, which cuts it and leaves its words waiting for the room's next round (`docs/supervisors.md`, 「A
+  turn's time bound」).
 - **Which roads it reads.** The clock reads the record of a Claude Code program the door carries. A run that
   goes out on another provider's road, in a place of its own, carries no call clock.
 

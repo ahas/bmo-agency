@@ -4,7 +4,7 @@
 //! turn goes on in another room's session — the turn's words put in, the record the program writes fed into
 //! the turn's log as it comes, the turn guard watching each call and its tally kept on the room's session as
 //! it goes, and the answer read back out of that record. One turn runs at a time in an agent's one program. A
-//! run its guard reads as going nowhere, or one past its time, is stopped and ends as a cut. A program left
+//! run its guard reads as going nowhere, or one past its turn's time bound, is stopped and ends as a cut. A program left
 //! standing on a session that ended is taken down.
 
 use std::time::{Duration, Instant};
@@ -17,7 +17,7 @@ use policy::supervisor_runner::SUPERVISOR_RUNNER;
 use serde_json::{Value, json};
 use store::all;
 
-use super::guard::{Guard, Spent};
+use super::guard::{Guard, Spent, past_bound};
 use super::sessions::mark_spent;
 use crate::Refusal;
 use crate::door::execution::{Identity, execution_root, own_unit};
@@ -92,7 +92,9 @@ pub struct Watched<'a> {
   pub tally: Option<&'a Tally<'a>>,
   pub started: Instant,
   pub last_tally: Instant,
-  /// Why its guard cut the run, once it has.
+  /// The turn's time bound and what the runs before it on the same words ran, where the run is held to one.
+  pub bound: Option<(Duration, i64)>,
+  /// Why its guard or its bound cut the run, once one has.
   pub cut: Option<String>,
   /// Where the answer's text goes while the turn runs, for a reader of the session.
   pub shown: Option<OutputWatch<'a>>,
@@ -139,6 +141,13 @@ impl<'a> Watched<'a> {
     }
   }
 
+  /// Why the run is past its turn's time bound, or nothing where it has time left or holds none.
+  fn past_bound(&self) -> Option<String> {
+    let (bound, carried) = self.bound?;
+
+    past_bound(bound, carried + self.started.elapsed().as_millis() as i64)
+  }
+
   /// The lines the program wrote, into the turn's log under the provider that wrote them.
   pub async fn feed(&mut self, lines: &[String]) -> Vec<Line> {
     let db = self.ground.db.clone();
@@ -149,8 +158,16 @@ impl<'a> Watched<'a> {
 
 impl Watch for Watched<'_> {
   // A supervisor's turn holds every room it answers while it works, so each of its tool calls is held to
-  // the call clock as a job's are; it asks nothing about a silent call and has no hard bound
-  // (docs/supervisors.md, 「A supervisor's long work」).
+  // the call clock as a job's are; it asks nothing about a silent call, and the turn itself is held to its time
+  // bound (docs/supervisors.md, 「A supervisor's long work」, 「A turn's time bound」).
+  fn stopping(&mut self) -> bool {
+    if self.cut.is_none() {
+      self.cut = self.past_bound();
+    }
+
+    self.cut.is_some()
+  }
+
   fn tool_clock(&self) -> Option<crate::door::tool_clock::ToolClock> {
     Some(crate::door::tool_clock::ToolClock::from(&policy::tool_clock::TOOL_CLOCK.call))
   }
@@ -202,7 +219,7 @@ impl Watch for Watched<'_> {
       counted |= matches!(line.kind, "tool" | "tool-result");
     }
 
-    if let Some(reason) = reason {
+    if let Some(reason) = reason.or_else(|| self.past_bound()) {
       self.cut(reason).await;
     }
 
@@ -450,8 +467,9 @@ where
 
 #[allow(clippy::too_many_arguments)]
 /// One run of a supervisor's turn in its resident program, under its guard where `guarded`, its tally written
-/// where `tally` names the room's session. A run the supervisor's reset overtook, its turn having begun at or
-/// before the reset point, answers nothing whatever it came to.
+/// where `tally` names the room's session, and cut once its words have run past `bound` where it names one. A run
+/// the supervisor's reset overtook, its turn having begun at or before the reset point, answers nothing whatever
+/// it came to.
 pub async fn run_turn(
   ground: &Ground,
   agent: &str,
@@ -462,6 +480,7 @@ pub async fn run_turn(
   log: &mut RunLog,
   guarded: bool,
   tally: Option<&Tally<'_>>,
+  bound: Option<Duration>,
   shown: Option<OutputWatch<'_>>,
 ) -> Result<Reply, NoAnswer> {
   let failure = |why: String| NoAnswer::Failed(why);
@@ -529,6 +548,7 @@ pub async fn run_turn(
     tally: tally.filter(|_| guarded),
     started: Instant::now(),
     last_tally: Instant::now(),
+    bound: bound.map(|bound| (bound, carried.ms)),
     cut: None,
     shown,
   };

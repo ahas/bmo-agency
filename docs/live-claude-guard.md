@@ -307,6 +307,21 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **What it answers with:** the refusal names the checkout and its repository and says to file the change as an
   item and launch it.
 
+## A supervisor deploys only through the hosted tool
+
+- **Why:** a repository goes live through the testbed's deployment, asked with the hosted deploy tool once its
+  change has landed through a job's close; the testbed's own deploy verb already refuses a harness's shell. A
+  supervisor that copies a build, flips a deploy link or edits a file in a deploy tree by hand puts code live
+  that no check passed and no deployment recorded.
+- **What it refuses:** on a supervisor's program, the same hook as above, a shell command that writes into a
+  repository's deploy tree, or changes one through git, read as a write into a code checkout is, and a file
+  tool's write of a file inside one. A deploy tree is the root the testbed declaration of a repository agency
+  holds a checkout of on this machine names, in any spelling of the home.
+- **What it lets through:** reading a deploy tree, and every write outside the deploy trees, the data root among
+  them.
+- **What it answers with:** the refusal names the tree and its repository and says a change lands through a job's
+  close and goes live with its repository's batch deployment, through the hosted deploy tool.
+
 ## The same hook sends a heavy command to the testbed
 
 - **Why:** one heavy test or build command holds the machine at a time (the testbed unit's `testbed.md`), and a

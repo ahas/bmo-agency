@@ -715,9 +715,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - **eight calls in a row that repeat themselves and learn nothing:** each the same tool as one of the
     eight calls before it, with an input at least 90% alike by its pairs of characters, and each
     failing or answering what that alike call answered;
-  - **the last net:** 80 tool calls in the turn. No clock cuts a turn: however long its run goes, it is
-    cut only by what it does. Each of its tool calls is held to the call clock, as a job's are (「A
-    supervisor's long work」 below).
+  - **the last net:** 80 tool calls in the turn. Each of its tool calls is held to the call clock, as a
+    job's are (「A supervisor's long work」 below), and the turn itself to its time bound (「A turn's time
+    bound」 below).
 - **The net bounds the words, not one run of them.** Words a run did not answer stay untaken, and the
   next turn in the room asks them again: after a restart cut the run in flight, or after a run that
   failed. Each of those runs is the same turn spending again, so what they spend adds up:
@@ -745,6 +745,29 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - the consumer hands a quiet instruction naming the supervisor, its agent name, the room and chat, the
     reason and the turn's log to the supervisor its own setting names, with its next step: nothing for
     one cut, and an item filed where the same supervisor keeps being cut.
+
+## A turn's time bound
+
+- **Every supervisor's turn on a room's words, or on its own across rooms, is held to a bound:** thirty
+  minutes (`policy/supervisor-runner.toml`, `[limits]` `minutes`), whatever its provider declares. It counts
+  from the moment the agent's one program is held for the turn, so the wait behind another room's turn and for
+  an engine's card is not counted; the wait for the engine's line at the gateway is. Where the provider declares
+  the turn guard's limits, the bound holds the words rather than one run of them, as the net does: a run starts
+  from the minutes the runs before it on the same words ran.
+- **A turn past it is cut:** the door is told to stop it on its next look and ends it as a chat round's stop
+  ends, the reason naming the bound and saying the words wait for the next turn. Words whose earlier runs spent
+  the bound already are cut before a run starts.
+- **What the cut leaves:**
+  - the turn ends failed with that reason, and its tally is cleared, so the next turn on the words has the
+    whole bound again;
+  - the room's consumer reads it as any failed turn: the words the turn took, with those that came in while it
+    worked, go back into the room's queue for its next round, and the failure is told as that consumer tells
+    one (the receiver's `docs/messages.md`, 「Read marker」), which also lets words go once they have failed its own
+    number of times, so words that run past the bound again and again do not hold the room for ever;
+  - the session stays the room's, so the next turn goes on in it where the cut one stopped.
+- **A handoff, a fold and a gate's turn** carry no such bound: each has its own end and holds no room's words.
+- **A job's turn has a bound of its own,** longer, and releases its item for a rerun (`docs/agent-control.md`,
+  「A run's tool calls are held to a clock」).
 
 ## A supervisor's long work
 
@@ -800,9 +823,9 @@ rule to.
   as a job's and a role's run's are (`docs/agent-control.md`, 「A run's tool calls are held to a clock」):
   a call whose processes burn no processor time, begin none and write no output past the call's minimum
   is stopped, a call with no process of its own is cut past the clock's bound, and the program hands the
-  model a failed result and the turn goes on. No ask is opened on a supervisor's call, and its turn has no hard bound:
-  a turn that keeps working is bounded by the turn guard (「A turn that goes nowhere」 above), and its room
-  reads it as thinking while it goes.
+  model a failed result and the turn goes on. No ask is opened on a supervisor's call; a turn that keeps
+  working is bounded by the turn guard (「A turn that goes nowhere」 above) and by its time bound (「A turn's time
+  bound」 above), and its room reads it as thinking while it goes.
 
 ## What a supervisor hands to a role
 

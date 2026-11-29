@@ -8,7 +8,7 @@ use sea_orm_migration::MigratorTrait;
 use store::migration::{
   AGENT_FALLBACKS, AGENT_LABEL, BASELINE, BEFORE, FRONT_TABLES_GONE, JOB_END_CAUSE, JOB_START_TOLD,
   MIGRATIONS_TABLE, Migrator, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES, SEAT_UNITS,
-  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, UNIT_REACH,
+  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -237,6 +237,7 @@ fn every_run() -> Vec<String> {
       AGENT_FALLBACKS.to_owned(),
       AGENT_LABEL.to_owned(),
       QUEUE_NOTICES.to_owned(),
+      TRANSLITERATOR_OWN_ROAD.to_owned(),
     ])
     .collect()
 }

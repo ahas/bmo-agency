@@ -1,4 +1,4 @@
-//! The model gateway's front (docs/own-llm.md, 「A streamed answer whose bytes stop is cut」).
+//! The model gateway's front (docs/own-llm.md, 「The gateway」, 「A streamed answer whose bytes stop is cut」).
 
 use serde::Deserialize;
 
@@ -9,6 +9,11 @@ pub struct Gateway {
   pub stall_seconds: u64,
   /// How long a run whose card was granted waits for the gateway to serve the card's entry, in seconds.
   pub serve_seconds: u64,
+  /// How long a request a registration's engine answered busy waits, where the engine names no time, before it
+  /// stands in its line again, in seconds; a request in hand ending sends it sooner.
+  pub busy_again_seconds: u64,
+  /// The longest such a request waits whatever time the engine names, in seconds.
+  pub busy_most_seconds: u64,
 }
 
 crate::part!(pub GATEWAY: Gateway = "gateway.toml");
