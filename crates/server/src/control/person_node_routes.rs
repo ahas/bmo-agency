@@ -105,6 +105,33 @@ impl Asked {
   }
 }
 
+/// Whether `setter` may take `account`'s record on `node` away, or all of its records where no node is named, judged
+/// by `person_nodes::may_clear` over the units holding the node, its records and whether the setter heads one.
+async fn may_clear(
+  ground: &Ground,
+  setter: Setter,
+  account: &str,
+  node: Option<&str>,
+) -> Result<(), Refused> {
+  let refused = |why: person_nodes::SetRefused| forbidden(why.to_string());
+  let Some(node) = node else {
+    return person_nodes::may_clear(setter, account, None, false).map_err(refused);
+  };
+  let units = person_nodes::units_of(&ground.db, node).await?;
+  let heads = match setter.person() {
+    Some(person) if !units.is_empty() => heads_any(ground, person, &units).await?,
+    _ => false,
+  };
+  let records = person_nodes::records_on(&ground.db, node).await?;
+  let held = person_nodes::Held {
+    node,
+    units: &units,
+    records: &records,
+  };
+
+  person_nodes::may_clear(setter, account, Some(&held), heads).map_err(refused)
+}
+
 fn forbidden(why: String) -> Refused {
   Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden")
 }
@@ -251,7 +278,12 @@ impl Route for ClearPersonNode {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let account = account_of(&call)?;
-    let cleared = match given(&call, "node") {
+    let setter = setter_of(&call)?.setter(call.ground()).await?;
+    let node = given(&call, "node");
+
+    may_clear(call.ground(), setter, &account, node.as_deref()).await?;
+
+    let cleared = match node {
       Some(node) => person_nodes::clear_one(call.store(), &account, &node).await?,
       None => person_nodes::clear(call.store(), &account).await?,
     };

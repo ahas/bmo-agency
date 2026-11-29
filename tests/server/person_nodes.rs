@@ -844,6 +844,40 @@ fn who_may_set_a_record_is_the_node_s_and_the_administrator_is_judged_as_the_per
     "the administrator owns no node by being one"
   );
 
+  // No account designates itself onto a node it does not own, co-owned records or not.
+  let co_owned = records(&[("56", false)]);
+  let joined = Held {
+    node: "pc",
+    units: &[],
+    records: &co_owned,
+  };
+
+  assert!(matches!(
+    may_set(member(8), "8", &joined, &[], false),
+    Err(SetRefused::NotOwner { person: 8, .. })
+  ));
+  assert_eq!(
+    may_set(member(56), "56", &joined, &[], false),
+    Ok(()),
+    "its own record it already holds"
+  );
+
+  // A record is taken away by its account, the own machine's owner, a holding unit's head or the deployment.
+  use person_nodes::may_clear;
+
+  assert_eq!(may_clear(member(65), "65", Some(&pc), false), Ok(()));
+  assert!(
+    may_clear(member(65), "56", Some(&pc), false).is_err(),
+    "a co-owner takes no other's record"
+  );
+  assert!(
+    may_clear(admin, "60", Some(&machine), false).is_err(),
+    "the administrator holds nothing by being one"
+  );
+  assert_eq!(may_clear(member(60), "8", Some(&machine), false), Ok(()));
+  assert_eq!(may_clear(Setter::Deployment, "60", Some(&machine), false), Ok(()));
+  assert!(may_clear(admin, "1", None, false).is_ok() && may_clear(admin, "7", None, false).is_err());
+
   // A unit's node takes the unit's own people alone, on a head's call or the deployment's.
   let held = Held {
     node: "rack",
@@ -861,6 +895,8 @@ fn who_may_set_a_record_is_the_node_s_and_the_administrator_is_judged_as_the_per
     may_set(admin, "1", &held, &[5], false),
     Err(SetRefused::NotHead { person: 1, .. })
   ));
+  assert_eq!(may_clear(member(9), "7", Some(&held), true), Ok(()));
+  assert!(may_clear(admin, "7", Some(&held), false).is_err());
   assert!(
     matches!(may_set(admin, "1", &held, &[], true), Err(SetRefused::NotInUnit { .. })),
     "the administrator's account stands on a unit's node only where the unit is its own"
