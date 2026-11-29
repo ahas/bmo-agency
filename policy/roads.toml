@@ -59,6 +59,8 @@ wait_seconds = 60
 # failure names no reset.
 outage_seconds = 60
 access_seconds = 300
+# A refused access whose words say the balance is spent, which only its owner topping it up opens again.
+balance_seconds = 21600
 limit_seconds = 900
 # The reason a walk's block is written with: the failure's kind and its words.
 reason = "{kind}: {why}"

@@ -85,6 +85,8 @@ pub struct Blocks {
   pub outage_seconds: i64,
   /// A refused access, in seconds.
   pub access_seconds: i64,
+  /// A refused access whose words say the balance is spent, in seconds.
+  pub balance_seconds: i64,
   /// A limit whose failure names no reset, in seconds.
   pub limit_seconds: i64,
   /// With `{kind}` and `{why}`.

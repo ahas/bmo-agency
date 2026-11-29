@@ -726,6 +726,16 @@ impl BlockKind {
       Self::Limit { .. } => now + spans.limit_seconds * 1000,
     }
   }
+
+  /// The moment a block of this kind written at `now` for a failure of these words opens: a refused access whose
+  /// words say the balance is spent stands far longer, since only its owner topping it up opens it again.
+  pub fn until_for(self, why: &str, now: i64) -> i64 {
+    if self == Self::Access && crate::job_run::claude::failure::balance_refused(why) {
+      return now + ROADS.blocks.balance_seconds * 1000;
+    }
+
+    self.until(now)
+  }
 }
 
 /// The road a walk leaves for its provider's failure blocked, for the span the failure's kind holds, its reason
@@ -742,7 +752,7 @@ pub async fn leave(ground: &Ground, road: &Road, why: &str) -> Option<BlockKind>
   let written = crate::queue::routes::block_route(
     &ground.db,
     &selection_of(road),
-    kind.until(now_ms()),
+    kind.until_for(why, now_ms()),
     &reason,
     Some(kind.word()),
   )

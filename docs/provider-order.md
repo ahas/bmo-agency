@@ -122,8 +122,11 @@ person's run goes out inside its road is `docs/supply.md`.
   road is a list of accounts」).
 - **A road a job's turn left for its provider's failure is blocked for a while,** with the failure's kind and
   words: a minute for an outage — a server error, a refused connection, or a failure no kind is read off —,
-  five for a refused access — a refused credential or balance —, and fifteen for a limit, or until its reset
-  where the failure names one (`policy/roads.toml`, `[blocks]`). A run of a role that names no agent and could
+  five for a refused access — a refused credential —, six hours for a balance refused as spent, which nothing
+  but its owner topping it up opens again, so the runs between start on the agent's fallback road rather than
+  meeting the same refusal, and fifteen for a limit, or until its reset where the failure names one
+  (`policy/roads.toml`, `[blocks]`). A balance topped up sooner opens its road by deleting the block
+  (`DELETE /road-blocks/{blockId}`). A run of a role that names no agent and could
   take any free agent of its role passes a blocked agent's road over while another agent's road can answer; a
   road a run names alone — its agent's, a supervisor's, a pin, a named road — is never passed over for a block,
   save that an agent's road blocked for `access` or a `limit` gives way to that agent's own fallback road

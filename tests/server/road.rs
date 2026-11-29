@@ -599,6 +599,10 @@ fn a_failure_s_kind_says_how_long_the_road_it_left_is_blocked_and_the_work_s_own
 
   assert_eq!(BlockKind::Outage.until(now), now + 60_000);
   assert_eq!(BlockKind::Access.until(now), now + 300_000);
+  // A balance refused as spent stands until its owner can have topped it up.
+  assert_eq!(BlockKind::of_words("Credit balance is too low"), Some(BlockKind::Access));
+  assert_eq!(BlockKind::Access.until_for("Credit balance is too low", now), now + 21_600_000);
+  assert_eq!(BlockKind::Access.until_for("API Error: 401 invalid api key", now), now + 300_000);
   assert_eq!(BlockKind::Limit { resets_at: None }.until(now), now + 900_000);
   assert_eq!(
     BlockKind::Limit {

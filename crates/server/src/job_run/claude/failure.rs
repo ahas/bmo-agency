@@ -241,6 +241,11 @@ static BALANCE_SPENT: LazyLock<Regex> = LazyLock::new(|| {
     .expect("a balance refusal")
 });
 
+/// Whether a refusal's words say the provider's balance is spent.
+pub fn balance_refused(text: &str) -> bool {
+  BALANCE_SPENT.is_match(text)
+}
+
 // The connection to the provider, or to the model gateway in front of it, refused: nothing answered the
 // request at all, as while the gateway restarts.
 static CONNECTION_REFUSED: LazyLock<Regex> =
