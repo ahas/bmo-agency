@@ -323,10 +323,14 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
     prompt injection — text overriding the agent's rules, impersonating the system or the owner, or hidden in
     comments, encodings or reference files;
   - an MCP server: what it reaches — a remote server's address, the auth it asks and what its secret grants; a local
-    server's command, what its code does, the network and secrets it asks, and anything beyond its permissions.
+    server's command, what its code does, the network and secrets it asks, and anything beyond its permissions;
+  - any kind's memory pack, `memory.toml`, whose lessons stand in the brain of every agent a receiver owns and are
+    read whenever a turn meets their situation: what each tells the agents to do and when, and the same dangers as a
+    skill's, a lesson reaching past the item's own work among them.
 - **Its line is the translate line,** one turn with no tools and no session, the way a translation goes out
   (`docs/launch-lines.md`, 「Translate runner」): its prompt, `prompts/roles/app-reviewer.md`, is the system prompt,
-  and the input's first line names the item's kind, then the permissions it asks for and every file of its source.
+  and the input's first line names the item's kind, then the permissions it asks for, how many lessons its memory
+  pack leaves, and every file of its source.
   It holds no seat and no bundle, and its runs stand under no account.
 
 ## A role's provider prompts

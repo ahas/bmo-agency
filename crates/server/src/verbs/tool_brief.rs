@@ -73,16 +73,17 @@ async fn used(args: &[&str]) -> Option<String> {
   output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// The skill of a server, read from its service's deploy tree under `root` (the home's `.local/share`): the
-/// shallowest `SKILL.md` standing in a `skills` folder of `bmo-<server>/deploy`, a few folders deep and never in its
-/// tests, its front matter left out and cut to the bound; none where no such file stands.
+/// The skill of a server, read from its service's deploy tree under `root` (the home's `.local/share`): of the
+/// `SKILL.md` files standing in a `skills` folder of `bmo-<server>/deploy`, a few folders deep and never in its
+/// tests, the one in the folder named for the service, `bmo-<server>`, else the tree's only one, its front matter
+/// left out and cut to the bound; none where the tree holds no such file, or several and none named for it.
 pub fn skill_of(root: &Path, server: &str) -> Option<String> {
   if server.is_empty() || !server.chars().all(|one| one.is_ascii_alphanumeric() || one == '-' || one == '_')
   {
     return None;
   }
 
-  let found = find_skill(&root.join(format!("bmo-{server}")).join("deploy"))?;
+  let found = service_skill(&skills_in(&root.join(format!("bmo-{server}")).join("deploy")), server)?;
   let text = std::fs::read_to_string(found).ok()?;
   let body = match text.strip_prefix("---") {
     Some(rest) => rest.split_once("\n---").map(|(_, body)| body.trim_start_matches('-')).unwrap_or(rest),
@@ -93,10 +94,27 @@ pub fn skill_of(root: &Path, server: &str) -> Option<String> {
   (!body.is_empty()).then(|| body.chars().take(MANUAL_CHARS).collect())
 }
 
-// The shallowest `SKILL.md` in a `skills` folder at or under `folder`, each depth read in name order, five deep at
-// most, past the folders `PASSED_OVER` names and every hidden one.
-fn find_skill(folder: &Path) -> Option<PathBuf> {
+// Of the skills a deploy tree holds, the one a service's tools are briefed with: the one in the folder named for the
+// service, else the only one; a tree holding several skills, none named for it, holds other agents' skills
+// (a research agent's own, a bench's), none of which says how the service's tools are used.
+fn service_skill(found: &[PathBuf], server: &str) -> Option<PathBuf> {
+  let named = format!("bmo-{server}");
+  let own = found
+    .iter()
+    .find(|file| file.parent().and_then(Path::file_name).is_some_and(|folder| folder == named.as_str()));
+
+  match (own, found) {
+    (Some(own), _) => Some(own.clone()),
+    (None, [only]) => Some(only.clone()),
+    _ => None,
+  }
+}
+
+// Every `SKILL.md` in a `skills` folder at or under `folder`, shallowest first and each depth in name order, five
+// deep at most, past the folders `PASSED_OVER` names and every hidden one.
+fn skills_in(folder: &Path) -> Vec<PathBuf> {
   let mut level = vec![folder.to_path_buf()];
+  let mut found = Vec::new();
 
   for _ in 0..=5 {
     let mut next = Vec::new();
@@ -107,18 +125,19 @@ fn find_skill(folder: &Path) -> Option<PathBuf> {
         read.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
 
       entries.sort();
-
-      if let Some(found) = entries.iter().find(|entry| {
-        entry.file_name().is_some_and(|name| name == "SKILL.md")
-          && entry
-            .parent()
-            .and_then(Path::parent)
-            .and_then(Path::file_name)
-            .is_some_and(|name| name == "skills")
-      }) {
-        return Some(found.clone());
-      }
-
+      found.extend(
+        entries
+          .iter()
+          .filter(|entry| {
+            entry.file_name().is_some_and(|name| name == "SKILL.md")
+              && entry
+                .parent()
+                .and_then(Path::parent)
+                .and_then(Path::file_name)
+                .is_some_and(|name| name == "skills")
+          })
+          .cloned(),
+      );
       next.extend(entries.into_iter().filter(|entry| {
         let named = entry.file_name().and_then(|name| name.to_str()).unwrap_or_default();
 
@@ -129,7 +148,7 @@ fn find_skill(folder: &Path) -> Option<PathBuf> {
     level = next;
   }
 
-  None
+  found
 }
 
 /// The service whose skill a tool is briefed with: the repository the tool host says it is registered for, its

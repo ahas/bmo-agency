@@ -4208,10 +4208,12 @@ Launch adapters require an installed archive before opening included work. Refus
   says the tool is registered for, the `service` of its description (`bmo use <tool> --describe --raw`), its `bmo-`
   left off, so `bmo/todo_list`, registered for `bmo-job`, is briefed with the job service's skill; where the host
   names none, as for a plugin's own MCP server, whose tools `bmo use --describe` does not know, or a tool put by
-  hand, the tool's namespace is taken as the service. The skill is read from the service's deploy tree, the shallowest
-  `SKILL.md` under a `skills` folder of `~/.local/share/bmo-<service>/deploy`, never one under its `tests`, `fixtures` or `examples`
-  folders, whose fixtures may hold another service's skills, nor under what a build or a package manager fills; its
-  front matter is left out, and it is handed whole up to the same bound. The session's list marks the service as
+  hand, the tool's namespace is taken as the service. The skill is read from the service's deploy tree, among the
+  `SKILL.md` files under a `skills` folder of `~/.local/share/bmo-<service>/deploy`, never one under its `tests`, `fixtures` or `examples`
+  folders, whose fixtures may hold another service's skills, nor under what a build or a package manager fills: the one
+  whose folder is named for the service, `bmo-<service>`, else the tree's only one. A tree holding several skills, none
+  named for the service, holds other agents' skills (a research agent's own, a bench's) and briefs none. Its front
+  matter is left out, and it is handed whole up to the same bound. The session's list marks the service as
   briefed, so the skill is not handed again with its other tools.
 - **A brief never stands in a call's way.** Where the token is missing, the tool host or the brain does not answer
   within a few seconds, or neither gives anything, the hook hands nothing and the call goes on as it would.

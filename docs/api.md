@@ -1965,7 +1965,10 @@ where the shell stands in an agent's program, else the owner.
   the tool host read it, its texts standing as the entry's own: `publisher`, `version`, `iconSvg`, `categories`,
   `repository`, `engines`, `dependencies` and `contributes`, by contribution point; null where it carries none),
   `maker`, `owner`, `targets`, `version` (the newest), `versions` (each `version`,
-  `sharedAt`, `sourceHash`, `permissions` and `review`), `permissions` and `review` of the newest, `approval`
+  `sharedAt`, `sourceHash`, `permissions`, `memories` and `review`), `permissions`, `memories` and `review` of the
+  newest, `memories` being the version's memory pack as the tool host kept it, each lesson `key`, `type` (`tip` or
+  `check`), `text`, `recallCondition` and `importance` (null where the maker gave none), empty where it carries none
+  (the tool host's `docs/catalogue.md`, 「Kinds」), `approval`
   (`required`, `approved`), `installs` (how many), `withdrawn`, `promotion`, `installed` (the account's copy,
   `version` and `how`, or null), `updateWaiting` (a newer version stands), `permissionsGrown` (it asks for more than
   the copy's), and `may`, what the account may do with it — `install`, `update`, `uninstall`, `clone`, `withdraw`,

@@ -4457,7 +4457,28 @@ pub struct CatalogueVersion {
   pub shared_at: i64,
   pub source_hash: String,
   pub permissions: PersonalAppPermissions,
+  /// Its memory pack, empty where it carries none.
+  #[serde(default)]
+  pub memories: Vec<CatalogueLesson>,
   pub review: CatalogueReview,
+}
+
+/// CatalogueLesson: one lesson of a version's memory pack as its maker wrote it, which stands in the brain of every
+/// agent a holder of a copy owns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueLesson {
+  pub key: String,
+  /// `tip` or `check`.
+  #[serde(rename = "type")]
+  pub kind: String,
+  /// The instruction.
+  pub text: String,
+  /// The situation that calls for it.
+  pub recall_condition: String,
+  /// 1 to 10, where the maker gave one.
+  #[serde(default)]
+  pub importance: Option<i64>,
 }
 
 /// CatalogueReview: a version's review report: `pending`, `written` with its text, or `failed` with why.
@@ -4564,6 +4585,9 @@ pub struct CatalogueApp {
   pub version: String,
   pub versions: Vec<CatalogueVersion>,
   pub permissions: PersonalAppPermissions,
+  /// The newest version's memory pack, empty where it carries none.
+  #[serde(default)]
+  pub memories: Vec<CatalogueLesson>,
   pub review: CatalogueReview,
   pub approval: CatalogueApproval,
   pub installs: i64,

@@ -502,6 +502,13 @@ impl Route for SupervisorCreate {
     .await?;
 
     let brain = born(call.ground().peers.brain.as_ref(), &name, &label, owner).await;
+
+    // An account's first agent brain holds none of its copies' memory packs, the brain refusing a holder whose
+    // reach takes in no brain yet, so its copies are kept again to stand them there (docs/person-nodes.md,
+    // 「Shared apps」); a brain made beside others of the account is given them by the brain itself.
+    if let Some(account) = crate::catalogue::kept_on_birth(brain, owner) {
+      crate::catalogue::spawn_keep(&call.shared_ground(), vec![account]);
+    }
     let supervisor = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
 
     eprintln!("agency: the supervisor {name} was registered");

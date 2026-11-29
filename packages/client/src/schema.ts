@@ -6798,6 +6798,11 @@ export interface components {
             version: string;
             versions: components["schemas"]["CatalogueVersion"][];
             permissions: components["schemas"]["PersonalAppPermissions"];
+            /**
+             * @description The newest version's memory pack, empty where it carries none.
+             * @default []
+             */
+            memories: components["schemas"]["CatalogueLesson"][];
             review: components["schemas"]["CatalogueReview"];
             approval: components["schemas"]["CatalogueApproval"];
             /** Format: int64 */
@@ -6873,7 +6878,31 @@ export interface components {
             sharedAt: number;
             sourceHash: string;
             permissions: components["schemas"]["PersonalAppPermissions"];
+            /**
+             * @description Its memory pack, empty where it carries none.
+             * @default []
+             */
+            memories: components["schemas"]["CatalogueLesson"][];
             review: components["schemas"]["CatalogueReview"];
+        };
+        /**
+         * @description CatalogueLesson: one lesson of a version's memory pack as its maker wrote it, which stands in the brain of every
+         *     agent a holder of a copy owns.
+         */
+        CatalogueLesson: {
+            key: string;
+            /** @description `tip` or `check`. */
+            type: string;
+            /** @description The instruction. */
+            text: string;
+            /** @description The situation that calls for it. */
+            recallCondition: string;
+            /**
+             * Format: int64
+             * @description 1 to 10, where the maker gave one.
+             * @default null
+             */
+            importance: number | null;
         };
         /** @description CatalogueReview: a version's review report: `pending`, `written` with its text, or `failed` with why. */
         CatalogueReview: {

@@ -113,10 +113,11 @@ fn a_servers_skill_is_read_from_its_deploy_tree_without_its_front_matter() {
   assert_eq!(agency_server::verbs::tool_brief::skill_of(root.path(), "../etc"), None);
 }
 
-// A repository's own tests may hold skills of other services among their fixtures: the skill is never taken from
-// them, and the shallowest skill of the tree stands over a deeper one.
+// A repository's own tests may hold skills of other services among their fixtures, and its tree other agents'
+// skills beside the service's own: the skill is never taken from the fixtures, the one named for the service stands
+// over a shallower one of another name, and a tree of several skills with none named for it briefs none.
 #[test]
-fn a_servers_skill_is_never_a_test_fixture_and_the_shallowest_stands() {
+fn a_servers_skill_is_the_one_named_for_it_never_a_fixture_nor_another_agents() {
   let root = tempfile::tempdir().unwrap();
   let deploy = root.path().join("bmo-research/deploy");
   let write = |path: &str, text: &str| {
@@ -125,16 +126,21 @@ fn a_servers_skill_is_never_a_test_fixture_and_the_shallowest_stands() {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
   };
+  let skill = || agency_server::verbs::tool_brief::skill_of(root.path(), "research");
 
   write("tests/fixtures/skills/bmo-research-kinds/SKILL.md", "A fixture.\n");
 
-  assert_eq!(agency_server::verbs::tool_brief::skill_of(root.path(), "research"), None);
+  assert_eq!(skill(), None);
 
   write("a/b/c/skills/deep/SKILL.md", "Deep.\n");
-  write("plugin/skills/bmo-research/SKILL.md", "---\nname: bmo-research\n---\nShallow.\n");
 
-  assert_eq!(
-    agency_server::verbs::tool_brief::skill_of(root.path(), "research").as_deref(),
-    Some("Shallow.")
-  );
+  assert_eq!(skill().as_deref(), Some("Deep."));
+
+  write("skills/plain-writing/SKILL.md", "Another agent's.\n");
+
+  assert_eq!(skill(), None);
+
+  write("a/b/skills/bmo-research/SKILL.md", "---\nname: bmo-research\n---\nIts own.\n");
+
+  assert_eq!(skill().as_deref(), Some("Its own."));
 }

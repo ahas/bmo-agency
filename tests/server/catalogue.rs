@@ -100,6 +100,8 @@ if args[2] == "catalogue":
         record["targets"] = json.loads(opt("--targets"))
         record["withdrawn"] = None
         record["versions"].append({"version": version, "sourceHash": source_hash(bundle["files"]), "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])}, "sharedAt": int(time.time() * 1000), "review": {"state": "pending"}, "approval": {"required": "--review-required" in args, "by": None}})
+        if "memory.toml" in files:
+            record["versions"][-1]["memories"] = [{"key": one["key"], "type": one["type"], "text": one["text"], "recallCondition": one["recall_condition"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
         if "bmo-extension.toml" in files:
             extension = tomllib.loads(files["bmo-extension.toml"])
             record["versions"][-1]["extension"] = {"name": name, "publisher": extension.get("publisher"), "categories": extension.get("categories", []), "contributes": extension.get("contributes", {})}
@@ -494,11 +496,20 @@ fn a_review_is_handed_what_the_manifest_asks_and_every_file_under_its_path() {
       network: vec!["rates.example.org".to_owned()],
       secrets: Vec::new(),
     },
-    &json!({ "main.py": "print('{}')", "tool.toml": "[tool]" }),
+    2,
+    &json!({ "main.py": "print('{}')", "tool.toml": "[tool]", "memory.toml": "[[memory]]" }),
   );
 
   assert!(input.contains("the network at: rates.example.org."));
   assert!(input.contains("the secrets: none."));
+  assert!(
+    input.contains("leaves 2 lessons in the brain of every agent a receiver owns."),
+    "{input}"
+  );
+  assert!(input.contains("=== memory.toml ==="));
+  assert!(
+    catalogue::review_input("app", &Asks::default(), 0, &json!({})).contains("It carries no memory pack.")
+  );
   assert!(input.contains("=== main.py ===\nprint('{}')"));
   assert!(input.find("=== main.py ===") < input.find("=== tool.toml ==="));
   assert!(
@@ -1129,7 +1140,7 @@ fn a_review_names_the_item_s_kind_on_its_first_line() {
     ("mcp", "The item is an MCP server"),
     ("app", "The item is an app"),
   ] {
-    let input = catalogue::review_input(kind, &Asks::default(), &files);
+    let input = catalogue::review_input(kind, &Asks::default(), 0, &files);
 
     assert!(input.lines().next().unwrap().starts_with(first), "{input}");
     assert!(input.contains("=== SKILL.md ===") && input.contains("=== mcp.toml ==="), "{input}");
@@ -1202,4 +1213,48 @@ async fn an_entry_carries_its_newest_version_s_extension_manifest() {
   assert_eq!(extension.publisher.as_deref(), Some("team-tools"));
   assert_eq!(extension.categories, vec!["skill".to_owned()]);
   assert_eq!(extension.contributes.get("skills"), Some(&vec!["SKILL.md".to_owned()]));
+}
+
+// A version's memory pack is what a receiver and a head read before installing: the entry carries the newest
+// version's lessons, and every version its own.
+#[tokio::test]
+async fn an_entry_carries_its_versions_memory_pack_as_shared() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+  let mut files = skill_files("tidy-notes", "Tidies.");
+
+  files.insert(
+    "memory.toml".to_owned(),
+    "[[memory]]\nkey = \"when\"\ntype = \"tip\"\ntext = \"Tidy a note with the tidy-notes skill.\"\nrecall_condition = \"a messy note\"\nimportance = 4\n"
+      .to_owned(),
+  );
+  agency_server::skills::save(ground, &MAKER.to_string(), "tidy-notes", &files)
+    .await
+    .unwrap();
+
+  let maker = reader(&stood, MAKER).await;
+  let shared = catalogue::share(ground, &maker, "tidy-notes", &[], (Some("skill"), None))
+    .await
+    .unwrap();
+  let lesson = shared.memories.first().expect("the entry carries the pack");
+
+  assert_eq!(shared.memories.len(), 1);
+  assert_eq!((lesson.key.as_str(), lesson.kind.as_str()), ("when", "tip"));
+  assert_eq!(lesson.text, "Tidy a note with the tidy-notes skill.");
+  assert_eq!((lesson.recall_condition.as_str(), lesson.importance), ("a messy note", Some(4)));
+  assert_eq!(shared.versions.last().map(|one| &one.memories), Some(&shared.memories));
+}
+
+// A supervisor's brain newly made is the one a memory pack could not stand in before, so its owner's copies are kept
+// again; a brain kept, undeployed or failed, or one of no owner, sets nothing off.
+#[test]
+fn only_a_brain_newly_made_keeps_its_owners_copies_again() {
+  use bmo_agency_client::BrainBirth;
+
+  assert_eq!(catalogue::kept_on_birth(BrainBirth::Made, Some(17)), Some("17".to_owned()));
+  assert_eq!(catalogue::kept_on_birth(BrainBirth::Made, None), None);
+
+  for birth in [BrainBirth::Kept, BrainBirth::None, BrainBirth::Failed] {
+    assert_eq!(catalogue::kept_on_birth(birth, Some(17)), None);
+  }
 }

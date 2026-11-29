@@ -22767,6 +22767,14 @@
           "permissions": {
             "$ref": "#/components/schemas/PersonalAppPermissions"
           },
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLesson"
+            },
+            "description": "The newest version's memory pack, empty where it carries none.",
+            "default": []
+          },
           "review": {
             "$ref": "#/components/schemas/CatalogueReview"
           },
@@ -22828,6 +22836,7 @@
           "version",
           "versions",
           "permissions",
+          "memories",
           "review",
           "approval",
           "installs",
@@ -22988,6 +22997,14 @@
           "permissions": {
             "$ref": "#/components/schemas/PersonalAppPermissions"
           },
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLesson"
+            },
+            "description": "Its memory pack, empty where it carries none.",
+            "default": []
+          },
           "review": {
             "$ref": "#/components/schemas/CatalogueReview"
           }
@@ -22997,9 +23014,47 @@
           "sharedAt",
           "sourceHash",
           "permissions",
+          "memories",
           "review"
         ],
         "description": "own folders, and its review report's state and text."
+      },
+      "CatalogueLesson": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "`tip` or `check`."
+          },
+          "text": {
+            "type": "string",
+            "description": "The instruction."
+          },
+          "recallCondition": {
+            "type": "string",
+            "description": "The situation that calls for it."
+          },
+          "importance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "1 to 10, where the maker gave one.",
+            "default": null
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "text",
+          "recallCondition",
+          "importance"
+        ],
+        "description": "CatalogueLesson: one lesson of a version's memory pack as its maker wrote it, which stands in the brain of every\nagent a holder of a copy owns."
       },
       "CatalogueReview": {
         "type": "object",

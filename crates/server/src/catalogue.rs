@@ -170,6 +170,16 @@ struct KeptVersion {
 }
 
 impl KeptVersion {
+  // The memory pack as a screen shows it, each lesson the tool host kept; one out of shape is left out, as the
+  // brain would take none of it.
+  fn lessons(&self) -> Vec<bmo_agency_client::CatalogueLesson> {
+    self
+      .memories
+      .iter()
+      .filter_map(|lesson| serde_json::from_value(lesson.clone()).ok())
+      .collect()
+  }
+
   fn approved(&self) -> bool {
     !self.approval.required || self.approval.by.is_some()
   }
@@ -652,10 +662,12 @@ async fn view(
         shared_at: one.shared_at,
         source_hash: one.source_hash.clone(),
         permissions: one.permissions.wire(),
+        memories: one.lessons(),
         review: review_of(&one.review),
       })
       .collect(),
     permissions: latest.permissions.wire(),
+    memories: latest.lessons(),
     review: review_of(&latest.review),
     approval: CatalogueApproval {
       required: latest.approval.required,
@@ -1162,15 +1174,15 @@ fn spawn_review(ground: &Arc<Ground>, company: i64, id: &str, version: &str, kin
     let (state, report) =
       match kept_json(&ground, &["source", "--company", &company, &id, "--version", &version]).await {
         Ok(source) => {
-          let manifest_asks = one(&ground, company.parse().unwrap_or_default(), &id)
+          let (manifest_asks, lessons) = one(&ground, company.parse().unwrap_or_default(), &id)
             .await
             .ok()
-            .and_then(|app| app.version(&version).map(|one| one.permissions.clone()))
+            .and_then(|app| app.version(&version).map(|one| (one.permissions.clone(), one.memories.len())))
             .unwrap_or_default();
 
           match crate::translate::review_app(
             &ground,
-            &review_input(&kind, &manifest_asks, &source["files"]),
+            &review_input(&kind, &manifest_asks, lessons, &source["files"]),
           )
           .await
           {
@@ -1217,9 +1229,10 @@ fn spawn_review(ground: &Arc<Ground>, company: i64, id: &str, version: &str, kin
 }
 
 /// What a shared item's review is handed (docs/agent-roles.md, 「The app-reviewer role」): a first line naming its
-/// kind, what it asks for beyond its own folders, then each file of its source under a line naming its path — for a
-/// skill its `SKILL.md` and its reference files, for an MCP server its `mcp.toml` and its code.
-pub fn review_input(kind: &str, asks: &Asks, files: &Value) -> String {
+/// kind, what it asks for beyond its own folders, how many lessons its memory pack leaves in its receivers' agents'
+/// brains, then each file of its source under a line naming its path — for a skill its `SKILL.md` and its reference
+/// files, for an MCP server its `mcp.toml` and its code, and `memory.toml` where it carries a pack.
+pub fn review_input(kind: &str, asks: &Asks, lessons: usize, files: &Value) -> String {
   let named = |list: &[String]| if list.is_empty() { "none".to_owned() } else { list.join(", ") };
   let (first, whose) = match kind {
     SKILL => ("The item is a skill: instructions an agent's program reads.", "skill"),
@@ -1229,8 +1242,15 @@ pub fn review_input(kind: &str, asks: &Asks, files: &Value) -> String {
       "app's manifest",
     ),
   };
+  let pack = match lessons {
+    0 => "It carries no memory pack.".to_owned(),
+    count => format!(
+      "Its memory pack, memory.toml, leaves {count} lesson{} in the brain of every agent a receiver owns.",
+      if count == 1 { "" } else { "s" }
+    ),
+  };
   let mut input = format!(
-    "{first}\nThe {whose} asks for the network at: {}.\nIt asks to be handed the secrets: {}.\n",
+    "{first}\nThe {whose} asks for the network at: {}.\nIt asks to be handed the secrets: {}.\n{pack}\n",
     named(&asks.network),
     named(&asks.secrets)
   );
@@ -1834,7 +1854,19 @@ pub async fn promotions(ground: &Ground) -> Result<Value, Fault> {
 static KEEPING: LazyLock<std::sync::Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>> =
   LazyLock::new(Default::default);
 
-fn spawn_keep(ground: &Arc<Ground>, accounts: Vec<String>) {
+/// The account whose copies are kept again as an agent's brain is born (docs/supervisors.md, 「Adding and removing
+/// a supervisor」): its owner's, where the brain was newly made, so a memory pack no holder could stand before the
+/// account owned a brain stands in it; none where the brain was kept, is not deployed or failed, or it has no owner.
+pub fn kept_on_birth(birth: bmo_agency_client::BrainBirth, owner: Option<i64>) -> Option<String> {
+  (birth == bmo_agency_client::BrainBirth::Made)
+    .then_some(owner)
+    .flatten()
+    .map(|owner| owner.to_string())
+}
+
+/// The accounts' copies kept in the background, each account's keepings one at a time (「keep」); what fails is
+/// logged, since nobody waits on it.
+pub fn spawn_keep(ground: &Arc<Ground>, accounts: Vec<String>) {
   for account in accounts {
     let ground = ground.clone();
 

@@ -487,9 +487,12 @@ reaches another company.
   item and that account, reaching the agents' brains the account owns, and each lesson keyed under the item's key so
   no maker's key stands over another holder's. An install, an update and a drop settle it at once, and every keeping
   of the person's copies settles every item's: a version moved onto declares its lessons in place of the last, and
-  a copy gone, a version carrying no pack, an app recalled or withdrawn so the copy went, withdraws the holder. An
-  account owning no agent's brain yet holds nothing until its copies are kept again. A unit an app is turned on for
-  holds it through each member's copy, so no unit's brain is written.
+  a copy gone, a version carrying no pack, an app recalled or withdrawn so the copy went, withdraws the holder. The
+  brain gives a brain made later the lessons of every holder whose reach takes it in, so an account's second agent
+  holds them as it is made; an account owning no agent's brain holds nothing, the brain refusing a reach that takes
+  in none, so a supervisor registered with a brain newly made keeps its owner's copies again, and the lessons stand
+  in it, the account's first among them. A unit an app is turned on for holds it through each member's copy, so no unit's brain is
+  written.
 - **What a reader is told:** the apps shared with them since they last looked, and the copies waiting for their
   confirmation, which the console lists as notices; and for a head, the versions waiting for their approval.
 
