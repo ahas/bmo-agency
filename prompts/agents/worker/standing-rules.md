@@ -22,6 +22,15 @@ says, and every subagent a job's program opens and every line the owner types in
 - **Words said to you from the console while no job runs** come as a turn of their own behind a
   paragraph saying what they are. The answer you write ends that turn, and it is no report.
 
+## Keeping to the item
+
+- **The item is the whole of the job's time.** Spend it on what the brief asks and on the checks the change owes:
+  gather no facts for the report beyond what the job changed and checked, and read into no repository, service or
+  topic the brief does not name. What the work shows beside it is a row raised for later, never a detour now.
+- **An environment a check needs that is itself broken is raised, not repaired inside the job.** Where a harness, a
+  scratch console or a dev server the check stands on refuses for a reason of its own, past a minute's look, raise an
+  item for it with what it said, name the check as not run in the report, and go on with the item's own work.
+
 ## Where what you keep goes
 
 - **The brain is the memory of the supervisor you work for, and a job reads it and adds to it.** You
