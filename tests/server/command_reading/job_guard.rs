@@ -5,6 +5,7 @@
 use std::sync::Mutex;
 
 use agency_server::command_reading::job_guard::JobGround;
+use agency_server::command_reading::machine_change::asked_text;
 use agency_server::command_reading::testbed::Classified;
 use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
 use agency_server::verbs::agent_status::{CLOSED_INPUT, Refuses, shell_hook};
@@ -26,6 +27,8 @@ struct Stand {
   asked_dirs: Mutex<usize>,
   asked_checkouts: Mutex<usize>,
   recorded: Mutex<Vec<(i64, String)>>,
+  questions: Mutex<Vec<String>>,
+  approved: Option<i64>,
 }
 
 impl JobGround for Stand {
@@ -63,6 +66,20 @@ impl JobGround for Stand {
 
   async fn deploy_trees(&self) -> Vec<DeployTree> {
     self.trees.clone()
+  }
+
+  async fn ask_owner(&self, _asker: &str, text: &str) -> Result<i64, String> {
+    let mut questions = self.questions.lock().unwrap();
+
+    questions.push(text.to_owned());
+
+    Ok(questions.len() as i64)
+  }
+
+  async fn owner_approves(&self, id: i64, text: &str) -> Result<bool, String> {
+    let asked = self.questions.lock().unwrap().get(id as usize - 1).cloned();
+
+    Ok(self.approved == Some(id) && asked.as_deref() == Some(text))
   }
 }
 
@@ -380,4 +397,51 @@ async fn a_supervisor_writes_into_no_deploy_tree() {
     refused.contains("web's deploy tree") || refused.contains("where web stands live"),
     "{refused}"
   );
+}
+
+#[tokio::test]
+async fn a_supervisors_kill_or_install_waits_for_the_owners_approval() {
+  let stand = Stand::default();
+
+  for command in ["pkill -f bmo-web", "sudo apt-get install -y ffmpeg", "zsh -c 'kill 4242'"] {
+    match answered(command, SUPERVISOR, &stand).await {
+      Answered::Refused(why) => assert!(why.contains("BMO_APPROVAL="), "{command}: {why}"),
+      Answered::Sent(_) => panic!("{command} ran unapproved"),
+    }
+  }
+
+  assert_eq!(
+    stand.questions.lock().unwrap()[0],
+    asked_text("pkill -f bmo-web"),
+    "the question asks of the very command"
+  );
+
+  // A job's own shell, and a supervisor's reading commands, are not asked about.
+  assert!(matches!(answered("ps -ef", SUPERVISOR, &stand).await, Answered::Sent(_)));
+  assert!(matches!(answered("bmo job stop 7", SUPERVISOR, &stand).await, Answered::Sent(_)));
+  assert_eq!(stand.questions.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn a_supervisors_kill_runs_once_the_owner_approved_that_very_command() {
+  let stand = Stand {
+    approved: Some(1),
+    ..Stand::default()
+  };
+
+  assert!(matches!(answered("pkill -f bmo-web", SUPERVISOR, &stand).await, Answered::Refused(_)));
+  assert!(matches!(
+    answered("BMO_APPROVAL=1 pkill -f bmo-web", SUPERVISOR, &stand).await,
+    Answered::Sent(_)
+  ));
+
+  // Another command never rides on the approval, and an unanswered question approves nothing.
+  assert!(matches!(
+    answered("BMO_APPROVAL=1 pkill -f bmo-agency", SUPERVISOR, &stand).await,
+    Answered::Refused(_)
+  ));
+  assert!(matches!(
+    answered("BMO_APPROVAL=2 kill 9", SUPERVISOR, &Stand::default()).await,
+    Answered::Refused(_)
+  ));
 }

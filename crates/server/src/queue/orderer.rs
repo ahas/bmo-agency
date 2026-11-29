@@ -179,6 +179,24 @@ impl JobService {
     self.member(&format!("/questions/{id}")).await
   }
 
+  /// A question put to the job service (its docs/api.md, `POST /questions`): the number it was given.
+  pub async fn ask(&self, question: &Value) -> Result<i64, String> {
+    let answer = reqwest::Client::new()
+      .post(format!("{}/questions", self.url))
+      .bearer_auth(&self.token)
+      .json(question)
+      .send()
+      .await
+      .map_err(|why| why.to_string())?;
+    let status = answer.status().as_u16();
+    let read: Value = answer.json().await.unwrap_or(Value::Null);
+
+    read["id"]
+      .as_i64()
+      .filter(|_| status == 201)
+      .ok_or_else(|| format!("the job service answered {status} to /questions: {read}"))
+  }
+
   /// The orderer of an item as the job service answers it: its own room, else its parent's up the chain,
   /// each parent read by its number; the owner's private room where the chain reaches no room, an item the
   /// service no longer holds, an item already passed, or the policy's depth.

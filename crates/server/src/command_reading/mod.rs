@@ -6,6 +6,7 @@
 
 pub mod habits;
 pub mod job_guard;
+pub mod machine_change;
 pub mod reading;
 pub mod records;
 pub mod removal;

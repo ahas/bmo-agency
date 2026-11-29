@@ -26,6 +26,7 @@ mod role_sessions;
 mod command_reading {
   mod habits;
   mod job_guard;
+  mod machine_change;
   mod reading;
   mod records;
   mod removal;
