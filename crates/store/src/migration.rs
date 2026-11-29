@@ -20,6 +20,7 @@ mod m20271129_000004_agent_label;
 mod m20271129_000005_queue_notices;
 mod m20271129_000006_transliterator_own_road;
 mod m20271129_000007_card_window;
+mod m20271129_000008_node_owners;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -81,9 +82,12 @@ pub const TRANSLITERATOR_OWN_ROAD: &str = m20271129_000006_transliterator_own_ro
 /// The migration that takes a card service's registrations' own window away.
 pub const CARD_WINDOW: &str = m20271129_000007_card_window::NAME;
 
+/// The migration that names the co-owned mark, gives an account its default node and stands the units' nodes.
+pub const NODE_OWNERS: &str = m20271129_000008_node_owners::NAME;
+
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 68] = [
+pub const OWN_TABLES: [&str; 69] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -119,6 +123,7 @@ pub const OWN_TABLES: [&str; 68] = [
   "card_demands",
   "node_workplaces",
   "person_nodes",
+  "unit_nodes",
   "agent_attachments",
   "mcp_servers",
   "node_rotation",
@@ -291,6 +296,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271129_000005_queue_notices::Migration),
       Box::new(m20271129_000006_transliterator_own_road::Migration),
       Box::new(m20271129_000007_card_window::Migration),
+      Box::new(m20271129_000008_node_owners::Migration),
     ]
   }
 

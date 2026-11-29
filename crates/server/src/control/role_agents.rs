@@ -377,13 +377,11 @@ async fn filed(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result
   Ok(())
 }
 
-// The home node judged: a hub node the node service keeps. A node some account's records name is that
-// account's — a person's own machine among them — and takes an agent only of an account standing among its
-// owners, the super-administrator's call included: no one places an agent on another person's PC. A node no
-// record names is the platform's own, this machine among them, and takes an agent only the platform's call
-// writes home to it; a person's call never stands its agent there (docs/person-nodes.md, 「Which node is a
-// person's」; docs/role-agents.md, 「What an agent is」).
-async fn home_judged(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result<(), Refused> {
+// The home node judged: a hub node the node service keeps, and an owned node the agent's account is among the
+// owners of, whoever writes it, the super-administrator's call included: an agent of no account stands on a node
+// the administrator's account owns. A shared node, one no record names, takes no agent, since agents run on owned
+// nodes alone (docs/person-nodes.md, 「Shared nodes and owned nodes」; docs/role-agents.md, 「What an agent is」).
+async fn home_judged(ground: &Ground, agent: &mut RoleAgent) -> Result<(), Refused> {
   let Some(node) = agent.home_node.clone() else {
     return Ok(());
   };
@@ -418,32 +416,16 @@ async fn home_judged(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> 
 
   let owners = crate::person_nodes::owners_of(&ground.db, &node).await?;
 
-  if owners.is_empty() {
-    return if acting == Acting::Platform {
-      Ok(())
-    } else {
-      Err(unprocessable(format!(
-        "{node} is a platform node: a person's agent runs on the person's own machine, so name a node the \
-         agent's account stands on, or leave homeNode null for this machine"
-      )))
-    };
-  }
-
   let account = agent.owner_account.map(|account| account.to_string());
+  let administrators = match account {
+    Some(_) => None,
+    None => crate::account_isolation::administrator(&ground.db).await?,
+  };
 
-  if account.as_deref().is_some_and(|account| owners.iter().any(|owner| owner == account)) {
-    return Ok(());
+  match crate::person_nodes::home_refused(&node, &owners, account.as_deref(), administrators.as_deref()) {
+    None => Ok(()),
+    Some(why) => Err(unprocessable(why)),
   }
-
-  Err(unprocessable(format!(
-    "{node} belongs to account {}; an agent of {} cannot stand there, whoever writes it: name a node {} stands \
-     on, or file the agent under the account {node} belongs to",
-    owners.join(", account "),
-    account.as_deref().unwrap_or("the deployment"),
-    account
-      .as_deref()
-      .map_or_else(|| "no account".to_owned(), |account| format!("account {account}"))
-  )))
 }
 
 /// A role whose seats changed lets in at once the reserved slots a seat more frees.
@@ -580,7 +562,7 @@ impl Route for RoleAgentCreate {
     }
 
     filed(call.ground(), acting, &mut agent).await?;
-    home_judged(call.ground(), acting, &mut agent).await?;
+    home_judged(call.ground(), &mut agent).await?;
     written_alone(call.ground(), &agent, true).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
@@ -610,7 +592,7 @@ impl Route for RoleAgentChange {
     let acting = Acting::of(&call)?;
 
     filed(call.ground(), acting, &mut agent).await?;
-    home_judged(call.ground(), acting, &mut agent).await?;
+    home_judged(call.ground(), &mut agent).await?;
     written_alone(call.ground(), &agent, false).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);

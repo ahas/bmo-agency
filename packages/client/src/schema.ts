@@ -2318,11 +2318,46 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set the node an account's runs stand on. */
+        /** Set one node an account owns, beside its others: co-owned, its own machine, its default. */
         put: operations["putPersonNode"];
         post?: never;
-        /** Take an account's node away. */
+        /** Take an account's nodes away, or one of them. */
         delete: operations["deletePersonNode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/unit-nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every unit's nodes, by unit and node. */
+        get: operations["listUnitNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/unit-nodes/{unit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give a unit a node, beside the ones it holds. */
+        put: operations["putUnitNode"];
+        post?: never;
+        /** Take a node from a unit. */
+        delete: operations["deleteUnitNode"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2746,7 +2781,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether a caller reaches a node: its owners, the caller's account and the administrator's grant. */
+        /** Whether a caller reaches a node: its owners, whether it is shared, its units, the caller's account and the administrator's grant. */
         get: operations["getNodeAccess"];
         put?: never;
         post?: never;
@@ -6548,17 +6583,22 @@ export interface components {
             items: components["schemas"]["PersonNode"][];
             more: boolean;
         };
-        /** @description PersonNode: the node an account's runs stand on. */
+        /** @description PersonNode: one owned node an account is an owner of. */
         PersonNode: {
             ownerAccount: string;
             node: string;
-            /** @description Whether the administrator declared the node shared for the account. */
-            shared: boolean;
+            /** @description Whether the node is co-owned with other accounts for the account. */
+            coOwned: boolean;
             /**
              * @description Whether this is the account's own machine.
              * @default false
              */
             own: boolean;
+            /**
+             * @description Whether this is the account's default node, the one its runs are placed on; one an account at most.
+             * @default false
+             */
+            default: boolean;
             /**
              * Format: int64
              * @description epoch milliseconds
@@ -6571,12 +6611,39 @@ export interface components {
             linked: boolean;
         };
         /**
-         * @description The body that sets an account's node: a hub node the node service keeps, and whether it is shared with other
-         *     accounts, false where left out.
+         * @description The body that sets one node of an account: a hub node the node service keeps, any node it keeps for the
+         *     administrator's account, and the record's marks, each false where left out.
          */
         PersonNodeAsk: {
             node: string;
+            /** @description Whether the node is co-owned with other accounts for the account. */
+            coOwned?: boolean | null;
+            /** @description The co-owned mark under its older name, read the same. */
             shared?: boolean | null;
+            /** @description Whether the node is the account's own machine. */
+            own?: boolean | null;
+            /** @description Whether the node is the account's default node, clearing the mark on its others. */
+            default?: boolean | null;
+        };
+        /** @description UnitNodeList: every unit's nodes, by unit and node. */
+        UnitNodeList: {
+            items: components["schemas"]["UnitNode"][];
+            more: boolean;
+        };
+        /** @description UnitNode: one node an organisation unit holds. */
+        UnitNode: {
+            /** Format: int64 */
+            unit: number;
+            node: string;
+            /**
+             * Format: int64
+             * @description epoch milliseconds
+             */
+            setAt: number;
+        };
+        /** @description The body that gives a unit a node. */
+        UnitNodeAsk: {
+            node: string;
         };
         /** @description PersonalAppList: an account's personal apps, and whether its PC was reached for the versions it keeps. */
         PersonalAppList: {
@@ -7047,15 +7114,31 @@ export interface components {
         /** @description NodeAccess: whether a caller reaches a node, as the node service's tool asks it before it runs a command there. */
         NodeAccess: {
             node: string;
-            /** @description The accounts whose record names the node; none for a node that is no person's. */
+            /** @description The accounts whose record names the node, or whose isolation node it is. */
             owners: string[];
+            /**
+             * @description Whether the node is shared: no account's record and no unit's names it.
+             * @default false
+             */
+            shared: boolean;
+            /**
+             * @description The units holding the node, by id.
+             * @default []
+             */
+            units: number[];
             agent: string;
             /** @description The account the caller acts for; null for the deployment's own. */
             account: string | null;
-            /** @description Whether the caller holds the administrator's grant, which reaches every node. */
+            /**
+             * @description Whether the caller holds the administrator's grant, which reaches the shared nodes and the nodes the
+             *     administrator's account owns.
+             */
             administrator: boolean;
             reaches: boolean;
-            /** @description The node path of the caller's account's workplace root where its record names the node shared; null otherwise. */
+            /**
+             * @description The node path of the caller's account's workplace root where its record names the node co-owned; null
+             *     otherwise.
+             */
             root: string | null;
         };
         /** @description Slots: every role's slots. */
@@ -7925,6 +8008,15 @@ export interface components {
         };
         /** @description not-found */
         NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description not-in-unit */
+        NotInUnit: {
             headers: {
                 [name: string]: unknown;
             };
@@ -13436,6 +13528,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["NodeTaken"];
             422: components["responses"]["NotAHubNode"];
             502: components["responses"]["UpstreamFailed"];
@@ -13443,7 +13536,9 @@ export interface operations {
     };
     deletePersonNode: {
         parameters: {
-            query?: never;
+            query?: {
+                node?: string;
+            };
             header?: never;
             path: {
                 ownerAccount: string;
@@ -13461,6 +13556,84 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listUnitNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitNodeList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    putUnitNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitNodeAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitNode"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["NodeTaken"];
+            422: components["responses"]["NotAHubNode"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    deleteUnitNode: {
+        parameters: {
+            query: {
+                node: string;
+            };
+            header?: never;
+            path: {
+                unit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
         };
     };
     listPersonalApps: {

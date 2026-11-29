@@ -6,14 +6,16 @@ use std::path::Path;
 use super::{Answer, VerbError, service};
 use crate::person_nodes;
 
-/// Every account's node with no account named; the node named set for the account, shared with other accounts where
-/// `shared` says so and marked its own machine where `own` does, or its node taken away.
+/// Every account's node with no account named; the node named set for the account with the marks given — co-owned
+/// with other accounts, its own machine, its default node — or its nodes taken away. The verb is the deployment's
+/// own call, which a unit's node does not take: whether the account stands in the unit is the chain's to say, so
+/// such a designation goes through `PUT /person-nodes/{ownerAccount}` (docs/person-nodes.md, 「An organisation's
+/// nodes」).
 pub async fn person_node(
   data_root: &Path,
   account: Option<String>,
   node: Option<String>,
-  shared: bool,
-  own: bool,
+  marks: person_nodes::Marks,
   clear: bool,
 ) -> Result<Answer, VerbError> {
   let service = service(data_root).await?;
@@ -32,15 +34,16 @@ pub async fn person_node(
         every
           .iter()
           .map(|one| {
-            let shared = if one.shared { " (shared)" } else { "" };
+            let co_owned = if one.co_owned { " (co-owned)" } else { "" };
             let own = if one.own { " (own)" } else { "" };
+            let default = if one.is_default { " (default)" } else { "" };
 
-            format!("{:<12} {}{own}{shared}", one.owner_account, one.node)
+            format!("{:<12} {}{own}{co_owned}{default}", one.owner_account, one.node)
           })
           .collect::<Vec<_>>(),
       ))
     }
-    (Some(account), None, true) if !shared => {
+    (Some(account), None, true) if marks == person_nodes::Marks::default() => {
       if !person_nodes::clear(db, &account).await.map_err(refused)? {
         return Err(VerbError::Refused(format!("account {account} has no node")));
       }
@@ -52,25 +55,39 @@ pub async fn person_node(
 
       let nodes = super::node_service(data_root, &service);
 
-      if let Some(why) = person_nodes::refusal(nodes.as_ref(), &node).await.map_err(unanswered)? {
+      let administrators =
+        crate::account_isolation::owners_own(db, &account).await.map_err(refused)?;
+
+      if let Some(why) = person_nodes::refusal(nodes.as_ref(), &node, administrators).await.map_err(unanswered)? {
         return Err(VerbError::Refused(why));
       }
 
-      if let Err(taken) = person_nodes::set(db, &account, &node, shared, own).await.map_err(refused)? {
+      let units = person_nodes::units_of(db, &node).await.map_err(refused)?;
+
+      if !units.is_empty() {
+        return Err(VerbError::Refused(format!(
+          "{node} is an organisation unit's node: designate an account onto it through PUT /person-nodes, which asks \
+           the chain whether the account stands in the unit"
+        )));
+      }
+
+      if let Err(taken) = person_nodes::set(db, &account, &node, marks).await.map_err(refused)? {
         return Err(VerbError::Refused(taken.to_string()));
       }
 
-      let alongside = match (own, shared) {
+      let alongside = match (marks.own, marks.co_owned) {
         (true, _) => ", its own machine",
-        (false, true) => ", shared with other accounts",
+        (false, true) => ", co-owned with other accounts",
         (false, false) => "",
       };
+      let alongside = if marks.default { format!("{alongside}, its default node") } else { alongside.to_owned() };
 
       Ok(Answer::from(vec![format!("account {account}: its runs stand on {node}{alongside}")]))
     }
     _ => Err(VerbError::Refused(
-      "name an account and a node to set, with --own for the account's own machine or --shared to share the node \
-       with other accounts, an account with --clear to take its nodes away, or nothing to list"
+      "name an account and a node to set, with --own for the account's own machine, --co-owned to own the node \
+       with other accounts and --default for the node its runs are placed on, an account with --clear to take its \
+       nodes away, or nothing to list"
         .into(),
     )),
   }

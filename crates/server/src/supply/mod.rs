@@ -865,7 +865,7 @@ async fn next_walked_source(
 
     if !platform_open(ground, account, &chosen.provider, &chosen.model).await? {
       let shared = chosen.provider == CLAUDE_CODE
-        && crate::person_nodes::shared_node(&ground.db, &account.to_string()).await?.is_some();
+        && crate::person_nodes::co_owned_node(&ground.db, &account.to_string()).await?.is_some();
       let (why, reason) = if shared {
         (
           Shortfall::SharedNode,

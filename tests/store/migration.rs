@@ -7,9 +7,9 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
   AGENT_FALLBACKS, AGENT_LABEL, BASELINE, BEFORE, CARD_WINDOW, FRONT_TABLES_GONE, JOB_END_CAUSE,
-  JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES,
-  SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, TRANSLITERATOR_OWN_ROAD,
-  UNIT_REACH,
+  JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE,
+  QUEUE_NOTICES, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG,
+  TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -30,6 +30,7 @@ const AGENT_FALLBACKS_SQL: &str = include_str!("../../crates/store/src/migration
 const AGENT_LABEL_SQL: &str = include_str!("../../crates/store/src/migration/agent_label.sql");
 const QUEUE_NOTICES_SQL: &str = include_str!("../../crates/store/src/migration/queue_notices.sql");
 const CARD_WINDOW_SQL: &str = include_str!("../../crates/store/src/migration/card_window.sql");
+const NODE_OWNERS_SQL: &str = include_str!("../../crates/store/src/migration/node_owners.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -241,6 +242,7 @@ fn every_run() -> Vec<String> {
       QUEUE_NOTICES.to_owned(),
       TRANSLITERATOR_OWN_ROAD.to_owned(),
       CARD_WINDOW.to_owned(),
+      NODE_OWNERS.to_owned(),
     ])
     .collect()
 }
@@ -290,6 +292,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(AGENT_LABEL_SQL).await.unwrap();
   laid.db().execute_unprepared(QUEUE_NOTICES_SQL).await.unwrap();
   laid.db().execute_unprepared(CARD_WINDOW_SQL).await.unwrap();
+  laid.db().execute_unprepared(NODE_OWNERS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -334,4 +337,63 @@ async fn an_install_short_of_the_last_release_before_the_baseline_is_refused() {
   assert!(refused.contains(BEFORE[2]), "{refused}");
   assert_eq!(recorded(db).await, BEFORE[..3]);
   assert_eq!(shape(db).await, before);
+}
+
+// "the node owners migration keeps every account's records, the co-owned mark under its new name, and marks each
+// account's own node, else its newest record, its default"
+#[tokio::test]
+async fn the_node_owners_migration_keeps_every_record_and_marks_the_node_that_placed_each_account_its_default()
+ {
+  let laid = Scratch::blank().await;
+  let db = laid.db();
+
+  for sql in [
+    SCHEMA,
+    OWNERSHIP_SQL,
+    SEAT_UNITS_SQL,
+    UNIT_REACH_SQL,
+    SUBJECT_SETTINGS_SQL,
+    FRONT_TABLES_GONE_SQL,
+    SUPERVISOR_NAME_TAG_SQL,
+    SUPERVISOR_ACCOUNTS_SQL,
+    JOB_START_TOLD_SQL,
+    JOB_END_CAUSE_SQL,
+    AGENT_FALLBACKS_SQL,
+    AGENT_LABEL_SQL,
+    QUEUE_NOTICES_SQL,
+    CARD_WINDOW_SQL,
+  ] {
+    db.execute_unprepared(sql).await.unwrap();
+  }
+  db.execute_unprepared(
+    r#"INSERT INTO "person_nodes" ("owner_account", "node", "set_at", "shared", "own") VALUES
+         ('1', 'pc-a', 3, true, false), ('7', 'pc-a', 2, true, false),
+         ('60', 'u4', 1, true, false), ('8', 'box', 9, false, false), ('8', 'pc-8', 1, false, true)"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(NODE_OWNERS_SQL).await.unwrap();
+
+  let rows = db
+    .query_all(Statement::from_string(
+      DbBackend::Postgres,
+      r#"SELECT "owner_account" || ' ' || "node" || ' ' || "co_owned"::text || ' ' || "is_default"::text AS "row"
+         FROM "person_nodes" ORDER BY "owner_account", "node""#,
+    ))
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| row.try_get::<String>("", "row").unwrap())
+    .collect::<Vec<_>>();
+
+  assert_eq!(
+    rows,
+    [
+      "1 pc-a true true",
+      "60 u4 true true",
+      "7 pc-a true true",
+      "8 box false false",
+      "8 pc-8 false true",
+    ]
+  );
 }

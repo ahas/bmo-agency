@@ -18,7 +18,19 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
 
   std::fs::create_dir_all(&data).unwrap();
   supervisor(scratch.db(), "u7", &[("owner_account", 7i64.into())]).await;
-  person_nodes::set(scratch.db(), "7", "pc-7", true, false).await.unwrap().unwrap();
+  person_nodes::set(
+    scratch.db(),
+    "7",
+    "pc-7",
+    person_nodes::Marks {
+      co_owned: true,
+      own: false,
+      default: false,
+    },
+  )
+  .await
+  .unwrap()
+  .unwrap();
   scratch
     .run(
       r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
@@ -44,6 +56,8 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
     NodeAccess {
       node: "pc-7".into(),
       owners: vec!["7".into()],
+      shared: false,
+      units: vec![],
       agent: "u7".into(),
       account: Some("7".into()),
       administrator: false,
@@ -59,6 +73,8 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
     NodeAccess {
       node: "pc-7".into(),
       owners: vec!["7".into()],
+      shared: false,
+      units: vec![],
       agent: String::new(),
       account: None,
       administrator: false,

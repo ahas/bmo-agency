@@ -24,11 +24,15 @@ use crate::peers::node::{NodeKind, NodeService};
 pub struct PersonNode {
   pub owner_account: String,
   pub node: String,
-  /// Whether the administrator declared the node shared for the account, which lets other accounts' shared records
+  /// Whether the node is co-owned with other accounts for the account, which lets other accounts' co-owned records
   /// name it too and gives the account a root of its own there.
-  pub shared: bool,
-  /// Whether this is the account's own machine, the node it is bound to and no other account stands on.
+  pub co_owned: bool,
+  /// Whether this is the account's own machine, the node it is bound to, which takes another account only co-owned
+  /// on its owner's call.
   pub own: bool,
+  /// Whether this is the account's default node, the one its runs are placed on; one an account at most.
+  #[serde(rename = "default")]
+  pub is_default: bool,
   /// When it was set, in epoch milliseconds.
   pub set_at: i64,
 }
@@ -37,8 +41,9 @@ fn of_row(row: &sea_orm::QueryResult) -> Result<PersonNode, sea_orm::DbErr> {
   Ok(PersonNode {
     owner_account: row.try_get("", "owner_account")?,
     node: row.try_get("", "node")?,
-    shared: row.try_get("", "shared")?,
+    co_owned: row.try_get("", "co_owned")?,
     own: row.try_get("", "own")?,
+    is_default: row.try_get("", "is_default")?,
     set_at: row.try_get("", "set_at")?,
   })
 }
@@ -58,14 +63,15 @@ pub async fn every(db: &DatabaseConnection) -> Result<Vec<PersonNode>, Refusal> 
   Ok(rows.iter().map(of_row).collect::<Result<_, _>>()?)
 }
 
-/// The node an account's runs stand on: the newest of the nodes its records name, else its isolation node;
+/// The node an account's runs stand on: its default node, else its own node, else the newest of the nodes its records
+/// name, else its isolation node;
 /// none for the administrator's account, whose runs are the owner's own (docs/account-isolation.md,
 /// 「The scope」).
 pub async fn node_of<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<String>, Refusal> {
   let row = one(
     db,
     r#"SELECT "node" FROM "person_nodes"
-       WHERE "owner_account" = $1 ORDER BY "own" DESC, "set_at" DESC, "node" LIMIT 1"#,
+       WHERE "owner_account" = $1 ORDER BY "is_default" DESC, "own" DESC, "set_at" DESC, "node" LIMIT 1"#,
     vec![account.into()],
   )
   .await?;
@@ -88,8 +94,8 @@ pub async fn supervisor_node<C: ConnectionTrait>(
 }
 
 /// The node the runs of an account stand on, given the nodes its records name: the administrator's account
-/// stands on this machine and no record carries it away, its runs being the owner's own; for any other, its
-/// own node, else the newest of its other designations, else its isolation node; none for no account.
+/// stands on this machine and no record carries it away, its runs being the owner's own; for any other, the node
+/// its records place it on, else its isolation node; none for no account.
 pub async fn placed_for<C: ConnectionTrait>(
   db: &C,
   account: Option<&str>,
@@ -104,7 +110,7 @@ pub async fn placed_for<C: ConnectionTrait>(
   Ok(recorded.or_else(|| Some(crate::account_isolation::node_name(account))))
 }
 
-/// Why a record cannot name a node: another account's record names it, and the two are not both shared.
+/// Why a record cannot name a node: another account's record names it, and the two are not both co-owned.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Taken {
   pub node: String,
@@ -116,30 +122,43 @@ impl std::fmt::Display for Taken {
   fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(
       out,
-      "{} is account {}'s node; accounts share a node only where each one's record is shared: mark both shared, or \
-       choose another node",
+      "{} is account {}'s node; accounts own a node together only where each one's record is co-owned: mark both \
+       co-owned, or choose another node",
       self.node, self.by
     )
   }
 }
 
+/// The marks a record is set with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+  pub co_owned: bool,
+  pub own: bool,
+  pub default: bool,
+}
+
 /// One node of an account set, beside the ones its other records name: `own` marks it the account's own
-/// machine, which the account has one of and no other account stands on; any other record is a designation,
-/// the account onto a node it may share with others. Why it cannot be: the node is another account's own
-/// machine, or another account's alone-claiming record names it and the two are not both shared.
+/// machine, which the account has one of; any other record is a designation, the account onto a node it may
+/// co-own with others; `default` marks the node its runs are placed on, clearing the mark on its others. Why it
+/// cannot be: the node is another account's own machine and this record claims it as its own too, or another
+/// account's record names it and the two are not both co-owned.
 pub async fn set(
   db: &DatabaseConnection,
   account: &str,
   node: &str,
-  shared: bool,
-  own: bool,
+  marks: Marks,
 ) -> Result<Result<PersonNode, Taken>, Refusal> {
+  let Marks {
+    co_owned,
+    own,
+    default,
+  } = marks;
   let taken = one(
     db,
     r#"SELECT "owner_account" FROM "person_nodes"
-       WHERE "node" = $1 AND "owner_account" <> $2 AND ("own" OR NOT ($3 AND "shared"))
+       WHERE "node" = $1 AND "owner_account" <> $2 AND (($4 AND "own") OR NOT ($3 AND "co_owned"))
        ORDER BY "own" DESC, "owner_account" LIMIT 1"#,
-    vec![node.into(), account.into(), shared.into()],
+    vec![node.into(), account.into(), co_owned.into(), own.into()],
   )
   .await?;
 
@@ -161,28 +180,40 @@ pub async fn set(
     .await?;
   }
 
+  if default {
+    run(
+      db,
+      r#"UPDATE "person_nodes" SET "is_default" = false
+         WHERE "owner_account" = $1 AND "is_default" AND "node" <> $2"#,
+      vec![account.into(), node.into()],
+    )
+    .await?;
+  }
+
   run(
     db,
-    r#"INSERT INTO "person_nodes" ("owner_account", "node", "shared", "own", "set_at") VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT ("owner_account", "node") DO UPDATE SET "shared" = $3, "own" = $4, "set_at" = $5"#,
-    vec![account.into(), node.into(), shared.into(), own.into(), at.into()],
+    r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "own", "is_default", "set_at")
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT ("owner_account", "node") DO UPDATE SET "co_owned" = $3, "own" = $4, "is_default" = $5, "set_at" = $6"#,
+    vec![account.into(), node.into(), co_owned.into(), own.into(), default.into(), at.into()],
   )
   .await?;
 
   Ok(Ok(PersonNode {
     owner_account: account.to_owned(),
     node: node.to_owned(),
-    shared,
+    co_owned,
     own,
+    is_default: default,
     set_at: at,
   }))
 }
 
-/// Whether an account's record names `node` shared, which gives the account a root of its own there.
-pub async fn shares<C: ConnectionTrait>(db: &C, account: &str, node: &str) -> Result<bool, Refusal> {
+/// Whether an account's record names `node` co-owned, which gives the account a root of its own there.
+pub async fn co_owns<C: ConnectionTrait>(db: &C, account: &str, node: &str) -> Result<bool, Refusal> {
   let row = one(
     db,
-    r#"SELECT 1 AS "one" FROM "person_nodes" WHERE "owner_account" = $1 AND "node" = $2 AND "shared""#,
+    r#"SELECT 1 AS "one" FROM "person_nodes" WHERE "owner_account" = $1 AND "node" = $2 AND "co_owned""#,
     vec![account.into(), node.into()],
   )
   .await?;
@@ -190,11 +221,11 @@ pub async fn shares<C: ConnectionTrait>(db: &C, account: &str, node: &str) -> Re
   Ok(row.is_some())
 }
 
-/// The node an account's record names where another account's record names it too: a node several accounts share,
+/// The node an account's record names where another account's record names it too: a node several accounts co-own,
 /// where every program runs as the node's one user and reads what every other program there holds, so no login
 /// lent to the account is ever placed there (docs/supply.md, 「The lendable accounts」); none where the account's
 /// node is its own.
-pub async fn shared_node<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<String>, Refusal> {
+pub async fn co_owned_node<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<String>, Refusal> {
   let row = one(
     db,
     r#"SELECT p."node" FROM "person_nodes" p
@@ -207,7 +238,7 @@ pub async fn shared_node<C: ConnectionTrait>(db: &C, account: &str) -> Result<Op
   Ok(row.map(|row| row.try_get("", "node")).transpose()?)
 }
 
-/// Each supervisor of an account whose record names `node` shared, with that account, by name: the supervisors whose
+/// Each supervisor of an account whose record names `node` co-owned, with that account, by name: the supervisors whose
 /// folders stand under their account's root on the node.
 pub async fn sharing_supervisors<C: ConnectionTrait>(
   db: &C,
@@ -217,7 +248,7 @@ pub async fn sharing_supervisors<C: ConnectionTrait>(
     db,
     r#"SELECT s."name", p."owner_account" FROM "supervisors" s
        JOIN "person_nodes" p ON p."owner_account" = s."owner_account"::text
-       WHERE p."node" = $1 AND p."shared"
+       WHERE p."node" = $1 AND p."co_owned"
        ORDER BY s."name""#,
     vec![node.into()],
   )
@@ -250,8 +281,13 @@ pub async fn clear_one(db: &DatabaseConnection, account: &str, node: &str) -> Re
 }
 
 /// Why a node cannot be an account's, or none where the node service keeps it as a hub node reserved for no
-/// service: a person's machine.
-pub async fn refusal(nodes: &dyn NodeService, node: &str) -> Result<Option<String>, PeerFault> {
+/// service: a person's machine. For the administrator's account, `any_kind`, any node the service keeps reserved
+/// for no service will do, since its records place no run and only say which machines it owns.
+pub async fn refusal(
+  nodes: &dyn NodeService,
+  node: &str,
+  any_kind: bool,
+) -> Result<Option<String>, PeerFault> {
   let kept = nodes.node_reads().await?.into_iter().find(|read| read.name == node);
 
   Ok(match kept {
@@ -259,7 +295,7 @@ pub async fn refusal(nodes: &dyn NodeService, node: &str) -> Result<Option<Strin
       "{node} is no node the node service keeps: name one the console's node screen lists, or join the machine to the \
        hub first"
     )),
-    Some(read) if read.kind != NodeKind::Jake => Some(format!(
+    Some(read) if read.kind != NodeKind::Jake && !any_kind => Some(format!(
       "{node} is no hub node, so it is no person's machine: name a hub node the console's node screen lists, \
          or join the machine to the hub first"
     )),
@@ -281,7 +317,7 @@ pub async fn supervisors_placed(db: &DatabaseConnection) -> Result<Vec<(String, 
        LEFT JOIN LATERAL (
          SELECT "node" FROM "person_nodes" q
          WHERE q."owner_account" = s."owner_account"::text
-         ORDER BY q."set_at" DESC, q."node" LIMIT 1
+         ORDER BY q."is_default" DESC, q."own" DESC, q."set_at" DESC, q."node" LIMIT 1
        ) p ON TRUE
        ORDER BY s."name""#,
     vec![],
@@ -466,18 +502,25 @@ pub async fn acting_for<C: ConnectionTrait>(
 pub struct Access {
   pub node: String,
   pub owners: Vec<String>,
+  /// Whether the node is shared: no account's record and no unit's names it, so it is the platform's own.
+  pub shared: bool,
+  /// The units holding the node, by id.
+  pub units: Vec<i64>,
   pub agent: String,
   /// The account the caller acts for; none for the deployment's own.
   pub account: Option<String>,
-  /// Whether it holds the administrator's grant, which reaches every node.
+  /// Whether it holds the administrator's grant, which reaches the shared nodes and the nodes the administrator's
+  /// account owns.
   pub administrator: bool,
   pub reaches: bool,
-  /// The node path of the workplace root of the caller's account, where its record names the node shared and the
+  /// The node path of the workplace root of the caller's account, where its record names the node co-owned and the
   /// node's workplace is set up; the node tool runs the caller's command inside it.
   pub root: Option<String>,
 }
 
-/// Whether `caller` reaches `node`: where it holds the administrator's grant, or its account owns the node.
+/// Whether `caller` reaches `node` (docs/person-nodes.md, 「Who reaches a node」): where its account owns the node;
+/// or where it holds the administrator's grant and the node is shared or the administrator's account owns it. The
+/// grant reaches no other owned node: the super-administrator holds nothing on a node by being one.
 pub async fn access<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
@@ -485,14 +528,20 @@ pub async fn access<C: ConnectionTrait>(
   caller: Caller<'_>,
 ) -> Result<Access, Refusal> {
   let owners = owners_of(db, node).await?;
+  let units = units_of(db, node).await?;
+  let shared = owners.is_empty() && units.is_empty();
   let ActingFor {
     account,
     administrator,
     ..
   } = acting_for(db, data_root, caller).await?;
-  let reaches = administrator || account.as_ref().is_some_and(|account| owners.contains(account));
+  let owns = |account: &str| owners.iter().any(|owner| owner == account);
+  let administrators =
+    if administrator { crate::account_isolation::administrator(db).await? } else { None };
+  let reaches = account.as_deref().is_some_and(owns)
+    || administrator && (shared || administrators.as_deref().is_some_and(owns));
   let root = match &account {
-    Some(account) if shares(db, account, node).await? => crate::watches::links::node_root(db, node)
+    Some(account) if co_owns(db, account, node).await? => crate::watches::links::node_root(db, node)
       .await?
       .map(|node_root| account_root(&node_root, account)),
     _ => None,
@@ -501,12 +550,337 @@ pub async fn access<C: ConnectionTrait>(
   Ok(Access {
     node: node.to_owned(),
     owners,
+    shared,
+    units,
     agent: caller.agent.to_owned(),
     account,
     administrator,
     reaches,
     root,
   })
+}
+
+/// One unit's node as its record holds it (docs/person-nodes.md, 「An organisation's nodes」).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitNode {
+  pub unit: i64,
+  pub node: String,
+  /// When it was given, in epoch milliseconds.
+  pub set_at: i64,
+}
+
+/// Every unit's nodes, by unit and node.
+pub async fn unit_nodes<C: ConnectionTrait>(db: &C) -> Result<Vec<UnitNode>, Refusal> {
+  let rows = all(db, r#"SELECT * FROM "unit_nodes" ORDER BY "unit", "node""#, vec![]).await?;
+
+  Ok(
+    rows
+      .iter()
+      .map(|row| {
+        Ok(UnitNode {
+          unit: row.try_get("", "unit")?,
+          node: row.try_get("", "node")?,
+          set_at: row.try_get("", "set_at")?,
+        })
+      })
+      .collect::<Result<_, sea_orm::DbErr>>()?,
+  )
+}
+
+/// The units holding `node`, by id.
+pub async fn units_of<C: ConnectionTrait>(db: &C, node: &str) -> Result<Vec<i64>, Refusal> {
+  let rows = all(
+    db,
+    r#"SELECT "unit" FROM "unit_nodes" WHERE "node" = $1 ORDER BY "unit""#,
+    vec![node.into()],
+  )
+  .await?;
+
+  Ok(rows.iter().map(|row| row.try_get("", "unit")).collect::<Result<_, _>>()?)
+}
+
+/// A node given to a unit, beside the ones it holds; the account whose own machine it is where it is one.
+pub async fn give_unit(
+  db: &DatabaseConnection,
+  unit: i64,
+  node: &str,
+) -> Result<Result<UnitNode, Taken>, Refusal> {
+  let own = one(
+    db,
+    r#"SELECT "owner_account" FROM "person_nodes" WHERE "node" = $1 AND "own" ORDER BY "owner_account" LIMIT 1"#,
+    vec![node.into()],
+  )
+  .await?;
+
+  if let Some(row) = own {
+    return Ok(Err(Taken {
+      node: node.to_owned(),
+      by: row.try_get("", "owner_account")?,
+    }));
+  }
+
+  let at = crate::now_ms();
+
+  run(
+    db,
+    r#"INSERT INTO "unit_nodes" ("unit", "node", "set_at") VALUES ($1, $2, $3)
+       ON CONFLICT ("unit", "node") DO UPDATE SET "set_at" = $3"#,
+    vec![unit.into(), node.into(), at.into()],
+  )
+  .await?;
+
+  Ok(Ok(UnitNode {
+    unit,
+    node: node.to_owned(),
+    set_at: at,
+  }))
+}
+
+/// A node taken from a unit; whether the pair stood. The designations onto it stand.
+pub async fn take_unit(db: &DatabaseConnection, unit: i64, node: &str) -> Result<bool, Refusal> {
+  Ok(
+    run(
+      db,
+      r#"DELETE FROM "unit_nodes" WHERE "unit" = $1 AND "node" = $2"#,
+      vec![unit.into(), node.into()],
+    )
+    .await?
+      > 0,
+  )
+}
+
+/// The accounts whose record names `node`, each with whether it is that account's own machine.
+pub async fn records_on<C: ConnectionTrait>(db: &C, node: &str) -> Result<Vec<(String, bool)>, Refusal> {
+  let rows = all(
+    db,
+    r#"SELECT "owner_account", "own" FROM "person_nodes" WHERE "node" = $1 ORDER BY "owner_account""#,
+    vec![node.into()],
+  )
+  .await?;
+
+  Ok(
+    rows
+      .iter()
+      .map(|row| Ok((row.try_get("", "owner_account")?, row.try_get("", "own")?)))
+      .collect::<Result<_, sea_orm::DbErr>>()?,
+  )
+}
+
+/// Who sets a record or gives a unit a node: the deployment's own call, or a person, the administrator among them
+/// judged as the person they are, with whether the console names them the administrator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Setter {
+  Deployment,
+  Person { person: i64, administrator: bool },
+}
+
+impl Setter {
+  /// Whether the call is the platform's: the deployment's own or the administrator's.
+  pub fn platform(self) -> bool {
+    matches!(
+      self,
+      Self::Deployment
+        | Self::Person {
+          administrator: true,
+          ..
+        }
+    )
+  }
+
+  pub fn person(self) -> Option<i64> {
+    match self {
+      Self::Deployment => None,
+      Self::Person { person, .. } => Some(person),
+    }
+  }
+}
+
+/// What holds a node: the units holding it, and the accounts whose record names it, each with whether it is that
+/// account's own machine.
+#[derive(Clone, Copy, Debug)]
+pub struct Held<'a> {
+  pub node: &'a str,
+  pub units: &'a [i64],
+  pub records: &'a [(String, bool)],
+}
+
+/// Why a record cannot be set on the call made (docs/person-nodes.md, 「An organisation's nodes」).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SetRefused {
+  /// A unit's node, and the account stands in none of its units.
+  NotInUnit {
+    node: String,
+    units: Vec<i64>,
+    account: String,
+  },
+  /// A unit's node, and the person setting it heads none of its units.
+  NotHead {
+    node: String,
+    units: Vec<i64>,
+    person: i64,
+  },
+  /// Another account's own machine, and the call is not its owner's.
+  OwnMachine { node: String, owner: String },
+  /// A shared node, and the call is not the platform's.
+  Shared { node: String },
+  /// A node accounts own, and the person setting it is none of them.
+  NotOwner {
+    node: String,
+    owners: Vec<String>,
+    person: i64,
+  },
+}
+
+fn units_named(units: &[i64]) -> String {
+  units.iter().map(i64::to_string).collect::<Vec<_>>().join(", unit ")
+}
+
+impl std::fmt::Display for SetRefused {
+  fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::NotInUnit {
+        node,
+        units,
+        account,
+      } => write!(
+        out,
+        "{node} is held by unit {}, and account {account} stands in none of them: an organisation's node takes \
+         its own people alone",
+        units_named(units)
+      ),
+      Self::NotHead {
+        node,
+        units,
+        person,
+      } => write!(
+        out,
+        "{node} is held by unit {}: only a head of that unit designates anyone onto it, and person {person} heads \
+         none of them",
+        units_named(units)
+      ),
+      Self::OwnMachine { node, owner } => {
+        write!(
+          out,
+          "{node} is account {owner}'s own machine: only its owner names another account onto it"
+        )
+      }
+      Self::Shared { node } => write!(
+        out,
+        "{node} is a shared node, the platform's: only the administrator designates its first owner"
+      ),
+      Self::NotOwner {
+        node,
+        owners,
+        person,
+      } => write!(
+        out,
+        "{node} is owned by account {}: only one of its owners names another account onto it, and person \
+         {person} is none of them",
+        owners.join(", account ")
+      ),
+    }
+  }
+}
+
+/// Whether `setter` may set `account`'s record on the node `held` describes: a unit's node takes the unit's own
+/// people, those `standing` in a holding unit, on the deployment's own call or that of a person who `heads` a
+/// holding unit; any other node with owners takes another account on the deployment's own call or an owner's, a
+/// person's own machine on its own owner's alone, and an account's own record on its own call too; a node no
+/// record names takes its first owner on the platform's call. The administrator is judged as the person it is
+/// wherever the node has an owner or a unit, so it designates no one onto a node it does not own.
+pub fn may_set(
+  setter: Setter,
+  account: &str,
+  held: &Held<'_>,
+  standing: &[i64],
+  heads: bool,
+) -> Result<(), SetRefused> {
+  let node = held.node.to_owned();
+
+  if !held.units.is_empty() {
+    if !held.units.iter().any(|unit| standing.contains(unit)) {
+      return Err(SetRefused::NotInUnit {
+        node,
+        units: held.units.to_vec(),
+        account: account.to_owned(),
+      });
+    }
+
+    return match setter.person() {
+      Some(person) if !heads => Err(SetRefused::NotHead {
+        node,
+        units: held.units.to_vec(),
+        person,
+      }),
+      _ => Ok(()),
+    };
+  }
+
+  let person = setter.person().map(|person| person.to_string());
+  let own = held.records.iter().find(|(owner, own)| *own && owner != account);
+
+  if let Some((owner, _)) = own {
+    return if person.as_deref() == Some(owner.as_str()) {
+      Ok(())
+    } else {
+      Err(SetRefused::OwnMachine {
+        node,
+        owner: owner.clone(),
+      })
+    };
+  }
+
+  if held.records.is_empty() {
+    return if setter.platform() { Ok(()) } else { Err(SetRefused::Shared { node }) };
+  }
+
+  match (setter, person) {
+    (Setter::Deployment, _) => Ok(()),
+    (_, Some(person)) if person == account || held.records.iter().any(|(owner, _)| *owner == person) => {
+      Ok(())
+    }
+    (Setter::Person { person, .. }, _) => Err(SetRefused::NotOwner {
+      node,
+      owners: held.records.iter().map(|(owner, _)| owner.clone()).collect(),
+      person,
+    }),
+  }
+}
+
+/// Why an agent cannot make `node` its home, given the node's owners, or none where it can (docs/role-agents.md,
+/// 「What an agent is」): an agent runs on an owned node alone, one its account is among the owners of, and an agent
+/// of no account, the deployment's own, on one the administrator's account owns; a shared node takes none.
+pub fn home_refused(
+  node: &str,
+  owners: &[String],
+  account: Option<&str>,
+  administrators: Option<&str>,
+) -> Option<String> {
+  if owners.is_empty() {
+    return Some(format!(
+      "{node} is a shared node, owned by no account: an agent runs only on a node its account owns, so designate \
+       the agent's account onto {node} as an owner first, name a node it owns, or leave homeNode null for this \
+       machine"
+    ));
+  }
+
+  let standing = account.or(administrators);
+
+  if standing.is_some_and(|account| owners.iter().any(|owner| owner == account)) {
+    return None;
+  }
+
+  let whose = match account {
+    Some(account) => format!("account {account}"),
+    None => "the deployment, which stands on the administrator's account's nodes,".to_owned(),
+  };
+
+  Some(format!(
+    "{node} belongs to account {}; an agent of {whose} cannot stand there, whoever writes it: name a node it \
+     owns, or designate its account onto {node} as an owner",
+    owners.join(", account ")
+  ))
 }
 
 /// Where a run stands as the store says now: on a node, or on this machine where the node is none; or nowhere,

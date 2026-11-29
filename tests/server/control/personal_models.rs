@@ -181,7 +181,7 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
   for (owner, node) in [("7", "u7pc"), ("8", "u8pc")] {
     scratch
       .run(
-        r#"INSERT INTO "person_nodes" ("owner_account", "node", "shared", "set_at") VALUES ($1, $2, false, 1)"#,
+        r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ($1, $2, false, 1)"#,
         vec![owner.into(), node.into()],
       )
       .await;

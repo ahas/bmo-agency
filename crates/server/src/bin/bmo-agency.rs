@@ -428,12 +428,15 @@ enum NodeVerb {
   Person {
     account: Option<String>,
     node: Option<String>,
-    /// The node is shared with other accounts, each under a root of its own there.
-    #[arg(long)]
-    shared: bool,
-    /// The node is the account's own machine: it has one, and no other account stands on it.
+    /// The node is co-owned with other accounts, each under a root of its own there.
+    #[arg(long, alias = "shared")]
+    co_owned: bool,
+    /// The node is the account's own machine: it has one, and another account comes onto it only co-owned.
     #[arg(long)]
     own: bool,
+    /// The node is the account's default node, the one its runs are placed on.
+    #[arg(long)]
+    default: bool,
     #[arg(long)]
     clear: bool,
   },
@@ -754,11 +757,23 @@ async fn run(verb: Verb) -> ExitCode {
       NodeVerb::Person {
         account,
         node,
-        shared,
+        co_owned,
         own,
+        default,
         clear,
       } => ended(
-        agency_server::verbs::person_node::person_node(&data_root, account, node, shared, own, clear).await,
+        agency_server::verbs::person_node::person_node(
+          &data_root,
+          account,
+          node,
+          agency_server::person_nodes::Marks {
+            co_owned,
+            own,
+            default,
+          },
+          clear,
+        )
+        .await,
       ),
       NodeVerb::Work { step } => ended(work_node::work_node(&data_root, step).await),
     },

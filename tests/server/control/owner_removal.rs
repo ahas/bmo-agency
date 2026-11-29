@@ -226,7 +226,7 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
     .await;
   scratch
     .run(
-      r#"INSERT INTO "person_nodes" ("owner_account", "node", "shared", "set_at") VALUES ('7', 'u7pc', false, 1), ('8', 'u8pc', false, 1)"#,
+      r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('7', 'u7pc', false, 1), ('8', 'u8pc', false, 1)"#,
       vec![],
     )
     .await;

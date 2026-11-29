@@ -208,6 +208,9 @@
       "name": "person-nodes"
     },
     {
+      "name": "unit-nodes"
+    },
+    {
       "name": "personal-apps"
     },
     {
@@ -9636,7 +9639,7 @@
         "tags": [
           "person-nodes"
         ],
-        "summary": "Set the node an account's runs stand on.",
+        "summary": "Set one node an account owns, beside its others: co-owned, its own machine, its default.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9657,6 +9660,9 @@
           "409": {
             "$ref": "#/components/responses/NodeTaken"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "502": {
             "$ref": "#/components/responses/UpstreamFailed"
           }
@@ -9665,6 +9671,9 @@
           "unauthorized",
           "not-a-hub-node",
           "node-taken",
+          "not-in-unit",
+          "forbidden",
+          "access-unchecked",
           "upstream-failed"
         ],
         "parameters": [
@@ -9694,7 +9703,7 @@
         "tags": [
           "person-nodes"
         ],
-        "summary": "Take an account's node away.",
+        "summary": "Take an account's nodes away, or one of them.",
         "responses": {
           "204": {
             "description": "Answered."
@@ -9718,6 +9727,157 @@
             "schema": {
               "type": "string",
               "description": "the account"
+            }
+          },
+          {
+            "name": "node",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the one node taken away, the rest standing"
+            }
+          }
+        ]
+      }
+    },
+    "/unit-nodes": {
+      "get": {
+        "operationId": "listUnitNodes",
+        "tags": [
+          "unit-nodes"
+        ],
+        "summary": "Every unit's nodes, by unit and node.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitNodeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-codes": [
+          "unauthorized"
+        ]
+      }
+    },
+    "/unit-nodes/{unit}": {
+      "put": {
+        "operationId": "putUnitNode",
+        "tags": [
+          "unit-nodes"
+        ],
+        "summary": "Give a unit a node, beside the ones it holds.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitNode"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotAHubNode"
+          },
+          "409": {
+            "$ref": "#/components/responses/NodeTaken"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-a-hub-node",
+          "node-taken",
+          "forbidden",
+          "access-unchecked",
+          "upstream-failed"
+        ],
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the unit's id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnitNodeAsk"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteUnitNode",
+        "tags": [
+          "unit-nodes"
+        ],
+        "summary": "Take a node from a unit.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "forbidden",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the unit's id"
+            }
+          },
+          {
+            "name": "node",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the node taken away"
             }
           }
         ]
@@ -11573,7 +11733,7 @@
         "tags": [
           "person-nodes"
         ],
-        "summary": "Whether a caller reaches a node: its owners, the caller's account and the administrator's grant.",
+        "summary": "Whether a caller reaches a node: its owners, whether it is shared, its units, the caller's account and the administrator's grant.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -22094,13 +22254,18 @@
           "node": {
             "type": "string"
           },
-          "shared": {
+          "coOwned": {
             "type": "boolean",
-            "description": "Whether the administrator declared the node shared for the account."
+            "description": "Whether the node is co-owned with other accounts for the account."
           },
           "own": {
             "type": "boolean",
             "description": "Whether this is the account's own machine.",
+            "default": false
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Whether this is the account's default node, the one its runs are placed on; one an account at most.",
             "default": false
           },
           "setAt": {
@@ -22117,12 +22282,13 @@
         "required": [
           "ownerAccount",
           "node",
-          "shared",
+          "coOwned",
           "own",
+          "default",
           "setAt",
           "linked"
         ],
-        "description": "PersonNode: the node an account's runs stand on."
+        "description": "PersonNode: one owned node an account is an owner of."
       },
       "PersonNodeAsk": {
         "type": "object",
@@ -22130,17 +22296,93 @@
           "node": {
             "type": "string"
           },
+          "coOwned": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the node is co-owned with other accounts for the account."
+          },
           "shared": {
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "The co-owned mark under its older name, read the same."
+          },
+          "own": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the node is the account's own machine."
+          },
+          "default": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the node is the account's default node, clearing the mark on its others."
           }
         },
         "required": [
           "node"
         ],
-        "description": "The body that sets an account's node: a hub node the node service keeps, and whether it is shared with other\naccounts, false where left out."
+        "description": "The body that sets one node of an account: a hub node the node service keeps, any node it keeps for the\nadministrator's account, and the record's marks, each false where left out."
+      },
+      "UnitNodeList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitNode"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "description": "UnitNodeList: every unit's nodes, by unit and node."
+      },
+      "UnitNode": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "node": {
+            "type": "string"
+          },
+          "setAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds"
+          }
+        },
+        "required": [
+          "unit",
+          "node",
+          "setAt"
+        ],
+        "description": "UnitNode: one node an organisation unit holds."
+      },
+      "UnitNodeAsk": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node"
+        ],
+        "description": "The body that gives a unit a node."
       },
       "PersonalAppList": {
         "type": "object",
@@ -23422,7 +23664,21 @@
             "items": {
               "type": "string"
             },
-            "description": "The accounts whose record names the node; none for a node that is no person's."
+            "description": "The accounts whose record names the node, or whose isolation node it is."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether the node is shared: no account's record and no unit's names it.",
+            "default": false
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The units holding the node, by id.",
+            "default": []
           },
           "agent": {
             "type": "string"
@@ -23436,7 +23692,7 @@
           },
           "administrator": {
             "type": "boolean",
-            "description": "Whether the caller holds the administrator's grant, which reaches every node."
+            "description": "Whether the caller holds the administrator's grant, which reaches the shared nodes and the nodes the\nadministrator's account owns."
           },
           "reaches": {
             "type": "boolean"
@@ -23446,12 +23702,14 @@
               "string",
               "null"
             ],
-            "description": "The node path of the caller's account's workplace root where its record names the node shared; null otherwise."
+            "description": "The node path of the caller's account's workplace root where its record names the node co-owned; null\notherwise."
           }
         },
         "required": [
           "node",
           "owners",
+          "shared",
+          "units",
           "agent",
           "account",
           "administrator",
@@ -24993,6 +25251,16 @@
       },
       "NotFound": {
         "description": "not-found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotInUnit": {
+        "description": "not-in-unit",
         "content": {
           "application/json": {
             "schema": {

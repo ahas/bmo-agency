@@ -1077,7 +1077,7 @@ pub async fn carried_for_user(
 
   // A login lent to a person whose node others share would stand where their programs read it, so none is.
   if let Carrying::Lent(borrower) = carrying
-    && crate::person_nodes::shared_node(db, &borrower.to_string()).await?.is_some()
+    && crate::person_nodes::co_owned_node(db, &borrower.to_string()).await?.is_some()
   {
     return Ok(Vec::new());
   }

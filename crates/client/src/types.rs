@@ -4327,17 +4327,20 @@ pub struct WorkNodeList {
   pub more: bool,
 }
 
-/// PersonNode: the node an account's runs stand on.
+/// PersonNode: one owned node an account is an owner of.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonNode {
   pub owner_account: String,
   pub node: String,
-  /// Whether the administrator declared the node shared for the account.
-  pub shared: bool,
+  /// Whether the node is co-owned with other accounts for the account.
+  pub co_owned: bool,
   /// Whether this is the account's own machine.
   #[serde(default)]
   pub own: bool,
+  /// Whether this is the account's default node, the one its runs are placed on; one an account at most.
+  #[serde(default, rename = "default")]
+  pub is_default: bool,
   /// epoch milliseconds
   pub set_at: i64,
   /// Whether the node's link is up now: connected and heard from in the last twenty seconds.
@@ -4864,14 +4867,49 @@ pub struct ClaudeLoginCode {
   pub code: String,
 }
 
-/// The body that sets an account's node: a hub node the node service keeps, and whether it is shared with other
-/// accounts, false where left out.
+/// The body that sets one node of an account: a hub node the node service keeps, any node it keeps for the
+/// administrator's account, and the record's marks, each false where left out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonNodeAsk {
   pub node: String,
+  /// Whether the node is co-owned with other accounts for the account.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub co_owned: Option<bool>,
+  /// The co-owned mark under its older name, read the same.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub shared: Option<bool>,
+  /// Whether the node is the account's own machine.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub own: Option<bool>,
+  /// Whether the node is the account's default node, clearing the mark on its others.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub default: Option<bool>,
+}
+
+/// UnitNode: one node an organisation unit holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitNode {
+  pub unit: i64,
+  pub node: String,
+  /// epoch milliseconds
+  pub set_at: i64,
+}
+
+/// UnitNodeList: every unit's nodes, by unit and node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitNodeList {
+  pub items: Vec<UnitNode>,
+  pub more: bool,
+}
+
+/// The body that gives a unit a node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitNodeAsk {
+  pub node: String,
 }
 
 /// NodeAccess: whether a caller reaches a node, as the node service's tool asks it before it runs a command there.
@@ -4879,15 +4917,23 @@ pub struct PersonNodeAsk {
 #[serde(rename_all = "camelCase")]
 pub struct NodeAccess {
   pub node: String,
-  /// The accounts whose record names the node; none for a node that is no person's.
+  /// The accounts whose record names the node, or whose isolation node it is.
   pub owners: Vec<String>,
+  /// Whether the node is shared: no account's record and no unit's names it.
+  #[serde(default)]
+  pub shared: bool,
+  /// The units holding the node, by id.
+  #[serde(default)]
+  pub units: Vec<i64>,
   pub agent: String,
   /// The account the caller acts for; null for the deployment's own.
   pub account: Option<String>,
-  /// Whether the caller holds the administrator's grant, which reaches every node.
+  /// Whether the caller holds the administrator's grant, which reaches the shared nodes and the nodes the
+  /// administrator's account owns.
   pub administrator: bool,
   pub reaches: bool,
-  /// The node path of the caller's account's workplace root where its record names the node shared; null otherwise.
+  /// The node path of the caller's account's workplace root where its record names the node co-owned; null
+  /// otherwise.
   pub root: Option<String>,
 }
 
