@@ -8,7 +8,7 @@
 //! repeated on every one of them. So a turn's cost is every response it added, each counted once, and
 //! its answer is the text of the last response that was not a side chain's.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -1143,6 +1143,44 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
   (live, workflows)
 }
 
+/// Whether a subagent or a workflow the record launched in the background is still going: launched by a call
+/// answered at once with the line saying it now runs in the background, and no notice after it naming that call
+/// with the status it ended on. Its notice opens a turn of the program's own once it ends, which a round read
+/// with notices joined owes (docs/agent-control.md, 「What a round owes, read off the record」). A shell put in the
+/// background is none of them, since one may run for as long as its program does.
+pub fn branches_going(records: &[Value]) -> bool {
+  let mut launched: Vec<String> = vec![];
+  let mut ended: HashSet<String> = HashSet::new();
+  let mut branches: HashSet<String> = HashSet::new();
+
+  for record in records {
+    for block in blocks_of(record) {
+      if text_of(block, "type") == Some("tool_use")
+        && let Some(id) = text_of(block, "id")
+        && matches!(text_of(block, "name"), Some("Task" | "Agent" | "Workflow"))
+      {
+        branches.insert(id.to_owned());
+      }
+
+      if text_of(block, "type") == Some("tool_result")
+        && let Some(id) = text_of(block, "tool_use_id")
+        && branches.contains(id)
+        && launched_wording().is_match(&result_text(block))
+      {
+        launched.push(id.to_owned());
+      }
+    }
+
+    each_notification(record, &mut |body| {
+      if let Some(call) = tagged(body, call_tag()) {
+        ended.insert(call);
+      }
+    });
+  }
+
+  launched.iter().any(|id| !ended.contains(id))
+}
+
 /// A shell a record put in its program's background that no notice has ended yet: the task the program named
 /// it, its command and when it was called.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1474,10 +1512,12 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
   };
   // Read with notices apart, the round is over once the last words it handed over are answered: every word
   // taken, and the turn the last of them went into ended. Turns the program opened on its own are not counted.
+  // Read with notices joined, it also owes the turn each subagent or workflow it launched opens on its notice,
+  // so it is not over while one of them still goes.
   let ended = !interrupted
     && queued == 0
     && match notices {
-      Notices::Joined => ends >= owed,
+      Notices::Joined => ends >= owed && !branches_going(records),
       Notices::Apart => records
         .iter()
         .rposition(handed_words)

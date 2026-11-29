@@ -47,9 +47,9 @@ use super::place_run::{
 };
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Reply, ReplyWindow, RoundState, Tail, answered_since,
-  command_closing_since, command_words, compacted_since, ended_on_error, ends_on_turn_end, last_activity,
-  prompted_since, read_round, read_turn, rests_on_error, status_figures, turn_closed_since, turn_error,
-  turns_owed, word_written_down,
+  branches_going, command_closing_since, command_words, compacted_since, ended_on_error, ends_on_turn_end,
+  last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures, turn_closed_since,
+  turn_error, turns_owed, word_written_down,
 };
 use super::stand::{Interrupt, interrupt_program, person_turn_done, stand_resident, stood_again};
 use crate::control::claude_accounts;
@@ -2575,13 +2575,14 @@ async fn watch_turn<W: Watch>(
   // it owes has written its end. The count can expect a turn none is coming for — a notice queued twice
   // under one task — so a program reading at rest on two looks in a row, its record unchanged between
   // them and ending on a turn's end, has nothing still to come, and the wait ends there and says what the
-  // count still expected. A program of the turn's own is handed nothing past its prompt.
+  // count still expected — unless a subagent or workflow the round launched still goes, read with notices
+  // joined. A program of the turn's own is handed nothing past its prompt.
   if door.standing.is_some() && answered_since(door.lines(), from) {
     let mut rested_at: Option<usize> = None;
 
     while !door.cancelled().await {
       let notices = door.notices;
-      let (working, count, ends_on_end, owed, ended) = {
+      let (working, count, ends_on_end, owed, ended, going) = {
         let records = door.lines();
         let round = records.get(from..).unwrap_or_default();
         let ended = round
@@ -2598,6 +2599,7 @@ async fn watch_turn<W: Watch>(
           ends_on_turn_end(round),
           turns_owed(round, notices),
           ended,
+          notices == Notices::Joined && branches_going(round),
         )
       };
 
@@ -2612,7 +2614,9 @@ async fn watch_turn<W: Watch>(
         break;
       }
 
-      if rests_on_an_end(now.at_rest(), ends_on_end, door.failure_since(failed_from).is_some()) {
+      // A subagent or workflow the round launched writes into a record of its own while it goes, so the
+      // program's resting over an unchanged record says nothing of it: its notice is still to come.
+      if !going && rests_on_an_end(now.at_rest(), ends_on_end, door.failure_since(failed_from).is_some()) {
         if rested_at == Some(count) {
           door
             .watch

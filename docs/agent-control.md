@@ -1070,6 +1070,12 @@ The owner's words:
   - A background task's notice queued twice under one task id is kept once: the later notice
     replaces the earlier, and the record has two entries enqueued, one taken off and no removal
     (measured). The count then says one word is still queued when none is.
+  - Read with notices joined, the round also owes the turn each subagent or workflow it launched in the
+    background opens on its notice: while one such launch has no notice naming its call, the round is not over,
+    and a program resting over an unchanged record is not read as done, since the subagent writes into a record
+    of its own. So a job's program that hands work to a subagent ends its turn and is woken by the notice; it
+    never has to stay awake to wait. A shell put in the background holds nothing, since one may run for as long
+    as its program does.
   - Read with notices apart, a queued notice is no word handed over and one taken off the queue owes the
     round nothing, so the round is over once every word it handed over is taken and the turn the last of
     them went into has written its end; the turns the program opens on notices are not counted.
