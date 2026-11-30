@@ -3617,6 +3617,9 @@ them run a browser, and whose a place is.
   notice lists it once that agent is free and the deferral's end comes back to its orderer; or `other`, naming the agent the item goes to instead, one agency holds and has switched on. A launch through
   `POST /jobs` of an item a recommendation stands for is its decision itself, `start` on the recommended agent and
   `other` on any other, so a supervisor that launches at once needs no second call.
+- **A deferral holds its item, never its agent.** An item that waits on another item's deployment or end is
+  deferred alone, and the agent takes the next item it could take that can start now; the notice's words say so,
+  so an agent is not left idle while an item it could take waits.
 - **No decision by its due time is counted as ignored,** and nothing is run for it: the owner keeps the
   recommended step a notice, never an action the system takes by itself. The row is marked `ignored` with the
   time; a recommendation let go before its due time, its agent no longer idle or the item gone, is marked
