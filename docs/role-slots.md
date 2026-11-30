@@ -10,7 +10,7 @@ is and which one a run takes is `docs/role-agents.md`.
 
 - **Every run of a role takes a slot of that role before its program launches:** a job's run, a worker
   ask, a co-work order's builder stage, a co-work branch, a search's or a browse's run and
-  its branches, a translation, and an upkeep run. Nothing runs a role's program outside a slot. A subagent a
+  its branches, and a translation. Nothing runs a role's program outside a slot. A subagent a
   run's own program opens is part of that run and takes none (`docs/agent-roles.md`, 「Subagents」).
 - **A supervisor's turn takes none.** A supervisor is no role; its turns are bounded by its one program
   (`docs/supervisors.md`, 「Where a supervisor's turn runs」).

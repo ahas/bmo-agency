@@ -447,9 +447,25 @@
   through the gateway leaves a run of the translator role and its log lines (`docs/run-records.md`, 「The run
   ledger」), as a run apart on Claude Code leaves its own.
 - **The app review**: one shared item's review (`docs/person-nodes.md`, 「Shared apps」) goes out as a translation
-  does, on the same runner and its key, on the first road of the `app-reviewer` role's agents that can answer,
-  with that role's prompt as its whole system prompt and the item's kind, permissions and source as its input;
-  it answers the report alone.
+  does, on the same runner and its key, as a supervisor: the maker's own, the first of theirs by name, else the
+  research supervisor in force for the maker; on the first of that supervisor's roads the line carries that can
+  answer. Its whole system prompt is the platform's review prompt, `prompts/platform/app-review.md`, and its input
+  the item's kind, the permissions it asks for, how many lessons its memory pack leaves, and every file of its
+  source; it answers the report alone, saying what the item does, in a few sentences a receiver reads before
+  installing it, and what it reaches for, each named with the file it stands in:
+  - an app: anything in its code that reaches for more than its manifest declares — the network, a secret, a file
+    outside its own folders, another program;
+  - a skill: what it instructs an agent to do, any hidden or dangerous instruction (a destructive command, a check
+    disabled, a permission bypassed), any ask to send data, secrets, files or the conversation anywhere, and any
+    prompt injection — text overriding the agent's rules, impersonating the system or the owner, or hidden in
+    comments, encodings or reference files;
+  - an MCP server: what it reaches — a remote server's address, the auth it asks and what its secret grants; a local
+    server's command, what its code does, the network and secrets it asks, and anything beyond its permissions;
+  - any kind's memory pack, `memory.toml`, whose lessons stand in the brain of every agent a receiver owns and are
+    read whenever a turn meets their situation: what each tells the agents to do and when, and the same dangers as a
+    skill's, a lesson reaching past the item's own work among them.
+  The run holds no role and no seat: it goes out under the name `app-review`, which no store holds, so it opens a
+  fresh session, and it stands under no account.
 - **Browse runner**: the line a browse goes out on, carried by agency and composed, as the search line is,
   by whoever starts an apart session on it: the model and effort the session names, else those the seeker
   role's order names for the provider it goes out on, don't-ask mode, no built-in tool shown, the

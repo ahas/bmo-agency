@@ -133,24 +133,57 @@ impl Work {
     }
   }
 
-  fn role(self) -> &'static String {
+  // The role a run of the work holds: the translator's for a translation; none for a review, which goes out as its
+  // supervisor under a role no store holds, so it opens a fresh session and is seated on no agent.
+  fn role(self) -> &'static str {
     match self {
-      Self::Translation(_) => &ROLES.translate,
-      Self::Review => &ROLES.app_review,
+      Self::Translation(_) => ROLES.translate.as_str(),
+      Self::Review => REVIEW,
     }
   }
 }
 
-/// A shared app's review (docs/launch-lines.md, 「The app review」): one turn on the translate runner, on the first
-/// road of the `app-reviewer` role's agents that can answer, its system prompt that role's prompt and its input the
-/// app's manifest, permissions and source; answers the report.
-pub async fn review_app(ground: &Ground, input: &str) -> Result<String, String> {
-  let held = crate::agent_roles::named(&ground.db, &ROLES.app_review)
+/// The name a review's run holds in place of a role, which no store holds.
+const REVIEW: &str = "app-review";
+
+/// The review's system prompt, a file of the platform's prompts.
+const REVIEW_PROMPT: &str = "prompts/platform/app-review.md";
+
+/// The supervisor a shared item's review goes out as (docs/launch-lines.md, 「The app review」): the maker's own, the
+/// first of theirs by name, else the research supervisor in force for them; none where neither stands.
+pub async fn reviewer(ground: &Ground, maker: Option<i64>) -> Result<String, String> {
+  if let Some(maker) = maker {
+    let mut own: Vec<String> = crate::supervisors::every(&ground.db)
+      .await
+      .map_err(|why| why.detail)?
+      .into_iter()
+      .filter(|held| held.owner_account == Some(maker))
+      .map(|held| held.name)
+      .collect();
+
+    own.sort();
+
+    if let Some(name) = own.into_iter().next() {
+      return Ok(name);
+    }
+  }
+
+  crate::lines::token::research_supervisor(ground, maker)
     .await
     .map_err(|why| why.detail)?
-    .ok_or_else(|| crate::agent_roles::unknown(&ROLES.app_review))?;
-  let resolution =
-    road::resolve(ground, &Ask::of(road::Row::Role(&held.name), &held.line, &held.order)).await?;
+    .ok_or_else(|| "no supervisor stands to review the item".to_owned())
+}
+
+/// A shared app's review (docs/launch-lines.md, 「The app review」): one turn on the translate runner, on the first
+/// road of the reviewing supervisor that can answer, its system prompt the platform's review prompt and its input
+/// the app's manifest, permissions and source; answers the report.
+pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Result<String, String> {
+  let held = crate::supervisors::named(&ground.db, supervisor)
+    .await
+    .map_err(|why| why.detail)?
+    .ok_or_else(|| format!("no supervisor named {supervisor} is held"))?;
+  let order = held.order();
+  let resolution = road::resolve(ground, &Ask::of(road::Row::Supervisor(&held.name), LINE, &order)).await?;
   let Some(taken) = resolution.road().cloned() else {
     road::went(ground, &resolution, None, &[]).await;
 
@@ -160,17 +193,19 @@ pub async fn review_app(ground: &Ground, input: &str) -> Result<String, String> 
   road::went(ground, &resolution, Some(&taken), &[]).await;
 
   let trees = Trees::of(ground);
-  let role = role_prompt(&ground.db, &ROLES.app_review, None)
-    .await
-    .ok_or_else(|| format!("the role {} carries no prompt", ROLES.app_review))?;
-  let system = composed(&trees, Some(&role), None)?;
+  let prompt = read_required(&trees.code.join(REVIEW_PROMPT)).map_err(|why| why.detail)?;
+  let system = composed(&trees, Some(&prompt), None)?;
 
   if on_the_gateway(&taken.provider) {
     recorded(ground, (Work::Review, "English"), &taken, &system, input).await
   } else if taken.provider == crate::lines::runner::PROVIDER {
-    let entry = held.agent_of_road(&taken.provider, &taken.model).and_then(RoleAgent::entry);
+    let entry = order.entries.iter().find(|entry| {
+      entry.provider == taken.provider
+        && entry.model == taken.model
+        && (taken.account.is_none() || entry.account == taken.account)
+    });
 
-    apart_on_claude(ground, &trees, Work::Review, (&taken.model, entry.as_ref()), &system, input).await
+    apart_on_claude(ground, &trees, Work::Review, (&taken.model, entry), &system, input).await
   } else {
     Err(format!("{} carries no review", taken.provider))
   }
@@ -373,7 +408,7 @@ async fn recorded(
   let ledger = run_ledger::open(
     db,
     &run_ledger::Opening {
-      agent: work.role().clone(),
+      agent: work.role().to_owned(),
       chat_id: None,
       work_unit: unit.clone(),
       depth: 0,
@@ -391,7 +426,7 @@ async fn recorded(
   .map_err(|why| eprintln!("{unit}: the translation could not be written to the ledger: {}", why.detail))
   .ok();
   let mut log = RunLog::new(Target {
-    agent: work.role().clone(),
+    agent: work.role().to_owned(),
     run: unit.clone(),
     chat_id: None,
     job_id: None,

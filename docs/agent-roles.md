@@ -124,7 +124,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `transliterator` | Transliterator | search | none | 1 | none | none | policy | keep |
   | `actor` | Actor | worker | none | 1 | `actor.md` | none | policy | fresh |
   | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
-  | `app-reviewer` | App reviewer | translate | none | 1 | `app-reviewer.md` | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
   the sentence the role's declaration states.
@@ -292,28 +291,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   round's whole words beside it for where that session can no longer be resumed (the note's `docs/design.md`,
   「The talk panel」). An ask over a passage opens a session of its own.
 
-## The app-reviewer role
-
-- **It reads a shared item of any kind and writes its review report** (`docs/person-nodes.md`, 「Shared apps」):
-  what the item does, in a few sentences a receiver reads before installing it, and what it reaches for, each named
-  with the file it stands in:
-  - an app: anything in its code that reaches for more than its manifest declares — the network, a secret, a file
-    outside its own folders, another program;
-  - a skill: what it instructs an agent to do, any hidden or dangerous instruction (a destructive command, a check
-    disabled, a permission bypassed), any ask to send data, secrets, files or the conversation anywhere, and any
-    prompt injection — text overriding the agent's rules, impersonating the system or the owner, or hidden in
-    comments, encodings or reference files;
-  - an MCP server: what it reaches — a remote server's address, the auth it asks and what its secret grants; a local
-    server's command, what its code does, the network and secrets it asks, and anything beyond its permissions;
-  - any kind's memory pack, `memory.toml`, whose lessons stand in the brain of every agent a receiver owns and are
-    read whenever a turn meets their situation: what each tells the agents to do and when, and the same dangers as a
-    skill's, a lesson reaching past the item's own work among them.
-- **Its line is the translate line,** one turn with no tools and no session, the way a translation goes out
-  (`docs/launch-lines.md`, 「Translate runner」): its prompt, `prompts/roles/app-reviewer.md`, is the system prompt,
-  and the input's first line names the item's kind, then the permissions it asks for, how many lessons its memory
-  pack leaves, and every file of its source.
-  It holds no seat and no bundle, and its runs stand under no account.
-
 ## A role's provider prompts
 
 - **A role may give its runs a text beside its prompt by the provider their program stands on:** a run of
@@ -357,7 +334,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **A session a caller starts:** the role the start names (`docs/api.md`, 「sessions」): the research unit
   names `voyager` or `seeker`, the voice unit `transliterator`, a translation's caller `translator`, the
   rehearsal `actor`, the note unit `note-assistant`.
-- **A shared app's review:** `app-reviewer`, asked by agency itself as an app is shared (「The app-reviewer role」).
+- **A shared app's review** holds no role: it goes out as a supervisor (`docs/launch-lines.md`, 「The app review」).
 - **A run standing for no one's work** holds no role: the usage reader's renewal turn and the gate's batch run go
   out under their own line's name, on the model their provider's declaration names, as a role no store holds,
   so each opens a fresh session and is seated on no agent.

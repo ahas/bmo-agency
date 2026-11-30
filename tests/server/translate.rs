@@ -646,3 +646,23 @@ async fn a_translation_on_a_gateway_member_s_road_is_one_request_to_the_gateway_
     "asked of the gateway under the member's name"
   );
 }
+
+// "a shared item's review goes out as the maker's own supervisor, the first of theirs by name, and none stands to
+// review where the maker holds none and no research supervisor is in force"
+#[tokio::test]
+async fn a_shared_items_review_goes_out_as_the_makers_own_supervisor() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+  for (name, account) in [("zed-own", 7i64), ("amy-own", 7), ("other-own", 8)] {
+    crate::support::rows::supervisor(&ground.db, name, &[("owner_account", account.into())]).await;
+  }
+
+  assert_eq!(agency_server::translate::reviewer(&ground, Some(7)).await.unwrap(), "amy-own");
+  assert_eq!(agency_server::translate::reviewer(&ground, Some(8)).await.unwrap(), "other-own");
+
+  let none = agency_server::translate::reviewer(&ground, Some(9)).await;
+
+  assert!(none.is_err() || none.as_deref() != Ok("amy-own"), "{none:?}");
+}

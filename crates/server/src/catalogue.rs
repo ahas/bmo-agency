@@ -1109,7 +1109,7 @@ pub async fn share(
   offer_to_company(ground, &key, maker.company).await?;
 
   drop(staged);
-  spawn_review(ground, maker.company, &id, &version, &kind);
+  spawn_review(ground, maker.company, account.parse().ok(), &id, &version, &kind);
 
   let holders: Vec<String> = shared["installs"]
     .as_object()
@@ -1165,7 +1165,14 @@ async fn offer_to_company(ground: &Ground, key: &str, company: i64) -> Result<()
 }
 
 // The review asked once a version is kept, in the background, its report written onto the version.
-fn spawn_review(ground: &Arc<Ground>, company: i64, id: &str, version: &str, kind: &str) {
+fn spawn_review(
+  ground: &Arc<Ground>,
+  company: i64,
+  maker: Option<i64>,
+  id: &str,
+  version: &str,
+  kind: &str,
+) {
   let ground = ground.clone();
   let (id, version, kind) = (id.to_owned(), version.to_owned(), kind.to_owned());
 
@@ -1180,12 +1187,19 @@ fn spawn_review(ground: &Arc<Ground>, company: i64, id: &str, version: &str, kin
             .and_then(|app| app.version(&version).map(|one| (one.permissions.clone(), one.memories.len())))
             .unwrap_or_default();
 
-          match crate::translate::review_app(
-            &ground,
-            &review_input(&kind, &manifest_asks, lessons, &source["files"]),
-          )
-          .await
-          {
+          let reviewed = match crate::translate::reviewer(&ground, maker).await {
+            Ok(supervisor) => {
+              crate::translate::review_app(
+                &ground,
+                &supervisor,
+                &review_input(&kind, &manifest_asks, lessons, &source["files"]),
+              )
+              .await
+            }
+            Err(why) => Err(why),
+          };
+
+          match reviewed {
             Ok(report) => ("written", report),
             Err(why) => ("failed", why),
           }
@@ -1228,7 +1242,7 @@ fn spawn_review(ground: &Arc<Ground>, company: i64, id: &str, version: &str, kin
   });
 }
 
-/// What a shared item's review is handed (docs/agent-roles.md, 「The app-reviewer role」): a first line naming its
+/// What a shared item's review is handed (docs/launch-lines.md, 「The app review」): a first line naming its
 /// kind, what it asks for beyond its own folders, how many lessons its memory pack leaves in its receivers' agents'
 /// brains, then each file of its source under a line naming its path — for a skill its `SKILL.md` and its reference
 /// files, for an MCP server its `mcp.toml` and its code, and `memory.toml` where it carries a pack.

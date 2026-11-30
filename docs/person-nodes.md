@@ -516,8 +516,8 @@ reaches another company.
   (「Skills at home」); agency then offers it to the maker's company alone, the platform's rule naming the company written
   as the platform's administrator, the platform link's one writer, so nobody of another company is offered it. The
   review is asked once it is kept.
-- **The review report** is written by an agent of the `app-reviewer` role (`docs/agent-roles.md`), a run apart of
-  one turn on the role's road, the way a translation goes out (`docs/launch-lines.md`, 「Translate runner」): its
+- **The review report** is written as a supervisor, the maker's own or else the research supervisor in force for them
+  (`docs/launch-lines.md`, 「The app review」), a run apart of one turn on that supervisor's road, the way a translation goes out (`docs/launch-lines.md`, 「Translate runner」): its
   input's first line names the item's kind, then the permissions the version asks for, then every file of the source
   under a line naming its path — for a skill its `SKILL.md` and its reference files, for an MCP server its
   `mcp.toml` and its code. It answers what the item does and what it reaches for: for an app, anything beyond its
