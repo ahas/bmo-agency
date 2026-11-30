@@ -855,14 +855,20 @@ export interface EndpointModel {
   home: string;
 }
 
-// The variable a run names the account it is for in, and the one it names its place in.
+// The variable a run names the account it acts for in, the one that marks it the deployment's own run, and the
+// one it names its place in.
 const ownerAccountVariable = "BMO_OWNER_ACCOUNT";
+const deploymentRunVariable = "BMO_DEPLOYMENT_RUN";
 const placeVariable = "BMO_AGENT_PLACE";
 
 // The key file a run's requests are made with: the call key of the account the run is for, where agency issued
 // that account one — every account but the deployment's own — else the road's own key (docs/own-llm.md, 「The
-// keys」). A person's node holds no key but their call key, so a run of theirs never goes out on the platform's.
+// keys」). A run marked the deployment's own goes out on the road's own key whatever account it holds, which a
+// supervisor of no account holds the administrator's for its reach of the services alone. A person's node holds
+// no key but their call key, so a run of theirs never goes out on the platform's.
 export function runKeyPath(endpoint: Pick<ClaudeEndpoint, "keyPath">, env: Record<string, string | undefined> | undefined): string {
+  if (env?.[deploymentRunVariable]?.trim() === "1") return endpoint.keyPath();
+
   const account = env?.[ownerAccountVariable]?.trim() ?? "";
   const callKey = /^\d+$/.test(account) ? dataPath("env", "llm-gateway-calls", `${account}.key`) : null;
 

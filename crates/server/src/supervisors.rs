@@ -37,19 +37,52 @@ pub async fn account_led<C: ConnectionTrait>(db: &C, agent: &str, system: String
   }
 }
 
-/// The variable a supervisor of an account's program holds that account in, the user's id as a decimal number,
-/// which what it writes for that person names them by (docs/agent-ownership.md, 「What the supervisor's row
-/// carries」). A supervisor of no account's program holds none.
+/// The variable a supervisor's program holds the account it acts for in, the user's id as a decimal number, which
+/// what it writes names and what it reads is held to (docs/agent-ownership.md, 「What the supervisor's row
+/// carries」): its own account, or the administrator's for a supervisor of no account and no unit.
 pub const ACCOUNT_VARIABLE: &str = "BMO_OWNER_ACCOUNT";
 
-/// The variables a supervisor's program holds of its own row: its owner account, where it belongs to one.
-pub async fn own_variables<C: ConnectionTrait>(db: &C, agent: &str) -> Vec<(String, String)> {
+/// The variable that marks a supervisor of no account's run as the deployment's own though its program holds the
+/// administrator's account, so its model requests stay on the road's own key (docs/own-llm.md, 「The keys」).
+pub const DEPLOYMENT_RUN_VARIABLE: &str = "BMO_DEPLOYMENT_RUN";
+
+/// The account a supervisor's program acts for: its owner account, the administrator's for a supervisor of no
+/// account and no unit, which holds the administrator's grant, and none for one filed under a unit, for one of no
+/// account where the store records no administrator, and for a name the store holds no supervisor under. The
+/// second field says the run is the deployment's own.
+pub async fn acting_account<C: ConnectionTrait>(db: &C, agent: &str) -> Option<(String, bool)> {
   match named(db, agent).await {
     Ok(Some(Supervisor {
       owner_account: Some(account),
       ..
-    })) => vec![(ACCOUNT_VARIABLE.to_owned(), account.to_string())],
-    _ => Vec::new(),
+    })) => Some((account.to_string(), false)),
+    Ok(Some(Supervisor {
+      owner_account: None,
+      owner_unit: None,
+      ..
+    })) => crate::account_isolation::administrator(db)
+      .await
+      .ok()
+      .flatten()
+      .map(|account| (account, true)),
+    _ => None,
+  }
+}
+
+/// The variables a supervisor's program holds of its own row: the account it acts for, and the mark of a
+/// deployment's own run beside the administrator's account a supervisor of no account holds.
+pub async fn own_variables<C: ConnectionTrait>(db: &C, agent: &str) -> Vec<(String, String)> {
+  match acting_account(db, agent).await {
+    Some((account, deployment)) => {
+      let mut variables = vec![(ACCOUNT_VARIABLE.to_owned(), account)];
+
+      if deployment {
+        variables.push((DEPLOYMENT_RUN_VARIABLE.to_owned(), "1".to_owned()));
+      }
+
+      variables
+    }
+    None => Vec::new(),
   }
 }
 

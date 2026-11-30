@@ -175,7 +175,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
 
     async move {
       let limits = Limits::of(&ground.db, agent).await.unwrap();
-      let path = mcp_config(ground, &Trees::of(ground), agent, &limits).unwrap();
+      let path = mcp_config(ground, &Trees::of(ground), agent, &limits, None).unwrap();
       let config: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
 
       config["mcpServers"].clone()

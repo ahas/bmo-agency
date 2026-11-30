@@ -35,17 +35,19 @@ const PUSHED_PLACE_FILES: [&str; 4] = ["program.json", "settings.json", "run.jso
 const PULLED_PLACE_FILES: [&str; 2] = [node_link::serve::PLACE_RECORD, "start-failed.json"];
 
 /// The variables a program on a node is started with, of those this machine's launch gave it: among them the
-/// console's public address and a supervisor's owner account, which its secret requests are written with, and a
+/// console's public address and the account a supervisor acts for with the mark of a deployment's own run beside
+/// it, which its key and its documents are chosen by, and a
 /// gateway road's own, its address, model names, headers, waits and tool search, so the program reaches the
 /// gateway the link carries (docs/work-nodes.md, 「The model gateway on a node」). An auth token is never among them,
 /// and an API key only as a person's own `api-key` account hands it to a run of that person, whose node alone it
 /// goes to (docs/supply.md, 「What a person brings」).
-const NODE_ENV_KEEP: [&str; 25] = [
+const NODE_ENV_KEEP: [&str; 26] = [
   "BMO_AGENT_PLACE",
   "BMO_CONSOLE_ADDRESS",
   "BMO_SOURCE_DIR",
   "BMO_MCP_TOKEN",
   crate::supervisors::ACCOUNT_VARIABLE,
+  crate::supervisors::DEPLOYMENT_RUN_VARIABLE,
   "BMO_OWNER_ID",
   "BMO_RUN_NAME",
   "BMO_TASK_LOCKED",

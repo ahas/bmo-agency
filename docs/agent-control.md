@@ -902,7 +902,10 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 - **The artifact and explorer services are servers of the chat line itself,** started beside the job
   and agency plugins as `bmo-artifact mcp` and `bmo-explorer mcp`. They are not reached through the tool
   host's pocket entries; where the tool host carries an entry of the same tool name, the main server's
-  tool is the one the chat sees and calls, and the pocket copy is reached with `bmo use` alone.
+  tool is the one the chat sees and calls, and the pocket copy is reached with `bmo use` alone. The artifact
+  server's configuration names, beside its token, the account its program holds in `BMO_OWNER_ACCOUNT`, so it acts
+  for that account and never as the platform's reader of every document (`docs/agent-ownership.md`, 「What the
+  supervisor's row carries」).
 - **The agency plugin is named through the deploy link.** Its command is the deploy tree's `bin/bmo-agency`
   under the link wherever the link holds code, and the binary beside the server only where it holds none,
   never a release by its real path: the configuration outlives a deployment, and a session started on it

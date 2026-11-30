@@ -3011,6 +3011,13 @@ asked」). It reaches the service at `BMO_MAIL_ADDRESS` with `BMO_MAIL_TOKEN`, a
 role `administrator`, each else from the mail unit's settings file `env/mail.toml` under the data root: its
 `server.listen`, `server.token` and `accounts.administrator`.
 
+- **Whom a call to the receiver acts for.** Every receiver route above, the instructions, the handoffs and the kept
+  lines, is the deployment's own delivery to the agent or room it names, made on the receiver's token with no
+  `Owner-Key`, the receiver's grant for the platform's own calls. No call agency makes to the receiver or to the
+  artifact service acts for an agent; an agent's own reach of the artifact service is its MCP server's and its
+  archive verb's, under the account its program holds (`docs/agent-ownership.md`, 「What the supervisor's row
+  carries」).
+
 - **Where the arbiter's master is.** `AGENCY_ARBITER_URL` names its address and `AGENCY_ARBITER_TOKEN_FILE`
   the arbiter deployment's settings file whose `CARD_MASTER_TOKEN` is its token. A run on a registration
   naming a card service asks it `POST /demands` for one card, reads `GET /demands/{demandId}` with its answer

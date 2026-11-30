@@ -49,7 +49,22 @@ Beside its one road, its cache warming per provider and its compaction threshold
   decimal number, on every turn shape and road alike, and on the person's node, so what
   it writes for its person names them: a secret request is that person's (`docs/agent-documents.md`). The mark
   stays the prompt's only sign of the account, since the prompt is what a provider reads; the variable is
-  the program's environment alone. A supervisor of no account's program holds none.
+  the program's environment alone.
+- **A supervisor of no account and no unit holds the administrator's account there,** the account the store
+  records as the administrator's, since it holds the administrator's grant (`docs/account-isolation.md`): what it
+  reaches as a person's reader, the artifact service through its MCP server and the archive verb, it reaches as the
+  administrator does, his own documents, those shared with him and the platform's, never another account's. Its
+  run stays the deployment's own all the same: the variable `BMO_DEPLOYMENT_RUN`, `1`, stands beside it, so its
+  requests to the model gateway go out on the road's own key and not on the administrator's call key
+  (`docs/own-llm.md`, 「The keys」), and its row keeps no account, so its prompt carries no mark and its supply,
+  its secret requests and its tool session stay the deployment's. Where the store records no administrator its
+  program holds neither variable, and a supervisor filed under a unit holds neither either.
+- **The artifact MCP server is handed the variable in its own configuration,** beside its token, since a harness
+  starts a server on the environment its configuration writes: the account the program holds, and none where it
+  holds none.
+- **The deployment's own work stays on the deployment's grant.** What agency itself tells the receiver, the outbox's
+  instructions, the handoffs and the kept lines, names an agent or a room the deployment delivers to and is made on
+  the receiver's token naming no account (`docs/api.md`, 「Calls agency makes」).
 - **A supervisor with no voice makes no voice.** No briefing, voice chip or reading is made for its
   turns, and a voice given to its row later turns all three on with no other change
   (`voice-briefing.md`).

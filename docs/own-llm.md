@@ -487,7 +487,8 @@ never the model's name.
   in the body of the save that gives it, and is never sent back.
 - **How Claude Code is handed one:** its settings name a key helper that prints a key file — the call key
   of the account the run is for, or the gateway's own key for a run of no account or of the administrator's
-  account — which the program runs for its requests, so the key is read out of the file each time and stands
+  account, a supervisor of no account's among them, whose program holds the administrator's account marked as
+  the deployment's own run (`docs/agent-ownership.md`, 「What the supervisor's row carries」) — which the program runs for its requests, so the key is read out of the file each time and stands
   in no command, environment or record of agency's.
 - **How the gateway is handed the registrations' keys:** its launcher reads each file into its child's
   environment alone (「The gateway」 below).
