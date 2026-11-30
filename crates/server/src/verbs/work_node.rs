@@ -683,7 +683,7 @@ async fn stand(
       isolation.as_ref().map(|isolation| isolation.account.parse().unwrap_or_default()),
     )
     .await?,
-    shared_homes: shared_homes(db, &node).await?,
+    shared_homes: shared_homes(db, node).await?,
     to_node: &to_node,
     herdr: local_program("herdr"),
     rust: local_version("rustc", &["--version"], Some("rustc ")),
