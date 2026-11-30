@@ -31,6 +31,7 @@ use crate::Refusal;
 use crate::control::claude_accounts::{self, Account};
 use crate::control::registry::{self, Registration};
 use crate::places::Ground;
+use crate::places::trust::config_file;
 
 /// The line a supervisor's turn goes out on: the chat line, as every conversational agent's does.
 pub const LINE: &str = super::chat::LINE;
@@ -458,7 +459,9 @@ pub async fn compose(
         args: command.args,
         cwd: PathBuf::from(&cwd),
         env,
-        login_file: None,
+        // The login's own file, its folder trusted by the agent host that starts the program, a node's among them
+        // (docs/work-nodes.md, 「The logins on a node」).
+        login_file: Some(config_file(&home)),
       },
       session: session.id().to_owned(),
       prompt: turn.prompt.to_owned(),
