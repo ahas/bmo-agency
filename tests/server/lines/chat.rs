@@ -397,7 +397,10 @@ fn a_repository_is_added_to_the_live_machine_by_the_supervisor_alone_on_the_owne
   // The supervisor's side stands in the testbed's deploy tool manual, handed with the tool's first call.
   assert!(rules.contains("**A job never installs.**"), "{rules}");
   assert!(rules.contains("`--status`\n  and a `--dry-run` change nothing"), "{rules}");
-  assert!(rules.contains("`bmo job ask` and waits on the answer"), "{rules}");
+  assert!(
+    rules.contains("with `bmo job ask` as a choice of two options or more, and waits on the answer"),
+    "{rules}"
+  );
 }
 
 #[test]
@@ -417,7 +420,7 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
     "never write it into the repository, a commit, a note, a report",
     "`bmo/node_exec`'s own argument for saved secrets",
     "**Nobody types or signs in by hand for what a saved secret covers.**",
-    "**Only where no saved secret fits** does the job ask its supervisor with `bmo job ask`",
+    "**Only where no saved secret fits** does the job put it to its supervisor with `bmo job ask`, as a choice of\n  two options or more",
   ] {
     assert!(rules.contains(said), "{said}");
   }
