@@ -282,6 +282,14 @@ pub fn archive_place(data_root: &Path) -> Option<String> {
   store::place::place(data_root)
 }
 
+/// Builds a future straight onto the heap, in a frame of its own that ends before it is polled. A turn's futures
+/// are large, and a caller that builds one in place, even to box it, keeps a stack slot its size in every poll of
+/// an unoptimised build, which a turn's nested callers add up past a test thread's stack.
+#[inline(never)]
+pub(crate) fn on_heap<F: Future>(make: impl FnOnce() -> F) -> std::pin::Pin<Box<F>> {
+  Box::pin(make())
+}
+
 /// Now, in the epoch milliseconds agency's own columns keep.
 pub fn now_ms() -> i64 {
   SystemTime::now()

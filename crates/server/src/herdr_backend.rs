@@ -2424,16 +2424,18 @@ impl HerdrSessions {
 
     sessions::mark_agent_system(&db, agent, &hash).await.map_err(store_fault)?;
 
-    let asked = match road_turn(
-      ground,
-      &mut log,
-      &line_run,
-      agent,
-      &context.answers,
-      began,
-      Some(shown),
-      handoff_road.as_ref(),
-    )
+    let asked = match crate::on_heap(|| {
+      road_turn(
+        ground,
+        &mut log,
+        &line_run,
+        agent,
+        &context.answers,
+        began,
+        Some(shown),
+        handoff_road.as_ref(),
+      )
+    })
     .await
     {
       Ok(Some(reply)) => Ok(reply),
@@ -2441,8 +2443,8 @@ impl HerdrSessions {
       Ok(None) => {
         // A fresh session in place of one the agent's program still stands on asks for its handoff first.
         if !moved {
-          self
-            .handed_off(
+          crate::on_heap(|| {
+            self.handed_off(
               &mut log,
               agent,
               held.is_some(),
@@ -2455,11 +2457,12 @@ impl HerdrSessions {
                 by: None,
               },
             )
-            .await;
+          })
+          .await;
         }
 
-        let mut asked = self
-          .agent_run(
+        let mut asked = crate::on_heap(|| {
+          self.agent_run(
             &mut log,
             agent,
             room,
@@ -2470,7 +2473,8 @@ impl HerdrSessions {
             began,
             shown,
           )
-          .await;
+        })
+        .await;
 
         if let Err(NoAnswer::Failed(said)) = &asked
           && claude_held.is_some()
@@ -2478,8 +2482,8 @@ impl HerdrSessions {
         {
           // The session the turn could not resume is asked for its handoff while agency still names it,
           // then let go.
-          self
-            .handed_off(
+          crate::on_heap(|| {
+            self.handed_off(
               &mut log,
               agent,
               false,
@@ -2492,21 +2496,16 @@ impl HerdrSessions {
                 by: None,
               },
             )
-            .await;
+          })
+          .await;
           keep_agent_session(&db, agent, None).await.map_err(store_fault)?;
-          asked = self
-            .agent_run(
-              &mut log,
-              agent,
-              room,
-              context,
-              &aside::carried(run, prompt),
-              None,
-              handoff_model,
-              began,
-              shown,
-            )
-            .await;
+
+          let carried = aside::carried(run, prompt);
+
+          asked = crate::on_heap(|| {
+            self.agent_run(&mut log, agent, room, context, &carried, None, handoff_model, began, shown)
+          })
+          .await;
         }
 
         asked
@@ -3138,7 +3137,8 @@ impl HerdrSessions {
     let came = match (&scope, &row) {
       (Scope::Apart(apart), _) => match (&turn.context.gate, work) {
         (Some(gate), _) => {
-          self.gate_turn(&turn, &agent, &apart.provider, &apart.cwd, gate, &run, shown).await
+          crate::on_heap(|| self.gate_turn(&turn, &agent, &apart.provider, &apart.cwd, gate, &run, shown))
+            .await
         }
         (None, Some(work)) => {
           let db = &self.ground().db;
@@ -3153,7 +3153,6 @@ impl HerdrSessions {
           // the node (docs/person-nodes.md, 「Which node is a person's」); a JOB without a home stands where its
           // worker does, whose checkout it works (docs/worker-slots.md, 「Names and places」). A node that
           // cannot be read ends the turn refused, as any other turn refused once it began.
-          // Boxed: the turn's future is large, and wrapped once more it would no longer fit a test thread's stack.
           let seat = crate::role_agents::session_seat(db, &turn.session.0).await;
           let home = match seat.as_ref().ok().cloned().flatten() {
             Some(name) => crate::role_agents::named(db, &name)
@@ -3163,7 +3162,7 @@ impl HerdrSessions {
               .and_then(|agent| agent.home_node),
             None => None,
           };
-          let going = Box::pin(async {
+          let going = crate::on_heap(|| async {
             let mut placed =
               match crate::person_nodes::run_placed(db, apart.role.as_deref(), &apart.cwd).await {
                 Err(why) => return Err(fault(FaultKind::Refused, why.detail)),
@@ -3186,12 +3185,14 @@ impl HerdrSessions {
             }
 
             match placed.node.is_none() && apart.provider == worker_session::PROVIDER {
-              true => self.carried(&turn, &agent, WorkSeat::Apart(apart), work, turn_id).await,
+              true => {
+                crate::on_heap(|| self.carried(&turn, &agent, WorkSeat::Apart(apart), work, turn_id)).await
+              }
               false => {
                 let began = turn.context.began.unwrap_or(at);
 
-                self
-                  .apart_in_place(
+                crate::on_heap(|| {
+                  self.apart_in_place(
                     &turn.session,
                     &agent,
                     apart,
@@ -3202,7 +3203,8 @@ impl HerdrSessions {
                     placed,
                     shown,
                   )
-                  .await
+                })
+                .await
               }
             }
           });
@@ -3225,26 +3227,29 @@ impl HerdrSessions {
       },
       (Scope::Conversation(conversation), _) => match &turn.context.gate {
         Some(gate) => {
-          self
-            .gate_turn(&turn, &agent, &conversation.provider, &conversation.cwd, gate, &run, shown)
-            .await
+          crate::on_heap(|| {
+            self.gate_turn(&turn, &agent, &conversation.provider, &conversation.cwd, gate, &run, shown)
+          })
+          .await
         }
-        None => self.conversation_turn(&turn, &agent, conversation, &run, shown).await,
+        None => crate::on_heap(|| self.conversation_turn(&turn, &agent, conversation, &run, shown)).await,
       },
       (Scope::Worker, _) => Err(no_worker_scope(&turn.session)),
       (Scope::Room(room), _) => match room_number(room) {
         Ok(chat_id) => {
-          let turn_of = self.room_turn(&agent, chat_id, &run, &turn.prompt, &turn.context, shown);
+          let turn_of =
+            crate::on_heap(|| self.room_turn(&agent, chat_id, &run, &turn.prompt, &turn.context, shown));
 
-          Box::pin(supplied_turn(self.ground(), &agent, Some(chat_id), &run, ledger, Box::pin(turn_of)))
+          crate::on_heap(|| supplied_turn(self.ground(), &agent, Some(chat_id), &run, ledger, turn_of))
             .await
         }
         Err(refused) => Err(refused),
       },
       (Scope::Agent, _) => {
-        let turn_of = self.agent_turn(&agent, &run, &turn.prompt, &turn.context, shown, lent);
+        let turn_of =
+          crate::on_heap(|| self.agent_turn(&agent, &run, &turn.prompt, &turn.context, shown, lent));
 
-        Box::pin(supplied_turn(self.ground(), &agent, None, &run, ledger, Box::pin(turn_of))).await
+        crate::on_heap(|| supplied_turn(self.ground(), &agent, None, &run, ledger, turn_of)).await
       }
     };
 
@@ -3682,6 +3687,76 @@ impl HerdrSessions {
     }
   }
 
+  // A session folded by its scope: the trait's fold, built on the heap there as a turn is.
+  async fn folded(&self, session: &SessionId) -> Result<(), Fault> {
+    let (agent, scope) = self.scope_held(session)?;
+    let row = self.admitted(&agent, &scope).await?;
+    let ground = self.ground();
+
+    if self.in_turn(session) {
+      return Err(fault(FaultKind::Busy, format!("{session} is in a turn")));
+    }
+
+    match &scope {
+      Scope::Room(room) => {
+        let chat_id = room_number(room)?;
+        let Some(pinned) = pinned(ground, &agent).await? else {
+          return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
+        };
+        let (provider, model) =
+          choice_of(ground, &pinned).await.map_err(|why| fault(FaultKind::Refused, why))?;
+        let held = sessions::session(&ground.db, &agent, chat_id).await.map_err(store_fault)?;
+        let Some(harness) = held.and_then(|held| held.harness) else {
+          return Err(fault(FaultKind::Unknown, format!("{session} holds no harness session to fold")));
+        };
+        let settings = Settings::of(&ground.db, &agent)
+          .await
+          .map_err(|refused| fault(FaultKind::Refused, refused.error))?;
+        let system = system_of(ground, &pinned, &settings, provider, &model)
+          .await
+          .map_err(|why| fault(FaultKind::Refused, why))?;
+        let due = Due {
+          provider,
+          model,
+          system,
+          generation: generation_of(&settings),
+          session: harness.id,
+          placement: harness.placement,
+          ratio: 1.0,
+          why: Why::Limit,
+        };
+
+        hand_over(ground, &self.places.kept.reset, &pinned.speaker, chat_id, due).await;
+        self.forget_left(session);
+        Ok(())
+      }
+      Scope::Agent => self.fold_resident(&agent, session).await,
+      Scope::Worker => {
+        let (Some(row), Some(held)) = (row, self.latest_worker(&agent).await?) else {
+          return Err(fault(FaultKind::Unknown, format!("{session} has not been opened")));
+        };
+
+        match fold(ground, &row, &held.model, &held.account, &held.session_id).await {
+          Folded::Compacted => {
+            self.forget_left(session);
+            Ok(())
+          }
+          Folded::TooShort => Ok(()),
+          Folded::Busy => Err(fault(FaultKind::Busy, format!("a job holds {agent}'s checkout"))),
+          Folded::Failed => Err(fault(FaultKind::Refused, format!("{session} could not be folded"))),
+        }
+      }
+      Scope::Apart(_) => Err(fault(
+        FaultKind::Refused,
+        format!("{session} is an apart session, whose turns each go out as a run of their own"),
+      )),
+      Scope::Conversation(_) => Err(fault(
+        FaultKind::Refused,
+        format!("{session} is a conversation, whose road compacts it inside its own turns"),
+      )),
+    }
+  }
+
   // An agent's session across rooms folded in the program standing on it (docs/sessions.md, 「Session
   // compaction」): the fold word put in on the command that program stands on, so that nothing of the turn
   // restarts it or moves the session, under the lock every turn of that program holds. An inbox program takes
@@ -3740,19 +3815,21 @@ impl HerdrSessions {
       chat_id: None,
       job_id: None,
     });
-    let came = run_turn(
-      ground,
-      agent,
-      crate::lines::chat::LINE,
-      &provider,
-      &composed,
-      None,
-      &mut log,
-      false,
-      None,
-      None,
-      None,
-    )
+    let came = crate::on_heap(|| {
+      run_turn(
+        ground,
+        agent,
+        crate::lines::chat::LINE,
+        &provider,
+        &composed,
+        None,
+        &mut log,
+        false,
+        None,
+        None,
+        None,
+      )
+    })
     .await;
     let told = |ground: &Ground| {
       ground.events.publish(crate::worker_session::told::SessionFolded {
@@ -3971,7 +4048,7 @@ impl Sessions for HerdrSessions {
   // The door's ending of every turn the send puts through a program's pane is kept for its end
   // (docs/api.md, 「sessions」, a turn's `ending`).
   async fn send_turn(&self, turn: Turn) -> Result<TurnEnd, Fault> {
-    crate::door::liveness::keeping_endings(self.sent(turn)).await
+    crate::on_heap(|| crate::door::liveness::keeping_endings(self.sent(turn))).await
   }
 
   async fn read_state(&self, session: &SessionId, model: Option<&str>) -> Result<State, Fault> {
@@ -4176,72 +4253,7 @@ impl Sessions for HerdrSessions {
   }
 
   async fn fold(&self, session: &SessionId) -> Result<(), Fault> {
-    let (agent, scope) = self.scope_held(session)?;
-    let row = self.admitted(&agent, &scope).await?;
-    let ground = self.ground();
-
-    if self.in_turn(session) {
-      return Err(fault(FaultKind::Busy, format!("{session} is in a turn")));
-    }
-
-    match &scope {
-      Scope::Room(room) => {
-        let chat_id = room_number(room)?;
-        let Some(pinned) = pinned(ground, &agent).await? else {
-          return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
-        };
-        let (provider, model) =
-          choice_of(ground, &pinned).await.map_err(|why| fault(FaultKind::Refused, why))?;
-        let held = sessions::session(&ground.db, &agent, chat_id).await.map_err(store_fault)?;
-        let Some(harness) = held.and_then(|held| held.harness) else {
-          return Err(fault(FaultKind::Unknown, format!("{session} holds no harness session to fold")));
-        };
-        let settings = Settings::of(&ground.db, &agent)
-          .await
-          .map_err(|refused| fault(FaultKind::Refused, refused.error))?;
-        let system = system_of(ground, &pinned, &settings, provider, &model)
-          .await
-          .map_err(|why| fault(FaultKind::Refused, why))?;
-        let due = Due {
-          provider,
-          model,
-          system,
-          generation: generation_of(&settings),
-          session: harness.id,
-          placement: harness.placement,
-          ratio: 1.0,
-          why: Why::Limit,
-        };
-
-        hand_over(ground, &self.places.kept.reset, &pinned.speaker, chat_id, due).await;
-        self.forget_left(session);
-        Ok(())
-      }
-      Scope::Agent => self.fold_resident(&agent, session).await,
-      Scope::Worker => {
-        let (Some(row), Some(held)) = (row, self.latest_worker(&agent).await?) else {
-          return Err(fault(FaultKind::Unknown, format!("{session} has not been opened")));
-        };
-
-        match fold(ground, &row, &held.model, &held.account, &held.session_id).await {
-          Folded::Compacted => {
-            self.forget_left(session);
-            Ok(())
-          }
-          Folded::TooShort => Ok(()),
-          Folded::Busy => Err(fault(FaultKind::Busy, format!("a job holds {agent}'s checkout"))),
-          Folded::Failed => Err(fault(FaultKind::Refused, format!("{session} could not be folded"))),
-        }
-      }
-      Scope::Apart(_) => Err(fault(
-        FaultKind::Refused,
-        format!("{session} is an apart session, whose turns each go out as a run of their own"),
-      )),
-      Scope::Conversation(_) => Err(fault(
-        FaultKind::Refused,
-        format!("{session} is a conversation, whose road compacts it inside its own turns"),
-      )),
-    }
+    crate::on_heap(|| self.folded(session)).await
   }
 
   async fn end(&self, session: &SessionId) -> Result<(), Fault> {

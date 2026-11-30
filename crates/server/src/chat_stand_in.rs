@@ -149,12 +149,14 @@ pub async fn road_turn(
   let step = road_step(ground, &machine, key, taken, &run.reasoning, None).await.map_err(failed)?;
   let outcome = match taken.provider.as_str() {
     name if inbox_declared(name) => {
-      inbox_road(ground, &machine, run, &step, log, answers, began, shown).await?
+      crate::on_heap(|| inbox_road(ground, &machine, run, &step, log, answers, began, shown)).await?
     }
     name if member_declared(name) => {
-      member_road(ground, &machine, run, &step, name, log, answers, began, shown).await?
+      crate::on_heap(|| member_road(ground, &machine, run, &step, name, log, answers, began, shown)).await?
     }
-    _ => registered_road(ground, &machine, run, &step, log, answers, began, shown).await?,
+    _ => {
+      crate::on_heap(|| registered_road(ground, &machine, run, &step, log, answers, began, shown)).await?
+    }
   };
 
   match outcome {
