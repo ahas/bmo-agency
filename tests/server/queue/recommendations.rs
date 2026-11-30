@@ -54,3 +54,20 @@ async fn a_recommendation_is_decided_launched_ignored_or_lapsed_and_counted() {
   assert_eq!(counted["counts"]["open"], 0);
   assert_eq!(counted["rows"][0]["item"], 4, "newest first");
 }
+
+// A deferral writes why its item waits, and the agent it waits for where it names one as the item's `agent` label,
+// so that agent's idle notice lists the item once it is free (docs/agent-control.md, 「A notice's recommendation is
+// answered with a decision」).
+#[test]
+fn a_deferral_names_the_agent_its_item_waits_for_where_it_names_one() {
+  use agency_server::control::queue::deferred_labels;
+
+  assert_eq!(
+    deferred_labels("waits for the deployment", Some("coder-a")),
+    serde_json::json!({ "waiting-why": "waits for the deployment", "agent": "coder-a" })
+  );
+  assert_eq!(
+    deferred_labels("waits for the owner", None),
+    serde_json::json!({ "waiting-why": "waits for the owner" })
+  );
+}

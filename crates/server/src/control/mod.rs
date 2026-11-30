@@ -45,7 +45,7 @@ pub mod personal_supply;
 pub mod pool;
 mod pool_routes;
 pub mod preamble;
-mod queue;
+pub mod queue;
 pub mod quota;
 pub mod registry;
 pub mod relay_routes;

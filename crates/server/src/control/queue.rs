@@ -63,6 +63,19 @@ fn whole_query(call: &Call, name: &str) -> Result<Option<i64>, Refused> {
     .transpose()
 }
 
+/// The labels a deferral writes on its item: why it waits, and the agent it waits for where it names one, written as
+/// its `agent` label so that agent's idle notice lists it once it is free (docs/agent-control.md, 「A notice's
+/// recommendation is answered with a decision」).
+pub fn deferred_labels(why: &str, agent: Option<&str>) -> Value {
+  let mut labels = json!({ crate::watches::queue_idle::WAITING_WHY_LABEL: why });
+
+  if let Some(agent) = agent {
+    labels["agent"] = Value::from(agent);
+  }
+
+  labels
+}
+
 /// A decision answering the recommendation standing for an item: `start`, `defer` with its reason written as the
 /// item's `waiting-why` label, or `other` with the agent it goes to instead.
 pub struct QueueDecided;
@@ -122,13 +135,7 @@ impl Route for QueueDecided {
         Refused::new(StatusCode::BAD_GATEWAY, "the deployment names no job service")
           .with_code("job-service-unreached")
       })?;
-      // The agent it waits for named as its `agent` label, so that agent's idle notice lists it once it is free
-      // (docs/agent-control.md, 「A notice's recommendation is answered with a decision」).
-      let mut labels = json!({ crate::watches::queue_idle::WAITING_WHY_LABEL: why });
-
-      if let Some(agent) = &agent {
-        labels["agent"] = Value::from(agent.clone());
-      }
+      let labels = deferred_labels(why.as_deref().unwrap_or_default(), agent.as_deref());
 
       service
         .merge_labels(item, &labels)

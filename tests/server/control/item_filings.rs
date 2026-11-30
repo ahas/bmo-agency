@@ -282,3 +282,18 @@ async fn a_filing_naming_a_model_is_checked_against_its_candidates_and_refused_w
     "{said}"
   );
 }
+
+// An item a supervisor files is labelled with the account the supervisor is filed under, so that account's console
+// reads it as theirs; one of a supervisor of the platform's carries no account (docs/api.md, 「agent filings」).
+#[test]
+fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
+  use agency_server::control::item_filings::with_account;
+
+  let item = item_of(&ask(&[("lane", "repair")]), TURN).unwrap();
+
+  assert_eq!(
+    with_account(item.clone(), Some(65))["labels"],
+    json!({ "lane": "repair", "account": "65" })
+  );
+  assert_eq!(with_account(item, None)["labels"], json!({ "lane": "repair" }));
+}

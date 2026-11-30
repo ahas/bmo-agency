@@ -79,6 +79,16 @@ pub fn item_of(ask: &ItemFilingAsk, mark: turn_marks::Mark) -> Result<Value, Str
   Ok(item)
 }
 
+/// The item labelled with the account the filing supervisor is filed under, where it is filed under one
+/// (docs/api.md, 「agent filings」); an item of a supervisor of the platform's carries none.
+pub fn with_account(mut item: Value, account: Option<i64>) -> Value {
+  if let Some(account) = account {
+    item["labels"][ACCOUNT] = Value::from(account.to_string());
+  }
+
+  item
+}
+
 // The front matter of a skill's own file, of which its description is read.
 #[derive(serde::Deserialize)]
 struct SkillFront {
@@ -305,11 +315,7 @@ impl Route for FileItem {
       .await?
       .and_then(|supervisor| supervisor.owner_account);
     let goes_to = assignee_of(&ask).ok().flatten();
-    let mut item = item;
-
-    if let Some(account) = account {
-      item["labels"][ACCOUNT] = Value::from(account.to_string());
-    }
+    let item = with_account(item, account);
 
     for name in goes_to.into_iter().chain(lent.iter().map(String::as_str)) {
       crate::access::works_on(call.ground(), account, name).await?;
