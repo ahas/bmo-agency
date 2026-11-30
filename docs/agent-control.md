@@ -2463,6 +2463,11 @@ An interactive run has no print-mode `result` frame, yet there is no scraping of
     subagent `Async agent launched successfully.`, a shell command `Command running in background with
     ID: …`, a long-running tool pushed back `moved to the background`. So whether a call has an answer does
     not tell whether it finished.
+  - **The launch is the program's own line, opening a line of the answer.** The launch wording opens the
+    answer, or, for a shell pushed back after its timeout, the line after the output it had written so far.
+    The same words met anywhere else in an answer are a command's output quoting them, a record or a test
+    read back, and launch nothing: read as a launch, they would leave the round waiting on a notice no work
+    of its is coming to write, its run never closed.
   - When it finishes, a **`<task-notification>` block** enters the record. It comes in a queue line
     (`queue-operation`), an attachment (`queued_command`) or a user line that took it, pointing at the
     launched call with `<tool-use-id>` and saying the finished shape with `<status>` (`completed`, etc.).

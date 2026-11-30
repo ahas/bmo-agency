@@ -6,7 +6,7 @@
 //! read off the record」).
 
 use agency_server::door::record::Notices;
-use agency_server::door::turn::{end_written, over_on_error, rests_on_an_end, round_waited};
+use agency_server::door::turn::{RoundRest, end_written, over_on_error, rests_on_an_end, round_waited};
 use serde_json::json;
 
 #[test]
@@ -45,6 +45,30 @@ fn a_round_whose_latest_turn_failed_is_read_as_over_once_its_program_rests() {
   assert!(rests_on_an_end(true, true, false));
   assert!(!rests_on_an_end(false, false, true), "a program still working owes its turn");
   assert!(!rests_on_an_end(true, false, false), "a record ending mid-turn has more to come");
+}
+
+/// a round whose count expects a turn none is coming for is over once its program rests on an end over an unchanged
+/// record on two looks, and never while background work it left still goes
+#[test]
+fn a_round_is_over_on_a_second_look_at_rest_over_an_unchanged_record_with_nothing_going() {
+  let mut rest = RoundRest::default();
+
+  assert!(!rest.over(40, true, true, false, false), "one look is not enough");
+  assert!(rest.over(40, true, true, false, false));
+
+  let mut rest = RoundRest::default();
+
+  assert!(!rest.over(40, true, true, false, false));
+  assert!(!rest.over(41, true, true, false, false), "the record grew between the looks");
+  assert!(rest.over(41, true, true, false, false));
+
+  let mut rest = RoundRest::default();
+
+  assert!(!rest.over(40, true, true, false, true));
+  assert!(
+    !rest.over(40, true, true, false, true),
+    "a shell left going is still to write its notice"
+  );
 }
 
 /// a turn in a pane of its own that ended on a shell it left in the background waits for that shell's notice

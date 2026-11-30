@@ -98,6 +98,11 @@ statements below about either are kept for a rollback to the road a deployment l
       program took — a `submit` since the run began — and that stands open is going; one the hooks have
       closed, which they do once a stop or a failure ends the round, has ended, and its answer or its
       error is read from the session's own record, the transcript the hooks name, from the run's start.
+      A stop leaves the run open while the round's count still expects a turn (`docs/agent-control.md`,
+      「What a round owes, read off the record」), and the count can expect one none is coming for, so a turn
+      attached to there is read with the door's rest rule as well: its program read at rest by herdr on two
+      looks in a row, the transcript unchanged between them and ending on a turn's end, with no background
+      work of the round still going, has ended, and the run is closed for its end to be read.
       A program on a node names the node's path for it, which this machine does not hold, so for a place
       on a node the record read is that session's under the configuration directory and folder of the
       place's program as this machine reads them, where the link brings the node's transcript back

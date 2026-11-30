@@ -1045,6 +1045,52 @@ fn a_background_shell_the_program_stopped_is_no_shell_left() {
   assert_eq!(left.iter().map(|shell| shell.task.as_str()).collect::<Vec<_>>(), ["bfiles"]);
 }
 
+/// reads a launch only from the program's own launch line opening a line of the answer: a command whose output
+/// quotes the line — a record or a test read back — launched nothing, so the round owes it no notice
+#[test]
+fn a_launch_line_quoted_in_a_command_s_output_is_no_background_work() {
+  let call = |id: &str, command: &str| {
+    json!({ "type": "assistant", "timestamp": "2026-11-30T15:24:07Z", "message": { "content": [
+      { "type": "tool_use", "id": id, "name": "Bash", "input": { "command": command } }
+    ] } })
+  };
+  let answered = |id: &str, text: &str| {
+    json!({ "type": "user", "message": { "content": [
+      { "type": "tool_result", "tool_use_id": id, "content": text }
+    ] } })
+  };
+  let quoted = [
+    call("t1", "jq -c . session.jsonl"),
+    answered(
+      "t1",
+      "{\"t\":\"15:23:29\",\"c\":[\"tool_result:Command running in background with ID: bs3ft7hh8\"]}",
+    ),
+    call("t2", "rg -n launched_as tests"),
+    answered(
+      "t2",
+      "1226-    launched_as(\"toolu_s\", \"Command running in background with ID: bcheck1.\"),",
+    ),
+  ];
+
+  assert!(shells_left(&quoted).is_empty());
+  assert!(!background_going(&quoted));
+
+  // A shell pushed back after its timeout says so on the line after the output it wrote, and goes on.
+  let moved = [
+    call("t3", "bmo-testbed run -- cargo test"),
+    answered(
+      "t3",
+      "compiled 12 crates\nCommand did not complete within its 120s timeout and was moved to the background (ID: bx438bm0y). \
+       Output is being written to: /tmp/x.output.",
+    ),
+  ];
+
+  assert_eq!(
+    shells_left(&moved).iter().map(|shell| shell.task.as_str()).collect::<Vec<_>>(),
+    ["bx438bm0y"]
+  );
+}
+
 // What a reader holds of a record's lines before `from`, written out: the marks it keeps there.
 fn held_before(lines: &[Value], from: usize) -> usize {
   lines[..from]

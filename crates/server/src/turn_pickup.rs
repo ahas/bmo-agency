@@ -28,13 +28,13 @@ use crate::door::execution::{Row, cancelled, publish_envelope};
 use crate::door::inbox::{
   State, provider_named, read_turn_on, record_of, span_named, span_named_after, waiting_in_inbox,
 };
-use crate::door::place_run::{end_run, latest_failure, read_hooks, read_run, transcript_since};
+use crate::door::place_run::{HookRecord, end_run, latest_failure, read_hooks, read_run, transcript_since};
 use crate::door::record::{
-  CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answered_since, prompted_since,
-  read_round, read_turn, turn_closed_since, turn_error,
+  CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answered_since,
+  background_going, ends_on_turn_end, prompted_since, read_round, read_turn, turn_closed_since, turn_error,
 };
 use crate::door::tool_clock::{CallVerdict, ClockNote, InProcessCut, ToolClock, Watch as ToolWatch};
-use crate::door::turn::{AsideOutcome, takes_words_mid_turn};
+use crate::door::turn::{AsideOutcome, RoundRest, takes_words_mid_turn};
 use crate::herdr_backend::{RoadWalked, TurnEnded, close_turn_run, spent_of};
 use crate::job_stall::JobStall;
 use crate::lines::place::Place;
@@ -280,7 +280,15 @@ fn standing_on_hooks(place: &Place, turn: &InFlight) -> Standing {
     return Standing::Going;
   }
 
-  // The hooks of the run's session name its transcript, the latest naming it the one it ended in.
+  let (lines, session) = hooks_round(place, &hooks, run.started_at);
+  let failure = latest_failure(&place.path, run.started_at).map(|failure| failure.failure());
+
+  Standing::Ended(came_of(&lines, &session, failure, notices_of(place)))
+}
+
+// The round a Claude Code pane's run holds, read from the transcript its hooks name from the run's start, the
+// latest naming it the one the round is in, and the session they name.
+fn hooks_round(place: &Place, hooks: &[HookRecord], started_at: i64) -> (Vec<Value>, String) {
   let named = |key: &str| {
     hooks
       .iter()
@@ -290,17 +298,41 @@ fn standing_on_hooks(place: &Place, turn: &InFlight) -> Standing {
   let session = named("session_id").unwrap_or_default();
   let lines = named("transcript_path")
     .map(|transcript| transcript_here(place, &transcript, &session))
-    .and_then(|transcript| transcript_since(&transcript, run.started_at))
+    .and_then(|transcript| transcript_since(&transcript, started_at))
     .unwrap_or_default();
-  let failure = latest_failure(&place.path, run.started_at).map(|failure| failure.failure());
 
-  let notices = if crate::lines::place::carries_background(&place.path) {
+  (lines, session)
+}
+
+// How the line a place's program stands on reads its background work's notices.
+fn notices_of(place: &Place) -> Notices {
+  if crate::lines::place::carries_background(&place.path) {
     Notices::Apart
   } else {
     Notices::Joined
-  };
+  }
+}
 
-  Standing::Ended(came_of(&lines, &session, failure, notices))
+/// Whether a picked-up turn read off its place's hooks is over though their stop left the place's run open
+/// (docs/sessions.md, 「A restart hands the session over」): the stop keeps the run open while the round's count
+/// still expects a turn, and the count can expect one none is coming for, so the door's own rest rule reads it,
+/// look after look — the program at rest (`at_rest`, herdr's reading of its pane) on a turn's end over a record
+/// unchanged since the last look, with no background work of the round's still going. A place whose run is not
+/// the turn's, is closed, or is a dsh pane's record is no such turn.
+pub fn rests_on_hooks(place: &Place, turn: &InFlight, at_rest: bool, rest: &mut RoundRest) -> bool {
+  let open = read_run(&place.path)
+    .filter(|run| !run.person && run.ended_at.is_none() && run.name.as_deref() == Some(turn.run.as_str()));
+  let Some(run) = open.filter(|_| span_named(&record_of(&place.path).1, &turn.run).is_none()) else {
+    *rest = RoundRest::default();
+
+    return false;
+  };
+  let hooks = read_hooks(&place.path, run.started_at);
+  let (lines, _) = hooks_round(place, &hooks, run.started_at);
+  let failure = latest_failure(&place.path, run.started_at).is_some();
+  let going = notices_of(place) == Notices::Joined && background_going(&lines);
+
+  rest.over(lines.len(), at_rest, ends_on_turn_end(&lines), failure, going)
 }
 
 /// The transcript a Claude Code pane in a place writes its turn into, as this machine holds it: the one its hooks
@@ -1153,6 +1185,8 @@ async fn followed(
   // A job whose loop reached the stop count: the job and how many alike calls it made.
   let mut looped: Option<(i64, usize)> = None;
   let mut tools = clocked.then(|| ToolWatch::taken_up(clock));
+  // The rest rule a turn read off its place's hooks is ended by where their stop left its run open.
+  let mut rest = RoundRest::default();
   let mut following = Following::of(ground, turn, place, pane).await;
   let provider = pane
     .map(|pane| pane.provider.as_str())
@@ -1383,6 +1417,20 @@ async fn followed(
       continue;
     }
 
+    // A round whose count expects a turn none is coming for is over on the door's rest rule: the place's run is
+    // closed, and the next look reads the turn's end from it.
+    if rests_on_hooks(place, turn, at_rest(ground, place, own).await, &mut rest) {
+      let said = format!(
+        "{}: its program rests on a turn's end with nothing of its round still going, so the turn is read ended",
+        turn.run
+      );
+
+      println!("{said}");
+      following.log.write(&ground.db, Line::note(&said)).await;
+      let _ = end_run(&place.path, now_ms());
+      continue;
+    }
+
     // The program gone is the turn's end; read so on as many looks in a row as a pane gone is confirmed
     // on, so one read caught between its record's writes does not end a turn that goes on.
     unseen = if program_stands(place, own) { 0 } else { unseen + 1 };
@@ -1395,6 +1443,20 @@ async fn followed(
 
     tokio::time::sleep(every).await;
   }
+}
+
+// Whether herdr reads the program a picked-up turn stands on at its input box; not where no herdr or pane answers.
+async fn at_rest(ground: &Ground, place: &Place, own: Option<&OwnPane>) -> bool {
+  let (Some(herdr), Some(target)) = (&ground.herdr, target_of(place, own)) else {
+    return false;
+  };
+
+  let one_look = crate::door::looks::GoneConfirm {
+    looks: 1,
+    ..Default::default()
+  };
+
+  crate::door::looks::status_of(herdr, &target, one_look).await.at_rest()
 }
 
 // The pane words for a picked-up turn are typed into: its own pane, else the pane of its place's program.

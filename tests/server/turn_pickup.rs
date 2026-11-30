@@ -858,6 +858,68 @@ fn a_claude_code_pane_s_turn_stands_as_its_place_s_run_and_hooks_say() {
   assert_eq!(standing(&place, &other), Standing::Lost, "the place's run is another turn's");
 }
 
+/// a turn picked up off its place's hooks, whose stop left the run open on a count expecting a turn none is
+/// coming for, is over once its program rests on that end over an unchanged transcript, unless background work
+/// of its round still goes
+#[test]
+fn a_picked_up_turn_whose_stop_left_its_run_open_is_over_once_its_program_rests_with_nothing_going() {
+  use agency_server::door::place_run::{begin_run, record_call};
+  use agency_server::door::turn::RoundRest;
+
+  let data = tempfile::tempdir().unwrap();
+  let began = now_ms() - 5_000;
+  // A place whose turn answered and whose stop kept its run open, the round's lines before its answer given.
+  let left_open = |name: &str, before_answer: &[serde_json::Value]| {
+    let place = Place::of(data.path(), name);
+    let transcript = place.path.join("session-s.jsonl");
+    let payload = json!({ "session_id": "s", "transcript_path": transcript });
+
+    std::fs::create_dir_all(&place.path).unwrap();
+    begin_run(&place.path, "job-30", "a turn", began, Default::default()).unwrap();
+    record_call(&place.path, "submit", &payload, began + 1, false, None).unwrap();
+    transcribe(
+      &transcript,
+      &[json!({ "type": "user", "timestamp": stamp(began + 2), "message": { "content": "the work" } })],
+    );
+    transcribe(&transcript, before_answer);
+    transcribe(
+      &transcript,
+      &[
+        json!({ "type": "assistant", "timestamp": stamp(began + 4),
+                "message": { "id": "m1", "content": [{ "type": "text", "text": "The report." }] } }),
+        json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(began + 5) }),
+      ],
+    );
+    record_call(&place.path, "stop", &payload, began + 6, true, None).unwrap();
+    place
+  };
+  let turn = InFlight {
+    session: "worker-a@run:30".into(),
+    ..in_flight("job-30", "worker-a", 1, None, None, Some(30))
+  };
+
+  let place = left_open("apart-worker-a-run-30", &[]);
+  let mut rest = RoundRest::default();
+
+  assert_eq!(standing(&place, &turn), Standing::Going, "the stop kept the run open");
+  assert!(!rests_on_hooks(&place, &turn, false, &mut rest), "herdr reads the program working");
+  assert!(!rests_on_hooks(&place, &turn, true, &mut rest), "one look at rest is not enough");
+  assert!(rests_on_hooks(&place, &turn, true, &mut rest));
+
+  let shell = [
+    json!({ "type": "assistant", "timestamp": stamp(began + 3), "message": { "content": [
+      { "type": "tool_use", "id": "t1", "name": "Bash",
+        "input": { "command": "bmo check", "run_in_background": true } }] } }),
+    json!({ "type": "user", "timestamp": stamp(began + 3), "message": { "content": [
+      { "type": "tool_result", "tool_use_id": "t1", "content": "Command running in background with ID: bcheck1" }] } }),
+  ];
+  let place = left_open("apart-worker-a-run-31", &shell);
+  let mut rest = RoundRest::default();
+
+  assert!(!rests_on_hooks(&place, &turn, true, &mut rest));
+  assert!(!rests_on_hooks(&place, &turn, true, &mut rest), "its shell's notice is still to come");
+}
+
 #[test]
 fn a_supervisor_s_turn_on_a_node_is_read_from_the_transcript_the_link_brought_back() {
   let data = tempfile::tempdir().unwrap();

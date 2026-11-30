@@ -939,11 +939,16 @@ fn whitespace() -> &'static Regex {
 }
 
 // The words Claude Code answers a background launch with, and the notice it writes when that work ends.
-// Both are the program's own wording, read here as this repository's reading of that program.
+// Both are the program's own wording, read here as this repository's reading of that program. The launch line
+// opens a line of the answer — the answer itself, or the line after the output a shell pushed back after its
+// timeout had written — so the same words quoted inside a command's output launch nothing
+// (docs/agent-control.md, 「The session record and usage are not squeezed out of the screen」).
 fn launched_wording() -> &'static Regex {
   static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)running in background with ID|moved to the background|launched in background|Async agent launched")
-      .expect("a fixed pattern")
+    Regex::new(
+      r"(?im)^(?:(?:Command )?running in background with ID|Command [^\n]*moved to the background|\w+ launched in background|Async agent launched)",
+    )
+    .expect("a fixed pattern")
   });
 
   &PATTERN
@@ -1202,7 +1207,10 @@ pub struct ShellLeft {
 /// status it ended on, or the program's own stop of that task, which may end it with no notice.
 pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
   static LAUNCHED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)running in background with ID:?\s*([A-Za-z0-9_-]+)").expect("a fixed pattern")
+    Regex::new(
+      r"(?im)^(?:(?:Command )?running in background with ID:?\s*([A-Za-z0-9_-]+)|Command [^\n]*moved to the background \(ID:\s*([A-Za-z0-9_-]+)\))",
+    )
+    .expect("a fixed pattern")
   });
   static TASK: LazyLock<Regex> = LazyLock::new(|| tag("task-id"));
   let mut called: HashMap<String, (String, i64)> = HashMap::new();
@@ -1236,7 +1244,9 @@ pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
 
       if text_of(block, "type") == Some("tool_result")
         && let Some((command, at)) = text_of(block, "tool_use_id").and_then(|id| called.get(id))
-        && let Some(task) = LAUNCHED.captures(&result_text(block)).and_then(|found| found.get(1))
+        && let Some(task) = LAUNCHED
+          .captures(&result_text(block))
+          .and_then(|found| found.get(1).or_else(|| found.get(2)))
       {
         let task = task.as_str().to_owned();
 

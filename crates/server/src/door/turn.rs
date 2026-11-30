@@ -444,6 +444,43 @@ pub fn round_waited(standing: bool, notices: Notices, round: &[Value]) -> bool {
   standing || (notices == Notices::Joined && background_going(round))
 }
 
+/// A round's program read at rest, look after look, for an end its count of owed turns would not see
+/// (docs/agent-control.md, 「What a round owes, read off the record」): the count can expect a turn none is coming
+/// for, so a program resting on an end over a record unchanged between two looks, with no background work of its
+/// own going, has nothing still to come.
+#[derive(Debug, Default)]
+pub struct RoundRest {
+  rested_at: Option<usize>,
+}
+
+impl RoundRest {
+  /// One look: the record's length, whether the program reads at rest, whether the record ends on a turn's end,
+  /// whether the program reported the failed request its latest turn ended with, and whether background work the
+  /// round left still goes. True once the round is over.
+  pub fn over(
+    &mut self,
+    count: usize,
+    at_rest: bool,
+    ends_on_end: bool,
+    failure_reported: bool,
+    going: bool,
+  ) -> bool {
+    if going || !rests_on_an_end(at_rest, ends_on_end, failure_reported) {
+      self.rested_at = None;
+
+      return false;
+    }
+
+    if self.rested_at == Some(count) {
+      return true;
+    }
+
+    self.rested_at = Some(count);
+
+    false
+  }
+}
+
 /// How a turn ended, for its execution row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum End {
@@ -2613,7 +2650,7 @@ async fn watch_turn<W: Watch>(
   if round_waited(door.standing.is_some(), door.notices, door.lines().get(from..).unwrap_or_default())
     && answered_since(door.lines(), from)
   {
-    let mut rested_at: Option<usize> = None;
+    let mut rest = RoundRest::default();
 
     while !door.cancelled().await {
       let notices = door.notices;
@@ -2657,25 +2694,19 @@ async fn watch_turn<W: Watch>(
       // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it
       // left running in the background writes nothing at all, so the program's resting over an unchanged record
       // says nothing of either: its notice is still to come and wakes the program in this round.
-      if !going && rests_on_an_end(now.at_rest(), ends_on_end, door.failure_since(failed_from).is_some()) {
-        if rested_at == Some(count) {
-          door
-            .watch
-            .note(&fill_marks(
-              &DOOR_WORDS.notes.quiet,
-              &[
-                ("queued", &owed.queued.to_string()),
-                ("owed", &owed.owed.to_string()),
-                ("ended", &ended.to_string()),
-              ],
-            ))
-            .await;
-          break;
-        }
-
-        rested_at = Some(count);
-      } else {
-        rested_at = None;
+      if rest.over(count, now.at_rest(), ends_on_end, door.failure_since(failed_from).is_some(), going) {
+        door
+          .watch
+          .note(&fill_marks(
+            &DOOR_WORDS.notes.quiet,
+            &[
+              ("queued", &owed.queued.to_string()),
+              ("owed", &owed.owed.to_string()),
+              ("ended", &ended.to_string()),
+            ],
+          ))
+          .await;
+        break;
       }
 
       tokio::time::sleep(every).await;
