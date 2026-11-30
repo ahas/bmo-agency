@@ -98,6 +98,10 @@ statements below about either are kept for a rollback to the road a deployment l
       program took — a `submit` since the run began — and that stands open is going; one the hooks have
       closed, which they do once a stop or a failure ends the round, has ended, and its answer or its
       error is read from the session's own record, the transcript the hooks name, from the run's start.
+      The stop can come before the program's last answer and the turn's end line reach that transcript,
+      so a closed run is read only once the transcript ends on the turn's end, or the program reported the
+      failure that ended it; until then the turn is going, for at most the bound the resident turn's policy
+      sets (`policy/resident-turn.toml`, `hooks_end_wait_ms`), past which the transcript is read as it stands.
       A stop leaves the run open while the round's count still expects a turn (`docs/agent-control.md`,
       「What a round owes, read off the record」), and the count can expect one none is coming for, so a turn
       attached to there is read with the door's rest rule as well: its program read at rest by herdr on two

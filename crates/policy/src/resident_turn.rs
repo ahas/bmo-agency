@@ -27,6 +27,9 @@ pub struct ResidentTurn {
   /// How long a turn its record closed waits for the reading of its price after its end, before it ends with
   /// none.
   pub status_after_ms: u64,
+  /// How long a turn read off its place's hooks, whose run they closed, waits for its transcript to end on the
+  /// turn's end before it is read as the transcript stands.
+  pub hooks_end_wait_ms: u64,
   /// How full a session's context may be before it is folded once its turn is over, where neither the
   /// fold-ratio table nor the session's provider names a share.
   pub fold_ratio: f64,

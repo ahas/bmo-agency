@@ -60,6 +60,11 @@ end_poll_ms = 20
 # with the transcript's tokens and no price. It cuts no turn: the turn is already over.
 status_after_ms = 10000
 
+# How long a turn picked up off its place's hooks, whose run their stop closed, waits for its transcript to end
+# on the turn's end (docs/sessions.md, 「A restart hands the session over」). The program writes its last answer
+# and the end line within moments of the stop; a transcript a node's link lost them from is read as it stands.
+hooks_end_wait_ms = 30000
+
 # How full a session's context may be, as a share of its window, before it is folded once the turn that
 # found it so is over, where neither the fold-ratio table holds a row for the session's provider and tier
 # nor the provider declares a share of its own (docs/sessions.md, 「Session compaction」). Inside a turn,

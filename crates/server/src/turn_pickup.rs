@@ -276,12 +276,21 @@ fn standing_on_hooks(place: &Place, turn: &InFlight) -> Standing {
     return Standing::Lost;
   }
 
-  if run.ended_at.is_none() {
+  let Some(closed_at) = run.ended_at else {
     return Standing::Going;
-  }
-
+  };
   let (lines, session) = hooks_round(place, &hooks, run.started_at);
   let failure = latest_failure(&place.path, run.started_at).map(|failure| failure.failure());
+
+  // The hooks close the run as the turn ends, and the program's last lines can reach its transcript after them:
+  // until the transcript ends on the turn's end, or the program reported the failure that ended it, the answer
+  // read would be the one before. A transcript that never gets that line is read as it stands once the bound is
+  // past.
+  let written = ends_on_turn_end(&lines) || failure.is_some();
+
+  if !written && now_ms() - closed_at < RESIDENT_TURN.hooks_end_wait_ms as i64 {
+    return Standing::Going;
+  }
 
   Standing::Ended(came_of(&lines, &session, failure, notices_of(place)))
 }

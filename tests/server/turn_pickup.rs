@@ -858,6 +858,77 @@ fn a_claude_code_pane_s_turn_stands_as_its_place_s_run_and_hooks_say() {
   assert_eq!(standing(&place, &other), Standing::Lost, "the place's run is another turn's");
 }
 
+/// a picked-up turn whose stop closed its run before its last answer, written after a tool call, reached the
+/// transcript is still going, and once the answer and the end line are there it ends on that last answer alone;
+/// a transcript that never gets the end line is read as it stands past the bound
+#[test]
+fn a_picked_up_turn_closed_by_its_stop_ends_on_the_answer_after_its_last_tool_call() {
+  use agency_server::door::place_run::{begin_run, record_call};
+
+  let data = tempfile::tempdir().unwrap();
+  let began = now_ms() - 5_000;
+  let turn = InFlight {
+    session: "worker-a@run:40".into(),
+    ..in_flight("job-40", "worker-a", 1, None, None, Some(40))
+  };
+  // A place whose turn spoke, called a tool and was answered, and whose stop closed its run at `stopped`.
+  let stopped_early = |name: &str, stopped: i64| {
+    let place = Place::of(data.path(), name);
+    let transcript = place.path.join("session-s.jsonl");
+    let payload = json!({ "session_id": "s", "transcript_path": transcript });
+
+    std::fs::create_dir_all(&place.path).unwrap();
+    begin_run(&place.path, "job-40", "a turn", began, Default::default()).unwrap();
+    record_call(&place.path, "submit", &payload, began + 1, false, None).unwrap();
+    transcribe(
+      &transcript,
+      &[
+        json!({ "type": "user", "timestamp": stamp(began + 2), "message": { "content": "the work" } }),
+        json!({ "type": "assistant", "timestamp": stamp(began + 3), "message": { "id": "m1", "content": [
+          { "type": "text", "text": "Checking one more thing." },
+          { "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "echo done" } }] } }),
+        json!({ "type": "user", "timestamp": stamp(began + 4), "message": { "content": [
+          { "type": "tool_result", "tool_use_id": "t1", "content": "done" }] } }),
+      ],
+    );
+    record_call(&place.path, "stop", &payload, stopped, false, None).unwrap();
+    (place, transcript)
+  };
+
+  let (place, transcript) = stopped_early("apart-worker-a-run-40", now_ms());
+
+  assert_eq!(
+    standing(&place, &turn),
+    Standing::Going,
+    "the last answer has not reached the transcript"
+  );
+
+  transcribe(
+    &transcript,
+    &[
+      json!({ "type": "assistant", "timestamp": stamp(began + 5),
+              "message": { "id": "m2", "content": [{ "type": "text", "text": "The report." }] } }),
+      json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(began + 6) }),
+    ],
+  );
+
+  match standing(&place, &turn) {
+    Standing::Ended(Came::Answered(reply)) => {
+      assert_eq!(reply.text, "The report.");
+      assert_eq!(reply.answers.last().map(|last| last.text.as_str()), Some("The report."));
+    }
+    other => panic!("{other:?}"),
+  }
+
+  let bound = policy::resident_turn::RESIDENT_TURN.hooks_end_wait_ms as i64;
+  let (place, _) = stopped_early("apart-worker-a-run-41", now_ms() - bound - 1_000);
+
+  assert!(
+    matches!(standing(&place, &turn), Standing::Ended(_)),
+    "past the bound the transcript is read as it stands"
+  );
+}
+
 /// a turn picked up off its place's hooks, whose stop left the run open on a count expecting a turn none is
 /// coming for, is over once its program rests on that end over an unchanged transcript, unless background work
 /// of its round still goes
