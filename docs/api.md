@@ -2736,10 +2736,11 @@ service.
 standing」).
 
 `POST /queue/decisions` takes `item`, the item's number, `decision`, one of `start`, `defer` and `other`, `why`,
-required for `defer`, and `agent`, required for `other`, the agent the item goes to instead. It answers 200 with
+required for `defer`, and `agent`, required for `other`, the agent the item goes to instead, and for a `defer` the
+agent the item waits for, where it waits for one. It answers 200 with
 the recommendation's row as it now stands: `id`, `item`, `agent`, `room`, `toldAt`, `dueAt`, `outcome`,
 `decidedAt`, `decidedAgent`, `decidedBy` and `why`. A `defer` writes `why` as the item's `waiting-why` label in the
-job service, refused 502 `job-service-unreached` where that write fails, the decision then unwritten. Refused 404
+job service, and the `agent` it names as its `agent` label, refused 502 `job-service-unreached` where that write fails, the decision then unwritten. Refused 404
 `no-recommendation` where no recommendation stands open for the item, 400 with `field` for a decision of none of
 the three, a `defer` with no `why` or an `other` with no `agent`, and 400 `agent-unknown` for an `agent` the store
 holds none of or holds switched off. `decidedBy` is the caller (「Who a caller acts for」). A launch through `POST /jobs` of an item a

@@ -1655,7 +1655,8 @@ pub struct QueueDecide {
   /// Why the item waits; required for `defer`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub why: Option<String>,
-  /// The agent the item goes to instead; required for `other`.
+  /// The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits
+  /// for one, written as its `agent` label so that agent's idle notice lists it once it is free.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub agent: Option<String>,
 }
@@ -1671,7 +1672,8 @@ pub struct QueueDecisionAsk {
   /// Why the item waits; required for `defer`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub why: Option<String>,
-  /// The agent the item goes to instead; required for `other`.
+  /// The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits
+  /// for one, written as its `agent` label so that agent's idle notice lists it once it is free.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub agent: Option<String>,
   /// The agent that decides, where the control token's holder speaks for one.

@@ -36,7 +36,7 @@ pub const AGENT_ROAD_REMOVE: &str = "Remove one road of an agent's list, by its 
 pub const AGENT_ROAD_MOVE: &str = "Move one road of an agent's list from its position to `to`, both counted from 0, so it is asked earlier or later; the agent is answered with its roads in their new order.";
 
 /// What `queue_decide` does, as its server and the document both say it.
-pub const QUEUE_DECIDE: &str = "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.";
+pub const QUEUE_DECIDE: &str = "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, naming as agent the agent it waits for where it waits for one so that agent's idle notice brings it back, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.";
 
 /// The tools the agency's MCP server lists.
 pub const TOOLS: [Tool; 11] = [

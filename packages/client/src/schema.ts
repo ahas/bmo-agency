@@ -1356,7 +1356,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Agency's own switches: the research supervisor, the downgrade return and the DeepSeek top-up's card and login. */
+        /** Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, and the queue notices' spans and sizes. */
         get: operations["getSettings"];
         put?: never;
         post?: never;
@@ -4977,7 +4977,10 @@ export interface components {
             decision: string;
             /** @description Why the item waits; required for `defer`. */
             why?: string | null;
-            /** @description The agent the item goes to instead; required for `other`. */
+            /**
+             * @description The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits
+             *     for one, written as its `agent` label so that agent's idle notice lists it once it is free.
+             */
             agent?: string | null;
             /** @description The agent that decides, where the control token's holder speaks for one. */
             agentName?: string | null;
@@ -5407,6 +5410,60 @@ export interface components {
              * @description The minutes between two flushes of the deploy queue in force: the owner's, else the policy's.
              */
             deployFlushMinutes: number;
+            /**
+             * Format: uint64
+             * @description The most waiting items the queue's standing lists, or null for every one.
+             * @default null
+             */
+            standingMostItems: number | null;
+            /**
+             * Format: uint64
+             * @description How long the queue's standing a minute pass read is carried, in seconds.
+             * @default null
+             */
+            standingFreshSeconds: number | null;
+            /**
+             * Format: uint64
+             * @description How long a standing notice waits after it was last told before it is told again, in seconds.
+             * @default null
+             */
+            noticeRetellSeconds: number | null;
+            /**
+             * Format: uint64
+             * @description How long after a change the sender waits before it owes a notice not owed yet, in seconds.
+             * @default null
+             */
+            noticeOweGraceSeconds: number | null;
+            /**
+             * Format: uint64
+             * @description How long after it was last told a waiting job is told again, in seconds.
+             * @default null
+             */
+            waitRetellSeconds: number | null;
+            /**
+             * Format: uint64
+             * @description How long a job waits before the owner is told of its wait as well, in seconds.
+             * @default null
+             */
+            waitRaiseSeconds: number | null;
+            /**
+             * Format: uint64
+             * @description How long a job stands starting before its orderer is told once more, in seconds.
+             * @default null
+             */
+            startingSeconds: number | null;
+            /**
+             * Format: uint64
+             * @description How long a commit waits for its batch deployment before it is told as not going live, in minutes.
+             * @default null
+             */
+            deployStaleMinutes: number | null;
+            /**
+             * Format: uint64
+             * @description How many of a failed deployment's journal lines its notice carries.
+             * @default null
+             */
+            deployJournalLines: number | null;
         };
         /** @description The body that changes agency's own switches. */
         SettingsAsk: {
@@ -5418,6 +5475,24 @@ export interface components {
             deepseekLoginSecret?: unknown;
             /** @description The minutes between two flushes of the deploy queue, a positive whole number, or null for the policy's. */
             deployFlushMinutes?: unknown;
+            /** @description The most waiting items the queue's standing lists, or null for every one: a whole number no smaller than its least, or null for its default. */
+            standingMostItems?: unknown;
+            /** @description How long the queue's standing a minute pass read is carried, in seconds: a whole number no smaller than its least, or null for its default. */
+            standingFreshSeconds?: unknown;
+            /** @description How long a standing notice waits after it was last told before it is told again, in seconds: a whole number no smaller than its least, or null for its default. */
+            noticeRetellSeconds?: unknown;
+            /** @description How long after a change the sender waits before it owes a notice not owed yet, in seconds: a whole number no smaller than its least, or null for its default. */
+            noticeOweGraceSeconds?: unknown;
+            /** @description How long after it was last told a waiting job is told again, in seconds: a whole number no smaller than its least, or null for its default. */
+            waitRetellSeconds?: unknown;
+            /** @description How long a job waits before the owner is told of its wait as well, in seconds: a whole number no smaller than its least, or null for its default. */
+            waitRaiseSeconds?: unknown;
+            /** @description How long a job stands starting before its orderer is told once more, in seconds: a whole number no smaller than its least, or null for its default. */
+            startingSeconds?: unknown;
+            /** @description How long a commit waits for its batch deployment before it is told as not going live, in minutes: a whole number no smaller than its least, or null for its default. */
+            deployStaleMinutes?: unknown;
+            /** @description How many of a failed deployment's journal lines its notice carries: a whole number no smaller than its least, or null for its default. */
+            deployJournalLines?: unknown;
         };
         /** @description WorkerDefinition: */
         WorkerDefinition: {
@@ -7794,7 +7869,10 @@ export interface components {
             decision: string;
             /** @description Why the item waits; required for `defer`. */
             why?: string | null;
-            /** @description The agent the item goes to instead; required for `other`. */
+            /**
+             * @description The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits
+             *     for one, written as its `agent` label so that agent's idle notice lists it once it is free.
+             */
             agent?: string | null;
         };
     };

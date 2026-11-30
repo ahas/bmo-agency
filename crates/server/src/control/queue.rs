@@ -94,9 +94,9 @@ impl Route for QueueDecided {
     match decision {
       "start" => {}
       "defer" if why.is_none() => return Err(bad("why", "a defer names why the item waits")),
-      "defer" => {}
+      "defer" if agent.is_none() => {}
       "other" if agent.is_none() => return Err(bad("agent", "an other names the agent the item goes to")),
-      "other" => {
+      "defer" | "other" => {
         let named = agent.as_deref().unwrap_or_default();
 
         if !crate::role_agents::named(call.store(), named).await?.is_some_and(|held| held.enabled) {
@@ -122,7 +122,13 @@ impl Route for QueueDecided {
         Refused::new(StatusCode::BAD_GATEWAY, "the deployment names no job service")
           .with_code("job-service-unreached")
       })?;
-      let labels = json!({ crate::watches::queue_idle::WAITING_WHY_LABEL: why });
+      // The agent it waits for named as its `agent` label, so that agent's idle notice lists it once it is free
+      // (docs/agent-control.md, 「A notice's recommendation is answered with a decision」).
+      let mut labels = json!({ crate::watches::queue_idle::WAITING_WHY_LABEL: why });
+
+      if let Some(agent) = &agent {
+        labels["agent"] = Value::from(agent.clone());
+      }
 
       service
         .merge_labels(item, &labels)

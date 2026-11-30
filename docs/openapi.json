@@ -18139,7 +18139,7 @@
               "string",
               "null"
             ],
-            "description": "The agent the item goes to instead; required for `other`."
+            "description": "The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits\nfor one, written as its `agent` label so that agent's idle notice lists it once it is free."
           },
           "agentName": {
             "type": [
@@ -25858,7 +25858,7 @@
               "string",
               "null"
             ],
-            "description": "The agent the item goes to instead; required for `other`."
+            "description": "The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits\nfor one, written as its `agent` label so that agent's idle notice lists it once it is free."
           }
         },
         "required": [
@@ -27011,7 +27011,7 @@
     },
     {
       "name": "queue_decide",
-      "description": "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.",
+      "description": "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, naming as agent the agent it waits for where it waits for one so that agent's idle notice brings it back, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.",
       "input": {
         "$ref": "#/components/schemas/QueueDecide"
       },

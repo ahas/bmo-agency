@@ -210,7 +210,7 @@ most_runs = "{model} serves at most {most} runs at once, and {runs} run on it"
 # The next step each kind of queue notice says under its order, by its event (docs/agent-control.md, 「Every queue
 # notice says its next step」): what the orderer does now with what the notice tells, said as one line.
 [next]
-agent-idle = "Next: answer the recommendation in this turn: launch it (an item others wait on first) with run_job, or queue_decide defer with the reason read now from the queue, or other with the agent it goes to instead; launch it yourself once a deferral's reason ends."
+agent-idle = "Next: answer the recommendation in this turn: launch it (an item others wait on first) with run_job, or queue_decide defer with the reason read now from the queue, naming as agent the agent it waits for where it waits for one, or other with the agent it goes to instead; launch it yourself once a deferral's reason ends."
 item-queue-paused = "Next: resume the queue, or move the item to a queue that gives leases."
 item-unlaunchable = "Next: set the item's assignee to a repository GET /repositories lists, or say in one line why it stays."
 item-agent-refused = "Next: name an agent that takes jobs, or take the agent label off."

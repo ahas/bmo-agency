@@ -3613,7 +3613,8 @@ them run a browser, and whose a place is.
 - **The orderer answers with one of three decisions** through `POST /queue/decisions` (`docs/api.md`, 「queue」),
   the agency tool `queue_decide`: `start`, the item launched on the recommended agent; `defer`, with a reason that
   is required and written as the item's `waiting-why` label in the job service, so the queue's standing says it
-  from then on; or `other`, naming the agent the item goes to instead, one agency holds and has switched on. A launch through
+  from then on, and, where it waits for one agent, that agent, written as its `agent` label, so the agent's idle
+  notice lists it once that agent is free and the deferral's end comes back to its orderer; or `other`, naming the agent the item goes to instead, one agency holds and has switched on. A launch through
   `POST /jobs` of an item a recommendation stands for is its decision itself, `start` on the recommended agent and
   `other` on any other, so a supervisor that launches at once needs no second call.
 - **No decision by its due time is counted as ignored,** and nothing is run for it: the owner keeps the
