@@ -267,12 +267,17 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   is refused 409 `agent-busy` with a sentence naming the rule, the limit of one and what it carries.
 - **An agent is busy while a run it carries is at work.** It carries a run while a slot request let in on it
   stands active, and any run but a job's is at work for as long as it stands.
-- **A job is at work except while it stands in the machine's turn,** in one of four states and in no other:
+- **A job is at work except while it stands in the machine's turn,** in one of five states and in no other:
   - testing, or waiting to test: its checkout holds a lane of the testbed's turn or its repository's close
     line, or waits in line for one, as the testbed's own record names the checkout's root;
   - deploying, or waiting for its deployment: its close has handed its commit over and waits for it to go
     live, the deployment of that commit under way or not yet begun, whether the close still runs in the job's
-    turn or the turn has ended under review.
+    turn or the turn has ended under review;
+  - waiting on its own background work: its program has ended its turn and rests, and its round waits only for
+    the notice of work the turn left running in the background — a long test run, a subagent, a workflow — which
+    wakes the program in the same job (`docs/agent-control.md`, 「Words that arrive while a turn is working」).
+    The round's own watch says so as it reads the pane, so the job stands in the machine's turn from the look the
+    program is found resting with such work still to come until the look it is found working again.
 
   Writing, reading, a review round, a question waiting on the owner and every other state are work, and keep
   its agent busy as long as the job stands.
@@ -285,7 +290,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   jobs or more at once; it is offered nothing new until every job it carries stands in the machine's turn
   again. A job standing in the machine's turn counts against no cap (`docs/role-slots.md`, 「The cap」).
 - **Which jobs stand in the machine's turn is read, never guessed** from a job's tool lines or its command
-  words. Agency reads it every few seconds (`policy/machine-turn.toml`): the testbed's lanes as
+  words; a job waiting on its own background work is the one its round's watch names by its run. Agency reads it every few seconds (`policy/machine-turn.toml`): the testbed's lanes as
   `bmo-testbed status --json` prints them, every seat's holder, every waiter and every run placed on another
   machine, each matched by its checkout to the job working in that checkout or in a folder that holds it; the job
   service's items carrying the label `close-phase`, under a close in any repository; and, for a running job whose

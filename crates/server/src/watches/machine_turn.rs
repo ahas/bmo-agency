@@ -23,6 +23,28 @@ use crate::watches::closes::{self, Close};
 pub const AT_WORK: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "in_turn"
        WHERE "in_turn"."machine_turn" AND "role_slot_requests"."owner" = 'job-' || "in_turn"."id")"#;
 
+/// The runs whose program has ended its turn and rests while the round waits only for its own background work,
+/// as each round's watch names them (docs/role-agents.md, 「When an agent is busy」): kept in the process, since the
+/// door that watches the round and this watch stand in the same server, and a restart ends every round with it.
+static PARKED: std::sync::LazyLock<std::sync::Mutex<BTreeSet<String>>> =
+  std::sync::LazyLock::new(|| std::sync::Mutex::new(BTreeSet::new()));
+
+/// Says whether the run `run` waits on its own background work alone, its program resting.
+pub fn park(run: &str, parked: bool) {
+  let mut runs = PARKED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+  if parked {
+    runs.insert(run.to_owned());
+  } else {
+    runs.remove(run);
+  }
+}
+
+/// The runs waiting on their own background work alone, as they stand now.
+pub fn parked() -> BTreeSet<String> {
+  PARKED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
+
 /// The command whose status prints the testbed's lanes and a repository's close line.
 const TESTBED: &str = "bmo-testbed";
 
@@ -63,6 +85,8 @@ struct CloseEntry {
 pub struct Reading {
   pub checkouts: BTreeSet<String>,
   pub awaiting_live: BTreeSet<i64>,
+  /// The runs waiting on their own background work alone, their programs resting.
+  pub parked: BTreeSet<String>,
 }
 
 impl Reading {
@@ -285,6 +309,7 @@ pub async fn waiting_live(checkout: &Path, commit: &str, home: &Path) -> bool {
 struct Standing {
   id: i64,
   item: i64,
+  run: Option<String>,
   state: String,
   path: Option<String>,
   marked: bool,
@@ -295,7 +320,7 @@ struct Standing {
 async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
   all(
     db,
-    r#"SELECT j."id", j."item_id", j."state", j."machine_turn",
+    r#"SELECT j."id", j."item_id", j."run_name", j."state", j."machine_turn",
               (SELECT r."path" FROM "role_slot_requests" r
                 WHERE r."owner" = $1 || j."id"
                 ORDER BY r."sequence" DESC LIMIT 1) AS "path"
@@ -309,6 +334,7 @@ async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
     Ok(Standing {
       id: row.try_get("", "id")?,
       item: row.try_get("", "item_id")?,
+      run: row.try_get("", "run_name")?,
       state: row.try_get("", "state")?,
       path: row.try_get("", "path")?,
       marked: row.try_get("", "machine_turn")?,
@@ -368,7 +394,10 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data
     }),
     None => BTreeMap::new(),
   };
-  let mut reading = Reading::default();
+  let mut reading = Reading {
+    parked: parked(),
+    ..Reading::default()
+  };
 
   match testing(data_root).await {
     Ok(checkouts) => reading.checkouts.extend(checkouts),
@@ -422,7 +451,8 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
 
   for job in &jobs {
     let in_turn = matches!(job.state.as_str(), "running" | "reviewing")
-      && reading.holds(job.path.as_deref(), job.item, &paths);
+      && (reading.holds(job.path.as_deref(), job.item, &paths)
+        || job.run.as_ref().is_some_and(|run| reading.parked.contains(run)));
 
     if in_turn != job.marked {
       run(

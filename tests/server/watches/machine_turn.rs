@@ -65,6 +65,7 @@ fn the_testbed_names_a_checkout_by_its_root_and_a_commit_waiting_to_go_live_free
   let reading = Reading {
     checkouts: Reading::testing_in(printed).unwrap(),
     awaiting_live: [71].into(),
+    ..Reading::default()
   };
 
   assert!(reading.holds(Some("/checkouts/first"), 1, &[]), "a lane's holder");
@@ -235,6 +236,56 @@ async fn an_agent_whose_only_job_waits_in_the_testbed_s_line_is_offered_its_next
   assert_eq!(mark(db, &first_tested).await.unwrap(), vec![41]);
   assert_eq!(state(&first.token).await, "active", "the first job goes on on its seat");
   assert!(busy().await, "an agent whose job is back at work is busy");
+}
+
+/// a job whose program rests while its round waits on its own background work frees its agent, and is at work
+/// again once it wakes
+#[tokio::test]
+async fn a_job_resting_on_its_own_background_work_frees_its_agent() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let db = &ground.db;
+
+  repository(db, "first", "/checkouts/first", &[]).await;
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+  let agent = agents[0].name.as_str();
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent", "run_name")
+         VALUES (71, 81, 0, 'harness', 0, 'first', 'running', 0, 'work', $1, 'job-71')"#,
+      vec![agent.into()],
+    )
+    .await;
+  agency_server::control::work::job_seat(&ground, 71, &ask(71, "/checkouts/first", agent))
+    .await
+    .unwrap()
+    .unwrap();
+
+  let busy = async || {
+    agency_server::role_agents::busy(db, "worker")
+      .await
+      .unwrap()
+      .contains(&agent.to_owned())
+  };
+
+  assert!(busy().await, "a job at work keeps its agent busy");
+
+  // Its program ends its turn on a long run left in the background: the round's watch names the run parked.
+  let resting = Reading {
+    parked: ["job-71".to_owned()].into(),
+    ..Reading::default()
+  };
+
+  assert_eq!(mark(db, &resting).await.unwrap(), vec![71]);
+  assert!(!busy().await, "an agent whose job rests on its own background work is free");
+
+  // The run's notice wakes the program, and the watch names it no longer.
+  assert_eq!(mark(db, &Reading::default()).await.unwrap(), vec![71]);
+  assert!(busy().await, "the woken job keeps its agent busy again");
 }
 
 #[tokio::test]

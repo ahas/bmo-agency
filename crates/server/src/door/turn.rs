@@ -2614,6 +2614,11 @@ async fn watch_turn<W: Watch>(
         break;
       }
 
+      // A program resting while the round waits only for its own background work is no work of its agent's: the
+      // job stands in the machine's turn, and its agent may take another (docs/role-agents.md, 「When an agent is
+      // busy」).
+      crate::watches::machine_turn::park(&door.turn.name, going && now.at_rest());
+
       // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it
       // left running in the background writes nothing at all, so the program's resting over an unchanged record
       // says nothing of either: its notice is still to come and wakes the program in this round.
@@ -2645,6 +2650,7 @@ async fn watch_turn<W: Watch>(
   // The round is read to its end, so no word of it is still to arrive, and a mark left by a word whose
   // submit never came would take the next person's line for the bot's.
   door.hand(false);
+  crate::watches::machine_turn::park(&door.turn.name, false);
 
   // The turn's lines as they stand at its end, read across the waits below: the reader holds them from the
   // turn's beginning, so this is the one copy a turn makes of them.
