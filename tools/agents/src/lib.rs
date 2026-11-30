@@ -36,13 +36,13 @@ pub const ENTRIES: [Entry; 9] = [
   Entry {
     name: "role_agent_list",
     title: "List role agents",
-    description: "List every agent, or one role's, with every field of its row and whether it carries a run now.",
+    description: "List every agent, or one role's, with every field of its row, whether it carries a run now and whether it is busy, taking no other run.",
     input: "role_agent_list.json",
   },
   Entry {
     name: "role_agent_show",
     title: "Show a role agent",
-    description: "Show one agent by its name, with every field of its row and whether it carries a run now.",
+    description: "Show one agent by its name, with every field of its row, whether it carries a run now and whether it is busy, taking no other run.",
     input: "role_agent_show.json",
   },
   Entry {

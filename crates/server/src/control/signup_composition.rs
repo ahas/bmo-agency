@@ -50,7 +50,10 @@ impl Route for ComposedAgents {
 
     super::role_agents::queue_told(&call);
 
-    let items: Vec<Value> = made.iter().map(|agent| view(agent, false, &[])).collect();
+    let items: Vec<Value> = made
+      .iter()
+      .map(|agent| view(agent, false, &super::role_agents::Standing::default()))
+      .collect();
 
     Ok(answer(StatusCode::OK, json!({ "items": items })))
   }

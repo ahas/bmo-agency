@@ -53,7 +53,7 @@ mod repository_removal;
 mod repository_routes;
 pub(crate) use repository_removal::Confirmations as Removals;
 pub mod road_verbs;
-pub(crate) mod role_agents;
+pub mod role_agents;
 mod rooms;
 pub mod run_clocks;
 mod run_ledger;

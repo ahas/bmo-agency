@@ -62,13 +62,13 @@ fn agent_view(
   agent: Option<&RoleAgent>,
   supplied: Option<&Supplied>,
   follows: bool,
-  carrying: &[String],
+  standing: &super::role_agents::Standing,
 ) -> Value {
   let name = agent.map(|agent| agent.name.clone()).or_else(|| supplied.map(|seat| seat.name.clone()));
 
   json!({
     "name": name,
-    "agent": agent.map(|agent| view(agent, follows, carrying)),
+    "agent": agent.map(|agent| view(agent, follows, standing)),
     "supplied": supplied.map(|seat| json!({ "road": road_view(seat.road.as_ref()), "from": seat.from })),
     "changed": match (agent, supplied) {
       (Some(agent), Some(seat)) => !own_agents::as_supplied(agent, seat),
@@ -85,14 +85,14 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
   let mut out = Vec::new();
 
   for role in &supply {
-    let carrying = role_agents::carrying(&ground.db, &role.role.name).await?;
+    let standing = super::role_agents::Standing::of_role(&ground.db, &role.role.name).await?;
     let mut agents: Vec<Value> = role
       .supplied
       .iter()
       .map(|seat| {
         let agent = held.iter().find(|agent| agent.name == seat.name);
 
-        agent_view(agent, Some(seat), role.role.follows_asker, &carrying)
+        agent_view(agent, Some(seat), role.role.follows_asker, &standing)
       })
       .collect();
 
@@ -102,7 +102,7 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
         .filter(|agent| {
           agent.role == role.role.name && !role.supplied.iter().any(|seat| seat.name == agent.name)
         })
-        .map(|agent| agent_view(Some(agent), None, role.role.follows_asker, &carrying)),
+        .map(|agent| agent_view(Some(agent), None, role.role.follows_asker, &standing)),
     );
 
     out.push(json!({
@@ -320,7 +320,7 @@ impl Route for OwnAgentCreate {
 
     Ok(answer(
       StatusCode::CREATED,
-      agent_view(Some(&agent), None, role.role.follows_asker, &[]),
+      agent_view(Some(&agent), None, role.role.follows_asker, &super::role_agents::Standing::default()),
     ))
   }
 }
@@ -385,11 +385,11 @@ impl Route for OwnAgentChange {
     seats_changed(call.store(), call.events(), &agent.role).await?;
     queue_told(&call);
 
-    let carrying = role_agents::carrying(call.store(), &agent.role).await?;
+    let standing = super::role_agents::Standing::of_role(call.store(), &agent.role).await?;
 
     Ok(answer(
       StatusCode::OK,
-      agent_view(Some(&agent), seat.as_ref(), role.role.follows_asker, &carrying),
+      agent_view(Some(&agent), seat.as_ref(), role.role.follows_asker, &standing),
     ))
   }
 }
@@ -432,11 +432,11 @@ impl Route for OwnAgentBack {
     seats_changed(call.store(), call.events(), &agent.role).await?;
     queue_told(&call);
 
-    let carrying = role_agents::carrying(call.store(), &agent.role).await?;
+    let standing = super::role_agents::Standing::of_role(call.store(), &agent.role).await?;
 
     Ok(answer(
       StatusCode::OK,
-      agent_view(Some(&agent), Some(&seat), role.role.follows_asker, &carrying),
+      agent_view(Some(&agent), Some(&seat), role.role.follows_asker, &standing),
     ))
   }
 }

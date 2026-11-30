@@ -35,13 +35,41 @@ fn unknown(name: &str) -> Refused {
   )
 }
 
+/// What stands of the agents a view answers now: the agents a slot request stands let in on, and the agents that take
+/// no other run, as a launch reads them (docs/role-agents.md, 「When an agent is busy」).
+#[derive(Default)]
+pub struct Standing {
+  carrying: Vec<String>,
+  busy: Vec<String>,
+}
+
+impl Standing {
+  /// The standing of one role's agents.
+  pub async fn of_role<C: sea_orm::ConnectionTrait>(db: &C, role: &str) -> Result<Self, store::Fault> {
+    Ok(Self {
+      carrying: role_agents::carrying(db, role).await?,
+      busy: crate::agent_capacity::carried(db, None).await?.full(),
+    })
+  }
+
+  /// The standing of every agent.
+  pub async fn every<C: sea_orm::ConnectionTrait>(db: &C) -> Result<Self, store::Fault> {
+    Ok(Self {
+      carrying: role_agents::carrying_any(db).await?,
+      busy: crate::agent_capacity::carried(db, None).await?.full(),
+    })
+  }
+}
+
 /// An agent as the routes answer it: every field of its row, whether a run a supervisor asks of it goes out on that
-/// supervisor's road, its role following where `role_follows` says so, and whether it carries a slot request now.
-pub fn view(agent: &RoleAgent, role_follows: bool, carrying: &[String]) -> Value {
+/// supervisor's road, its role following where `role_follows` says so, whether it carries a slot request now, and
+/// whether it is busy, taking no other run now.
+pub fn view(agent: &RoleAgent, role_follows: bool, standing: &Standing) -> Value {
   let mut shown = serde_json::to_value(agent).unwrap_or(Value::Null);
 
   shown["followsSupervisor"] = json!(agent.follows(role_follows));
-  shown["carries"] = json!(carrying.contains(&agent.name));
+  shown["carries"] = json!(standing.carrying.contains(&agent.name));
+  shown["busy"] = json!(standing.busy.contains(&agent.name));
   shown["roads"] = json!(agent.roads());
 
   if let Some(shown) = shown.as_object_mut() {
@@ -467,7 +495,7 @@ impl Route for RoleAgentList {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let acting = Acting::of(&call).await?;
     let role = call.query("role");
-    let carrying = role_agents::carrying_any(call.store()).await?;
+    let standing = Standing::every(call.store()).await?;
     let following: Vec<String> = agent_roles::every(call.store())
       .await?
       .into_iter()
@@ -495,7 +523,7 @@ impl Route for RoleAgentList {
         continue;
       }
 
-      items.push(view(&agent, following.contains(&agent.role), &carrying));
+      items.push(view(&agent, following.contains(&agent.role), &standing));
     }
 
     Ok(answer(StatusCode::OK, json!({ "items": items })))
@@ -579,7 +607,7 @@ impl Route for RoleAgentCreate {
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 
-    Ok(answer(StatusCode::CREATED, view(&agent, held.follows_asker, &[])))
+    Ok(answer(StatusCode::CREATED, view(&agent, held.follows_asker, &Standing::default())))
   }
 }
 
@@ -609,8 +637,7 @@ impl Route for RoleAgentChange {
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 
-    let carrying = role_agents::carrying(db, &agent.role).await?;
-    let mut shown = view(&agent, role.follows_asker, &carrying);
+    let mut shown = view(&agent, role.follows_asker, &Standing::of_role(db, &agent.role).await?);
 
     // The branch the change takes for the run it carries (docs/change-branches.md).
     if shown["carries"] == json!(true) {
@@ -803,8 +830,7 @@ async fn roads_written(
   role_agents::write(db, agent).await?;
   seats_changed(db, events, &agent.role).await?;
 
-  let carrying = role_agents::carrying(db, &agent.role).await?;
-  let mut shown = view(agent, role.follows_asker, &carrying);
+  let mut shown = view(agent, role.follows_asker, &Standing::of_role(db, &agent.role).await?);
 
   if shown["carries"] == json!(true) {
     shown["runningWork"] = json!(RUN_TO_END);

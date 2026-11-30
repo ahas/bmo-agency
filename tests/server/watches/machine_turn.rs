@@ -283,6 +283,16 @@ async fn a_job_resting_on_its_own_background_work_frees_its_agent() {
   assert_eq!(mark(db, &resting).await.unwrap(), vec![71]);
   assert!(!busy().await, "an agent whose job rests on its own background work is free");
 
+  // The routes answer it so: it still carries the job's slot, and takes another run all the same.
+  let seats = agency_server::control::role_agents::Standing::of_role(db, "worker").await.unwrap();
+  let shown = agency_server::control::role_agents::view(&agents[0], false, &seats);
+
+  assert_eq!(
+    (&shown["carries"], &shown["busy"]),
+    (&serde_json::json!(true), &serde_json::json!(false)),
+    "{shown}"
+  );
+
   // The run's notice wakes the program, and the watch names it no longer.
   assert_eq!(mark(db, &Reading::default()).await.unwrap(), vec![71]);
   assert!(busy().await, "the woken job keeps its agent busy again");

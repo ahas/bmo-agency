@@ -115,11 +115,11 @@ async fn standing(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
 
 /// One role as the routes answer it: every field of its row, and what stands of it now.
 pub async fn view(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
-  let carrying = crate::role_agents::carrying(&ground.db, &role.name).await?;
+  let seats = super::role_agents::Standing::of_role(&ground.db, &role.name).await?;
   let agents: Vec<Value> = role
     .agents
     .iter()
-    .map(|agent| super::role_agents::view(agent, role.follows_asker, &carrying))
+    .map(|agent| super::role_agents::view(agent, role.follows_asker, &seats))
     .collect();
   let mut shown = json!({
     "name": role.name,
