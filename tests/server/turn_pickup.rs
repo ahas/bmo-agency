@@ -958,10 +958,20 @@ async fn a_job_s_turn_on_a_claude_code_pane_is_adopted_across_the_start_and_ends
   assert_eq!(job_state(&scratch, 43).await.0, "running", "the job goes on across the start");
   assert_eq!(slot_now(&ground, &held.token).await.state, "active");
 
-  // A sub-turn of the round ends, its stop kept from closing the run since the round still owes a turn, a
-  // word is submitted after it, and every pass runs again and again: the turn stays kept and the job running.
+  // A sub-turn of the round ends on words of its own, its stop kept from closing the run since the round still
+  // owes a turn, a word is submitted after it, and every pass runs again and again: the turn stays kept and the
+  // job running.
   let mid = now_ms();
 
+  transcribe(
+    &transcript,
+    &[
+      json!({ "type": "assistant", "timestamp": stamp(mid - 2),
+              "message": { "id": "m0", "model": "deepseek-flash",
+                           "content": [{ "type": "text", "text": "Leaving the check running." }] } }),
+      json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(mid - 1) }),
+    ],
+  );
   agency_server::door::place_run::record_call(&place.path, "stop", &payload, mid, true, None).unwrap();
   agency_server::door::place_run::record_call(&place.path, "submit", &payload, mid + 1, false, None)
     .unwrap();
@@ -974,7 +984,8 @@ async fn a_job_s_turn_on_a_claude_code_pane_is_adopted_across_the_start_and_ends
   assert_eq!(job_state(&scratch, 43).await.0, "running");
   assert!(agency_server::apart_places::is_apart_place(&data, &name));
 
-  // The program answers and its hooks close the run: the job ends with the answer as its report.
+  // The program answers and its hooks close the run: the job ends with the last turn's answer alone as its
+  // report, the sub-turn's words no part of it.
   claude_code_answers(&place, &transcript, &payload, "The Claude Code job's report.");
 
   for _ in 0..80 {

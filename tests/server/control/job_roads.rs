@@ -17,9 +17,10 @@ use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::claude_accounts::{Account, CREDENTIAL_FILE, machine_config_dir};
 use agency_server::control::work::{Carried, Carrier, carry_job, continued, road_stopped};
+use agency_server::door::record::Reply;
 use agency_server::job_run::claude::failure::{Failure as ClaudeFailure, of_unanswered};
 use agency_server::job_run::claude::renewal::Renewing;
-use agency_server::job_run::claude::turn::{Beside, JobMoves, ended};
+use agency_server::job_run::claude::turn::{Beside, JobMoves, Settled, ended};
 use agency_server::job_run::claude::walk::{Attempt, PassedOver, Walking, on_accounts};
 use agency_server::order::Entry;
 use agency_server::places::Ground;
@@ -28,7 +29,7 @@ use agency_server::rest::{DeploymentResting, RestKind};
 use agency_server::road::Road;
 use agency_server::run_log::{RunLog, Target};
 use agency_server::seeds::deployment;
-use agent_session::{EngineError, Failure, Outcome, TurnEnd};
+use agent_session::{EngineError, Failure, Opened, Outcome, TurnAnswer, TurnEnd};
 use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
 use serde_json::json;
@@ -531,21 +532,27 @@ async fn an_answer_written_as_a_tool_call_leaves_no_report_and_an_ordinary_answe
   assert_eq!(report, "The work is done.");
 }
 
-/// a round that ended its first turn on the job's own background work reports the words its last turn ended on
+/// a round whose turns ended on the job's own background work, each woken by that work's notice, reports, through
+/// the Claude Code carrier's end, the words its last turn ended on alone
 #[tokio::test(flavor = "multi_thread")]
-async fn a_round_woken_by_its_background_work_s_notice_reports_its_last_turn_alone() {
-  let answer = |text: &str, opened| agent_session::TurnAnswer {
-    text: text.into(),
-    opened,
+async fn a_round_of_turns_ended_on_background_work_reports_its_last_turn_alone() {
+  let turns = [
+    ("Leaving the check running; ending the turn.", Opened::Handed),
+    ("The check returned exit 0. Leaving the close running.", Opened::Program),
+    ("The work is done.", Opened::Program),
+  ];
+  let reply = Reply {
+    text: turns.iter().map(|(text, _)| *text).collect::<Vec<_>>().join("\n\n"),
+    answers: turns
+      .iter()
+      .map(|(text, opened)| TurnAnswer {
+        text: (*text).into(),
+        opened: *opened,
+      })
+      .collect(),
+    ..Reply::default()
   };
-  let end = TurnEnd::answered_of(
-    "job-7",
-    "The check is still running.\n\nThe work is done.",
-    vec![
-      answer("The check is still running.", agent_session::Opened::Handed),
-      answer("The work is done.", agent_session::Opened::Program),
-    ],
-  );
+  let end = ended("job-7", Ok(Settled::Answered(Box::new(reply))), Beside::default());
 
   assert_eq!(ended_as(end).await, (None, "The work is done.".to_owned()));
 }

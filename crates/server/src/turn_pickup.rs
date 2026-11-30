@@ -1709,7 +1709,10 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
   crate::herdr_backend::forget_carried(ground, &SessionId(turn.session.clone()));
 
   let (mut end, spent) = match &came {
-    Came::Answered(reply) => (TurnEnd::answered(&turn.run, reply.text.clone()), spent_of(&reply.spend)),
+    Came::Answered(reply) => (
+      TurnEnd::answered_of(&turn.run, reply.text.clone(), reply.answers.clone()),
+      spent_of(&reply.spend),
+    ),
     Came::Failed(why) => (TurnEnd::failed(&turn.run, why.clone(), None), None),
   };
 

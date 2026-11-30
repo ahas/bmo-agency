@@ -527,7 +527,7 @@ pub fn ended(run: &str, walked: Result<Settled, Failure>, beside: Beside) -> Tur
   let end = match walked {
     Ok(Settled::Answered(reply)) => TurnEnd {
       reply: Some(Box::new(reply_of(&reply))),
-      ..TurnEnd::answered(run, reply.text.clone())
+      ..TurnEnd::answered_of(run, reply.text.clone(), reply.answers.clone())
     },
     Ok(Settled::Back(continues)) => TurnEnd {
       continues,
