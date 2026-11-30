@@ -20,7 +20,8 @@
 # [[bundles]]: one function bundle a role may give, a capability of the tool host, with the short name a
 #   screen writes it by. A role gives no bundle this file does not declare.
 # [[roles]]: the roles a store is given once by name, in the order a screen lists them: each one's name, its
-#   label, its line, the bundles it gives, its cap, the file under prompts/roles/ whose text is its prompt,
+#   label, its line, the bundles it gives, how many agents it is given (each runs one run at a time, so
+#   how many of its runs go at once is how many of its agents stand switched on), the file under prompts/roles/ whose text is its prompt,
 #   the files under prompts/roles/ whose text a run of it is given beside that prompt where its program is a
 #   named provider's (provider_prompts), the one sentence that is its description, whether its runs keep
 #   their sessions, and its provider order,
@@ -84,7 +85,7 @@ name = "worker"
 label = "Worker"
 description = "Works one job of a repository's queue in its checkout, from the item's brief to its report, where the item names no other role."
 line = "worker"
-max_concurrent = 3
+agents = 3
 bundles = ["queue.read", "web.read", "brain.lessons"]
 order = [
   { provider = "deepseek", model = "deepseek-flash", effort = "high" },
@@ -103,25 +104,9 @@ description = "Holds the coding work of a job's item: the code, its design and i
 line = "worker"
 prompt = "coder.md"
 provider_prompts = { claude-code = "coder-claude-code.md" }
-max_concurrent = 3
+agents = 3
 bundles = ["queue.read", "web.read", "brain.lessons"]
 order = []
-
-# The helper: the role a hard problem a supervisor could not settle in its own turn runs as. Its order is the
-# strongest road the deployment names (docs/agent-roles.md, 「The helper role」).
-[[roles]]
-name = "helper"
-label = "Helper"
-description = "Takes a hard problem a supervisor hands off by name — a design question, a stubborn bug, a plan, an analysis — on the strongest road, and answers the cause or the decision in plain sentences."
-line = "worker"
-prompt = "helper.md"
-max_concurrent = 2
-bundles = ["queue.read", "web.read", "brain.lessons"]
-order = [
-  { provider = "claude-code", model = "claude-fable-5-2", effort = "high" },
-  { provider = "codex", model = "gpt-5.6-sol", effort = "max" },
-  { provider = "deepseek", model = "deepseek-flash", effort = "high" },
-]
 
 # The producer: a role whose items make videos with the video-shotcraft studio, which reads its items, the
 # web and sends the finished file into a room (docs/agent-roles.md, 「The producer role」).
@@ -131,7 +116,7 @@ label = "Producer"
 description = "Turns a brief into a finished video with the video-shotcraft studio and sends the file into the item's room."
 line = "worker"
 prompt = "producer.md"
-max_concurrent = 2
+agents = 2
 bundles = ["queue.read", "web.read", "room.send", "brain.lessons"]
 order = [
   { provider = "claude-code", model = "claude-opus-5", effort = "high" },
@@ -144,7 +129,7 @@ name = "voyager"
 label = "Voyager"
 description = "A research run on the search line: searches the web, reads pages, opens branches and reads rulebooks to answer one question."
 line = "search"
-max_concurrent = 4
+agents = 4
 bundles = ["web.read", "web.sites", "web.branches", "web.rulebooks"]
 sessions = "fresh"
 order = [
@@ -157,7 +142,7 @@ name = "seeker"
 label = "Seeker"
 description = "A research run on the browse line: visits and reads the sites and pages it is named rather than searching."
 line = "browse"
-max_concurrent = 4
+agents = 4
 bundles = ["web.read", "web.sites", "web.branches", "web.rulebooks"]
 sessions = "fresh"
 order = [{ provider = "claude-code", model = "claude-opus-5", effort = "high" }]
@@ -168,7 +153,7 @@ label = "Translator"
 description = "Renders one text into the language its caller names, keeping its shape and its named terms, and answers the translation alone."
 line = "translate"
 prompt = "translator.md"
-max_concurrent = 4
+agents = 1
 bundles = []
 sessions = "fresh"
 order = [{ provider = "claude-code", model = "claude-sonnet-5", effort = "high" }]
@@ -178,7 +163,7 @@ name = "transliterator"
 label = "Transliterator"
 description = "Spells the written words of a line as the spoken words the voice unit asks for, using no tool."
 line = "search"
-max_concurrent = 4
+agents = 1
 bundles = []
 # A narration's spoken words go out on the agents' own roads, never on the road of the supervisor whose narration
 # asks them, so a transliteration never takes a run of that supervisor's engine.
@@ -195,7 +180,7 @@ name = "upkeep"
 label = "Upkeep"
 description = "Agency's own housekeeping runs that stand for no one's work, the usage reader's renewal turn among them."
 line = "worker"
-max_concurrent = 1
+agents = 1
 bundles = []
 sessions = "fresh"
 order = [{ provider = "claude-code", model = "claude-haiku-4-5-20251001", effort = "low" }]
@@ -211,7 +196,7 @@ label = "Actor"
 description = "Plays one person of a rehearsal's mock company from their roster line and the goal handed to them, answering the console calls that person would make and what they have done so far."
 line = "worker"
 prompt = "actor.md"
-max_concurrent = 1
+agents = 1
 bundles = []
 sessions = "fresh"
 order = [{ provider = "deepseek", model = "deepseek-flash", effort = "low" }]
@@ -227,7 +212,7 @@ name = "note-assistant"
 label = "Note assistant"
 description = "Works one passage or one whole note for the person asking — rewrites, translates, summarizes or answers over it — from the note unit's instructions, using no tool."
 line = "plain"
-max_concurrent = 2
+agents = 1
 bundles = []
 sessions = "fresh"
 order = [{ provider = "claude-code", model = "claude-opus-5-5", effort = "medium", thinking = true }]
@@ -241,7 +226,7 @@ label = "App reviewer"
 description = "Reads a personal app shared within a company and reports what it does and whether its code reaches for more than its manifest declares."
 line = "translate"
 prompt = "app-reviewer.md"
-max_concurrent = 2
+agents = 1
 bundles = []
 sessions = "fresh"
 order = [{ provider = "claude-code", model = "claude-sonnet-5", effort = "high" }]

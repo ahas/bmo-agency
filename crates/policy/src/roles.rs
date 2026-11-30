@@ -86,8 +86,9 @@ pub struct Role {
   pub bundles: Vec<String>,
   #[serde(default)]
   pub shown: Vec<String>,
-  /// The most of its runs that go at once.
-  pub max_concurrent: i64,
+  /// How many agents the role is given when it is seeded, one run at a time each: how many of its runs go at
+  /// once is how many of its agents stand switched on, never a cap of the role's own.
+  pub agents: i64,
   /// Whether its runs keep their sessions; `keep` where the declaration names none.
   #[serde(default)]
   pub sessions: Sessions,

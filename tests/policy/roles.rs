@@ -8,7 +8,7 @@ use policy::roles::*;
 use regex::Regex;
 
 #[test]
-fn the_policy_seeds_the_twelve_roles_in_the_order_a_screen_lists_them() {
+fn the_policy_seeds_the_eleven_roles_in_the_order_a_screen_lists_them() {
   let names: Vec<&str> = ROLES.roles.iter().map(|role| role.name.as_str()).collect();
 
   assert_eq!(
@@ -16,7 +16,6 @@ fn the_policy_seeds_the_twelve_roles_in_the_order_a_screen_lists_them() {
     [
       "worker",
       "coder",
-      "helper",
       "producer",
       "voyager",
       "seeker",
@@ -31,14 +30,21 @@ fn the_policy_seeds_the_twelve_roles_in_the_order_a_screen_lists_them() {
 }
 
 #[test]
-fn each_role_starts_at_the_cap_the_owner_decided() {
-  let caps: Vec<(&str, i64)> =
-    ROLES.roles.iter().map(|role| (role.name.as_str(), role.max_concurrent)).collect();
+fn each_role_starts_with_the_agents_the_owner_decided() {
+  let caps: Vec<(&str, i64)> = ROLES.roles.iter().map(|role| (role.name.as_str(), role.agents)).collect();
 
-  for (name, cap) in
-    [("worker", 3), ("coder", 3), ("helper", 2), ("producer", 2), ("upkeep", 1), ("actor", 1)]
-  {
-    assert!(caps.contains(&(name, cap)), "{name} starts at {cap}: {caps:?}");
+  for (name, cap) in [
+    ("worker", 3),
+    ("coder", 3),
+    ("producer", 2),
+    ("translator", 1),
+    ("transliterator", 1),
+    ("upkeep", 1),
+    ("actor", 1),
+    ("note-assistant", 1),
+    ("app-reviewer", 1),
+  ] {
+    assert!(caps.contains(&(name, cap)), "{name} starts with {cap} agents: {caps:?}");
   }
 }
 
@@ -145,18 +151,6 @@ fn every_role_declares_its_description() {
 
     assert!(!description.trim().is_empty(), "{} states no description", role.name);
   }
-}
-
-#[test]
-fn the_helper_goes_out_on_the_strongest_road_first() {
-  let helper = ROLES.role("helper").unwrap();
-
-  assert_eq!(
-    (helper.order[0].provider.as_str(), helper.order[0].model.as_str()),
-    ("claude-code", "claude-fable-5-2"),
-    "a problem a supervisor could not settle goes to a stronger model than its own"
-  );
-  assert!(!ROLES.default_role("helper"), "the helper is a role one names");
 }
 
 #[test]

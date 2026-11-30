@@ -100,7 +100,7 @@ fn role_seed(role: &Role, texts: RoleTexts) -> RoleSeed {
     bundles: role.bundles.clone(),
     line: role.line.clone(),
     order: order.entries_text(),
-    max_concurrent: role.max_concurrent,
+    max_concurrent: role.agents,
     prompt: texts.prompt,
     description: role.description.clone(),
     sessions: role.sessions.word().to_owned(),

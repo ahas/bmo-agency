@@ -861,7 +861,12 @@ async fn listing(db: &DatabaseConnection) -> Result<Vec<String>, VerbError> {
   }
 
   for role in crate::agent_roles::every(db).await.map_err(|why| VerbError::Refused(why.detail))? {
-    lines.push(format!("role {} (cap {}): {}", role.name, role.max_concurrent, entries(&role.order)));
+    lines.push(format!(
+      "role {} ({} agents on): {}",
+      role.name,
+      role.max_concurrent,
+      entries(&role.order)
+    ));
   }
 
   for repository in crate::repositories::every(db).await.map_err(|why| VerbError::Refused(why.detail))? {

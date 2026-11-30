@@ -16,7 +16,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   change anywhere else.
 - **A bundle is a capability of the tool host** (`mcp-host.md`, 「Namespaces and capabilities」): a named set
   of tools a session is shown once its record holds it, and the right the tools' own refusals read.
-- **The workers, the coder, the helper, the producer, the voyager, the seeker, the translator,
+- **The workers, the coder, the producer, the voyager, the seeker, the translator,
   the transliterator, the actor and the note assistant are roles alike.** Nothing tells one role from another
   but what its row says.
 
@@ -96,7 +96,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   for it, and an add or a change refuses an empty one. It is the English word a log keeps of the role, and
   agency's API answers it with the row.
 - **A screen shows a role by its name alone,** the kebab-case key agency holds it under — `worker`,
-  `coder`, `helper`, `voyager`, `seeker`, `producer` and every other — on every screen that names
+  `coder`, `voyager`, `seeker`, `producer` and every other — on every screen that names
   one: never the row's label and never a word translated from the name. A role the owner adds is shown by
   its name from its first listing.
 
@@ -113,20 +113,19 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   are given apart (「A role's provider prompts」).
 - **The seeded roles:**
 
-  | Role | Label | Line | Bundles | Cap | Prompt | Provider prompts | Description | Sessions |
+  | Role | Label | Line | Bundles | Agents | Prompt | Provider prompts | Description | Sessions |
   |---|---|---|---|---|---|---|---|---|
   | `worker` | Worker | worker | `queue.read`, `web.read`, `brain.lessons` | 3 | none | none | policy | keep |
   | `coder` | Coder | worker | `queue.read`, `web.read`, `brain.lessons` | 3 | `coder.md` | `claude-code`: `coder-claude-code.md` | policy | keep |
-  | `helper` | Helper | worker | `queue.read`, `web.read`, `brain.lessons` | 2 | `helper.md` | none | policy | keep |
   | `producer` | Producer | worker | `queue.read`, `web.read`, `room.send`, `brain.lessons` | 2 | `producer.md` | none | policy | keep |
   | `voyager` | Voyager | search | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `seeker` | Seeker | browse | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
-  | `translator` | Translator | translate | none | 4 | `translator.md` | none | policy | fresh |
-  | `transliterator` | Transliterator | search | none | 4 | none | none | policy | keep |
+  | `translator` | Translator | translate | none | 1 | `translator.md` | none | policy | fresh |
+  | `transliterator` | Transliterator | search | none | 1 | none | none | policy | keep |
   | `upkeep` | Upkeep | worker | none | 1 | none | none | policy | fresh |
   | `actor` | Actor | worker | none | 1 | `actor.md` | none | policy | fresh |
-  | `note-assistant` | Note assistant | plain | none | 2 | none | none | policy | fresh |
-  | `app-reviewer` | App reviewer | translate | none | 2 | `app-reviewer.md` | none | policy | fresh |
+  | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
+  | `app-reviewer` | App reviewer | translate | none | 1 | `app-reviewer.md` | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
   the sentence the role's declaration states.
@@ -186,21 +185,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **Which jobs name it:** an item whose work changes a repository's code names `coder`; one whose work is
   not code names `worker`, and an item naming no role stays `worker` (`docs/repositories.md`, 「A job」).
   An item already raised keeps the role it named, so every existing job runs as it did.
-
-## The helper role
-
-- **The role for a hard problem that wants a stronger model** — a design question, a stubborn bug, a plan that
-  has to hold, an analysis that needs care. Its prompt, seeded from `prompts/roles/helper.md`, stands first in
-  every run.
-- **A run of it is asked as any role's is:** a job whose item names `helper` (`docs/repositories.md`, 「A job」),
-  or a slot or a session a caller asks naming it (`docs/api.md`, 「sessions」). No tool of agency's hands it a
-  task of its own accord.
-- **Its runs go out on the helper role's own order, the strongest road the deployment names,** and hold a slot
-  of the helper role, like any role's runs.
-- **Its runs work in the folder their caller names,** so a run that follows another at the same folder on the
-  same provider and model goes on in the same session while it is valid (`docs/sessions.md`, 「A role's
-  session」).
-- **Its bundles** are the worker's: `queue.read`, `web.read` and `brain.lessons`.
 
 ## The producer role
 

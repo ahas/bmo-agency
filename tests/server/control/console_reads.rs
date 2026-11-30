@@ -288,7 +288,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!((status, refused["code"].clone()), (409, json!("seeded")), "{refused}");
 
   // A slot asked for a model alone goes out on the provider the role's agent of that model is on.
-  let (status, roles) = get(port, token, "/roles/helper").await;
+  let (status, roles) = get(port, token, "/roles/producer").await;
 
   assert_eq!(status, 200, "{roles}");
 
@@ -299,7 +299,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
     reqwest::Method::POST,
     "/slot-requests",
     Some(
-      json!({ "role": "helper", "requestKey": "console:one", "owner": "console", "model": entry["model"] }),
+      json!({ "role": "producer", "requestKey": "console:one", "owner": "console", "model": entry["model"] }),
     ),
   )
   .await;
@@ -313,7 +313,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
     reqwest::Method::POST,
     "/slot-requests",
     Some(
-      json!({ "role": "helper", "requestKey": "console:two", "owner": "console", "provider": "deepseek" }),
+      json!({ "role": "producer", "requestKey": "console:two", "owner": "console", "provider": "deepseek" }),
     ),
   )
   .await;
@@ -353,7 +353,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
 
   assert_eq!(status, 200, "{slots}");
   assert!(
-    slots["items"].as_array().unwrap().iter().any(|role| role["role"] == "helper"),
+    slots["items"].as_array().unwrap().iter().any(|role| role["role"] == "producer"),
     "{slots}"
   );
 
@@ -385,7 +385,7 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
     reqwest::Method::POST,
     "/slot-requests",
     Some(json!({
-      "role": "helper", "requestKey": "console:sessions", "owner": "console-sessions",
+      "role": "producer", "requestKey": "console:sessions", "owner": "console-sessions",
       "provider": entry["provider"], "model": entry["model"],
     })),
   )
@@ -475,7 +475,7 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
     reqwest::Method::POST,
     "/sessions",
     Some(
-      json!({ "scope": "role", "role": "helper", "provider": entry["provider"], "model": entry["model"] }),
+      json!({ "scope": "role", "role": "producer", "provider": entry["provider"], "model": entry["model"] }),
     ),
   )
   .await;

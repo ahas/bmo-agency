@@ -106,18 +106,18 @@ async fn a_runs_session_takes_words_from_the_owner_and_the_supervisor_that_asked
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
-  // The helper's agents stand on Claude Code, the road the run below is asked on.
-  crate::support::rows::seats(scratch.db(), "helper", &[("claude-code", "claude-haiku-4-5-20251001")])
+  // The producer's agents stand on Claude Code, the road the run below is asked on.
+  crate::support::rows::seats(scratch.db(), "producer", &[("claude-code", "claude-haiku-4-5-20251001")])
     .await;
 
-  let (_, roles) = get(port, token, "/roles/helper").await;
+  let (_, roles) = get(port, token, "/roles/producer").await;
   let entry = roles["agents"]
     .as_array()
     .unwrap()
     .iter()
     .find(|entry| entry["provider"] == "claude-code")
     .cloned()
-    .unwrap_or_else(|| panic!("the helper role holds no agent on claude-code: {roles}"));
+    .unwrap_or_else(|| panic!("the producer role holds no agent on claude-code: {roles}"));
 
   // A slot let in, asked for by a supervisor, and a role's session started on it.
   let (status, slot) = post(
@@ -125,7 +125,7 @@ async fn a_runs_session_takes_words_from_the_owner_and_the_supervisor_that_asked
     token,
     "/slot-requests",
     json!({
-      "role": "helper",
+      "role": "producer",
       "requestKey": "words:run",
       "owner": "words-run",
       "askedBy": "supervisor-a",
