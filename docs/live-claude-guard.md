@@ -331,25 +331,22 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **What it answers with:** the refusal names the tree and its repository and says a change lands through a job's
   close and goes live with its repository's batch deployment, through the hosted deploy tool.
 
-## A supervisor installs and kills only on the owner's approval
+## A supervisor installs and kills nothing on the machine
 
-- **Why:** an action that changes the operations machine, an install or a stop of a process, runs only once the
-  owner chose to run it, as a command on a node does through `node_exec`. A supervisor's own shell stands on the
-  operations machine, so it is held to the same confirmation.
+- **Why:** an action that changes the operations machine, an install for the machine or a stop of a process, is the
+  owner's own step. A supervisor's own shell stands on the operations machine, so it is held to that, and a question
+  to the owner is no way around it: a question is a decision between options open to doubt, never an approval of a
+  command.
 - **What it holds:** on a supervisor's program, the same hook as above, a shell command any of whose simple
   commands, read as the guard reads every command (past `sudo` and the other runners, into a shell's `-c` text
   and a substitution), stops a process (`kill`, `pkill`, `killall`, `fuser -k`, `systemctl stop` or `kill`) or
   installs, removes or upgrades a package for the machine (the system's package managers, `dpkg` and `rpm`,
   `pip`, `pipx`, `cargo`, `gem` and `go install`, `uv tool`, `make install`, and `npm`, `pnpm`, `yarn` or `bun`
-  run globally).
-- **How it asks:** the first such command puts a question to the owner through the job service under the
-  supervisors' own token, `POST /questions` addressed to the person, in the supervisor's name, its words the
-  command, its choices "Run it" and "Do not run it", and its recommendation the job service's pair of an answer
-  and why: "Do not run it", since a command that installs or stops a process stands until the owner chooses to
-  run it. It is refused naming the question. The same command run again behind `BMO_APPROVAL=<number>` runs where that question asks of that very
-  command and stands answered by the owner's own settling reply choosing "Run it"; a question still open,
-  settled otherwise or by anyone else, or asking of another command, approves nothing. Where the job service
-  cannot be asked, the command is refused saying why: it never runs unasked.
+  run globally) is refused, saying what it does and that the step is the owner's; nobody is asked.
+- **An environment of the supervisor's own is not the machine:** a package installed by an environment's own
+  installer, a `pip` named by its path in a virtualenv's `bin` (a virtualenv made in the supervisor's scratchpad
+  among them), or `python -m pip` and `uv pip`, lands in that environment alone and runs as every other command
+  does.
 - **What it lets through:** every other command, reading a process or a package among them, and the system's
   own verbs, which stop a job, cut a turn past its bound or deploy through their own code and never through a
   supervisor's shell. A job's shell is not asked about: its work stands in its own checkout and passes its

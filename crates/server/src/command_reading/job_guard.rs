@@ -57,19 +57,6 @@ pub trait JobGround {
   fn deploy_trees(&self) -> impl Future<Output = Vec<DeployTree>> {
     async { Vec::new() }
   }
-  /// The name a question to the owner is asked in: the supervisor whose program asks.
-  fn asker(&self) -> String {
-    "a supervisor".to_owned()
-  }
-  /// The owner asked through the job service whether to run a command, `text` the question's words: the
-  /// question's number, or why it could not be asked.
-  fn ask_owner(&self, _asker: &str, _text: &str) -> impl Future<Output = Result<i64, String>> {
-    async { Err("no job service is named here".to_owned()) }
-  }
-  /// Whether question `id` asks `text` and the owner himself settled it by choosing to run the command.
-  fn owner_approves(&self, _id: i64, _text: &str) -> impl Future<Output = Result<bool, String>> {
-    async { Err("no job service is named here".to_owned()) }
-  }
 }
 
 // Whether a command's text could name a path of another checkout by itself: every spelling of one holds a slash
@@ -151,7 +138,7 @@ pub async fn supervisor_refusal(
     home: home.to_owned(),
   };
   if let Some(command) = command
-    && let Some(refused) = super::machine_change::unconfirmed(command, ground).await
+    && let Some(refused) = super::machine_change::refused(command)
   {
     return Some(refused);
   }

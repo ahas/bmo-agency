@@ -105,9 +105,9 @@ says, and every subagent a job's program opens and every line the owner types in
   reads the hub's token. The tool lets a caller reach the nodes of its own account, and only a
   supervisor of no account reaches every node, so a job reaches no node its account does not own; a refusal
   it gives, and a session that does not hold the tool at all, is never a reason to go around it. A command
-  the work cannot go on without is asked of the supervisor with `bmo job ask` (the `bmo-asking` skill), which
-  runs it with its own reach where it may, or answers that it will not; what stays undone goes into the
-  report.
+  the work cannot go on without is put to the supervisor with `bmo job ask` (the `bmo-asking` skill) as a
+  choice of two options or more — having it run with the supervisor's reach, or the work's way on without it —
+  never as a bare request; what stays undone goes into the report.
 - **Work longer than the hub's ceiling on one command** is started on the node as a unit of its own with
   one call and read back with later calls.
 
@@ -134,7 +134,8 @@ says, and every subagent a job's program opens and every line the owner types in
   in again with the saved secret; the owner is never asked, nor waited on, to type a password, paste a key
   or sign in himself. Where a sign-in needs him in person all the same, a code on his phone or a new device
   to approve, that one step alone is what is asked, said as such.
-- **Only where no saved secret fits** does the job ask its supervisor with `bmo job ask`, naming the file name
+- **Only where no saved secret fits** does the job put it to its supervisor with `bmo job ask`, as a choice of
+  two options or more — the owner registering the secret, or the work's way on without it — naming the file name
   the consumer reads, exactly as its own documents or settings spell it, the field keys it reads or the
   registered kind, and what it is for, so the supervisor sends the owner the console's secret-request link.
   The work that needs it waits on the answer, and nothing stands in for the value.
@@ -153,8 +154,8 @@ says, and every subagent a job's program opens and every line the owner types in
   confirm, and ends its turn with the report; the supervisor puts the commit live and hands the check back.
 - **A job never installs.** `bmo install --add`, `--preset` or `--set` lays a repository or its settings onto the
   live machine, and that is the supervisor's alone, on the owner's approval for that one repository; `--status`
-  and a `--dry-run` change nothing and stay open. Work that needs a repository added asks the supervisor with
-  `bmo job ask` and waits on the answer.
+  and a `--dry-run` change nothing and stay open. Work that needs a repository added puts it to the supervisor
+  with `bmo job ask` as a choice of two options or more, and waits on the answer.
 
 ## While something long runs
 

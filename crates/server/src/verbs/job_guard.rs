@@ -14,7 +14,6 @@ use tokio::sync::OnceCell;
 
 use super::live_claude;
 use crate::command_reading::job_guard::JobGround;
-use crate::command_reading::machine_change::{RUN, owner_question};
 use crate::command_reading::testbed::Classified;
 use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
@@ -97,16 +96,6 @@ impl StoreGround {
   }
 }
 
-impl StoreGround {
-  // The job service under the supervisors' own token, the one that may ask a person.
-  fn supervisors_service(&self) -> Result<JobService, String> {
-    let vars: BTreeMap<String, String> =
-      self.machine.vars().map(|(name, value)| (name.to_owned(), value.to_owned())).collect();
-
-    JobService::of_supervisor(&vars).ok_or_else(|| "the deployment names no job service".to_owned())
-  }
-}
-
 impl JobGround for StoreGround {
   async fn classify(&self, line: &str) -> Option<Classified> {
     let done = tokio::process::Command::new(TESTBED)
@@ -183,33 +172,6 @@ impl JobGround for StoreGround {
         })
       })
       .collect()
-  }
-
-  fn asker(&self) -> String {
-    super::turn_variable("BMO_AGENT_PLACE")
-      .filter(|place| !place.is_empty())
-      .unwrap_or_else(|| "a supervisor".into())
-  }
-
-  async fn ask_owner(&self, asker: &str, text: &str) -> Result<i64, String> {
-    self.supervisors_service()?.ask(&owner_question(asker, text)).await
-  }
-
-  async fn owner_approves(&self, id: i64, text: &str) -> Result<bool, String> {
-    let service = self.supervisors_service()?;
-    let Some(question) = service.question(id).await? else {
-      return Ok(false);
-    };
-
-    if question["text"].as_str() != Some(text) || question["state"] != "answered" {
-      return Ok(false);
-    }
-
-    let replies = service.read(&format!("/questions/{id}/replies"), &[]).await?;
-
-    Ok(replies["items"].as_array().into_iter().flatten().any(|reply| {
-      reply["settles"] == true && reply["source"] == "person" && reply["choice"].as_str() == Some(RUN)
-    }))
   }
 
   async fn code_checkouts(&self) -> Checkouts {

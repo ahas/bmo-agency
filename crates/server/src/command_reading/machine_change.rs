@@ -1,18 +1,9 @@
 //! A supervisor's command that installs or kills on the operations machine (docs/live-claude-guard.md, 「A
-//! supervisor installs and kills only on the owner's approval」): read as the guard reads every command, it runs
-//! only once the owner chose to run it, asked as a question of the job service, the same confirmation `node_exec`
-//! asks of a command on a node.
+//! supervisor installs and kills nothing on the machine」): read as the guard reads every command, it is refused,
+//! the step being the owner's own, and nobody is asked.
 
-use super::job_guard::JobGround;
 use super::reading::{Run, program_of, read_command, shell_text, shortly};
 use super::shell;
-
-/// The choice that runs the command, and the one that does not, as `node_exec` words them.
-pub const RUN: &str = "Run it";
-pub const SKIP: &str = "Do not run it";
-
-/// The variable a supervisor sets in front of a command to name the question that approved it.
-pub const APPROVAL: &str = "BMO_APPROVAL";
 
 // The programs that stop a process whatever their arguments.
 const KILLERS: [&str; 5] = ["kill", "pkill", "killall", "xkill", "skill"];
@@ -77,6 +68,11 @@ fn changes(run: &Run) -> Option<String> {
     return verb(&installs).map(|verb| format!("it installs or removes a package ({program} {verb})"));
   }
 
+  // A pip named by its path in an environment's own `bin` installs into that environment alone.
+  if program.starts_with("pip") && own_environment(&run.word) {
+    return None;
+  }
+
   if let Some((_, verbs)) = SYSTEM_PACKAGES.iter().chain(&TOOL_PACKAGES).find(|(name, _)| *name == program)
   {
     return verb(verbs).map(|verb| format!("it installs or removes a package ({program} {verb})"));
@@ -112,69 +108,30 @@ pub fn machine_change(command: &str) -> Option<String> {
   })
 }
 
-/// The command a supervisor asked to run and the question it names as its approval: a leading `BMO_APPROVAL=<n>`
-/// taken off.
-pub fn approval_of(command: &str) -> (&str, Option<i64>) {
-  let trimmed = command.trim_start();
-
-  let Some(rest) = trimmed.strip_prefix(APPROVAL).and_then(|rest| rest.strip_prefix('=')) else {
-    return (command, None);
+// Whether a program's word names it by its path in an environment's own `bin`, such as a virtualenv's: a `bin`
+// folder that is none of the machine's own, those under the root, `/usr`, `/usr/local` and a home's `.local`.
+fn own_environment(word: &str) -> bool {
+  let path = std::path::Path::new(word);
+  let Some(bin) = path
+    .parent()
+    .filter(|dir| word.contains('/') && dir.file_name().is_some_and(|name| name == "bin"))
+  else {
+    return false;
   };
-  let (number, asked) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+  let root = bin.parent().map(|root| root.to_string_lossy().into_owned()).unwrap_or_default();
 
-  match number.parse() {
-    Ok(id) => (asked.trim_start(), Some(id)),
-    Err(_) => (command, None),
-  }
+  !root.is_empty() && !["/", "/usr", "/usr/local"].contains(&root.as_str()) && !root.ends_with("/.local")
 }
 
-/// Why the question recommends not running the command, said with the recommendation when its due time settles it.
-pub const SKIP_WHY: &str =
-  "A command that installs or stops a process waits until the owner chooses to run it.";
+/// Why a supervisor's command is refused, or nothing: one that installs for the machine or stops a process is the
+/// owner's own step.
+pub fn refused(command: &str) -> Option<String> {
+  let what = machine_change(command)?;
+  let named = shortly(command);
 
-/// The question put to the owner for a supervisor's command (the job service's `POST /questions`): asked in the
-/// supervisor's name with the command's words, its two choices, addressed to the person, and recommending the
-/// choice that does not run it as the service's pair of an answer and why.
-pub fn owner_question(asker: &str, text: &str) -> serde_json::Value {
-  serde_json::json!({
-    "askerName": asker,
-    "text": text,
-    "choices": [RUN, SKIP],
-    "addressee": "person",
-    "recommendation": { "answer": SKIP, "why": SKIP_WHY },
-  })
-}
-
-/// The question's words for a supervisor's command, which an approval must still read as it did.
-pub fn asked_text(command: &str) -> String {
-  format!("Run this command in a supervisor's shell on the operations machine?\n\n{command}")
-}
-
-/// Why a supervisor's command may not run yet, or nothing: one that installs or stops a process runs only on the
-/// owner's choice to run it, asked as a question the first time, and once the command names that question answered
-/// so.
-pub async fn unconfirmed(command: &str, ground: &impl JobGround) -> Option<String> {
-  let (asked, approval) = approval_of(command);
-  let what = machine_change(asked)?;
-  let text = asked_text(asked);
-  let named = shortly(asked);
-  let rule = "docs/live-claude-guard.md, 「A supervisor installs and kills only on the owner's approval」";
-
-  match approval {
-    None => Some(match ground.ask_owner(&ground.asker(), &text).await {
-      Ok(id) => format!(
-        "refused until the owner approves: {named} — {what}, and on the operations machine that runs only on his approval. Question #{id} asks him now; once he chose \"{RUN}\", run the same command again behind {APPROVAL}={id} ({rule})."
-      ),
-      Err(why) => format!(
-        "refused: {named} — {what}, and on the operations machine that runs only on the owner's approval, which could not be asked: {why} ({rule})."
-      ),
-    }),
-    Some(id) => match ground.owner_approves(id, &text).await {
-      Ok(true) => None,
-      Ok(false) => Some(format!(
-        "refused: question #{id} has not approved {named}: it runs once the owner himself answered that very question \"{RUN}\" ({rule})."
-      )),
-      Err(why) => Some(format!("refused: question #{id} could not be read: {why} ({rule}).")),
-    },
-  }
+  Some(format!(
+    "refused: {named} — {what}, and on the operations machine that step is the owner's own; install into an \
+     environment of your own instead, a virtualenv under your scratchpad run by its own bin/pip, or leave the step \
+     to the owner (docs/live-claude-guard.md, 「A supervisor installs and kills nothing on the machine」)."
+  ))
 }
