@@ -631,6 +631,7 @@ async fn the_model_resource_is_one_record() {
       "mostRuns": Value::Null,
       "account": Value::Null,
       "unit": Value::Null,
+      "addresses": [],
     }])
   );
 
@@ -836,6 +837,113 @@ async fn the_model_resource_is_one_record() {
       .0,
     404
   );
+}
+
+// The model read answers where the registration is served: every address with its node, the address itself,
+// its most requests at once and the custom provider that laid it, null for the model's own, in the registry's
+// order (docs/api.md, 「providers, models and model files」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_read_answers_its_addresses_with_the_provider_that_laid_each() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
+            "thinking", "walked", "added_at", "keeps_research")
+         VALUES ('multi', 'Multi', 'served', 100000, 4000, 0, 1, 1, 0)"#,
+      vec![],
+    )
+    .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+
+  // The address route's own answer carries what it set: its most where named, none where it is not, and no
+  // provider over either, since the model laid them itself.
+  let (status, set) = send(
+    port,
+    token,
+    reqwest::Method::PUT,
+    "/models/registered::multi/addresses/lab",
+    json!({ "url": "http://[::1]:9/v1/chat/completions", "mostRuns": 2 }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{set}");
+  assert_eq!(
+    set["addresses"],
+    json!([{
+      "node": "lab",
+      "url": "http://[::1]:9/v1/chat/completions",
+      "mostRuns": 2,
+      "provider": Value::Null,
+    }])
+  );
+
+  let (_, set) = send(
+    port,
+    token,
+    reqwest::Method::PUT,
+    "/models/registered::multi/addresses/second",
+    json!({ "url": "http://[::1]:10/v1/chat/completions" }),
+  )
+  .await;
+
+  assert_eq!(
+    set["addresses"],
+    json!([
+      { "node": "lab", "url": "http://[::1]:9/v1/chat/completions", "mostRuns": 2, "provider": Value::Null },
+      {
+        "node": "second",
+        "url": "http://[::1]:10/v1/chat/completions",
+        "mostRuns": Value::Null,
+        "provider": Value::Null,
+      }
+    ]),
+    "{set}"
+  );
+
+  // An address a custom provider laid stands among them named by that provider, and the list answers the
+  // same record the single read does.
+  scratch
+    .run(
+      r#"INSERT INTO "registered_model_addresses" ("registration", "node", "position", "url", "provider", "most_runs")
+         VALUES ('multi', 'lab-one-main', 3, 'http://[::1]:11/v1/chat/completions', 'lab-one', 1)"#,
+      vec![],
+    )
+    .await;
+  let (_, read) = get(port, token, "/models/registered::multi").await;
+
+  assert_eq!(
+    read["addresses"][2],
+    json!({
+      "node": "lab-one-main",
+      "url": "http://[::1]:11/v1/chat/completions",
+      "mostRuns": 1,
+      "provider": "lab-one",
+    }),
+    "{read}"
+  );
+  let (_, page) = get(port, token, "/models").await;
+
+  assert_eq!(page["items"][0]["addresses"], read["addresses"], "{page}");
+
+  // Naming a card service takes the registration's addresses away, and the read answers none.
+  let (status, carded) = send(
+    port,
+    token,
+    reqwest::Method::PATCH,
+    "/models/registered::multi",
+    json!({ "cardService": "arena" }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{carded}");
+  assert_eq!(carded["addresses"], json!([]));
 }
 
 // A provider whose key may belong to no one workspace takes the workspace its requests are spent in: the id written as

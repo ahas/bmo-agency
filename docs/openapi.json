@@ -16096,6 +16096,14 @@
             "description": "the organisation unit the registration is filed under; null where it is no unit's",
             "default": null
           },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAddress"
+            },
+            "description": "Where the model is served: every address of the registration in the registry's order, empty on a\nregistration naming a card service.",
+            "default": []
+          },
           "runningWork": {
             "type": [
               "string",
@@ -16121,9 +16129,47 @@
           "languages",
           "mostRuns",
           "account",
-          "unit"
+          "unit",
+          "addresses"
         ],
         "description": "Model: one registration of the registry's provider and its health."
+      },
+      "ModelAddress": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "type": "string",
+            "description": "The short label naming the node, unique within the registration."
+          },
+          "url": {
+            "type": "string",
+            "description": "The address itself."
+          },
+          "mostRuns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many requests it is sent at once; null for no limit of its own.",
+            "default": null
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The custom provider that laid it; null for the model's own address, which the address route sets.",
+            "default": null
+          }
+        },
+        "required": [
+          "node",
+          "url",
+          "mostRuns",
+          "provider"
+        ],
+        "description": "One address of a registration, as the model read answers it (docs/providers.md,\n「One model at several addresses」)."
       },
       "ModelChange": {
         "type": "object",

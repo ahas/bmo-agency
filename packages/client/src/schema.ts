@@ -4242,10 +4242,37 @@ export interface components {
              */
             unit: number | null;
             /**
+             * @description Where the model is served: every address of the registration in the registry's order, empty on a
+             *     registration naming a card service.
+             * @default []
+             */
+            addresses: components["schemas"]["ModelAddress"][];
+            /**
              * @description on a change, what the change does to the runs at work on the registration now: `run-to-end`, each going on
              *     and the change holding from the next request and admission (docs/change-branches.md); absent where none goes
              */
             runningWork?: string | null;
+        };
+        /**
+         * @description One address of a registration, as the model read answers it (docs/providers.md,
+         *     「One model at several addresses」).
+         */
+        ModelAddress: {
+            /** @description The short label naming the node, unique within the registration. */
+            node: string;
+            /** @description The address itself. */
+            url: string;
+            /**
+             * Format: int64
+             * @description How many requests it is sent at once; null for no limit of its own.
+             * @default null
+             */
+            mostRuns: number | null;
+            /**
+             * @description The custom provider that laid it; null for the model's own address, which the address route sets.
+             * @default null
+             */
+            provider: string | null;
         };
         /** @description The body that saves or removes a registration, or sets or removes one of its addresses. */
         ModelChange: {

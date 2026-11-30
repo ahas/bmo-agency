@@ -1373,8 +1373,14 @@ each run at work on it goes on, and the change holds from the next request and t
 name, empty where it names none, which means every language; the create and the change take it as a list,
 an empty list or null naming none (`docs/own-llm.md`, 「What a registration holds」). Naming a card service takes the
 registration's addresses away, and its `healthy` is the arbiter master's (`docs/own-llm.md`, 「An engine the
-arbiter stands」). A registration's addresses are the registry's, set by the address route and with
-`bmo-agency agent --register-address`.
+arbiter stands」). Each answer carries
+`addresses`, every address the registration is served at, in the registry's order, so a screen can show where a
+model stands and edit its own: each `node`, the short label naming it, `url`, the address itself, `mostRuns`, its
+most requests at once or null for no limit of its own, and `provider`, the custom provider that laid it or null for
+the model's own address. A registration naming a card service holds no addresses and answers none. A registration's
+addresses are the registry's, set by the address route and with `bmo-agency agent --register-address`; an address a
+custom provider laid belongs to the provider, and only the provider's change writes it
+(`docs/providers.md`, 「A custom provider's addresses on its models」).
 
 `PUT /models/{modelKey}/addresses/{node}` adds the address of the node the path names, or changes the one standing
 there in place, as the command's `--register-address` does, its key named rather than given: it takes `url`, held to

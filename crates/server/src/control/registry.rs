@@ -271,9 +271,33 @@ async fn card_health(data_root: &Path, service: &str) -> Option<EngineHealth> {
   Some(health)
 }
 
+// The registration's addresses in the registry's order, as the model read answers each one (docs/api.md,
+// 「providers, models and model files」).
+async fn address_answers<C: ConnectionTrait>(db: &C, name: &str) -> Result<Vec<Value>, Refused> {
+  Ok(
+    all(
+      db,
+      r#"SELECT "node", "url", "most_runs", "provider" FROM "registered_model_addresses"
+         WHERE "registration" = $1 ORDER BY "position", "node""#,
+      vec![name.into()],
+    )
+    .await?
+    .iter()
+    .map(|row| {
+      Ok(json!({
+        "node": row.try_get::<String>("", "node")?,
+        "url": row.try_get::<String>("", "url")?,
+        "mostRuns": row.try_get::<Option<i64>>("", "most_runs")?,
+        "provider": row.try_get::<Option<String>>("", "provider")?,
+      }))
+    })
+    .collect::<Result<Vec<Value>, sea_orm::DbErr>>()?,
+  )
+}
+
 /// One registration as the boundary's model resource answers it: its name as the key, the label it is shown
-/// by, its model, the first tier it is mapped at in the ladder's order and whether its addresses answer, or
-/// none where the registry holds no registration by that name.
+/// by, its model, the first tier it is mapped at in the ladder's order, where it is served, and whether its
+/// addresses answer, or none where the registry holds no registration by that name.
 pub async fn registered_model<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
@@ -303,6 +327,7 @@ pub async fn registered_model<C: ConnectionTrait>(
   )
   .await?
   .and_then(|row| row.try_get::<Option<i64>>("", "last_answered_at").ok().flatten());
+  let addresses = address_answers(db, name).await?;
 
   Ok(Some(json!({
     "key": format!("{PROVIDER}::{name}"),
@@ -322,6 +347,7 @@ pub async fn registered_model<C: ConnectionTrait>(
     "mostRuns": row.try_get::<Option<i64>>("", "most_runs")?,
     "account": row.try_get::<Option<i64>>("", "owner_account")?,
     "unit": row.try_get::<Option<i64>>("", "owner_unit")?,
+    "addresses": addresses,
   })))
 }
 
