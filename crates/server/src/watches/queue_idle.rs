@@ -590,6 +590,26 @@ pub async fn tell_idle(
     }
   }
 
+  // Each agent about to be recommended a step read again, exactly as a launch reads what an agent carries, at
+  // the moment the step is owed: the standing the pass read can be seconds old, and a job's machine's-turn mark
+  // or a slot request can turn within them, so an agent the pass saw idle can stand busy by now. One the fresh
+  // reading finds carrying a run at work — the agent a launch would refuse `agent-busy` — keeps no place in this
+  // pass's `due`, so its owed notice is let go and no recommendation stands for it below
+  // (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could take」).
+  // One read per distinct agent the steps name, deduped first so no agent's carrying is read for each room.
+  let names: BTreeSet<&str> = due.values().map(|row| row.0.name.as_str()).collect();
+  let mut busy: BTreeSet<&str> = BTreeSet::new();
+
+  for name in names {
+    let carries = crate::agent_capacity::carried(db, Some(name)).await.map_err(|why| why.detail)?;
+
+    if !carries.takes_more(name) {
+      busy.insert(name);
+    }
+  }
+
+  due.retain(|_, row| !busy.contains(row.0.name.as_str()));
+
   let owed = outbox::owed(db, IDLE_OWED).await?;
 
   for (key, row) in &owed {

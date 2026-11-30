@@ -1,12 +1,16 @@
 //! Which jobs stand in the machine's turn (docs/role-agents.md, 「When an agent is busy」): testing, waiting to
 //! test, or resting on their own background work. The testbed's lanes, a testing close's line and the job
 //! service's items under a close are read every few seconds, and each standing job's mark is kept on its row,
-//! where every reading of a busy agent leaves the seat of a marked job out. A commit a close merged that waits for
-//! its repository's batch deployment marks no job: the job goes on to its review and its next stage meanwhile.
+//! where every reading of a busy agent leaves the seat of a marked job out. Each testbed run is the one it
+//! records by process: a job is marked only where the run's process is its own pane program or a descendant of
+//! it, never by the checkout's path, so a run in a checkout a job shares with a sibling or the supervisor is
+//! nobody but the job that started it. A commit a close merged that waits for its repository's batch deployment
+//! marks no job: the job goes on to its review and its next stage meanwhile.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use agent_host::identity::process_stat;
 use bmo_testbed_client::{Page, Queue};
 use sea_orm::DatabaseConnection;
 use serde::Deserialize;
@@ -55,7 +59,7 @@ const DEPLOYED: &str = "deployed.json";
 
 /// What `bmo-testbed status --json` prints, as far as the machine's turn reads it: the page of both lanes, and
 /// the close line of the repository it ran in, null outside one. The close line's entries are the testbed's own
-/// shape, which its published client does not carry; only their checkout is read.
+/// shape, which its published client does not carry; only their processes are read.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {
@@ -71,64 +75,60 @@ struct CloseLine {
 
 #[derive(Deserialize)]
 struct CloseEntry {
-  checkout: String,
+  pid: i64,
 }
 
-/// One reading of the machine's turn: the checkouts that hold a lane or a close line's turn or wait in line for
-/// one. A reading that failed leaves its part empty.
+/// One reading of the machine's turn: the processes that hold a lane or a close line's turn or wait in line for
+/// one, and the runs resting on their own background work. A reading that failed leaves its part empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
-  pub checkouts: BTreeSet<String>,
+  /// The processes the testbed's lanes and close lines record, each the process that asked for its own turn.
+  pub runs: BTreeSet<i64>,
   /// The runs waiting on their own background work alone, their programs resting.
   pub parked: BTreeSet<String>,
 }
 
 impl Reading {
-  /// The checkouts `bmo-testbed status --json` names: every lane's seat holders, waiters and runs placed on
-  /// another machine, and its close line's holder and waiters.
-  pub fn testing_in(printed: &str) -> Result<BTreeSet<String>, String> {
+  /// The processes `bmo-testbed status --json` records: every lane's seat holders, waiters and runs placed on
+  /// another machine, and its close line's holder and waiters, each by its own pid.
+  pub fn testing_in(printed: &str) -> Result<BTreeSet<i64>, String> {
     let status: Status = serde_json::from_str(printed).map_err(|why| why.to_string())?;
     let lanes = status
       .queues
       .items
       .iter()
       .flat_map(|lane| lane.holder.iter().chain(&lane.holders).chain(&lane.waiting).chain(&lane.placed))
-      .map(|entry| entry.checkout.as_str());
+      .map(|entry| entry.pid);
     let close = status
       .close_line
       .iter()
       .flat_map(|line| line.holder.iter().chain(line.waiting.iter()))
-      .map(|entry| entry.checkout.as_str());
+      .map(|entry| entry.pid);
 
-    Ok(lanes.chain(close).map(|checkout| trimmed(checkout).to_owned()).collect())
-  }
-
-  /// Whether a job working in `path` stands in the machine's turn: the testbed names its checkout or a folder
-  /// under it that no checkout of `others`, the other standing jobs', lies nearer to.
-  pub fn holds(&self, path: Option<&str>, others: &[&str]) -> bool {
-    let Some(path) = path.map(trimmed).filter(|path| !path.is_empty()) else {
-      return false;
-    };
-    let nearer: Vec<&str> = others
-      .iter()
-      .map(|other| trimmed(other))
-      .filter(|other| *other != path && within(other, path))
-      .collect();
-
-    self
-      .checkouts
-      .iter()
-      .any(|checkout| within(checkout, path) && !nearer.iter().any(|other| within(checkout, other)))
+    Ok(lanes.chain(close).collect())
   }
 }
 
-/// Whether `inner` is the folder `outer` or one under it.
-fn within(inner: &str, outer: &str) -> bool {
-  inner == outer || inner.strip_prefix(outer).is_some_and(|under| under.starts_with('/'))
-}
+/// Every process behind the runs `runs`: each run's own process and, walked up the machine's process tree, the
+/// process that started it and every one above it. `parent` names a process's parent, and none where it has none
+/// to walk to. A job's pane program stands in this set exactly when one of the recorded runs was started inside
+/// that pane, directly or through a process it spawned, so the set is what tells which panes own a testbed run.
+pub fn behind(runs: &BTreeSet<i64>, parent: &impl Fn(i64) -> Option<i64>) -> BTreeSet<i64> {
+  let mut chain = BTreeSet::new();
 
-fn trimmed(path: &str) -> &str {
-  path.trim().trim_end_matches('/')
+  for &start in runs {
+    let mut pid = start;
+    // Each process entered once: one already in the chain was walked to its root by an earlier run, so its
+    // ancestors stand here already, and walking past process 1 or into one the kernel no longer names ends it.
+    while pid > 1 && chain.insert(pid) {
+      match parent(pid) {
+        Some(above) => pid = above,
+        None => break,
+      }
+    }
+  }
+
+  chain
 }
 
 /// The testbed declaration at a checkout's root, as far as the machine's turn reads it: the repository's name and
@@ -232,18 +232,24 @@ struct Standing {
   run: Option<String>,
   state: String,
   path: Option<String>,
+  session: String,
+  pane: Option<i64>,
   marked: bool,
 }
 
-/// The jobs a reading may mark, each with the checkout its seat was last let in at, which a job under review
-/// keeps though its slot was given back.
+/// The jobs a reading may mark, each with the checkout its seat was last let in at (which a job under review
+/// keeps though its slot was given back, read only to know which close line to print), its session, and the
+/// process its open turn names as its pane program — the one a testbed run it started stands under.
 async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
   all(
     db,
-    r#"SELECT j."id", j."item_id", j."run_name", j."state", j."machine_turn",
+    r#"SELECT j."id", j."item_id", j."run_name", j."state", j."machine_turn", j."session_id",
               (SELECT r."path" FROM "role_slot_requests" r
                 WHERE r."owner" = $1 || j."id"
-                ORDER BY r."sequence" DESC LIMIT 1) AS "path"
+                ORDER BY r."sequence" DESC LIMIT 1) AS "path",
+              (SELECT l."program_pid" FROM "turn_liveness" l
+                WHERE l."run" = j."run_name" AND l."ended_at" IS NULL
+                ORDER BY l."opened_at" DESC LIMIT 1) AS "pane"
          FROM "jobs" j
         WHERE j."state" IN ('starting', 'running', 'reviewing') OR j."machine_turn""#,
     vec![JOB_OWNER.into()],
@@ -257,6 +263,8 @@ async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
       run: row.try_get("", "run_name")?,
       state: row.try_get("", "state")?,
       path: row.try_get("", "path")?,
+      session: row.try_get("", "session_id").ok().flatten().unwrap_or_default(),
+      pane: row.try_get("", "pane").ok().flatten(),
       marked: row.try_get("", "machine_turn")?,
     })
   })
@@ -264,8 +272,8 @@ async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
 }
 
 /// What the testbed's status prints run in `folder`: its lanes, and the close line of the repository the folder
-/// is of.
-async fn testing(folder: &Path) -> Result<BTreeSet<String>, String> {
+/// is of, each entry by its process.
+async fn testing(folder: &Path) -> Result<BTreeSet<i64>, String> {
   let printed = tokio::process::Command::new(TESTBED)
     .args(["status", "--json"])
     .current_dir(folder)
@@ -322,17 +330,17 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data
   }
 }
 
-/// The machine's turn as it stands, from the testbed's `lanes` and the items' `closes` by item: the lanes' checkouts,
-/// the runs resting on their own background work, and, for a running job whose item's close in any repository is
-/// testing, its repository's close line read in its checkout. A close whose commit waits for its deployment adds
-/// nothing.
+/// The machine's turn as it stands, from the testbed's `lanes` and the items' `closes` by item: the processes the
+/// lanes record, the runs resting on their own background work, and, for a running job whose item's close in any
+/// repository is testing, the processes its repository's close line records in its checkout. A close whose commit
+/// waits for its deployment adds nothing.
 pub async fn read(
   db: &DatabaseConnection,
   closes: &BTreeMap<i64, Vec<Close>>,
-  lanes: BTreeSet<String>,
+  lanes: BTreeSet<i64>,
 ) -> Result<Reading, Fault> {
   let mut reading = Reading {
-    checkouts: lanes,
+    runs: lanes,
     parked: parked(),
   };
 
@@ -343,7 +351,7 @@ pub async fn read(
 
     if job.state == "running" && closes.iter().any(Close::testing) {
       match testing(Path::new(path)).await {
-        Ok(named) => reading.checkouts.extend(named),
+        Ok(named) => reading.runs.extend(named),
         Err(why) => eprintln!("machine turn: the close line at {path} was not read: {why}"),
       }
     }
@@ -352,21 +360,33 @@ pub async fn read(
   Ok(reading)
 }
 
-/// Each standing job marked by the reading, and a job no longer running or under review unmarked; answers the
-/// jobs whose mark changed. A job's checkout is the path its seat was last let in at.
+/// Each standing job marked by the reading on this machine's own process tree, and a job no longer running or
+/// under review unmarked; answers the jobs whose mark changed.
 pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>, Fault> {
+  mark_with(db, reading, |pid| {
+    process_stat(i32::try_from(pid).ok()?).map(|stat| i64::from(stat.ppid))
+  })
+  .await
+}
+
+/// As `mark`, walking each run's process up the tree named by `parent`: a job stands in the machine's turn where
+/// one recorded run was started inside its own pane program — that pane is the run or a process above it — never
+/// by its checkout, which a sibling job or the supervisor's run shares. Its pane is the process its open turn
+/// names, else the process on the machine whose command line carries its session; none of a job whose pane is
+/// named by neither, which no run can be its own.
+pub async fn mark_with(
+  db: &DatabaseConnection,
+  reading: &Reading,
+  parent: impl Fn(i64) -> Option<i64>,
+) -> Result<Vec<i64>, Fault> {
   let mut changed = vec![];
+  let behind = behind(&reading.runs, &parent);
 
-  let jobs = standing(db).await?;
-  let paths: Vec<&str> = jobs
-    .iter()
-    .filter(|job| matches!(job.state.as_str(), "starting" | "running" | "reviewing"))
-    .filter_map(|job| job.path.as_deref())
-    .collect();
-
-  for job in &jobs {
+  for job in standing(db).await? {
+    // Only a running or under-review job can stand in the turn, and only for one is its pane resolved — reading
+    // the machine for the process carrying its session is spared every job no recorded run can mark.
     let in_turn = matches!(job.state.as_str(), "running" | "reviewing")
-      && (reading.holds(job.path.as_deref(), &paths)
+      && (pane_of(&job).is_some_and(|pane| behind.contains(&pane))
         || job.run.as_ref().is_some_and(|run| reading.parked.contains(run)));
 
     if in_turn != job.marked {
@@ -381,4 +401,17 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
   }
 
   Ok(changed)
+}
+
+/// The process `job`'s pane program runs as: the one its open turn named on its row, else, where the job has a
+/// session to look for, the process on the machine whose command line carries it. None where neither names one,
+/// the case of a job whose pane the machine does not show, which no recorded run can be its own.
+fn pane_of(job: &Standing) -> Option<i64> {
+  job.pane.or_else(|| {
+    (!job.session.is_empty())
+      .then(|| {
+        crate::door::liveness::program_of_session(&job.session).map(|program| i64::from(program.pid))
+      })
+      .flatten()
+  })
 }

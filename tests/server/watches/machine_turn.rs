@@ -1,10 +1,14 @@
 //! Which jobs stand in the machine's turn (docs/role-agents.md, 「When an agent is busy」): a job testing or
 //! waiting to test leaves its agent free, so the agent's next item is offered and let in beside it, and the
 //! first job goes on with its seat once its test ends; a job between its stages or under review keeps its agent
-//! busy while its commit waits for its repository's batch deployment.
+//! busy while its commit waits for its repository's batch deployment. A testbed run is attributed to the job
+//! whose own pane process started it, never by the checkout's path, so a run in a checkout a job shares with a
+//! sibling frees the sibling and leaves the job at work.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use agency_server::order_run::dispatch::{self, Asked, Wanted};
-use agency_server::watches::machine_turn::{Reading, checkouts_by_name, mark, read};
+use agency_server::watches::machine_turn::{Reading, behind, checkouts_by_name, mark, mark_with, read};
 use agency_server::watches::queue_idle::{Open, held, idle_agents};
 
 use crate::support::grounds::{deepseek_balance, seeded};
@@ -37,63 +41,83 @@ fn item_for(id: i64, assignee: &str, agent: &str) -> Open {
   }
 }
 
+// The job `run`'s pane program is the process `pid`: its run's open turn names it, which a testbed run it
+// started stands under.
+async fn pane(scratch: &Scratch, run: &str, pid: i64) {
+  scratch
+    .run(
+      r#"INSERT INTO "turn_liveness" ("execution", "run", "line", "session", "phase", "program_pid",
+           "opened_at", "written_at")
+         VALUES ($1, $2, 'worker', '', 'working', $3, 0, 0)"#,
+      vec![format!("exec-{run}").into(), run.to_owned().into(), pid.into()],
+    )
+    .await;
+}
+
+// The machine's process tree as `mark_with` and `behind` walk it: a process's parent, and none for the roots.
+fn parent_of<'a>(parents: &'a BTreeMap<i64, i64>) -> impl Fn(i64) -> Option<i64> + 'a {
+  move |pid| parents.get(&pid).copied()
+}
+
 #[test]
-fn the_testbed_names_a_checkout_by_its_root() {
+fn the_testbed_records_each_run_by_its_process() {
   let printed = r#"{
     "queues": { "items": [
       { "name": "wide", "width": 24,
-        "holder": { "scope": null, "checkout": "/checkouts/first/", "command": "cargo test", "pid": 1,
+        "holder": { "scope": null, "checkout": "/checkouts/first/", "command": "cargo test", "pid": 11,
                     "askedAt": 1, "heldAt": 2, "kept": false, "front": false, "next": false },
         "holders": [
-          { "scope": null, "checkout": "/checkouts/first/", "command": "cargo test", "pid": 1,
+          { "scope": null, "checkout": "/checkouts/first/", "command": "cargo test", "pid": 11,
             "askedAt": 1, "heldAt": 2, "kept": false, "front": false, "next": false },
-          { "scope": null, "checkout": "/checkouts/fifth", "command": "cargo test", "pid": 4,
+          { "scope": null, "checkout": "/checkouts/fifth", "command": "cargo test", "pid": 14,
             "askedAt": 1, "heldAt": 2, "kept": false, "front": false, "next": false } ],
         "placed": [
-          { "scope": null, "checkout": "/checkouts/sixth", "command": "bmo-testbed check", "pid": 5,
+          { "scope": null, "checkout": "/checkouts/sixth", "command": "bmo-testbed check", "pid": 15,
             "askedAt": 1, "heldAt": null, "machine": "elsewhere", "kept": false, "front": false,
             "next": false } ],
         "waiting": [
-          { "scope": null, "checkout": "/checkouts/third/crates/store", "command": "cargo check", "pid": 2,
+          { "scope": null, "checkout": "/checkouts/third/crates/store", "command": "cargo check", "pid": 12,
             "askedAt": 3, "heldAt": null, "kept": false, "front": true, "next": false } ] },
       { "name": "narrow", "width": 1, "holder": null, "waiting": [] } ], "more": false },
     "closeLine": { "holder": null,
                    "waiting": [ { "scope": null, "checkout": "/checkouts/fourth", "askedAt": 4, "heldAt": null,
-                                  "pid": 3 } ] }
+                                  "pid": 13 } ] }
   }"#;
-  let reading = Reading {
-    checkouts: Reading::testing_in(printed).unwrap(),
-    ..Reading::default()
-  };
 
-  assert!(reading.holds(Some("/checkouts/first"), &[]), "a lane's holder");
-  assert!(reading.holds(Some("/checkouts/third/"), &[]), "a waiter in a folder under the checkout");
-  assert!(reading.holds(Some("/checkouts/fourth"), &[]), "a waiter in the close line");
-  assert!(reading.holds(Some("/checkouts/fifth"), &[]), "the holder of a lane's second seat");
-  assert!(reading.holds(Some("/checkouts/sixth"), &[]), "a run placed on another machine");
-  assert!(!reading.holds(Some("/checkouts/fir"), &[]), "a name that only begins the same");
-  assert!(!reading.holds(Some("/checkouts/second"), &[]), "a checkout the testbed does not name");
-
-  // A job whose checkout holds the others', as the built-in worker's at the repositories' root does: a run in
-  // another standing job's checkout is that job's, and one in a folder no other job works in stays its own.
-  let nested = Reading {
-    checkouts: ["/checkouts/first".to_owned(), "/checkouts/fourth".to_owned()].into(),
-    ..Reading::default()
-  };
-
-  assert!(
-    !nested.holds(Some("/checkouts"), &["/checkouts", "/checkouts/first", "/checkouts/fourth/"]),
-    "the other jobs' runs are theirs"
-  );
-  assert!(
-    nested.holds(Some("/checkouts"), &["/checkouts/first"]),
-    "a run in a folder no other job works in stays the enclosing job's"
-  );
-  assert!(
-    nested.holds(Some("/checkouts/first"), &["/checkouts", "/checkouts/first"]),
-    "a job keeps its own run"
+  assert_eq!(
+    Reading::testing_in(printed).unwrap(),
+    [11_i64, 12, 13, 14, 15].into_iter().collect::<BTreeSet<i64>>(),
+    "every lane's seat holder, waiter and placed run, and the close line's waiter, each by its process"
   );
   assert!(Reading::testing_in("not json").is_err());
+}
+
+// Each run's own process, walked up the machine's tree, names the panes a testbed run belongs to. Panes are
+// siblings under the host that started them, never one above another, so a run's ancestors reach exactly the
+// pane of the job that started it — and the shared host, which is no job's pane.
+#[test]
+fn a_run_marks_the_pane_it_was_started_under_and_no_other() {
+  // Process 10 is the host's, under the machine's own first process; panes 11 and 12 stand beside one another.
+  let parents: BTreeMap<i64, i64> =
+    [(10_i64, 1_i64), (11, 10), (12, 10), (21, 11), (22, 11), (31, 12)].into();
+  let behind = |runs: &[i64]| behind(&runs.iter().copied().collect(), &parent_of(&parents));
+
+  assert!(behind(&[21]).contains(&11), "the pane a run was started under");
+  assert!(behind(&[21]).contains(&21), "the run's own process");
+  assert!(!behind(&[21]).contains(&12), "a sibling pane is no ancestor of the run");
+  assert!(!behind(&[21]).contains(&31), "another pane's run");
+  assert!(behind(&[22]).contains(&11), "a second run of the same pane");
+  assert!(
+    behind(&[21, 31]).contains(&11) && behind(&[21, 31]).contains(&12),
+    "each run names its own pane"
+  );
+  assert!(behind(&[21]).contains(&10), "the host that started the panes stands in the chain");
+  assert_eq!(behind(&[]), BTreeSet::new(), "no runs mark no pane");
+  // A run whose parent the kernel no longer names walks no further; its own process stands in the chain.
+  assert!(
+    behind(&[99]).contains(&99) && !behind(&[99]).contains(&10),
+    "a run no parent can be named for"
+  );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -119,16 +143,25 @@ async fn an_agent_whose_only_job_waits_in_the_testbed_s_line_is_offered_its_next
       .flat_map(|idle| idle.items.iter().map(|item| item.id))
       .collect::<Vec<_>>()
   };
+  // The two checkouts are separate, so each job's pane owns its own testbed run: a run process 401 stands
+  // under job 41's pane (400), and 421 under job 42's pane (420), both under the host (100).
+  let parents: BTreeMap<i64, i64> =
+    [(400_i64, 100_i64), (420, 100), (100, 1), (401, 400), (421, 420)].into();
+  let in_turn = |runs: &[i64]| Reading {
+    runs: runs.iter().copied().collect(),
+    ..Reading::default()
+  };
 
-  // The agent's only job runs in its checkout, let in on the agent.
+  // The agent's only job runs in its checkout, let in on the agent, its pane standing at 400.
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-           "state", "started_at", "prompt", "item_agent")
-         VALUES (41, 51, 0, 'harness', 0, 'first', 'running', 0, 'work', $1)"#,
+           "state", "started_at", "prompt", "item_agent", "run_name")
+         VALUES (41, 51, 0, 'harness', 0, 'first', 'running', 0, 'work', $1, 'job-41')"#,
       vec![agent.into()],
     )
     .await;
+  pane(&scratch, "job-41", 400).await;
 
   let first = agency_server::control::work::job_seat(&ground, 41, &ask(41, "/checkouts/first", agent))
     .await
@@ -147,13 +180,8 @@ async fn an_agent_whose_only_job_waits_in_the_testbed_s_line_is_offered_its_next
 
   assert!(dispatch::acquire(&ground, &second).await.unwrap().is_none());
 
-  // Its checkout waits in the testbed's line: the agent is free, its next item offered and let in beside it.
-  let waiting_to_test = Reading {
-    checkouts: ["/checkouts/first".to_owned()].into(),
-    ..Reading::default()
-  };
-
-  assert_eq!(mark(db, &waiting_to_test).await.unwrap(), vec![41]);
+  // Its pane runs the testbed and waits in its line: the agent is free, its next item offered and let in on it.
+  assert_eq!(mark_with(db, &in_turn(&[401]), &parent_of(&parents)).await.unwrap(), vec![41]);
   assert_eq!(offered().await, vec![52], "the agent is idle, its next item offered");
 
   let asked_again = dispatch::request(db, &second.token).await.unwrap().unwrap();
@@ -162,38 +190,30 @@ async fn an_agent_whose_only_job_waits_in_the_testbed_s_line_is_offered_its_next
   assert_eq!(let_in.seat.as_deref(), Some(agent), "the second job is let in on the same agent");
   assert_eq!(state(&first.token).await, "active", "the first job keeps its seat while it tests");
 
-  // The job of the item offered stands running in its own checkout.
+  // The job of the item offered stands running in its own checkout, its pane at 420.
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-           "state", "started_at", "prompt", "item_agent")
-         VALUES (42, 52, 0, 'harness', 0, 'second', 'running', 0, 'work', $1)"#,
+           "state", "started_at", "prompt", "item_agent", "run_name")
+         VALUES (42, 52, 0, 'harness', 0, 'second', 'running', 0, 'work', $1, 'job-42')"#,
       vec![agent.into()],
     )
     .await;
+  pane(&scratch, "job-42", 420).await;
 
-  // With both jobs in the testbed's line the agent is free; once the first one's test ends it goes on on its
-  // seat, and that job alone makes the agent busy again.
+  // With both jobs' panes in the testbed's line the agent is free; once the first one's test ends it goes on
+  // on its seat, and that job alone makes the agent busy again.
   let busy = async || {
     agency_server::role_agents::busy(db, "worker")
       .await
       .unwrap()
       .contains(&agent.to_owned())
   };
-  let both = Reading {
-    checkouts: ["/checkouts/first".to_owned(), "/checkouts/second".to_owned()].into(),
-    ..Reading::default()
-  };
 
-  assert_eq!(mark(db, &both).await.unwrap(), vec![42]);
+  assert_eq!(mark_with(db, &in_turn(&[401, 421]), &parent_of(&parents)).await.unwrap(), vec![42]);
   assert!(!busy().await, "an agent whose every job tests is free");
 
-  let first_tested = Reading {
-    checkouts: ["/checkouts/second".to_owned()].into(),
-    ..Reading::default()
-  };
-
-  assert_eq!(mark(db, &first_tested).await.unwrap(), vec![41]);
+  assert_eq!(mark_with(db, &in_turn(&[421]), &parent_of(&parents)).await.unwrap(), vec![41]);
   assert_eq!(state(&first.token).await, "active", "the first job goes on on its seat");
   assert!(busy().await, "an agent whose job is back at work is busy");
 }
@@ -330,23 +350,25 @@ async fn a_job_between_its_stages_keeps_its_agent_busy_while_its_commit_waits_fo
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-           "state", "started_at", "prompt", "item_agent")
-         VALUES (61, 91, 0, 'harness', 0, 'first', 'running', 0, 'work', $1)"#,
+           "state", "started_at", "prompt", "item_agent", "run_name")
+         VALUES (61, 91, 0, 'harness', 0, 'first', 'running', 0, 'work', $1, 'job-61')"#,
       vec![agent.into()],
     )
     .await;
+  pane(&scratch, "job-61", 600).await;
   agency_server::control::work::job_seat(&ground, 61, &ask(61, path, agent))
     .await
     .unwrap()
     .unwrap();
 
-  // Its first stage's close tests in its checkout: the agent is free meanwhile.
+  let parents: BTreeMap<i64, i64> = [(600_i64, 100_i64), (100, 1), (601, 600)].into();
   let testing = Reading {
-    checkouts: [path.to_owned()].into(),
+    runs: [601_i64].into(),
     ..Reading::default()
   };
 
-  assert_eq!(mark(db, &testing).await.unwrap(), vec![61]);
+  // Its first stage's close tests in its checkout, the run under its own pane: the agent is free meanwhile.
+  assert_eq!(mark_with(db, &testing, &parent_of(&parents)).await.unwrap(), vec![61]);
 
   // The close merged its commit, which waits for the batch deployment, and the job goes on.
   let closes = [(
@@ -374,6 +396,7 @@ async fn a_job_between_its_stages_keeps_its_agent_busy_while_its_commit_waits_fo
       .run(r#"UPDATE "jobs" SET "state" = $1 WHERE "id" = 61"#, vec![state.into()])
       .await;
 
+    // The commit waits for its deployment: it stands in no lane, and the job keeps its agent busy.
     let reading = read(db, &closes, Default::default()).await.unwrap();
 
     mark(db, &reading).await.unwrap();
@@ -386,74 +409,143 @@ async fn a_job_between_its_stages_keeps_its_agent_busy_while_its_commit_waits_fo
   }
 }
 
-// A job whose checkout encloses another standing job's, as the built-in worker's at the repositories' root
-// encloses every repository's, is not put in the machine's turn by that other job's test
-// (docs/role-agents.md, 「A testbed run belongs to the nearest standing job」).
+// A run in a checkout one job shares with a sibling is the job whose pane started it, never the other's: a
+// sibling's test, the supervisor's run, and a second job in one checkout all cross the checkout's path and must
+// not free a working job beside them (docs/role-agents.md, 「A testbed run belongs to the job that started it」).
 #[tokio::test(flavor = "multi_thread")]
-async fn another_job_s_test_under_an_enclosing_checkout_marks_that_job_alone() {
+async fn a_run_in_a_shared_checkout_marks_only_the_job_whose_pane_started_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
   let db = &ground.db;
 
   deepseek_balance(&ground, 5.0).await;
+  repository(db, "shared", "/checkouts/shared", &[]).await;
 
   let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
 
-  for (id, worker, path, agent) in [
-    (61_i64, "worker", "/checkouts", agents[0].name.as_str()),
-    (62, "first", "/checkouts/first", agents[1].name.as_str()),
-  ] {
+  // Two jobs stand in one checkout, on two agents, each with its own pane under one host.
+  for (id, agent, pid) in [(111_i64, agents[0].name.as_str(), 1100_i64), (112, &agents[1].name, 1110)] {
     scratch
       .run(
         r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-             "state", "started_at", "prompt", "item_agent")
-           VALUES ($1, $1, 0, 'harness', 0, $2, 'running', 0, 'work', $3)"#,
-        vec![id.into(), worker.into(), agent.into()],
+             "state", "started_at", "prompt", "item_agent", "run_name")
+           VALUES ($1, $1, 0, 'harness', 0, 'shared', 'running', 0, 'work', $2, 'job-' || $1)"#,
+        vec![id.into(), agent.to_owned().into()],
       )
       .await;
-    agency_server::control::work::job_seat(&ground, id, &ask(id, path, agent))
-      .await
-      .unwrap()
-      .unwrap();
+    pane(&scratch, &format!("job-{id}"), pid).await;
   }
 
-  let inner_tests = Reading {
-    checkouts: ["/checkouts/first".to_owned()].into(),
-    ..Reading::default()
-  };
-
-  assert_eq!(mark(db, &inner_tests).await.unwrap(), vec![62], "the inner job alone");
-
-  // A job under review has given its slot back, and its checkout is still its own.
-  scratch
-    .run(
-      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-           "state", "started_at", "prompt", "item_agent")
-         VALUES (63, 63, 0, 'harness', 0, 'second', 'running', 0, 'work', $1)"#,
-      vec![agents[2].name.clone().into()],
-    )
-    .await;
-  agency_server::control::work::job_seat(&ground, 63, &ask(63, "/checkouts/second", &agents[2].name))
-    .await
-    .unwrap()
-    .unwrap();
-  scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 63"#, vec![]).await;
-  scratch
-    .run(
-      r#"UPDATE "role_slot_requests" SET "state" = 'released' WHERE "owner" = 'job-63'"#,
-      vec![],
-    )
-    .await;
-
-  let reviewed_tests = Reading {
-    checkouts: ["/checkouts/first".to_owned(), "/checkouts/second".to_owned()].into(),
+  // The run (1200) is started inside job 112's pane (1110); both panes stand beside one another under the host.
+  // The attribution is read by process alone, so no seat is needed to show it.
+  let parents: BTreeMap<i64, i64> = [(1100_i64, 100_i64), (1110, 100), (100, 1), (1200, 1110)].into();
+  let sibling_tests = Reading {
+    runs: [1200_i64].into(),
     ..Reading::default()
   };
 
   assert_eq!(
-    mark(db, &reviewed_tests).await.unwrap(),
-    vec![63],
-    "the job under review, not the enclosing one"
+    mark_with(db, &sibling_tests, &parent_of(&parents)).await.unwrap(),
+    vec![112],
+    "the sibling whose pane started the run, never the job it shares the checkout with"
+  );
+
+  // The job that merely shares the checkout stays at work (its mark unset), and only the testing job is freed:
+  // by the launch's own read, which counts a job in the machine's turn for none.
+  let marked = async |id: i64| {
+    store::one(db, r#"SELECT "machine_turn" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+      .await
+      .unwrap()
+      .unwrap()
+      .try_get::<bool>("", "machine_turn")
+      .unwrap()
+  };
+
+  assert!(!marked(111).await, "the working job stands in no machine's turn");
+  assert!(marked(112).await, "the testing job stands in the machine's turn");
+
+  let working = agents[0].name.as_str();
+
+  assert!(
+    !agency_server::agent_capacity::carried(db, Some(working))
+      .await
+      .unwrap()
+      .takes_more(working),
+    "the launch reads the working job's agent busy"
+  );
+  assert!(
+    agency_server::agent_capacity::carried(db, Some(&agents[1].name))
+      .await
+      .unwrap()
+      .takes_more(&agents[1].name),
+    "the testing job's agent is free"
+  );
+}
+
+// The standing and the launch are one read of what an agent carries: an agent the standing lists idle is never
+// one the launch reads as busy, and an agent the launch refuses busy is never listed idle — across the job
+// standing at work and standing in the machine's turn (docs/role-agents.md, 「When an agent is busy」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_standing_never_lists_an_agent_the_launch_reads_as_busy() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let db = &ground.db;
+
+  deepseek_balance(&ground, 5.0).await;
+  repository(db, "first", "/checkouts/first", &[]).await;
+  repository(db, "second", "/checkouts/second", &[]).await;
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+  let agent = agents[0].name.as_str();
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent", "run_name")
+         VALUES (41, 51, 0, 'harness', 0, 'first', 'running', 0, 'work', $1, 'job-41')"#,
+      vec![agent.into()],
+    )
+    .await;
+  pane(&scratch, "job-41", 400).await;
+  agency_server::control::work::job_seat(&ground, 41, &ask(41, "/checkouts/first", agent))
+    .await
+    .unwrap()
+    .unwrap();
+
+  let parents: BTreeMap<i64, i64> = [(400_i64, 100_i64), (100, 1), (401, 400)].into();
+  let agree = async || {
+    let standing = held(db, vec![item_for(52, "second", agent)]).await.unwrap();
+    let listed_idle = idle_agents(&standing).iter().any(|idle| idle.agent.name == agent);
+    let launch_free =
+      agency_server::agent_capacity::carried(db, Some(agent)).await.unwrap().takes_more(agent);
+
+    (listed_idle, launch_free)
+  };
+
+  // At work: not in the machine's turn. Neither the standing nor the launch calls the agent free.
+  mark_with(db, &Reading::default(), &parent_of(&parents)).await.unwrap();
+  assert_eq!(
+    agree().await,
+    (false, false),
+    "a job at work keeps the standing and the launch busy alike"
+  );
+
+  // Testing on its own pane: in the machine's turn. Both read the agent free.
+  mark_with(
+    db,
+    &Reading {
+      runs: [401_i64].into(),
+      ..Reading::default()
+    },
+    &parent_of(&parents),
+  )
+  .await
+  .unwrap();
+  assert_eq!(
+    agree().await,
+    (true, true),
+    "a job testing frees the agent in the standing and the launch alike"
   );
 }

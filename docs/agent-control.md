@@ -3557,6 +3557,13 @@ them run a browser, and whose a place is.
   decision」). The notice is kept while the agent stays idle and withdrawn once it is not; it is owed again
   where the items of that room it could take change, so a room hears of an item that came to wait, and once a
   later stretch begins. A deployment that names no job service or no receiver tells nothing.
+- **The recommended step is owed on the carrying read again at the moment it is sent.** The standing the minute
+  pass read can be seconds old, and a job's machine's-turn mark or a slot request can turn within them, so an
+  agent the pass saw idle can stand busy by the time its step goes out. Before each idle agent's recommended step
+  is owed, what that agent carries is read once more, exactly as a launch reads it (`docs/role-agents.md`,
+  「When an agent is busy」). An agent that this fresh reading finds carrying a run at work — the agent a launch
+  would refuse `agent-busy` — is owed no notice, and any notice or recommendation owed to it is let go as if the
+  agent had stopped being idle this moment. The queue never sends a notice recommending a launch it itself refuses.
 - **The idle agent's notice is how a job starts.** Agency never starts an item by itself: the orderer launches
   it once this notice tells it an agent is free to take it. A launch while the agent is busy is refused
   `agent-busy` (`docs/repositories.md`, 「An agent an item names」).

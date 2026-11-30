@@ -268,8 +268,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **An agent is busy while a run it carries is at work.** It carries a run while a slot request let in on it
   stands active, and any run but a job's is at work for as long as it stands.
 - **A job is at work except while it stands in the machine's turn,** in one of three states and in no other:
-  - testing, or waiting to test: its checkout holds a lane of the testbed's turn or its repository's close
-    line, or waits in line for one, as the testbed's own record names the checkout's root;
+  - testing, or waiting to test: a process it started stands in a lane of the testbed's turn or its repository's
+    close line, or waits in line for one — the job's own pane program, or a process descended from it, is among
+    the processes the testbed records for its lanes and close lines;
   - waiting on its own background work: its program has ended its turn and rests, and its round waits only for
     the notice of work the turn left running in the background — a long test run, a subagent, a workflow — which
     wakes the program in the same job (`docs/agent-control.md`, 「Words that arrive while a turn is working」).
@@ -292,14 +293,20 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **Which jobs stand in the machine's turn is read, never guessed** from a job's tool lines or its command
   words; a job waiting on its own background work is the one its round's watch names by its run. Agency reads it every few seconds (`policy/machine-turn.toml`): the testbed's lanes as
   `bmo-testbed status --json` prints them, every seat's holder, every waiter and every run placed on another
-  machine, each matched by its checkout to the job working in that checkout or in a folder that holds it; the job
-  service's items carrying the label `close-phase`, under a close in any repository; and, for a running job whose
-  item's close is testing, the close line the same status prints run in the job's checkout.
-- **A testbed run belongs to the nearest standing job.** Where the checkout of one standing job holds the
-  checkout of another, as the built-in `worker` checkout at the repositories' root holds every repository's, a run
-  in the inner one is that inner job's alone and leaves the outer job at work; a run in a folder no other
-  standing job works in is the outer job's. A job's checkout is the one its seat was last let in at, which a job
-  under review keeps though its slot was given back.
+  machine, each attributed to the job whose own pane program is that run's process or stands above it on the
+  machine's process tree (the bullet below); the job service's items carrying the label `close-phase`, under a
+  close in any repository; and, for a running job whose item's close is testing, the close line the same status
+  prints run in the job's checkout.
+- **A testbed run belongs to the job that started it, by its process.** Each lane and close-line entry the
+  testbed records carries the process that asked for its turn, which runs inside the pane of the job whose work
+  it tests. Agency walks that process up the machine's process tree and gives the run to the standing job whose
+  own pane program it reaches — never by the checkout's path alone, which a sibling job sharing a support
+  checkout, a second job in one checkout, and the supervisor's own runs in a job's checkout all share, each
+  wrongly freeing the job they merely stand beside. The job's pane program is the one its run's open turn names in
+  `turn_liveness`, else the process on the machine whose command line carries the job's session. A job's checkout
+  is still the one its seat was last let in at, which a job under review keeps though its slot was given back; it
+  is read only to know which repository's close line to print, never to claim a run. So each run is at most one
+  job's, and a job stands in the machine's turn only on its own work.
 - **An item carries a pair of labels for each repository its work was closed in** (the job service's
   `docs/cli.md`, 「`bmo-job job close`」): `close-phase:<repository>`, which the close writes `testing` while it
   checks and `waiting-batch` once its commit is merged and waits for that repository's batch deployment, and

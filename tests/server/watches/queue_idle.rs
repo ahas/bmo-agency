@@ -18,7 +18,7 @@ use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
 use agency_server::watches::queue_idle::{
   DRAFT_TOLD_PREFIX, Draft, IDLE_OWED, IDLE_SEEN_PREFIX, Open, Standing, approval_instruction, brief_head,
-  catalogue, draft_of, drafts_due, held, idle_agents, idle_instruction, room_of, unlaunchable,
+  catalogue, draft_of, drafts_due, held, idle_agents, idle_instruction, room_of, tell_idle, unlaunchable,
 };
 use axum::body::Bytes;
 use axum::extract::State;
@@ -1207,6 +1207,65 @@ async fn an_idle_agent_is_told_to_each_room_after_its_launch_seconds_again_for_a
   pass(db, &vars).await.unwrap();
   assert_eq!(idle_told(&peers).len(), 3, "a working agent is told nothing");
   assert_eq!(settings::get(db, &format!("{IDLE_SEEN_PREFIX}{agent}")).await.unwrap(), None);
+}
+
+// The recommended step is owed on the carrying read again at the moment it is sent: the standing the pass held
+// can call an agent idle while a job has meanwhile come to stand at work on it, and a notice is then owed nothing
+// (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could take」).
+#[tokio::test]
+async fn an_idle_notice_recommends_only_an_agent_the_launch_reads_as_free_at_the_moment_it_is_owed() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  // A receiver stands, so a notice would be owed; no job service, so each open item's orderer is its own room.
+  let mut vars = BTreeMap::new();
+  vars.insert("BMO_RECEIVER_URL".to_owned(), "http://127.0.0.1:1".to_owned());
+  vars.insert("BMO_RECEIVER_TOKEN".to_owned(), "receiver-token".to_owned());
+
+  let standing = Standing {
+    agents: vec![coder("coder-a", "opus")],
+    roles: vec!["coder".to_owned()],
+    open: vec![for_coder(50)],
+    free: vec!["w1".to_owned()],
+    known: vec!["w1".to_owned()],
+    ..Standing::default()
+  };
+
+  // The agent is first seen idle: the marker is set, and nothing is owed inside the launch seconds.
+  tell_idle(db, &vars, &standing, agency_server::now_ms()).await.unwrap();
+  assert!(
+    agency_server::outbox::owed(db, IDLE_OWED).await.unwrap().is_empty(),
+    "too soon to recommend"
+  );
+
+  idle_since(db, "coder-a").await;
+
+  // It has now stood idle past the launch seconds, carrying nothing: the step is owed.
+  tell_idle(db, &vars, &standing, agency_server::now_ms()).await.unwrap();
+
+  assert_eq!(
+    agency_server::outbox::owed(db, IDLE_OWED).await.unwrap().len(),
+    1,
+    "an idle agent that carries nothing is owed its recommendation"
+  );
+
+  // A job has come to stand at work on the agent since the standing was read: the standing still lists it idle,
+  // but the fresh read at the moment the step is owed finds it busy — the agent a launch would refuse
+  // `agent-busy` — so the owed notice is let go and none stands.
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "started_at", "prompt", "item_agent")
+         VALUES (49, 1, 'runner', 1, 'w1', 'running', 1000, 'the work', 'coder-a')"#,
+      vec![],
+    )
+    .await;
+  tell_idle(db, &vars, &standing, agency_server::now_ms()).await.unwrap();
+
+  assert!(
+    agency_server::outbox::owed(db, IDLE_OWED).await.unwrap().is_empty(),
+    "the agent the launch reads as busy is owed no recommendation"
+  );
 }
 
 #[tokio::test]
