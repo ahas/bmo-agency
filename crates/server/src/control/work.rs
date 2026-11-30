@@ -1816,6 +1816,13 @@ const TEXT_TOOL_CALL_REPORT: &str = "The turn stopped on a tool call written as 
   call did not run, so the job left no report. Check that the tool it called is offered to the run, then \
   run the job again.";
 
+/// The words a job's turn ended on (docs/job-review.md, 「The words」): the answer of the last turn its round spanned,
+/// so the words of a turn that ended on the job's own background work and was woken by its notice are no part of
+/// the report; the whole answer where the turn's road reads no such turns.
+fn ended_on(end: &agent_session::TurnEnd) -> Option<String> {
+  end.answers.last().map(|last| last.text.clone()).or_else(|| end.answer.clone())
+}
+
 /// What a job's end takes from its turn's end: the outcome — none where the turn answered — and the report
 /// it leaves. An answer that is a tool call written as text is no report: the call never ran and the work
 /// never happened, so the job ends failed with a line saying so rather than an empty outcome holding the
@@ -2397,7 +2404,7 @@ pub async fn carry_job<C: Carrier>(
     spent = summed(spent, turn_spent(&end));
     noted_cause(ground, job.id, &end).await;
 
-    let (outcome, report) = ended_by(end.outcome, end.answer.clone(), end.reason.clone());
+    let (outcome, report) = ended_by(end.outcome, ended_on(&end), end.reason.clone());
 
     // A job asked to stop goes out on no further road, whatever its turn came to.
     let stopped = match road_stopped(&end) {
@@ -3887,7 +3894,7 @@ async fn noted_cause(ground: &Ground, id: i64, end: &agent_session::TurnEnd) {
 async fn ended_of(ground: &Ground, ledger: i64, end: agent_session::TurnEnd) -> Ended {
   let spent = turn_spent(&end);
   let context = end.reply.as_ref().and_then(|reply| reply.context_tokens);
-  let (outcome, report) = ended_by(end.outcome, end.answer, end.reason);
+  let (outcome, report) = ended_by(end.outcome, ended_on(&end), end.reason);
 
   closed(ground, ledger, outcome.as_deref().unwrap_or("answered"), context, spent).await;
 

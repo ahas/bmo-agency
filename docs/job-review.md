@@ -17,7 +17,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   it (`docs/agent-control.md`, 「An item's change is told to its orderer」). It examines the job's work.
 - **A stage** is one step of the item's work order, in the order the steps stand. An item whose work order holds
   no step, or that has none, is one stage: its brief whole.
-- **A report** is the words a work turn of the job ended on: what the worker says it did.
+- **A report** is the words a work turn of the job ended on: what the worker says it did. A turn that ends while
+  background work the job left running still goes ends no work turn: the round waits for that work's notice and
+  the turn it wakes, and the report is the words the last of its turns ended on (`docs/agent-control.md`, 「What
+  a round owes, read off the record」).
 - **A round** is one report and the examination of it. The first report of a stage opens its first round, and
   each rework the supervisor sends back opens the next.
 

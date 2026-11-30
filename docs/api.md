@@ -2667,7 +2667,8 @@ service.
   whose turn every Claude account refused, with no other provider to take it, ends `failed` on that login
   failure, naming each account a person must sign in to, rather than waiting.
 - **A job ends by itself as its turn ends.** A turn that answered ends the job `ended` with its answer as
-  the report. An answer that is a tool call written as text instead of a call made — tool-call markup or a
+  the report: the answer of the last turn its round spanned, so the words a turn ended on while the job's own
+  background work still ran, before that work's notice woke it, are no part of it. An answer that is a tool call written as text instead of a call made — tool-call markup or a
   model's control token outside the answer's quoted code, or a lone JSON object shaped like a call, as
   docs/agent-control.md 「What a resident turn reads」 judges it — is no report: the call never ran, so the
   job ends `ended`, outcome `failed`, with a report saying the turn stopped on a tool call written as text. A turn

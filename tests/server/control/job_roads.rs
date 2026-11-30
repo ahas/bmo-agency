@@ -498,11 +498,16 @@ async fn a_turn_whose_road_stopped_answering_goes_out_again_on_the_next_road_and
 
 // A job carried with one turn its carrier answers `answer` with: the outcome and report that turn leaves.
 async fn ended_with(answer: &str) -> (Option<String>, String) {
+  ended_as(TurnEnd::answered("job-7", answer)).await
+}
+
+// A job carried with one turn that ends as `end`: the outcome and report that turn leaves.
+async fn ended_as(end: TurnEnd) -> (Option<String>, String) {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = standing(&scratch, home.path()).await;
   let mut carrier = Ends {
-    ends: VecDeque::from([TurnEnd::answered("job-7", answer)]),
+    ends: VecDeque::from([end]),
     turns: vec![],
   };
   let (_, outcome, report, _) = carry_job(&ground, &job(), &mut carrier).await.unwrap().expect("an end");
@@ -524,6 +529,25 @@ async fn an_answer_written_as_a_tool_call_leaves_no_report_and_an_ordinary_answe
 
   assert_eq!(outcome, None);
   assert_eq!(report, "The work is done.");
+}
+
+/// a round that ended its first turn on the job's own background work reports the words its last turn ended on
+#[tokio::test(flavor = "multi_thread")]
+async fn a_round_woken_by_its_background_work_s_notice_reports_its_last_turn_alone() {
+  let answer = |text: &str, opened| agent_session::TurnAnswer {
+    text: text.into(),
+    opened,
+  };
+  let end = TurnEnd::answered_of(
+    "job-7",
+    "The check is still running.\n\nThe work is done.",
+    vec![
+      answer("The check is still running.", agent_session::Opened::Handed),
+      answer("The work is done.", agent_session::Opened::Program),
+    ],
+  );
+
+  assert_eq!(ended_as(end).await, (None, "The work is done.".to_owned()));
 }
 
 #[tokio::test(flavor = "multi_thread")]
