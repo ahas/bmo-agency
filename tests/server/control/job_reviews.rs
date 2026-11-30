@@ -1,9 +1,9 @@
 //! A job's review (docs/job-review.md): an answered turn puts the job under review rather than ending it, its
 //! checkout and lease kept; the orderer's moves refused where they do not fit — no turn, a job not under review,
 //! the owner asked before the ceiling; the checks passed one at a time, a job of one stage ending once its last
-//! check passes, a job of several going on to its next stage; a move's answer read through the agency's own
-//! client while the job stays under review; and a rejection counted, its round moved on and its
-//! rework turned out; the owner asked once for one question, an escalation made again taking the question that
+//! check passes, a job of several going on to its next stage, even once its close merged its commit; a move's
+//! answer read through the agency's own client while the job stays under review; and a rejection counted, its
+//! round moved on and its rework turned out; the owner asked once for one question, an escalation made again taking the question that
 //! waits, which stays open until a reply settles it; and the seat a job holds kept through its review and across
 //! a restart, so its next stage runs on its agent before a job waiting for that agent starts.
 
@@ -404,6 +404,44 @@ async fn a_rejection_is_counted_and_a_stage_passed_hands_the_next_one_over() {
   // store when the test's database is dropped.
   until_state(port, 24, "stopped").await;
   turn_marks::ended(agent, "run-s1");
+}
+
+#[tokio::test]
+async fn a_stage_passed_after_the_close_merged_hands_the_next_stage_over_rather_than_the_final_report() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "verifying-chat-agent";
+
+  carrying(agent, "run-v1");
+
+  // Three stages, the second of them under way, and the item's close already merged its commit, which waits for
+  // the batch deployment.
+  peers.lock().unwrap().items.insert(
+    67,
+    item(67, "leased", json!({ "roomId": -5, "labels": { "close-phase": "waiting-batch" } })),
+  );
+  running(
+    &scratch,
+    "worker-v",
+    27,
+    67,
+    &["Investigate", "Implement and close", "Verify once deployed"],
+  )
+  .await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 27"#, vec![]).await;
+  agency_server::job_review::reported(&ground, 27, "Implemented, committed and closed.", None).await;
+  review(port, agent, 27, "pass", None).await;
+
+  let (status, member) = review(port, agent, 27, "pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!((&member["review"]["stage"], &member["review"]["round"]), (&json!(3), &json!(1)));
+
+  // The third stage goes out as a turn, which fails on this ground of no places; it is waited out.
+  until_state(port, 27, "stopped").await;
+  turn_marks::ended(agent, "run-v1");
 }
 
 #[tokio::test(flavor = "multi_thread")]
