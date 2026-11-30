@@ -14,7 +14,7 @@ use tokio::sync::OnceCell;
 
 use super::live_claude;
 use crate::command_reading::job_guard::JobGround;
-use crate::command_reading::machine_change::{RUN, SKIP};
+use crate::command_reading::machine_change::{RUN, owner_question};
 use crate::command_reading::testbed::Classified;
 use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
@@ -192,15 +192,7 @@ impl JobGround for StoreGround {
   }
 
   async fn ask_owner(&self, asker: &str, text: &str) -> Result<i64, String> {
-    let question = serde_json::json!({
-      "askerName": asker,
-      "text": text,
-      "choices": [RUN, SKIP],
-      "addressee": "person",
-      "recommendation": SKIP,
-    });
-
-    self.supervisors_service()?.ask(&question).await
+    self.supervisors_service()?.ask(&owner_question(asker, text)).await
   }
 
   async fn owner_approves(&self, id: i64, text: &str) -> Result<bool, String> {

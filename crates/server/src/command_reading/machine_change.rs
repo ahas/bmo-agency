@@ -128,6 +128,23 @@ pub fn approval_of(command: &str) -> (&str, Option<i64>) {
   }
 }
 
+/// Why the question recommends not running the command, said with the recommendation when its due time settles it.
+pub const SKIP_WHY: &str =
+  "A command that installs or stops a process waits until the owner chooses to run it.";
+
+/// The question put to the owner for a supervisor's command (the job service's `POST /questions`): asked in the
+/// supervisor's name with the command's words, its two choices, addressed to the person, and recommending the
+/// choice that does not run it as the service's pair of an answer and why.
+pub fn owner_question(asker: &str, text: &str) -> serde_json::Value {
+  serde_json::json!({
+    "askerName": asker,
+    "text": text,
+    "choices": [RUN, SKIP],
+    "addressee": "person",
+    "recommendation": { "answer": SKIP, "why": SKIP_WHY },
+  })
+}
+
 /// The question's words for a supervisor's command, which an approval must still read as it did.
 pub fn asked_text(command: &str) -> String {
   format!("Run this command in a supervisor's shell on the operations machine?\n\n{command}")

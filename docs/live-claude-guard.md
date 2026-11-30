@@ -339,8 +339,9 @@ This is what the hook does on every line, whether or not it judges as the job gu
   run globally).
 - **How it asks:** the first such command puts a question to the owner through the job service under the
   supervisors' own token, `POST /questions` addressed to the person, in the supervisor's name, its words the
-  command, its choices "Run it" and "Do not run it", the second its recommendation, and is refused naming the
-  question. The same command run again behind `BMO_APPROVAL=<number>` runs where that question asks of that very
+  command, its choices "Run it" and "Do not run it", and its recommendation the job service's pair of an answer
+  and why: "Do not run it", since a command that installs or stops a process stands until the owner chooses to
+  run it. It is refused naming the question. The same command run again behind `BMO_APPROVAL=<number>` runs where that question asks of that very
   command and stands answered by the owner's own settling reply choosing "Run it"; a question still open,
   settled otherwise or by anyone else, or asking of another command, approves nothing. Where the job service
   cannot be asked, the command is refused saying why: it never runs unasked.
