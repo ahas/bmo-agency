@@ -33,7 +33,7 @@ use crate::door::place_run::{
   OpenHold, STOP_HOLDS, TASK_HOLDS, ends_turn, notice_submitted, open_hold, person_submits, read_hooks,
   read_run, record_call, record_notice, status_line, stop_hold, write_launches,
 };
-use crate::door::record::{Notices, read_turn, turns_owed};
+use crate::door::record::{Notices, background_going, read_turn, turns_owed};
 use crate::door::turn::program_login;
 use crate::door::written_call::text_tool_call;
 use crate::lines::place::{FAILURE_KIND, SHELL_KIND, TOOL_KIND};
@@ -81,7 +81,8 @@ fn lines_since(payload: &Value, started_at: i64) -> Option<Vec<Value>> {
 }
 
 // A turn's end, a stop or a failure, closes agency's run unless the round still owes a turn: a word still
-// queued, or one taken off the queue that opens a turn after this one. The ends are counted by the hooks,
+// queued, one taken off the queue that opens a turn after this one, or, read with notices joined, work put in
+// the background whose notice is still to come and opens a turn of its own. The ends are counted by the hooks,
 // since the program writes its own end line after this hook may already have run. Read with notices apart,
 // a notice owes the round nothing, so only a word handed over and still queued keeps the run open.
 fn round_owes_more(place: &Path, kind: &str, payload: &Value, notices: Notices) -> bool {
@@ -98,7 +99,7 @@ fn round_owes_more(place: &Path, kind: &str, payload: &Value, notices: Notices) 
 
   let ends = read_hooks(place, run.started_at).iter().filter(|hook| hook.ends_turn()).count() as u64 + 1;
 
-  owed.queued > 0 || ends < owed.owed
+  owed.queued > 0 || ends < owed.owed || background_going(&lines)
 }
 
 // A turn's answer so far: the program's own last message where it hands one over, and the turn's text

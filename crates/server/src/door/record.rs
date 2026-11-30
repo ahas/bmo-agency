@@ -1147,7 +1147,7 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
 /// answered at once with the line saying it now runs in the background, and no notice after it naming that call
 /// with the status it ended on. Its notice opens a turn of the program's own once it ends, which a round read
 /// with notices joined owes (docs/agent-control.md, 「What a round owes, read off the record」). A shell put in the
-/// background is none of them, since one may run for as long as its program does.
+/// background is none of them: [`shells_left`] reads those.
 pub fn branches_going(records: &[Value]) -> bool {
   let mut launched: Vec<String> = vec![];
   let mut ended: HashSet<String> = HashSet::new();
@@ -1179,6 +1179,13 @@ pub fn branches_going(records: &[Value]) -> bool {
   }
 
   launched.iter().any(|id| !ended.contains(id))
+}
+
+/// Whether any work the record put in the background still goes, a subagent, a workflow or a shell: each one's
+/// notice opens a turn of the program's own once it ends, which a round read with notices joined owes, so the
+/// round is not over while one goes (docs/agent-control.md, 「Words that arrive while a turn is working」).
+pub fn background_going(records: &[Value]) -> bool {
+  branches_going(records) || !shells_left(records).is_empty()
 }
 
 /// A shell a record put in its program's background that no notice has ended yet: the task the program named
@@ -1523,12 +1530,12 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
   };
   // Read with notices apart, the round is over once the last words it handed over are answered: every word
   // taken, and the turn the last of them went into ended. Turns the program opened on its own are not counted.
-  // Read with notices joined, it also owes the turn each subagent or workflow it launched opens on its notice,
-  // so it is not over while one of them still goes.
+  // Read with notices joined, it also owes the turn each subagent, workflow or shell it put in the background
+  // opens on its notice, so it is not over while one of them still goes.
   let ended = !interrupted
     && queued == 0
     && match notices {
-      Notices::Joined => ends >= owed && !branches_going(records),
+      Notices::Joined => ends >= owed && !background_going(records),
       Notices::Apart => records
         .iter()
         .rposition(handed_words)

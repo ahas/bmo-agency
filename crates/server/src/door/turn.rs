@@ -47,8 +47,8 @@ use super::place_run::{
 };
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Reply, ReplyWindow, RoundState, Tail, answered_since,
-  branches_going, command_closing_since, command_words, compacted_since, ended_on_error, ends_on_turn_end,
-  last_activity, prompted_since, read_round, read_turn, rests_on_error, shells_left, status_figures,
+  background_going, command_closing_since, command_words, compacted_since, ended_on_error,
+  ends_on_turn_end, last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures,
   turn_closed_since, turn_error, turns_owed, word_written_down,
 };
 use super::stand::{Interrupt, interrupt_program, person_turn_done, stand_resident, stood_again};
@@ -2599,7 +2599,7 @@ async fn watch_turn<W: Watch>(
           ends_on_turn_end(round),
           turns_owed(round, notices),
           ended,
-          notices == Notices::Joined && (branches_going(round) || !shells_left(round).is_empty()),
+          notices == Notices::Joined && background_going(round),
         )
       };
 

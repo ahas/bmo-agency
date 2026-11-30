@@ -112,6 +112,10 @@ group or record already removed is not an error.
 
 - **The program stands across runs,** so a group of the program's would hold every run's processes at
   once, and none is made.
+- **The run ends with its round,** which read with notices joined is not over while work its program put in
+  the background still goes (`docs/agent-control.md`, 「Words that arrive while a turn is working」): a shell
+  the program left running when it ended its turn is still the run's, and is not taken down before its notice
+  has opened the turn the round owes.
 - **At the run's end the door takes down what the run marked:** every process whose environment names
   the place (`BMO_AGENT_PLACE`), which began once the run's program stood — after any person's turn in it
   was waited out — and which stands outside the program's

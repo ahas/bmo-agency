@@ -120,12 +120,23 @@ async fn the_hook_records_what_it_is_handed_and_answers_the_status_line() {
 #[tokio::test]
 async fn a_stop_with_its_background_work_running_is_answered_with_a_block_once_then_let_through() {
   let hook = Hook::new();
-  let running = json!({ "background_tasks": [
+  let started = now() - 1_000;
+  let launch = [
+    json!({ "type": "user", "timestamp": at(started + 10), "message": { "content": "the work" } }),
+    json!({ "type": "assistant", "timestamp": at(started + 20), "message": { "content": [
+      { "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "bmo check", "run_in_background": true } }
+    ] } }),
+    json!({ "type": "user", "timestamp": at(started + 30), "message": { "content": [
+      { "type": "tool_result", "tool_use_id": "t1", "content": "Command running in background with ID: b1" }
+    ] } }),
+  ];
+  let record = transcript(hook.place.path(), &launch);
+  let running = json!({ "transcript_path": record, "background_tasks": [
     { "id": "b1", "type": "shell", "status": "running", "description": "dev server" },
     { "id": "b2", "type": "shell", "status": "completed" }
   ] });
 
-  begin_run(hook.path(), "worker-job-8", "job eight", now() - 1_000, BTreeMap::new()).unwrap();
+  begin_run(hook.path(), "worker-job-8", "job eight", started, BTreeMap::new()).unwrap();
 
   // One reminder: stop the helpers no longer needed, and end the turn leaving a run still needed going.
   let said = hook.call("stop", &["--hold-tasks"], &running).await;
@@ -142,8 +153,27 @@ async fn a_stop_with_its_background_work_running_is_answered_with_a_block_once_t
     ["held"]
   );
 
-  // The next stop ends the turn with the work still running: the round waits for its notice.
+  // The next stop ends the turn with the work still running, and the run stays open: the round waits for its notice.
   assert!(hook.call("stop", &["--hold-tasks"], &running).await.is_empty());
+  assert!(read_run(hook.path()).unwrap().ended_at.is_none());
+
+  // The turn the notice opens ends the run.
+  let notice =
+    "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>";
+  let noticed = [
+    json!({ "type": "system", "subtype": "turn_duration", "timestamp": at(started + 40) }),
+    json!({ "type": "queue-operation", "operation": "enqueue", "content": notice, "timestamp": at(started + 50) }),
+    json!({ "type": "queue-operation", "operation": "dequeue", "timestamp": at(started + 60) }),
+    json!({ "type": "user", "timestamp": at(started + 70), "message": { "content": notice } }),
+  ];
+  let record = transcript(hook.place.path(), &[&launch[..], &noticed[..]].concat());
+
+  assert!(
+    hook
+      .call("stop", &["--hold-tasks"], &json!({ "transcript_path": record }))
+      .await
+      .is_empty()
+  );
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
 }
 

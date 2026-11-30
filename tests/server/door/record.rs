@@ -1177,12 +1177,12 @@ fn a_reader_from_a_line_found_a_line_at_a_time_holds_only_the_lines_from_there_a
   }
 }
 
-// A round read with notices joined owes the turn each subagent or workflow it launched opens on its notice, so a
-// job's program that hands work to a subagent may end its turn and wait for it: the round goes on until the notice's
-// turn has ended. A shell put in the background holds nothing, and a round read with notices apart waits for none
-// (docs/agent-control.md, 「What a round owes, read off the record」).
+// A round read with notices joined owes the turn each subagent, workflow or shell it put in the background opens on
+// its notice, so a job's program may end its turn on such work and be woken by it: the round goes on until the
+// notice's turn has ended. A round read with notices apart waits for none (docs/agent-control.md, 「What a round
+// owes, read off the record」).
 #[test]
-fn a_joined_round_is_not_over_while_a_subagent_it_launched_still_goes() {
+fn a_joined_round_is_not_over_while_work_it_put_in_the_background_still_goes() {
   let launched = vec![
     words("ROUND"),
     tool(
@@ -1220,16 +1220,38 @@ fn a_joined_round_is_not_over_while_a_subagent_it_launched_still_goes() {
 
   assert_eq!(read_round(&answered, Notices::Joined).state, RoundState::Ended);
 
-  let shell = [
+  let shell = vec![
     words("ROUND"),
-    tool("toolu_s", "Bash", json!({ "command": "bun run dev", "run_in_background": true })),
-    launched_as("toolu_s", "Command running in background with ID: bdev1."),
-    response("b", "the server stands"),
+    tool("toolu_s", "Bash", json!({ "command": "bmo check", "run_in_background": true })),
+    launched_as("toolu_s", "Command running in background with ID: bcheck1."),
+    response("b", "the check runs"),
     end(),
   ];
 
-  assert!(!branches_going(&shell));
-  assert_eq!(read_round(&shell, Notices::Joined).state, RoundState::Ended);
+  assert!(background_going(&shell));
+  assert_eq!(read_round(&shell, Notices::Joined).state, RoundState::Working);
+  assert_eq!(read_round(&shell, Notices::Apart).state, RoundState::Ended);
+
+  let notice =
+    "<task-notification>\n<task-id>bcheck1</task-id>\n<status>completed</status>\n</task-notification>";
+  let reported = [
+    shell,
+    vec![
+      json!({ "type": "queue-operation", "operation": "enqueue", "content": notice }),
+      queue("dequeue"),
+      words(notice),
+      response("c", "the check passed"),
+      end(),
+    ],
+  ]
+  .concat();
+  let round = read_round(&reported, Notices::Joined);
+
+  assert!(!background_going(&reported));
+  assert_eq!(
+    (round.state, round.text.as_str()),
+    (RoundState::Ended, "the check runs\n\nthe check passed")
+  );
 
   let flow = [
     words("ROUND"),

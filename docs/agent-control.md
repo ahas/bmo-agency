@@ -828,7 +828,9 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   turning to rest. A run that spans more than one turn of the program — a word handed over after
   the model's last tool call opens a turn of its own — ends with the last of them: the end of a turn
   leaves the bot's run open while a word is still queued or a later turn is owed, counted by the ends
-  the program reported, so the status line goes on naming the run through the turn that follows.
+  the program reported, or, read with notices joined, while work it put in the background still goes and
+  its notice is still to open a turn (「What a round owes, read off the record」), so the status line goes on
+  naming the run through the turn that follows.
 - **The status line is the state that is always shown.**
   - While a run is going it names the run and the time it started.
   - At rest it says the agent is resting and since when — the end of the last run — with that run
@@ -1080,7 +1082,9 @@ The owner's words:
     one such launch has no notice naming it, and a shell no stop of the program's (`TaskStop`) has ended, the
     round is not over, and a program resting over an unchanged record is not read as done, since the work
     writes nothing into the record while it goes. So a job's program that starts a long run in the background
-    ends its turn and is woken by the notice in the same job; it never has to stay awake to wait. A helper it no
+    ends its turn and is woken by the notice in the same job; it never has to stay awake to wait. The turn it
+    ended on is no end of the round: nothing is answered to the caller, and the run is neither closed nor taken
+    down, until the round ends on a turn with no background work of its left going. A helper it no
     longer needs — a dev server, a stand-in — is stopped before the turn ends, since the round waits on a shell
     for as long as it runs.
   - Read with notices apart, a queued notice is no word handed over and one taken off the queue owes the
