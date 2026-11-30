@@ -64,7 +64,7 @@ fn a_person_s_sign_in_pane_runs_the_cli_s_own_words_under_the_node_s_workplace()
   // The CLI's words are the shell's arguments after its script, never spliced into it, the workplace's own Claude
   // Code in place of the word `claude`, its updater off.
   assert_eq!(&launch.command[..2], ["/bin/sh", "-c"]);
-  assert_eq!(launch.command[4], "/home/someone/bmo/bin/bmo-claude");
+  assert_eq!(launch.command[4], "/home/someone/bmo/bin/claude-code/claude");
   assert_eq!(&launch.command[5..], &policy[1..]);
   assert!(launch.command[2].contains(r#""$@""#));
   assert_eq!(launch.env["DISABLE_AUTOUPDATER"], "1");

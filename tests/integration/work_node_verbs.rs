@@ -577,13 +577,13 @@ async fn a_runtime_of_another_version_is_installed_into_the_workplace_leaving_th
 #[tokio::test]
 async fn the_workplace_s_own_claude_code_is_laid_at_this_machine_s_release_never_into_the_account_s_tools()
 {
-  const OWN: &str = "/home/tester/.local/share/bmo-node/bin/bmo-claude";
+  const OWN: &str = "/home/tester/.local/share/bmo-node/bin/claude-code/claude";
   let place = SetupPlace {
     claude: Some("2.1.9".into()),
     checkouts: vec![],
     ..place(true)
   };
-  let older = StandIn::new(&[HOME, (r"bmo-claude --version", 0, "2.1.8 (Claude Code)\n", "")]);
+  let older = StandIn::new(&[HOME, (r"claude-code/claude --version", 0, "2.1.8 (Claude Code)\n", "")]);
   let outcome = set_up_workplace(&older, &place, &hands(true)).await;
   let laid: Vec<String> = older
     .ran()
@@ -601,7 +601,7 @@ async fn the_workplace_s_own_claude_code_is_laid_at_this_machine_s_release_never
   // What the copy reports after the laying is what the outcome names: the stand-in still answers the earlier one.
   assert_eq!(outcome.claude.as_deref(), Some("2.1.8"));
 
-  let same = StandIn::new(&[HOME, (r"bmo-claude --version", 0, "2.1.9 (Claude Code)\n", "")]);
+  let same = StandIn::new(&[HOME, (r"claude-code/claude --version", 0, "2.1.9 (Claude Code)\n", "")]);
   let outcome = set_up_workplace(&same, &place, &hands(true)).await;
 
   assert!(same.ran().iter().all(|command| !command.contains("BMO_CLAUDE_RELEASE")));
@@ -617,18 +617,18 @@ async fn a_workplace_with_no_claude_code_of_its_own_is_missing_it_and_a_check_la
     checkouts: vec![],
     ..place(true)
   };
-  let shell = StandIn::new(&[HOME, (r"bmo-claude", 1, "", "")]);
+  let shell = StandIn::new(&[HOME, (r"claude-code/claude", 1, "", "")]);
   let outcome = set_up_workplace(&shell, &place, &hands(false)).await;
 
   assert_eq!(outcome.claude, None);
   assert!(outcome.missing.contains(
-    &"claude: the workplace holds no Claude Code of its own at /home/tester/.local/share/bmo-node/bin/bmo-claude; run the setup".to_owned()
+    &"claude: the workplace holds no Claude Code of its own at /home/tester/.local/share/bmo-node/bin/claude-code/claude; run the setup".to_owned()
   ), "{:?}", outcome.missing);
   assert!(shell.ran().iter().all(|command| !command.contains("BMO_CLAUDE_RELEASE")));
 
   // A setup whose laying fails with none standing says why.
   let failing =
-    StandIn::new(&[HOME, (r"bmo-claude", 1, "", "error: manifest could not be fetched: 503\n")]);
+    StandIn::new(&[HOME, (r"claude-code/claude", 1, "", "error: manifest could not be fetched: 503\n")]);
   let outcome = set_up_workplace(&failing, &place, &hands(true)).await;
 
   assert!(

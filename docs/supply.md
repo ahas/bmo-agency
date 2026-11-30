@@ -118,7 +118,7 @@ platform pays for takes it.
 - **A person with no node attached cannot sign in yet:** the start is refused 409 `node-not-attached` where the
   node's link is not heard now, and 409 `node-not-ready` where it has no ready workplace yet, as while it is first
   set up (`docs/person-nodes.md`, 「The workplace on a PC」).
-- **The sign-in runs the workplace's own Claude Code,** `<root>/bin/bmo-claude` (`docs/work-nodes.md`, 「The
+- **The sign-in runs the workplace's own Claude Code,** `<root>/bin/claude-code/claude` (`docs/work-nodes.md`, 「The
   workplace on a node」), never a `claude` the person installed for themselves. Where it does not stand yet — the
   node's setup record names no copy, or the pane finds none at its path — the start is refused 409 `no-cli`,
   saying Claude Code is not installed on the PC yet and is being installed, and the node's setup is started with

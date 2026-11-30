@@ -53,8 +53,9 @@ side of a remote agent, the rotation, and what a dropped node does.
      node runs is the testbed unit's, not one agency builds; each binary built is put in place by renaming
      a copy over it, since one running there — the far end, the agent host — refuses to be written over;
      a build ends the agent host standing on the old binary. With every copy the workplace's own Claude Code
-     is laid too, under a name of its own, `<root>/bin/bmo-claude`, on no search path of the account's, so it
-     never stands in for or over a `claude` the account keeps: the release this machine's `claude` reports,
+     is laid too, in a folder of its own, `<root>/bin/claude-code/claude`, on no search path of the account's, so it
+     never stands in for or over a `claude` the account keeps, and named `claude` all the same, since herdr knows a
+     program as Claude Code by that name and reads no state of a pane whose program it does not know: the release this machine's `claude` reports,
      fetched by the node from Claude Code's release downloads for the node's processor and C library, checked
      against the checksum the release's manifest names, and renamed into place, where the one standing reports
      another release or none. It never updates itself, since every program of the workplace runs it with its
@@ -181,7 +182,7 @@ side of a remote agent, the rotation, and what a dropped node does.
     the mark of a deployment's own run beside it (`docs/agent-ownership.md`, 「What the supervisor's row carries」), and
     a gateway road's own variables: no other token of the bot's leaves this machine. The node's own search
     path and the bridge's socket are laid over it. A command whose program is `claude` runs the workplace's own
-    Claude Code there, `<root>/bin/bmo-claude` in its place, with Claude Code's updater off, once the node's setup
+    Claude Code there, `<root>/bin/claude-code/claude` in its place, with Claude Code's updater off, once the node's setup
     record names that copy standing (step 4 above); a node whose record names none yet runs the word as it is. A
     path a string names counts wherever it stands whole —
     alone, after a separator a command line or a list of paths puts before one, or between single quotes as

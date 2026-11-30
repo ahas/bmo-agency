@@ -186,10 +186,11 @@ missing = "bmo: the workplace holds no Claude Code of its own"
 
 [workplace_copy]
 # The workplace's own Claude Code on a node (docs/work-nodes.md, 「The workplace on a node」): the path under the
-# workplace's root it stands at, a name no `claude` of the account's takes; the release downloads it is fetched
+# workplace's root it stands at, a folder no search path of the account's names, the program itself named `claude`,
+# the name herdr knows Claude Code by; the release downloads it is fetched
 # from, each release under its version with a manifest naming every build's checksum; and the variables every
 # program of the workplace runs it with, its updater off, so it never moves by itself.
-path = "bin/bmo-claude"
+path = "bin/claude-code/claude"
 downloads = "https://downloads.claude.ai/claude-code-releases"
 env = [["DISABLE_AUTOUPDATER", "1"]]
 
