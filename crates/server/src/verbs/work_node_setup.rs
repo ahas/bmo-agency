@@ -759,9 +759,9 @@ pub async fn set_up_workplace(
     }
   }
 
-  // Every login a run on the node goes out on, its first-run screens marked as passed and the workplace's data
-  // root trusted, where a supervisor's own folder and a run's folder stand: none of them stops a program at its
-  // start (docs/work-nodes.md, 「The workplace on a node」).
+  // Every login a run on the node goes out on, its first-run screens marked as passed and the workplace's root
+  // trusted, under which the data root and every sharing account's root stand, with a supervisor's own folder and a
+  // run's folder: none of them stops a program at its start (docs/work-nodes.md, 「The workplace on a node」).
   if hands.copy_code() {
     for login in &place.logins {
       let file = login_file(place, login, &home, &root);
@@ -777,7 +777,7 @@ pub async fn set_up_workplace(
             shell_word(&dir),
             shell_word(&join(&deploy, "bin/agent-host")),
             shell_word(&file),
-            shell_word(&data)
+            shell_word(&root)
           ),
         ))
         .await;

@@ -690,7 +690,7 @@ async fn every_login_on_the_node_is_marked_past_its_first_run_screens_and_trusts
 
   assert!(marked.contains("mkdir -p /home/tester/.claude"));
   assert!(marked.contains(
-    "/home/tester/.local/share/bmo-node/deploy/bin/agent-host trust --onboarded /home/tester/.claude/.claude.json /home/tester/.local/share/bmo-node/data"
+    "/home/tester/.local/share/bmo-node/deploy/bin/agent-host trust --onboarded /home/tester/.claude/.claude.json /home/tester/.local/share/bmo-node"
   ));
 
   let shell = StandIn::new(&[HOME, HERDR_LISTING]);

@@ -69,8 +69,9 @@ side of a remote agent, the rotation, and what a dropped node does.
      written into the node's setup record here, which the link reads; the name is the setup verb's,
      the packages under it taking it as given;
   7. every login a run on the node goes out on marked as past its first-run screens, its configuration
-     directory made where it is not, and the workplace's data root trusted in it, since a supervisor's own
-     folder and a run's folder on the node stand under it; then each node checkout of a repository placed
+     directory made where it is not, and the workplace's root trusted in it, since the data root and every
+     sharing account's root (`docs/person-nodes.md`) stand under it, a supervisor's own folder and a run's folder
+     with them; then each node checkout of a repository placed
      there, cloned from its base checkout's remote at its path, the
      repository's own setup run in it, trusted in every account's directory on the node so no first
      turn stops at the folder check, and its push to the remote tried. The trust is written by the
