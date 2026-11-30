@@ -176,8 +176,10 @@ impl SettledChoice {
       return None;
     }
 
-    let offered = rows.iter().position(|row| row.contains(self.offered))?;
-    let chosen = rows.iter().position(|row| row.contains(self.chosen))?;
+    // The question as it stands now is the last one drawn: a screen read with its history can hold the same question
+    // drawn several times, the first of its lines cut from above.
+    let chosen = rows.iter().rposition(|row| row.contains(self.chosen))?;
+    let offered = rows.iter().rposition(|row| row.contains(self.offered))?;
     let first = offered.min(chosen);
     let cursor = (first..=chosen).find(|at| rows[*at].trim_start().starts_with(CURSOR_MARK))?;
     let mut keys = vec!["down"; chosen - cursor];

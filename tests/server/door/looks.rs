@@ -34,3 +34,14 @@ fn the_plugin_offer_is_declined_for_every_plugin_by_moving_down_from_the_cursor(
   );
   assert_eq!(plugin_offer_keys(&PLUGIN_OFFER.replace('❯', " ")), None);
 }
+
+// A screen read with its history holds the trust question drawn several times, the first one's top cut off: the
+// question answered is the last one drawn, its cursor read there (docs/agent-control.md, 「A first interactive run
+// stops at the trust-this-folder check」).
+#[test]
+fn the_trust_question_drawn_again_is_answered_from_its_last_drawing() {
+  let screen = "   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n\n────\n Accessing workspace:\n\n \
+                /work/account/folder\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n";
+
+  assert_eq!(folder_trust_keys(screen), Some(vec!["down", "enter"]));
+}
