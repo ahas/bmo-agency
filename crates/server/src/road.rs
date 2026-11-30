@@ -565,6 +565,10 @@ async fn step(
     return cannot(closed);
   }
 
+  if let Some(closed) = refused_until(ground, name, &entry.model).await {
+    return cannot(closed);
+  }
+
   let quota = order::quota(ground, provider, ask.user, Some(&entry.model)).await;
 
   if !quota.has && !provider.holds_logins() {
@@ -597,6 +601,29 @@ async fn step(
   })))
 }
 
+// Why a road whose provider answered when it can serve again cannot answer until that moment, where such a block
+// stands on it: no health answer opens it sooner, and an agent's fallback road stands in for it no more than
+// for an outage (docs/provider-order.md, 「A road that fails」).
+async fn refused_until(ground: &Ground, provider: &str, model: &str) -> Option<Closed> {
+  let standing = crate::queue::routes::standing_block(&ground.db, &selection(provider, model), now_ms())
+    .await
+    .ok()??;
+
+  if standing.kind.as_deref() != Some(RETRY_AFTER) {
+    return None;
+  }
+
+  let until = standing.until.div_euclid(1000);
+  let reason =
+    fill_marks(&ROADS.blocks.refused, &[("until", &moment_words(until)), ("reason", &standing.reason)]);
+
+  Some(Closed {
+    reopens_at: Some(until),
+    outage: true,
+    ..Closed::plain(provider, reason)
+  })
+}
+
 // The open roads of a walk that stand blocked passed over, each with its block's reason, ahead of the first
 // open road that stands unblocked; where every open road is blocked, none is passed, since a block is the
 // walk's memory of a failure and no reason a provider cannot answer (docs/provider-order.md, 「A road that fails」).
@@ -621,7 +648,7 @@ async fn pass_blocked(ground: &Ground, steps: &mut [Step]) {
 }
 
 // The block standing on a road now, as the reason it is passed over, where one stands. A registration
-// blocked for an outage whose engine answers its health is opened again at once instead.
+// blocked for an outage whose engine answers its health, and is not set aside, is opened again at once instead.
 async fn blocked_now(ground: &Ground, road: &Road, now: i64) -> Option<Closed> {
   let selection = selection_of(road);
   let standing = crate::queue::routes::standing_block(&ground.db, &selection, now).await.ok()??;
@@ -632,7 +659,7 @@ async fn blocked_now(ground: &Ground, road: &Road, now: i64) -> Option<Closed> {
       .await
       .ok()
       .flatten()
-      .is_some()
+      .is_some_and(|health| health.aside.is_none())
   {
     let _ = crate::queue::routes::clear_route_block(&ground.db, &selection).await;
 
@@ -663,8 +690,17 @@ pub async fn block_until(ground: &Ground, road: &Road) -> Option<i64> {
 
 // A road as a block's selection names it.
 fn selection_of(road: &Road) -> String {
-  format!("{}::{}", road.provider, road.model)
+  selection(&road.provider, &road.model)
 }
+
+// A provider's model as a block's selection names it.
+fn selection(provider: &str, model: &str) -> String {
+  format!("{provider}::{model}")
+}
+
+// The word a block is kept under where the provider named when it can answer again: such a road cannot answer
+// until then, for every walk (docs/provider-order.md, 「A road that fails」).
+const RETRY_AFTER: &str = "retry-after";
 
 /// The kind of failure a walk left a road for, which says how long the road's block stands
 /// (docs/provider-order.md, 「A road that fails」).
@@ -676,6 +712,8 @@ pub enum BlockKind {
   Access,
   /// A limit met, with the epoch second it resets where the failure names one.
   Limit { resets_at: Option<i64> },
+  /// A server error whose words name the seconds before the provider can answer again.
+  RetryAfter { seconds: i64 },
 }
 
 impl BlockKind {
@@ -698,7 +736,7 @@ impl BlockKind {
         failure: AccountFailure::Login,
         ..
       } => Self::Access,
-      _ => Self::Outage,
+      _ => failure::retry_after_from_text(why).map_or(Self::Outage, |seconds| Self::RetryAfter { seconds }),
     })
   }
 
@@ -708,6 +746,7 @@ impl BlockKind {
       Self::Outage => "outage",
       Self::Access => "access",
       Self::Limit { .. } => "limit",
+      Self::RetryAfter { .. } => RETRY_AFTER,
     }
   }
 
@@ -722,6 +761,7 @@ impl BlockKind {
         resets_at: Some(at),
       } if at * 1000 > now => at * 1000,
       Self::Limit { .. } => now + spans.limit_seconds * 1000,
+      Self::RetryAfter { seconds } => now + seconds.min(spans.retry_after_most_seconds) * 1000,
     }
   }
 
@@ -963,12 +1003,14 @@ pub enum Fact {
 /// What a row's road comes to as work goes out on `took` — none where nothing could — against what was kept
 /// of it: the fact to publish, where one is new, and what is kept after it. Work on the head of its walk
 /// with nothing kept is no fact; a move to where the last move already went is none either, and nor is a
-/// closed road that was already closed.
+/// closed road that was already closed. Work back on the head of its walk is told only once a run there has
+/// `answered`: one that only goes out tells nothing and leaves what is kept as it was.
 pub fn fact(
   kept: Option<&Kept>,
   resolution: &Resolution,
   took: Option<&Road>,
   failed: &[Closed],
+  answered: bool,
 ) -> (Option<Fact>, Option<Kept>) {
   let Some(took) = took else {
     let fact = (kept != Some(&Kept::Closed)).then(|| Fact::Closed {
@@ -982,6 +1024,10 @@ pub fn fact(
   let head = resolution.head();
 
   if head.as_ref().is_none_or(|head| head.provider == took.provider) {
+    if !answered && kept.is_some() {
+      return (None, kept.cloned());
+    }
+
     let fact = match kept {
       Some(Kept::Moved { road }) => Some(Fact::Returned {
         from: Some(road.clone()),
@@ -1059,10 +1105,32 @@ impl Event for RoadClosed {
   const NAME: &'static str = "road.changed";
 }
 
-/// That a row's work goes out on `took` now — none where nothing in its order could answer — told once: the
+/// That a row's work goes out on `took` now (none where nothing in its order could answer), told once: the
 /// fact it comes to published on the bus, and what is kept of the road written for the next run. `failed`
-/// are the roads the work was tried on and that did not answer, beside the ones the resolution passed.
+/// are the roads the work was tried on and that did not answer, beside the ones the resolution passed. Work
+/// back on the head of its walk is told by [`answered`], once a run there has answered.
 pub async fn went(ground: &Ground, resolution: &Resolution, took: Option<&Road>, failed: &[Closed]) {
+  told(ground, resolution, took, failed, false).await;
+}
+
+/// That a run on `took` answered: where the row's road had moved or closed and `took` is the head of its walk,
+/// the road is back, told once (docs/provider-order.md, 「The facts told」).
+pub async fn answered(ground: &Ground, resolution: &Resolution, took: &Road) {
+  told(ground, resolution, Some(took), &[], true).await;
+}
+
+// What is kept of every row's road is read, judged and written by one run at a time, so runs that go out or
+// answer together tell one fact once.
+static TELLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn told(
+  ground: &Ground,
+  resolution: &Resolution,
+  took: Option<&Road>,
+  failed: &[Closed],
+  answered: bool,
+) {
+  let _one_at_a_time = TELLING.lock().await;
   let db = &ground.db;
   let row = if resolution.supervisor {
     Row::Supervisor(&resolution.row)
@@ -1076,7 +1144,7 @@ pub async fn went(ground: &Ground, resolution: &Resolution, took: Option<&Road>,
       return eprintln!("road {}: what was kept of it could not be read: {}", resolution.row, why.detail);
     }
   };
-  let (fact, after) = fact(kept.as_ref(), resolution, took, failed);
+  let (fact, after) = fact(kept.as_ref(), resolution, took, failed, answered);
 
   if after != kept {
     let written = match &after {

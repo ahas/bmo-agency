@@ -158,7 +158,11 @@ person's run goes out inside its road is `docs/supply.md`.
   five for a refused access — a refused credential —, six hours for a balance refused as spent, which nothing
   but its owner topping it up opens again, so the runs between start on the next road of their list rather than
   meeting the same refusal, and fifteen for a limit, or until its reset where the failure names one
-  (`policy/roads.toml`, `[blocks]`). A balance topped up sooner opens its road by deleting the block
+  (`policy/roads.toml`, `[blocks]`). A server error whose words name when the provider can answer again, a
+  `retry_after_s` in its body, blocks the road as the kind `retry-after` until that moment, held to the policy's
+  most (`retry_after_most_seconds`). Such a road cannot answer while its block stands, for every walk alike, a
+  road walked alone and a walk all of whose roads are blocked among them; no health answer opens it sooner, and
+  a job on it waits for the moment as for an outage. A balance topped up sooner opens its road by deleting the block
   (`DELETE /road-blocks/{blockId}`). A run of a role that names no agent and could
   take any free agent of its role passes a blocked agent's road over while another agent's road can answer; a
   road a run names alone — its agent's, a supervisor's, a pin, a named road — is never passed over for a block,
@@ -169,7 +173,8 @@ person's run goes out inside its road is `docs/supply.md`.
   either: the key waits for its person and the run takes its next source (`docs/supply.md`, 「Running out
   mid-turn」). The harness blocks a road the same way through
   `POST /road-blocks` (`docs/api.md`, 「road-blocks and launch-room」). A registration blocked for an outage is
-  asked for its health before it is passed over, and one whose engine answers is opened again at once.
+  asked for its health before it is passed over, and one whose engine answers and is not set aside is opened
+  again at once.
 
 ## Runs on another's road
 
@@ -194,9 +199,12 @@ person's run goes out inside its road is `docs/supply.md`.
   - `road-moved` as a role's runs go out on another road than the last one's: the role, the provider and model
     it moved from and to — with the account where the provider holds logins — and why each road passed could
     not take it;
-  - `road-returned` as its runs go out on its first road again after a move;
+  - `road-returned` as a run on its first road answers again after a move or a closing: a run that only goes
+    out there tells nothing and leaves what is kept as it was, so a road that refuses it again was never said
+    to be back;
   - `road-closed` as no road of its agents can take a run: every road's reason, and what a person does to
     reopen the first one a person can reopen.
+- **What is kept is read and written by one run at a time,** so runs that answer together tell the same fact once.
 - **A supervisor's road never moves,** so none of these is told of a supervisor: its turns that cannot go out
   fail and say why (「Whether a road can answer」 above).
 - **The consumer holding the owner's chat tells the owner each once.** A road that reopens on its own is

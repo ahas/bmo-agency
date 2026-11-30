@@ -612,6 +612,132 @@ fn a_failure_s_kind_says_how_long_the_road_it_left_is_blocked_and_the_work_s_own
   );
 }
 
+// A card service refusing a run while another model's pin holds its card, as the CLI reports the gateway's 503:
+// the body in the gateway's printed form, naming the seconds before it can answer again.
+const REFUSED_FOR_AN_HOUR: &str = "API Error: 503 litellm.ServiceUnavailableError: ServiceUnavailableError: \
+  OpenAIException - Error code: 503 - {'error': 'node_exclusive_infeasible', 'why': 'the card is held by a pin', \
+  'retry_after_s': 3600, 'pins': [{'model': 'other', 'until': '21:57'}]}. Received Model Group=a-registration";
+
+#[test]
+fn a_server_error_naming_when_it_can_answer_again_blocks_its_road_until_then() {
+  let now = 1_000_000_000;
+
+  assert_eq!(BlockKind::of_words(REFUSED_FOR_AN_HOUR), Some(BlockKind::RetryAfter { seconds: 3600 }));
+  assert_eq!(BlockKind::RetryAfter { seconds: 3600 }.until(now), now + 3_600_000);
+  assert_eq!(
+    BlockKind::of_words(r#"API Error: 503 {"error":"busy","retry_after_s":120}"#),
+    Some(BlockKind::RetryAfter { seconds: 120 }),
+    "in JSON's quoting too"
+  );
+  assert_eq!(
+    BlockKind::RetryAfter {
+      seconds: 10_000_000
+    }
+    .until(now),
+    now + 21_600_000,
+    "held to the policy's most"
+  );
+  assert_eq!(BlockKind::RetryAfter { seconds: 60 }.word(), "retry-after");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_road_refused_until_a_named_moment_cannot_answer_any_walk_until_then() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let order = walking(&scratch, &home.path().join("data")).await;
+  let ask = Ask::of(Row::Role("walker"), "chat", &order);
+
+  deepseek_balance(&ground, 5.0).await;
+
+  let first = resolve(&ground, &ask).await.unwrap();
+  let head = first.road().cloned().unwrap();
+  let registration = first.open().nth(1).cloned().unwrap();
+
+  assert_eq!(
+    leave(&ground, &head, REFUSED_FOR_AN_HOUR).await,
+    Some(BlockKind::RetryAfter { seconds: 3600 })
+  );
+
+  let blocks = agency_server::queue::routes::kept_blocks(scratch.db()).await.unwrap();
+  let block = blocks.iter().find(|block| block.selection == "deepseek::deepseek-flash").unwrap();
+  let now = agency_server::now_ms();
+
+  assert!(block.until > now + 3_590_000 && block.until <= now + 3_600_000, "{block:?}");
+
+  // The head cannot answer until the moment its provider named, said with that moment.
+  let next = resolve(&ground, &ask).await.unwrap();
+  let closed = next.closed();
+
+  assert_eq!(taken(&next), Some(("registered".to_owned(), "a-registration".to_owned())), "{next:?}");
+  assert_eq!(closed.len(), 1, "{closed:?}");
+  assert!(closed[0].reason.contains("cannot serve until"), "{}", closed[0].reason);
+  assert_eq!(closed[0].reopens_at, Some(block.until.div_euclid(1000)));
+  assert!(!next.clear(), "nothing stands in for it: {next:?}");
+
+  // Walked alone it cannot answer either.
+  let forced = Order {
+    forced: Some(Pin {
+      provider: "deepseek".into(),
+      model: "deepseek-flash".into(),
+    }),
+    ..order.clone()
+  };
+
+  assert_eq!(
+    taken(&resolve(&ground, &Ask::of(Row::Role("walker"), "chat", &forced)).await.unwrap()),
+    None
+  );
+
+  // Every road refused so, nothing goes out: unlike an outage's block, the walk waits.
+  leave(&ground, &registration, REFUSED_FOR_AN_HOUR).await;
+
+  let closed_all = resolve(&ground, &ask).await.unwrap();
+
+  assert_eq!(taken(&closed_all), None, "{closed_all:?}");
+  assert_eq!(closed_all.reopens_at(), Some(block.until.div_euclid(1000)));
+}
+
+#[test]
+fn a_road_back_on_the_head_of_its_walk_is_told_once_a_run_there_answered_and_not_as_it_goes_out() {
+  let head = road("deepseek");
+  let back = resolution(vec![
+    step("deepseek", Answer::Can(head.clone())),
+    step("openrouter", Answer::Can(road("openrouter"))),
+  ]);
+  let moved = Kept::Moved {
+    road: road("openrouter"),
+  };
+
+  assert_eq!(
+    fact(Some(&Kept::Closed), &back, Some(&head), &[], false),
+    (None, Some(Kept::Closed)),
+    "going out tells nothing and keeps the road closed"
+  );
+  assert_eq!(fact(Some(&moved), &back, Some(&head), &[], false), (None, Some(moved.clone())));
+  assert_eq!(
+    fact(Some(&Kept::Closed), &back, Some(&head), &[], true),
+    (
+      Some(Fact::Returned {
+        from: None,
+        to: head.clone()
+      }),
+      None
+    )
+  );
+  assert_eq!(
+    fact(Some(&moved), &back, Some(&head), &[], true),
+    (
+      Some(Fact::Returned {
+        from: Some(road("openrouter")),
+        to: head.clone()
+      }),
+      None
+    )
+  );
+  assert_eq!(fact(None, &back, Some(&head), &[], true), (None, None), "a road never left is no fact");
+}
+
 // The roads a role's run may take among its agents, DeepSeek's first and the registry's after it, on a
 // registration with an address.
 async fn walking(scratch: &Scratch, data: &std::path::Path) -> Order {

@@ -58,7 +58,11 @@ access_seconds = 300
 # A refused access whose words say the balance is spent, which only its owner topping it up opens again.
 balance_seconds = 21600
 limit_seconds = 900
+# The most a server error whose words name when it can answer again (a `retry_after_s`) keeps its road closed.
+retry_after_most_seconds = 21600
 # The reason a walk's block is written with: the failure's kind and its words.
 reason = "{kind}: {why}"
 # Why a blocked road was passed over: the moment its block opens and the reason it was written with.
 passed = "it did not answer a run moments ago and is passed over until {until} ({reason})"
+# Why a road whose provider answered when it can serve again cannot answer: that moment and the block's reason.
+refused = "it answered that it cannot serve until {until} ({reason})"

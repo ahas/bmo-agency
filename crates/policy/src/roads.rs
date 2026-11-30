@@ -85,10 +85,14 @@ pub struct Blocks {
   pub balance_seconds: i64,
   /// A limit whose failure names no reset, in seconds.
   pub limit_seconds: i64,
+  /// The most a server error naming when it can answer again keeps its road closed, in seconds.
+  pub retry_after_most_seconds: i64,
   /// With `{kind}` and `{why}`.
   pub reason: String,
   /// With `{until}` and `{reason}`.
   pub passed: String,
+  /// With `{until}` and `{reason}`.
+  pub refused: String,
 }
 
 crate::part!(pub ROADS: Roads = "roads.toml");

@@ -218,6 +218,13 @@ static LIMIT_NAMED: LazyLock<Regex> = LazyLock::new(|| {
 static LIMIT_RESET: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"(?i)limit reached\|(\d{9,11})").expect("the reset wording is a pattern"));
 
+// The seconds a server error's body names before the provider can answer again, as the arbiter's refusal
+// names them. The body reaches the run inside the CLI's error sentence, often as the gateway's printed form of
+// it rather than as JSON, so the one key is read in either quoting.
+static RETRY_AFTER: LazyLock<Regex> = LazyLock::new(|| {
+  Regex::new(r#"["']retry_after_s["']\s*:\s*(\d{1,9})\b"#).expect("the retry wording is a pattern")
+});
+
 // The status a refused request names, as the CLI writes it: `API Error: 401 <the endpoint's message>` for
 // a key or a balance the endpoint refused, `API Error: 403 <its message>` for a request the account may not
 // make, the firewall in front of the API refusing it among them, and `API Error: Request rejected (429) ·
@@ -277,6 +284,14 @@ pub fn limit_reset_from_text(text: &str) -> Option<i64> {
     .captures(text)
     .and_then(|found| found.get(1))
     .and_then(|epoch| epoch.as_str().parse().ok())
+}
+
+/// The seconds a server error's words say to wait before the provider can answer again, where they say.
+pub fn retry_after_from_text(text: &str) -> Option<i64> {
+  RETRY_AFTER
+    .captures(text)
+    .and_then(|found| found[1].parse::<i64>().ok())
+    .filter(|seconds| *seconds > 0)
 }
 
 /// The name a run's words give the limit they say was reached, where they give one.

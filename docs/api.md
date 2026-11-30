@@ -1435,7 +1435,7 @@ A block is a resource with an id: its selection — `provider::model` — the mo
 milliseconds and the reason it was closed. A list returns the blocks whose moment is still ahead, narrowed to
 the roads a named model or a role's agents would take, and a deletion by that id opens the road again
 (`docs/provider-order.md`, 「A road that fails」). Agency writes a block itself as a job's turn leaves its
-road for its provider's failure, for the span the failure's kind holds, its reason
+road for its provider's failure, for the span the failure's kind holds or until the moment its words name, its reason
 naming the kind and the failure's words; a block written by the route and one written by a walk are one
 resource, listed and opened alike.
 
@@ -2816,7 +2816,8 @@ notice to a reader resuming too late (「events」 above), never published as an
   - `road-moved`: `from` and `to` — each a road, its `provider`, `model` and `account`, the
     account null off a provider that holds logins — and `reasons`, why each provider passed could not
     answer, each a `provider` and its `reason`;
-  - `road-returned`: `from`, the road it had moved to, and `to`, the head of its walk it is back on;
+  - `road-returned`: `from`, the road it had moved to, and `to`, the head of its walk it is back on,
+    published once a run on it has answered, never as a run only goes out there;
   - `road-closed`: `reasons`, every provider's reason, and `command`, what a person does to reopen
     the first road a person can reopen — the sign-in command with the account's own configuration
     directory, or where a spent balance is topped up — or null where every road only waits for a reset,

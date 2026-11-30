@@ -119,7 +119,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   for it on this machine; its balance spent; the road's account closed by the account judgement; its program not
   carrying the run's line; or a block standing on the road whose kind is `access` or `limit`
   (`docs/provider-order.md`, 「A road that fails」). Nothing a run met on its way is one: a turn that ended on an
-  error, a request the provider refused, an answer that never came, a block of the kind `outage` or of none, a
+  error, a request the provider refused, an answer that never came, a block of the kind `outage`, `retry-after` or of none, a
   node not heard from, an engine stopped that starts on demand. A road refused for any of these is waited for as
   it always is, never left for the next.
 - **Where it applies:** every run let in on the agent — a role's run and a job alike. A run of an agent that

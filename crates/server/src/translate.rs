@@ -196,7 +196,7 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
   let prompt = read_required(&trees.code.join(REVIEW_PROMPT)).map_err(|why| why.detail)?;
   let system = composed(&trees, Some(&prompt), None)?;
 
-  if on_the_gateway(&taken.provider) {
+  let answer = if on_the_gateway(&taken.provider) {
     recorded(ground, (Work::Review, "English"), &taken, &system, input).await
   } else if taken.provider == crate::lines::runner::PROVIDER {
     let entry = order.entries.iter().find(|entry| {
@@ -208,7 +208,13 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
     apart_on_claude(ground, &trees, Work::Review, (&taken.model, entry), &system, input).await
   } else {
     Err(format!("{} carries no review", taken.provider))
+  };
+
+  if answer.is_ok() {
+    road::answered(ground, &resolution, &taken).await;
   }
+
+  answer
 }
 
 /// A translation's system prompt: the translator role's prompt, where the store's role carries one, then the
@@ -358,6 +364,8 @@ pub async fn translate(
     Err(format!("{} carries no translation", taken.provider))
   }
   .map_err(|why| if too_large(&why) { Refused::TooLarge(why) } else { Refused::NoAnswer(why) })?;
+
+  road::answered(ground, &resolution, &taken).await;
 
   Ok(Translated {
     text: answer,

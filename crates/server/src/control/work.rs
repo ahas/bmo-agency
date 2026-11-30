@@ -2265,7 +2265,8 @@ pub async fn carry_job<C: Carrier>(
       // A provider that answered it cannot serve now — a 5xx, a refused connection — is waited for rather
       // than ended as that turn's failure: the road's own availability does not read that answer, so the
       // answer's block is what holds the job (docs/cache-fallback.md, 「Who receives that failure」).
-      let answered_it_cannot_serve = last_stop == Some(road::BlockKind::Outage);
+      let answered_it_cannot_serve =
+        matches!(last_stop, Some(road::BlockKind::Outage | road::BlockKind::RetryAfter { .. }));
 
       // Where the road cannot answer for a clear reason — read before anything went out, or a turn the provider
       // refused for the credential or a limit — the job moves onto its agent's next fallback road that answers, and
@@ -2409,6 +2410,12 @@ pub async fn carry_job<C: Carrier>(
     noted_cause(ground, job.id, &end).await;
 
     let (outcome, report) = ended_by(end.outcome, ended_on(&end), end.reason.clone());
+
+    // The road answered a real turn: only now is a road that had moved or closed back (docs/provider-order.md,
+    // 「The facts told」).
+    if end.outcome == agent_session::Outcome::Answered {
+      road::answered(ground, &resolution, &taken).await;
+    }
 
     // A job asked to stop goes out on no further road, whatever its turn came to.
     let stopped = match road_stopped(&end) {
