@@ -162,3 +162,11 @@ says, and every subagent a job's program opens and every line the owner types in
   test's, a build's, a research run's or a deployment's result is done while it runs: the documents, the
   lessons, the report's draft, the next step's reading. Its result is then read: a failure is fixed and the
   command started again, a pass goes on. A check that ended as hung, failed or was killed has ended.
+- **A long run waits in the background, never in the foreground.** A run longer than a couple of minutes is
+  started in the background and its end comes back on its own; no foreground call waits on it, a loop of
+  sleeps and polls least of all. A call in the foreground holds the turn: the words the owner or the
+  supervisor add to the item reach the job only once it ends, and the agent takes no other item meanwhile.
+  The guard refuses such a wait.
+- **Failures that pile up stop the run.** Where the first files or cases of a run fail the same way, the run
+  is stopped, their common cause found and fixed, and only what failed is run again; a run is never waited
+  through for failures that share one cause.

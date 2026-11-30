@@ -288,13 +288,18 @@ This is what the hook does on every line, whether or not it judges as the job gu
     `rg` searches directories recursively by itself; the refusal gives the command without the `r`.
   - **A sleeping wait with no bound.** A `while` or `until` loop in a command that also sleeps,
     unless the loop runs under `timeout`.
+  - **A long wait held in the foreground.** In a call that does not run in the background, a `for` loop over a
+    range whose turns times its longest `sleep` pass two minutes, or a single `sleep` past two minutes. A call
+    in the foreground holds the job's turn for as long as it waits: the words the owner or the supervisor add to
+    the item reach the job only once it ends, so a wait on a long run is a call in the background
+    (`run_in_background`) whose end comes back on its own, and the work goes on meanwhile.
   - **A `timeout` that only asks.** A `timeout` before a program that names no kill after its signal (`-k`
     or `--kill-after`, attached or as the next word) and whose signal is not `KILL`: a program that ignores
     the ask runs on past it, and the call waits on it with no end. The refusal gives
     `timeout -k 10 <secs> <command>`.
 - **What it lets through:** the same commands with a path, a file, a redirect, a quoted pattern, no
-  `timeout` or a covering one, `run_in_background`, `pgrep -af`, a `for` loop of fixed turns, and a loop
-  under `timeout -k 10 <secs> zsh -c '…'`.
+  `timeout` or a covering one, `run_in_background`, `pgrep -af`, a `for` loop of fixed turns waiting two
+  minutes at most, and a loop under `timeout -k 10 <secs> zsh -c '…'`.
 - **Nothing opens it.** Each refusal names what the command would have done and how to write it.
 
 ## A supervisor writes in no code repository

@@ -269,3 +269,36 @@ fn a_timeout_that_only_asks_is_refused_and_one_that_kills_after_passes() {
 fn a_heredoc_body_is_text_not_commands() {
   assert_eq!(habit("cat > run.sh <<'EOF'\nls\npkill -f x\nEOF"), None);
 }
+
+#[test]
+fn a_long_wait_held_in_the_foreground_is_refused_and_one_in_the_background_passes() {
+  // The wait a job held its turn on for well over an hour, and the other long waits of its kind.
+  for command in [
+    "S=/tmp/x; for i in {1..400}; do n=$(wc -l < $S/summary.txt); (( n >= 118 )) && break; sleep 15; done; wc -l < $S/summary.txt",
+    "for i in {1..60}; do rg -q ready log && break; sleep 10; done",
+    "sleep 600",
+    "sleep 5m && ls /tmp",
+  ] {
+    assert!(habit(command).is_some_and(|refused| refused.contains("run_in_background")), "{command}");
+  }
+
+  let background = ShellCall {
+    timeout_ms: None,
+    background: true,
+  };
+
+  assert_eq!(
+    habit_refusal("for i in {1..400}; do test -f done && break; sleep 15; done", background),
+    None
+  );
+
+  // A short wait stands in the foreground as before.
+  for command in [
+    "for i in {1..30}; do test -f done && break; sleep 2; done",
+    "for i in {1..20}; do curl -s x && break; sleep 6; done",
+    "sleep 2 && ls /tmp",
+    "for f in a b c; do echo $f; done",
+  ] {
+    assert_eq!(habit(command), None, "{command}");
+  }
+}

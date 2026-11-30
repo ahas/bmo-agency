@@ -548,6 +548,57 @@ fn wait_refusal() -> String {
   )
 }
 
+/// The longest wait a call in the foreground may hold the turn on, in seconds: past it the wait is a call in the
+/// background whose end comes back on its own.
+pub const FOREGROUND_WAIT_S: f64 = 120.0;
+
+fn foreground_wait_refusal(seconds: f64) -> String {
+  format!(
+    "refused: this call waits about {} s in the foreground, and a call in the foreground holds the job's turn: the words the owner or the supervisor add to the item reach it only once the call ends, and the agent takes no other work meanwhile. Start the long run in the background (run_in_background) and let its end come back on its own, doing the next step meanwhile; where a failure shows early, stop the run and find its cause rather than waiting the rest out. {DOC}",
+    seconds.round()
+  )
+}
+
+// How many turns a `for` loop's words run: each word after `in` one turn, a brace range `{a..b}` as many as it
+// spans; none for a loop that names no list.
+fn for_turns(words: &[String]) -> f64 {
+  let Some(at) = words.iter().position(|word| word == "in") else {
+    return 0.0;
+  };
+
+  words[at + 1..]
+    .iter()
+    .take_while(|word| *word != "do" && *word != ";")
+    .map(|word| {
+      let word = word.trim_end_matches(';');
+      let range = word
+        .strip_prefix('{')
+        .and_then(|rest| rest.strip_suffix('}'))
+        .and_then(|rest| rest.split_once(".."))
+        .and_then(|(from, to)| Some((from.parse::<i64>().ok()?, to.parse::<i64>().ok()?)));
+
+      range.map_or(1.0, |(from, to)| ((to - from).abs() + 1) as f64)
+    })
+    .sum()
+}
+
+// The seconds a `sleep` asks for, its suffix read: `s`, `m`, `h` or none.
+fn sleep_seconds(args: &[String]) -> f64 {
+  args
+    .iter()
+    .filter_map(|arg| {
+      let (number, unit) = match arg.chars().last()? {
+        's' => (&arg[..arg.len() - 1], 1.0),
+        'm' => (&arg[..arg.len() - 1], 60.0),
+        'h' => (&arg[..arg.len() - 1], 3600.0),
+        _ => (arg.as_str(), 1.0),
+      };
+
+      number.parse::<f64>().ok().map(|value| value * unit)
+    })
+    .sum()
+}
+
 fn soft_timeout_refusal() -> String {
   format!(
     "refused: a timeout that only asks its program to end leaves a program that ignores the ask running past it, and the call waiting on it with no end. Name the kill that follows the ask: timeout -k 10 <secs> <command>, which kills the program ten seconds after the ask. {DOC}"
@@ -563,6 +614,9 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
   let mut loops: Vec<String> = vec![];
   let mut waits = false;
   let mut sleeps = false;
+  // The turns of the `for` loops read so far and the longest sleep, which together hold the turn in the foreground.
+  let mut turns = 0.0_f64;
+  let mut longest_sleep = 0.0_f64;
 
   for command in &read.commands {
     let Command {
@@ -573,6 +627,10 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
     if matches!(head, "while" | "until" | "for" | "select") {
       loops.push(head.to_owned());
       waits |= head == "while" || head == "until";
+    }
+
+    if head == "for" {
+      turns = turns.max(1.0) * for_turns(words).max(1.0);
     }
 
     // A loop fed from elsewhere hands its input to the commands inside it.
@@ -611,6 +669,10 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
 
     sleeps |= run.program == "sleep";
 
+    if run.program == "sleep" {
+      longest_sleep = longest_sleep.max(sleep_seconds(&run.args));
+    }
+
     let script = shell_script(&run).or_else(|| {
       (run.program == "eval")
         .then(|| run.args.iter().map(|arg| unquoted(arg)).collect::<Vec<_>>().join(" "))
@@ -630,6 +692,12 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
 
   if waits && sleeps && !bounded {
     return Some(wait_refusal());
+  }
+
+  let held = turns.max(1.0) * longest_sleep;
+
+  if !call.background && held > FOREGROUND_WAIT_S {
+    return Some(foreground_wait_refusal(held));
   }
 
   read.inner.iter().find_map(|inner| read_habits(&inner.text, call, bounded, depth + 1))

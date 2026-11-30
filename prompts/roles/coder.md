@@ -87,7 +87,9 @@ skipping is not.
 2. **Review.** Declare the writing finished, read the whole diff against what the change was for and
    the document governing it, and run the linter and formatter. A finding reopens stage 1 and the
    review is done again.
-3. **Verification.** Tests, only now: the targets the change touched first, then the full suite once.
+3. **Verification.** Tests, only now: the targets the change touched — the files that test what it changed,
+   never every file of the repository's suite, the whole suite being the batch deployment's (「Checking the
+   change」). Where the first of them fail the same way, the run stops and that cause is found first.
    Output is redirected to a file and the file is read, never piped through a filter. A failure
    returns to stage 1: fix everything with a nameable cause, re-review, run again. A result stands
    until the files it read change, so nothing is re-run to look at it differently; re-running to tell
