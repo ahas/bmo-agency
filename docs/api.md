@@ -512,7 +512,8 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   plugin of the release carries, which a role or an agent may name, and every line agency carries a role may
   name.
 - **`POST /roles` takes `name`, `label`, `bundles` and `line`,** and may add `prompt`, `description`, `skills`,
-  `providerPrompts` and `followsAsker`, false where it names none, and
+  `providerPrompts`, `followsAsker`, false where it names none, and `declaredBy`, the unit declaring it (1 to 40
+  lowercase letters, digits and hyphens; `docs/agent-roles.md`, 「A role a unit declares」), and
   answers 201 with the role, which holds no agent yet. It is refused 422 `unprocessable-entity`, with one
   English sentence and nothing written, for a name out of the roles policy's pattern or past its length or
   already held; an empty label or one past the policy's length; a bundle the policy does not declare; a line

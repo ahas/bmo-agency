@@ -168,22 +168,6 @@ order = [
   { provider = "deepseek", model = "deepseek-flash", effort = "low" },
 ]
 
-# The actor: one person of a rehearsal's mock company, played under that person's own account; it reaches
-# nothing itself and answers the console calls the person would make (docs/agent-roles.md, 「The actor
-# role」). Its one agent of no account is the one the console copies for an account it makes ready; a cheap
-# general model plays a person through the screens, and the deployment or the rehearsal sets another road on
-# an agent as on any.
-[[roles]]
-name = "actor"
-label = "Actor"
-description = "Plays one person of a rehearsal's mock company from their roster line and the goal handed to them, answering the console calls that person would make and what they have done so far."
-line = "worker"
-prompt = "actor.md"
-agents = 1
-bundles = []
-sessions = "fresh"
-order = [{ provider = "deepseek", model = "deepseek-flash", effort = "low" }]
-
 # The note assistant: the note unit's Agent, which works one passage or one whole note for the person asking,
 # on the instructions the note unit hands each session (docs/agent-roles.md, 「The note-assistant role」). It
 # goes out on the plain line, whose system prompt is those instructions alone, and reaches nothing: no bundle,

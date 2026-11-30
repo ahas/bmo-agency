@@ -8421,6 +8421,50 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "removeDeclaredRoles",
+        "tags": [
+          "roles"
+        ],
+        "summary": "Remove every role a unit declared, with its agents, as the unit is removed.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclaredRolesRemoved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "unprocessable-entity",
+          "conflict"
+        ],
+        "parameters": [
+          {
+            "name": "declaredBy",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the unit whose roles go"
+            }
+          }
+        ]
       }
     },
     "/roles/{roleName}": {
@@ -21244,6 +21288,14 @@
             "description": "whether its agents follow the supervisor that asks a run of them, each one's own road standing where no\nsupervisor's does or that road cannot answer now; an agent's own setting stands over it",
             "default": false
           },
+          "declaredBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the unit that declared it, which takes it away as it is removed; null where the policy seeded it or a person\nadded it (docs/agent-roles.md, 「A role a unit declares」)",
+            "default": null
+          },
           "providerPrompts": {
             "type": "object",
             "additionalProperties": {
@@ -21294,6 +21346,7 @@
           "maxConcurrent",
           "followsSupervisor",
           "followsAsker",
+          "declaredBy",
           "providerPrompts",
           "running",
           "waiting",
@@ -21579,6 +21632,13 @@
               "null"
             ],
             "description": "whether its agents follow the supervisor that asks a run of them; false where it names none"
+          },
+          "declaredBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the unit declaring it, 1 to 40 lowercase letters, digits and hyphens"
           }
         },
         "required": [
@@ -21588,6 +21648,21 @@
           "line"
         ],
         "description": "RoleAsk: the body that adds a role."
+      },
+      "DeclaredRolesRemoved": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "description": "DeclaredRolesRemoved: the roles a removed unit had declared, taken away with their agents (docs/agent-roles.md,\n「A role a unit declares」)."
       },
       "RoleChange": {
         "type": "object",
@@ -21650,6 +21725,13 @@
               "null"
             ],
             "description": "whether its agents follow the supervisor that asks a run of them"
+          },
+          "declaredBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the unit taking the role over, where no other unit declared it"
           }
         },
         "description": "RoleChange: the fields a change of a role names; a prompt, a description or the skills given as null clears\nit."

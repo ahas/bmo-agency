@@ -134,6 +134,7 @@ pub async fn view(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
     "maxConcurrent": role.max_concurrent,
     "followsSupervisor": role.order.follows_supervisor() || role.runs_follow(),
     "followsAsker": role.follows_asker,
+    "declaredBy": role.declared_by,
     "providerPrompts": agent_roles::provider_prompts(&ground.db, &role.name).await?,
   });
 
@@ -422,6 +423,7 @@ impl Route for RoleCreate {
     }
 
     let fields = Fields::of(&body, &agent_plugin::carried(&Trees::of(call.ground())))?;
+    let declared_by = declarer(&body)?.flatten();
     let label = fields.label.clone().ok_or_else(|| unprocessable(label_refusal()))?;
     let bundles = fields.bundles.clone().ok_or_else(|| unprocessable(bundles_refusal()))?;
     let line = fields.line.clone().ok_or_else(|| unprocessable(line_refusal()))?;
@@ -431,9 +433,9 @@ impl Route for RoleCreate {
       call.store(),
       r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "prompt", "position", "created_at",
            "updated_at", "sessions", "description", "line", "provider_order", "fold_ratio", "skills",
-           "follows_asker")
+           "follows_asker", "declared_by")
          VALUES ($1, $2, $3, $4, $5, (SELECT COALESCE(MAX("position"), -1) + 1 FROM "roles"), $6, $6, $7, $8, $9, $10,
-           $11, $12, $13)"#,
+           $11, $12, $13, $14)"#,
       vec![
         name.clone().into(),
         label.into(),
@@ -448,6 +450,7 @@ impl Route for RoleCreate {
         fields.fold_ratio.unwrap_or(order::DEFAULT_FOLD_RATIO).into(),
         listed(fields.skills.flatten().as_deref())?.into(),
         i64::from(fields.follows_asker.unwrap_or(false)).into(),
+        declared_by.into(),
       ],
     )
     .await?;
@@ -476,11 +479,26 @@ impl Route for RoleChange {
       return Err(unknown(&name));
     };
     let fields = Fields::of(&body, &agent_plugin::carried(&Trees::of(call.ground())))?;
+    // A unit takes over a role no unit declared, or keeps its own; another unit's is refused.
+    let declared_by = match declarer(&body)? {
+      None => held.declared_by.clone(),
+      Some(asked) => {
+        if held.declared_by.is_some() && asked.is_some() && held.declared_by != asked {
+          return Err(Refused::new(
+            StatusCode::CONFLICT,
+            format!("The role {name} is declared by another unit."),
+          ));
+        }
+
+        asked
+      }
+    };
 
     run(
       call.store(),
       r#"UPDATE "roles" SET "label" = $1, "bundles" = $2, "prompt" = $3, "updated_at" = $4, "sessions" = $6,
-           "description" = $7, "line" = $8, "fold_ratio" = $9, "skills" = $10, "follows_asker" = $11
+           "description" = $7, "line" = $8, "fold_ratio" = $9, "skills" = $10, "follows_asker" = $11,
+           "declared_by" = $12
          WHERE "name" = $5"#,
       vec![
         fields.label.unwrap_or(held.label).into(),
@@ -496,6 +514,7 @@ impl Route for RoleChange {
         fields.fold_ratio.unwrap_or(held.fold_ratio).into(),
         listed(fields.skills.unwrap_or(held.skills).as_deref())?.into(),
         i64::from(fields.follows_asker.unwrap_or(held.follows_asker)).into(),
+        declared_by.into(),
       ],
     )
     .await?;
@@ -613,6 +632,69 @@ impl Route for RoleDelete {
 }
 
 crate::moved!(RoleDelete);
+
+// The unit a body names as a role's declarer: none where the body names none, null where it names null, and refused
+// where it is no unit's name (docs/agent-roles.md, 「A role a unit declares」).
+fn declarer(body: &Value) -> Result<Option<Option<String>>, Refused> {
+  match body.get("declaredBy") {
+    None => Ok(None),
+    Some(Value::Null) => Ok(Some(None)),
+    Some(Value::String(unit)) if UNIT_NAME.is_match(unit) => Ok(Some(Some(unit.clone()))),
+    Some(_) => Err(unprocessable(
+      "declaredBy: a unit's name, 1 to 40 lowercase letters, digits and hyphens.",
+    )),
+  }
+}
+
+static UNIT_NAME: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"^[a-z0-9-]{1,40}$").expect("a fixed pattern"));
+
+/// `DELETE /roles?declaredBy=<unit>`: every role the unit declared removed with its agents, as the unit is removed;
+/// refused while a run of any of them goes or waits, nothing removed.
+pub struct DeclaredRolesDelete;
+
+impl Route for DeclaredRolesDelete {
+  const METHOD: Method = Method::DELETE;
+  const PATH: &'static str = "/roles";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let words = &CONTROL_WORDS.agent_roles;
+    let unit = call.query("declaredBy").unwrap_or_default();
+
+    if !UNIT_NAME.is_match(&unit) {
+      return Err(unprocessable(
+        "declaredBy: the unit whose roles go, 1 to 40 lowercase letters, digits and hyphens.",
+      ));
+    }
+
+    let declared: Vec<String> = agent_roles::every(call.store())
+      .await?
+      .into_iter()
+      .filter(|role| role.declared_by.as_deref() == Some(unit.as_str()))
+      .map(|role| role.name)
+      .collect();
+
+    for name in &declared {
+      if holding(call.store(), name).await? > 0 {
+        return Err(Refused::new(StatusCode::CONFLICT, fill_marks(&words.held, &[("name", name)])));
+      }
+    }
+
+    for name in &declared {
+      for table in [
+        r#"DELETE FROM "role_agents" WHERE "role" = $1"#,
+        r#"DELETE FROM "role_provider_prompts" WHERE "role" = $1"#,
+        r#"DELETE FROM "roles" WHERE "name" = $1"#,
+      ] {
+        run(call.store(), table, vec![name.clone().into()]).await?;
+      }
+    }
+
+    Ok(answer(StatusCode::OK, json!({ "removed": declared })))
+  }
+}
+
+crate::moved!(DeclaredRolesDelete);
 
 // The most sessions a history page holds.
 const HISTORY_PAGE: i64 = 50;

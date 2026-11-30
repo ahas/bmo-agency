@@ -42,7 +42,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   // prompt its file's text.
   let (status, listing) = ask(reqwest::Method::GET, port, "/roles", None).await;
   assert_eq!(status, 200, "{listing}");
-  assert_eq!(listing["roles"].as_array().unwrap().len(), 9, "{listing}");
+  assert_eq!(listing["roles"].as_array().unwrap().len(), 8, "{listing}");
   assert_eq!(role(&listing, "worker").unwrap()["followsSupervisor"], false);
   assert_eq!(role(&listing, "worker").unwrap()["maxConcurrent"], 3);
   // A seeded role's agents are as many as its declared count, each on the road it declares, in their order.
@@ -72,29 +72,6 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
 
   assert!(settings("worker", "sessions").iter().all(|sessions| sessions == "keep"));
   assert!(settings("worker", "foldRatio").iter().all(Value::is_number));
-  // The actor is seeded with one agent of no account on its cheap road, every turn of it a session of its own:
-  // the agent the console copies for an account it makes ready.
-  let actors = role(&listing, "actor").unwrap()["agents"].as_array().unwrap().clone();
-
-  assert_eq!(
-    actors
-      .iter()
-      .map(|agent| (
-        agent["name"].as_str().unwrap(),
-        agent["provider"].as_str().unwrap(),
-        agent["model"].as_str().unwrap(),
-        agent["ownerAccount"].is_null(),
-        agent["sessions"].as_str().unwrap()
-      ))
-      .collect::<Vec<_>>(),
-    [("actor-01", "deepseek", "deepseek-flash", true, "fresh")]
-  );
-  assert!(
-    role(&listing, "actor").unwrap()["prompt"]
-      .as_str()
-      .is_some_and(|text| text.contains("`calls`")),
-    "the actor's prompt is its file's text"
-  );
   for field in ["sessions", "foldRatio"] {
     assert_eq!(role(&listing, "worker").unwrap().get(field), None, "{field}");
   }
@@ -161,7 +138,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     assert_eq!(status, 422, "{body}: {refused}");
     assert!(refused["error"].as_str().unwrap().ends_with('.'), "{refused}");
   }
-  assert_eq!(scratch.count(r#"SELECT count(*) FROM "roles""#, vec![]).await, 9);
+  assert_eq!(scratch.count(r#"SELECT count(*) FROM "roles""#, vec![]).await, 8);
 
   // A role added, its bundles once each: it holds no agent yet, so it carries no run.
   let (status, added) = ask(
@@ -194,11 +171,11 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     .map(|role| role["name"].as_str().unwrap())
     .collect();
   assert_eq!(order[0], "reviewer", "{listed}");
-  assert_eq!(order.len(), 10);
+  assert_eq!(order.len(), 9);
   let (status, refused) =
-    ask(reqwest::Method::POST, port, "/roles/reviewer/move", Some(json!({ "to": 10 }))).await;
+    ask(reqwest::Method::POST, port, "/roles/reviewer/move", Some(json!({ "to": 9 }))).await;
   assert_eq!(status, 422, "{refused}");
-  assert!(refused["error"].as_str().unwrap().contains("0 to 9"), "{refused}");
+  assert!(refused["error"].as_str().unwrap().contains("0 to 8"), "{refused}");
 
   // A change names only what it changes.
   let (status, changed) = ask(
@@ -598,4 +575,71 @@ async fn an_agent_s_roads_are_added_changed_moved_and_removed_one_at_a_time() {
   )
   .await;
   assert_eq!(status, 404, "{unknown}");
+}
+
+// "a unit declares a role of its own, takes over one nobody declared, is refused another unit's, and takes every role
+// it declared away with their agents as it is removed"
+#[tokio::test(flavor = "multi_thread")]
+async fn a_unit_declares_its_roles_and_takes_them_away_as_it_is_removed() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let port = server.port;
+  let declared =
+    json!({ "name": "player", "label": "Player", "bundles": [], "line": "worker", "declaredBy": "stage" });
+
+  let (status, added) = ask(reqwest::Method::POST, port, "/roles", Some(declared)).await;
+  assert_eq!((status, &added["declaredBy"]), (201, &json!("stage")), "{added}");
+
+  let (status, refused) = ask(
+    reqwest::Method::POST,
+    port,
+    "/roles",
+    Some(json!({ "name": "x", "label": "X", "bundles": [], "line": "worker", "declaredBy": "Not A Unit" })),
+  )
+  .await;
+  assert_eq!(status, 422, "{refused}");
+
+  // Another unit's role stays its own; a role nobody declared is taken over.
+  let (status, _) = ask(
+    reqwest::Method::PATCH,
+    port,
+    "/roles/player",
+    Some(json!({ "declaredBy": "elsewhere" })),
+  )
+  .await;
+  assert_eq!(status, 409);
+  let (status, taken) =
+    ask(reqwest::Method::PATCH, port, "/roles/producer", Some(json!({ "declaredBy": "stage" }))).await;
+  assert_eq!((status, &taken["declaredBy"]), (200, &json!("stage")), "{taken}");
+
+  let (status, _) = ask(
+    reqwest::Method::POST,
+    port,
+    "/role-agents",
+    Some(json!({ "role": "player", "provider": "claude-code", "model": "claude-sonnet-4-6" })),
+  )
+  .await;
+  assert_eq!(status, 201);
+
+  // The unit removed takes its roles with their agents, and no other role.
+  let (status, removed) = ask(reqwest::Method::DELETE, port, "/roles?declaredBy=stage", None).await;
+  assert_eq!(status, 200, "{removed}");
+  let mut gone: Vec<String> = serde_json::from_value(removed["removed"].clone()).unwrap();
+  gone.sort();
+  assert_eq!(gone, ["player", "producer"]);
+
+  let (_, listing) = ask(reqwest::Method::GET, port, "/roles", None).await;
+  assert!(role(&listing, "player").is_none() && role(&listing, "producer").is_none(), "{listing}");
+  assert!(role(&listing, "worker").is_some(), "{listing}");
+  assert_eq!(
+    scratch
+      .count(r#"SELECT count(*) FROM "role_agents" WHERE "role" = 'player'"#, vec![])
+      .await,
+    0
+  );
 }

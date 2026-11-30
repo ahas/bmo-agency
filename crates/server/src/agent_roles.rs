@@ -36,6 +36,8 @@ pub struct AgentRole {
   /// The share of its model's window a run's session may fill before it is folded.
   pub fold_ratio: f64,
   pub position: i64,
+  /// The unit that declared it, where a unit did (docs/agent-roles.md, 「A role a unit declares」).
+  pub declared_by: Option<String>,
   /// Its agents, in the order a run looks for a free one (docs/role-agents.md).
   pub agents: Vec<RoleAgent>,
   /// The agent each road of its order is taken from, one a road in the order's own order: the first agent
@@ -99,6 +101,7 @@ impl AgentRole {
       fold_ratio: row.try_get("", "fold_ratio")?,
       follows_asker: row.try_get::<i64>("", "follows_asker")? != 0,
       position: row.try_get("", "position")?,
+      declared_by: row.try_get("", "declared_by")?,
       agents: vec![],
       road_agents: vec![],
     })

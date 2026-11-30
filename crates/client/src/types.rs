@@ -4087,6 +4087,10 @@ pub struct Role {
   /// supervisor's does or that road cannot answer now; an agent's own setting stands over it
   #[serde(default)]
   pub follows_asker: bool,
+  /// the unit that declared it, which takes it away as it is removed; null where the policy seeded it or a person
+  /// added it (docs/agent-roles.md, 「A role a unit declares」)
+  #[serde(default)]
+  pub declared_by: Option<String>,
   /// the text a run of it is given beside its prompt where its program stands on a provider, by provider
   #[serde(default)]
   pub provider_prompts: std::collections::BTreeMap<String, String>,
@@ -4115,6 +4119,14 @@ pub struct RoleList {
   pub lines: Vec<String>,
 }
 
+/// DeclaredRolesRemoved: the roles a removed unit had declared, taken away with their agents (docs/agent-roles.md,
+/// 「A role a unit declares」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DeclaredRolesRemoved {
+  pub removed: Vec<String>,
+}
+
 /// RoleAsk: the body that adds a role.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -4135,6 +4147,9 @@ pub struct RoleAsk {
   /// whether its agents follow the supervisor that asks a run of them; false where it names none
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub follows_asker: Option<bool>,
+  /// the unit declaring it, 1 to 40 lowercase letters, digits and hyphens
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub declared_by: Option<String>,
 }
 
 /// RoleChange: the fields a change of a role names; a prompt, a description or the skills given as null clears
@@ -4160,6 +4175,9 @@ pub struct RoleChange {
   /// whether its agents follow the supervisor that asks a run of them
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub follows_asker: Option<bool>,
+  /// the unit taking the role over, where no other unit declared it
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub declared_by: Option<String>,
 }
 
 /// RoleAgent: one agent of a role as its row holds it (docs/role-agents.md): one seat of the role, on the one

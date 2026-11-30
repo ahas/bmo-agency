@@ -1992,7 +1992,8 @@ export interface paths {
         put?: never;
         /** Add a role. */
         post: operations["createRole"];
-        delete?: never;
+        /** Remove every role a unit declared, with its agents, as the unit is removed. */
+        delete: operations["removeDeclaredRoles"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6199,6 +6200,12 @@ export interface components {
              */
             followsAsker: boolean;
             /**
+             * @description the unit that declared it, which takes it away as it is removed; null where the policy seeded it or a person
+             *     added it (docs/agent-roles.md, 「A role a unit declares」)
+             * @default null
+             */
+            declaredBy: string | null;
+            /**
              * @description the text a run of it is given beside its prompt where its program stands on a provider, by provider
              * @default {}
              */
@@ -6340,6 +6347,15 @@ export interface components {
             };
             /** @description whether its agents follow the supervisor that asks a run of them; false where it names none */
             followsAsker?: boolean | null;
+            /** @description the unit declaring it, 1 to 40 lowercase letters, digits and hyphens */
+            declaredBy?: string | null;
+        };
+        /**
+         * @description DeclaredRolesRemoved: the roles a removed unit had declared, taken away with their agents (docs/agent-roles.md,
+         *     「A role a unit declares」).
+         */
+        DeclaredRolesRemoved: {
+            removed: string[];
         };
         /**
          * @description RoleChange: the fields a change of a role names; a prompt, a description or the skills given as null clears
@@ -6358,6 +6374,8 @@ export interface components {
             };
             /** @description whether its agents follow the supervisor that asks a run of them */
             followsAsker?: boolean | null;
+            /** @description the unit taking the role over, where no other unit declared it */
+            declaredBy?: string | null;
         };
         /** @description RoleSessionPage: the sessions a role's runs opened, newest first. */
         RoleSessionPage: {
@@ -13179,6 +13197,31 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    removeDeclaredRoles: {
+        parameters: {
+            query: {
+                declaredBy: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclaredRolesRemoved"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
         };
     };

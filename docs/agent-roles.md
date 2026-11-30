@@ -122,7 +122,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `seeker` | Seeker | browse | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `translator` | Translator | translate | none | 1 | `translator.md` | none | policy | fresh |
   | `transliterator` | Transliterator | search | none | 1 | none | none | policy | keep |
-  | `actor` | Actor | worker | none | 1 | `actor.md` | none | policy | fresh |
   | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
@@ -237,8 +236,9 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 ## The actor role
 
 - **The role a rehearsal's actor runs as:** one person of a mock
-  company, played from that person's roster line and the goal a scene hands them. Its prompt, seeded from
-  `prompts/roles/actor.md`, stands first in every run.
+  company, played from that person's roster line and the goal a scene hands them. The rehearsal declares it as it
+  starts (「A role a unit declares」) and takes it away as it is removed; its prompt is the rehearsal's own, declared
+  with the role, and stands first in every run.
 - **It reaches nothing itself.** Each turn hands it the person's roster line, their language, their goal, the
   console's screens they may use and what its calls so far answered; it answers one JSON object, `calls`, the
   console calls the person would make next — each its `service`, `screen`, `method`, `route` and `body`, an
@@ -257,13 +257,13 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   as `askedBy` (`docs/role-slots.md`, 「Accounts」), so its caller asks under the person's own supervisor: the
   run is let in only on an actor agent of that account, counted against that account's agents, and goes out
   on that account's node (`docs/person-nodes.md`, 「Which node is a person's」).
-- **Its road is its agent's.** The policy seeds one agent of no account on DeepSeek's flash model at low
+- **Its road is its agent's.** The rehearsal declares one agent of no account on DeepSeek's flash model at low
   effort, since a cheap general model plays a person through the screens; the deployment changes it as any
   agent's road. That agent carries no person's run, since a slot of an account is let in on that account's
   agents alone; it is the agent the console copies for an account it makes ready (the web console's
   `docs/web.md`, 「The join page」). An account that holds no actor agent is given one with
   `POST /role-agents`, naming the role, the account as `ownerAccount` and the road its caller chooses.
-- **Its agent is seeded `fresh`:** every turn hands it the whole of what it knows, so no turn resumes another's
+- **Its agent is declared `fresh`:** every turn hands it the whole of what it knows, so no turn resumes another's
   session.
 
 ## The note-assistant role
@@ -356,6 +356,19 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The launch,** which reads the role's prompt from the store as it composes the run's prompt.
 - **The console's role tab,** which lists, adds, changes and removes the roles, and shows each role's
   session history (`docs/api.md`, 「roles」).
+
+## A role a unit declares
+
+- **A unit that brings a kind of work declares the role it runs as,** rather than the policy seeding it: the
+  rehearsal's `actor` among them. It adds the role as it starts where the store does not hold it, naming itself as
+  `declaredBy`, and brings the role's fields and its agent of no account to what it ships each time it starts after;
+  a role the store already holds that no unit declared is taken over the same way, its `declaredBy` set.
+- **The role is the unit's while the unit stands.** Its view names `declaredBy`; the platform still changes its
+  agents' roads and switches, and the role leaves with its unit.
+- **A unit removed takes its roles:** the testbed's `remove` runs the unit's own step for its removal
+  (the testbed's `docs/install.md`, 「Removing a repository」), which asks `DELETE /roles?declaredBy=<unit>`. That
+  removes every role the unit declared, with its agents, as a role's own removal does, and is refused 409 while a
+  run of any of them goes or waits, nothing removed. A role no unit declared is never taken this way.
 
 ## Changing the roles
 

@@ -8,8 +8,8 @@ use sea_orm_migration::MigratorTrait;
 use store::migration::{
   AGENT_FALLBACKS, AGENT_LABEL, BASELINE, BEFORE, CARD_WINDOW, CUSTOM_PROVIDERS, FRONT_TABLES_GONE,
   JOB_END_CAUSE, JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP,
-  POST_BASELINE, QUEUE_NOTICES, ROAD_ACCOUNTS, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS,
-  SUPERVISOR_NAME_TAG, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
+  POST_BASELINE, QUEUE_NOTICES, ROAD_ACCOUNTS, ROLE_DECLARER, SEAT_UNITS, SUBJECT_SETTINGS,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -33,6 +33,7 @@ const CARD_WINDOW_SQL: &str = include_str!("../../crates/store/src/migration/car
 const NODE_OWNERS_SQL: &str = include_str!("../../crates/store/src/migration/node_owners.sql");
 const ROAD_ACCOUNTS_SQL: &str = include_str!("../../crates/store/src/migration/road_accounts.sql");
 const CUSTOM_PROVIDERS_SQL: &str = include_str!("../../crates/store/src/migration/custom_providers.sql");
+const ROLE_DECLARER_SQL: &str = include_str!("../../crates/store/src/migration/role_declarer.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -96,7 +97,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
 
   let roles = columns("roles").await;
   assert_eq!(
-    roles[roles.len() - 9..],
+    roles[roles.len() - 10..],
     [
       "sessions",
       "description",
@@ -106,7 +107,8 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
       "active_provider",
       "active_model",
       "skills",
-      "follows_asker"
+      "follows_asker",
+      "declared_by"
     ]
   );
   let accounts = columns("claude_accounts").await;
@@ -248,6 +250,7 @@ fn every_run() -> Vec<String> {
       NODE_OWNERS.to_owned(),
       ROAD_ACCOUNTS.to_owned(),
       CUSTOM_PROVIDERS.to_owned(),
+      ROLE_DECLARER.to_owned(),
     ])
     .collect()
 }
@@ -300,6 +303,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(NODE_OWNERS_SQL).await.unwrap();
   laid.db().execute_unprepared(ROAD_ACCOUNTS_SQL).await.unwrap();
   laid.db().execute_unprepared(CUSTOM_PROVIDERS_SQL).await.unwrap();
+  laid.db().execute_unprepared(ROLE_DECLARER_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
