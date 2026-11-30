@@ -368,6 +368,75 @@ async fn every_account_s_rows_are_the_keyless_caller_s_and_the_administrator_cha
 }
 
 #[tokio::test]
+async fn the_administrator_files_the_platform_s_repository_under_his_account_and_a_member_files_none_under_another()
+ {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _granting) = granted(&scratch, home.path(), &ROW_WRITES).await;
+
+  rows(&scratch, home.path()).await;
+  administrator_is(&scratch, "7").await;
+
+  let owner = |name: &'static str| {
+    let scratch = &scratch;
+
+    async move {
+      scratch
+        .count(
+          r#"SELECT COUNT(*) FROM "repositories" WHERE "name" = $1 AND "owner_account" = 7"#,
+          vec![name.into()],
+        )
+        .await
+    }
+  };
+
+  // The administrator files the platform's repository under his own account, and back under the platform.
+  let (status, answer) = send(
+    port,
+    reqwest::Method::PATCH,
+    "/repositories/repo-platform",
+    Some("7"),
+    Some("administrator"),
+    json!({ "ownerAccount": 7 }),
+  )
+  .await;
+
+  assert_eq!((status, &answer["ownerAccount"]), (200, &json!(7)), "{answer}");
+  assert_eq!(owner("repo-platform").await, 1);
+
+  let (status, answer) = send(
+    port,
+    reqwest::Method::PATCH,
+    "/repositories/repo-platform",
+    Some("7"),
+    Some("administrator"),
+    json!({ "ownerAccount": null }),
+  )
+  .await;
+
+  assert_eq!((status, &answer["ownerAccount"]), (200, &Value::Null), "{answer}");
+
+  // A member files nothing under another account, nor under the platform, nor under both owners at once.
+  for (body, code) in [
+    (json!({ "ownerAccount": 9 }), 403),
+    (json!({ "ownerAccount": null }), 400),
+    (json!({ "ownerAccount": 7, "ownerUnit": 3 }), 400),
+  ] {
+    let (status, answer) = send(
+      port,
+      reqwest::Method::PATCH,
+      "/repositories/repo-eight",
+      Some("8"),
+      Some("member"),
+      body.clone(),
+    )
+    .await;
+
+    assert_eq!(status, code, "{body}: {answer}");
+  }
+}
+
+#[tokio::test]
 async fn the_administrator_lists_its_own_rows_and_the_platform_s_and_no_other_account_s() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

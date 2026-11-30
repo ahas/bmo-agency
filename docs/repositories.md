@@ -37,6 +37,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   - **its downgrade heal,** on unless the owner turns it off, whether a job that fell to a lower model is
     launched on its own model again (`docs/cache-fallback.md`, 「A repository the owner keeps on its fallen
     model」).
+- **A repository's owner moves with a change,** its body naming `ownerAccount` or `ownerUnit` as an add names them
+  (`docs/api.md`, 「Who a caller acts for」): the owner files the platform's repositories under his own account so,
+  and back.
 - **Every repository is a row alike,** the platform's own services and the owner's other repositories —
   one kept outside the platform's tree among them. Nothing is built in: the operations repository is a row
   like any other.

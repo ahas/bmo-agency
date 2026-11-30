@@ -607,8 +607,50 @@ impl Route for RepositoryChange {
       None => None,
     };
 
+    // A row filed anew where the body names its owner: under an account the caller reaches, a unit they head, or
+    // the platform where the account named is null (docs/api.md, 「Who a caller acts for」).
+    let refiled = if body.get("ownerAccount").is_some() || body.get("ownerUnit").is_some() {
+      if body.get("ownerAccount").is_some_and(|one| !one.is_null())
+        && body.get("ownerUnit").is_some_and(|one| !one.is_null())
+      {
+        return Err(bad("ownerUnit", "A repository is filed under an account or a unit, not both."));
+      }
+
+      let acting = Acting::of(&call).await?;
+
+      match body.get("ownerUnit").and_then(Value::as_i64) {
+        Some(unit) => {
+          crate::organisation::repositories::may_file_under_unit(call.ground(), acting, unit).await?;
+          Some((None, Some(unit)))
+        }
+        None => match body.get("ownerAccount").and_then(Value::as_i64) {
+          Some(account) => {
+            Some((acting.files_under(Some(account), &format!("the repository {name}"))?, None))
+          }
+          None if acting.with_platform() => Some((None, None)),
+          None => {
+            return Err(bad(
+              "ownerAccount",
+              "Only the administrator files a repository under the platform.",
+            ));
+          }
+        },
+      }
+    } else {
+      None
+    };
+
     if let Some(judged) = node_checkouts {
       write_node_checkouts(call.ground(), &held, judged).await?;
+    }
+
+    if let Some((account, unit)) = refiled {
+      run(
+        call.store(),
+        r#"UPDATE "repositories" SET "owner_account" = $2, "owner_unit" = $3 WHERE "name" = $1"#,
+        vec![name.clone().into(), account.into(), unit.map(i64::from).into()],
+      )
+      .await?;
     }
 
     if let Some((key, next)) = sampling {

@@ -158,7 +158,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   member adds — `POST /supervisors`, `POST /repositories`, `POST /role-agents`, `POST /models` — is filed
   under their own account, or, where the body names `ownerUnit` (`unit` for a model), under a unit they head;
   a body naming another account as `ownerAccount` is refused 403 `forbidden`; a member's change of a role
-  agent keeps its filing the same way. A role is no account's: the roles are the platform's presets, and a
+  agent keeps its filing the same way. A change naming `ownerAccount` or `ownerUnit` files a repository anew, as an add
+  would file it: under an account the caller reaches, under a unit they head, or under the platform where
+  `ownerAccount` is null, the platform's and the administrator's call alone; naming both is refused 400. A role is no account's: the roles are the platform's presets, and a
   member's `POST`, `PATCH` or `DELETE` under `/roles` is refused 403 `forbidden` whatever the section grants. A
   path naming a row the store does not hold goes on to its route, which answers it as it does. The caller
   carrying no key changes every row and files it where the body says. The administrator's call changes the rows
@@ -1821,7 +1823,7 @@ new login the same way where it names neither, a name another account holds 409 
 | GET | `/repositories` | Every repository the caller reaches. |
 | POST | `/repositories` | Add a repository. |
 | GET | `/repositories/{repositoryName}` | One repository the caller reaches: checkouts, node, prefix documents, preamble, rules, pin, jobs. |
-| PATCH | `/repositories/{repositoryName}` | Change a repository: fields, checkouts, node placement, pin, sampling, ready its bench. |
+| PATCH | `/repositories/{repositoryName}` | Change a repository: fields, checkouts, node placement, pin, sampling, ready its bench, and file it anew under `ownerAccount` or `ownerUnit`. |
 | DELETE | `/repositories/{repositoryName}` | Remove a repository no job holds a checkout of, in two calls: what goes and a token, then the removal naming it. |
 | GET | `/repositories/{repositoryName}/definition` | The definitions a run there is handed: trailer and handoff. |
 | GET | `/repositories/{repositoryName}/workbench` | The repository's workbench and scratch folders. |

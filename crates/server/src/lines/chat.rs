@@ -38,6 +38,7 @@ use super::worker::{
 use super::{Trees, fault, publish_text, read_required};
 use crate::Refusal;
 use crate::control::claude_accounts::Account;
+use crate::places::trust::config_file;
 use crate::places::{Ground, file_variable, token_or_file};
 use crate::run_log::RunLog;
 use crate::run_log::lines::Line;
@@ -928,7 +929,9 @@ pub async fn compose_prepared(
       args: command.args,
       cwd: PathBuf::from(&cwd),
       env,
-      login_file: None,
+      // The login's own file, its first-run screens marked and the folder trusted by the agent host that starts
+      // the program, a node's among them (docs/work-nodes.md, 「The logins on a node」).
+      login_file: Some(config_file(&home)),
     },
     session: run.resume.clone().unwrap_or(opened),
     prompt: prompt.to_owned(),
@@ -1621,7 +1624,7 @@ pub async fn compose_stand_in(
         args,
         cwd: PathBuf::from(&cwd),
         env: handed.into_iter().filter_map(|(name, value)| Some((name, value?))).collect(),
-        login_file: None,
+        login_file: Some(config_file(&home)),
       };
 
       Ok(ComposedTurn {
