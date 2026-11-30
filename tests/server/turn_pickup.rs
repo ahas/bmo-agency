@@ -13,7 +13,8 @@
 //! on and is adopted at start through its execution's liveness row, ending with its round; a job's turn
 //! read in its hooks' place has the pane of its own it went out in closed once its end is handed back, goes on
 //! across the restart while the program of that pane runs though the place records none, and, where that
-//! program did not outlive the restart, is let go for its job to resume the session the program worked in.
+//! program did not outlive the restart, is let go and its job goes out again on the session the program
+//! worked in.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -1812,7 +1813,7 @@ async fn a_turn_its_pane_of_its_own_never_took_is_ended_at_start_and_a_job_s_is_
 
   // The job is launched again from the words it keeps, carried before the pass that ends a job left running
   // reads it, so that pass leaves it. This ground stands no places, so the launch itself ends failed saying so.
-  assert_eq!(resume_launches(&ground, None).await, 1);
+  assert_eq!(resume_launches(&ground, None::<agency_server::herdr_backend::Shared>).await, 1);
   assert!(logged(&scratch, "job-7191", RESUMED).await);
   reap_stale(&ground).await.unwrap();
 
@@ -2048,16 +2049,27 @@ async fn a_job_s_turn_read_in_its_hooks_place_goes_on_across_the_restart_while_i
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_is_let_go_to_resume_its_session() {
+async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_goes_out_again_on_its_session() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = Arc::new(seeded(scratch.db(), home.path()).await);
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+  let checkout = home.path().join("worker-a");
 
-  crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
+  // A git checkout on no item's branch, so the turn launched again carries no preamble bundle.
+  std::fs::create_dir_all(&checkout).unwrap();
+  crate::support::git::git(&["-C", &crate::support::git::at(&checkout), "init", "--quiet"]);
+  crate::support::rows::repository(scratch.db(), "worker-a", &checkout.to_string_lossy(), &[]).await;
 
   let (place, _, _) = job_in_a_pane_of_its_own(&scratch, &ground, 92, program.id()).await;
 
+  // The program worked on the road the job takes now, so the job goes on in that session itself.
+  scratch
+    .run(
+      r#"UPDATE "agent_executions" SET "body" = replace("body", '"claude-code"', '"deepseek"') WHERE "id" = 'own-92'"#,
+      vec![],
+    )
+    .await;
   program.kill().unwrap();
   program.wait().unwrap();
 
@@ -2082,10 +2094,37 @@ async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_is_let_go_to_res
   assert_eq!(row.try_get::<String>("", "state").unwrap(), "running");
   assert_eq!(
     (session.provider.as_str(), session.model.as_str(), session.session.as_str()),
-    ("claude-code", "deepseek-flash", "session-s")
+    ("deepseek", "deepseek-flash", "session-s")
   );
   assert_eq!(
     row.try_get::<String>("", "turn_words").unwrap(),
     format!("{}\n\nthe stage's words", policy::resident_turn::RESIDENT_TURN.resumed_words)
+  );
+
+  // The launches after the pickup carry the job on: its turn goes out on the session its program worked in,
+  // the resume words ahead of its own, and the job ends the turn with its report.
+  let sessions = crate::support::stand_in::StandIn::answering(&[("The stage's report.", "session-s")]);
+
+  assert_eq!(agency_server::control::work::resume_launches(&ground, Some(sessions.clone())).await, 1);
+
+  for _ in 0..400 {
+    if job_state(&scratch, 92).await.0 != "running" {
+      break;
+    }
+
+    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+  }
+
+  let turns = sessions.turns();
+
+  assert_eq!(turns.len(), 1, "{turns:?}");
+  assert_eq!((turns[0].0.as_str(), turns[0].1.as_deref()), ("deepseek", Some("session-s")));
+  assert_eq!(
+    turns[0].2,
+    format!("{}\n\nthe stage's words", policy::resident_turn::RESIDENT_TURN.resumed_words)
+  );
+  assert_eq!(
+    job_state(&scratch, 92).await,
+    ("reviewing".to_owned(), Some("The stage's report.".to_owned()))
   );
 }

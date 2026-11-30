@@ -1299,7 +1299,7 @@ impl Drop for Carrying {
 // job's end written, its assignment released, and an end that is no answer noted in the job's log. A job
 // ended from outside while it waited for a road keeps the end written for it. The job stays carried until its
 // end is written, so no pass that ends a job left running takes it in between.
-async fn launch(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>, id: i64) {
+async fn launch<S: Sessions + 'static>(ground: Arc<Ground>, sessions: Option<Arc<S>>, id: i64) {
   let _carried = Carrying::of(id);
   let ended = launched(&ground, sessions, id, None).await;
 
@@ -1310,9 +1310,9 @@ async fn launch(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shar
 /// A turn a job's review asks for (docs/job-review.md, 「The turns the review asks for」): carried as the job's
 /// first turn is, in the job's own session where it can be resumed, and its end written as any job turn's end
 /// is, back into the review where it answered.
-pub async fn carry_review_turn(
+pub async fn carry_review_turn<S: Sessions + 'static>(
   ground: Arc<Ground>,
-  sessions: Option<crate::herdr_backend::Shared>,
+  sessions: Option<Arc<S>>,
   id: i64,
   turn: crate::job_review::Turn,
 ) {
@@ -1355,9 +1355,9 @@ async fn kept_turn_words(db: &sea_orm::DatabaseConnection, id: i64) -> Option<St
 /// checkout back. A job this process carries, or whose turn is kept in flight for the pickup, is left; so is a
 /// `running` job whose checkout stands on another machine. Each is marked carried before this answers, so the
 /// pass that ends a job left running, which runs next, leaves it. Answers how many were launched again.
-pub async fn resume_launches(
+pub async fn resume_launches<S: Sessions + 'static>(
   ground: &Arc<Ground>,
-  sessions: Option<crate::herdr_backend::Shared>,
+  sessions: Option<Arc<S>>,
 ) -> usize {
   let rows = match all(
     &ground.db,

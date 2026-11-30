@@ -1212,9 +1212,9 @@ async fn turn_out(
 
 // A turn the review asked for carried: the job's checkout taken again first where it gave it up, the job written
 // running, and the turn carried as the job's first turn is.
-async fn gone_out(
+async fn gone_out<S: agent_session::Sessions + 'static>(
   ground: Arc<Ground>,
-  sessions: Option<crate::herdr_backend::Shared>,
+  sessions: Option<Arc<S>>,
   id: i64,
   standing: &Standing,
   turn: Turn,
@@ -1240,7 +1240,11 @@ async fn gone_out(
 /// A turn the review asked for that had not gone out when agency restarted, carried again from the words the job
 /// keeps (docs/api.md, 「assignments and jobs」): its checkout taken again where the job had still to take it,
 /// and the turn carried on the session the job's last turn left, as it would have gone out.
-pub async fn resumed_turn(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>, id: i64) {
+pub async fn resumed_turn<S: agent_session::Sessions + 'static>(
+  ground: Arc<Ground>,
+  sessions: Option<Arc<S>>,
+  id: i64,
+) {
   let words = store::one(&ground.db, r#"SELECT "turn_words" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
     .await
     .ok()

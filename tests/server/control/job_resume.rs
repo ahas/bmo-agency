@@ -112,7 +112,7 @@ async fn the_start_launches_again_every_job_whose_turn_had_not_gone_out_and_leav
   )
   .await;
 
-  assert_eq!(resume_launches(&ground, None).await, 3);
+  assert_eq!(resume_launches(&ground, None::<agency_server::herdr_backend::Shared>).await, 3);
   reap_stale(&ground).await.unwrap();
 
   for id in [7101, 7102, 7104] {
