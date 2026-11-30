@@ -1064,6 +1064,13 @@ The owner's words:
 - **What a round owes, read off the record.** A round ends only when the program is at rest with
   nothing it was handed still queued, and the transcript holds one end line for every turn the round
   owes.
+  - The record is read from the round's own prompt: the first words the run's first submit handed over, found
+    among the record's lines, else the run's start. What the program took before that prompt, as a notice of
+    background work an earlier life of the session left, handed over as the program came up, belongs to no
+    turn of the round, and the prompt typed into the turn that notice opened joins that turn, so it owes the
+    round nothing. Read from the run's start, such a notice would leave every end the round writes one short,
+    and the run would stay open after its program had answered, across a restart of agency's as well, since a
+    turn picked up then ends only on the run its hooks closed.
   - What is still queued is every entry enqueued less every one removed inside a turn and every one
     taken off the queue. A person pulling the queued words back into the input empties the queue at
     once, and the record says so in one line.

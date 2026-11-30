@@ -315,6 +315,37 @@ async fn a_turns_end_leaves_the_bots_run_open_while_the_round_still_owes_a_turn(
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
 }
 
+/// a notice the program took before the run's own prompt owes the run no turn, so the run's one end closes it
+#[tokio::test]
+async fn a_notice_taken_before_the_runs_prompt_owes_the_run_no_turn() {
+  let hook = Hook::new();
+  let started = now() - 1_000;
+  let prompt = "the work";
+  let record = transcript(
+    hook.place.path(),
+    &[
+      // An earlier life of the session left a background run; its notice is handed over as the program comes up.
+      json!({ "type": "queue-operation", "operation": "enqueue", "timestamp": at(started + 10), "content": "<task-notification> <task-id>b1</task-id> <status>stopped</status> </task-notification>" }),
+      json!({ "type": "queue-operation", "operation": "dequeue", "timestamp": at(started + 20) }),
+      json!({ "type": "user", "timestamp": at(started + 30), "message": { "content": "<task-notification> <task-id>b1</task-id> <status>stopped</status> </task-notification>" } }),
+      json!({ "type": "user", "timestamp": at(started + 40), "message": { "content": prompt } }),
+      json!({ "type": "system", "subtype": "turn_duration", "timestamp": at(started + 50) }),
+    ],
+  );
+
+  begin_run(hook.path(), "job-9", "worker", started, BTreeMap::new()).unwrap();
+  hook
+    .call(
+      "submit",
+      &[],
+      &json!({ "session_id": "s1", "transcript_path": record, "prompt": prompt }),
+    )
+    .await;
+  hook.call("stop", &[], &json!({ "session_id": "s1", "transcript_path": record })).await;
+
+  assert!(read_run(hook.path()).unwrap().ended_at.is_some(), "the run's one turn has ended");
+}
+
 /// a failed request's end is a turn's end: counted against what the round owes, never held, and closing the run
 #[tokio::test]
 async fn a_failed_requests_end_is_a_turns_end_counted_and_never_held() {

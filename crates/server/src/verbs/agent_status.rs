@@ -91,6 +91,7 @@ fn round_owes_more(place: &Path, kind: &str, payload: &Value, notices: Notices) 
     return false;
   };
   let Some(lines) = lines_since(payload, run.started_at) else { return false };
+  let lines = from_its_prompt(place, run.started_at, lines);
   let owed = turns_owed(&lines, notices);
 
   if notices == Notices::Apart {
@@ -100,6 +101,45 @@ fn round_owes_more(place: &Path, kind: &str, payload: &Value, notices: Notices) 
   let ends = read_hooks(place, run.started_at).iter().filter(|hook| hook.ends_turn()).count() as u64 + 1;
 
   owed.queued > 0 || ends < owed.owed || background_going(&lines)
+}
+
+// The run's record from the prompt it was opened with: what the program took before that prompt — a notice of
+// work an earlier life of the session left, handed over as the program came up — belongs to no turn of this run,
+// and a prompt typed into a turn already working joins that turn rather than opening one of its own. The prompt
+// is the run's first submit, found by its words among the handed lines; where none is found the whole record
+// since the run began stands.
+fn from_its_prompt(place: &Path, started_at: i64, lines: Vec<Value>) -> Vec<Value> {
+  let prompt = read_hooks(place, started_at)
+    .into_iter()
+    .find(|hook| hook.kind == "submit")
+    .and_then(|hook| hook.payload.get("prompt").and_then(Value::as_str).map(|said| said.trim().to_owned()))
+    .filter(|said| !said.is_empty());
+  let Some(prompt) = prompt else { return lines };
+  let said = |line: &Value| -> Option<String> {
+    let message = line.get("message")?;
+
+    match message.get("content")? {
+      Value::String(text) => Some(text.trim().to_owned()),
+      Value::Array(parts) => Some(
+        parts
+          .iter()
+          .filter_map(|part| part.get("text").and_then(Value::as_str))
+          .collect::<String>()
+          .trim()
+          .to_owned(),
+      ),
+      _ => None,
+    }
+  };
+  let at = lines.iter().position(|line| {
+    line.get("type").and_then(Value::as_str) == Some("user")
+      && said(line).is_some_and(|text| text == prompt)
+  });
+
+  match at {
+    Some(at) => lines.into_iter().skip(at).collect(),
+    None => lines,
+  }
 }
 
 // A turn's answer so far: the program's own last message where it hands one over, and the turn's text
