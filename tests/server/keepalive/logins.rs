@@ -103,3 +103,17 @@ fn a_token_s_year_is_told_at_each_lead_before_its_end() {
   assert_eq!(node_token_lead(0.5 * day), Some(nearest));
   assert_eq!(node_token_lead(-day), Some(nearest));
 }
+
+// A program that stood past its bound marks its login waiting for its person only where its screen asks for a login
+// (docs/supply.md, 「Signing a person's login in」): a folder trust check or any other question leaves it standing.
+#[test]
+fn only_a_screen_asking_for_a_login_marks_the_login_gone() {
+  use agency_server::keepalive::logins::asks_for_login;
+
+  assert!(asks_for_login("Invalid API key · Please run /login"));
+  assert!(asks_for_login("Select login method:\n  1. Claude account with subscription"));
+  assert!(!asks_for_login(
+    " Accessing workspace:\n\n /work/account/folder\n\n ❯ No, exit\n   Yes, I trust this folder\n"
+  ));
+  assert!(!asks_for_login(""));
+}

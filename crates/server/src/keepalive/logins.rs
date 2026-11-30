@@ -375,6 +375,17 @@ pub async fn node_token_refused(
   }
 }
 
+/// Whether a program's screen stands for want of a login, by the words the provider's policy names.
+pub fn asks_for_login(screen: &str) -> bool {
+  let shown = screen.to_lowercase();
+
+  CLAUDE_CODE
+    .login
+    .signed_out_screens
+    .iter()
+    .any(|words| shown.contains(&words.to_lowercase()))
+}
+
 /// A program ended for standing on a node past its bound without taking its turn: where it stood on a person's
 /// own login signed in on their node, which agency reads no login of, that login is marked waiting for its
 /// person (docs/supply.md, 「Signing a person's login in」).

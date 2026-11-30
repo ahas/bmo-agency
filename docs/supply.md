@@ -99,7 +99,9 @@ platform pays for takes it.
 - **A login on the person's node that never takes a turn is marked waiting for them.** Agency reads no login
   there, so it counts one signed in until a program on it shows otherwise: where a program standing on it is
   ended past the bound a program on a node is held to before it takes its turn (`docs/work-nodes.md`, 「When a
-  node drops」), the account is marked as a login waiting for its person. From then the walk passes it over, so a
+  node drops」) with its screen asking for a login — the words the provider's policy names (`signed_out_screens`) —
+  the account is marked as a login waiting for its person; a program that stood at any other screen, a folder trust
+  check among them, leaves the login as it stands. From then the walk passes it over, so a
   run with no other source ends at once with the sentence of its reason (「Why none is left」), the road read says
   the same (`docs/api.md`, 「supervisors」), its test answers `login-needed`, and the person's next sign-in on it
   lifts the mark.

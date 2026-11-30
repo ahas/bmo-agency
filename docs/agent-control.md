@@ -2566,8 +2566,9 @@ with no recorded trust, and the transcript did not even appear. On screen:
     host: `agent-host trust <configuration file> <folder>` says whether the folder is trusted in that
     file and ends non-zero where the trust does not hold (`docs/work-nodes.md`, 「The workplace on a
     node」).
-- **A question on screen all the same is answered from the screen.** It answers **only when the screen
-  is this check**: when the two choices `No, exit` and `Yes, I trust this folder` show and the cursor
+- **A question on screen all the same is answered from the screen.** It answers whatever herdr reads the pane's
+  status as, since a program on a node can stand at the check while its status reads at rest or unknown, and it
+  answers **only when the screen is this check**: when the two choices `No, exit` and `Yes, I trust this folder` show and the cursor
   line is read, it presses `down` as many times as the lines from the cursor to that choice and sends
   `enter`. Keys typed may not take, so a check still on screen a few seconds after an answer is answered
   again, counted off the screen again, up to three answers in one wait. Each answer is written as a

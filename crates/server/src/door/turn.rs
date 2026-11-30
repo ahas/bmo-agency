@@ -743,7 +743,6 @@ impl<W: Watch> Door<'_, W> {
       Take::Overdue(why) => {
         eprintln!("{}: {why}", self.turn.name);
         self.watch.note(&why).await;
-        crate::keepalive::logins::node_program_stood(self.ground, &self.turn.env).await;
 
         Some(why)
       }
@@ -760,6 +759,14 @@ impl<W: Watch> Door<'_, W> {
   // The turn ended on its program's bound: the program ended, so the next turn stands a new one, and the words that
   // never became a turn said so.
   async fn node_cut(&mut self, pane: &str, why: String) -> Ending {
+    // What the program stood at, read before it is ended: a login is marked waiting for its person only where the
+    // screen asks for one.
+    let stood_at = self.screen(pane).await;
+
+    if crate::keepalive::logins::asks_for_login(&stood_at) {
+      crate::keepalive::logins::node_program_stood(self.ground, &self.turn.env).await;
+    }
+
     self.interrupt(pane, &Interrupt::EndProgram).await;
     self.node_settled().await;
 
@@ -1225,6 +1232,16 @@ impl<W: Watch> Door<'_, W> {
 
       if !seen.trim().is_empty() {
         screen.clone_from(&seen);
+      }
+
+      // A question the line answers itself is answered from the screen whatever herdr reads the pane as: a program
+      // on a node can stand at the folder trust check while its status reads at rest or unknown, and words typed
+      // into that check are lost (docs/agent-control.md, 「A first interactive run stops at the trust-this-folder
+      // check」).
+      if !now.is("blocked") && self.own_answer(&seen).is_some() {
+        self.answer_own(pane, &seen, &mut answers).await;
+        tokio::time::sleep(timings.poll).await;
+        continue;
       }
 
       // A program started again for this turn reads at rest from the one before it until it is up, and

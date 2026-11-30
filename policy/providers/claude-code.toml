@@ -125,6 +125,10 @@ refused_rest_minutes = 30
 # the data root's env directory is told as one and passed over when the saved values are read for a record's
 # secrets (docs/agent-control.md, 「A record holds no secret」).
 home_mark = ".claude.json"
+# What a program's screen shows where it stands for want of a login (docs/supply.md, 「Signing a person's login
+# in」): a program on a person's node that stood past its bound marks its login waiting for its person only where its
+# screen shows one of these, any case; one stopped at another question leaves the login as it stands.
+signed_out_screens = ["/login", "select login method", "invalid api key", "not logged in", "oauth token has expired", "please run /login"]
 # The message, one entry to a line, with `{name}`, `{when}`, `{left}`, `{n}` and `{path}` filled in.
 head = 'The login of the Claude account "{name}" {when}'
 gone = "has ended."
