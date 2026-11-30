@@ -82,6 +82,10 @@ pub struct SetupPlace<'a> {
   pub deploy: String,
   pub checkouts: Vec<SetupCheckout>,
   pub logins: Vec<SetupLogin>,
+  /// The folders of the supervisors of the accounts sharing the node, each under the workplace's root as written
+  /// there: Claude Code keeps a folder's trust by its own path alone, never by a folder above it, so each is trusted
+  /// by its own (docs/work-nodes.md, 「The workplace on a node」).
+  pub shared_homes: Vec<String>,
   /// A path of this machine as the node reads it, once its home and the workplace's root are known.
   pub to_node: &'a (dyn Fn(&str, &str, &str) -> String + Sync),
   /// This machine's herdr, which a node without one is given.
@@ -781,6 +785,29 @@ pub async fn set_up_workplace(
           ),
         ))
         .await;
+
+      // Each sharing account's supervisor folder trusted by its own path.
+      for home in &place.shared_homes {
+        let trusted = shell
+          .run(&with_path(
+            &root,
+            &format!(
+              "{} trust {} {}",
+              shell_word(&join(&deploy, "bin/agent-host")),
+              shell_word(&file),
+              shell_word(&join(&root, home))
+            ),
+          ))
+          .await;
+
+        if trusted.code != 0 {
+          missing.push(format!(
+            "login {}: the folder {home} could not be trusted in it: {}",
+            login.account,
+            last_lines(&format!("{}{}", trusted.stdout, trusted.stderr), 2)
+          ));
+        }
+      }
 
       if marked.code != 0 {
         missing.push(format!(

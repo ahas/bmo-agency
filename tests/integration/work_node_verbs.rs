@@ -126,6 +126,7 @@ fn place(node_token: bool) -> SetupPlace<'static> {
       node_token,
       token_command: format!("/h/deploy/bin/bmo node claude-token '{ACCOUNT}'"),
     }],
+    shared_homes: vec![],
     to_node: &to_node,
     herdr: None,
     rust: None,
@@ -692,6 +693,20 @@ async fn every_login_on_the_node_is_marked_past_its_first_run_screens_and_trusts
   assert!(marked.contains(
     "/home/tester/.local/share/bmo-node/deploy/bin/agent-host trust --onboarded /home/tester/.claude/.claude.json /home/tester/.local/share/bmo-node"
   ));
+
+  // Each sharing account's supervisor folder is trusted by its own path, Claude Code keeping no trust for a folder by
+  // a folder above it.
+  let shell = StandIn::new(&[HOME, HERDR_LISTING]);
+  let shared = SetupPlace {
+    shared_homes: vec!["accounts/7/supervisor-homes/u7".into()],
+    checkouts: vec![],
+    ..self::place(true)
+  };
+
+  set_up_workplace(&shell, &shared, &hands(true)).await;
+  assert!(shell.ran().iter().any(|command| command.contains(
+    "/home/tester/.local/share/bmo-node/deploy/bin/agent-host trust /home/tester/.claude/.claude.json /home/tester/.local/share/bmo-node/accounts/7/supervisor-homes/u7"
+  )));
 
   let shell = StandIn::new(&[HOME, HERDR_LISTING]);
 

@@ -493,6 +493,23 @@ fn to_node_path(path: &str, data_root: &Path, node_home: &str, node_root: &str) 
 
 // The logins a run on the node may go out on, each account as this machine keeps it; an endpoint account
 // is not offered on a node, since its key file stays on this machine (docs/work-nodes.md). An isolation node is
+// The folders of the supervisors of the accounts sharing a node, each under the workplace's root: an account's root,
+// then its supervisors' homes (docs/person-nodes.md, 「Several accounts on one node」).
+async fn shared_homes(db: &DatabaseConnection, node: &str) -> Result<Vec<String>, VerbError> {
+  let sharing = crate::person_nodes::sharing_supervisors(db, node)
+    .await
+    .map_err(|refused| VerbError::Refused(refused.detail))?;
+
+  Ok(
+    sharing
+      .into_iter()
+      .map(|(supervisor, account)| {
+        format!("{}/{supervisor}", crate::person_nodes::account_home_folder(&account))
+      })
+      .collect(),
+  )
+}
+
 // offered the logins of its own account's user alone (docs/account-isolation.md, 「Standing it up」).
 async fn logins(
   db: &DatabaseConnection,
@@ -666,6 +683,7 @@ async fn stand(
       isolation.as_ref().map(|isolation| isolation.account.parse().unwrap_or_default()),
     )
     .await?,
+    shared_homes: shared_homes(db, &node).await?,
     to_node: &to_node,
     herdr: local_program("herdr"),
     rust: local_version("rustc", &["--version"], Some("rustc ")),

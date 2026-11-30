@@ -56,6 +56,11 @@ pub fn account_root(node_root: &str, account: &str) -> String {
   format!("{node_root}/{ACCOUNTS_DIR}/{account}")
 }
 
+/// The folder an account sharing a node keeps its supervisors' homes in, under the node's workplace root.
+pub fn account_home_folder(account: &str) -> String {
+  format!("{ACCOUNTS_DIR}/{account}/supervisor-homes")
+}
+
 /// Every account's node, by account.
 pub async fn every(db: &DatabaseConnection) -> Result<Vec<PersonNode>, Refusal> {
   let rows = all(db, r#"SELECT * FROM "person_nodes" ORDER BY "owner_account", "node""#, vec![]).await?;

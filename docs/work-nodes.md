@@ -71,7 +71,9 @@ side of a remote agent, the rotation, and what a dropped node does.
   7. every login a run on the node goes out on marked as past its first-run screens, its configuration
      directory made where it is not, and the workplace's root trusted in it, since the data root and every
      sharing account's root (`docs/person-nodes.md`) stand under it, a supervisor's own folder and a run's folder
-     with them; then each node checkout of a repository placed
+     with them; and each sharing account's supervisor folder, `accounts/<account>/supervisor-homes/<supervisor>`
+     under the root, trusted by its own path, since Claude Code keeps a folder's trust by that folder alone and
+     never by one above it (measured: a supervisor there stood at the trust question with the root trusted); then each node checkout of a repository placed
      there, cloned from its base checkout's remote at its path, the
      repository's own setup run in it, trusted in every account's directory on the node so no first
      turn stops at the folder check, and its push to the remote tried. The trust is written by the
