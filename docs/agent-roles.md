@@ -66,7 +66,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The policy keeps what is not a role's own,** `policy/roles.toml`, read by the bun side and the Rust side
   alike: the bundles a role may give, `[[bundles]]`, each with its label; the supervisor bundles every
   supervisor holds (`docs/supervisors.md`, 「The bundles a supervisor holds」); the role a job runs as where
-  its item names none, `worker`; the role each of agency's own runs that stands for no one's work holds, `upkeep`; the bundle that opens
+  its item names none, `worker`; the bundle that opens
   sending; and the shape of a role's name.
 - **A role gives only bundles the policy declares,** and the control port refuses a role naming another.
 - **`brain.lessons` reads the brain of the supervisor a run works for and writes the run's lessons there:**
@@ -76,7 +76,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   the run's name; else the one agency's `researchSupervisor` setting names (`docs/api.md`, 「settings」); none where
   neither names one, which the brain's tool then refuses plainly — while the
   turn's agent stays the run's own, so every other tool it calls acts as the run. Every role on the worker
-  line holds it but `upkeep`, which stands for no one's work, and `actor`, which reaches nothing itself.
+  line holds it but `actor`, which reaches nothing itself.
 - **The policy names the capabilities through which a session reaches a brain,** `brain`: `room.chat`,
   `gate.reference` and `brain.lessons`. A supervisor whose brain switch is off holds none of them on its own
   turns (`docs/supervisors.md`, 「Its settings」).
@@ -122,7 +122,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `seeker` | Seeker | browse | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `translator` | Translator | translate | none | 1 | `translator.md` | none | policy | fresh |
   | `transliterator` | Transliterator | search | none | 1 | none | none | policy | keep |
-  | `upkeep` | Upkeep | worker | none | 1 | none | none | policy | fresh |
   | `actor` | Actor | worker | none | 1 | `actor.md` | none | policy | fresh |
   | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
   | `app-reviewer` | App reviewer | translate | none | 1 | `app-reviewer.md` | none | policy | fresh |
@@ -235,12 +234,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   their own, seeded from its declaration's order, and every store holds the role apart from its asker,
   whenever it was seeded. The owner may still set it, or one of its agents, following its asker
   (`docs/role-agents.md`, 「An agent that follows its asker」).
-
-## The upkeep role
-
-- **Held by agency's own runs that stand for no one's work,** the usage reader's renewal turn among them. It
-  gives no bundle and carries no prompt: what such a run holds of a role is one of its agents and its
-  sessions setting.
 
 ## The actor role
 
@@ -365,7 +358,9 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   names `voyager` or `seeker`, the voice unit `transliterator`, a translation's caller `translator`, the
   rehearsal `actor`, the note unit `note-assistant`.
 - **A shared app's review:** `app-reviewer`, asked by agency itself as an app is shared (「The app-reviewer role」).
-- **A run standing for no one's work:** `upkeep`.
+- **A run standing for no one's work** holds no role: the usage reader's renewal turn and the gate's batch run go
+  out under their own line's name, on the model their provider's declaration names, as a role no store holds,
+  so each opens a fresh session and is seated on no agent.
 - **A role the store does not hold gives nothing,** and every one of these refuses it with the name.
 
 ## Where the role is read
@@ -401,6 +396,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The shell holds the same steps** as `bmo role list`, `show`, `add`, `set`, `remove` and `move <name> <to>`
   (`docs/cli.md`, 「One grammar for every noun」).
 - **`DELETE /roles/{roleName}`** removes a role with its agents, and is refused while a run of it goes or
-  waits, and for a role the policy names as a default — `worker` and `upkeep`.
+  waits, and for the role the policy names as a default, `worker`.
 - **A role added or changed is read at its next use;** nothing running is stopped for it, and a run already
   let in finishes under the row it began under.

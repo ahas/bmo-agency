@@ -30,7 +30,6 @@
 #   default.
 
 job = "worker"
-renewal = "upkeep"
 translate = "translator"
 app_review = "app-reviewer"
 send = "room.send"
@@ -172,18 +171,6 @@ order = [
   { provider = "claude-code", model = "claude-haiku-4-5-20251001", effort = "low" },
   { provider = "deepseek", model = "deepseek-flash", effort = "low" },
 ]
-
-# Upkeep: the role agency's own runs hold where they stand for no one's work, the usage reader's renewal turn
-# among them.
-[[roles]]
-name = "upkeep"
-label = "Upkeep"
-description = "Agency's own housekeeping runs that stand for no one's work, the usage reader's renewal turn among them."
-line = "worker"
-agents = 1
-bundles = []
-sessions = "fresh"
-order = [{ provider = "claude-code", model = "claude-haiku-4-5-20251001", effort = "low" }]
 
 # The actor: one person of a rehearsal's mock company, played under that person's own account; it reaches
 # nothing itself and answers the console calls the person would make (docs/agent-roles.md, 「The actor

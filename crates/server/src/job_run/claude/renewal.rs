@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use policy::providers::claude_code::CLAUDE_CODE;
-use policy::roles::ROLES;
 
 use super::failure::{AccountFailure, Failure};
 use crate::control::claude_accounts::{Account, Credential, SEED_ACCOUNT, credential_expiry};
@@ -237,7 +236,7 @@ pub async fn run(ground: &Ground, account: &Account) -> Result<(), Failure> {
 
   let apart = Apart {
     agent: RENEWAL,
-    role: ROLES.renewal.as_str(),
+    role: RENEWAL,
     line: RENEWAL,
     provider: crate::lines::runner::PROVIDER,
     title: format!("{RENEWAL} · {id} · {}", usage.renewal_model),

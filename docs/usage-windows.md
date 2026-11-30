@@ -76,8 +76,8 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
   login: a run in a pane of its own (`docs/agents.md`, 「A run in a pane of its own」) under the account's own
   configuration directory, the way every run on the account goes out, on the model and effort the provider's
   usage declaration names for it — the cheapest the login offers — with a one-word turn, no tools, and its
-  answer thrown away. The run holds the role the roles policy names for agency's own runs, `upkeep`, and
-  opens the session that role's setting gives it. The CLI renews the token for itself as the run goes out, and
+  answer thrown away. The run holds no role: it goes out under its own line's name,
+  `login-renewal`, which no store holds, so it opens a fresh session and is seated on no agent. The CLI renews the token for itself as the run goes out, and
   the run holds the account's renewal lock while it runs, waiting for it where a run near its login's end
   holds it for the same renewal (`docs/cache-fallback.md`, 「A login that is about to end」); the next pass
   asks with what it wrote. The

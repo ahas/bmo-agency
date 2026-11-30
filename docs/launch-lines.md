@@ -226,8 +226,8 @@
   the program's own record of its session is taken up again after a restart or a deploy (docs/sessions.md,
   「A restart hands the session over」). A turn that finds no pane to stand the program in, herdr down, fails
   as a transport failure and is run in no other shape.
-- **Worker line**: the line the `worker` role names and every role that names it — the coder, the
-  producer and upkeep (`docs/agent-roles.md`, 「The roles
+- **Worker line**: the line the `worker` role names and every role that names it — the coder and the
+  producer (`docs/agent-roles.md`, 「The roles
   the policy seeds」). A run on it goes out on the model, effort and thinking its role's order names for the
   provider the run goes out on (`docs/provider-order.md`), or a job's on its repository's pinned model
   (`docs/repositories.md`, 「A pinned model」), in
@@ -610,7 +610,7 @@
   | Line | Its runs | Permission mode | Built-in tools shown | Allowed | MCP configuration |
   |---|---|---|---|---|---|
   | chat | a supervisor's resident program — every supervisor's turns | bypass-permissions | every built-in tool but the chat line's denied list | everything shown and every server of its configuration — `bmo`, `gate`, `eye`, `ear`, `testbed`, `voice`, `research`, `job`, `agency`, `artifact` and `explorer` | the supervisor's chat configuration, strict |
-  | worker | every role naming the line — a job, a worker ask, a co-work stage or branch, upkeep | bypass-permissions | every built-in tool but the line's denied list | everything shown and every server of its configuration | `worker.mcp.json`, the tool host's `web` and `worker`, strict |
+  | worker | every role naming the line — a job, a worker ask, a co-work stage or branch | bypass-permissions | every built-in tool but the line's denied list | everything shown and every server of its configuration | `worker.mcp.json`, the tool host's `web` and `worker`, strict |
   | search | a voyager's turn | don't-ask | none | `bmo`, `web`, `eye` and `research` by their prefixes | `search.mcp.json`, those four namespaces, strict |
   | browse | a seeker's turn | don't-ask | none | `bmo`, `chrome-devtools`, `web`, `eye` and `research` by their prefixes | the browse configuration, strict |
   | plain | a note assistant's turn | don't-ask | none | none | an empty configuration, strict |

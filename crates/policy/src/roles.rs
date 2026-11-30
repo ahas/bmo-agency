@@ -105,8 +105,6 @@ pub struct Role {
 pub struct Roles {
   /// The role a job runs as where its item names none.
   pub job: String,
-  /// The role agency's own runs hold that stand for no one's work.
-  pub renewal: String,
   /// The role a translation agency is asked for runs as.
   pub translate: String,
   /// The role a shared app's review runs as.
@@ -156,7 +154,7 @@ impl Roles {
 
   /// Whether a role of this name is one the policy names as a default, which is never removed.
   pub fn default_role(&self, name: &str) -> bool {
-    [&self.job, &self.renewal].iter().any(|role| *role == name)
+    self.job == name
   }
 
   /// The short name a screen writes a bundle by, or the bundle's own name where none is declared.

@@ -124,8 +124,7 @@ flowchart TD
   session its role's setting gives it.
 - **Its role is the one the work names:** a job item's role, `worker` where the item names none; `worker`
   for a worker ask; the role a session's caller names. A run that stands for no
-  piece of anyone's work holds the role the roles policy names for it — the usage reader's renewal turn
-  `upkeep` (`policy/roles.toml`).
+  piece of anyone's work — the usage reader's renewal turn — holds no role, only its own line's name.
 - **What goes in** is a typed lead saying the paste after it is the run's task, then the run's words
   (`docs/agent-control.md`, 「The order for putting in one turn and waiting for it to end」).
 - **What comes back is read off the program's record:** the answer, the tokens and the money its account

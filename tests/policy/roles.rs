@@ -21,7 +21,6 @@ fn the_policy_seeds_the_eleven_roles_in_the_order_a_screen_lists_them() {
       "seeker",
       "translator",
       "transliterator",
-      "upkeep",
       "actor",
       "note-assistant",
       "app-reviewer"
@@ -39,7 +38,6 @@ fn each_role_starts_with_the_agents_the_owner_decided() {
     ("producer", 2),
     ("translator", 1),
     ("transliterator", 1),
-    ("upkeep", 1),
     ("actor", 1),
     ("note-assistant", 1),
     ("app-reviewer", 1),
@@ -104,11 +102,11 @@ fn only_the_coder_carries_a_provider_prompt_and_only_on_claude_code() {
 
 #[test]
 fn the_defaults_nothing_names_are_seeded_roles_and_each_bundle_a_role_gives_is_declared() {
-  for role in [&ROLES.job, &ROLES.renewal, &ROLES.translate] {
+  for role in [&ROLES.job, &ROLES.translate] {
     assert!(ROLES.holds(role), "{role} is seeded");
   }
 
-  assert!(ROLES.default_role("upkeep"));
+  assert!(ROLES.default_role("worker"));
   assert!(!ROLES.default_role("producer"), "the producer is a role one names, and may go");
   assert_eq!(ROLES.supervisor, ["room.chat", "room.send", "web.read"]);
   assert!(ROLES.supervisor.contains(&ROLES.send));
