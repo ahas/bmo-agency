@@ -282,7 +282,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 | GET | `/supervisors/{supervisorName}/sleep` | Whether a supervisor sleeps, at what hour, and its record. |
 | PUT | `/supervisors/{supervisorName}/sleep` | Set whether a supervisor sleeps and its own hour. |
 | POST | `/supervisors/{supervisorName}/resets` | Start a supervisor afresh in the ranges named; `dryRun` counts it first. |
-| PATCH | `/supervisors/{supervisorName}` | Change a supervisor's label, call names, road, warming, threshold, gates, sampling or voice. |
+| PATCH | `/supervisors/{supervisorName}` | Change a supervisor's label, call names, road, warming, threshold, gates, sampling or voice, or take its seeded mark off. |
 | DELETE | `/supervisors/{supervisorName}` | End a supervisor's registration; `forgetBrain` lets its brain go with it. |
 
 - **Every supervisor is a row** (`docs/supervisors.md`), and these routes add, change, reset and end any of
@@ -302,7 +302,9 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   `thinking`, `answerTokens` and `advisor` (below), every turn of it going out there; `cardRank`, the rank of the demands of
   the runs for it, or null; `warming`, for each provider whether its prefix is kept warm there; `foldRatio`, its
   compaction threshold; `gates`, `voice` and `sampling`; `seeded`, true for a supervisor the deployment seeds,
-  which `DELETE` refuses 409 `seeded`; and `resetPoint`, the moment in epoch milliseconds
+  which `DELETE` refuses 409 `seeded`, and which the platform's own call or the administrator's alone takes off with
+  `PATCH` naming `seeded: false`, any other caller refused 403 `forbidden`, so a supervisor no longer seeded can be
+  ended and registered again; and `resetPoint`, the moment in epoch milliseconds
   its last reset cut its turns off at (`docs/supervisors.md`, 「What the reset cuts off」), or null where it
   was never reset. The reset also publishes each move of the point as it makes it (「Events」), so a consumer
   that missed one reads the point again here or at `GET /supervisors/{supervisorName}/reset-point`.

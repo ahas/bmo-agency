@@ -6136,6 +6136,11 @@ export interface components {
             } | null;
             sampling?: unknown;
             voice?: string | null;
+            /**
+             * @description false takes the seeded mark off, the platform's or the administrator's call alone, so the supervisor can be
+             *     ended; nothing puts it on.
+             */
+            seeded?: boolean | null;
         };
         /**
          * @description RoleList: every role, every bundle a role may give, every skill a role or an agent may name and every line

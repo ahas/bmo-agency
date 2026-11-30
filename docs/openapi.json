@@ -21123,6 +21123,13 @@
               "string",
               "null"
             ]
+          },
+          "seeded": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "false takes the seeded mark off, the platform's or the administrator's call alone, so the supervisor can be\nended; nothing puts it on."
           }
         },
         "description": "SupervisorChange: the fields a change of a supervisor names."

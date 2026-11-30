@@ -287,6 +287,47 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
 
   assert_eq!((status, refused["code"].clone()), (409, json!("seeded")), "{refused}");
 
+  // The seeded mark comes off on the platform's word alone: a person's call is refused, nothing puts it back on,
+  // and a supervisor no longer seeded is ended like any.
+  let person = reqwest::Client::new()
+    .patch(format!("http://127.0.0.1:{port}/supervisors/seeded-one"))
+    .bearer_auth(token)
+    .header("Owner-Key", "7")
+    .header("Owner-Role", "member")
+    .json(&json!({ "seeded": false }))
+    .send()
+    .await
+    .unwrap();
+
+  assert_eq!(person.status().as_u16(), 403);
+
+  let (status, refused) = call(
+    port,
+    token,
+    reqwest::Method::PATCH,
+    "/supervisors/seeded-one",
+    Some(json!({ "seeded": true })),
+  )
+  .await;
+
+  assert_eq!((status, refused["field"].clone()), (400, json!("seeded")), "{refused}");
+
+  let (status, unseeded) = call(
+    port,
+    token,
+    reqwest::Method::PATCH,
+    "/supervisors/seeded-one",
+    Some(json!({ "seeded": false })),
+  )
+  .await;
+
+  assert_eq!((status, unseeded["seeded"].clone()), (200, json!(false)), "{unseeded}");
+
+  let (status, ended) = call(port, token, reqwest::Method::DELETE, "/supervisors/seeded-one", None).await;
+
+  assert_ne!(ended["code"], json!("seeded"), "{ended}");
+  assert!(status < 400, "{status}: {ended}");
+
   // A slot asked for a model alone goes out on the provider the role's agent of that model is on.
   let (status, roles) = get(port, token, "/roles/producer").await;
 

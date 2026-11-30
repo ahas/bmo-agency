@@ -560,6 +560,29 @@ impl Route for SupervisorChange {
 
     retired(&body)?;
 
+    // The seeded mark comes off on the platform's own word alone, the administrator's or the deployment's, so a
+    // supervisor it no longer seeds can be ended (docs/api.md, 「supervisors」); nothing puts it back on.
+    let unseed = match body.get("seeded") {
+      None => false,
+      Some(Value::Bool(false)) => true,
+      Some(_) => return Err(bad("seeded", "Only false takes the seeded mark off; nothing puts it on.")),
+    };
+
+    if unseed
+      && !matches!(
+        crate::access::Acting::of(&call).await?,
+        crate::access::Acting::Platform | crate::access::Acting::Administrator(_)
+      )
+    {
+      return Err(
+        Refused::new(
+          StatusCode::FORBIDDEN,
+          "Only the platform's administrator takes a supervisor's seeded mark off.",
+        )
+        .with_code("forbidden"),
+      );
+    }
+
     let road = road_of(call.ground(), &body, held.road.as_ref()).await?.or(held.road.clone());
 
     if let Some(road) = &road {
@@ -691,6 +714,15 @@ impl Route for SupervisorChange {
       ],
     )
     .await?;
+
+    if unseed {
+      run(
+        call.store(),
+        r#"UPDATE "supervisors" SET "builtin" = 0 WHERE "name" = $1"#,
+        vec![name.clone().into()],
+      )
+      .await?;
+    }
 
     // A road moved under a standing program reaches the supervisor's next turn: what its sessions held is
     // handed over and let go, and the program ends with them, so the next turn stands the model the row

@@ -4029,6 +4029,10 @@ pub struct SupervisorChange {
   pub sampling: Option<Value>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub voice: Option<String>,
+  /// false takes the seeded mark off, the platform's or the administrator's call alone, so the supervisor can be
+  /// ended; nothing puts it on.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub seeded: Option<bool>,
 }
 
 /// DeleteSupervisorQuery: what a supervisor's removal is asked with.
