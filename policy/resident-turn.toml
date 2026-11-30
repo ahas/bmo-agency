@@ -74,6 +74,11 @@ adopted_bound_minutes = 240
 # Why such a turn was cut, as its end says. `{minutes}` is the bound in minutes.
 adopted_cut = "cut at the {minutes}-minute bound of a turn picked up after agency restarted: its caller went away with the process before, so the turn is ended"
 
+# What a job's turn whose program did not outlive agency's restart goes out again with, ahead of the turn's own
+# words, on the session that program was working in (docs/sessions.md, 「A restart hands the session over」). The
+# session already holds the work done so far, so the words say the turn goes on from there rather than anew.
+resumed_words = "Agency restarted and the program carrying this turn ended before the turn did. The session goes on in a new program: what you did so far stands in it and in the checkout. Carry on from where the work stands rather than starting over; the turn's words follow again as they were handed."
+
 # How long a program on a node may go without taking its turn — come up, come to rest and take the words — counted
 # while the node's link is heard, before the turn's waiting names it, and before the program is ended and the turn
 # ends unsubmitted (docs/work-nodes.md, 「When a node drops」). A program here is held to no such bound.

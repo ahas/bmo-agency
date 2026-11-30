@@ -35,6 +35,9 @@ pub struct ResidentTurn {
   pub adopted_bound_minutes: u64,
   /// Why such a turn was cut; `{minutes}` is the bound in minutes.
   pub adopted_cut: String,
+  /// What a job's turn whose program did not outlive agency's restart goes out again with, ahead of the
+  /// turn's own words, on the session the program was working in.
+  pub resumed_words: String,
   /// How long a program on a node may go without taking its turn, its node's link heard, before the turn's
   /// waiting names it, and before the turn ends on it.
   pub node_take_notice_ms: u64,

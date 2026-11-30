@@ -39,7 +39,10 @@ statements below about either are kept for a rollback to the road a deployment l
   goes on, and the lease pass takes the item again in the same checkout; the deploy therefore counts no
   job and waits on none. The next server reads the turn's end in the place its hooks write into: the
   thrown-away session's own place, or, where the run's hooks write into a place named after the program's own
-  session, as a job's later stage turns do, the place whose run record names the turn's run.
+  session, as a job's later stage turns do, the place whose run record names the turn's run. Its program stands
+  in a pane of the turn's own, not in that place, so the next server tells whether it still runs by the process
+  the turn's liveness row names. A job whose program did not outlive the restart is resumed in a new program
+  on the session it was working in, rather than ended, as the pickup below says.
 - **A job whose turn has not gone out survives it too.** A job waiting for a road, for a slot of its role or
   for its checkout, or still composing its first prompt, is carried by no turn a program holds; the job's row
   keeps the words of the turn it carries until that turn ends, and its slot request stands in the line, so
@@ -107,9 +110,9 @@ statements below about either are kept for a rollback to the road a deployment l
       transcript. The turn is the program's only once the program took it: words handed over stand in the
       transcript since the execution began. A turn it took is going while its program stands and the
       transcript's round from the row's start is still working, has ended once that round has, its answer
-      or its error read from it, and ends failed where the program is gone with the round still open; a
-      turn it never took is lost, whatever the program is doing. The pane is closed once the turn's end is
-      handed back, or once the turn is found lost, and so is the pane of its own of a turn read in a place
+      or its error read from it, and has lost its program where the program is gone with the round still
+      open; a turn it never took is lost, whatever the program is doing. The pane is closed once the turn's
+      end is handed back, or once the turn is found lost, and so is the pane of its own of a turn read in a place
       of its run's own — a job's turn, whose hooks write into such a place while its program stands in a
       pane of its own — found through the same liveness row;
   - a turn whose end its program has written is handed back through the path a live turn's end takes:
@@ -120,7 +123,21 @@ statements below about either are kept for a rollback to the road a deployment l
   - a turn the program is still working on, or still holds in its inbox, is attached to: the server
     holds the place's program, so no turn of its own goes in meanwhile, waits on what the program writes
     down, and hands the end back once it is written; a program that goes away meanwhile ends the turn
-    failed;
+    failed. The program is the one in the turn's pane of its own where it has one, the process its liveness
+    row names, whatever place the turn is read in: the place a job's hooks write into records no program of
+    its own, so reading the program there would find every such turn's program gone at once; only a turn
+    with no pane of its own is read against its place's program;
+  - **a job's turn whose program did not outlive the restart is resumed in a new program.** A job's turn
+    whose round is still open while the process its liveness row names no longer runs, whether its pane of
+    its own or the place its hooks write into is read, is not ended: its kept turn is let go, its pane and
+    rows closed, and its job launched again with the turn's words behind the resume words
+    (`policy/resident-turn.toml`) on the session that program was working in, named by the transcript it
+    wrote, as a turn the job's review asks for continues the job's session (`docs/job-review.md`, 「The turns
+    the review asks for」). Its road, account and prefix are those of the session the job's last answered
+    turn left where the job holds one, since that is the session the program resumed, and otherwise the
+    provider, model and effort the dead turn's execution row names. A session that cannot be continued opens
+    a new one on the job's prompt and its run log's handoff, as a review's turn does. A program that dies
+    while the server attached to it waits is a death of a live turn and ends the turn failed;
   - **an attached turn no job holds is held to the bound of an adopted turn** (`policy/resident-turn.toml`):
     its caller went away with the process before, so nobody would ever cut it, and one that has not ended
     within the bound from its start is interrupted with its surface's own keys and ended failed with the

@@ -10,8 +10,10 @@
 //! a thrown-away session is kept in flight while it goes, whatever run the worker's own place holds, so the
 //! start after its process went away adopts the job from the row its launch wrote; a job's turn in a pane
 //! of its own, which no place stands for, keeps its row through every periodic pass while its round goes
-//! on and is adopted at start through its execution's liveness row, ending with its round; and a job's turn
-//! read in its hooks' place has the pane of its own it went out in closed once its end is handed back.
+//! on and is adopted at start through its execution's liveness row, ending with its round; a job's turn
+//! read in its hooks' place has the pane of its own it went out in closed once its end is handed back, goes on
+//! across the restart while the program of that pane runs though the place records none, and, where that
+//! program did not outlive the restart, is let go for its job to resume the session the program worked in.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -1927,4 +1929,163 @@ async fn a_job_s_turn_read_in_its_hooks_place_has_its_pane_of_its_own_closed_onc
 
   let _ = program.kill();
   let _ = program.wait();
+}
+
+// A job's turn as the worker line sends it, left going by the process before: its program, `program`, in a pane
+// of its own that its execution's liveness row names, its hooks writing into a place of the run's own that
+// records no program of its own, and the words of its turn kept on its row. Answers the place, the transcript and
+// the hooks' payload.
+async fn job_in_a_pane_of_its_own(
+  scratch: &Scratch,
+  ground: &Ground,
+  id: i64,
+  program: u32,
+) -> (Place, std::path::PathBuf, serde_json::Value) {
+  let run = format!("job-{id}");
+  let execution = format!("own-{id}");
+  let session = format!("worker-a@run:{id}");
+  let identity = agent_host::identity::ProcessIdentity::of(program as i32).unwrap();
+  let began = now_ms() - 60_000;
+
+  running_job(scratch, id, now_ms() - 20 * 60 * 1000).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "turn_words" = 'the stage''s words' WHERE "id" = $1"#,
+      vec![id.into()],
+    )
+    .await;
+
+  let (_, place) = apart_place(ground, &session);
+  let (transcript, payload) = claude_code_turn(&place, &run, began, program);
+
+  std::fs::remove_file(place.path.join("running.json")).unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "agent_executions" ("id", "body") VALUES ($1, $2)"#,
+      vec![
+        execution.clone().into(),
+        json!({ "id": execution, "line": "worker", "provider": "claude-code", "model": "deepseek-flash",
+                "effort": "high", "state": "running", "startedAt": began, "endedAt": null,
+                "paneId": "w9:p2" })
+        .to_string()
+        .into(),
+      ],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "turn_liveness" ("execution", "run", "line", "session", "phase", "pane", "program_pid",
+           "program_birth", "records", "opened_at", "written_at")
+         VALUES ($1, $2, 'worker', 's', 'working', 'w9:p2', $3, $4, $5, $6, $6)"#,
+      vec![
+        execution.into(),
+        run.clone().into(),
+        i64::from(identity.pid).into(),
+        identity.birth.clone().into(),
+        json!([transcript]).to_string().into(),
+        began.into(),
+      ],
+    )
+    .await;
+  keep(
+    scratch.db(),
+    &InFlight {
+      session,
+      ..in_flight(&run, "worker-a", 90, None, None, Some(id))
+    },
+  )
+  .await;
+
+  (place, transcript, payload)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_s_turn_read_in_its_hooks_place_goes_on_across_the_restart_while_its_pane_s_program_runs() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = Arc::new(seeded(scratch.db(), home.path()).await);
+  let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+
+  deepseek_balance(&ground, 5.0).await;
+  crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
+
+  let (place, transcript, payload) = job_in_a_pane_of_its_own(&scratch, &ground, 91, program.id()).await;
+
+  assert!(program_stands(&place, own_pane(scratch.db(), "job-91").await.as_ref()));
+  assert_eq!(at_start(&ground).await.unwrap(), 1);
+
+  // The place records no program, so a wait reading it there would end the turn within the looks a gone
+  // program is confirmed on: the job is still running past them.
+  let policy = &policy::resident_turn::RESIDENT_TURN;
+  let looks = std::time::Duration::from_millis(policy.inbox_poll_ms * u64::from(policy.gone_looks + 2));
+  let past = std::time::Instant::now() + looks;
+
+  while std::time::Instant::now() < past && job_state(&scratch, 91).await.0 == "running" {
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+  }
+
+  assert_eq!(job_state(&scratch, 91).await, ("running".to_owned(), None));
+  assert!(program.try_wait().unwrap().is_none(), "the program goes on");
+
+  // The program ends its turn: the job ends with its report.
+  claude_code_answers(&place, &transcript, &payload, "The stage's report.");
+
+  for _ in 0..80 {
+    if job_state(&scratch, 91).await.0 != "running" {
+      break;
+    }
+
+    tokio::time::sleep(std::time::Duration::from_millis(125)).await;
+  }
+
+  assert_eq!(
+    job_state(&scratch, 91).await,
+    ("reviewing".to_owned(), Some("The stage's report.".to_owned()))
+  );
+
+  let _ = program.kill();
+  let _ = program.wait();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_is_let_go_to_resume_its_session() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = Arc::new(seeded(scratch.db(), home.path()).await);
+  let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+
+  crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
+
+  let (place, _, _) = job_in_a_pane_of_its_own(&scratch, &ground, 92, program.id()).await;
+
+  program.kill().unwrap();
+  program.wait().unwrap();
+
+  assert!(!program_stands(&place, own_pane(scratch.db(), "job-92").await.as_ref()));
+  assert_eq!(at_start(&ground).await.unwrap(), 1);
+
+  // The turn is no longer kept, and the job, still running, keeps the session its program worked in and the
+  // resume words ahead of its turn's, for the launches after the pickup to carry it on.
+  assert!(in_flight_turns(&scratch).await.is_empty());
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "state", "review_session", "turn_words" FROM "jobs" WHERE "id" = 92"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  let session: agency_server::job_review::Resumed =
+    serde_json::from_str(&row.try_get::<String>("", "review_session").unwrap()).unwrap();
+
+  assert_eq!(row.try_get::<String>("", "state").unwrap(), "running");
+  assert_eq!(
+    (session.provider.as_str(), session.model.as_str(), session.session.as_str()),
+    ("claude-code", "deepseek-flash", "session-s")
+  );
+  assert_eq!(
+    row.try_get::<String>("", "turn_words").unwrap(),
+    format!("{}\n\nthe stage's words", policy::resident_turn::RESIDENT_TURN.resumed_words)
+  );
 }

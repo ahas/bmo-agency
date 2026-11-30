@@ -2543,8 +2543,11 @@ service.
   once. Its slot request still waiting in the line is taken up again rather than asked anew, so the job
   keeps its place, and a seat it was let in on stays its own; a request asked on another road than the one
   the job now takes is cancelled and the job asks again. A job's turn the pickup finds no program took is
-  one such, its kept turn let go. A `running` job whose checkout stands on another machine is not launched
-  again, since a turn that went out there is no record this machine keeps.
+  one such, its kept turn let go. So is a job's turn whose program the pickup finds gone with its round still
+  open: it goes out again as a turn its review asks for does, on the session that program was working in,
+  its words behind the resume words (`docs/sessions.md`, 「A restart hands the session over」). A `running`
+  job whose checkout stands on another machine is not launched again, since a turn that went out there is no
+  record this machine keeps.
 - **A job left running with no live execution ends as stopped on the pass.** The process that ran it can
   go away with agency's own restart before the run writes its end, on a program that keeps no record the
   next server can read it from. On start, after the turns in flight are picked up, and on the reconcile

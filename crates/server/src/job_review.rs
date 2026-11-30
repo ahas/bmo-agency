@@ -458,6 +458,40 @@ pub async fn session_left(db: &DatabaseConnection, id: i64, taken: &Road, end: &
   }
 }
 
+/// A job whose turn's program did not outlive agency's restart made ready to go out again in a new program
+/// (docs/sessions.md, 「A restart hands the session over」): the session it resumes is the one that program was
+/// working in, `written`, on the road, account and prefix of the session its last answered turn left where it
+/// holds one, which is the session the program resumed, else on `written`'s own; and the words of its turn carry
+/// `ahead` before them, once however many restarts it is resumed across.The job, keeping a session to continue, is launched again as a turn its review asks for.
+pub async fn keep_resumption(db: &DatabaseConnection, id: i64, written: &Resumed, ahead: &str) {
+  let held = one(db, r#"SELECT "review_session" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+    .await
+    .ok()
+    .flatten()
+    .and_then(|row| row.try_get::<Option<String>>("", "review_session").ok().flatten())
+    .and_then(|text| serde_json::from_str::<Resumed>(&text).ok());
+  let resumed = match held {
+    Some(held) => Resumed {
+      session: written.session.clone(),
+      ..held
+    },
+    None => written.clone(),
+  };
+
+  if let Err(why) = run(
+    db,
+    r#"UPDATE "jobs" SET "review_session" = $1,
+         "turn_words" = CASE WHEN starts_with("turn_words", $2) THEN "turn_words"
+                             ELSE $2 || E'\n\n' || "turn_words" END
+       WHERE "id" = $3 AND "turn_words" IS NOT NULL"#,
+    vec![serde_json::to_string(&resumed).unwrap_or_default().into(), ahead.into(), id.into()],
+  )
+  .await
+  {
+    eprintln!("job {id}: the session its program left was not kept to resume: {}", why.detail);
+  }
+}
+
 /// The prompt a turn of the review goes out with where the job's session cannot be continued: the job's own
 /// prompt, its review so far read from the job service, and the turn's words.
 pub async fn carried(ground: &Ground, member: &Value, prompt: &str, words: &str) -> String {

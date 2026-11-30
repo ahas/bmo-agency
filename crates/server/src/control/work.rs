@@ -1361,7 +1361,8 @@ pub async fn resume_launches(
 ) -> usize {
   let rows = match all(
     &ground.db,
-    r#"SELECT "id", "state", "worker_name", "run_name", "run_id", "report", "turn_words" FROM "jobs"
+    r#"SELECT "id", "state", "worker_name", "run_name", "run_id", "report", "review_session", "turn_words"
+       FROM "jobs"
        WHERE "state" = 'starting'
           OR ("state" = 'running' AND "turn_words" IS NOT NULL)
           OR ("state" = 'reviewing' AND "review_turn" IS NOT NULL AND "turn_words" IS NOT NULL)
@@ -1385,6 +1386,7 @@ pub async fn resume_launches(
     let run_name: Option<String> = row.try_get("", "run_name").ok().flatten();
     let run_id: Option<i64> = row.try_get("", "run_id").ok().flatten();
     let reported = row.try_get::<Option<String>>("", "report").ok().flatten().is_some();
+    let continues = row.try_get::<Option<String>>("", "review_session").ok().flatten().is_some();
 
     if is_carrying(id) {
       continue;
@@ -1420,8 +1422,10 @@ pub async fn resume_launches(
     let ground = ground.clone();
     let sessions = sessions.clone();
 
-    // A job that never reported carries its first turn; one that did carries the turn its review asked for.
-    if reported {
+    // A job that never reported carries its first turn; one that did, or that keeps a session to continue as a
+    // job whose program did not outlive the restart does, carries its turn as one its review asks for, on the
+    // session it keeps.
+    if reported || continues {
       tokio::spawn(async move {
         let _carried = carried;
 

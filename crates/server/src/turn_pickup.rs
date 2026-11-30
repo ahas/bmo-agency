@@ -198,6 +198,8 @@ pub enum Standing {
   Going,
   /// No record names it.
   Lost,
+  /// Its round is still open while the program that carried it no longer runs.
+  Gone,
 }
 
 /// The name of the place whose program carries a kept turn: the thrown-away session's own place where the
@@ -493,7 +495,19 @@ fn standing_in_lines(pane: &OwnPane, lines: &[Value]) -> Standing {
       Standing::Ended(came_of(lines, &pane.session, None, Notices::Joined))
     }
     _ if pane.program.as_ref().is_some_and(crate::door::liveness::alive_here) => Standing::Going,
-    _ => Standing::Ended(Came::Failed(GONE.to_owned())),
+    _ => Standing::Gone,
+  }
+}
+
+/// Whether the program a picked-up turn stands on still runs: the process its pane of its own names, where it
+/// has one and its place is on this machine, whatever place the turn is read in, since a place a job's hooks
+/// write into records no program of its own; the program its place records otherwise.
+pub fn program_stands(place: &Place, own: Option<&OwnPane>) -> bool {
+  match own {
+    Some(own) if place.node().is_none() => {
+      own.program.as_ref().is_some_and(crate::door::liveness::alive_here)
+    }
+    _ => place.program_alive().is_some(),
   }
 }
 
@@ -858,6 +872,12 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
       Some(pane) => Some(pane.clone()),
       None => own_pane(&ground.db, &turn.run).await,
     };
+    // A turn read going in the place its hooks write into has lost its program where the program of its pane
+    // of its own no longer runs.
+    let now = match now {
+      Standing::Going if own.is_some() && !program_stands(&place, own.as_ref()) => Standing::Gone,
+      now => now,
+    };
 
     match now {
       Standing::Ended(came) => {
@@ -870,32 +890,35 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
       // No program took a job's turn, so the job is launched again from the words it keeps; the pane of its
       // own that stands on nothing is closed with its rows.
       Standing::Lost if turn.job.is_some() => {
-        let session = SessionId(turn.session.clone());
-
-        ground.outputs.ended(&session, turn.turn);
-
-        // A job's caller is the job itself, launched again from the words it keeps; a send repeated under
-        // its key is answered failed as the turn's end.
-        if let Some(key) = &turn.key {
-          let end = TurnEnd::failed(&turn.run, LOST.to_owned(), None);
-
-          ground
-            .turn_keys
-            .ended(
-              &ground.db,
-              &turn.session,
-              key,
-              &TurnEnd {
-                turn: turn.turn,
-                ..end
-              },
-            )
-            .await;
+        let_go(ground, &turn, own.as_ref(), "no program took it; its job is launched again").await
+      }
+      // A job's turn whose program did not outlive the restart goes out again in a new program on the session
+      // that program was working in, its job launched again after the pickup.
+      Standing::Gone if let Some(job) = turn.job => {
+        if let Some(own) = &own {
+          crate::job_review::keep_resumption(
+            &ground.db,
+            job,
+            &resumed_from(own),
+            &RESIDENT_TURN.resumed_words,
+          )
+          .await;
         }
 
-        close_rows(ground, &turn.run, false).await;
+        let_go(
+          ground,
+          &turn,
+          own.as_ref(),
+          "its program did not outlive the restart; its job is resumed",
+        )
+        .await
+      }
+      Standing::Gone => {
+        let mut following = Following::of(ground, &turn, &place, pane.as_ref()).await;
+
+        following.feed(ground, &turn, &place, pane.as_ref()).await;
+        hand_back(ground, &place, &turn, Came::Failed(GONE.to_owned()), true).await;
         close_pane(ground, own.as_ref()).await;
-        forget(&ground.db, &turn.run, "no program took it; its job is launched again").await
       }
       Standing::Lost => {
         let why = lost_why(node_waited(&ground.db, &turn.run).await.as_deref());
@@ -912,7 +935,7 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
 
         // Its rows are this process's from now, before any pass of the executions reads their collector.
         own_rows(ground, &turn.run).await;
-        carried_apart(ground, &turn, &place, pane.as_ref()).await;
+        carried_apart(ground, &turn, &place, own.as_ref()).await;
 
         let ground = ground.clone();
 
@@ -922,6 +945,50 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
   }
 
   Ok(count)
+}
+
+// A job's kept turn let go for its job to be launched again after the pickup: its progress read ended, a send
+// repeated under its key answered failed as the turn's end, its rows and its pane of its own closed, and the turn
+// no longer kept, so the launches that follow the pickup take its job up.
+async fn let_go(ground: &Ground, turn: &InFlight, own: Option<&OwnPane>, why: &str) {
+  ground.outputs.ended(&SessionId(turn.session.clone()), turn.turn);
+
+  // A job's caller is the job itself, launched again from the words it keeps.
+  if let Some(key) = &turn.key {
+    let end = TurnEnd::failed(&turn.run, LOST.to_owned(), None);
+
+    ground
+      .turn_keys
+      .ended(
+        &ground.db,
+        &turn.session,
+        key,
+        &TurnEnd {
+          turn: turn.turn,
+          ..end
+        },
+      )
+      .await;
+  }
+
+  close_rows(ground, &turn.run, false).await;
+  close_pane(ground, own).await;
+  forget(&ground.db, &turn.run, why).await
+}
+
+/// The session a job's turn whose program went away is resumed on: the one the transcript its program wrote
+/// names, on the provider, model and effort its execution row names.
+pub fn resumed_from(own: &OwnPane) -> crate::job_review::Resumed {
+  let written = own.transcript.file_stem().map(|stem| stem.to_string_lossy().into_owned());
+
+  crate::job_review::Resumed {
+    provider: own.provider.clone(),
+    account: None,
+    model: own.model.clone(),
+    session: written.filter(|stem| !stem.is_empty()).unwrap_or_else(|| own.session.clone()),
+    effort: own.effort.clone(),
+    prefix: None,
+  }
 }
 
 // Where a kept turn stands as the pickup reads it: in its place's record, else in a pane of its own, which a
@@ -997,7 +1064,7 @@ async fn attach(
   {
     let _held = hold(agent_lock_path(&ground.roots.data, name)).await;
 
-    waited(ground, &place, pane.as_ref(), &turn, ToolClock::from(&TOOL_CLOCK.call)).await;
+    waited(ground, &place, pane.as_ref(), own.as_ref(), &turn, ToolClock::from(&TOOL_CLOCK.call)).await;
   }
 
   close_pane(ground, own.as_ref()).await;
@@ -1032,8 +1099,9 @@ pub fn holds_call_clock(turn: &InFlight) -> bool {
   turn.job.is_some() || !crate::herdr_backend::is_conversation(&session)
 }
 
-// An adopted turn waited on until its end is handed back: in its place, or in its pane of its own. Its
-// record is read into the run log on every look, so the log follows the turn as a live one's would. A
+// An adopted turn waited on until its end is handed back: read in its place, or in its pane of its own (`pane`),
+// its program the one in its pane of its own (`own`) wherever it is read. Its record is read into the run log
+// on every look, so the log follows the turn as a live one's would. A
 // job's turn, a role session's and a supervisor's are held to the same tool clock as a door's: a blocked
 // call is cut so the turn can go on, and a stop cuts it so the stop's words can be read. A job's turn past
 // its bound is cut and its item released, and a call of a job's gone silent and idle is asked about. The
@@ -1042,6 +1110,7 @@ pub async fn waited(
   ground: &Ground,
   place: &Place,
   pane: Option<&OwnPane>,
+  own: Option<&OwnPane>,
   turn: &InFlight,
   clock: ToolClock,
 ) {
@@ -1050,7 +1119,7 @@ pub async fn waited(
     .map(|job| CallAsks::new(&turn.run, &turn.agent, job, JobService::of(ground.vars())));
   let mut stall = turn.job.map(JobStall::new);
 
-  followed(ground, place, pane, turn, clock, asks.as_mut(), stall.as_mut()).await;
+  followed(ground, place, pane, own.or(pane), turn, clock, asks.as_mut(), stall.as_mut()).await;
 
   if let Some(asks) = asks.as_mut() {
     asks.ended(&ground.db, &ground.events, None).await;
@@ -1061,10 +1130,12 @@ pub async fn waited(
   }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn followed(
   ground: &Ground,
   place: &Place,
   pane: Option<&OwnPane>,
+  own: Option<&OwnPane>,
   turn: &InFlight,
   clock: ToolClock,
   mut asks: Option<&mut CallAsks>,
@@ -1111,6 +1182,11 @@ async fn followed(
 
         return hand_back(ground, place, turn, Came::Failed(LOST.to_owned()), true).await;
       }
+      Standing::Gone => {
+        following.feed(ground, turn, place, pane).await;
+
+        return hand_back(ground, place, turn, Came::Failed(GONE.to_owned()), true).await;
+      }
       Standing::Going => {}
     }
 
@@ -1119,7 +1195,7 @@ async fn followed(
     if let Some(why) = over_bound(ground, turn, now).await {
       // The turn's program is cut short as the door cuts one past its bound, so it does not go on
       // working a job whose item and queue have been released.
-      surface_interrupt(ground, &turn.run, pane).await;
+      surface_interrupt(ground, &turn.run, own).await;
       following.feed(ground, turn, place, pane).await;
 
       return hand_back(ground, place, turn, Came::Failed(why), true).await;
@@ -1132,7 +1208,7 @@ async fn followed(
     }
 
     let records = following.tail.as_mut().map(Tail::look);
-    let program = tool_program(place, pane);
+    let program = tool_program(place, own);
 
     if let (Some(watch), Some(records)) = (tools.as_mut(), records) {
       watch_tools(ground, turn, records, program, watch, asks.as_deref_mut(), &mut following.log, now)
@@ -1143,7 +1219,7 @@ async fn followed(
     // the program ends the waiting call on them and hands the model a failed result. A program that does
     // not take them is ended at the cut's grace.
     if let Some(watch) = tools.as_mut() {
-      let target = target_of(place, pane);
+      let target = target_of(place, own);
 
       while let Some(cut) = watch.take_in_process_cut() {
         let said = format!("{}: the call {} was cut, its words put into the turn", turn.run, cut.tool);
@@ -1156,7 +1232,7 @@ async fn followed(
             let _ = herdr.call("agent.prompt", json!({ "target": target, "text": cut.words }), None).await;
           }
         } else {
-          surface_interrupt(ground, &turn.run, pane).await;
+          surface_interrupt(ground, &turn.run, own).await;
         }
 
         if in_process_cut.is_none() {
@@ -1243,7 +1319,7 @@ async fn followed(
 
       println!("{}: {}", turn.run, why);
       following.log.write(&ground.db, Line::note(&why)).await;
-      surface_interrupt(ground, &turn.run, pane).await;
+      surface_interrupt(ground, &turn.run, own).await;
       following.feed(ground, turn, place, pane).await;
 
       return hand_back(ground, place, turn, Came::Failed(why), true).await;
@@ -1266,14 +1342,14 @@ async fn followed(
 
       println!("{}: {}", turn.run, why);
       following.log.write(&ground.db, Line::note(&why)).await;
-      surface_interrupt(ground, &turn.run, pane).await;
+      surface_interrupt(ground, &turn.run, own).await;
       following.feed(ground, turn, place, pane).await;
 
       return hand_back(ground, place, turn, Came::Failed(why), true).await;
     }
 
     if let Some(listening) = &listening {
-      took_words(ground, place, pane, listening).await;
+      took_words(ground, place, own, listening).await;
     }
 
     if !cut && cancelled(&ground.db, &[turn.run.as_str()]).await.unwrap_or(false) {
@@ -1284,13 +1360,13 @@ async fn followed(
         cut_tools(ground, turn, records, program, watch, &mut following.log, now).await;
       }
 
-      interrupt(ground, &turn.run, pane).await;
+      interrupt(ground, &turn.run, own).await;
     } else if let (Some(seen), Some(bound)) = (stop_seen_at, stop_bound_ms)
       && now - seen >= bound
     {
       // Past the stop's bound the surface's own interrupt ends the turn, and its end is handed back as a
       // stop. A job's stop mark was already written before the cancellation.
-      surface_interrupt(ground, &turn.run, pane).await;
+      surface_interrupt(ground, &turn.run, own).await;
       following.feed(ground, turn, place, pane).await;
 
       let why =
@@ -1309,7 +1385,7 @@ async fn followed(
 
     // The program gone is the turn's end; read so on as many looks in a row as a pane gone is confirmed
     // on, so one read caught between its record's writes does not end a turn that goes on.
-    unseen = if place.program_alive().is_some() { 0 } else { unseen + 1 };
+    unseen = if program_stands(place, own) { 0 } else { unseen + 1 };
 
     if unseen >= RESIDENT_TURN.gone_looks {
       following.feed(ground, turn, place, pane).await;

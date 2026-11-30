@@ -473,7 +473,7 @@ async fn a_turn_resumed_through_the_pickup_is_cut_and_handed_back() {
     tokio::spawn(async move {
       let place = Place::of(&data, "worker");
 
-      waited(&ground, &place, None, &turn, clock()).await;
+      waited(&ground, &place, None, None, &turn, clock()).await;
     })
   };
 
