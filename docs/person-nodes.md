@@ -955,7 +955,9 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
   since the hub's connect program can stand open with nothing coming through it after the PC's agent was replaced.
 - **The far end speaks the mirror with each node's newest near end alone:** a near end names its node first on every
   mirror session it opens, and a session that opens for a node ends the one an earlier connection of that node
-  holds. A near end that went away — its unit stopped, the connection it held dropped — may leave its stream
+  holds. Earlier and later are the order the connections came to the far end in, not the order their first words
+  are read in: a connection that came before the one holding its node's session is closed as soon as it names the
+  node, and ends nothing. A near end that went away — its unit stopped, the connection it held dropped — may leave its stream
   standing on the PC with nothing to close it, and a session waiting behind it would greet each new near end and
   then say nothing, so the link would never be heard again. A session that names no node counts as one node of its
   own.

@@ -8,6 +8,7 @@ use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -253,7 +254,15 @@ pub async fn serve(options: Serve) -> std::io::Result<()> {
       let places = Arc::new(places_of(&options.root));
       loop {
         let (socket, _) = listener.accept().await?;
-        tokio::spawn(connection(socket, carrier.clone(), mirror.clone(), tools.clone(), places.clone()));
+        let came = mirror.came();
+        tokio::spawn(connection(
+          socket,
+          came,
+          carrier.clone(),
+          mirror.clone(),
+          tools.clone(),
+          places.clone(),
+        ));
       }
     }
     _ => {
@@ -298,12 +307,14 @@ fn hello() -> Frame {
   }
 }
 
-// One connection on a person's PC, greeted, then told apart by the near end's first words: a stream dialing a held
-// connection home, joined to it; a passage for one call of a personal tool, handed to a runner; or a mirror session
-// of the node it names, which ends that node's session before it and takes its turn once it has. A session that names
-// no node is the nameless node's.
+// One connection on a person's PC, numbered where it was accepted, greeted, then told apart by the near end's first
+// words: a stream dialing a held connection home, joined to it; a passage for one call of a personal tool, handed to
+// a runner; or a mirror session of the node it names, which ends that node's session of an earlier connection and
+// takes its turn once it has, or is closed at once where a later connection of the node already holds its session. A
+// session that names no node is the nameless node's.
 async fn connection(
   socket: tokio::net::TcpStream,
+  came: Came,
   carrier: Arc<Carrier>,
   mirror: Arc<Mirror>,
   tools: Arc<PathBuf>,
@@ -336,7 +347,7 @@ async fn connection(
         Some(Frame::Near { node }) => (node, None),
         first => (String::new(), first),
       };
-      let superseded = mirror.newest(&node);
+      let Some(superseded) = mirror.newest(&node, came) else { return };
       let _turn = mirror.turn(&node).lock_owned().await;
       let keeping = Keeping {
         mirror: mirror.clone(),
@@ -453,9 +464,12 @@ pub async fn run_tool(
 /// The mirror sessions of one far end (docs/person-nodes.md, 「The link over jake」), by the node each names: one at a
 /// time of a node, its newest near end's, beside those of other nodes. A near end that went away may leave its stream
 /// standing here with nothing to close it, so the session behind it is ended by its node's next connection rather
-/// than waited for.
+/// than waited for. Which of a node's connections is the newest is the order they came in, not the order their first
+/// words are read in, so a later connection's session is never ended by an earlier one that was slow to speak.
 #[derive(Default)]
 pub struct Mirror {
+  /// How many connections have come, which numbers each in the order it came.
+  coming: AtomicU64,
   nodes: Mutex<HashMap<String, Turns>>,
   /// The places each node's latest watch list names, by their folder's name, kept for the far end's life.
   placed: Mutex<HashMap<String, BTreeSet<String>>>,
@@ -513,22 +527,42 @@ pub fn let_go_unnamed(places: &Path, kept: &BTreeSet<String>) -> Vec<String> {
 struct Turns {
   /// Held by the node's session speaking now.
   turn: Arc<tokio::sync::Mutex<()>>,
-  /// What ends the node's newest session, once a newer one comes.
-  newest: Option<oneshot::Sender<()>>,
+  /// The number of the connection the node's newest session came on, and what ends that session once a later
+  /// connection's comes.
+  newest: Option<(Came, oneshot::Sender<()>)>,
 }
 
-impl Mirror {
-  /// A new session of the node made its newest: the node's one before it told to end, and what tells this one, in
-  /// turn.
-  pub fn newest(&self, node: &str) -> oneshot::Receiver<()> {
-    let (ends, superseded) = oneshot::channel();
-    let older = self.nodes().entry(node.to_owned()).or_default().newest.replace(ends);
+/// The place of a connection in the order connections came to the far end, an earlier one before a later one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Came(u64);
 
-    if let Some(older) = older {
+impl Mirror {
+  /// A connection come to the far end, numbered as it is accepted, after every one before it.
+  pub fn came(&self) -> Came {
+    Came(self.coming.fetch_add(1, Ordering::Relaxed))
+  }
+
+  /// A session of the node on the connection that `came` made its newest, and what tells it to end once a later
+  /// connection's session comes: the node's session of an earlier connection told to end. None where a later
+  /// connection's session of the node already stands, which this one leaves standing.
+  pub fn newest(&self, node: &str, came: Came) -> Option<oneshot::Receiver<()>> {
+    let (ends, superseded) = oneshot::channel();
+    let older = {
+      let mut nodes = self.nodes();
+      let turns = nodes.entry(node.to_owned()).or_default();
+
+      if turns.newest.as_ref().is_some_and(|(newest, _)| *newest > came) {
+        return None;
+      }
+
+      turns.newest.replace((came, ends))
+    };
+
+    if let Some((_, older)) = older {
       let _ = older.send(());
     }
 
-    superseded
+    Some(superseded)
   }
 
   /// What the node's session speaking now holds, and the next waits on.

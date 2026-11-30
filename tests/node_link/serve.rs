@@ -133,20 +133,33 @@ fn a_place_no_node_s_watch_list_names_is_let_go_and_another_node_s_are_kept() {
 #[test]
 fn a_newer_mirror_session_ends_its_node_s_one_before_it_and_leaves_another_node_s_standing() {
   let mirror = Mirror::default();
-  let mut first = mirror.newest("u7");
-  let mut other = mirror.newest("w7");
+  let mut first = mirror.newest("u7", mirror.came()).expect("the first stands");
+  let mut other = mirror.newest("w7", mirror.came()).expect("another node's stands");
 
   assert!(first.try_recv().is_err(), "another node's session ends no session of this node");
 
-  let mut second = mirror.newest("u7");
+  let mut second = mirror.newest("u7", mirror.came()).expect("the second stands");
 
   assert_eq!(first.try_recv(), Ok(()));
   assert!(second.try_recv().is_err());
 
-  let _third = mirror.newest("u7");
+  let _third = mirror.newest("u7", mirror.came()).expect("the third stands");
 
   assert_eq!(second.try_recv(), Ok(()));
   assert!(other.try_recv().is_err(), "a node's sessions end no other node's");
+}
+
+// "a session of an earlier connection that speaks after a later connection's stands not, and ends nothing"
+#[test]
+fn a_mirror_session_of_an_earlier_connection_that_speaks_late_ends_no_later_one() {
+  let mirror = Mirror::default();
+  let earlier = mirror.came();
+  let later = mirror.came();
+  let mut standing = mirror.newest("u7", later).expect("the later stands");
+
+  assert!(mirror.newest("u7", earlier).is_none(), "the earlier connection's session stands not");
+  assert!(standing.try_recv().is_err(), "the later connection's session is not ended");
+  assert!(mirror.newest("w7", earlier).is_some(), "another node's earlier connection stands");
 }
 
 /// A far end serving `root` on the loopback, the port it listens on, and the first near end's stream to it, the
@@ -227,6 +240,76 @@ async fn on_a_person_s_pc_a_near_end_that_connects_closes_the_mirror_an_earlier_
   assert!(matches!(closed, Ok(Ok(_))), "the earlier near end's mirror is closed: {closed:?}");
 
   serving.abort();
+}
+
+// "an earlier connection whose first words come after a later one's is closed, and the later one's session stands"
+#[tokio::test]
+async fn on_a_person_s_pc_an_earlier_near_end_that_speaks_after_a_later_one_is_closed_and_the_later_stands()
+{
+  use node_link::frame::Frame;
+  use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+  let root = tempfile::tempdir().unwrap();
+  let (port, serving, first) = served(root.path(), || tokio::net::TcpSocket::new_v4().unwrap()).await;
+  let greeted = |stream: tokio::net::TcpStream| async move {
+    let (reader, writer) = stream.into_split();
+    let mut reader = BufReader::new(reader);
+    let mut hello = String::new();
+
+    tokio::time::timeout(std::time::Duration::from_secs(30), reader.read_line(&mut hello))
+      .await
+      .expect("the far end greets in time")
+      .unwrap();
+    assert!(hello.contains("hello"), "{hello}");
+    (reader, writer)
+  };
+
+  let (mut earlier, mut earlier_writer) = greeted(first).await;
+  let (mut later, mut later_writer) =
+    greeted(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap()).await;
+
+  later_writer.write_all(Frame::Carry { ports: vec![] }.line().as_bytes()).await.unwrap();
+  carried(&mut later).await;
+
+  earlier_writer
+    .write_all(Frame::Carry { ports: vec![] }.line().as_bytes())
+    .await
+    .unwrap();
+  let mut rest = Vec::new();
+  let closed = tokio::time::timeout(
+    std::time::Duration::from_secs(10),
+    tokio::io::AsyncReadExt::read_to_end(&mut earlier, &mut rest),
+  )
+  .await;
+
+  assert!(matches!(closed, Ok(Ok(_))), "the earlier near end is closed: {closed:?}");
+
+  later_writer.write_all(Frame::Carry { ports: vec![] }.line().as_bytes()).await.unwrap();
+  carried(&mut later).await;
+
+  serving.abort();
+}
+
+// The far end's answer to a near end's ports to carry, read past what the session says of its own before it, in time.
+async fn carried(reader: &mut tokio::io::BufReader<tokio::net::tcp::OwnedReadHalf>) {
+  use tokio::io::AsyncBufReadExt;
+
+  let answered = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+    loop {
+      let mut line = String::new();
+
+      if reader.read_line(&mut line).await.unwrap() == 0 {
+        return false;
+      }
+
+      if matches!(node_link::frame::Frame::read(&line), Some(node_link::frame::Frame::Carried { .. })) {
+        return true;
+      }
+    }
+  })
+  .await;
+
+  assert_eq!(answered, Ok(true), "the session answers the ports to carry, its stream still open");
 }
 
 // A far end on a person's PC listening on a port of its own, its root, and a near end greeted on it that names its
