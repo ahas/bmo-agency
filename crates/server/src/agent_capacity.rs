@@ -43,8 +43,8 @@ impl Carried {
 /// The rule a refusal of a busy agent names, with its limit.
 pub fn rule() -> String {
   format!(
-    "an agent carries at most {RUNS_AT_WORK} run at work at a time, a job testing or waiting for its deployment \
-     counting for none"
+    "an agent carries at most {RUNS_AT_WORK} run at work at a time, a job testing or resting on its own \
+     background work counting for none"
   )
 }
 

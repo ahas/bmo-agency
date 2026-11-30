@@ -43,9 +43,9 @@ bmo use agency/role_agent_list --json '{"role": "coder"}'
 
 Answer: `{"items": [...]}`, each agent with every field of its row, its `fallbacks`, `followsSupervisor` and
 `carries` (whether a run stands let in on it now) and `busy` (whether it takes no other run now). An agent whose
-`busy` is false is free for an item even while it `carries` a job that rests in the machine's turn — testing,
-waiting for its deployment or waiting on its own background work — so an item waits on an agent only while its
-`busy` is true.
+`busy` is false is free for an item even while it `carries` a job that rests in the machine's turn — testing or
+waiting on its own background work — so an item waits on an agent only while its `busy` is true. A job between
+its stages, under review, or whose commit waits for its repository's batch deployment keeps its agent busy.
 
 ## agency/role_agent_show
 

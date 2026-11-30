@@ -1,8 +1,8 @@
 //! Which jobs stand in the machine's turn (docs/role-agents.md, 「When an agent is busy」): testing, waiting to
-//! test, deploying or waiting for their deployment. The testbed's lanes, a testing close's line, the job
-//! service's items under a close and the deployment of each commit a close handed over are read every few
-//! seconds, and each standing job's mark is kept on its row, where every reading of a busy agent leaves the seat
-//! of a marked job out.
+//! test, or resting on their own background work. The testbed's lanes, a testing close's line and the job
+//! service's items under a close are read every few seconds, and each standing job's mark is kept on its row,
+//! where every reading of a busy agent leaves the seat of a marked job out. A commit a close merged that waits for
+//! its repository's batch deployment marks no job: the job goes on to its review and its next stage meanwhile.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -52,10 +52,6 @@ const TESTBED: &str = "bmo-testbed";
 /// testbed's docs/deploy.md, 「The places」).
 const DECLARATION: &str = "testbed.toml";
 const DEPLOYED: &str = "deployed.json";
-const PROGRESS: &str = "deploy-progress.json";
-
-/// The outcome a deployment that put its commit live ends with.
-const LIVE: &str = "live";
 
 /// What `bmo-testbed status --json` prints, as far as the machine's turn reads it: the page of both lanes, and
 /// the close line of the repository it ran in, null outside one. The close line's entries are the testbed's own
@@ -79,12 +75,10 @@ struct CloseEntry {
 }
 
 /// One reading of the machine's turn: the checkouts that hold a lane or a close line's turn or wait in line for
-/// one, and the items whose close has handed over a commit that is not live yet. A reading that failed leaves its
-/// part empty.
+/// one. A reading that failed leaves its part empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
   pub checkouts: BTreeSet<String>,
-  pub awaiting_live: BTreeSet<i64>,
   /// The runs waiting on their own background work alone, their programs resting.
   pub parked: BTreeSet<String>,
 }
@@ -109,14 +103,9 @@ impl Reading {
     Ok(lanes.chain(close).map(|checkout| trimmed(checkout).to_owned()).collect())
   }
 
-  /// Whether a job working in `path` on `item` stands in the machine's turn: the testbed names its checkout or a
-  /// folder under it that no checkout of `others`, the other standing jobs', lies nearer to; or its item's close
-  /// waits for a commit that is not live yet.
-  pub fn holds(&self, path: Option<&str>, item: i64, others: &[&str]) -> bool {
-    if self.awaiting_live.contains(&item) {
-      return true;
-    }
-
+  /// Whether a job working in `path` stands in the machine's turn: the testbed names its checkout or a folder
+  /// under it that no checkout of `others`, the other standing jobs', lies nearer to.
+  pub fn holds(&self, path: Option<&str>, others: &[&str]) -> bool {
     let Some(path) = path.map(trimmed).filter(|path| !path.is_empty()) else {
       return false;
     };
@@ -140,29 +129,6 @@ fn within(inner: &str, outer: &str) -> bool {
 
 fn trimmed(path: &str) -> &str {
   path.trim().trim_end_matches('/')
-}
-
-/// Whether a commit a close handed over still waits to go live, by its repository's deployment record, naming the
-/// commit that runs, and its progress record, the run under way or the last one ended: it waits until the
-/// record's commit is it or, as `held` answers for that record's commit, holds it; and no longer once a run of
-/// that very commit ended other than live, since the close then sends its job back to work. A record that does
-/// not read and a `held` that cannot tell leave it waiting no longer, so its job is at work.
-pub fn waits_live(
-  commit: &str,
-  deployed: Option<&str>,
-  progress: Option<&Value>,
-  held: Option<bool>,
-) -> bool {
-  let run_of_it = progress.filter(|run| run["commit"].as_str() == Some(commit));
-
-  if run_of_it
-    .and_then(|run| run["ending"]["outcome"].as_str())
-    .is_some_and(|outcome| outcome != LIVE)
-  {
-    return false;
-  }
-
-  deployed.is_some_and(|deployed| deployed != commit) && held == Some(false)
 }
 
 /// The testbed declaration at a checkout's root, as far as the machine's turn reads it: the repository's name and
@@ -223,36 +189,6 @@ pub(crate) async fn local_checkouts(db: &DatabaseConnection) -> BTreeMap<String,
   }
 }
 
-/// Whether any commit an item's closes handed over still waits to go live, each read in a checkout of its own
-/// repository: the job's own checkout where its declaration gives that repository's name, else the one
-/// `checkouts` names for it, and the job's own for the summing pair. A repository with no checkout here leaves
-/// its commit waiting no longer.
-pub async fn any_waiting_live(
-  closes: &[Close],
-  own: &Path,
-  checkouts: &BTreeMap<String, PathBuf>,
-  home: &Path,
-) -> bool {
-  let own_name = declared_name(own);
-
-  for close in closes {
-    let Some(commit) = close.waiting() else { continue };
-    let checkout = match close.repository.as_deref() {
-      None => Some(own),
-      Some(repository) if own_name.as_deref() == Some(repository) => Some(own),
-      Some(repository) => checkouts.get(repository).map(PathBuf::as_path),
-    };
-
-    if let Some(checkout) = checkout
-      && waiting_live(checkout, commit, home).await
-    {
-      return true;
-    }
-  }
-
-  false
-}
-
 pub(crate) fn read_json(path: &Path) -> Option<Value> {
   serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
@@ -287,22 +223,6 @@ pub(crate) async fn live(checkout: &Path, commit: &str, home: &Path) -> Option<b
     true => Some(true),
     false => held_by(checkout, commit, &deployed).await,
   }
-}
-
-/// Whether the commit a close in `checkout` handed over still waits to go live, by its repository's deployment.
-pub async fn waiting_live(checkout: &Path, commit: &str, home: &Path) -> bool {
-  let Some(root) = deploy_root(checkout, home) else {
-    return false;
-  };
-  let deployed =
-    read_json(&root.join(DEPLOYED)).and_then(|record| record["commit"].as_str().map(str::to_owned));
-  let progress = read_json(&root.join(PROGRESS));
-  let held = match deployed.as_deref() {
-    Some(deployed) if deployed != commit => held_by(checkout, commit, deployed).await,
-    _ => None,
-  };
-
-  waits_live(commit, deployed.as_deref(), progress.as_ref(), held)
 }
 
 /// One job a reading may mark: running or under review, or marked still.
@@ -372,20 +292,13 @@ async fn closing(service: &JobService) -> Result<BTreeMap<i64, Vec<Close>>, Stri
   )
 }
 
-/// One pass: the machine's turn read and each standing job marked by it. The lanes are read once; a running
-/// job whose item's close in any repository is testing has its repository's close line read in its checkout,
-/// and a job whose item's closes wait for their commits to go live has each commit's deployment read, the
-/// repositories' checkouts read once a pass where a close names one. A test's ground reads nothing; a reading
+/// One pass: the machine's turn read and each standing job marked by it. A test's ground reads nothing; a reading
 /// that fails marks nothing from it, so a job no reading names is at work.
-pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data_root: &Path, home: &Path) {
+pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data_root: &Path) {
   if crate::job_end::test_ground(vars) {
     return;
   }
 
-  let jobs = match standing(db).await {
-    Ok(jobs) => jobs,
-    Err(why) => return eprintln!("machine turn: the standing jobs were not read: {}", why.detail),
-  };
   let closes = match JobService::of(vars) {
     Some(service) => closing(&service).await.unwrap_or_else(|why| {
       eprintln!("machine turn: the items under a close were not read: {why}");
@@ -394,19 +307,36 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data
     }),
     None => BTreeMap::new(),
   };
-  let mut reading = Reading {
-    parked: parked(),
-    ..Reading::default()
+  let lanes = testing(data_root).await.unwrap_or_else(|why| {
+    eprintln!("machine turn: the testbed's lanes were not read: {why}");
+
+    BTreeSet::new()
+  });
+  let reading = match read(db, &closes, lanes).await {
+    Ok(reading) => reading,
+    Err(why) => return eprintln!("machine turn: the standing jobs were not read: {}", why.detail),
   };
 
-  match testing(data_root).await {
-    Ok(checkouts) => reading.checkouts.extend(checkouts),
-    Err(why) => eprintln!("machine turn: the testbed's lanes were not read: {why}"),
+  if let Err(why) = mark(db, &reading).await {
+    eprintln!("machine turn: the jobs were not marked: {}", why.detail);
   }
+}
 
-  let mut checkouts = None;
+/// The machine's turn as it stands, from the testbed's `lanes` and the items' `closes` by item: the lanes' checkouts,
+/// the runs resting on their own background work, and, for a running job whose item's close in any repository is
+/// testing, its repository's close line read in its checkout. A close whose commit waits for its deployment adds
+/// nothing.
+pub async fn read(
+  db: &DatabaseConnection,
+  closes: &BTreeMap<i64, Vec<Close>>,
+  lanes: BTreeSet<String>,
+) -> Result<Reading, Fault> {
+  let mut reading = Reading {
+    checkouts: lanes,
+    parked: parked(),
+  };
 
-  for job in &jobs {
+  for job in standing(db).await? {
     let (Some(path), Some(closes)) = (job.path.as_deref(), closes.get(&job.item)) else {
       continue;
     };
@@ -417,24 +347,9 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data
         Err(why) => eprintln!("machine turn: the close line at {path} was not read: {why}"),
       }
     }
-
-    if !closes.iter().any(|close| close.waiting().is_some()) {
-      continue;
-    }
-
-    if checkouts.is_none() && closes.iter().any(|close| close.repository.is_some()) {
-      checkouts = Some(local_checkouts(db).await);
-    }
-
-    if any_waiting_live(closes, Path::new(path), checkouts.as_ref().unwrap_or(&BTreeMap::new()), home).await
-    {
-      reading.awaiting_live.insert(job.item);
-    }
   }
 
-  if let Err(why) = mark(db, &reading).await {
-    eprintln!("machine turn: the jobs were not marked: {}", why.detail);
-  }
+  Ok(reading)
 }
 
 /// Each standing job marked by the reading, and a job no longer running or under review unmarked; answers the
@@ -451,7 +366,7 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
 
   for job in &jobs {
     let in_turn = matches!(job.state.as_str(), "running" | "reviewing")
-      && (reading.holds(job.path.as_deref(), job.item, &paths)
+      && (reading.holds(job.path.as_deref(), &paths)
         || job.run.as_ref().is_some_and(|run| reading.parked.contains(run)));
 
     if in_turn != job.marked {

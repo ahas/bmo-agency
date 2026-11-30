@@ -134,7 +134,7 @@ is and which one a run takes is `docs/role-agents.md`.
   a question or a rework of its review — goes out on that lease without asking again, so no request of
   another job, however long it has waited, is let in on the job's agent between the job's turns
   (`docs/role-agents.md`, 「Which agent a run takes」). Only while the job stands in the machine's turn —
-  testing, waiting to test, deploying or waiting for its deployment — is another job let in on its agent
+  testing, waiting to test or waiting on its own background work — is another job let in on its agent
   beside it, the job keeping its lease all the same (`docs/role-agents.md`, 「When an agent is busy」).
 - **A job's lease is given back when that job ends,** however it ended: its turn's end, its stop
   (`docs/api.md`, 「assignments and jobs」) or its reap as a job whose process went away. Every write of a

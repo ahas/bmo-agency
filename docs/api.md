@@ -2993,9 +2993,7 @@ kind, event and code); the question a reply settled on its recommendation is rea
 `POST /items`, `POST /items/{itemId}/notes` and `PATCH /items/{itemId}`; every few seconds, for the jobs standing
 in the machine's turn (`docs/role-agents.md`, 「When an agent is busy」), the job service's `GET /items` with
 `label` `close-phase` and the testbed's lanes as `bmo-testbed status --json` prints them, read through the
-types of the testbed's published client `bmo-testbed-client`, and, for a job whose commit waits to go live, its
-repository's deployment record `deployed.json` and progress record `deploy-progress.json` under the deploy root
-the testbed declaration in its checkout names; every few seconds, for a deployment that did not go live
+types of the testbed's published client `bmo-testbed-client`; every few seconds, for a deployment that did not go live
 (`docs/agent-control.md`, 「A deployment's start and its end are told」), the progress record under the deploy
 root of every repository agency holds on this machine, the user manager's `systemctl --user is-active` for a
 run's unit, and that unit's journal through `journalctl --user`, its last lines and the testbed's event line

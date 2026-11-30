@@ -267,26 +267,26 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   is refused 409 `agent-busy` with a sentence naming the rule, the limit of one and what it carries.
 - **An agent is busy while a run it carries is at work.** It carries a run while a slot request let in on it
   stands active, and any run but a job's is at work for as long as it stands.
-- **A job is at work except while it stands in the machine's turn,** in one of five states and in no other:
+- **A job is at work except while it stands in the machine's turn,** in one of three states and in no other:
   - testing, or waiting to test: its checkout holds a lane of the testbed's turn or its repository's close
     line, or waits in line for one, as the testbed's own record names the checkout's root;
-  - deploying, or waiting for its deployment: its close has handed its commit over and waits for it to go
-    live, the deployment of that commit under way or not yet begun, whether the close still runs in the job's
-    turn or the turn has ended under review;
   - waiting on its own background work: its program has ended its turn and rests, and its round waits only for
     the notice of work the turn left running in the background — a long test run, a subagent, a workflow — which
     wakes the program in the same job (`docs/agent-control.md`, 「Words that arrive while a turn is working」).
     The round's own watch says so as it reads the pane, so the job stands in the machine's turn from the look the
     program is found resting with such work still to come until the look it is found working again.
 
-  Writing, reading, a review round, a question waiting on the owner and every other state are work, and keep
-  its agent busy as long as the job stands.
+  Writing, reading, a review round, a question waiting on the owner, the pause between one stage and the next
+  and every other state are work, and keep its agent busy as long as the job stands. A commit its close merged
+  and that waits for its repository's batch deployment is among them: a close ends at the merge, the batch
+  deployment is the supervisor's and waits on no job, and the job meanwhile writes its report, stands under
+  review and takes its next stage or rework in the same session.
 - **An agent whose every job stands in the machine's turn is free for another job.** The queue's notice offers
   it its next awaiting item, one whose checkout is free (`docs/agent-control.md`, 「An item's change is told to
   its orderer」), and a launch onto it goes through. The new job is a session of its own in its own checkout,
   on the same agent's road.
 - **Each job keeps its agent, its seat, its session, its role and its road throughout.** When a job's test
-  ends, or its deployment ends not live and it goes back to work, it simply goes on, so an agent may carry two
+  ends, or its background work wakes it, it simply goes on, so an agent may carry two
   jobs or more at once; it is offered nothing new until every job it carries stands in the machine's turn
   again. A job standing in the machine's turn counts against no cap (`docs/role-slots.md`, 「The cap」).
 - **Which jobs stand in the machine's turn is read, never guessed** from a job's tool lines or its command
@@ -307,19 +307,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   `close-phase` and `close-commit` with no repository sums them up, and is read alone only on an item that
   carries no repository's pair, where `waiting-live` stands for a commit an older close left. A label alone
   marks no job, since one outlives the close that wrote it: `testing` in any pair only sends agency to the
-  close line, and every pair reading `waiting-batch` or `waiting-live` sends it to the deployment of the commit
-  that pair names. The job stands in the machine's turn while any of them is not live.
-- **A handed-over commit waits while its repository's deployment says it is not live.** Agency reads the
-  repository's deploy root from the `[deploy]` table of the testbed declaration in a checkout of that
-  repository, and under it the deployment record, which names the commit that runs, and the progress record,
-  which names the run under way or the last one ended, with its outcome (the testbed's `docs/deploy.md`, 「The
-  places」). The checkout is the job's own where its declaration gives that repository's name, else the base
-  checkout of the repository row on this machine that goes by that name: the name the declaration in its base
-  checkout gives, else the row's own (`docs/repositories.md`). The summing pair is read in the job's own
-  checkout. The commit no longer waits once the record's commit is that commit or one that holds it, as git
-  answers in that checkout, and no longer once a run of that very commit ended other than live, since the close
-  then sends the job back to work. A repository with no checkout here, a checkout with no deploy root, a record
-  that does not read and a git that cannot tell leave that commit waiting no longer.
+  close line, and a pair reading `waiting-batch` or `waiting-live` marks nothing, its job at work.
 - **Each job's mark is kept on its row until the next reading.** A reading that fails marks nothing, so a job
   no reading names is at work.
 
