@@ -1,6 +1,7 @@
 //! Agency's own switches (docs/api.md, 「settings」): the research supervisor, the downgrade return, the
 //! console secrets the DeepSeek top-up reads its card from and signs in with, and the minutes between two flushes
-//! of the deploy queue, read and changed. Each of the four stands on the delegation chain's platform link, which
+//! of the deploy queue, read and changed, and the queue notices' spans and sizes (`crate::notice_settings`), each
+//! in its own settings row. The first four each stand on the delegation chain's platform link, which
 //! the administrator's account writes; where no account service is named, the settings row it stood under before
 //! the value moved is its ground. No switch warms
 //! or stops everything at once: a supervisor's warming is its own row's (docs/keepalive-schedule.md).
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 use super::{Call, Refused, Route, answer};
 use crate::chain_settings::{self, Standing};
 use crate::lines::token::research_supervisor;
+use crate::notice_settings::{self, NoticeSetting};
 use crate::places::Ground;
 use crate::watches::deploy_flush;
 
@@ -63,6 +65,10 @@ async fn view(ground: &Ground) -> Result<Value, Refused> {
   }
 
   switches["deployFlushMinutes"] = json!(deploy_flush::minutes(ground).await);
+
+  for setting in &notice_settings::ALL {
+    switches[setting.field] = json!(setting.in_force(&ground.db).await);
+  }
 
   Ok(switches)
 }
@@ -150,11 +156,39 @@ async fn change_flush_minutes(ground: &Ground, asked: &Value) -> Result<(), Refu
   }
 }
 
+// A queue notice's setting written as asked: a whole number no smaller than its least, or null for its default.
+async fn change_notice_setting(
+  ground: &Ground,
+  setting: &NoticeSetting,
+  asked: &Value,
+) -> Result<(), Refused> {
+  let value = match asked {
+    Value::Null => None,
+    Value::Number(number) if number.as_u64().is_some_and(|value| setting.takes(value)) => number.as_u64(),
+    _ => {
+      let refusal = format!(
+        "The setting {} is a whole number no smaller than {}, or null for its default.",
+        setting.field,
+        setting.least()
+      );
+
+      return Err(Refused::new(StatusCode::BAD_REQUEST, refusal).with_field(setting.field));
+    }
+  };
+
+  setting
+    .write(&ground.db, value)
+    .await
+    .map_err(|why| Refused::failed(why).with_field(setting.field))
+}
+
 /// Agency's own switches changed as the body names them: the research supervisor, a supervisor the store
 /// holds, or null for none; the DeepSeek top-up's card and login secrets, each a console secret's name, or null
 /// for none; the minutes between two flushes of the deploy queue, a positive whole number, or null for the
-/// policy's. Each is written on the chain's platform link in the administrator's name, or into the settings row
-/// where no account service is named. A switch the body leaves out stands as it is.
+/// policy's; and each of the queue notices' spans and sizes, a whole number no smaller than its least, or null for its
+/// default. Each of the first four is written on the chain's platform link in the administrator's name, or into the
+/// settings row where no account service is named; each of the rest into its own settings row, the queue's standing
+/// then cut by them from the next notice. A switch the body leaves out stands as it is.
 pub struct SettingsWrite;
 
 impl Route for SettingsWrite {
@@ -178,6 +212,14 @@ impl Route for SettingsWrite {
     if let Some(asked) = body.get("deployFlushMinutes") {
       change_flush_minutes(&ground, asked).await?;
     }
+
+    for setting in &notice_settings::ALL {
+      if let Some(asked) = body.get(setting.field) {
+        change_notice_setting(&ground, setting, asked).await?;
+      }
+    }
+
+    crate::job_notices::read_catalogue_settings(&ground.db).await;
 
     Ok(answer(StatusCode::OK, view(&call.shared_ground()).await?))
   }

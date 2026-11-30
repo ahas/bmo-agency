@@ -623,7 +623,7 @@ async fn told(
       .map_err(fault);
     }
     Keep::Kept => None,
-    Keep::Standing => Some(now + i64::try_from(JOB_NOTICES.retell_seconds * 1000).unwrap_or(i64::MAX / 2)),
+    Keep::Standing => Some(now + crate::notice_settings::NOTICE_RETELL_SECONDS.millis(db).await),
   };
 
   run(

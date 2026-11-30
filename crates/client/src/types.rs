@@ -1876,6 +1876,33 @@ pub struct Settings {
   pub deepseek_login_secret: Option<String>,
   /// The minutes between two flushes of the deploy queue in force: the owner's, else the policy's.
   pub deploy_flush_minutes: i64,
+  /// The most waiting items the queue's standing lists, or null for every one.
+  #[serde(default)]
+  pub standing_most_items: Option<u64>,
+  /// How long the queue's standing a minute pass read is carried, in seconds.
+  #[serde(default)]
+  pub standing_fresh_seconds: Option<u64>,
+  /// How long a standing notice waits after it was last told before it is told again, in seconds.
+  #[serde(default)]
+  pub notice_retell_seconds: Option<u64>,
+  /// How long after a change the sender waits before it owes a notice not owed yet, in seconds.
+  #[serde(default)]
+  pub notice_owe_grace_seconds: Option<u64>,
+  /// How long after it was last told a waiting job is told again, in seconds.
+  #[serde(default)]
+  pub wait_retell_seconds: Option<u64>,
+  /// How long a job waits before the owner is told of its wait as well, in seconds.
+  #[serde(default)]
+  pub wait_raise_seconds: Option<u64>,
+  /// How long a job stands starting before its orderer is told once more, in seconds.
+  #[serde(default)]
+  pub starting_seconds: Option<u64>,
+  /// How long a commit waits for its batch deployment before it is told as not going live, in minutes.
+  #[serde(default)]
+  pub deploy_stale_minutes: Option<u64>,
+  /// How many of a failed deployment's journal lines its notice carries.
+  #[serde(default)]
+  pub deploy_journal_lines: Option<u64>,
 }
 
 /// SupervisorSettings: a supervisor as its settings page shows it.
@@ -3609,6 +3636,33 @@ pub struct SettingsAsk {
   /// The minutes between two flushes of the deploy queue, a positive whole number, or null for the policy's.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub deploy_flush_minutes: Option<Value>,
+  /// The most waiting items the queue's standing lists, or null for every one: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub standing_most_items: Option<Value>,
+  /// How long the queue's standing a minute pass read is carried, in seconds: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub standing_fresh_seconds: Option<Value>,
+  /// How long a standing notice waits after it was last told before it is told again, in seconds: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub notice_retell_seconds: Option<Value>,
+  /// How long after a change the sender waits before it owes a notice not owed yet, in seconds: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub notice_owe_grace_seconds: Option<Value>,
+  /// How long after it was last told a waiting job is told again, in seconds: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub wait_retell_seconds: Option<Value>,
+  /// How long a job waits before the owner is told of its wait as well, in seconds: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub wait_raise_seconds: Option<Value>,
+  /// How long a job stands starting before its orderer is told once more, in seconds: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub starting_seconds: Option<Value>,
+  /// How long a commit waits for its batch deployment before it is told as not going live, in minutes: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub deploy_stale_minutes: Option<Value>,
+  /// How many of a failed deployment's journal lines its notice carries: a whole number no smaller than its least, or null for its default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub deploy_journal_lines: Option<Value>,
 }
 
 /// A supervisor's sleep setting (docs/sleep.md, 「Its setting」): whether it sleeps and its own hour, none for the

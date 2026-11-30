@@ -81,6 +81,7 @@ pub mod keepalive {
 pub mod lines;
 pub mod local_ai;
 pub mod mcp;
+pub mod notice_settings;
 pub mod openapi;
 pub mod order;
 pub mod order_run;

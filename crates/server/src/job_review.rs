@@ -9,7 +9,6 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{JobReviewAsk, JobReviewed, ReviewPosition};
 use policy::fill_marks;
-use policy::job_notices::JOB_NOTICES;
 use policy::job_review::JOB_REVIEW;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
@@ -691,7 +690,7 @@ pub async fn unowed_checks(
     return Ok(0);
   }
 
-  let grace = i64::try_from(JOB_NOTICES.owe_grace_seconds * 1000).unwrap_or(i64::MAX / 2);
+  let grace = crate::notice_settings::NOTICE_OWE_GRACE_SECONDS.millis(db).await;
   let rows = store::all(
     db,
     &format!(

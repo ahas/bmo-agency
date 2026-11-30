@@ -318,7 +318,8 @@ async fn tell(
     rooms.insert(None, vec![]);
   }
 
-  let journal = units.last_lines(&failure.unit, JOB_NOTICES.deploy_journal_lines).await;
+  let lines = crate::notice_settings::DEPLOY_JOURNAL_LINES.count(db).await;
+  let journal = units.last_lines(&failure.unit, lines).await;
 
   owe_by_room(db, vars, rooms, |items, orderer| {
     job_notices::deploy_failed(failure, items, &journal, orderer)

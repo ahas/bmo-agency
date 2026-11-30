@@ -199,7 +199,7 @@ pub async fn told(
     .map_err(|why| why.detail)?
     .and_then(|kept| serde_json::from_str(&kept).ok())
     .unwrap_or_default();
-  let bound = JOB_NOTICES.deploy_stale_minutes * 60_000;
+  let bound = crate::notice_settings::DEPLOY_STALE_MINUTES.whole(db).await.saturating_mul(60_000);
   let mut state = State::default();
 
   for (repository, waits) in waiting {

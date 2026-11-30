@@ -1783,10 +1783,10 @@ new login the same way where it names neither, a name another account holds 409 
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, and the deploy queue's flush minutes. |
+| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, and the queue notices' spans and sizes. |
 | PATCH | `/settings` | Change agency's switches. |
 
-- **These four switches are agency's own settings rows**, read and written here; the read and the write ask
+- **These switches are agency's own settings rows**, read and written here; the read and the write ask
   nobody. The research supervisor stands for a person too, where the authority resolves one on its chain for
   them (below).
 - **`researchSupervisor`** names the supervisor whose brain a run of the search or browse line writes into
@@ -1815,6 +1815,25 @@ new login the same way where it names neither, a name another account holds 409 
   stands at the platform alone. It is the owner's to change at any time, with no code change and no
   deployment, and the next read of the flush's clock takes it. `PATCH /settings` takes a positive whole
   number, or null to return to the policy's; anything else is refused 400 with `field`.
+- **The queue notices' spans and sizes** (`docs/agent-control.md`, 「An item's change is told to its orderer」)
+  stand at the platform alone, each a settings row of its own name in snake case, read from the store at each use,
+  so a change holds from the next notice with no restart and no deployment. The read answers each as it is in
+  force, the policy's default where no row says one; `PATCH /settings` takes a positive whole number for each, no
+  smaller than its least, or null to return to its default; anything else is refused 400 with `field`.
+  - `standingMostItems`: the most waiting items the queue's standing lists (「Every queue notice carries the
+    queue's standing」 there). Its default is none, every waiting item listed, which the read answers as null.
+  - `standingFreshSeconds`: how long the standing a minute pass read is carried, five minutes by default.
+  - `noticeRetellSeconds`: how long a standing notice waits after it was last told before it is told again, five
+    minutes by default; its least is the sender's pass.
+  - `noticeOweGraceSeconds`: how long after a job's end, a check of its review coming due or its wait beginning the
+    sender waits before it owes a notice not owed yet, two minutes by default; its least is one second past the
+    receiver's answer wait.
+  - `waitRetellSeconds` and `waitRaiseSeconds`: how long a waiting job waits before it is told again, fifteen
+    minutes by default, and before the owner is told as well, an hour by default.
+  - `startingSeconds`: how long a job stands starting before it is told once more, fifteen minutes by default.
+  - `deployStaleMinutes`: how long a commit waits for its batch deployment before it is told as not going live,
+    six hours by default.
+  - `deployJournalLines`: how many of a failed deployment's journal lines its notice carries, twenty by default.
 
 ### repositories, prefix-checks and room-holdings
 

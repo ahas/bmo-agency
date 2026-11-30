@@ -172,6 +172,43 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_turns
 
   assert_eq!(switches["deployFlushMinutes"], policy);
 
+  // The queue notices' spans and sizes: each its default at first, the standing's most none; the owner's once set,
+  // anything but a whole number at least its least refused by its field, and null returning to its default.
+  let notices = &policy::job_notices::JOB_NOTICES;
+  let (_, switches) = get(port, token, "/settings").await;
+
+  assert_eq!(switches["standingMostItems"], Value::Null, "{switches}");
+  assert_eq!(switches["noticeRetellSeconds"], notices.retell_seconds, "{switches}");
+  assert_eq!(switches["deployJournalLines"], notices.deploy_journal_lines, "{switches}");
+
+  let (status, switches) =
+    patch(port, token, "/settings", json!({ "standingMostItems": 3, "waitRaiseSeconds": 600 })).await;
+
+  assert_eq!(
+    (status, &switches["standingMostItems"], &switches["waitRaiseSeconds"]),
+    (200, &json!(3), &json!(600)),
+    "{switches}"
+  );
+
+  let too_soon = notices.send_seconds - 1;
+
+  for (field, wrong) in [
+    ("standingMostItems", json!(0)),
+    ("standingMostItems", json!("3")),
+    ("waitRaiseSeconds", json!(-5)),
+    ("noticeRetellSeconds", json!(too_soon)),
+  ] {
+    let (status, refused) = patch(port, token, "/settings", json!({ field: wrong })).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some(field)), "{wrong}: {refused}");
+  }
+
+  let (_, switches) =
+    patch(port, token, "/settings", json!({ "standingMostItems": null, "waitRaiseSeconds": null })).await;
+
+  assert_eq!(switches["standingMostItems"], Value::Null);
+  assert_eq!(switches["waitRaiseSeconds"], notices.wait_raise_seconds);
+
   // A reset point is kept for it, which its removal takes with it.
   scratch
     .run(

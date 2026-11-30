@@ -32,13 +32,85 @@ pub fn instruction(event: &str, number: i64, orderer: &Orderer, summary: String,
   })
 }
 
+/// The queue's standing as a minute pass read it (docs/agent-control.md, 「Every queue notice carries the queue's
+/// standing」): its lines above the waiting items, their heading last, and the line of each waiting item in the
+/// queue's order.
+#[derive(Clone, Debug, Default)]
+pub struct Catalogue {
+  pub lines: Vec<String>,
+  pub waiting: Vec<String>,
+}
+
+impl Catalogue {
+  /// The standing as a notice carries it: every waiting item where `most` is none, else the first `most` and a line
+  /// counting the rest where some are left out.
+  pub fn text(&self, most: Option<usize>) -> String {
+    let words = &JOB_NOTICES.catalogue;
+    let shown = most.unwrap_or(usize::MAX).min(self.waiting.len());
+    let mut lines: Vec<&str> = self.lines.iter().map(String::as_str).collect();
+
+    if self.waiting.is_empty() {
+      lines.push(&words.waiting_none);
+    }
+
+    lines.extend(self.waiting[..shown].iter().map(String::as_str));
+
+    let left_out = (shown < self.waiting.len())
+      .then(|| fill_marks(&words.left_out, &[("n", &(self.waiting.len() - shown).to_string())]));
+
+    lines.extend(left_out.as_deref());
+    lines.join("\n")
+  }
+}
+
+/// The settings a carried standing is cut by: how long it is carried, in milliseconds, and the most waiting items
+/// it lists, none for every one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CatalogueSettings {
+  pub fresh_ms: i64,
+  pub most: Option<usize>,
+}
+
+impl CatalogueSettings {
+  /// The settings in force, read from the store (crate::notice_settings).
+  pub async fn read(db: &impl sea_orm::ConnectionTrait) -> Self {
+    use crate::notice_settings::{STANDING_FRESH_SECONDS, STANDING_MOST_ITEMS};
+
+    Self {
+      fresh_ms: STANDING_FRESH_SECONDS.millis(db).await,
+      most: STANDING_MOST_ITEMS
+        .in_force(db)
+        .await
+        .map(|most| usize::try_from(most).unwrap_or(usize::MAX)),
+    }
+  }
+}
+
+impl Default for CatalogueSettings {
+  fn default() -> Self {
+    Self {
+      fresh_ms: i64::try_from(JOB_NOTICES.catalogue.fresh_seconds.saturating_mul(1000)).unwrap_or(i64::MAX),
+      most: None,
+    }
+  }
+}
+
 // The queue's standing as the minute pass last read it, and when, which every queue notice carries under its order
-// while it is fresh (docs/agent-control.md, 「Every queue notice carries the queue's standing」).
-static CATALOGUE: std::sync::Mutex<Option<(i64, String)>> = std::sync::Mutex::new(None);
+// while it is fresh; and the settings it is cut by, as the store last answered them.
+static CATALOGUE: std::sync::Mutex<Option<(i64, Catalogue)>> = std::sync::Mutex::new(None);
+static CATALOGUE_SETTINGS: std::sync::Mutex<Option<CatalogueSettings>> = std::sync::Mutex::new(None);
 
 /// The queue's standing the minute pass read at `at`, in epoch milliseconds, kept for the notices that follow.
-pub fn hold_catalogue(at: i64, text: String) {
-  *CATALOGUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((at, text));
+pub fn hold_catalogue(at: i64, catalogue: Catalogue) {
+  *CATALOGUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((at, catalogue));
+}
+
+/// The settings the standing is cut by read from the store and kept for the notices that follow: by every minute
+/// pass, and by `PATCH /settings` as it changes one, so a change holds from the next notice.
+pub async fn read_catalogue_settings(db: &impl sea_orm::ConnectionTrait) {
+  let read = CatalogueSettings::read(db).await;
+
+  *CATALOGUE_SETTINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(read);
 }
 
 /// A queue notice's order as it goes to its orderer: its next step under it, by its event's kind, and the queue's
@@ -52,14 +124,19 @@ pub fn told(event: &str, order: String) -> String {
   with_catalogue(order, crate::now_ms())
 }
 
-/// An order with the queue's standing under it, where the standing held is no older than the policy's freshness at
-/// `now`; the order as it stands otherwise.
+/// An order with the queue's standing under it, where the standing held is no older than its freshness at `now`;
+/// the order as it stands otherwise.
 pub fn with_catalogue(order: String, now: i64) -> String {
   let held = CATALOGUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-  let fresh = i64::try_from(JOB_NOTICES.catalogue.fresh_seconds.saturating_mul(1000)).unwrap_or(i64::MAX);
+  let settings = CATALOGUE_SETTINGS
+    .lock()
+    .unwrap_or_else(std::sync::PoisonError::into_inner)
+    .unwrap_or_default();
 
   match held {
-    Some((at, text)) if now.saturating_sub(at) <= fresh => format!("{order}\n\n{text}"),
+    Some((at, catalogue)) if now.saturating_sub(at) <= settings.fresh_ms => {
+      format!("{order}\n\n{}", catalogue.text(settings.most))
+    }
     _ => order,
   }
 }
@@ -664,7 +741,7 @@ pub async fn long_starts(
   }
 
   let now = crate::now_ms();
-  let span = i64::try_from(JOB_NOTICES.starting_seconds * 1000).unwrap_or(i64::MAX / 2);
+  let span = crate::notice_settings::STARTING_SECONDS.millis(db).await;
   let rows = store::all(
     db,
     r#"SELECT "id", "started_at", "held_for" FROM "jobs" WHERE "state" = 'starting' AND "item_id" > 0
@@ -716,7 +793,7 @@ pub async fn unowed_waits(
     return Ok(0);
   }
 
-  let grace = i64::try_from(JOB_NOTICES.owe_grace_seconds * 1000).unwrap_or(i64::MAX / 2);
+  let grace = crate::notice_settings::NOTICE_OWE_GRACE_SECONDS.millis(db).await;
   let rows = store::all(
     db,
     r#"SELECT "id", "held_for" FROM "jobs" WHERE "held_for" IS NOT NULL AND "wait_unowed_at" <= $1
@@ -774,8 +851,8 @@ pub async fn long_waits(
   .await
   .map_err(fault)?;
 
-  let retell = now - JOB_NOTICES.wait_retell_seconds.saturating_mul(1000);
-  let raise = now - JOB_NOTICES.wait_raise_seconds.saturating_mul(1000);
+  let retell = now - crate::notice_settings::WAIT_RETELL_SECONDS.millis(db).await;
+  let raise = now - crate::notice_settings::WAIT_RAISE_SECONDS.millis(db).await;
   let rows = store::all(
     db,
     r#"SELECT "id", "held_for", "wait_since", "wait_told_at", "wait_raised_at" FROM "jobs"

@@ -71,7 +71,8 @@ deploy_started_order = "A deployment of {repository} at commit {commit} (unit {u
 deploy_by_flush = ", started by the hourly flush of the deploy queue"
 # Commits waiting for their repositories' batch deployments that are not going live (docs/agent-control.md, 「The
 # deploy queue is flushed every hour」): a repository no deployment of this machine puts live, told at once; and a
-# commit still waiting `deploy_stale_minutes` after the first flush read it waiting, told once. `{repository}`,
+# commit still waiting `deploy_stale_minutes`, the default of agency's setting `deployStaleMinutes`, after the first
+# flush read it waiting, told once. `{repository}`,
 # `{why}`, one of the `deploy_why_*` words, `{hours}`, how long the longest of them has waited, and `{items}`, each
 # waiting item as `deploy_stalled_item` gives it with `{item}`, `{title}` and `{commit}`, joined by a semicolon.
 deploy_undeployable_order = "Commits wait for {repository}'s batch deployment, and no deployment of this machine puts {repository} live: {why}. The waiting items: {items}\nNothing goes live until a deployment of {repository} is declared or it is put live another way; tell the owner, and close each item once its commit is live."
@@ -89,7 +90,8 @@ deploy_why_asked = "every flush asks its deployment, and none has put the commit
 # it carries in the room, each as `deploy_failed_item` gives it with `{item}` and `{title}`, else
 # `deploy_failed_no_items`, and `{journal}`, the last lines of its unit's journal. The words stand in for a run cut
 # off with no outcome, one that named no stage, and one that gave no reason. How often the progress records are
-# read, and how many lines of a unit's journal the order carries.
+# read, and how many lines of a unit's journal the order carries, the default of agency's setting
+# `deployJournalLines`.
 deploy_failed_order = "The deployment of {repository} at commit {commit} (unit {unit}) ended {outcome} without going live, in the stage {stage}: {reason}\nThe waiting items it carries: {items}\nThe last lines of its journal:\n{journal}"
 deploy_failed_item = "#{item} ({title})"
 deploy_failed_no_items = "none of the items waiting for this repository's batch deployment"
@@ -103,7 +105,8 @@ question_order = "A run asked question #{question} on item #{item}: {text}\nChoi
 question_handed_order = "Your minute on question #{question} on item #{item} passed, so the job service put it to the owner as the job wrote it; he has a minute before its recommendation, if any, settles it. Tell him of it in his chat now, in his language: {text}\nChoices: {choices}"
 waiting_order = "The job of item #{item} on {worker} waits: {why}\n\nIt goes on by itself once it can."
 # A wait told again and raised (docs/agent-control.md, 「A long wait is told again and raised」): how long after it was
-# last told a job still waiting is told again, and how long it waits before the owner is told as well, in seconds;
+# last told a job still waiting is told again, and how long it waits before the owner is told as well, in seconds,
+# the defaults of agency's settings `waitRetellSeconds` and `waitRaiseSeconds`;
 # what each says, `{item}`, `{worker}`, `{minutes}` and `{why}`.
 wait_retell_seconds = 900
 wait_raise_seconds = 3600
@@ -112,7 +115,8 @@ waiting_long_order = "The job of item #{item} on {worker} has waited {minutes} m
 # A job whose first turn went out: `{item}`, `{worker}`, `{agent}`, `{road}` and `{minutes}`, how long it stood
 # starting.
 started_order = "The job of item #{item} started on {worker} as {agent} ({road}), after {minutes} minutes starting."
-# A job standing `starting` past `starting_seconds`, told once to its orderer: `{item}`, `{worker}`, `{minutes}` and
+# A job standing `starting` past `starting_seconds`, the default of agency's setting `startingSeconds`, told once to
+# its orderer: `{item}`, `{worker}`, `{minutes}` and
 # `{why}`, what it waits for as it stands now.
 starting_order = "The job of item #{item} on {worker} has stood starting for {minutes} minutes: {why}"
 starting_seconds = 900
@@ -137,8 +141,9 @@ question_settled_item = " on item #{item}"
 # `{job}`, `{item}`, `{worker}`, `{outcome}` and `{room}`.
 failed_order = "The job {job} of item #{item} on {worker} ended {outcome} in room {room}."
 # Agency's outbox: how often its sender sends what is due; the wait after a failed try, doubled after each
-# failure up to the most; how long a standing notice waits after it was last told before it is told again; and
-# how long one try waits for the receiver's answer.
+# failure up to the most; how long a standing notice waits after it was last told before it is told again, the
+# default of agency's setting `noticeRetellSeconds` (docs/api.md, 「settings」); and how long one try waits for the
+# receiver's answer.
 send_seconds = 5
 # A notice told once is held until the receiver says a turn carried it: how often its instruction's state is asked,
 # how many times one the receiver let go without a turn is told again, and how long it is held at most, in seconds.
@@ -150,16 +155,17 @@ retry_most_seconds = 300
 retell_seconds = 300
 answer_seconds = 30
 # How long after a job's end, a check of its review coming due or its wait beginning, the sender waits before it
-# owes a notice of it that was not owed yet itself: past the time the change's own path takes to owe it.
+# owes a notice of it that was not owed yet itself: past the time the change's own path takes to owe it. The
+# default of agency's setting `noticeOweGraceSeconds`.
 owe_grace_seconds = 120
 
 # The queue's standing every queue notice carries under its order (docs/agent-control.md, 「Every queue notice
 # carries the queue's standing」): the idle agents and every waiting item with why it does not start, read by the
-# queue's minute pass and carried while it is no older than `fresh_seconds`, the waiting items listed up to
-# `most_items` in the queue's order.
+# queue's minute pass and carried while it is no older than `fresh_seconds`, the default of agency's setting
+# `standingFreshSeconds` (docs/api.md, 「settings」). Every waiting item is listed in the queue's order unless the
+# setting `standingMostItems` names a most, and `left_out` counts the rest only where some are left out.
 [catalogue]
 fresh_seconds = 300
-most_items = 15
 heading = "The queue as it stands ({at}):"
 idle_heading = "Idle agents:"
 idle_none = "- none"

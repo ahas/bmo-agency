@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use agency_server::agent_roles::job_role;
+use agency_server::job_notices::Catalogue;
 use agency_server::queue::orderer::Orderer;
 use agency_server::queue::settings;
 use agency_server::role_agents::RoleAgent;
@@ -136,7 +137,7 @@ fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_
   assert!(why.wants_room());
   assert!(why.text.contains("coder-a (the engine of opus stands aside: loading)"), "{}", why.text);
 
-  let listed = catalogue(&held, 0);
+  let listed = catalogue(&held, 0).text(None);
 
   assert!(
     listed.contains("- coder-a (coder, opus): the engine of opus stands aside: loading"),
@@ -1391,7 +1392,7 @@ fn the_catalogue_names_the_idle_agents_and_why_each_waiting_item_does_not_start(
     paused: vec![paused],
     ..standing(vec![no_checkout, no_model, busy, ready], &["w1"])
   };
-  let text = catalogue(&standing, 0);
+  let text = catalogue(&standing, 0).text(None);
   let lines: Vec<&str> = text.lines().collect();
 
   assert!(lines.contains(&"- coder-free (coder, model-a)"), "{text}");
@@ -1417,7 +1418,7 @@ fn the_catalogue_names_the_idle_agents_and_why_each_waiting_item_does_not_start(
 
   held.open[3].waiting_why = Some("waits for the owner's review of #3".to_owned());
 
-  let text = catalogue(&held, 0);
+  let text = catalogue(&held, 0).text(None);
 
   assert!(
     text.lines().any(|line| line.starts_with("- #1 ")
@@ -1426,14 +1427,79 @@ fn the_catalogue_names_the_idle_agents_and_why_each_waiting_item_does_not_start(
   );
 }
 
-// "carried while it is no older than the policy's freshness"
+// "carried while it is no older than its freshness"
 #[test]
 fn a_notice_carries_the_standing_while_it_is_fresh_and_its_order_alone_after() {
-  agency_server::job_notices::hold_catalogue(1_000, "The queue as it stands".to_owned());
+  let held = Catalogue {
+    lines: vec!["The queue as it stands".to_owned()],
+    waiting: vec![],
+  };
+
+  agency_server::job_notices::hold_catalogue(1_000, held);
 
   assert_eq!(
     agency_server::job_notices::with_catalogue("order".to_owned(), 2_000),
-    "order\n\nThe queue as it stands"
+    "order\n\nThe queue as it stands\n- none"
   );
   assert_eq!(agency_server::job_notices::with_catalogue("order".to_owned(), 1_000 + 300_001), "order");
+}
+
+// "Every waiting item is listed unless the owner sets a most; with a most set, the items past it are counted in one
+// line, and no such line stands where nothing is left out."
+#[test]
+fn the_standing_lists_every_waiting_item_unless_a_most_is_set() {
+  let items: Vec<Open> = (1..=20)
+    .map(|id| Open {
+      position: id,
+      ..for_coder(id)
+    })
+    .collect();
+  let held = catalogue(&standing(items, &["w1"]), 0);
+  let every = held.text(None);
+  let listed = |text: &str| text.lines().filter(|line| line.starts_with("- #")).count();
+
+  assert_eq!(listed(&every), 20, "{every}");
+  assert!(!every.contains("left out"), "{every}");
+
+  let cut = held.text(Some(15));
+
+  assert_eq!(listed(&cut), 15, "{cut}");
+  assert!(cut.ends_with("- 5 more waiting items are left out"), "{cut}");
+  assert!(!held.text(Some(20)).contains("left out"));
+}
+
+// "Both settings are read from the store at every minute pass and again as PATCH /settings changes them, so a change
+// holds from the next notice": a row written is the next read's word, a row that is no whole number at least its least
+// is none, and a row given back returns the default.
+#[tokio::test]
+async fn the_standing_s_settings_are_read_from_the_store_at_each_read() {
+  use agency_server::job_notices::CatalogueSettings;
+  use agency_server::notice_settings::{STANDING_FRESH_SECONDS, STANDING_MOST_ITEMS};
+
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  assert_eq!(CatalogueSettings::read(db).await, CatalogueSettings::default());
+  assert_eq!(CatalogueSettings::default().most, None);
+
+  STANDING_MOST_ITEMS.write(db, Some(3)).await.unwrap();
+  STANDING_FRESH_SECONDS.write(db, Some(90)).await.unwrap();
+
+  assert_eq!(
+    CatalogueSettings::read(db).await,
+    CatalogueSettings {
+      fresh_ms: 90_000,
+      most: Some(3)
+    }
+  );
+
+  settings::set(db, STANDING_MOST_ITEMS.row, "0").await.unwrap();
+  settings::set(db, STANDING_FRESH_SECONDS.row, "soon").await.unwrap();
+
+  assert_eq!(CatalogueSettings::read(db).await, CatalogueSettings::default());
+
+  STANDING_MOST_ITEMS.write(db, Some(4)).await.unwrap();
+  STANDING_MOST_ITEMS.write(db, None).await.unwrap();
+
+  assert_eq!(CatalogueSettings::read(db).await.most, None);
 }

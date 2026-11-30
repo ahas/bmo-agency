@@ -1285,7 +1285,7 @@ pub async fn tell_waits(db: &DatabaseConnection, vars: &BTreeMap<String, String>
 /// queue's standing」), read at `at` in epoch milliseconds: the idle agents, each with its role and model, the free
 /// agents that cannot be used now, each with its reason, and the waiting items in the queue's order, the paused ones
 /// after them, each with why it does not start.
-pub fn catalogue(standing: &Standing, at: i64) -> String {
+pub fn catalogue(standing: &Standing, at: i64) -> crate::job_notices::Catalogue {
   let words = &JOB_NOTICES.catalogue;
   let minute = chrono::DateTime::from_timestamp_millis(at)
     .map(|moment| moment.with_timezone(&chrono::Local).format("%H:%M").to_string())
@@ -1335,24 +1335,19 @@ pub fn catalogue(standing: &Standing, at: i64) -> String {
 
   lines.push(words.waiting_heading.clone());
 
-  if waiting.is_empty() {
-    lines.push(words.waiting_none.clone());
-  }
+  let waiting = waiting
+    .iter()
+    .map(|item| {
+      let why = why_waiting(standing, item, &idle).text;
 
-  for item in waiting.iter().take(words.most_items) {
-    let why = why_waiting(standing, item, &idle).text;
+      fill_marks(
+        &words.waiting_item,
+        &[("item", &item.id.to_string()), ("title", &item.title), ("why", &why)],
+      )
+    })
+    .collect();
 
-    lines.push(fill_marks(
-      &words.waiting_item,
-      &[("item", &item.id.to_string()), ("title", &item.title), ("why", &why)],
-    ));
-  }
-
-  if waiting.len() > words.most_items {
-    lines.push(fill_marks(&words.left_out, &[("n", &(waiting.len() - words.most_items).to_string())]));
-  }
-
-  lines.join("\n")
+  crate::job_notices::Catalogue { lines, waiting }
 }
 
 // The waiting items in the queue's order, the paused ones after them.
@@ -1546,6 +1541,7 @@ pub async fn pass(
 
   let now = crate::now_ms();
 
+  crate::job_notices::read_catalogue_settings(db).await;
   crate::job_notices::hold_catalogue(now, catalogue(&standing, now));
 
   let since = match crate::queue::reasons::keep(db, &reasons(&standing), now).await {

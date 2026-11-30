@@ -9,7 +9,6 @@
 
 use std::collections::BTreeMap;
 
-use policy::job_notices::JOB_NOTICES;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::run;
@@ -206,7 +205,7 @@ pub async fn unowed_ends(
     return Ok(0);
   }
 
-  let grace = i64::try_from(JOB_NOTICES.owe_grace_seconds * 1000).unwrap_or(i64::MAX / 2);
+  let grace = crate::notice_settings::NOTICE_OWE_GRACE_SECONDS.millis(db).await;
   let rows = store::all(
     db,
     r#"SELECT "id" FROM "jobs" WHERE NOT "end_owed" AND "ended_at" <= $1

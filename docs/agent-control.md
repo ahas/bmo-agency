@@ -3665,10 +3665,13 @@ them run a browser, and whose a place is.
   that could take it cannot be used now (naming each with its reason), every agent that could take it is busy
   (naming them), or it can start now on the idle agents naming them. The orderer reads the whole queue beside the
   one change the notice tells, so an idle agent and the item it could take are never seen apart.
-- **The standing is the minute pass's,** read once each minute and carried while it is no older than the
-  policy's freshness (`policy/job-notices.toml`, `[catalogue]`); a notice owed before any pass has read the queue,
-  or once the standing is older, carries its order alone. The waiting items are listed up to the policy's most, the
-  rest counted in one line.
+- **The standing is the minute pass's,** read once each minute and carried while it is no older than its
+  freshness, agency's setting `standingFreshSeconds` (`docs/api.md`, 「settings」; five minutes unless the owner
+  sets another); a notice owed before any pass has read the queue, or once the standing is older, carries its order
+  alone. Every waiting item is listed unless the owner sets a most, agency's setting `standingMostItems`; with a
+  most set, the items past it are counted in one line, and no such line stands where nothing is left out. Both
+  settings are read from the store at every minute pass and again as `PATCH /settings` changes them, so a change
+  holds from the next notice with no restart and no deployment.
 - **The reasons are kept as records,** not only said. Every minute pass writes the store's `queue_reasons` whole
   (`docs/store.md`): one row for each waiting item and each free agent, idle or not, its reason as the standing
   says it — an idle agent's the items it could take, one that cannot be used its reason, and one that could take no
@@ -3729,8 +3732,8 @@ view and a person's room may not mend it alone.
   notice's row can be, since the orderer is read between the two: a job's end, a check of a job's review coming
   due, and a job's wait beginning. The job keeps beside them whether its end's notice is owed yet, the words its
   due check is told with and when it came due, and when the wait it has not yet owed began (`docs/store.md`).
-  The sender, before each pass, owes the end of every job ended at least `owe_grace_seconds` ago
-  (`policy/job-notices.toml`) whose notice is not owed yet, the check of every job standing under review with a
+  The sender, before each pass, owes the end of every job ended at least `noticeOweGraceSeconds` ago
+  (agency's setting, two minutes unless the owner sets another) whose notice is not owed yet, the check of every job standing under review with a
   check due, none owed for its item, that came due at least that long ago, and the wait of every job still
   waiting, its wait not owed, that began at least that long ago. So a restart of agency between the change and
   the row, a store that refused the row, or a job's end
@@ -3759,7 +3762,7 @@ view and a person's room may not mend it alone.
     leased, withdrawn once its lease ends or its commit waits for its deployment; and a job's turn that makes no
     progress, withdrawn once it makes progress again or its turn ends;
   - **standing**, owed for as long as its condition holds, until the orderer acts or the condition ends: told
-    again at every start of agency and every `retell_seconds` after it was last told, under the same kind, so
+    again at every start of agency and every `noticeRetellSeconds` (agency's setting, `docs/api.md`, 「settings」) after it was last told, under the same kind, so
     the receiver replaces the copy still pending rather than queueing a second one. This is a check of a job's
     review due with no move of the orderer's alone, since that check asks the orderer to act before the job can
     go on. Once the condition ends the row is let go, and the copy told last withdrawn where the receiver still
@@ -3821,8 +3824,8 @@ view and a person's room may not mend it alone.
 | A job's question asked, one that does not say its asker tells of it itself (`bmo job ask` does: it hands every question to the supervisor as `question-for-supervisor`, and wakes the supervisor again on one it did not take up; the job service's `docs/cli.md`); and a job's question the job service put to the owner itself once the supervisor's question wait passed (a `question.changed` whose `readdressedBy` is `due time` and whose `readdressedAt` is the event's own time), so the owner is told of it in his chat | the orderer | instruction, from the events; withdrawn once a settling reply comes | `question-awaits-answer:<question>`, `question-awaits-answer:#<question>` |
 | A job's question past its due time while open with the owner, one with no recommendation; a question the supervisor holds is put to the owner by the job service once its due time passes, and its owner's clock starts then; the job service tells it once each time the question is put to the owner | the orderer | instruction, from the events | `job-question-due:<question>`, `job-question-due:#<question>` |
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |
-| A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins and again every `wait_retell_seconds` while it waits (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
-| A job that has waited `wait_raise_seconds` | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
+| A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins and again every `waitRetellSeconds` while it waits (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
+| A job that has waited `waitRaiseSeconds` | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
 | A job's turn first going out, the job moving from `starting` to `running` | the orderer | instruction, as the job runs | `job-started:<item>`, `job-started:#<item>` |
 | A job standing `starting` past the starting span (「A job that stays starting is told once more」) | the orderer | instruction, from the minute pass, once a job | `job-starting-long:<item>`, `job-starting-long:#<item>` |
 | A job's turn that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the turn's own watch, told once a stall and kept until the turn makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |
@@ -3833,7 +3836,7 @@ view and a person's room may not mend it alone.
 | An ended job's item still leased at the lease pass after the one that first found it so, unless its commit waits for its repository's batch deployment | the orderer | instruction, from the lease pass, told once for each lease and kept until the lease ends or the commit waits for its deployment | `job-awaits-close:<item>`, `job-awaits-close:#<item>` |
 
 - **A job that stays starting is told once more.** A job's wait is told as it begins; one that still stands
-  `starting` past the starting span (`policy/job-notices.toml`, `starting_seconds`, fifteen minutes) is told to its
+  `starting` past the starting span (agency's setting `startingSeconds`, fifteen minutes unless the owner sets another) is told to its
   orderer once more by the minute pass, with how long it has stood and what it waits for as it stands now, or that
   it names nothing, where its launch may have stalled. Each job is told so once, the time it was told kept on the
   job.
@@ -3944,9 +3947,9 @@ view and a person's room may not mend it alone.
   asker hears why nothing has started; the kind replaces a wait told before that is still pending.
 - **A long wait is told again and raised.** The minute pass marks when each job's present wait began, the
   job's `wait_since`, written as its `heldFor` is first seen and cleared once it is cleared. A job still waiting
-  `wait_retell_seconds` (`policy/job-notices.toml`, fifteen minutes) after its wait was last told is told to its
+  `waitRetellSeconds` (agency's setting, fifteen minutes unless the owner sets another) after its wait was last told is told to its
   orderer again under the same kind, with how long it has waited and why it waits now; a job that has waited
-  `wait_raise_seconds` (an hour) is told once to the owner's private room as well, `job-waiting-long`, with the
+  `waitRaiseSeconds` (an hour unless the owner sets another) is told once to the owner's private room as well, `job-waiting-long`, with the
   item, the checkout, the minutes and the reason, so a wait nobody acted on reaches the one who can. When it was
   last told and whether it was raised are kept on the job (`docs/store.md`), so a restart tells neither again
   early. A commit waiting for its batch deployment is told again the same way (「The deploy queue is flushed
@@ -4036,9 +4039,9 @@ view and a person's room may not mend it alone.
     set told stands in the settings row `deploy_stalls` (`docs/store.md`).
   - **A commit that waits too long is told.** Each commit waiting for its repository's batch deployment is timed
     from the first flush that reads it waiting, the moment kept in `deploy_stalls`, so the time reads at most
-    one flush's minutes short. A flush that finds it still waiting `deploy_stale_minutes`
-    (`policy/job-notices.toml`, six hours) after that moment tells the orderer of its item, and tells it again
-    each further `deploy_stale_minutes` it waits, the second telling and every later one raised to the owner's
+    one flush's minutes short. A flush that finds it still waiting `deployStaleMinutes`
+    (agency's setting, six hours unless the owner sets another) after that moment tells the orderer of its item, and tells it again
+    each further `deployStaleMinutes` it waits, the second telling and every later one raised to the owner's
     private room as well, one instruction a room for the items the flush finds so, naming each item, the repository, the
     commit, how long it has waited and why it is not going live as that flush read it: agency holds no checkout
     of it here, its declaration places no deployment, its main could not be read, its last deployment failed at
@@ -4068,7 +4071,7 @@ view and a person's room may not mend it alone.
     `deploy-failed` one telling the run as failed or rolled back by its `stage`, `reason` and `rolled_back`. A
     unit whose journal holds no such line, which is so where a hook took the event, tells nothing.
   - **What it says.** The instruction names the repository, the commit, the unit, the outcome, the stage the
-    run stopped in (the last it entered), the reason, the last `deploy_journal_lines` lines the unit's own
+    run stopped in (the last it entered), the reason, the last `deployJournalLines` lines (agency's setting, twenty unless the owner sets another) the unit's own
     processes wrote to the journal, its event lines left out, and the items it carries, each with its title.
   - **The items it carries.** The job service's items under a close whose waiting commit of that repository
     the failed commit is or holds, as git answers in the repository's checkout: the commit of the item's pair

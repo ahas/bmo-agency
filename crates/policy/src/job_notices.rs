@@ -196,8 +196,6 @@ crate::part!(pub JOB_NOTICES: JobNotices = "job-notices.toml");
 pub struct Catalogue {
   /// How old the standing may be, in seconds, for a notice to carry it.
   pub fresh_seconds: u64,
-  /// The most waiting items it lists; the rest are counted in one line.
-  pub most_items: usize,
   /// The heading over it, `{at}` the minute it was read.
   pub heading: String,
   /// The heading over the idle agents, and the line saying there is none.
