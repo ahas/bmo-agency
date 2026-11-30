@@ -303,8 +303,12 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   own pane program it reaches — never by the checkout's path alone, which a sibling job sharing a support
   checkout, a second job in one checkout, and the supervisor's own runs in a job's checkout all share, each
   wrongly freeing the job they merely stand beside. The job's pane program is the one its run's open turn names in
-  `turn_liveness`, else the process on the machine whose command line carries the job's session. A job's checkout
-  is still the one its seat was last let in at, which a job under review keeps though its slot was given back; it
+  `turn_liveness`. Where the run has no turn open, the shape of every turn a server restart picked up while its
+  program kept working, it is the program the job's place records for its run, the one the restart reads when it
+  picks the turn up, where that process still runs on this machine and is the one it recorded. Else it is the
+  process on the machine whose command line opens the job's session. No run stands under a pane none of these
+  names. A job's checkout is still the one its seat was last let in at, which a job under review keeps though its
+  slot was given back; it
   is read only to know which repository's close line to print, never to claim a run. So each run is at most one
   job's, and a job stands in the machine's turn only on its own work.
 - **An item carries a pair of labels for each repository its work was closed in** (the job service's

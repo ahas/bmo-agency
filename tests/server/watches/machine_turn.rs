@@ -7,11 +7,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use agency_server::lines::place::Place;
 use agency_server::order_run::dispatch::{self, Asked, Wanted};
 use agency_server::watches::machine_turn::{Reading, behind, checkouts_by_name, mark, mark_with, read};
 use agency_server::watches::queue_idle::{Open, held, idle_agents};
 
 use crate::support::grounds::{deepseek_balance, seeded};
+use crate::support::program;
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
 
@@ -181,7 +183,10 @@ async fn an_agent_whose_only_job_waits_in_the_testbed_s_line_is_offered_its_next
   assert!(dispatch::acquire(&ground, &second).await.unwrap().is_none());
 
   // Its pane runs the testbed and waits in its line: the agent is free, its next item offered and let in on it.
-  assert_eq!(mark_with(db, &in_turn(&[401]), &parent_of(&parents)).await.unwrap(), vec![41]);
+  assert_eq!(
+    mark_with(db, &in_turn(&[401]), home.path(), &parent_of(&parents)).await.unwrap(),
+    vec![41]
+  );
   assert_eq!(offered().await, vec![52], "the agent is idle, its next item offered");
 
   let asked_again = dispatch::request(db, &second.token).await.unwrap().unwrap();
@@ -210,10 +215,16 @@ async fn an_agent_whose_only_job_waits_in_the_testbed_s_line_is_offered_its_next
       .contains(&agent.to_owned())
   };
 
-  assert_eq!(mark_with(db, &in_turn(&[401, 421]), &parent_of(&parents)).await.unwrap(), vec![42]);
+  assert_eq!(
+    mark_with(db, &in_turn(&[401, 421]), home.path(), &parent_of(&parents)).await.unwrap(),
+    vec![42]
+  );
   assert!(!busy().await, "an agent whose every job tests is free");
 
-  assert_eq!(mark_with(db, &in_turn(&[421]), &parent_of(&parents)).await.unwrap(), vec![41]);
+  assert_eq!(
+    mark_with(db, &in_turn(&[421]), home.path(), &parent_of(&parents)).await.unwrap(),
+    vec![41]
+  );
   assert_eq!(state(&first.token).await, "active", "the first job goes on on its seat");
   assert!(busy().await, "an agent whose job is back at work is busy");
 }
@@ -260,7 +271,7 @@ async fn a_job_resting_on_its_own_background_work_frees_its_agent() {
     ..Reading::default()
   };
 
-  assert_eq!(mark(db, &resting).await.unwrap(), vec![71]);
+  assert_eq!(mark(db, &resting, home.path()).await.unwrap(), vec![71]);
   assert!(!busy().await, "an agent whose job rests on its own background work is free");
 
   // The routes answer it so: it still carries the job's slot, and takes another run all the same.
@@ -274,7 +285,7 @@ async fn a_job_resting_on_its_own_background_work_frees_its_agent() {
   );
 
   // The run's notice wakes the program, and the watch names it no longer.
-  assert_eq!(mark(db, &Reading::default()).await.unwrap(), vec![71]);
+  assert_eq!(mark(db, &Reading::default(), home.path()).await.unwrap(), vec![71]);
   assert!(busy().await, "the woken job keeps its agent busy again");
 }
 
@@ -368,7 +379,7 @@ async fn a_job_between_its_stages_keeps_its_agent_busy_while_its_commit_waits_fo
   };
 
   // Its first stage's close tests in its checkout, the run under its own pane: the agent is free meanwhile.
-  assert_eq!(mark_with(db, &testing, &parent_of(&parents)).await.unwrap(), vec![61]);
+  assert_eq!(mark_with(db, &testing, home.path(), &parent_of(&parents)).await.unwrap(), vec![61]);
 
   // The close merged its commit, which waits for the batch deployment, and the job goes on.
   let closes = [(
@@ -399,7 +410,7 @@ async fn a_job_between_its_stages_keeps_its_agent_busy_while_its_commit_waits_fo
     // The commit waits for its deployment: it stands in no lane, and the job keeps its agent busy.
     let reading = read(db, &closes, Default::default()).await.unwrap();
 
-    mark(db, &reading).await.unwrap();
+    mark(db, &reading, home.path()).await.unwrap();
     assert_eq!(
       free_everywhere().await,
       (false, false, false, false),
@@ -446,7 +457,7 @@ async fn a_run_in_a_shared_checkout_marks_only_the_job_whose_pane_started_it() {
   };
 
   assert_eq!(
-    mark_with(db, &sibling_tests, &parent_of(&parents)).await.unwrap(),
+    mark_with(db, &sibling_tests, home.path(), &parent_of(&parents)).await.unwrap(),
     vec![112],
     "the sibling whose pane started the run, never the job it shares the checkout with"
   );
@@ -480,6 +491,85 @@ async fn a_run_in_a_shared_checkout_marks_only_the_job_whose_pane_started_it() {
       .unwrap()
       .takes_more(&agents[1].name),
     "the testing job's agent is free"
+  );
+}
+
+// A turn that outlives the server process which opened its liveness row keeps a pane a run can belong to:
+// with no open turn to name one, the pane is the program the run's place records for it, the one a restart
+// reads when it picks the turn up (docs/role-agents.md, 「A testbed run belongs to the job that started it」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_picked_up_across_a_restart_is_marked_by_its_place_record() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let db = &ground.db;
+
+  repository(db, "first", "/checkouts/first", &[]).await;
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+  let agent = agents[0].name.as_str();
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent", "run_name")
+         VALUES (81, 88, 0, 'harness', 0, 'first', 'running', 0, 'work', $1, 'job-81')"#,
+      vec![agent.into()],
+    )
+    .await;
+
+  // The server restarted while the turn was working: its liveness row closed, no open one stands, and the
+  // place of the run keeps the program the restart took over: the test's stand-in, alive throughout.
+  let name = "apart-first-run-81";
+  let place = Place::of(home.path(), name);
+  std::fs::create_dir_all(&place.path).unwrap();
+  std::fs::write(
+    place.path.join("apart-place.json"),
+    serde_json::json!({ "place": name, "session": "s-81", "account": null }).to_string(),
+  )
+  .unwrap();
+  std::fs::write(
+    place.path.join("run.json"),
+    serde_json::json!({ "name": "job-81", "title": name, "person": false, "startedAt": 0, "endedAt": null })
+      .to_string(),
+  )
+  .unwrap();
+  let _stand_in = program::running(&place);
+
+  // The testbed run (1210) was started inside that pane; its process chain reaches the recorded program.
+  let pane = i64::from(place.running().unwrap().pid);
+  let parents: BTreeMap<i64, i64> = [(pane, 100_i64), (100, 1), (1210, pane)].into();
+
+  assert_eq!(
+    mark_with(
+      db,
+      &Reading {
+        runs: [1210_i64].into(),
+        ..Reading::default()
+      },
+      home.path(),
+      &parent_of(&parents)
+    )
+    .await
+    .unwrap(),
+    vec![81],
+    "the picked-up turn stands in the machine's turn on its place record alone"
+  );
+  assert!(
+    agency_server::agent_capacity::carried(db, Some(agent)).await.unwrap().takes_more(agent),
+    "and its agent stands free to the launch alike"
+  );
+
+  // No run of its pane at all, and the job is at work again: the place record opens the pane, the reading
+  // alone decides whether anything stands in it.
+  assert_eq!(
+    mark_with(db, &Reading::default(), home.path(), &parent_of(&parents)).await.unwrap(),
+    vec![81],
+    "no run of its pane leaves the job at work again"
+  );
+  assert!(
+    !agency_server::agent_capacity::carried(db, Some(agent)).await.unwrap().takes_more(agent),
+    "at work the agent takes no other run"
   );
 }
 
@@ -525,7 +615,7 @@ async fn the_standing_never_lists_an_agent_the_launch_reads_as_busy() {
   };
 
   // At work: not in the machine's turn. Neither the standing nor the launch calls the agent free.
-  mark_with(db, &Reading::default(), &parent_of(&parents)).await.unwrap();
+  mark_with(db, &Reading::default(), home.path(), &parent_of(&parents)).await.unwrap();
   assert_eq!(
     agree().await,
     (false, false),
@@ -539,6 +629,7 @@ async fn the_standing_never_lists_an_agent_the_launch_reads_as_busy() {
       runs: [401_i64].into(),
       ..Reading::default()
     },
+    home.path(),
     &parent_of(&parents),
   )
   .await

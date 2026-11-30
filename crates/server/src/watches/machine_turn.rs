@@ -325,7 +325,7 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, data
     Err(why) => return eprintln!("machine turn: the standing jobs were not read: {}", why.detail),
   };
 
-  if let Err(why) = mark(db, &reading).await {
+  if let Err(why) = mark(db, &reading, data_root).await {
     eprintln!("machine turn: the jobs were not marked: {}", why.detail);
   }
 }
@@ -362,21 +362,23 @@ pub async fn read(
 
 /// Each standing job marked by the reading on this machine's own process tree, and a job no longer running or
 /// under review unmarked; answers the jobs whose mark changed.
-pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>, Fault> {
-  mark_with(db, reading, |pid| {
+pub async fn mark(db: &DatabaseConnection, reading: &Reading, data: &Path) -> Result<Vec<i64>, Fault> {
+  mark_with(db, reading, data, |pid| {
     process_stat(i32::try_from(pid).ok()?).map(|stat| i64::from(stat.ppid))
   })
   .await
 }
 
-/// As `mark`, walking each run's process up the tree named by `parent`: a job stands in the machine's turn where
-/// one recorded run was started inside its own pane program — that pane is the run or a process above it — never
-/// by its checkout, which a sibling job or the supervisor's run shares. Its pane is the process its open turn
-/// names, else the process on the machine whose command line carries its session; none of a job whose pane is
-/// named by neither, which no run can be its own.
+/// As `mark`, walking each run's process up the tree named by `parent`, with the places of this machine's runs
+/// read under `data`: a job stands in the machine's turn where one recorded run was started inside its own pane
+/// program — that pane is the run or a process above it — never by its checkout, which a sibling job or the
+/// supervisor's run shares. Its pane is the process its open turn names, else the one its place records for its
+/// run, else the process on the machine whose command line carries its session; none of a job whose pane is
+/// named by none of these, which no run can be its own.
 pub async fn mark_with(
   db: &DatabaseConnection,
   reading: &Reading,
+  data: &Path,
   parent: impl Fn(i64) -> Option<i64>,
 ) -> Result<Vec<i64>, Fault> {
   let mut changed = vec![];
@@ -384,9 +386,9 @@ pub async fn mark_with(
 
   for job in standing(db).await? {
     // Only a running or under-review job can stand in the turn, and only for one is its pane resolved — reading
-    // the machine for the process carrying its session is spared every job no recorded run can mark.
+    // the places and the machine for it is spared every job no recorded run can mark.
     let in_turn = matches!(job.state.as_str(), "running" | "reviewing")
-      && (pane_of(&job).is_some_and(|pane| behind.contains(&pane))
+      && (pane_of(&job, data).is_some_and(|pane| behind.contains(&pane))
         || job.run.as_ref().is_some_and(|run| reading.parked.contains(run)));
 
     if in_turn != job.marked {
@@ -403,15 +405,38 @@ pub async fn mark_with(
   Ok(changed)
 }
 
-/// The process `job`'s pane program runs as: the one its open turn named on its row, else, where the job has a
-/// session to look for, the process on the machine whose command line carries it. None where neither names one,
-/// the case of a job whose pane the machine does not show, which no recorded run can be its own.
-fn pane_of(job: &Standing) -> Option<i64> {
-  job.pane.or_else(|| {
-    (!job.session.is_empty())
-      .then(|| {
-        crate::door::liveness::program_of_session(&job.session).map(|program| i64::from(program.pid))
-      })
-      .flatten()
-  })
+/// The program recorded for a run named `run` by the place it works in, where such a place stands on this
+/// machine and still holds the process it recorded; none otherwise. It is what a server restart reads when it
+/// picks the run's turn up, and so the pane of a turn that outlived the process which opened its row.
+fn place_program(data: &Path, run: &str) -> Option<i64> {
+  crate::apart_places::apart_places(data)
+    .into_iter()
+    .filter(|name| crate::apart_places::run_of(data, name).as_deref() == Some(run))
+    .find_map(|name| {
+      let place = crate::lines::place::Place::of(data, &name);
+
+      place
+        .node()
+        .is_none()
+        .then(|| place.program_alive())
+        .flatten()
+        .map(|running| i64::from(running.pid))
+    })
+}
+
+/// The process `job`'s pane program runs as: the one its open turn named on its row; where its run has no turn
+/// open, the one its place records for that run; else, where the job has a session to look for, the process on
+/// the machine whose command line opens it. None where none of these names one, the case of a job whose pane
+/// the machine does not show, which no recorded run can be its own.
+fn pane_of(job: &Standing, data: &Path) -> Option<i64> {
+  job
+    .pane
+    .or_else(|| job.run.as_ref().and_then(|run| place_program(data, run)))
+    .or_else(|| {
+      (!job.session.is_empty())
+        .then(|| {
+          crate::door::liveness::program_of_session(&job.session).map(|program| i64::from(program.pid))
+        })
+        .flatten()
+    })
 }
