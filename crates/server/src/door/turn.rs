@@ -48,8 +48,8 @@ use super::place_run::{
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Reply, ReplyWindow, RoundState, Tail, answered_since,
   branches_going, command_closing_since, command_words, compacted_since, ended_on_error, ends_on_turn_end,
-  last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures, turn_closed_since,
-  turn_error, turns_owed, word_written_down,
+  last_activity, prompted_since, read_round, read_turn, rests_on_error, shells_left, status_figures,
+  turn_closed_since, turn_error, turns_owed, word_written_down,
 };
 use super::stand::{Interrupt, interrupt_program, person_turn_done, stand_resident, stood_again};
 use crate::control::claude_accounts;
@@ -2599,7 +2599,7 @@ async fn watch_turn<W: Watch>(
           ends_on_turn_end(round),
           turns_owed(round, notices),
           ended,
-          notices == Notices::Joined && branches_going(round),
+          notices == Notices::Joined && (branches_going(round) || !shells_left(round).is_empty()),
         )
       };
 
@@ -2614,8 +2614,9 @@ async fn watch_turn<W: Watch>(
         break;
       }
 
-      // A subagent or workflow the round launched writes into a record of its own while it goes, so the
-      // program's resting over an unchanged record says nothing of it: its notice is still to come.
+      // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it
+      // left running in the background writes nothing at all, so the program's resting over an unchanged record
+      // says nothing of either: its notice is still to come and wakes the program in this round.
       if !going && rests_on_an_end(now.at_rest(), ends_on_end, door.failure_since(failed_from).is_some()) {
         if rested_at == Some(count) {
           door

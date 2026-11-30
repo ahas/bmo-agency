@@ -118,7 +118,7 @@ async fn the_hook_records_what_it_is_handed_and_answers_the_status_line() {
 
 /// a line that asks for the hold has a stop with its background work running answered with a block
 #[tokio::test]
-async fn a_stop_with_its_background_work_running_is_answered_with_a_block_three_times_then_let_through() {
+async fn a_stop_with_its_background_work_running_is_answered_with_a_block_once_then_let_through() {
   let hook = Hook::new();
   let running = json!({ "background_tasks": [
     { "id": "b1", "type": "shell", "status": "running", "description": "dev server" },
@@ -127,20 +127,22 @@ async fn a_stop_with_its_background_work_running_is_answered_with_a_block_three_
 
   begin_run(hook.path(), "worker-job-8", "job eight", now() - 1_000, BTreeMap::new()).unwrap();
 
-  for turn in 1..=3 {
-    let said = hook.call("stop", &["--hold-tasks"], &running).await;
-    let block: Value = serde_json::from_str(&said[0]).unwrap();
+  // One reminder: stop the helpers no longer needed, and end the turn leaving a run still needed going.
+  let said = hook.call("stop", &["--hold-tasks"], &running).await;
+  let block: Value = serde_json::from_str(&said[0]).unwrap();
+  let reason = block["reason"].as_str().unwrap();
 
-    assert_eq!(block["decision"], "block", "hold {turn}");
-    assert!(block["reason"].as_str().unwrap().contains("b1 (dev server)"));
-    assert!(!block["reason"].as_str().unwrap().contains("b2"));
-    assert!(read_run(hook.path()).unwrap().ended_at.is_none());
-  }
-
+  assert_eq!(block["decision"], "block");
+  assert!(reason.contains("b1 (dev server)"));
+  assert!(!reason.contains("b2"));
+  assert!(reason.contains("TaskStop") && reason.contains("end your turn"), "{reason}");
+  assert!(read_run(hook.path()).unwrap().ended_at.is_none());
   assert_eq!(
     read_hooks(hook.path(), 0).iter().map(|hook| hook.kind.as_str()).collect::<Vec<_>>(),
-    ["held"; 3]
+    ["held"]
   );
+
+  // The next stop ends the turn with the work still running: the round waits for its notice.
   assert!(hook.call("stop", &["--hold-tasks"], &running).await.is_empty());
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
 }

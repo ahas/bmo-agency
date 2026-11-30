@@ -30,8 +30,8 @@ use crate::command_reading::job_guard::{
 use crate::command_reading::records::claude_launch;
 use crate::command_reading::{hook_input, hook_refusal};
 use crate::door::place_run::{
-  OpenHold, STOP_HOLDS, ends_turn, notice_submitted, open_hold, person_submits, read_hooks, read_run,
-  record_call, record_notice, status_line, stop_hold, write_launches,
+  OpenHold, STOP_HOLDS, TASK_HOLDS, ends_turn, notice_submitted, open_hold, person_submits, read_hooks,
+  read_run, record_call, record_notice, status_line, stop_hold, write_launches,
 };
 use crate::door::record::{Notices, read_turn, turns_owed};
 use crate::door::turn::program_login;
@@ -377,7 +377,7 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   // A stop the line asks to hold while the turn's background work runs is answered with a block and written
   // as a hold: the program goes on in the same turn, and the run stays open.
   let tasks_held = (kind == "stop" && asked.hold_tasks)
-    .then(|| stop_hold(place, &payload, STOP_HOLDS))
+    .then(|| stop_hold(place, &payload, TASK_HOLDS))
     .flatten();
   let held = tasks_held
     .or_else(|| {

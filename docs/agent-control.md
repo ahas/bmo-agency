@@ -500,11 +500,13 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     - **A line can hold a turn's end while its own background work runs.** The `Stop` hook is handed
       `background_tasks`, every task of the session with its id, type, status and description, a
       shell command left going reading `running` (measured on the worker's own records). A line whose
-      place settings ask for the hold has its stop hook answer a stop of a bot's run with a block
-      while any task reads `running`, naming each task and the two ways out — let it end and read what it gave, or stop it
-      with `TaskStop` — so the program goes on in the same turn instead of
-      ending it with the work cut off. A held stop is written into the place as a hold rather than a
-      stop, so it neither closes the run nor counts as a turn's end.
+      place settings ask for the hold has its stop hook answer the first stop of a bot's run with a block
+      while any task reads `running`, naming each task: stop with `TaskStop` what is a helper no longer
+      needed — a dev server, a stand-in — and leave going a run whose result is still needed, ending the
+      turn without waiting on it. The next stop ends the turn, and the round waits for the work left
+      running and takes its notice as a turn of its own (「Words that arrive while a turn is working」), so
+      a job never has to stay awake in the foreground to wait. A held stop is written into the place as a
+      hold rather than a stop, so it neither closes the run nor counts as a turn's end.
     - **A line can also hold a turn's end while its final answer uses a banned word.** Where the
       place settings ask for it, a stop of a bot's run whose answer so far — the program's own
       `last_assistant_message` where the hook is handed one, the turn's text read off the session
@@ -1074,11 +1076,13 @@ The owner's words:
     replaces the earlier, and the record has two entries enqueued, one taken off and no removal
     (measured). The count then says one word is still queued when none is.
   - Read with notices joined, the round also owes the turn each subagent or workflow it launched in the
-    background opens on its notice: while one such launch has no notice naming its call, the round is not over,
-    and a program resting over an unchanged record is not read as done, since the subagent writes into a record
-    of its own. So a job's program that hands work to a subagent ends its turn and is woken by the notice; it
-    never has to stay awake to wait. A shell put in the background holds nothing, since one may run for as long
-    as its program does.
+    background opens on its notice, and the turn each shell it put in the background opens on its own: while
+    one such launch has no notice naming it, and a shell no stop of the program's (`TaskStop`) has ended, the
+    round is not over, and a program resting over an unchanged record is not read as done, since the work
+    writes nothing into the record while it goes. So a job's program that starts a long run in the background
+    ends its turn and is woken by the notice in the same job; it never has to stay awake to wait. A helper it no
+    longer needs — a dev server, a stand-in — is stopped before the turn ends, since the round waits on a shell
+    for as long as it runs.
   - Read with notices apart, a queued notice is no word handed over and one taken off the queue owes the
     round nothing, so the round is over once every word it handed over is taken and the turn the last of
     them went into has written its end; the turns the program opens on notices are not counted.

@@ -544,7 +544,7 @@ fn pattern_refusal(program: &str, args: &[String]) -> Option<String> {
 
 fn wait_refusal() -> String {
   format!(
-    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the turn holding it never reaches its ending. Wait on the thing itself, bounded: wait on a pid you started, timeout -k 10 <secs> <command>, flock -w <secs>, a for loop of a fixed number of turns with a give-up that says so, or put the loop under timeout -k 10 <secs> zsh -c '…'. {DOC}"
+    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the turn holding it never reaches its ending. Start what you wait on in the background (run_in_background) and end your turn: its notice wakes the job in this same run to read what it gave. {DOC}"
   )
 }
 
@@ -554,7 +554,7 @@ pub const FOREGROUND_WAIT_S: f64 = 120.0;
 
 fn foreground_wait_refusal(seconds: f64) -> String {
   format!(
-    "refused: this call waits about {} s in the foreground, and a call in the foreground holds the job's turn: the words the owner or the supervisor add to the item reach it only once the call ends, and the agent takes no other work meanwhile. Start the long run in the background (run_in_background) and let its end come back on its own, doing the next step meanwhile; where a failure shows early, stop the run and find its cause rather than waiting the rest out. {DOC}",
+    "refused: this call waits about {} s in the foreground, and a call in the foreground holds the job's turn: the words the owner or the supervisor add to the item reach it only once the call ends, and the agent takes no other work meanwhile. Start the long run in the background (run_in_background), do the next step meanwhile, and end your turn when nothing else is left: its notice wakes the job in this same run. Where a failure shows early, stop the run and find its cause rather than waiting the rest out. {DOC}",
     seconds.round()
   )
 }

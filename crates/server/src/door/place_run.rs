@@ -740,6 +740,11 @@ pub fn record_notice(place: &Path, payload: &Value, at: i64) -> std::io::Result<
   )
 }
 
+/// How many stops in a row a running background task holds: one, the reminder to stop what is no longer needed,
+/// after which the turn ends and the round waits for the work left running (docs/agent-control.md, 「Background
+/// work」).
+pub const TASK_HOLDS: usize = 1;
+
 /// How many stops in a row are held before the next one is let through as it stands.
 pub const STOP_HOLDS: usize = 3;
 
@@ -809,9 +814,9 @@ pub fn stop_hold(place: &Path, payload: &Value, limit: usize) -> Option<String> 
     .collect::<Vec<_>>()
     .join("; ");
   let mut said = vec![
-    format!("Not ended: background work this session started is still running — {named}."),
-    "A turn that ends now is read as the job's answer, and the work is cut off with it.".to_owned(),
-    "Let each end and read what it gave, or stop it with TaskStop where it is a helper you no longer need, a dev server or a stand-in; then answer.".to_owned(),
+    format!("Background work this session started is still running — {named}."),
+    "Stop with TaskStop each one that is a helper you no longer need, a dev server or a stand-in.".to_owned(),
+    "A run whose result you still need is left going: end your turn without waiting on it, and its notice wakes you in this same job to read what it gave. Never wait on it in the foreground.".to_owned(),
   ];
 
   if open.held + 1 >= limit {

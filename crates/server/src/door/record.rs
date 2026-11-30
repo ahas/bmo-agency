@@ -1192,7 +1192,7 @@ pub struct ShellLeft {
 
 /// The shells a record put in the background and no notice in it ended, read as a subagent's own record holds
 /// them: a shell call answered at once with the task it now runs as, and a notice naming that task with the
-/// status it ended on.
+/// status it ended on, or the program's own stop of that task, which may end it with no notice.
 pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
   static LAUNCHED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)running in background with ID:?\s*([A-Za-z0-9_-]+)").expect("a fixed pattern")
@@ -1214,6 +1214,17 @@ pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
           (text_of(block, "id"), block.get("input").and_then(|input| text_of(input, "command")))
       {
         called.insert(id.to_owned(), (command.to_owned(), at));
+      }
+
+      if text_of(block, "type") == Some("tool_use")
+        && matches!(text_of(block, "name"), Some("TaskStop" | "KillShell" | "KillBash"))
+        && let Some(task) = block.get("input").and_then(|input| {
+          text_of(input, "task_id")
+            .or_else(|| text_of(input, "shell_id"))
+            .or_else(|| text_of(input, "bash_id"))
+        })
+      {
+        ended.insert(task.trim().to_owned());
       }
 
       if text_of(block, "type") == Some("tool_result")

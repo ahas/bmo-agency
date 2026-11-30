@@ -1011,6 +1011,40 @@ fn a_subagent_s_background_shells_are_those_no_notice_ended() {
   );
 }
 
+/// counts a shell the program stopped itself as ended, so a round never waits on work it cut off
+#[test]
+fn a_background_shell_the_program_stopped_is_no_shell_left() {
+  let call = |id: &str, name: &str, input: Value| {
+    json!({ "type": "assistant", "timestamp": "2026-11-30T03:00:00Z", "message": { "content": [
+      { "type": "tool_use", "id": id, "name": name, "input": input }
+    ] } })
+  };
+  let launched = |id: &str, task: &str| {
+    json!({ "type": "user", "message": { "content": [
+      { "type": "tool_result", "tool_use_id": id, "content": format!("Command running in background with ID: {task}") }
+    ] } })
+  };
+  let left = shells_left(&[
+    call(
+      "t1",
+      "Bash",
+      json!({ "command": "bun tests/support/browser-console.ts", "run_in_background": true }),
+    ),
+    launched("t1", "bconsole"),
+    call(
+      "t2",
+      "Bash",
+      json!({ "command": "bmo-testbed run -- bun test a.test.ts", "run_in_background": true }),
+    ),
+    launched("t2", "bfiles"),
+    call("t3", "TaskStop", json!({ "task_id": "bconsole" })),
+  ]);
+
+  // The console stopped by the program is gone; the run whose result the job waits on is left, so the round
+  // waits on it and its notice wakes the program.
+  assert_eq!(left.iter().map(|shell| shell.task.as_str()).collect::<Vec<_>>(), ["bfiles"]);
+}
+
 // What a reader holds of a record's lines before `from`, written out: the marks it keeps there.
 fn held_before(lines: &[Value], from: usize) -> usize {
   lines[..from]

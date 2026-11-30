@@ -226,7 +226,7 @@ fn a_sleeping_wait_with_no_bound() {
     "while true; do curl -s localhost:3000 && break; sleep 2; done",
     "bash -c 'while ! test -f x; do sleep 1; done'",
   ] {
-    assert!(habit(command).is_some_and(|refused| refused.contains("bounded")), "{command}");
+    assert!(habit(command).is_some_and(|refused| refused.contains("run_in_background")), "{command}");
   }
 
   for command in [
