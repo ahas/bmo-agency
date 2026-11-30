@@ -745,12 +745,7 @@ pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusa
   };
 
   if withheld {
-    return Ok(Choice::Closed(Closed::of(
-      Shortfall::Withheld,
-      PLATFORM,
-      SUPPLY.words.withheld.clone(),
-      None,
-    )));
+    return Ok(Choice::Closed(order_withheld()));
   }
 
   match next_source(ground, &mut chosen, &order).await? {
@@ -794,9 +789,7 @@ pub async fn next_source(
   sources: &[String],
 ) -> Result<Result<(), Closed>, Refusal> {
   if !provider_offered(ground, &chosen.provider, chosen.account).await? {
-    let reason = fill_marks(&SUPPLY.words.provider_off, &[("provider", &chosen.provider)]);
-
-    return Ok(Err(Closed::of(Shortfall::Withheld, PLATFORM, reason, None)));
+    return Ok(Err(provider_off(&chosen.provider)));
   }
 
   next_walked_source(ground, chosen, sources).await
@@ -812,91 +805,182 @@ async fn next_walked_source(
     chosen.source = Source::Deployment;
     return Ok(Ok(()));
   };
-  let mut last = Closed::of(Shortfall::NoOrder, PLATFORM, SUPPLY.words.no_order.clone(), None);
+  let mut last = no_order();
 
   for source in sources {
-    if source == PERSONAL {
-      if let Some(personal) = personal_source(ground, account, &chosen.provider, &chosen.model).await? {
+    let unit = match offer(ground, account, chosen, source).await? {
+      Err(closed) => {
+        last = closed;
+        continue;
+      }
+      Ok(Offer::Personal(personal)) => {
         chosen.source = personal;
         return Ok(Ok(()));
       }
+      Ok(Offer::Organisation(unit)) => Some(unit),
+      Ok(Offer::Platform) => None,
+    };
 
-      if own_local_withheld(ground, account, &chosen.provider, &chosen.model).await? {
-        last = Closed::of(Shortfall::Withheld, PERSONAL, SUPPLY.words.withheld.clone(), None);
-        continue;
-      }
-
-      let reason = fill_marks(&SUPPLY.words.no_personal, &[("provider", &chosen.provider)]);
-      let why = if own_key_refused(ground, account, &chosen.provider).await? {
-        Shortfall::OwnRefused
-      } else {
-        Shortfall::NoPersonal
-      };
-
-      last = Closed::of(why, PERSONAL, reason, None);
-      continue;
-    }
-
-    if source == organisation_word() {
-      let Some(unit) = organisation_source(ground, &chosen.units, &chosen.provider, &chosen.model).await?
-      else {
-        let reason = fill_marks(&ORGANISATION.sources.no_organisation, &[("provider", &chosen.provider)]);
-
-        last = Closed::of(Shortfall::NoOrganisation, source, reason, None);
-        continue;
-      };
-
-      match reservations::reserve(ground, chosen, source, Some(unit)).await? {
-        Ok(row) => {
-          chosen.source = Source::Organisation {
+    match reservations::reserve(ground, chosen, source, unit).await? {
+      Ok(row) => {
+        chosen.source = match unit {
+          Some(unit) => Source::Organisation {
             unit,
             reservation: row,
-          };
-          return Ok(Ok(()));
-        }
-        Err(reopens_at) => {
-          let reason = fill_marks(&SUPPLY.words.refused, &[("source", source)]);
-
-          last = Closed::of(Shortfall::OrganisationRefused, source, reason, reopens_at);
-          continue;
-        }
-      }
-    }
-
-    if !platform_open(ground, account, &chosen.provider, &chosen.model).await? {
-      let shared = chosen.provider == CLAUDE_CODE
-        && crate::person_nodes::co_owned_node(&ground.db, &account.to_string()).await?.is_some();
-      let (why, reason) = if shared {
-        (
-          Shortfall::SharedNode,
-          fill_marks(&SUPPLY.words.shared_node, &[("provider", &chosen.provider)]),
-        )
-      } else if chosen.provider == CLAUDE_CODE {
-        (
-          Shortfall::NoLendable,
-          fill_marks(&SUPPLY.words.no_lendable, &[("provider", &chosen.provider)]),
-        )
-      } else {
-        (Shortfall::Owned, fill_marks(&SUPPLY.words.owned, &[("model", &chosen.model)]))
-      };
-
-      last = Closed::of(why, source, reason, None);
-      continue;
-    }
-
-    match reservations::reserve(ground, chosen, source, None).await? {
-      Ok(row) => {
-        chosen.source = Source::Platform {
-          name: source.clone(),
-          reservation: row,
+          },
+          None => Source::Platform {
+            name: source.clone(),
+            reservation: row,
+          },
         };
         return Ok(Ok(()));
       }
       Err(reopens_at) => {
         let reason = fill_marks(&SUPPLY.words.refused, &[("source", source)]);
+        let why = if unit.is_some() { Shortfall::OrganisationRefused } else { Shortfall::Refused };
 
-        last = Closed::of(Shortfall::Refused, source, reason, reopens_at);
+        last = Closed::of(why, source, reason, reopens_at);
       }
+    }
+  }
+
+  Ok(Err(last))
+}
+
+fn no_order() -> Closed {
+  Closed::of(Shortfall::NoOrder, PLATFORM, SUPPLY.words.no_order.clone(), None)
+}
+
+// The hook answered an order naming no source: the person's chain closed every one.
+fn order_withheld() -> Closed {
+  Closed::of(Shortfall::Withheld, PLATFORM, SUPPLY.words.withheld.clone(), None)
+}
+
+// The provider's sources stand closed below the run's links.
+fn provider_off(provider: &str) -> Closed {
+  let reason = fill_marks(&SUPPLY.words.provider_off, &[("provider", provider)]);
+
+  Closed::of(Shortfall::Withheld, PLATFORM, reason, None)
+}
+
+/// What one source of a person's order offers a run before anything is reserved on it.
+enum Offer {
+  /// The person's own credential, taken as it is.
+  Personal(Source),
+  /// The nearest unit of the person's path holding an open credential for the road, once the hook reserves it.
+  Organisation(i64),
+  /// The platform's credentials, once the hook reserves them.
+  Platform,
+}
+
+impl Offer {
+  /// The Claude logins a run on it walks.
+  fn carrying(&self, account: i64) -> Carrying {
+    match self {
+      Self::Personal(_) => Carrying::Own(account),
+      Self::Organisation(unit) => Carrying::Organisation(*unit),
+      Self::Platform => Carrying::Lent(account),
+    }
+  }
+}
+
+// Whether `source` of the order holds a credential that can take the run, or why it cannot.
+async fn offer(
+  ground: &Ground,
+  account: i64,
+  chosen: &Chosen,
+  source: &str,
+) -> Result<Result<Offer, Closed>, Refusal> {
+  if source == PERSONAL {
+    if let Some(personal) = personal_source(ground, account, &chosen.provider, &chosen.model).await? {
+      return Ok(Ok(Offer::Personal(personal)));
+    }
+
+    if own_local_withheld(ground, account, &chosen.provider, &chosen.model).await? {
+      return Ok(Err(Closed::of(Shortfall::Withheld, PERSONAL, SUPPLY.words.withheld.clone(), None)));
+    }
+
+    let reason = fill_marks(&SUPPLY.words.no_personal, &[("provider", &chosen.provider)]);
+    let why = if own_key_refused(ground, account, &chosen.provider).await? {
+      Shortfall::OwnRefused
+    } else {
+      Shortfall::NoPersonal
+    };
+
+    return Ok(Err(Closed::of(why, PERSONAL, reason, None)));
+  }
+
+  if source == organisation_word() {
+    return Ok(
+      match organisation_source(ground, &chosen.units, &chosen.provider, &chosen.model).await? {
+        Some(unit) => Ok(Offer::Organisation(unit)),
+        None => {
+          let reason = fill_marks(&ORGANISATION.sources.no_organisation, &[("provider", &chosen.provider)]);
+
+          Err(Closed::of(Shortfall::NoOrganisation, source, reason, None))
+        }
+      },
+    );
+  }
+
+  if platform_open(ground, account, &chosen.provider, &chosen.model).await? {
+    return Ok(Ok(Offer::Platform));
+  }
+
+  let shared = chosen.provider == CLAUDE_CODE
+    && crate::person_nodes::co_owned_node(&ground.db, &account.to_string()).await?.is_some();
+  let (why, reason) = if shared {
+    (
+      Shortfall::SharedNode,
+      fill_marks(&SUPPLY.words.shared_node, &[("provider", &chosen.provider)]),
+    )
+  } else if chosen.provider == CLAUDE_CODE {
+    (
+      Shortfall::NoLendable,
+      fill_marks(&SUPPLY.words.no_lendable, &[("provider", &chosen.provider)]),
+    )
+  } else {
+    (Shortfall::Owned, fill_marks(&SUPPLY.words.owned, &[("model", &chosen.model)]))
+  };
+
+  Ok(Err(Closed::of(why, source, reason, None)))
+}
+
+/// The Claude logins a run would walk if it started now, or why none is left, judged as a run's start walks its
+/// order but reserving nothing (docs/api.md, 「supervisors」): the deployment's own runs the platform's; a person's
+/// those of the first source of their order that holds a credential for the road, a source the hook reserves
+/// counted as taking it.
+pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carrying, Closed>, Refusal> {
+  let Some(account) = person(ground, asked.account).await? else {
+    return Ok(Ok(Carrying::Platform));
+  };
+  let run = format!("road-judged-{account}-{}", crate::now_ms());
+  let (order, units, withheld) = order_of(ground, asked, &run, account).await;
+
+  if withheld {
+    return Ok(Err(order_withheld()));
+  }
+
+  if !provider_offered(ground, asked.provider, Some(account)).await? {
+    return Ok(Err(provider_off(asked.provider)));
+  }
+
+  let chosen = Chosen {
+    run,
+    account: Some(account),
+    provider: asked.provider.to_owned(),
+    model: asked.model.to_owned(),
+    source: Source::Personal,
+    order: order.clone(),
+    units,
+    step: 1,
+  };
+  let mut last = no_order();
+
+  for source in &order {
+    match offer(ground, account, &chosen, source).await? {
+      Ok(offered) => return Ok(Ok(offered.carrying(account))),
+      Err(closed) => last = closed,
     }
   }
 

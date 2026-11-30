@@ -520,9 +520,10 @@ impl Account {
   /// such a token meanwhile, only once its credential was written after the mark, by a person signing in
   /// again. A credential that merely still states a moment ahead would lift the mark at once, send the next
   /// run out on the login that refused it, and tell the owner again (docs/cache-fallback.md, 「A login that is
-  /// about to end」).
+  /// about to end」). A person's login on their node is never read back here.
   pub fn login_back_here(&self, data_root: &Path, now: i64) -> bool {
-    if !self.login_back(now) {
+    // A login on the person's node stands there and nowhere here: only their sign-in lifts its mark.
+    if self.on_own_node() || !self.login_back(now) {
       return false;
     }
 

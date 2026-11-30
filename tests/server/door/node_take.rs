@@ -72,7 +72,7 @@ fn a_port_the_far_end_could_not_listen_on_is_named_at_once_and_ends_the_turn_pas
   // Refused again: its own bound counts from here.
   assert!(matches!(take.look(true, refused, start + Duration::from_secs(40)), Take::Notice { .. }));
 
-  let Take::Overdue(why) = take.look(true, refused, start + Duration::from_secs(70)) else {
+  let Take::Unlistened(why) = take.look(true, refused, start + Duration::from_secs(70)) else {
     panic!("the listen bound ends the turn");
   };
 

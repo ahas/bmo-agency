@@ -207,10 +207,39 @@ impl Route for SupervisorRoad {
     let name = call.param("supervisorName").unwrap_or_default().to_owned();
     let supervisor = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
     let order = supervisor.order();
-    let resolution = road::resolve(call.ground(), &Ask::of(Row::Supervisor(&name), CHAT_LINE, &order))
-      .await
-      .map_err(Refused::failed)?;
-    let answers = resolution.road().is_some();
+    let mut ask = Ask::of(Row::Supervisor(&name), CHAT_LINE, &order);
+    // A person's supervisor is judged on the logins its supply would carry, and where none is left, by the one
+    // sentence its turn would end with (docs/api.md, 「supervisors」).
+    let closed = match &supervisor.road {
+      None => None,
+      Some(first) => {
+        let asked = crate::supply::Asked {
+          kind: crate::supply::Kind::Turn,
+          id: now_ms(),
+          agent: &name,
+          account: supervisor.owner_account,
+          provider: &first.provider,
+          model: &first.model,
+          job: None,
+          supervisor: Some(&name),
+          room: None,
+        };
+
+        match crate::supply::judged(call.ground(), &asked)
+          .await
+          .map_err(|why| Refused::failed(why.detail))?
+        {
+          Ok(carrying) => {
+            ask.user = carrying;
+            None
+          }
+          Err(closed) => Some(closed.sentence),
+        }
+      }
+    };
+    let resolution = road::resolve(call.ground(), &ask).await.map_err(Refused::failed)?;
+    let answers = closed.is_none() && resolution.road().is_some();
+    let reason = closed.or_else(|| (!answers).then(|| resolution.sentence()));
     // The road its next turn goes out on: the first of its list that can answer, else its first.
     let going = resolution.going().map(|(_, entry)| entry.clone()).or_else(|| supervisor.road.clone());
     let road = going.as_ref();
@@ -226,7 +255,7 @@ impl Route for SupervisorRoad {
         "thinking": road.and_then(|road| road.thinking.as_ref()),
         "roads": supervisor.roads(),
         "answers": answers,
-        "reason": (!answers).then(|| resolution.sentence()),
+        "reason": reason,
       }),
     ))
   }

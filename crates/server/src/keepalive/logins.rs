@@ -375,6 +375,32 @@ pub async fn node_token_refused(
   }
 }
 
+/// A program ended for standing on a node past its bound without taking its turn: where it stood on a person's
+/// own login signed in on their node, which agency reads no login of, that login is marked waiting for its
+/// person (docs/supply.md, 「Signing a person's login in」).
+pub async fn node_program_stood(ground: &crate::places::Ground, env: &BTreeMap<String, String>) {
+  let login = program_login(Path::new(""), env);
+  let marked = async {
+    let held = every(&ground.db).await?;
+    let Some(id) = account_of_login(&held, &login, &ground.roots.data) else {
+      return Ok(());
+    };
+
+    if !held.iter().any(|one| one.id == id && one.on_own_node()) {
+      return Ok(());
+    }
+
+    mark_gone(&ground.db, &id, now_ms()).await
+  };
+
+  if let Err(why) = marked.await {
+    eprintln!(
+      "a program that stood on a node past its bound: its login's mark was not written: {}",
+      why.detail
+    );
+  }
+}
+
 /// How an account's token for the work nodes stands where it is told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeToken {

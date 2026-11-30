@@ -734,9 +734,16 @@ impl<W: Watch> Door<'_, W> {
 
         None
       }
+      Take::Unlistened(why) => {
+        eprintln!("{}: {why}", self.turn.name);
+        self.watch.note(&why).await;
+
+        Some(why)
+      }
       Take::Overdue(why) => {
         eprintln!("{}: {why}", self.turn.name);
         self.watch.note(&why).await;
+        crate::keepalive::logins::node_program_stood(self.ground, &self.turn.env).await;
 
         Some(why)
       }

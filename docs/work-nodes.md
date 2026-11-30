@@ -375,7 +375,10 @@ side of a remote agent, the rotation, and what a dropped node does.
     「sessions」), and its run log and agency's log say so;
   - past five minutes, the program is ended, so the next turn stands a new one, and the turn ends
     `unsubmitted` with the reason, which its caller reads as the turn's failure; a program that never came up
-    at all fails the turn's launch with the same reason.
+    at all fails the turn's launch with the same reason;
+  - a program so ended on a person's own login signed in on their node marks that login as waiting for its
+    person, since agency reads no login there and the program's screen is the only sign it stands
+    (`docs/supply.md`, 「Signing a person's login in」).
   Once the words are taken the turn is the program's, and no clock of this kind reads it again. The two
   bounds are the resident turn's policy.
 - **A program on a node whose far end could not listen on a port it reaches home through is not waited on

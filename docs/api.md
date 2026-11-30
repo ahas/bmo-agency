@@ -311,7 +311,11 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 - **`GET /supervisors/{supervisorName}/road`** answers whether the supervisor's road can take a turn now, judged
   as a turn's start judges it (`docs/provider-order.md`, 「Whether a road can answer」): `supervisor`, its
   road's `provider`, `model`, `effort` and `thinking`, `answers`, true where a turn would go out on it now,
-  and `reason`, the sentence a turn would fail with where it cannot, null where it can. A consumer that holds a
+  and `reason`, the sentence a turn would fail with where it cannot, null where it can. A supervisor of a person
+  other than the administrator is judged on the supply its turn would take, walked as a turn's start walks it but
+  reserving nothing (`docs/supply.md`, 「Choosing a source as a run starts」): its road on Claude Code is open on
+  the logins that source carries alone, and where no source is left it answers false with the one sentence the
+  turn would end with (`docs/supply.md`, 「Why none is left」). A consumer that holds a
   room's turn while Claude Code's accounts rest reads it before it lets the turn wait: a supervisor whose road
   is on another provider answers through the rest. 404 `not-found` for no supervisor of the name.
 - **`GET /supervisors/{supervisorName}/reset-point`** answers `supervisor` and `resetPoint` alone, the same point

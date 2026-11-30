@@ -88,6 +88,7 @@ mod control {
   mod models;
   mod own_agents_view;
   mod own_llm;
+  mod own_node_login;
   mod owned_accounts;
   mod owner_removal;
   mod pane_death;

@@ -18,8 +18,10 @@ pub enum Take {
   Within,
   /// The program has just stood past its notice: why the turn waits, and how long ago the count began.
   Notice { reason: String, stood: Duration },
-  /// The program has stood past its bound, and why the turn ends.
+  /// The program has stood past its bound without taking the turn, and why the turn ends.
   Overdue(String),
+  /// The far end has not listened on a port the program reaches home through for its bound, and why the turn ends.
+  Unlistened(String),
   /// The far end listens again on the port it was said not to, so the waiting told of it is cleared.
   Cleared,
 }
@@ -90,7 +92,7 @@ impl NodeTake {
         };
 
         if stood >= self.listen_bound {
-          return Take::Overdue(said(&RESIDENT_TURN.node_listen_cut));
+          return Take::Unlistened(said(&RESIDENT_TURN.node_listen_cut));
         }
 
         if !self.refused_told {

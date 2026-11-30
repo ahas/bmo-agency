@@ -1,0 +1,118 @@
+//! A person's supervisor judged on its own supply, and a person's login on their own node that never takes a turn
+//! (docs/api.md, 「supervisors」; docs/supply.md, 「Signing a person's login in」 and 「Why none is left」): the road
+//! read refuses at once with the sentence a turn would end with where the person's supply holds nothing, however
+//! many platform logins stand; a login on the person's node is counted signed in until a program on it is ended
+//! past its bound, which marks it waiting for its person, so the road and the supply test then refuse it and no
+//! file on this machine lifts the mark.
+
+use std::collections::BTreeMap;
+
+use agency_server::keepalive::logins::node_program_stood;
+use agency_server::supply::{Closed, Shortfall};
+use bmo_agency_client::SupplyTestAsk;
+use serde_json::{Value, json};
+
+use super::owned_accounts::{client, front};
+use crate::support::grounds::{ground_with, signed_in};
+use crate::support::scratch::Scratch;
+
+async fn road(port: u16) -> (bool, Value) {
+  let answer = reqwest::Client::new()
+    .get(format!("http://127.0.0.1:{port}/supervisors/u11/road"))
+    .bearer_auth("secret")
+    .send()
+    .await
+    .unwrap();
+
+  assert_eq!(answer.status().as_u16(), 200);
+
+  let read: Value = answer.json().await.unwrap();
+
+  (read["answers"] == json!(true), read["reason"].clone())
+}
+
+async fn account(scratch: &Scratch, id: &str, path: &str, owner: Option<i64>, node: Option<&str>) {
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account",
+            "node")
+         VALUES ($1, $1, 1, 1, 'directory', $2, 0, $3, $4)"#,
+      vec![id.into(), path.into(), owner.into(), node.map(str::to_owned).into()],
+    )
+    .await;
+}
+
+fn env_of(path: &str) -> BTreeMap<String, String> {
+  BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), path.to_owned())])
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_never_takes_a_turn_waits_for_them()
+ {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let platform_login = home.path().join("platform");
+  let own_login = home.path().join("own").to_string_lossy().into_owned();
+
+  // The platform holds a login signed in here; person 11, no administrator, holds nothing of their own, and their
+  // supervisor's road is Claude Code's.
+  signed_in(&platform_login);
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  account(&scratch, "platform", &platform_login.to_string_lossy(), None, None).await;
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')
+         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::supervisor(scratch.db(), "u11", &[("owner_account", 11i64.into())]).await;
+
+  let port = front(ground_with(scratch.db().clone(), home.path(), &BTreeMap::new())).await;
+  let ground = ground_with(scratch.db().clone(), home.path(), &BTreeMap::new());
+  let eleven = client(port, Some(("11", "member")));
+  let tested = || async {
+    let tested = eleven
+      .test_supply(&SupplyTestAsk {
+        road: "claude-code".to_owned(),
+        model: None,
+        local: None,
+      })
+      .await
+      .unwrap();
+
+    (tested.ok, tested.reason_code)
+  };
+  let no_personal = Closed::of(Shortfall::NoPersonal, "personal", String::new(), None).sentence;
+
+  // With no supply hook the order is personal supply alone: the platform's login carries none of it, so the road
+  // refuses at once with the sentence the turn would end with.
+  assert_eq!(road(port).await, (false, json!(no_personal)));
+  assert_eq!(tested().await, (false, Some("no-source".to_owned())));
+
+  // A login of the person's signed in on their node is counted as standing, since nothing here reads it.
+  account(&scratch, "own", &own_login, Some(11), Some("pc-eleven")).await;
+
+  assert_eq!(road(port).await, (true, Value::Null));
+  assert_eq!(tested().await, (true, None));
+
+  // A program on the platform's login ended past its bound marks nothing; one on the person's own login on their
+  // node marks it waiting for them, and a credentials file standing here at its path does not lift the mark.
+  node_program_stood(&ground, &env_of(&platform_login.to_string_lossy())).await;
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) AS "count" FROM "claude_accounts" WHERE "needs_login_at" IS NOT NULL"#,
+        vec![]
+      )
+      .await,
+    0
+  );
+
+  node_program_stood(&ground, &env_of(&own_login)).await;
+  signed_in(std::path::Path::new(&own_login));
+
+  assert_eq!(road(port).await, (false, json!(no_personal)));
+  assert_eq!(tested().await, (false, Some("login-needed".to_owned())));
+}
