@@ -2404,6 +2404,9 @@ service.
     until an approver approves it: the owner, or the supervisor itself where the deployment marks the chat's
     caller an approver in the job service, for the routine work its own instructions let it judge; agency
     tells the orderer of each such draft once (`docs/agent-control.md`, 「An item's change is told to its orderer」);
+  - its labels gain `account`, the id of the account the filing supervisor is filed under, where it is filed under
+    one, and lose any `account` the call names, so a person's console reads the items their own supervisors filed
+    as theirs (bmo-web's `docs/web.md`, the TODO panel's section);
   - an agent carrying no turn now files no item: 409 `no-turn`;
   - **it names its agent, or a model and a role** (`docs/repositories.md`, 「An agent an item names」): a call
     whose `agent` and `model` labels are both missing, empty or `auto` is refused 409 `agent-unnamed`, nothing

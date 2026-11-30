@@ -37,7 +37,9 @@ statements below about either are kept for a rollback to the road a deployment l
     hold a count to wait on. A server that answers with any other refusal could not tell.
 - **A running job survives an agency restart.** Its turn in flight is kept across the restart, its run
   goes on, and the lease pass takes the item again in the same checkout; the deploy therefore counts no
-  job and waits on none.
+  job and waits on none. The next server reads the turn's end in the place its hooks write into: the
+  thrown-away session's own place, or, where the run's hooks write into a place named after the program's own
+  session, as a job's later stage turns do, the place whose run record names the turn's run.
 - **A job whose turn has not gone out survives it too.** A job waiting for a road, for a slot of its role or
   for its checkout, or still composing its first prompt, is carried by no turn a program holds; the job's row
   keeps the words of the turn it carries until that turn ends, and its slot request stands in the line, so

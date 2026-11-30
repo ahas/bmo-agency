@@ -23,6 +23,8 @@ use crate::turn_marks;
 pub const ASKED_BY: &str = "asked-by";
 /// Its value.
 pub const OWNER: &str = "owner";
+/// The label naming the account whose supervisor filed the item, agency's alone.
+pub const ACCOUNT: &str = "account";
 
 /// A name the ask gives, trimmed; none where it is left out or blank.
 fn given(name: Option<&String>) -> Option<&str> {
@@ -48,7 +50,7 @@ pub fn item_of(ask: &ItemFilingAsk, mark: turn_marks::Mark) -> Result<Value, Str
   let mut labels: BTreeMap<String, String> = ask
     .labels
     .iter()
-    .filter(|(key, _)| key.as_str() != ASKED_BY)
+    .filter(|(key, _)| key.as_str() != ASKED_BY && key.as_str() != ACCOUNT)
     .map(|(k, v)| (k.clone(), v.clone()))
     .collect();
 
@@ -303,6 +305,11 @@ impl Route for FileItem {
       .await?
       .and_then(|supervisor| supervisor.owner_account);
     let goes_to = assignee_of(&ask).ok().flatten();
+    let mut item = item;
+
+    if let Some(account) = account {
+      item["labels"][ACCOUNT] = Value::from(account.to_string());
+    }
 
     for name in goes_to.into_iter().chain(lent.iter().map(String::as_str)) {
       crate::access::works_on(call.ground(), account, name).await?;

@@ -44,9 +44,9 @@ fn the_owner_s_turn_stamps_his_ask_and_the_room_is_the_turn_s() {
   assert_eq!((&owner["assigneeName"], &owner["queueName"]), (&json!("helper"), &json!("todo")));
   assert!(owner.get("priority").is_none(), "a field the call left out is left out");
 
-  // Anyone else's turn files a draft: no stamp, and an `asked-by` the call names is let go.
+  // Anyone else's turn files a draft: no stamp, and an `asked-by` or an `account` the call names is let go.
   let other = item_of(
-    &ask(&[("asked-by", "owner"), ("lane", "repair")]),
+    &ask(&[("asked-by", "owner"), ("account", "7"), ("lane", "repair")]),
     Mark {
       chat_id: -5,
       privileged: false,

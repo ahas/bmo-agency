@@ -660,7 +660,7 @@ async fn a_job_s_turn_on_a_thrown_away_session_is_adopted_from_its_place_and_its
   .await;
   started(&place, "j", "job-41");
 
-  assert_eq!(place_name_of(&in_flight_turns(&scratch).await[0]), adopted);
+  assert_eq!(place_name_of(&data, &in_flight_turns(&scratch).await[0]), adopted);
   assert_eq!(at_start(&ground).await.unwrap(), 1);
 
   // The sweep at start ends the place carrying no turn and keeps the adopted one.
@@ -1222,13 +1222,17 @@ async fn a_job_s_turn_sent_is_kept_in_flight_while_it_goes_and_the_pickup_adopts
     .find(|turn| turn.run == "job-78")
     .expect("the launch's row outlives its process");
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
-  let name = place_name_of(row);
+  // The run's hooks write into a place of its own named after the program's own session, as a job's stage turn
+  // does, not after the session the row keeps; the place is found by the run its record names.
+  let own = SessionId(format!("{}@0a1b2c3d-4e5f", row.agent));
+  let name = agency_server::apart_places::place_name(&own);
 
-  agency_server::apart_places::mark(&ground, &name, &SessionId(row.session.clone()), None).unwrap();
+  agency_server::apart_places::mark(&ground, &name, &own, None).unwrap();
 
   let place = Place::of(&ground.roots.data, &name);
   let (transcript, payload) = claude_code_turn(&place, "job-78", now_ms() - 60_000, program.id());
 
+  assert_eq!(place_name_of(&ground.roots.data, row), name);
   assert_eq!(at_start(&ground).await.unwrap(), 1);
   assert_eq!(agency_server::apart_places::sweep(&ground).await, 0, "the adopted place is kept");
   assert!(agency_server::apart_places::is_apart_place(&ground.roots.data, &name));

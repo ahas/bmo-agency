@@ -218,7 +218,10 @@ pub async fn end_run_places(ground: &Ground, run: &str, beside: &str) {
 /// its pane's head was last answered — since taking the place down takes that evidence with it.
 pub async fn sweep(ground: &Ground) -> usize {
   let turns = crate::turn_pickup::in_flight(&ground.db).await.unwrap_or_default();
-  let carrying: Vec<String> = turns.iter().map(crate::turn_pickup::place_name_of).collect();
+  let carrying: Vec<String> = turns
+    .iter()
+    .map(|turn| crate::turn_pickup::place_name_of(&ground.roots.data, turn))
+    .collect();
   let mut ended = 0;
 
   for name in apart_places(&ground.roots.data) {

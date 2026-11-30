@@ -201,15 +201,44 @@ pub enum Standing {
 }
 
 /// The name of the place whose program carries a kept turn: the thrown-away session's own place where the
-/// turn went on one, a job's turn among them (docs/api.md, 「sessions」), the agent's otherwise.
-pub fn place_name_of(turn: &InFlight) -> String {
+/// turn went on one, a job's turn among them (docs/api.md, 「sessions」), the agent's otherwise. A run whose hooks
+/// write into a place of its own, named after the program's own session, as a job's turn after its first stage
+/// does, is found by the run its place's record names (docs/sessions.md, 「A restart hands the session over」).
+pub fn place_name_of(data: &std::path::Path, turn: &InFlight) -> String {
   let session = SessionId(turn.session.clone());
 
-  if crate::herdr_backend::is_apart(&session) {
-    crate::apart_places::place_name(&session)
-  } else {
-    turn.agent.clone()
+  if !crate::herdr_backend::is_apart(&session) {
+    return turn.agent.clone();
   }
+
+  let named = crate::apart_places::place_name(&session);
+  let runs = |name: &str| {
+    crate::door::place_run::read_run(&Place::of(data, name).path)
+      .filter(|run| run.name.as_deref() == Some(turn.run.as_str()))
+  };
+
+  if runs(&named).is_some() {
+    return named;
+  }
+
+  let agent: String = turn
+    .agent
+    .chars()
+    .map(|one| if one.is_ascii_alphanumeric() || one == '-' { one } else { '-' })
+    .collect();
+  let prefix = format!("apart-{agent}-");
+  let places = crate::lines::place::places_dir(data);
+  let held = std::fs::read_dir(&places).into_iter().flatten().flatten().filter_map(|entry| {
+    let name = entry.file_name().to_string_lossy().into_owned();
+
+    if !name.starts_with(&prefix) {
+      return None;
+    }
+
+    runs(&name).map(|run| (run.started_at, name))
+  });
+
+  held.max().map_or(named, |(_, name)| name)
 }
 
 /// Where a kept turn stands, read from the place its program carries it in, as that program writes its
@@ -811,7 +840,7 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
   let count = turns.len();
 
   for turn in turns {
-    let name = place_name_of(&turn);
+    let name = place_name_of(&ground.roots.data, &turn);
     let place = Place::of(&ground.roots.data, &name);
 
     // The turn answers the progress read under the id it went in with, and a repeat of its send attaches to
@@ -923,7 +952,7 @@ pub async fn unresumable(ground: &Ground) -> Result<Vec<InFlight>, Refusal> {
       continue;
     }
 
-    let place = Place::of(&ground.roots.data, &place_name_of(&turn));
+    let place = Place::of(&ground.roots.data, &place_name_of(&ground.roots.data, &turn));
 
     // A turn waiting for its node's link has started nothing, and the next server ends it with why
     // (docs/sessions.md, 「A restart hands the session over」), so the deployment waits on none.
@@ -1665,7 +1694,7 @@ pub async fn reap_dead(ground: &Ground) -> usize {
       continue;
     }
 
-    let place = Place::of(&ground.roots.data, &place_name_of(&turn));
+    let place = Place::of(&ground.roots.data, &place_name_of(&ground.roots.data, &turn));
     let Some(run) = crate::door::place_run::read_run(&place.path)
       .filter(|run| run.name.as_deref() == Some(turn.run.as_str()))
     else {
