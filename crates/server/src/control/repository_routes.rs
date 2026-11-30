@@ -648,7 +648,7 @@ impl Route for RepositoryChange {
       run(
         call.store(),
         r#"UPDATE "repositories" SET "owner_account" = $2, "owner_unit" = $3 WHERE "name" = $1"#,
-        vec![name.clone().into(), account.into(), unit.map(i64::from).into()],
+        vec![name.clone().into(), account.into(), unit.into()],
       )
       .await?;
     }
