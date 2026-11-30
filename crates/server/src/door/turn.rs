@@ -436,6 +436,14 @@ pub fn rests_on_an_end(at_rest: bool, ends_on_end: bool, failure_reported: bool)
   at_rest && (ends_on_end || failure_reported)
 }
 
+/// Whether a turn's end waits on the rest of its round (docs/agent-control.md, 「What a round owes, read off the
+/// record」): a standing program owes every turn its round still opens, on words queued or on its background work's
+/// notices; a program of the turn's own is handed nothing past its prompt, so read with notices joined it owes the
+/// turns its own background work opens on its notices, its pane kept until they have ended.
+pub fn round_waited(standing: bool, notices: Notices, round: &[Value]) -> bool {
+  standing || (notices == Notices::Joined && background_going(round))
+}
+
 /// How a turn ended, for its execution row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum End {
@@ -2600,8 +2608,11 @@ async fn watch_turn<W: Watch>(
   // under one task — so a program reading at rest on two looks in a row, its record unchanged between
   // them and ending on a turn's end, has nothing still to come, and the wait ends there and says what the
   // count still expected — unless a subagent or workflow the round launched still goes, read with notices
-  // joined. A program of the turn's own is handed nothing past its prompt.
-  if door.standing.is_some() && answered_since(door.lines(), from) {
+  // joined. A program of the turn's own is handed nothing past its prompt, so it waits only on the background
+  // work it left going.
+  if round_waited(door.standing.is_some(), door.notices, door.lines().get(from..).unwrap_or_default())
+    && answered_since(door.lines(), from)
+  {
     let mut rested_at: Option<usize> = None;
 
     while !door.cancelled().await {

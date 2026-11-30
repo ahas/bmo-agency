@@ -1091,7 +1091,10 @@ The owner's words:
     writes nothing into the record while it goes. So a job's program that starts a long run in the background
     ends its turn and is woken by the notice in the same job; it never has to stay awake to wait. The turn it
     ended on is no end of the round: nothing is answered to the caller, and the run is neither closed nor taken
-    down, until the round ends on a turn with no background work of its left going. A helper it no
+    down, until the round ends on a turn with no background work of its left going. This holds for a program
+    in a pane of its own as for a standing one: handed nothing past its prompt, it owes no turn on words, but
+    its pane is not closed while background work it left still goes, and the notice's turn is read into the
+    round like a standing program's. A helper it no
     longer needs — a dev server, a stand-in — is stopped before the turn ends, since the round waits on a shell
     for as long as it runs.
   - Read with notices apart, a queued notice is no word handed over and one taken off the queue owes the

@@ -1,9 +1,13 @@
 //! A turn put into a program's pane ending on its program's error (docs/agent-control.md, 「Telling that a turn's
 //! program is gone」): a failed request the program reported through its failure hook ends the wait the moment
 //! it is read, whatever herdr reads the pane as, and the error the program wrote in the answer's place once the
-//! pane is no longer working.
+//! pane is no longer working. A turn's end waits on the rest of its round where its program stands, and where the
+//! program is the turn's own only while background work it left goes (docs/agent-control.md, 「What a round owes,
+//! read off the record」).
 
-use agency_server::door::turn::{end_written, over_on_error, rests_on_an_end};
+use agency_server::door::record::Notices;
+use agency_server::door::turn::{end_written, over_on_error, rests_on_an_end, round_waited};
+use serde_json::json;
 
 #[test]
 fn a_reported_failure_ends_the_wait_however_herdr_reads_the_pane() {
@@ -41,4 +45,22 @@ fn a_round_whose_latest_turn_failed_is_read_as_over_once_its_program_rests() {
   assert!(rests_on_an_end(true, true, false));
   assert!(!rests_on_an_end(false, false, true), "a program still working owes its turn");
   assert!(!rests_on_an_end(true, false, false), "a record ending mid-turn has more to come");
+}
+
+/// a turn in a pane of its own that ended on a shell it left in the background waits for that shell's notice
+#[test]
+fn a_program_of_the_turn_s_own_waits_on_the_round_only_while_its_background_work_goes() {
+  let answered = vec![
+    json!({ "type": "assistant", "message": { "role": "assistant",
+            "content": [{ "type": "tool_use", "id": "toolu_s", "name": "Bash",
+                          "input": { "command": "bmo check", "run_in_background": true } }] } }),
+    json!({ "type": "user", "message": { "role": "user",
+            "content": [{ "type": "tool_result", "tool_use_id": "toolu_s",
+                          "content": "Command running in background with ID: bcheck1." }] } }),
+  ];
+
+  assert!(round_waited(false, Notices::Joined, &answered), "the shell's notice is still to come");
+  assert!(!round_waited(false, Notices::Apart, &answered), "a line carrying its background apart");
+  assert!(!round_waited(false, Notices::Joined, &answered[..1]), "nothing left going");
+  assert!(round_waited(true, Notices::Joined, &[]), "a standing program owes its queued words too");
 }
