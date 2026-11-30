@@ -271,9 +271,9 @@ async fn card_health(data_root: &Path, service: &str) -> Option<EngineHealth> {
   Some(health)
 }
 
-/// One registration as the boundary's model resource answers it: its name as the key, its model, the
-/// first tier it is mapped at in the ladder's order and whether its addresses answer, or none where the
-/// registry holds no registration by that name.
+/// One registration as the boundary's model resource answers it: its name as the key, the label it is shown
+/// by, its model, the first tier it is mapped at in the ladder's order and whether its addresses answer, or
+/// none where the registry holds no registration by that name.
 pub async fn registered_model<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
@@ -281,7 +281,7 @@ pub async fn registered_model<C: ConnectionTrait>(
 ) -> Result<Option<Value>, Refused> {
   let Some(row) = one(
     db,
-    r#"SELECT "model", "card_service", "role_files", "context_tokens", "answer_tokens", "thinking",
+    r#"SELECT "label", "model", "card_service", "role_files", "context_tokens", "answer_tokens", "thinking",
          "languages", "most_runs", "owner_account", "owner_unit" FROM "registered_models" WHERE "name" = $1"#,
     vec![name.into()],
   )
@@ -307,6 +307,7 @@ pub async fn registered_model<C: ConnectionTrait>(
   Ok(Some(json!({
     "key": format!("{PROVIDER}::{name}"),
     "name": name,
+    "label": row.try_get::<String>("", "label")?,
     "provider": PROVIDER,
     "model": model,
     "cardService": card_service,

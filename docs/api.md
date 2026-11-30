@@ -1340,7 +1340,8 @@ A registered model is one registration of the registry's provider: the list, the
 and the take-away all read or write the registrations, so the list holds exactly what can be changed and
 removed. A model's key names its provider and the model apart — `provider::model`, or the provider as a query
 and the model in the path. Each answer carries `name` beside its `key`, the registration's own name, which is
-what a road and a repository's pin name on the registry's provider; and the registration's own run
+what a road and a repository's pin name on the registry's provider; `label`, the name a screen shows it by, which
+a change sets and no reference names (`docs/own-llm.md`, 「What a registration holds」); and the registration's own run
 settings, `contextTokens`, its window, null on a registration naming a card service, whose runs read the
 window the instance on their card opened (`docs/own-llm.md`, 「The context window」), `answerTokens`, its answer
 ceiling, and `thinking`, its thinking default — what a run on it does where its road leaves thinking to the provider (`docs/own-llm.md`,
@@ -1354,7 +1355,7 @@ engine answers now, and `lastAnsweredAt` the moment it last answered a probe, in
 it, every repository whose pin names it and every custom provider whose model list names it, and a take-away is refused 400
 naming them while any does. Each answer carries `cardService`, the arbiter service the registration's engine is or null,
 and `roleFiles`, whether that service's instances keep role files; the create and the change take both, and a
-change names at least one of `model`, `cardService`, `roleFiles`, `languages`, `mostRuns`, `account` and `unit`. Each
+change names at least one of `model`, `label`, `cardService`, `roleFiles`, `languages`, `mostRuns`, `account` and `unit`. Each
 answer carries `mostRuns`, how many jobs its engine serves at once or null for no number of its own; the create and
 the change take a whole number from 1 or null, refused 400 with `field` otherwise (`docs/own-llm.md`, 「What a
 registration holds」). A change answers `runningWork` `run-to-end` where a run stands let in on the registration:

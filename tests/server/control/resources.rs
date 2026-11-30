@@ -616,6 +616,7 @@ async fn the_model_resource_is_one_record() {
     json!([{
       "key": "registered::mine",
       "name": "mine",
+      "label": "Mine",
       "provider": "registered",
       "model": "old-model",
       "cardService": Value::Null,
@@ -696,6 +697,20 @@ async fn the_model_resource_is_one_record() {
 
   assert_eq!(status, 200);
   assert_eq!(get(port, token, "/models/registered::made").await.1["cardService"], Value::Null);
+
+  // A change may name the label it is shown by alone, and the one record answers it.
+  let (status, relabelled) = send(
+    port,
+    token,
+    reqwest::Method::PATCH,
+    "/models/registered::made",
+    json!({ "label": "Made/Q8" }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{relabelled}");
+  assert_eq!(relabelled["label"], json!("Made/Q8"));
+  assert_eq!(get(port, token, "/models/registered::made").await.1["label"], json!("Made/Q8"));
 
   // A change may name the languages a run on it writes results in alone: trimmed, a name named twice kept once;
   // one out of the policy's shape is refused, and null names none again, which means every language.

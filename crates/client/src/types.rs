@@ -815,6 +815,9 @@ pub struct Model {
   pub key: String,
   /// The registration's own name, which an order's entry and a repository's pin name.
   pub name: String,
+  /// The name a screen shows the registration by, unique among its owner's registrations case aside; its name
+  /// until a change gives it another.
+  pub label: String,
   pub provider: String,
   pub model: String,
   /// The arbiter service its engine is, where it names one: its instances are those the arbiter's master

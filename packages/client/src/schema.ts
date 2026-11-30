@@ -4170,6 +4170,11 @@ export interface components {
             key: string;
             /** @description The registration's own name, which an order's entry and a repository's pin name. */
             name: string;
+            /**
+             * @description The name a screen shows the registration by, unique among its owner's registrations case aside; its name
+             *     until a change gives it another.
+             */
+            label: string;
             provider: string;
             model: string;
             /**
