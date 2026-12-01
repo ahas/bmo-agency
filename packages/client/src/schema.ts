@@ -7634,7 +7634,7 @@ export interface components {
              */
             administrator: boolean;
             /**
-             * @description The administrator's account where the caller holds the grant, the account it owns nodes as; null otherwise.
+             * @description The administrator's account where the caller holds the grant, the same as `account`; null otherwise.
              * @default null
              */
             administratorAccount: string | null;
