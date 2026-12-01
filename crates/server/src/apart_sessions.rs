@@ -2,7 +2,7 @@
 //! kept by the agent and the path, with the role, the provider, the model and the command's key beside them, taken by
 //! a run as it starts so no two runs share it, and written again with the session that answered once the run
 //! has answered. A session past its cache lifetime, or whose last turn filled the model's window, is dropped
-//! as it is taken, and the run opens a new one.
+//! as it is taken, and so is every session at a folder whose checkout a reset waits for; the run opens a new one.
 
 use std::path::Path;
 
@@ -174,6 +174,12 @@ pub fn valid(kept: &Kept, now: i64) -> bool {
 /// The session a key's last answered run left, taken so no other run resumes it meanwhile, where it is still
 /// valid at `now`; one no longer valid is dropped all the same, and the run opens a new one.
 pub async fn take<C: ConnectionTrait>(db: &C, key: &SessionKey, now: i64) -> Result<Option<String>, Fault> {
+  // A reset the owner asked of the checkout this folder is goes first (docs/session-resets.md, 「Who holds a
+  // session」), so the run opens a new session rather than the one the ask clears.
+  crate::job_run::claude::reset::carry_out_at_path(db, &key.path)
+    .await
+    .map_err(|refusal| Fault::new(refusal.detail))?;
+
   let Some(row) = one(
     db,
     r#"SELECT * FROM "role_sessions"

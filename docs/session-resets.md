@@ -47,15 +47,20 @@ flowchart TD
     (`docs/sessions.md`, 「A restart hands the session over」). A clean reset asks the handoff `clean`,
     so the session consolidates and writes no note, and the new session opens on none.
   - That round settles the ask.
-- **A role:** the sessions kept for it, one for each path, provider and model its runs went out on
-  (`docs/sessions.md`, 「A role's session」), or those of one path where the ask names one.
-  - Where no run of it holds one of them, a reset removes those records at once and is settled, so its
-    next run opens a new session.
-  - Where a run holds one, the ask waits for that run to end, and the record it gives back is removed
-    rather than kept.
-  - Agency carries a role's reset out, since it holds the records and knows which runs go: once an ask
-    is written, every waiting ask none of whose sessions a run holds is carried out before the route
-    answers, and so is it on a script's `session-resets` word (`docs/api.md`, 「Events」).
+- **A checkout:** every session kept at its folder (`docs/sessions.md`, 「A role's session」), whatever
+  agent, role, provider and model kept it. The ask is kept under the checkout's name, while a run is seated
+  under its agent's name, so the two meet at the folder alone: the ask reads its folder off the checkout's
+  repository row, and a run takes a kept session by the folder it works in.
+  - Carrying it out hands over every session kept at that folder and settles the ask, so the next run there
+    opens a new session.
+  - Where no job is at work in the checkout, it is carried out once the ask is written, before the route
+    answers, and so is it on a script's `session-resets` word (`docs/api.md`, 「Events」). A checkout on a
+    node counts as at work here, since its jobs are not read on this machine.
+  - Otherwise it waits, and the next run that takes a kept session at that folder carries it out first and
+    opens a new session, unless a job begun before the ask is still at work in the checkout; then that run
+    resumes as it would, and the ask waits on. A job's own turns take no kept session (its first opens
+    afresh and its later ones continue its own), so a waiting ask never cuts a job, and every run that
+    would resume a kept session at the folder after the job ends finds it handed over.
 - **A supervisor of the `room` scope in a room:** that room's session, cleared by its handover
   (`docs/supervisors.md`, 「Clearing it」).
   - Once an ask is written, every waiting ask of a room session that holds a harness session owes

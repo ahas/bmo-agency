@@ -1,7 +1,8 @@
 //! Every session an agent holds now, and an ask to clear one (docs/session-resets.md). Each kind of agent
 //! that holds sessions answers which it holds and how a reset of one is carried out; the ask is kept as a
-//! row and carried out by the session's own holder. A worker's is carried out here once the ask is written,
-//! where no job of it runs, and by its next job otherwise; a supervisor's has the program standing on its
+//! row and carried out by the session's own holder. A checkout's is carried out here once the ask is written,
+//! where no job of it runs, and otherwise by the next run that takes a kept session at its folder once the jobs
+//! begun before the ask have ended (`job_run::claude::reset`); a supervisor's has the program standing on its
 //! room's session taken down here, and the session itself opened afresh by the room's next turn.
 
 use std::cmp::Ordering;
@@ -64,7 +65,8 @@ impl Running {
 }
 
 /// Which workers have a job running now: each a job is at work in, in any stage or round of it. A worker on a
-/// node is read as running, so a reset of it waits for its next job; none where the workers could not be read.
+/// node is read as running, so a reset of it waits for the next run at its folder; none where the workers could
+/// not be read.
 pub async fn running_workers(ground: &Ground) -> Option<Vec<String>> {
   let workers = workers::workers(&ground.db).await.ok()?;
   let at_work = holds::checkouts_at_work(&ground.db).await.ok()?;
@@ -99,9 +101,9 @@ pub struct AgentSession {
 /// How a holder carries out a reset it was asked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Clearing {
-  /// By the session's next turn or job, which settles the ask.
+  /// By the session's next turn or run, which settles the ask.
   Waits,
-  /// Here once the ask is written, as far as nothing of it runs, and the rest by its next turn or job.
+  /// Here once the ask is written, as far as nothing of it runs, and the rest by its next turn or run.
   AtOnce,
 }
 

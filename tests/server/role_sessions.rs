@@ -250,3 +250,82 @@ async fn a_kept_session_at_its_roles_compaction_threshold_is_taken_for_its_fold_
   assert_eq!(take(db, &full, now + 2).await.unwrap().as_deref(), Some("session-full"));
   assert_eq!(take_for_fold(db, "no-such-role", "session-full", Some(0.9)).await.unwrap(), None);
 }
+
+// A reset the owner asked of a checkout is kept under the checkout's name while a run there is seated under its
+// agent's, so the two meet at the folder: the run taking a kept session there carries the ask out first and opens
+// a new session, once no job begun before the ask is at work in the checkout (docs/session-resets.md, 「Who
+// holds a session」).
+#[tokio::test]
+async fn a_checkout_s_waiting_reset_is_carried_out_by_the_next_run_taking_a_session_at_its_folder() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let now = now_ms();
+  let asked_at = now / 1000;
+  let at = |path: &str| SessionKey {
+    agent: Some("coder-05".into()),
+    ..key("coder", path, "claude-opus-5")
+  };
+  let folder = format!("{}-w1", agency_server::queue::paths::resolve("/repos/infra").display());
+
+  scratch
+    .run(
+      r#"INSERT INTO "repositories" ("name", "path", "created_at", "updated_at") VALUES ('infra', '/repos/infra', 0, 0)"#,
+      vec![],
+    )
+    .await;
+  keep(db, &at(&folder), "session-cleared", answered_at(now)).await.unwrap();
+  keep(db, &at("/repos/other"), "session-other", answered_at(now)).await.unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "token_count", "started_at", "prompt")
+         VALUES (1, 1, 'coder-05', 1, 'infra-w1', 'running', 0, 0, 'p')"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "session_resets" ("agent", "asked_by", "asked_at", "reason") VALUES ('infra-w1', 'owner', $1, '')"#,
+      vec![asked_at.into()],
+    )
+    .await;
+
+  assert_eq!(
+    take(db, &at(&folder), now).await.unwrap().as_deref(),
+    Some("session-cleared"),
+    "a job begun before the ask is still at work there, so the ask waits"
+  );
+  give_back(db, "session-cleared").await.unwrap();
+
+  scratch
+    .run(r#"UPDATE "jobs" SET "state" = 'done' WHERE "worker_name" = 'infra-w1'"#, vec![])
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "token_count", "started_at", "prompt")
+         VALUES (2, 2, 'coder-05', 2, 'infra-w1', 'running', 0, $1, 'p')"#,
+      vec![((asked_at + 5) * 1000).into()],
+    )
+    .await;
+
+  assert_eq!(
+    take(db, &at(&folder), now).await.unwrap(),
+    None,
+    "the ask is carried out and the run opens anew"
+  );
+
+  let done = store::one(db, r#"SELECT "done_at" FROM "session_resets" WHERE "agent" = 'infra-w1'"#, vec![])
+    .await
+    .unwrap()
+    .unwrap()
+    .try_get::<Option<i64>>("", "done_at")
+    .unwrap();
+
+  assert!(done.is_some(), "the ask is settled as it is carried out");
+  assert_eq!(
+    take(db, &at("/repos/other"), now).await.unwrap().as_deref(),
+    Some("session-other"),
+    "a session at another folder is left as it was"
+  );
+}

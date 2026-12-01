@@ -3,7 +3,7 @@
 //! this one reading, and the assignments whose hold has ended are released before any of them reads it. Its
 //! half of jobs at work is what a checkout's dev server and the running workers are read by.
 
-use sea_orm::DatabaseConnection;
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use store::{all, one, run};
 
 use policy::workers::WORKERS;
@@ -21,8 +21,14 @@ pub const JOB_HOLDER: &str = "job:";
 // put together from it at compile time.
 macro_rules! at_work {
   () => {
-    r#"SELECT "worker_name" FROM "jobs"
-   WHERE "state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked")"#
+    concat!(r#"SELECT "worker_name" FROM "jobs" WHERE "#, at_work_state!())
+  };
+}
+
+// The state a job's row holds while the job is at work, a condition on that row alone.
+macro_rules! at_work_state {
+  () => {
+    r#"("state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked"))"#
   };
 }
 
@@ -161,6 +167,26 @@ pub async fn job_at_work(db: &DatabaseConnection, checkout: &str) -> Result<bool
     db,
     &format!(r#"SELECT 1 AS "at_work" FROM ({AT_WORK}) w WHERE w."worker_name" = $1 LIMIT 1"#),
     vec![checkout.into()],
+  )
+  .await?;
+
+  Ok(at_work.is_some())
+}
+
+/// Whether a job begun before `before`, in epoch milliseconds, is at work in a checkout now.
+pub async fn job_at_work_from_before(
+  db: &impl ConnectionTrait,
+  checkout: &str,
+  before: i64,
+) -> Result<bool, Refusal> {
+  let at_work = one(
+    db,
+    concat!(
+      r#"SELECT 1 AS "at_work" FROM "jobs" WHERE "worker_name" = $1 AND "started_at" < $2 AND "#,
+      at_work_state!(),
+      " LIMIT 1"
+    ),
+    vec![checkout.into(), before.into()],
   )
   .await?;
 
