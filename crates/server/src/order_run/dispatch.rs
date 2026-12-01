@@ -869,7 +869,7 @@ async fn answers_now(
 }
 
 /// Why a road on the registry cannot take one more run now, where its registration's most runs at once stand let
-/// in on it: a clear reason, which the request waits out in its line or passes to another road, and which ends no
+/// in on it at work, each a turn on the model: a clear reason, which the request waits out in its line or passes to another road, and which ends no
 /// run already let in (docs/own-llm.md, 「What a registration holds」).
 async fn most_runs_met<C: ConnectionTrait>(db: &C, road: &Entry) -> Result<Option<String>, Fault> {
   if road.provider != crate::control::registry::PROVIDER {
@@ -888,7 +888,7 @@ async fn most_runs_met<C: ConnectionTrait>(db: &C, road: &Entry) -> Result<Optio
     return Ok(None);
   }
 
-  let runs = runs_let_in_on(db, name).await?;
+  let runs = runs_at_work_on(db, name).await?;
 
   Ok(crate::watches::availability::most_runs_met(
     &held,
@@ -896,13 +896,26 @@ async fn most_runs_met<C: ConnectionTrait>(db: &C, road: &Entry) -> Result<Optio
   ))
 }
 
-/// How many runs stand let in on a registration now, by its name or pinned to one of its nodes.
+/// How many runs stand let in on a registration now, by its name or pinned to one of its nodes, a job waiting
+/// between its turns among them.
 pub async fn runs_let_in_on<C: ConnectionTrait>(db: &C, registration: &str) -> Result<i64, Fault> {
+  count_on(db, registration, "TRUE").await
+}
+
+/// How many runs let in on a registration are at work now, each a turn on the model: a job standing in the
+/// machine's turn or under review counts for none (docs/own-llm.md, 「What a registration holds」).
+pub async fn runs_at_work_on<C: ConnectionTrait>(db: &C, registration: &str) -> Result<i64, Fault> {
+  count_on(db, registration, crate::watches::machine_turn::AT_WORK).await
+}
+
+async fn count_on<C: ConnectionTrait>(db: &C, registration: &str, condition: &str) -> Result<i64, Fault> {
   Ok(
     one(
       db,
-      r#"SELECT COUNT(*) AS "runs" FROM "role_slot_requests"
-         WHERE "state" = 'active' AND "provider" = $1 AND ("model" = $2 OR "model" LIKE $3)"#,
+      &format!(
+        r#"SELECT COUNT(*) AS "runs" FROM "role_slot_requests"
+           WHERE "state" = 'active' AND "provider" = $1 AND ("model" = $2 OR "model" LIKE $3) AND {condition}"#
+      ),
       vec![
         crate::control::registry::PROVIDER.into(),
         registration.into(),

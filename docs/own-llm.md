@@ -159,12 +159,16 @@ never the model's name.
 - **Whether it keeps its research:** on or off, kept for the caller that sends a search or a browse out and
   reads it; agency acts on neither.
 - **Its most runs at once:** `mostRuns`, a whole number from 1, or none, which means no number of its own. It is
-  how many jobs its engine serves at once, and it holds work back in three places, none of which ends a run:
+  how many turns its engine serves at once, and it holds work back in three places, none of which ends a run.
+  Each counts turns going out on the model, never jobs that merely stand: a job under review, resting on its
+  own background work or in a shell command of its turn counts for none (`docs/role-agents.md`, 「When an agent
+  is busy」).
   Where it names none and every address names a most, the addresses' mosts added up stand as its most here,
   and where both stand, the fewer (`docs/providers.md`, 「One model at several addresses」).
   - an agent whose road is the registration is not offered an item while that many jobs at work stand on such
-    agents (`docs/agent-control.md`, 「An agent that cannot be used now」);
-  - a slot request is not let in on the registration while that many runs stand let in on it: the road cannot
+    agents, counted as a slot request's admission below counts them (`docs/agent-control.md`, 「An agent that
+    cannot be used now」);
+  - a slot request is not let in on the registration while that many runs let in on it are at work: the road cannot
     answer now for a clear reason, so the request takes another free agent's road or its agent's fallback, or
     waits in its role's line with the most as its `heldFor`, and is let in once a run on it ends
     (`docs/role-slots.md`, 「The line」);

@@ -159,13 +159,17 @@ pub async fn read(
     reading.nodes.insert(node.clone(), crate::watches::links::link_heard(data, node));
   }
 
-  // The jobs at work on each registration: one for each busy agent whose road it is.
+  // The runs at work on each registration an agent's road names, each a turn on the model, counted as a slot
+  // request's admission counts them, so an agent working two turns at once counts two.
   let mut runs: BTreeMap<String, usize> = BTreeMap::new();
 
-  for agent in agents.iter().filter(|agent| carrying.contains(&agent.name)) {
-    if let Some(model) = on_road(agent) {
-      *runs.entry(model).or_default() += 1;
-    }
+  for model in &named {
+    let at_work = crate::order_run::dispatch::runs_at_work_on(db, model).await.unwrap_or_else(|why| {
+      eprintln!("queue: the runs at work on {model} were not read: {why}");
+      0
+    });
+
+    runs.insert(model.clone(), usize::try_from(at_work).unwrap_or_default());
   }
 
   for agent in agents {

@@ -199,7 +199,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   at work for each agent, and the agent with what it carries at work, or, for a model, every candidate and what
   each carries; nothing queues it to start later. The launch reads the agent free or busy as the queue's standing
   and the idle agent's notice read it, from the same rows. An
-  agent whose every job waits — under review, resting on its own background work or waiting on a deployment
+  agent whose every job waits — under review, resting on its own background work or in a shell command of its turn
   — is free, and the launch goes through (`docs/role-agents.md`, 「When an agent is busy」). A busy
   agent's next job is launched by the supervisor once the agent, or for a model any candidate, is free, as the
   idle agent's notice tells it (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it

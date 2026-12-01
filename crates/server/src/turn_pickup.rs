@@ -1538,7 +1538,7 @@ pub async fn watch_tools(
   };
   let notes = watch.look(&turn.run, records, 0, program, now, &mut question).await;
 
-  // A call reading a deploy tree's record is a wait on a deployment, on a picked-up turn as on a live one
+  // A turn waiting on shell commands alone asks nothing of the model, on a picked-up turn as on a live one
   // (docs/role-agents.md, 「When an agent is busy」).
   crate::watches::machine_turn::read_calls(&turn.run, records, 0);
 

@@ -1,9 +1,9 @@
 //! Which jobs stand in the machine's turn (docs/role-agents.md, 「When an agent is busy」): resting on their own
-//! background work, or waiting in the foreground on a deployment of a commit their item's close merged. The rest
-//! is named by each round's watch, the foreground wait by the turn's watch as it reads the turn's open calls, and
-//! the closes by the job service's items under a close, read every few seconds; each running job's mark is kept
-//! on its row, where every reading of a busy agent leaves the seat of a marked job out. Every test, run and close
-//! a job runs itself in the foreground is its own work and marks nothing, and a job not running is never marked.
+//! background work, or in a shell command of their turn, so that nothing of them asks the model. The rest is
+//! named by each round's watch and the shell command by the turn's watch as it reads the turn's open calls, read
+//! every few seconds; each running job's mark is kept on its row, where every reading of a busy agent leaves the
+//! seat of a marked job out. A job whose turn is on the model marks nothing, and a job not running is never
+//! marked.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -15,8 +15,6 @@ use serde_json::Value;
 use store::{Fault, all, run};
 
 use crate::door::tool_clock::tool_uses;
-use crate::queue::orderer::JobService;
-use crate::watches::closes::{self, Close};
 
 /// The condition a slot request answers where it carries a run at work: no job that waits owns it, standing in
 /// the machine's turn or under review, a job's request being owned by `JOB_OWNER` and the job's id. Laid into
@@ -26,11 +24,11 @@ pub const AT_WORK: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "in_turn"
          AND "role_slot_requests"."owner" = 'job-' || "in_turn"."id")"#;
 
 /// The runs whose program has ended its turn and rests while the round waits only for its own background work,
-/// as each round's watch names them; and the runs whose turn waits in the foreground on a call reading a deploy
-/// tree's record, as the turn's watch reads its open calls. Kept in the process, since the watches that name them
-/// and this one stand in the same server, and a restart picks every turn up again with watches of its own.
+/// as each round's watch names them; and the runs whose turn waits on shell commands alone, as the turn's watch
+/// reads its open calls. Kept in the process, since the watches that name them and this one stand in the same
+/// server, and a restart picks every turn up again with watches of its own.
 static PARKED: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
-static ON_DEPLOYMENT: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
+static IN_COMMAND: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
 
 fn note(set: &Mutex<BTreeSet<String>>, run: &str, standing: bool) {
   let mut runs = set.lock().unwrap_or_else(PoisonError::into_inner);
@@ -52,32 +50,26 @@ pub fn parked() -> BTreeSet<String> {
   PARKED.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-/// Whether a shell command reads a deploy tree's record of the commit that runs: it names that record by its
-/// path, as the call clock reads the job's own work a call waits on by the path its command names.
-pub fn reads_deploy_record(command: &str) -> bool {
-  command.contains(&format!("/{DEPLOYED}"))
-}
-
-/// Reads the run `run`'s open calls off its turn's `records` from `from`: the run waits on a deployment while
-/// one of them is a shell command reading a deploy tree's record.
+/// Reads the run `run`'s open calls off its turn's `records` from `from`: the run stands in a shell command while
+/// it has a call open and every one of them names a shell command, a subagent or any other tool it waits on
+/// being work on the model.
 pub fn read_calls(run: &str, records: &[Value], from: usize) {
-  let waits = tool_uses(records, from)
-    .iter()
-    .filter_map(|used| used.input.get("command").and_then(Value::as_str))
-    .any(reads_deploy_record);
+  let open = tool_uses(records, from);
+  let in_command =
+    !open.is_empty() && open.iter().all(|used| used.input.get("command").and_then(Value::as_str).is_some());
 
-  note(&ON_DEPLOYMENT, run, waits);
+  note(&IN_COMMAND, run, in_command);
 }
 
-/// The runs whose turn waits in the foreground on a call reading a deploy tree's record, as they stand now.
-pub fn on_deployment() -> BTreeSet<String> {
-  ON_DEPLOYMENT.lock().unwrap_or_else(PoisonError::into_inner).clone()
+/// The runs whose turn waits on shell commands alone, as they stand now.
+pub fn in_command() -> BTreeSet<String> {
+  IN_COMMAND.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 /// The run `run`'s turn has ended: it neither rests nor waits on anything until a turn of it is read again.
 pub fn released(run: &str) {
   park(run, false);
-  note(&ON_DEPLOYMENT, run, false);
+  note(&IN_COMMAND, run, false);
 }
 
 /// The testbed declaration at a checkout's root, and the records a deployment keeps under its deploy root (the
@@ -90,37 +82,24 @@ const DEPLOYED: &str = "deployed.json";
 pub struct Reading {
   /// The runs waiting on their own background work alone, their programs resting.
   pub parked: BTreeSet<String>,
-  /// The runs whose turn waits in the foreground on a call reading a deploy tree's record.
-  pub on_deployment: BTreeSet<String>,
-  /// The items whose closes leave a commit waiting for its deployment and none testing.
-  pub awaiting_deployment: BTreeSet<i64>,
+  /// The runs whose turn waits on shell commands alone.
+  pub in_command: BTreeSet<String>,
 }
 
 impl Reading {
-  /// The items among `closes` whose closes leave a commit waiting for its deployment and none testing.
-  pub fn awaiting(closes: &BTreeMap<i64, Vec<Close>>) -> BTreeSet<i64> {
-    closes
-      .iter()
-      .filter(|(_, closes)| {
-        !closes.iter().any(Close::testing) && closes.iter().any(|close| close.waiting().is_some())
-      })
-      .map(|(item, _)| *item)
-      .collect()
+  /// Whether a running job of run `run` stands in the machine's turn: resting on its own background work, or in a
+  /// shell command of its turn.
+  pub fn holds(&self, run: &str) -> bool {
+    self.source(run).is_some()
   }
 
-  /// Whether a running job of item `item` and run `run` stands in the machine's turn: resting on its own
-  /// background work, or waiting in the foreground on a deploy tree's record while its item's commit waits.
-  pub fn holds(&self, item: i64, run: &str) -> bool {
-    self.source(item, run).is_some()
-  }
-
-  /// The part of the reading that holds a running job of item `item` and run `run`, named as the line telling a
-  /// mark's turn says it; none where the reading leaves the job at work.
-  pub fn source(&self, item: i64, run: &str) -> Option<&'static str> {
+  /// The part of the reading that holds a running job of run `run`, named as the line telling a mark's turn says
+  /// it; none where the reading leaves the job's turn on the model.
+  pub fn source(&self, run: &str) -> Option<&'static str> {
     if self.parked.contains(run) {
       Some("resting on its own background work")
-    } else if self.on_deployment.contains(run) && self.awaiting_deployment.contains(&item) {
-      Some("waiting in the foreground on a deployment")
+    } else if self.in_command.contains(run) {
+      Some("in a shell command of its turn")
     } else {
       None
     }
@@ -251,36 +230,15 @@ async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
   .collect()
 }
 
-/// The items the job service holds under a close, each with where its closes stand.
-async fn closing(service: &JobService) -> Result<BTreeMap<i64, Vec<Close>>, String> {
-  Ok(
-    closes::items(service)
-      .await?
-      .iter()
-      .filter_map(|item| Some((item["id"].as_i64()?, closes::of(&item["labels"]))))
-      .collect(),
-  )
-}
-
-/// One pass: the machine's turn read and each standing job marked by it. A test's ground reads nothing; a reading
-/// that fails marks nothing from it, so a job no reading names is at work.
+/// One pass: the machine's turn read and each standing job marked by it. A test's ground reads nothing.
 pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
   if crate::job_end::test_ground(vars) {
     return;
   }
 
-  let closes = match JobService::of(vars) {
-    Some(service) => closing(&service).await.unwrap_or_else(|why| {
-      eprintln!("machine turn: the items under a close were not read: {why}");
-
-      BTreeMap::new()
-    }),
-    None => BTreeMap::new(),
-  };
   let reading = Reading {
     parked: parked(),
-    on_deployment: on_deployment(),
-    awaiting_deployment: Reading::awaiting(&closes),
+    in_command: in_command(),
   };
 
   if let Err(why) = mark(db, &reading).await {
@@ -295,7 +253,7 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
 
   for job in standing(db).await? {
     let named = job.run.as_deref();
-    let in_turn = job.state == "running" && named.is_some_and(|run| reading.holds(job.item, run));
+    let in_turn = job.state == "running" && named.is_some_and(|run| reading.holds(run));
     let run_name = named.unwrap_or("-");
 
     if in_turn != job.marked {
@@ -308,7 +266,7 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
       changed.push(job.id);
 
       let source = match in_turn {
-        true => reading.source(job.item, run_name).unwrap_or("named by no part of the reading"),
+        true => reading.source(run_name).unwrap_or("named by no part of the reading"),
         false => "the reading no longer names it",
       };
       eprintln!(

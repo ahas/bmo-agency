@@ -1622,3 +1622,71 @@ async fn a_run_past_its_registrations_most_runs_waits_in_its_line_and_goes_once_
   assert!(finish(&ground.db, &ground.events, &first.token, "done", false).await.unwrap());
   assert!(admitted(&ground, &second).await, "a run ended lets the next in");
 }
+
+// A registration's most runs at once count turns on the model: a job whose turn waits on a shell command, its
+// check or its close, holds its lease and counts for none, so the next run is let in beside it; once the job's
+// turn is on the model again both go on and a third waits (docs/own-llm.md, 「What a registration holds」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_registrations_most_runs_count_the_turns_on_the_model_and_not_the_jobs_that_stand() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let data = home.path().join("data");
+  let save = serde_json::json!({
+    "action": "save", "name": "a-registration", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+    "mostRuns": 1,
+  });
+  let address = serde_json::json!({
+    "action": "set-address", "name": "a-registration", "node": "alpha",
+    "url": "http://[::1]:9/v1/chat/completions", "key": null,
+  });
+
+  agency_server::control::registry::change(scratch.db(), &data, &save)
+    .await
+    .unwrap()
+    .unwrap();
+  agency_server::control::registry::change(scratch.db(), &data, &address)
+    .await
+    .unwrap()
+    .unwrap();
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"registered","model":"a-registration"}]',
+           "max_concurrent" = 3, "active_provider" = NULL, "active_model" = NULL WHERE "name" = 'worker'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+
+  let job_asked = Asked {
+    owner: format!("{}77", dispatch::JOB_OWNER),
+    ..asked("worker", "job")
+  };
+  let job = enqueue(&ground, &job_asked, "job", async |_, _| Ok(())).await.unwrap();
+
+  assert!(admitted(&ground, &job).await, "the job's first turn is let in under the most");
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "run_name", "machine_turn")
+         VALUES (77, 7, 0, 'harness', 0, 'one', 'running', 0, 'work', 'job-77', TRUE)"#,
+      vec![],
+    )
+    .await;
+
+  let second = ask(&ground, "worker", "second").await;
+
+  assert!(admitted(&ground, &second).await, "a job in a shell command of its turn counts for none");
+
+  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = FALSE WHERE "id" = 77"#, vec![]).await;
+
+  let third = ask(&ground, "worker", "third").await;
+
+  assert!(!admitted(&ground, &third).await, "two turns on the model meet the most of one");
+
+  for (held, whose) in [(&job, "the job"), (&second, "the second")] {
+    let now = dispatch::request(&ground.db, &held.token).await.unwrap().unwrap();
+
+    assert_eq!(now.state, "active", "{whose} goes on: a most met cuts no run");
+  }
+}

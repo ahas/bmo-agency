@@ -2105,7 +2105,7 @@ async fn watch_turn<W: Watch>(
       let mut question = CallerQuestion(&mut *door.watch);
       let said = watching.look(&turn.name, records, from, program, now_ms(), &mut question).await;
 
-      // A call reading a deploy tree's record is a wait on a deployment (docs/role-agents.md, 「When an agent is
+      // A turn waiting on shell commands alone asks nothing of the model (docs/role-agents.md, 「When an agent is
       // busy」).
       crate::watches::machine_turn::read_calls(&turn.name, records, from);
 
