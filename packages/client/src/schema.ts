@@ -8693,6 +8693,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description seat-refused */
+        SeatRefused: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description secret-missing */
         SecretMissing: {
             headers: {

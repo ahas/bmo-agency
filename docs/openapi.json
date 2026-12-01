@@ -3964,6 +3964,7 @@
           "unknown-repository",
           "agent-unnamed",
           "unknown-agent",
+          "seat-refused",
           "no-candidate",
           "steps-unchecked",
           "upstream-failed"
@@ -6449,6 +6450,7 @@
           "agent-unnamed",
           "unknown-agent",
           "agent-names-no-road",
+          "seat-refused",
           "agent-busy",
           "no-candidate",
           "unknown-role"
@@ -26871,6 +26873,16 @@
       },
       "ScreenSessionUnissued": {
         "description": "screen-session-unissued",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SeatRefused": {
+        "description": "seat-refused",
         "content": {
           "application/json": {
             "schema": {
