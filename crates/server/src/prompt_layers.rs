@@ -74,7 +74,8 @@ pub async fn read_chain(service: &AccountService, person: i64) -> Result<Read, S
 }
 
 /// The layers a supervisor owned by `owner` is composed with, or none for one of no account. The platform's
-/// rules are attached to a supervisor of no account or of the platform administrator's account; a supervisor
+/// rules are attached to a supervisor of no account or of the platform administrator's account, a role's run of
+/// no account among the former; a supervisor
 /// of an account has its organisation's instructions, its persona's choice and the person's own instructions,
 /// which each agent takes its part of, read off the chain for that person. Where the account service is named and
 /// does not answer, the layers this process last read for the account stand; with none read yet, the sentence of

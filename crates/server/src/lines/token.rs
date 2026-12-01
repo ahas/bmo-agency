@@ -433,17 +433,12 @@ async fn issued_for(
 
 // The record named the account its caller acts for, the runner that account's personal tools run on and the folder
 // their secrets are read from (docs/tools.md, 「The owner and the runner a record names」): the account a person's
-// caller acts for, and the administrator's for a supervisor holding the administrator's grant; none for the
-// deployment's own callers. The administrator's tools run on this machine, under this deployment's node link; a
-// person's on their PC, through its link's runner socket, where the PC's link spec names the account as the one it
+// caller acts for, the administrator's among them; none for the deployment's own callers. The administrator's
+// tools run on this machine, under this deployment's node link; a person's on their PC, through its link's runner socket, where the PC's link spec names the account as the one it
 // runs personal tools for; and an account on a shared PC or with no PC is named no runner.
 async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>) -> Result<(), Refusal> {
   let acting = acting_for(&ground.db, &ground.roots.data, caller).await?;
-  let account = match (acting.account, acting.administrator) {
-    (Some(account), _) => Some(account),
-    (None, true) => crate::account_isolation::administrator(&ground.db).await?,
-    (None, false) => None,
-  };
+  let account = acting.account;
   // The folder the record is handed secrets from: the unit's where the caller's agent row is filed under a
   // unit, whatever account it otherwise acts for; else the account's own space; else none, and the record
   // names no owner.
@@ -666,8 +661,8 @@ pub async fn issue(
   issue_record(ground, &request).await.map(Some)
 }
 
-// The administrator's grants a record for `caller` holds: the policy's where it is a supervisor of no account,
-// none for any other (docs/person-nodes.md, 「Who reaches a node」).
+// The administrator's grants a record for `caller` holds: the policy's where it is a supervisor of the
+// administrator's account, none for any other (docs/person-nodes.md, 「Who reaches a node」).
 async fn granted(ground: &Ground, caller: Caller<'_>) -> Result<Vec<String>, Refusal> {
   Ok(acting_for(&ground.db, &ground.roots.data, caller).await?.grants())
 }

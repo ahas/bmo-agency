@@ -342,8 +342,8 @@ pub async fn refusal(
   })
 }
 
-/// The node each supervisor stands on, by name: its owner account's, none for a supervisor of no account or of
-/// the administrator's account.
+/// The node each supervisor stands on, by name: its owner account's, none for a supervisor of the administrator's
+/// account or of a unit.
 pub async fn supervisors_placed(db: &DatabaseConnection) -> Result<Vec<(String, Option<String>)>, Refusal> {
   let rows = all(
     db,
@@ -485,7 +485,7 @@ impl ActingFor {
 
 /// What a caller acts as. Its account is the supervisor's it is, else the role agent's
 /// of its name, else the seat's its run holds at its role and folder, each by its `ownerAccount`. It holds the
-/// administrator's grant where it is a supervisor of no account and no unit, or of the administrator's account. A
+/// administrator's grant where it is a supervisor of the administrator's account. A
 /// thrown-away session's place is read as its session's agent.
 pub async fn acting_for<C: ConnectionTrait>(
   db: &C,
@@ -497,12 +497,9 @@ pub async fn acting_for<C: ConnectionTrait>(
 
   if let Some(supervisor) = crate::supervisors::named(db, &agent).await? {
     let account = supervisor.owner_account.map(|account| account.to_string());
-    // A supervisor filed under an organisation unit is the unit's, never the administrator's, though it names no
-    // account.
-    let administrator = match (&account, supervisor.owner_unit) {
-      (None, None) => true,
-      (None, Some(_)) => false,
-      (Some(account), _) => crate::account_isolation::owners_own(db, account).await?,
+    let administrator = match &account {
+      Some(account) => crate::account_isolation::owners_own(db, account).await?,
+      None => false,
     };
 
     return Ok(ActingFor {
@@ -546,7 +543,7 @@ pub struct Access {
   /// Whether it holds the administrator's grant, which reaches the shared nodes and the nodes the administrator's
   /// account owns.
   pub administrator: bool,
-  /// The administrator's account where the caller holds the grant, the account it owns nodes as; none otherwise.
+  /// The administrator's account where the caller holds the grant, the same as `account`; none otherwise.
   pub administrator_account: Option<String>,
   pub reaches: bool,
   /// The node path of the workplace root of the caller's account, where its record names the node co-owned and the

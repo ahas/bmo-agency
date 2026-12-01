@@ -1,6 +1,7 @@
 //! A supervisor of an account keeps its prompt apart (docs/agent-ownership.md, 「What the supervisor's row
 //! carries」): its system prompt is led by a mark made from its account alone, another account's by another mark,
-//! and a supervisor of no account carries none. Its program holds the account it acts for, which the prompt never does.
+//! and a supervisor filed under no account carries none. Its program holds the account it acts for, which the prompt
+//! never does.
 
 use crate::support::scratch::Scratch;
 use agency_server::supervisors::{
@@ -38,9 +39,9 @@ async fn an_accounts_supervisor_leads_its_prompt_with_its_accounts_mark_alone() 
 }
 
 // A supervisor of an account's program holds the account's user id, which what it writes names and what it reads is
-// held to; one of no account and no unit holds the administrator's account the store records, marked as the
-// deployment's own run; one filed under a unit holds that unit and no account; one of no account where no
-// administrator is recorded, and a name the store holds no supervisor under hold nothing.
+// held to, marked as the deployment's own run where the account is the administrator's; one filed under a unit
+// holds that unit and no account; one filed under neither is refused, whatever administrator the store records, and
+// a name the store holds no supervisor under holds nothing.
 #[tokio::test]
 async fn a_supervisors_program_holds_the_account_it_acts_for() {
   let scratch = Scratch::new().await;
@@ -53,34 +54,29 @@ async fn a_supervisors_program_holds_the_account_it_acts_for() {
     .await;
 
   assert_eq!(
-    own_variables(scratch.db(), "agent-a").await,
+    own_variables(scratch.db(), "agent-a").await.unwrap(),
     vec![(ACCOUNT_VARIABLE.to_owned(), "7".to_owned())]
   );
-  assert!(own_variables(scratch.db(), "agent-c").await.is_empty());
 
   scratch
     .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '9')
+      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '7')
          ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
       vec![store::settings::ADMINISTRATOR.into()],
     )
     .await;
 
   assert_eq!(
-    own_variables(scratch.db(), "agent-c").await,
+    own_variables(scratch.db(), "agent-a").await.unwrap(),
     vec![
-      (ACCOUNT_VARIABLE.to_owned(), "9".to_owned()),
+      (ACCOUNT_VARIABLE.to_owned(), "7".to_owned()),
       (DEPLOYMENT_RUN_VARIABLE.to_owned(), "1".to_owned())
     ]
   );
   assert_eq!(
-    own_variables(scratch.db(), "agent-a").await,
-    vec![(ACCOUNT_VARIABLE.to_owned(), "7".to_owned())]
-  );
-  assert_eq!(
-    own_variables(scratch.db(), "agent-u").await,
+    own_variables(scratch.db(), "agent-u").await.unwrap(),
     vec![(UNIT_VARIABLE.to_owned(), "3".to_owned())]
   );
-  assert!(own_variables(scratch.db(), "nobody").await.is_empty());
-  assert_eq!(account_led(scratch.db(), "agent-c", "the prompt".to_owned()).await, "the prompt");
+  assert_eq!(own_variables(scratch.db(), "agent-c").await.unwrap_err().code, "no-owner");
+  assert!(own_variables(scratch.db(), "nobody").await.unwrap().is_empty());
 }

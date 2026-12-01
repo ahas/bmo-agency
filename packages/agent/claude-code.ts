@@ -858,8 +858,8 @@ const placeVariable = "BMO_AGENT_PLACE";
 
 // The key file a run's requests are made with: the call key of the account the run is for, where agency issued
 // that account one — every account but the deployment's own — else the road's own key (docs/own-llm.md, 「The
-// keys」). A run marked the deployment's own goes out on the road's own key whatever account it holds, which a
-// supervisor of no account holds the administrator's for its reach of the services alone. A person's node holds
+// keys」). A run marked the deployment's own, a supervisor of the administrator's account's, goes out on the road's own
+// key though it holds that account. A person's node holds
 // no key but their call key, so a run of theirs never goes out on the platform's.
 export function runKeyPath(endpoint: Pick<ClaudeEndpoint, "keyPath">, env: Record<string, string | undefined> | undefined): string {
   if (env?.[deploymentRunVariable]?.trim() === "1") return endpoint.keyPath();

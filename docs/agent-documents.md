@@ -239,8 +239,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   `BMO_` variable it reaches the supervisor's program as every one does (`docs/agent-control.md`, 「The
   keepalive ping goes into the same program as the turns」), and the secret request reads it the same way. A
   supervisor of an account asks for its person's secret: the request names that person on the link, so the console
-  saves into that person's own space; a supervisor of no account names no user, so its request is the platform
-  administrator's.
+  saves into that person's own space; the platform's own supervisors are the administrator's, so their requests
+  are his.
 - **The draft process is the receiver's** (the receiver's `docs/drafting.md`): the manual says only that the last
   round's answer is the message and that each round's own question says what it wants. The marks an answer opens
   with, `<<SEND>>`, `<<SKIP>>`, `<<WAIT>>`, `<<KEEP>>` and `<<APPEND>>`, the first round's freedom to search

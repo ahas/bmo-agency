@@ -79,13 +79,13 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   ]);
   let ground = seeded_with(db, home.path(), &more).await;
 
+  scratch
+    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
+    .await;
   rows::supervisor(db, "u60", &[("owner_account", 60i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "keeper", &[]).await;
   rows::supervisor(db, "unit-keeper", &[("owner_unit", 5i64.into())]).await;
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
   scratch
     .run(
       r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('60', 'u60', false, 1)"#,

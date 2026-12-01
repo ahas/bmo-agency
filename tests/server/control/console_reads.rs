@@ -223,6 +223,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
       "provider": "claude-code",
       "model": "claude-opus-5",
       "effort": "high",
+      "ownerAccount": 1,
     })),
   )
   .await;
@@ -276,6 +277,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
       "provider": "deepseek",
       "model": "deepseek-flash",
       "order": [{ "provider": "claude-code", "model": "claude-opus-5" }],
+      "ownerAccount": 1,
     })),
   )
   .await;

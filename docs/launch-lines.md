@@ -165,7 +165,7 @@
   they are chosen, and the line, the record of the session, the keepalive's cache policy and the check for a
   runtime downgrade all read that one answer. The system prompt is the layers `docs/prompt-layers.md` states,
   each whole (`docs/agent-documents.md`, 「A supervisor of the window shape」): the platform's harness opening,
-  `prompts/harness.md`; then, for a supervisor of no account or of the platform administrator's, the platform's
+  `prompts/harness.md`; then, for a supervisor of the platform administrator's account, the platform's
   rulebooks the chat line's policy names; then the organisation's instructions the delegation chain gives the
   person the supervisor serves, where it gives any; then the chat role's documents with the tools paragraph composed for the program the
   session runs on, the three answer rulebooks, the rulebook against destroying the system

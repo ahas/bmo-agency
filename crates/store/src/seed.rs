@@ -1,12 +1,13 @@
 //! What a store is given beside its tables (docs/store.md, 「Its seeds」): the account, the model catalogue,
-//! the base prompts and the roles. The values are the deployment's, handed in by whoever settles the store;
-//! this module knows none of them and supplies only when and how each is written.
+//! the base prompts and the roles, and the administrator's account for every supervisor filed under no owner. The
+//! values are the deployment's, handed in by whoever settles the store; this module knows none of them and supplies
+//! only when and how each is written.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait, Value};
 
-use crate::statements::{Fault, run};
+use crate::statements::{Fault, one, run};
 
 /// The agents a role is seeded with, as many as its declaration's count, each on the road it names
 /// (docs/role-agents.md, 「The roles the policy seeds」), for a role that holds none yet.
@@ -110,6 +111,7 @@ pub async fn settle(db: &DatabaseConnection, seeds: &Seeds) -> Result<(), Fault>
   if let Some(account) = &seeds.account {
     account_seed(&writing, account, now).await?;
   }
+  supervisors_owned(&writing).await?;
   for prompt in &seeds.base_prompts {
     base_prompt_seed(&writing, prompt, now).await?;
   }
@@ -153,6 +155,33 @@ async fn catalogue_entry<C: ConnectionTrait>(db: &C, entry: &CatalogueSeed, now:
       text(&entry.note),
       now.into(),
     ],
+  )
+  .await?;
+
+  Ok(())
+}
+
+// Every supervisor filed under no account and no unit is filed under the administrator's account, where the
+// settings name one; where they name none it stays as it is, and its turns are refused.
+async fn supervisors_owned<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
+  let held = one(
+    db,
+    r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
+    vec![crate::settings::ADMINISTRATOR.into()],
+  )
+  .await?
+  .map(|row| row.try_get::<Option<String>>("", "value"))
+  .transpose()?
+  .flatten();
+  let Some(administrator) = held.as_deref().and_then(crate::settings::leading_integer) else {
+    return Ok(());
+  };
+
+  run(
+    db,
+    r#"UPDATE "supervisors" SET "owner_account" = $1
+       WHERE "owner_account" IS NULL AND "owner_unit" IS NULL"#,
+    vec![administrator.into()],
   )
   .await?;
 

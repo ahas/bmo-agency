@@ -339,9 +339,9 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     2
   );
 
-  // Person 8's and the platform's stand as they stood.
+  // Person 8's and the platform's stand as they stood, the platform's supervisor the administrator's.
   for (table, column, left) in [
-    ("supervisors", r#""owner_account" = 8 OR "owner_account" IS NULL"#, 2),
+    ("supervisors", r#""owner_account" IN (8, 1)"#, 2),
     ("role_agents", r#""owner_account" = '8' OR "owner_account" IS NULL"#, 2),
     (
       "role_slot_requests",

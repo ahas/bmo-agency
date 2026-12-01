@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use agency_server::Refusal;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::lines::Trees;
@@ -193,8 +194,15 @@ async fn a_chat_launch_opens_on_the_platform_s_harness_and_is_handed_whole() {
     .position(|word| word == "--system-prompt-file")
     .expect("the whole-prompt flag");
 
-  assert!(system.starts_with(&format!("{}\n\n", harness.trim())), "{system}");
-  assert!(system.find("ABSOLUTE RULES").is_some_and(|rules| rules > harness.trim().len()));
+  // The supervisor is the administrator's, so its account's mark leads the prompt, then the harness.
+  let mark = agency_server::supervisors::account_mark(crate::support::rows::ADMINISTRATOR);
+
+  assert!(system.starts_with(&format!("{mark}\n{}\n\n", harness.trim())), "{system}");
+  assert!(
+    system
+      .find("ABSOLUTE RULES")
+      .is_some_and(|rules| rules > mark.len() + harness.trim().len())
+  );
   assert_eq!(args[flag + 1], run.system_path.to_string_lossy());
   assert!(!args.iter().any(|word| word == "--append-system-prompt-file"));
 
@@ -1023,24 +1031,24 @@ fn chat_launch(cwd: &str) -> ChatLaunch<'_> {
 // The account `chat-agent`'s program holds, the mark of a deployment's own run beside it, the account its
 // artifact server is configured to act for, and the unit the program and its artifact server hold, as a turn
 // composes them.
-async fn acting_accounts(scratch: &Scratch, home: &Path) -> [Option<String>; 5] {
+async fn acting_accounts(scratch: &Scratch, home: &Path) -> Result<[Option<String>; 5], Refusal> {
   let machine = launch_machine(home);
   let variables: HashMap<String, String> = HashMap::new();
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
   let cwd = home.to_string_lossy().into_owned();
-  let run = chat_run(&ground, &machine, &chat_launch(&cwd), "hello", false).await.unwrap();
+  let run = chat_run(&ground, &machine, &chat_launch(&cwd), "hello", false).await?;
   let config: serde_json::Value =
     serde_json::from_str(&std::fs::read_to_string(&run.mcp_config).unwrap()).unwrap();
 
-  [
+  Ok([
     run.env.get("BMO_OWNER_ACCOUNT").cloned(),
     run.env.get("BMO_DEPLOYMENT_RUN").cloned(),
     config["mcpServers"]["artifact"]["env"]["BMO_OWNER_ACCOUNT"].as_str().map(str::to_owned),
     run.env.get("BMO_OWNER_UNIT").cloned(),
     config["mcpServers"]["artifact"]["env"]["BMO_OWNER_UNIT"].as_str().map(str::to_owned),
-  ]
+  ])
 }
 
 async fn record_administrator(scratch: &Scratch, account: &str) {
@@ -1053,11 +1061,11 @@ async fn record_administrator(scratch: &Scratch, account: &str) {
     .await;
 }
 
-// A supervisor of no account acts for the administrator's account the store records toward the artifact service,
-// its server configured with it and its run marked the deployment's own, and for none where the store records
-// none; a supervisor of another account holds its own account, its program standing on its account's node, where
-// the tool host's namespace stands in for the server; a supervisor filed under a unit holds that unit and no
-// account (docs/agent-ownership.md, 「What the supervisor's row carries」).
+// A supervisor of the administrator's account acts for that account toward the artifact service, its server
+// configured with it and its run marked the deployment's own; a supervisor of another account holds its own account,
+// its program standing on its account's node, where the tool host's namespace stands in for the server; a
+// supervisor filed under a unit holds that unit and no account; and one filed under neither is refused its turn
+// (docs/agent-ownership.md, 「What the supervisor's row carries」).
 #[tokio::test]
 async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds() {
   let scratch = Scratch::new().await;
@@ -1065,18 +1073,25 @@ async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds()
   let some = |value: &str| Some(value.to_owned());
 
   chat_agent(&scratch, "agent").await;
-  assert_eq!(acting_accounts(&scratch, home.path()).await, [None, None, None, None, None]);
-
   record_administrator(&scratch, "9").await;
+  scratch
+    .run(r#"UPDATE "supervisors" SET "owner_account" = 9 WHERE "name" = 'chat-agent'"#, vec![])
+    .await;
   assert_eq!(
-    acting_accounts(&scratch, home.path()).await,
+    acting_accounts(&scratch, home.path()).await.unwrap(),
     [some("9"), some("1"), some("9"), None, None]
   );
 
   scratch
-    .run(r#"UPDATE "supervisors" SET "owner_unit" = 4 WHERE "name" = 'chat-agent'"#, vec![])
+    .run(
+      r#"UPDATE "supervisors" SET "owner_account" = NULL, "owner_unit" = 4 WHERE "name" = 'chat-agent'"#,
+      vec![],
+    )
     .await;
-  assert_eq!(acting_accounts(&scratch, home.path()).await, [None, None, None, some("4"), some("4")]);
+  assert_eq!(
+    acting_accounts(&scratch, home.path()).await.unwrap(),
+    [None, None, None, some("4"), some("4")]
+  );
 
   scratch
     .run(
@@ -1084,7 +1099,15 @@ async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds()
       vec![],
     )
     .await;
-  assert_eq!(acting_accounts(&scratch, home.path()).await, [some("7"), None, None, None, None]);
+  assert_eq!(
+    acting_accounts(&scratch, home.path()).await.unwrap(),
+    [some("7"), None, None, None, None]
+  );
+
+  scratch
+    .run(r#"UPDATE "supervisors" SET "owner_account" = NULL WHERE "name" = 'chat-agent'"#, vec![])
+    .await;
+  assert_eq!(acting_accounts(&scratch, home.path()).await.unwrap_err().code, "no-owner");
 }
 
 async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {

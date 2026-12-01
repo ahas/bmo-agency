@@ -238,22 +238,21 @@ async fn only_a_hub_node_the_node_service_keeps_and_reserves_for_no_service_can_
   );
 }
 
-// "a supervisor of an account stands on its PC or its isolation node, and one of no account or of the
-// administrator's account stands here"
+// "a supervisor of an account stands on its PC or its isolation node, and one of the administrator's account stands
+// here"
 #[tokio::test]
-async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_no_account_or_the_administrator_s_stands_here()
- {
+async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_the_administrator_s_stands_here() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
+  scratch
+    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
+    .await;
   rows::supervisor(db, "u7", &[("owner_account", 7i64.into())]).await;
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "bmo", &[]).await;
   person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
 
   let node =
     |name: &'static str| async move { AgentRow::supervisor_named(db, name).await.unwrap().unwrap().node };
@@ -536,12 +535,12 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   let db = scratch.db();
   let data = tempfile::tempdir().unwrap();
 
-  rows::supervisor(db, "u7", &[("owner_account", 7i64.into())]).await;
-  rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "bmo", &[]).await;
   scratch
     .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
     .await;
+  rows::supervisor(db, "u7", &[("owner_account", 7i64.into())]).await;
+  rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
+  rows::supervisor(db, "bmo", &[]).await;
   for (name, account) in [("coder-07", Some(7i64)), ("coder-01", None)] {
     scratch
       .run(
@@ -606,7 +605,8 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   let deployment = access("pc-8", "bmo", None, None).await;
 
   assert!(deployment.owners.is_empty() && deployment.shared && deployment.units.is_empty());
-  assert!(deployment.administrator && deployment.reaches && deployment.account.is_none());
+  assert!(deployment.administrator && deployment.reaches);
+  assert_eq!(deployment.account.as_deref(), Some("9"));
 
   // A supervisor of the administrator's account is the owner's own and holds the grant.
   let administrator = access("pc-8", "u9", None, None).await;

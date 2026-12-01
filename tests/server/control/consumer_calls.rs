@@ -75,10 +75,12 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_turns
     "provider": "claude-code",
     "model": "m",
     "repository": "helper",
+    "ownerAccount": 7,
   });
 
   // A supervisor's row stood up from the fields the console's dialog gave, its order the provider and
-  // model it names alone, and refused once its name is taken or its repository is none.
+  // model it names alone, and refused once its name is taken, its repository is none, or, on the deployment's
+  // own call, which is no person's, it names no owner.
   let (status, registered) = post(port, token, "/supervisors", added.clone()).await;
 
   assert_eq!(
@@ -92,7 +94,8 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_turns
         r#"SELECT count(*) FROM "supervisors" WHERE "name" = 'supervisor-a'
            AND "session_scope" = 'room' AND "turn_shape" = 'pieces'
            AND "provider" = 'claude-code' AND "model" = 'm'
-           AND "repository" = 'helper' AND "brain_folder" = 'agents/supervisor-a' AND "builtin" = 0"#,
+           AND "repository" = 'helper' AND "brain_folder" = 'agents/supervisor-a' AND "builtin" = 0
+           AND "owner_account" = 7"#,
         vec![],
       )
       .await,
@@ -111,6 +114,15 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_turns
   let (status, refused) = post(port, token, "/supervisors", workerless).await;
 
   assert_eq!((status, refused["field"].as_str()), (400, Some("repository")), "{refused}");
+
+  let mut ownerless = added.clone();
+
+  ownerless["name"] = json!("supervisor-c");
+  ownerless.as_object_mut().unwrap().remove("ownerAccount");
+
+  let (status, refused) = post(port, token, "/supervisors", ownerless).await;
+
+  assert_eq!((status, refused["code"].as_str()), (400, Some("owner-required")), "{refused}");
 
   // Its settings read whole, its room sessions none yet.
   let (status, settings) = get(port, token, "/supervisors/supervisor-a/settings").await;

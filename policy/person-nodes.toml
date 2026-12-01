@@ -16,13 +16,13 @@ wait_seconds = 5
 wait_bound_seconds = 600
 
 # The administrator's grants (docs/person-nodes.md, 「Who reaches a node」): the resources every tool session agency
-# issues for a supervisor of no account holds, and no other caller does. The node service's tool reads node.admin
+# issues for a supervisor of the administrator's account holds, and no other caller does. The node service's tool reads node.admin
 # as reaching every node, and agency's DeepSeek top-up declares platform.payment, the platform's own card
 # (docs/tools.md, 「The DeepSeek top-up」).
 administrator_grants = ["node.admin", "platform.payment"]
 
 # The capabilities that operate the platform (docs/person-nodes.md, 「Who reaches a node」): held by every tool
-# session agency issues for a supervisor of no account or of the administrator's account, beside what its line and
+# session agency issues for a supervisor of the administrator's account, beside what its line and
 # its bundles give, and by no other caller's, a person's supervisor among them. The testbed's deploy asks deploy,
 # the research unit's taking, dismissing, stopping and resuming of the research queue ask research.owner,
 # agency's role agent tools, listing, showing, adding, changing and removing a role's agents, ask agents.manage

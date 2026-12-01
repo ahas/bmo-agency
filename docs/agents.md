@@ -94,7 +94,7 @@ flowchart TD
 - **The check:** a test reads this repository's code for a place that launches Claude Code in print mode,
   and fails on any it finds.
 - **The owner's supervisor's shell reaches the whole machine.** The machine is the owner's, and a supervisor of
-  no account or of the administrator's account acts on it with his hands: its shell runs whatever his user may
+  the administrator's account acts on it with his hands: its shell runs whatever his user may
   run, a unit's loopback port, its store and the token files under the data root's `env/` among them. Where a
   tool of its own does a task, the tool is the road; where none does, the shell is, and the task is done before a
   road of its own is asked for. The shell guard refuses one thing, a command that would start Claude Code (「No

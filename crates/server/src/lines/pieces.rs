@@ -277,7 +277,7 @@ pub async fn compose(
   turn: &SupervisorTurn<'_>,
 ) -> Result<ComposedTurn, Refusal> {
   let trees = Trees::of(ground);
-  let own = crate::supervisors::own_variables(&ground.db, turn.agent).await;
+  let own = crate::supervisors::own_variables(&ground.db, turn.agent).await?;
   let reasoning = reasoning_of(ground, turn.agent).await?;
   let thinking = reasoning.thinking.unwrap_or(false);
   let effort = effort_of(ground, machine, turn.provider, turn.model, None, Some(&reasoning))

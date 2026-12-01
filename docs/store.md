@@ -333,6 +333,10 @@ seeds. The other crates and the server reach the store only through it.
   transaction.
 - **The account:** a store holding no account is given the one the seed names, the login the machine
   already has; a list the owner has written to is left alone.
+- **The supervisors' owner:** every supervisor filed under no account and no unit is filed under the account
+  the settings name as the administrator's, `users_administrator`, where they name one; where they name none
+  the row stays as it is and its turns are refused (`docs/agent-ownership.md`, 「What the supervisor's row
+  carries」).
 - **The model catalogue:** its entries are written once, as its table is made (`docs/model-catalogue.md`,
   「Where it is kept」).
 - **The roles:** each is given once by its name and recorded as given, a role of its name already held

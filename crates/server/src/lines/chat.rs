@@ -749,7 +749,7 @@ pub async fn chat_run(
     (composed.system, composed.hash, composed.parts, composed.persona);
   let system_path = system_prompt_file(&trees, agent, &system)?;
   let limits = Limits::of(&ground.db, agent).await?;
-  let own = crate::supervisors::own_variables(&ground.db, agent).await;
+  let own = crate::supervisors::own_variables(&ground.db, agent).await?;
   let mcp = mcp_config(ground, &trees, agent, &limits, &acting(&own))?;
   let plugin_dir = crate::attachments::supervisor_plugin(ground, agent).await?;
   let mut env: BTreeMap<String, String> = ground.env().clone();

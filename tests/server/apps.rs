@@ -296,12 +296,12 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
   ]);
   let ground = seeded_with(db, home.path(), &more).await;
 
-  rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
-  rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "keeper", &[]).await;
   scratch
     .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
     .await;
+  rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
+  rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
+  rows::supervisor(db, "keeper", &[]).await;
 
   let person = |agent: &'static str| {
     let ground = &ground;
@@ -391,12 +391,12 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
   ]);
   let ground = seeded_with(db, home.path(), &more).await;
 
-  rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
-  rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "keeper", &[]).await;
   scratch
     .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
     .await;
+  rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
+  rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
+  rows::supervisor(db, "keeper", &[]).await;
   scratch
     .run(
       r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('8', 'u8pc', false, 1)"#,

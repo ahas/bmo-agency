@@ -50,6 +50,17 @@ fn bad(field: &str, error: impl Into<String>) -> Refused {
   Refused::new(StatusCode::BAD_REQUEST, error).with_field(field)
 }
 
+// A registration naming no owner on a call that names no person: a supervisor is always someone's.
+fn owner_required(name: &str) -> Refused {
+  bad(
+    "ownerAccount",
+    format!(
+      "The supervisor {name} names no owner: file it under an account (ownerAccount) or a unit (ownerUnit)."
+    ),
+  )
+  .with_code("owner-required")
+}
+
 fn not_found(name: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, format!("There is no supervisor {name}."))
 }
@@ -481,8 +492,9 @@ impl Route for SupervisorCreate {
           .ok_or_else(|| bad("ownerUnit", "ownerUnit: an organisation unit's id, or null for none."))?,
       ),
     };
-    // A member's supervisor is filed under their own account, or under a unit they head; a row carries one
-    // owner at most (docs/api.md, 「Who a caller acts for」).
+    // A supervisor is filed under a unit the caller heads, else under an account the caller reaches, else under
+    // the caller's own; a row carries one owner, and the deployment's own call, which is no person's, names it
+    // (docs/api.md, 「supervisors」).
     let (owner, owner_unit) = match unit {
       Some(unit) => {
         if named.is_some() {
@@ -499,7 +511,12 @@ impl Route for SupervisorCreate {
 
         (None, Some(unit))
       }
-      None => (Acting::of(&call).await?.files_under(named, &format!("the supervisor {name}"))?, None),
+      None => {
+        let acting = Acting::of(&call).await?;
+        let owner = acting.files_under(named, &format!("the supervisor {name}"))?.or(acting.person());
+
+        (Some(owner.ok_or_else(|| owner_required(&name))?), None)
+      }
     };
 
     retired(&body)?;

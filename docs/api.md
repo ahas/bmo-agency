@@ -165,7 +165,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   path naming a row the store does not hold goes on to its route, which answers it as it does. The caller
   carrying no key changes every row and files it where the body says. The administrator's call changes the rows
   of its own account and the platform's, and those of the units it heads; a row it adds is filed under the
-  platform where the body names no owner, under its own account where the body names it, and a body naming
+  platform where the body names no owner, a supervisor under its own account instead, under its own account where
+  the body names it, and a body naming
   another account is refused 403 `forbidden` as a member's is.
 - **The lists answer the rows the caller reaches.** `GET /supervisors`, `/role-agents`, `/repositories`,
   `/models` and `/runs` answer a member the rows filed under their own account and those filed under the units
@@ -291,10 +292,11 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   them alike.
 - **A supervisor is owned by a login account,** `ownerAccount`, the id of the user it belongs to, the same id
   an account's `owner_account` names (`docs/store.md`), **or stands under an organisation unit,** `ownerUnit`,
-  never both and neither for the platform's. A member named on the call
+  never both and never neither: a supervisor is always someone's, the platform's own the administrator's
+  account's, and a row that names neither is refused its turns, 422 `no-owner`. A member named on the call
   registers, changes, resets and ends the supervisors of their own account and, for a supervisor filed under a
   unit, only where they head it, and registers one under either (「Who a caller acts for」); the platform's own
-  call writes the owner it is handed.
+  call writes the owner it is handed and is refused one it names none of.
 - **A supervisor answers its row:** `name`, `label`, `ownerAccount`; `aliases`, its call names as one line
   joined by a comma and a space, or null for none (`docs/supervisors.md`, 「Its call names」); `nameTag`, the
   words its answers carry in its owner's own account, or null for the default (`docs/supervisors.md`, 「Its name
@@ -342,8 +344,10 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   then lowercase letters, digits and hyphens, forty characters at most, held by no supervisor yet, 409
   `name-taken` where one holds it; `label`, given; the road, `provider` and `model` with `effort`, `thinking`,
   `answerTokens` and `advisor` where it names them, judged as a road is (below);
-  `repository`, a repository the store holds, or none; `ownerAccount`, none where the caller gives none, or
-  `ownerUnit` where the body files the supervisor under a unit the caller heads; and
+  `repository`, a repository the store holds, or none; `ownerUnit` where the body files the supervisor under a
+  unit the caller heads, else `ownerAccount`, an account the caller reaches, else the account of the person the
+  call names, the administrator's among them; the deployment's own call, which names no person, names one or is
+  refused 400 `owner-required`; and
   `foldRatio`, the first provider's declared default where none is given. The row is written as one added
   on the console is: the `room` scope, the `pieces` shape, warmed on its road's provider, the brain folder
   `agents/<name>`, and no prompt folder.
@@ -362,7 +366,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 - **The answer is 201,** `supervisor`, as the read answers it, and `brain`, what became of its brain:
   `made`, `kept` where one already stood under its key, `none` where no brain is deployed, or `failed`, the
   failure logged. The registration stands whatever the brain answers; the brain is filed under its owner's
-  id as the account key where it names an owner, and under `AGENCY_BRAIN_ACCOUNT` where it names none.
+  id as the account key where it names an owner account, and under `AGENCY_BRAIN_ACCOUNT` where it is a unit's.
 - **A supervisor's accounts on chat services** (`docs/supervisors.md`, 「Its accounts on chat services」):
   `GET /supervisors/{supervisorName}/accounts` lists them, each `service`, `number` (a string, as the service
   numbers it) and `secret` (the saved secret's name); `PUT /supervisors/{supervisorName}/accounts/{service}`
@@ -2098,9 +2102,9 @@ where the shell stands in an agent's program, else the owner.
   them. The answer is `node`; `owners`, the accounts whose record names the node or whose isolation node it is;
   `shared`, true where no account's record and no unit's names the node; `units`, the units holding it, by id;
   `agent`; `account`, the account the caller acts for, null for the deployment's own, read off the seat at its
-  role and folder as well; `administrator`, whether it holds the administrator's grant, which a supervisor of no
-  account or of the administrator's account holds, and no other caller does; `administratorAccount`, the
-  administrator's account where the caller holds the grant, the account it owns nodes as, null otherwise;
+  role and folder as well; `administrator`, whether it holds the administrator's grant, which a supervisor of the administrator's account
+  holds, and no other caller does; `administratorAccount`, the administrator's account where the caller holds the
+  grant, the same as `account`, null otherwise;
   `reaches`, true where the caller's
   account is among the owners, where it holds the grant and the administrator's account is among them, or where
   it holds the grant and the node is shared, false on every other node, the administrator's included; and `root`,
@@ -2111,7 +2115,7 @@ where the shell stands in an agent's program, else the owner.
   caller — `account` and `agent` null, `administrator` and `reaches` false — and the `owners` alone say whose the
   node is.
 - **The administrator's grant is written into the records agency issues** (`docs/tools.md`, 「The session record」):
-  a record held under the name of a supervisor of no account or of the administrator's account holds each grant
+  a record held under the name of a supervisor of the administrator's account holds each grant
   `policy/person-nodes.toml` names, `node.admin`, which marks the holder the platform's operator and reaches the
   shared nodes, and `platform.payment`, which agency's DeepSeek top-up declares (`docs/tools.md`, 「The DeepSeek
   top-up」), and every other record holds none: another account's supervisor's, a role agent's, a seat's run's and

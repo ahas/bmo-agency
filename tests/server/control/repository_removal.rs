@@ -250,7 +250,11 @@ async fn only_the_owner_removes_a_repository() {
   // role is still a member. Account 9, the administrator's, whatever it claims, is answered the confirmation for the
   // platform's repository, and refused another account's as any change of that row is.
   scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')
+         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
+      vec![],
+    )
     .await;
 
   let asked = |name: &'static str, key: &'static str, role: &'static str| async move {

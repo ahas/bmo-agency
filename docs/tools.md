@@ -48,8 +48,8 @@ here.
 - **The session record** is the tool host's: the holder's name, the session's namespaces,
   capabilities, grants and shown entries, and the variables handed to every call's environment. The
   data root stands in those variables as `BMO_DATA_DIR`. The grants agency writes are the administrator's,
-  `node.admin` and `platform.payment`, on the record of a supervisor of no account or of the administrator's
-  account, and none on any other record: not another account's supervisor's, a role agent's, a seat's run's or
+  `node.admin` and `platform.payment`, on the record of a supervisor of the administrator's account, and none on
+  any other record: not another account's supervisor's, a role agent's, a seat's run's or
   a job's (`docs/person-nodes.md`, 「Who reaches a node」). The capabilities that operate the platform, `deploy`,
   `research.owner`, `agents.manage`, `nodes.manage`, `accounts.manage` and `repositories.remove`, go on the same records alone, with the namespace the role
   agent tools and the person-node tools stand under, `agency`, beside the line's (「The role agent tools」 and 「The
@@ -292,7 +292,7 @@ here.
   declares `agency/provider_list`, `agency/provider_add`, `agency/provider_set` and `agency/provider_remove`: the
   providers the agents' roads go out on, listed, added, changed and removed (`docs/providers.md`).
 - **Only the owner's supervisors call them.** `agents.manage` is one of the capabilities that operate the platform,
-  which agency writes into the record of a supervisor of no account or of the administrator's account alone
+  which agency writes into the record of a supervisor of the administrator's account alone
   (`docs/person-nodes.md`, 「Who reaches a node」), so the tool host refuses every other session before the tool
   runs. The tool refuses a record held by nobody, or one that does not hold the capability, before agency is
   asked, telling it to ask the owner or to change the agents in the console's roles section.
@@ -326,7 +326,7 @@ here.
   nodes an account stands on, listed, shown, added, changed and taken away one at a time (`docs/person-nodes.md`,
   「Working an account's records」).
 - **Only the owner's supervisors call them.** `nodes.manage` is one of the capabilities that operate the platform,
-  written into the record of a supervisor of no account or of the administrator's account alone, and the node
+  written into the record of a supervisor of the administrator's account alone, and the node
   service's node tools ask it too. The tool refuses a record held by nobody, or one that does not hold the
   capability, before agency is asked, telling it to ask the owner or to set the records from the console's node
   screen.

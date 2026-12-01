@@ -150,6 +150,70 @@ async fn a_store_holding_no_account_is_given_the_seed_again() {
   );
 }
 
+// A supervisor filed under no owner is filed under the administrator's account once the settings name one, and stays
+// as it is while they name none; one of an account or a unit keeps its owner.
+#[tokio::test]
+async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
+  let scratch = Scratch::blank().await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+
+  for (name, account, unit) in
+    [("orphan", None, None), ("theirs", Some(8i64), None), ("units", None, Some(3i64))]
+  {
+    scratch
+      .run(
+        r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "owner_account", "owner_unit",
+             "created_at", "updated_at") VALUES ($1, 'room', 'pieces', $2, $3, 0, 0)"#,
+        vec![name.into(), account.into(), unit.into()],
+      )
+      .await;
+  }
+
+  let filed = |name: &'static str, account: i64| {
+    let scratch = &scratch;
+
+    async move {
+      scratch
+        .count(
+          r#"SELECT COUNT(*) FROM "supervisors" WHERE "name" = $1 AND "owner_account" = $2"#,
+          vec![name.into(), account.into()],
+        )
+        .await
+    }
+  };
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "supervisors" WHERE "owner_account" IS NULL AND "owner_unit" IS NULL"#,
+        vec![]
+      )
+      .await,
+    1
+  );
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '5')"#,
+      vec![store::settings::ADMINISTRATOR.into()],
+    )
+    .await;
+  settle(scratch.db(), &seeds()).await.unwrap();
+
+  assert_eq!((filed("orphan", 5).await, filed("theirs", 8).await), (1, 1));
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "supervisors" WHERE "name" = 'units' AND "owner_account" IS NULL"#,
+        vec![]
+      )
+      .await,
+    1
+  );
+}
+
 async fn prompt_text(scratch: &Scratch, name: &str) -> Option<String> {
   store::one(
     scratch.db(),

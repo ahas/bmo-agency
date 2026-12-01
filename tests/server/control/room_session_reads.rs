@@ -53,6 +53,7 @@ async fn a_room_session_is_readable_from_its_start_before_any_turn() {
       "provider": "claude-code",
       "model": "opus",
       "repository": "helper",
+      "ownerAccount": 1,
     }),
   )
   .await;

@@ -3,9 +3,11 @@
 
 use std::collections::BTreeMap;
 
+use axum::http::StatusCode;
 use sea_orm::{ConnectionTrait, QueryResult};
 use store::{Fault, all, one};
 
+use crate::Refusal;
 use crate::order::{Entry, Order};
 use crate::rooms::Stays;
 
@@ -39,11 +41,11 @@ pub async fn account_led<C: ConnectionTrait>(db: &C, agent: &str, system: String
 
 /// The variable a supervisor's program holds the account it acts for in, the user's id as a decimal number, which
 /// what it writes names and what it reads is held to (docs/agent-ownership.md, 「What the supervisor's row
-/// carries」): its own account, or the administrator's for a supervisor of no account and no unit.
+/// carries」): its owner account.
 pub const ACCOUNT_VARIABLE: &str = "BMO_OWNER_ACCOUNT";
 
-/// The variable that marks a supervisor of no account's run as the deployment's own though its program holds the
-/// administrator's account, so its model requests stay on the road's own key (docs/own-llm.md, 「The keys」).
+/// The variable that marks a run of a supervisor of the administrator's account as the deployment's own, so its model
+/// requests stay on the road's own key (docs/own-llm.md, 「The keys」).
 pub const DEPLOYMENT_RUN_VARIABLE: &str = "BMO_DEPLOYMENT_RUN";
 
 /// The variable a supervisor filed under an organisation unit holds that unit in, the unit's number as a decimal
@@ -55,51 +57,40 @@ pub const UNIT_VARIABLE: &str = "BMO_OWNER_UNIT";
 /// among them: the account, or the unit where it holds no account.
 pub const OWNER_VARIABLES: [&str; 2] = [ACCOUNT_VARIABLE, UNIT_VARIABLE];
 
-/// The account a supervisor's program acts for: its owner account, the administrator's for a supervisor of no
-/// account and no unit, which holds the administrator's grant, and none for one filed under a unit, for one of no
-/// account where the store records no administrator, and for a name the store holds no supervisor under. The
-/// second field says the run is the deployment's own.
-pub async fn acting_account<C: ConnectionTrait>(db: &C, agent: &str) -> Option<(String, bool)> {
-  match named(db, agent).await {
-    Ok(Some(Supervisor {
-      owner_account: Some(account),
-      ..
-    })) => Some((account.to_string(), false)),
-    Ok(Some(Supervisor {
-      owner_account: None,
-      owner_unit: None,
-      ..
-    })) => crate::account_isolation::administrator(db)
-      .await
-      .ok()
-      .flatten()
-      .map(|account| (account, true)),
-    _ => None,
-  }
-}
+/// The variables a program holds of the supervisor it runs for or that ordered it: its owner account, with the mark
+/// of a deployment's own run where that account is the administrator's, or the organisation unit it is filed under.
+/// A name the store holds no supervisor under holds none. A supervisor filed under neither is refused, 422
+/// `no-owner`: nothing acts in place of the owner it lacks (docs/agent-ownership.md, 「What the supervisor's row
+/// carries」).
+pub async fn own_variables<C: ConnectionTrait>(
+  db: &C,
+  agent: &str,
+) -> Result<Vec<(String, String)>, Refusal> {
+  let Some(supervisor) = named(db, agent).await? else {
+    return Ok(Vec::new());
+  };
 
-/// The variables a supervisor's program holds of its own row: the account it acts for, and the mark of a
-/// deployment's own run beside the administrator's account a supervisor of no account holds; for one filed under an
-/// organisation unit with no account, that unit. A job's program holds those of the supervisor that ordered it.
-pub async fn own_variables<C: ConnectionTrait>(db: &C, agent: &str) -> Vec<(String, String)> {
-  match acting_account(db, agent).await {
-    Some((account, deployment)) => {
+  match (supervisor.owner_account, supervisor.owner_unit) {
+    (Some(account), _) => {
+      let account = account.to_string();
+      let deployment = crate::account_isolation::owners_own(db, &account).await?;
       let mut variables = vec![(ACCOUNT_VARIABLE.to_owned(), account)];
 
       if deployment {
         variables.push((DEPLOYMENT_RUN_VARIABLE.to_owned(), "1".to_owned()));
       }
 
-      variables
+      Ok(variables)
     }
-    None => match named(db, agent).await {
-      Ok(Some(Supervisor {
-        owner_account: None,
-        owner_unit: Some(unit),
-        ..
-      })) => vec![(UNIT_VARIABLE.to_owned(), unit.to_string())],
-      _ => Vec::new(),
-    },
+    (None, Some(unit)) => Ok(vec![(UNIT_VARIABLE.to_owned(), unit.to_string())]),
+    (None, None) => Err(Refusal::new(
+      StatusCode::UNPROCESSABLE_ENTITY,
+      "no-owner",
+      format!(
+        "The supervisor {agent} is filed under no account and no unit, so it runs for nobody: file it under an \
+         account or a unit"
+      ),
+    )),
   }
 }
 

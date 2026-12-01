@@ -14,8 +14,8 @@ every node shares are `docs/work-nodes.md`.
   any other (`docs/person-nodes.md`, 「A person's PC」). What it asks a platform service for — a file put on the
   drive, an artifact made, a mail sent — is not its own work: the service keeps it where its own rule says. The test
   for anything new is one question: does the agent do it with its own tools, or ask a service for it.
-- **Only the owner's and the deployment's own runs have the whole machine:** a supervisor of no account or of the
-  administrator's account, and every job, run and turn of no account or of the administrator's
+- **Only the owner's and the deployment's own runs have the whole machine:** a supervisor of the administrator's
+  account, and every job, run and turn of no account or of the administrator's
   account. They run as the owner's user, with what that user holds — its sudo, its docker, its home, the data root,
   the hub's settings file — and their supervisors hold the administrator's grant (「Who reaches a node」 in
   `docs/person-nodes.md`).
@@ -182,8 +182,8 @@ every node shares are `docs/work-nodes.md`.
   teardown with its home, its process and its table, and a second teardown finds nothing to do; a node that is no
   isolation node is refused, and a user that does not stand is nothing to do.
 - **Where every run stands is a test of its own:** a supervisor or a run of an account with no PC is placed on its
-  isolation node, and one of no account or of the administrator's account stays here as the owner's user, holding
-  the administrator's grant.
+  isolation node, a supervisor of the administrator's account and a run of no account or of the administrator's
+  stay here as the owner's user, and the supervisor holds the administrator's grant.
 
 ## What stands and what is left
 

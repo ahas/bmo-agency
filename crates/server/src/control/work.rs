@@ -1288,7 +1288,7 @@ pub(crate) async fn role_work_parts(
   line.effort = effort.clone().unwrap_or(line.effort);
   let mut variables = BTreeMap::new();
   variables.insert("BMO_DATA_DIR".to_owned(), ground.roots.data.to_string_lossy().into_owned());
-  variables.extend(crate::supervisors::own_variables(&ground.db, holder).await);
+  variables.extend(crate::supervisors::own_variables(&ground.db, holder).await.map_err(|why| why.detail)?);
 
   Ok(WorkParts {
     provider,

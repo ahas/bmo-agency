@@ -105,7 +105,7 @@ says, and every subagent a job's program opens and every line the owner types in
   the jake hub reaches, a person's PC among them; call it with `bmo use bmo/node_exec` (`--describe` gives
   its arguments). Never jake's console, never the hub's exec route asked by hand, and never a script that
   reads the hub's token. The tool lets a caller reach the nodes of its own account, and only a
-  supervisor of no account reaches every node, so a job reaches no node its account does not own; a refusal
+  supervisor of the administrator's account reaches every node, so a job reaches no node its account does not own; a refusal
   it gives, and a session that does not hold the tool at all, is never a reason to go around it. A command
   the work cannot go on without is put to the supervisor with `bmo job ask` (the `bmo-asking` skill) as a
   choice of two options or more — having it run with the supervisor's reach, or the work's way on without it —
@@ -121,7 +121,7 @@ says, and every subagent a job's program opens and every line the owner types in
   `KEY=VALUE` lines. Read the names with `ls "$BMO_DATA_DIR"/env`, and a file's field keys alone with
   `cut -s -d= -f1` on that one file, whose `-s` keeps a line with no `=`, a bare value, from being printed; a
   name the work's own documents, runbook or settings give is looked for
-  first. This space is the supervisor of no account's and its jobs'; a job ordered for a person's account
+  first. This space is the administrator's supervisors' and their jobs'; a job ordered for another person's account
   reads no file of it and asks its supervisor instead.
 - **A secret goes to what consumes it and nowhere else.** Hand the consumer the file's path, as a file argument
   or a variable naming the file, or have the consumer read its values itself, each line's key before its first

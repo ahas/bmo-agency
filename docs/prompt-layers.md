@@ -46,7 +46,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
     particular — its stores and data root, its deploy trees, its checkouts, its services, its configuration
     and key files, the brain repository, the model engines and the gateway — and what is not
     self-destruction on the platform;
-- **They reach a supervisor of no account or of the platform administrator's account,** the runs that keep
+- **They reach a supervisor of the platform administrator's account,** the runs that keep
   the whole machine (`docs/account-isolation.md`, 「The scope」), and no other. A supervisor of any other
   account is never given them, whatever its organisation's settings say.
 - **Any other agent is given its own node's rulebook in their place,** `prompts/rules/own-node.md`: its session is
@@ -86,7 +86,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   administrator writes the platform's, and a head of a unit writes that unit's and every unit's below it.
 - **Resolved for the person the supervisor serves,** its owner account, as a person: every link's text up
   that person's chain, the outermost first — the platform's, their company's, each unit's down to their home
-  unit. A supervisor of no account serves no person and is given none.
+  unit. A supervisor filed under a unit serves no person and is given none.
 - **Composed as one layer:** the header and end line the policy holds (`policy/prompt-layers.toml`), and
   between them every link's text that says any, in the chain's order. The header says they bind every turn,
   whoever asks, and that the role and the persona work within them.
@@ -174,7 +174,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 
 ## Tests
 
-- **The proof is composed prompts:** a supervisor of no account and one of the administrator's account carry
+- **The proof is composed prompts:** a supervisor of the administrator's account carries
   the platform's rulebooks and one of another account does not, on either turn shape; the organisation's
   instructions stand between the platform's rules and the role in the chain's order, and a lock above leaves
   a unit's below out; the person's instructions stand after the role, before the persona on the pieces shape and

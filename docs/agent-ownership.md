@@ -39,26 +39,26 @@ Beside its one road, its cache warming per provider and its compaction threshold
 | `session_scope` | one session across its rooms (`agent`) or one in each room (`room`) | `agent` | `room` |
 | `turn_shape` | the shape of its turns: the window (`window`) or the pieces (`pieces`) | `window` | `pieces` |
 | `prompts` | the folder under `prompts/agents/` a pieces-shaped turn's persona is read from, one plain name, or none | none: the chat line reads its own documents | none, or the folder its seed names |
-| `owner_account` | the id of the login account that owns it, or none | none | the one its registration names, or none |
+| `owner_account` | the id of the login account that owns it, or none for one filed under a unit | the administrator's | the one its registration files it under |
 
 - **A supervisor of an account keeps its prompt apart from every other account's:** its system prompt, in either
   turn shape, is led by a mark made from its owner account alone, so no engine or provider reuses a cached prompt
   prefix across accounts, and no account's words are answered faster for having been read for another. A
-  supervisor of no account carries no mark.
+  supervisor filed under a unit carries no mark.
 - **A supervisor of an account's program holds that account in `BMO_OWNER_ACCOUNT`,** the user's id as a
   decimal number, on every turn shape and road alike, and on the person's node, so what
   it writes for its person names them: a secret request is that person's (`docs/agent-documents.md`). The mark
   stays the prompt's only sign of the account, since the prompt is what a provider reads; the variable is
   the program's environment alone.
-- **A supervisor of no account and no unit holds the administrator's account there,** the account the store
-  records as the administrator's, since it holds the administrator's grant (`docs/account-isolation.md`): what it
-  reaches as a person's reader, the artifact service through its MCP server and the archive verb, it reaches as the
-  administrator does, his own documents, those shared with him and the platform's, never another account's. Its
-  run stays the deployment's own all the same: the variable `BMO_DEPLOYMENT_RUN`, `1`, stands beside it, so its
-  requests to the model gateway go out on the road's own key and not on the administrator's call key
-  (`docs/own-llm.md`, 「The keys」), and its row keeps no account, so its prompt carries no mark and its supply,
-  its secret requests and its tool session stay the deployment's. Where the store records no administrator its
-  program holds neither variable.
+- **Every supervisor is filed under an account or under a unit,** and nothing stands in for the one it lacks.
+  The platform's own supervisors are the administrator's: they are filed under the account the store records as
+  the administrator's, and hold the administrator's grant as that account's supervisors do
+  (`docs/account-isolation.md`). A row that names neither is refused its turns, 422 `no-owner`, rather than run
+  as anyone's; the settling files every such row under the administrator's account each time the server starts,
+  where the store records one (`docs/store.md`, 「Its seeds」).
+- **A supervisor of the administrator's account runs as the deployment's own:** the variable
+  `BMO_DEPLOYMENT_RUN`, `1`, stands beside its account, so its requests to the model gateway go out on the road's
+  own key and not on the administrator's call key (`docs/own-llm.md`, 「The keys」).
 - **A supervisor filed under an organisation unit holds that unit in `BMO_OWNER_UNIT`,** the unit's number as a
   decimal number, and no account: it acts as its unit, so what it files through the artifact service is the
   unit's and what it reads there is what the unit reads (bmo-artifact's `docs/artifact.md`, 「Owners」).

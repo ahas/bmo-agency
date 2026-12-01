@@ -5290,7 +5290,7 @@ pub struct NodeAccess {
   /// Whether the caller holds the administrator's grant, which reaches the shared nodes and the nodes the
   /// administrator's account owns.
   pub administrator: bool,
-  /// The administrator's account where the caller holds the grant, the account it owns nodes as; null otherwise.
+  /// The administrator's account where the caller holds the grant, the same as `account`; null otherwise.
   #[serde(default)]
   pub administrator_account: Option<String>,
   pub reaches: bool,

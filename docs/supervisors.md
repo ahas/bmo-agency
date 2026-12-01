@@ -12,7 +12,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **One row of the `supervisors` table is the supervisor's whole declaration.** Nothing in the code lists
   the supervisors or answers a question about one by its name.
 - **Who it is:** its name, the key every reader finds it by; its label; its call names, the words beside its
-  label that call it in a room (「Its call names」 below); its owner, the login account it belongs to, or none for the administrator's; its mark on a screen; and
+  label that call it in a room (「Its call names」 below); its owner, the login account it belongs to or the organisation unit it is filed under, never neither; its mark on a screen; and
   whether the deployment seeds it.
 - **What it is told:** its own prompt folder, the documents its system prompt is composed from, and its
   brain folder, whose base persona its system prompt ends with (`docs/agent-documents.md`).
@@ -204,7 +204,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   「The scope」): its program runs as that node's own user, and on this machine an isolation node reads and
   writes inside its own home alone, so the data root, its `env/` folder with the units' token and settings files,
   and every other account's home are refused it.
-- **A supervisor of no account, or of the administrator's account, runs as the owner's own user on this
+- **A supervisor of the administrator's account runs as the owner's own user on this
   machine.** Allowed files or the shell, it reads everything that user reads: the data root, every unit's token
   and settings files under `env/`, every room's files and every account's data; and what it reads goes to the
   provider its road names. Such a supervisor is set on a road whose engine is not the owner's own on the owner's
@@ -237,7 +237,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   tools」), `nodes.manage`, which the nodes an account stands on are managed under (`docs/tools.md`, 「The
   person-node tools」), `accounts.manage`, which the people's accounts and the organisation are worked under
   (bmo-web's `docs/verbs.md`), and `repositories.remove`, which a repository is removed under
-  (`docs/repositories.md`, 「Removing a repository」), stand in the record of a supervisor of no account or of the administrator's account, and in
+  (`docs/repositories.md`, 「Removing a repository」), stand in the record of a supervisor of the administrator's account, and in
   no person's supervisor's (`docs/person-nodes.md`, 「Who reaches a node」).
 - **Every supervisor's program is handed the same servers,** whatever its scope and shape: the tool host's
   namespaces, the job service's plugin and agency's own, so every supervisor reads the queue, files items,
@@ -655,8 +655,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     every layer after the harness — goes as its persona suffix after its own prompt, and the platform's
     opening is not sent.
   - **The platform's rules** are the platform's rulebooks the supervisors policy names for this shape
-    (`policy/supervisors.toml`, `pieces_platform`), for a supervisor of no account or of the platform
-    administrator's account alone.
+    (`policy/supervisors.toml`, `pieces_platform`), for a supervisor of the platform administrator's account
+    alone.
   - **The pieces role** is the same for every supervisor of that shape: the rulebook against destroying
     the system, the absolute rules, the frame with its name and its tools, the turn, and the rulebook on
     another agent's words, in that order (`policy/supervisors.toml`, `pieces_role`; `prompts/agents/pieces/`).
@@ -891,7 +891,10 @@ rule to.
     provider, an offered registration — with an effort the model takes (`docs/provider-order.md`, 「What a
     road is」);
   - the repository its items go to, where it names one, is a repository the store holds
-    (`docs/repositories.md`).
+    (`docs/repositories.md`);
+  - its owner: the unit the body names where the caller heads it, else the account the body names where the
+    caller reaches it, else the caller's own account; the deployment's own call, which is no person's, names one
+    or is refused (`docs/api.md`, 「supervisors」).
 - **The row it writes:** the `room` scope, the `pieces` shape, the label, the
   supervisors policy's mark for one added on the console, the road it is added with, warmed on its
   provider, the repository, its owner, the brain folder `agents/<name>`, no prompt folder and not seeded.
@@ -899,8 +902,8 @@ rule to.
   are the gate's. Nothing is restarted: the runner reads the row and its settings for every turn, and its
   place and program are stood by its first turn.
 - **Then its brain is made.** Once the row is written, the brain is asked whether it keeps a brain
-  under the supervisor's name, and to make one where it keeps none, filed under its owner's id as the
-  account key, or the deployment's where it names none (`docs/api.md`, 「Calls agency makes」). The
+  under the supervisor's name, and to make one where it keeps none, filed under its owner account's id as the
+  account key, or the deployment's for one filed under a unit (`docs/api.md`, 「Calls agency makes」). The
   supervisor stands whatever the brain answers: a brain that cannot be reached, or refuses, is logged, and
   no later step makes the brain in its place. A brain made this way holds no memory of its own; only the install's
   first chat agent is given lessons to start from (below). Once a brain is newly made, the owner's copies of shared items are

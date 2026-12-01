@@ -73,7 +73,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **Only the owner removes a repository:** the console's call as the administrator's account, a run whose session
   record holds the capability `repositories.remove`, and the deployment's own call carrying no person's key.
   `repositories.remove` is one of the capabilities that operate the platform, written into the record of a
-  supervisor of no account or of the administrator's account alone (`docs/supervisors.md`), so the owner's
+  supervisor of the administrator's account alone (`docs/supervisors.md`), so the owner's
   supervisors hold it and no person's supervisor and no job does. A record keeps what was true when it was issued,
   so the removal reads the holder's standing again as well: a supervisor whose record would be given the
   capability now, its tool limit naming it where it names any, removes though its running program's record was
