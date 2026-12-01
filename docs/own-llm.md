@@ -219,9 +219,8 @@ never the model's name.
 - **A registration naming a card service reads the window its card's instance opened.** The card service's
   adapter reports, with each instance standing, the window the engine there says it opened its model with
   (the arbiter's `docs/placement.md`, 「An adapter's verbs」), and the master hands it on with every grant.
-  A run holding a card is sized to the window of the instance on that card; a run holding none, a worker's
-  program stood with nothing put in, to the smallest window the instances standing now opened, which is
-  unknown where any of them reports none. The
+  A run holding a card is sized to the window of the instance on that card; a run holding none, to the
+  smallest window the instances standing now opened, which is unknown where any of them reports none. The
   registration lists no window, the console and the command say it is read from its card, and a save that
   names one for it is refused, naming the card service. One that stops naming a card service takes the
   window the change names, else the registry's smallest, as a registration made with none does.

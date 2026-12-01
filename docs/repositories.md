@@ -230,7 +230,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **A repository may pin a model:** a provider and one model of it — a model the Claude CLI's catalogue
   names on Claude Code, a member of a provider's own road, or an offered registration on the registry's
   provider (`docs/provider-order.md`, 「Models a provider holds」).
-- **A pin carries the runs in the repository that name no agent,** its worker's session and standby,
+- **A pin carries the runs in the repository that name no agent,** a word said at its checkout among them,
   whatever role they run as: the run goes out on the pinned provider and model, let in on an agent of its role
   that stands on that road alone, at the effort that agent names. A pin no agent of the role stands on refuses
   the run's slot with the roads the role's agents hold (`docs/role-agents.md`, 「Which agent a run takes」). A

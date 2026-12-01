@@ -13,7 +13,6 @@ use agency_server::lines::Trees;
 use agency_server::lines::claude::{
   COMPACT_SHARE, Command, Runs, command_env, line_environment, worker_args,
 };
-use agency_server::lines::standing::registered_program;
 use agency_server::lines::worker::{configured_pinned, pinned_model_on, role_run, worker_run};
 use agency_server::places::Ground;
 use harness_providers::Machine;
@@ -352,9 +351,7 @@ async fn a_role_s_run_opens_on_its_role_s_prompt_and_reads_its_repository_s_rule
 }
 
 // A role's provider prompt stands after its prompt on a run whose program stands on that provider and on no
-// other (docs/agent-roles.md, 「A role's provider prompts」), and a worker standing on the registry sends every
-// model slot of its run, its subagents' among them, to its own registration (docs/own-llm.md, 「How requests
-// go」).
+// other (docs/agent-roles.md, 「A role's provider prompts」; docs/own-llm.md, 「How requests go」).
 #[tokio::test]
 async fn a_role_s_provider_prompt_reaches_its_runs_on_that_provider_alone() {
   let scratch = Scratch::new().await;
@@ -390,27 +387,9 @@ async fn a_role_s_provider_prompt_reaches_its_runs_on_that_provider_alone() {
   );
   assert!(deepseek_prompt.contains("Trace the road."), "{deepseek_prompt}");
   assert!(!deepseek_prompt.contains("Open your subagents"), "{deepseek_prompt}");
-
-  let standing =
-    registered_program(&ground, &ground.machine(), "worker", "/work", Some("run-registration"))
-      .await
-      .unwrap();
-  let command = standing.program.command;
-
-  assert!(!command.args.iter().any(|arg| arg == "--agents"), "{:?}", command.args);
-
-  for slot in [
-    "ANTHROPIC_MODEL",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-    "CLAUDE_CODE_SUBAGENT_MODEL",
-  ] {
-    assert_eq!(command.env.get(slot).map(String::as_str), Some("run-registration"), "{slot}");
-  }
 }
 
-// A job's turn and its standing program on Claude Code go out on the model its repository's pin names there
+// A run of the worker line on Claude Code goes out on the model its repository's pin names there
 // (docs/repositories.md, 「A pinned model」), a support checkout's on its repository's, and an unpinned
 // repository's on the job role's own entry; a pin to Claude Code that the owner turned off reads as none.
 #[tokio::test]
@@ -526,18 +505,4 @@ async fn a_run_on_a_registration_naming_its_languages_is_told_them_after_the_sta
     assert!(!rules.contains("The languages this run writes its results in"), "{rules}");
     assert_ne!(other.rules, narrow.rules);
   }
-
-  // A pinned repository's standing program on the registration is composed on it, so its whole prompt carries
-  // the piece from its first turn.
-  let standing_program = registered_program(&ground, &ground.machine(), "worker", "/work", Some("narrow"))
-    .await
-    .unwrap();
-  let args = standing_program.program.command.args;
-  let prompt = args
-    .iter()
-    .position(|arg| arg == "--system-prompt-file")
-    .map(|at| &args[at + 1])
-    .unwrap();
-
-  assert!(std::fs::read_to_string(prompt).unwrap().contains(piece), "{args:?}");
 }

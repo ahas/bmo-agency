@@ -27,7 +27,7 @@ use crate::door::record::Reply;
 use crate::door::surface::interrupt_of;
 use crate::door::turn::{Ending, Seat, Timings, Turn, Watch, pasted_lead, put};
 use crate::lines::claude::{self, Command, Session};
-use crate::lines::place::{Holds, Place, Standby, read_settings, write_place_settings};
+use crate::lines::place::{Holds, Place, read_settings, write_place_settings};
 use crate::lines::standing::{status_root, worker_prefix_digest};
 use crate::lines::worker::{LINE, WorkerRun, configured_pinned, worker_run};
 use crate::lines::{Trees, fault};
@@ -145,8 +145,7 @@ pub async fn walked_account(ground: &Ground) -> Result<Option<Account>, Refusal>
 }
 
 /// The turn put into the worker's resident program: its line as the program's command with the place's
-/// settings, on the session it continues or the one it opens — the one the standing program opened
-/// where nothing has been said in it yet — and the pane's environment by name.
+/// settings, on the session it continues or a fresh one it opens, and the pane's environment by name.
 pub async fn compose(
   ground: &Ground,
   row: &AgentRow,
@@ -182,14 +181,9 @@ pub async fn compose_at(
     &status_root(ground),
     Holds::of_line(LINE),
   )?;
-  let recorded =
-    account.map_or_else(|| claude_accounts::SEED_ACCOUNT.to_owned(), |account| account.id.clone());
   let session = match resume {
     Some(id) => Session::Resume(id.to_owned()),
-    None => Session::Open(
-      Standby::opening(&place.path, &line.model, &recorded)
-        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
-    ),
+    None => Session::Open(uuid::Uuid::new_v4().to_string()),
   };
 
   turn_on(ground, Seat::Standing(home), line, &settings, account, &session, turn)

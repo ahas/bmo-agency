@@ -30,7 +30,7 @@ use super::openrouter::resident_command;
 use super::ordered::Ordered;
 use super::pieces::{ComposedTurn, LOST_SESSION, Window, walked_login};
 use super::place::{Holds, Place, read_settings, write_place_settings};
-use super::standing::{GatewayModel, OnGateway, Placing, gateway_command, status_root};
+use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::token::{self, facts};
 use super::worker::{
   Reasoning, WorkerRun, effort_of, platform_rulebook, reasoning_of, rulebook, system_prompt_file,
@@ -1512,7 +1512,7 @@ pub async fn compose_stand_in(
         held,
         on,
         step.answer_tokens,
-        Placing::At(placement.clone()),
+        placement.clone(),
         |name, effort, thinking, settings| match worker {
           Some(worker) => {
             let sent = WorkerRun {

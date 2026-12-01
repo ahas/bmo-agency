@@ -47,7 +47,7 @@ use crate::door::record::{ModelSpend, UsageSpent};
 use crate::door::turn::AsideOutcome;
 use crate::events::Event;
 use crate::handoff::{Asking, Cause};
-use crate::job_run::claude::turn::{Shows, TASK_LOCKED, TURN_AGENT, WorkAsked, WorkSeat, carry, continues};
+use crate::job_run::claude::turn::{Shows, TASK_LOCKED, TURN_AGENT, WorkAsked, carry, continues};
 use crate::lines::Trees;
 use crate::lines::chat::{ChatLaunch, RoomContext, compose_prepared, compose_turn, gate_run};
 use crate::lines::pieces::{ComposedTurn, SupervisorTurn, compose, lost_session, registration_named};
@@ -3205,9 +3205,7 @@ impl HerdrSessions {
             }
 
             match placed.node.is_none() && apart.provider == worker_session::PROVIDER {
-              true => {
-                crate::on_heap(|| self.carried(&turn, &agent, WorkSeat::Apart(apart), work, turn_id)).await
-              }
+              true => crate::on_heap(|| self.carried(&turn, &agent, apart, work, turn_id)).await,
               false => {
                 let began = turn.context.began.unwrap_or(at);
 
@@ -3429,20 +3427,20 @@ impl HerdrSessions {
     state.question = self.questions.shown(session);
   }
 
-  // A job's turn carried on the seat given, what it went out on and what it writes shown to a reading of its
-  // session while it goes.
+  // A job's turn carried on the thrown-away session given, what it went out on and what it writes shown to
+  // a reading of its session while it goes.
   async fn carried(
     &self,
     turn: &Turn,
     agent: &str,
-    seat: WorkSeat<'_>,
+    apart: &Apart,
     work: &WorkParts,
     turn_id: i64,
   ) -> Result<Came, Fault> {
     let asked = WorkAsked {
       ground: self.ground(),
       agent,
-      seat,
+      apart,
       work,
       job: turn.context.job,
       prompt: &turn.prompt,

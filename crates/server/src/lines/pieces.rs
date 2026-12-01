@@ -24,7 +24,7 @@ use serde_json::Value;
 use super::chat::{Hands, Words, denied, standing_words};
 use super::claude::{Command, Runs, Session, command_env, line_environment};
 use super::place::{Holds, Place, write_place_settings};
-use super::standing::{GatewayModel, OnGateway, Placing, gateway_command, status_root};
+use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::worker::{effort_of, reasoning_of, system_prompt_file};
 use super::{Trees, fault};
 use crate::Refusal;
@@ -527,16 +527,11 @@ pub async fn compose(
     claude_effort,
     backend_effort: model.road.map(|_| effort.as_str()),
   };
-  let (mut command, _) = gateway_command(
-    ground,
-    machine,
-    &model,
-    on,
-    ceiling,
-    Placing::At(placement),
-    |name, effort, _, settings| line(name, effort, None, settings),
-  )
-  .await?;
+  let (mut command, _) =
+    gateway_command(ground, machine, &model, on, ceiling, placement, |name, effort, _, settings| {
+      line(name, effort, None, settings)
+    })
+    .await?;
 
   command.env.extend(own);
   command.env.extend(variables.map(|(name, value)| (name.to_owned(), value)));

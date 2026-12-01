@@ -92,9 +92,9 @@ async fn a_supervisor_program_on_an_old_model_is_stale_for_its_pin_and_left_stan
   std::fs::create_dir_all(&place.path).unwrap();
   std::fs::write(place.path.join("program.json"), serde_json::to_vec(&program).unwrap()).unwrap();
 
-  assert!(agency_server::places::standby::stale_supervisor(&ground, "kiki-chat").await);
+  assert!(agency_server::places::staleness::stale_supervisor(&ground, "kiki-chat").await);
   assert_eq!(
-    agency_server::places::standby::stale_supervisors(&ground).await,
+    agency_server::places::staleness::stale_supervisors(&ground).await,
     vec!["kiki-chat".to_owned()]
   );
   assert!(place.program().is_some(), "the check signals nothing: the handover lets the program go");

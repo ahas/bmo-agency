@@ -20,12 +20,3 @@ coworker_place = "co-worker {pool} {number}"
 item = "#{item}"
 agent = "{agent}"
 between = " · "
-
-# A pinned worker's pane holding another provider's program, replaced for its pin: the provider that
-# stood there, {was}, read as `unknown_provider` where none owns the program; the pin's provider, {pin};
-# and the {model} the pin's program stands on.
-[standby]
-unknown_provider = "another"
-replaced = "Took down the {was} program standing in the pane and stood the program of the pinned provider {pin}"
-replaced_on = "Took down the {was} program standing in the pane and stood the program of the pinned provider {pin} on the model {model}"
-released = "Took down the {was} program standing in the pane. The program of the pinned provider {pin} stands with the first turn"

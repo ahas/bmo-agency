@@ -262,7 +262,7 @@ impl Route for PersonalModelPut {
     }
 
     written.commit().await?;
-    super::models::restand(&call);
+    super::models::roads_moved(&call);
     respec(&ground, account).await;
 
     let saved = local_ai::named(call.store(), account, &name).await?.ok_or_else(|| unknown(&name))?;
@@ -332,7 +332,7 @@ impl Route for PersonalModelRemove {
       return Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("conflict"));
     }
 
-    super::models::restand(&call);
+    super::models::roads_moved(&call);
     respec(&ground, account).await;
 
     Ok(StatusCode::NO_CONTENT.into_response())

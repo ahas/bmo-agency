@@ -368,8 +368,8 @@
   (`docs/own-llm.md`, 「A run on the worker line is composed as on Claude」).
 - **A run of the worker line on a DeepSeek, OpenRouter or Codex model**: Claude Code on the gateway under
   the member the role's order entry or the repository's pin names, exactly as a run on a registration
-  stands (`docs/own-llm.md`) — a worker's standing program and a role session's turn in a place of its own
-  alike: the worker line whole — the platform's harness opening with the role's
+  stands (`docs/own-llm.md`) — a turn into a standing checkout's program and a role session's turn in a
+  place of its own alike: the worker line whole — the platform's harness opening with the role's
   prompt and its rules after it, its plugin, the worker MCP server, its settings and
   hooks — with the member's home, window, answer ceiling and request wait, and the gateway's key read
   from its file by the settings' key helper. The member's effort word goes out in the effort header; no

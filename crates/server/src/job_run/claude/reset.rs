@@ -1,15 +1,13 @@
-//! A reset the owner asked of a worker's sessions while a job of its ran (docs/session-resets.md),
-//! carried out by its next job as it starts, before the job looks for a session to resume.
+//! A reset the owner asked of a worker's sessions (docs/session-resets.md), carried out where no job of
+//! its runs: every session kept at its checkout handed over, so the next run there opens a new one.
 
 use store::{one, run};
 
-use crate::lines::place::{Place, Standby};
 use crate::places::Ground;
 use crate::{Refusal, now_ms};
 
-/// The worker's sessions let go of where a reset waits for them: its records, and a session a person
-/// opened in its standing program, which the job would otherwise take as its kept one. Answers whether
-/// one waited.
+/// The worker's sessions let go of where a reset waits for them: every session kept at its checkout,
+/// whatever its role, provider and model. Answers whether one waited.
 pub async fn carry_out_worker_reset(ground: &Ground, worker: &str) -> Result<bool, Refusal> {
   let db = &ground.db;
   let waiting = one(
@@ -26,8 +24,6 @@ pub async fn carry_out_worker_reset(ground: &Ground, worker: &str) -> Result<boo
   if let Some(path) = crate::worker_session::records::checkout_path(db, worker).await? {
     crate::apart_sessions::hand_over_path(db, &path).await?;
   }
-  drop_spoken_standby(&Place::of(&ground.roots.data, worker));
-
   let settled = run(
     db,
     r#"UPDATE "session_resets" SET "done_at" = $1 WHERE "agent" = $2 AND "chat_id" IS NULL AND "done_at" IS NULL"#,
@@ -36,11 +32,4 @@ pub async fn carry_out_worker_reset(ground: &Ground, worker: &str) -> Result<boo
   .await?;
 
   Ok(settled > 0)
-}
-
-// A session a person opened in the standing program and spoke in, let go of.
-fn drop_spoken_standby(place: &Place) {
-  if Standby::read(&place.path).is_some_and(|standby| standby.record.exists()) {
-    Standby::drop_from(&place.path);
-  }
 }

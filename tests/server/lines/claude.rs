@@ -123,7 +123,7 @@ fn a_pane_on_an_endpoint_account_is_handed_its_url_its_key_and_its_models_by_nam
     cwd: "/w".into(),
     env: command_env(&process, Some(&endpoint), &Runs::OwnLogin, true).unwrap(),
   };
-  let env = line_environment(&command, "bmo-standby-worker", Some(&endpoint));
+  let env = line_environment(&command, "bmo-job-41", Some(&endpoint));
 
   assert_eq!(env["CLAUDE_CONFIG_DIR"], dir.path().join("home").to_string_lossy());
   assert_eq!(env["ANTHROPIC_BASE_URL"], "https://endpoint.test/anthropic");
@@ -196,13 +196,13 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
     cwd: "/w".into(),
     env: command_env(&process, None, &Runs::OwnLogin, false).unwrap(),
   };
-  let env = line_environment(&command, "bmo-standby-worker", None);
+  let env = line_environment(&command, "bmo-job-41", None);
 
   assert_eq!(env["PATH"], "/bin");
   assert_eq!(env["BMO_DATA_DIR"], "/data");
   // The job's release reaches the pane, so its hooks and the scripts it calls read the same tree.
   assert_eq!(env["BMO_DEPLOY_DIR"], "/srv/deploy-releases/0123456789ab");
-  assert_eq!(env["BMO_RUN_NAME"], "bmo-standby-worker");
+  assert_eq!(env["BMO_RUN_NAME"], "bmo-job-41");
   assert_eq!(env["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"], "1");
   assert_eq!(env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1", "the CLI's memory reaches no run");
   assert_eq!(env["CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"], "1", "nor the skills the CLI bundles");

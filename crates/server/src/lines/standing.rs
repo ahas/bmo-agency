@@ -1,7 +1,9 @@
-//! The program a worker stands with nothing put in (docs/agent-control.md, 「A worker standing with
-//! nothing to do」): Claude Code on the worker's own line, on its kept session or a fresh one; or, for a
-//! worker pinned to a provider whose surface stands with nothing put in, that provider's program — the
-//! registry's Claude Code on the gateway, or the terminal client on a dsh session for OpenRouter and DeepSeek.
+//! What a line stands on the gateway (docs/own-llm.md, 「Claude Code in the pane」): the model a run goes out
+//! on — a registration of the registry's, or a member of an external provider's road — the address of a
+//! registration its session is placed on, and the command the program is stood on, with the place's
+//! settings, the picker's row and the headers and variables the run carries to the gateway. Beside them the
+//! two readings a kept session is judged by: how long an unused one stands, and what the prefix it opened
+//! against reduces to.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -11,47 +13,21 @@ use harness_providers::registered::Registered;
 use harness_providers::{Machine, Provider};
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
-use policy::providers::registered::REGISTERED;
-use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::claude::{self, Command, Session};
-use super::place::{
-  Holds, Place, Program, Standby, command_digest, read_settings, resident_of, write_place_settings,
-};
+use super::claude;
+use super::place::{Holds, Place, write_place_settings};
 use super::prefix::{PrefixReading, prefix_digest};
-use super::worker::{
-  self, LINE, WorkerRun, configured, configured_pinned, effort_of, pinned_model_on, worker_run,
-  worker_run_on,
-};
+use super::worker::worker_run;
 use super::{Trees, fault};
-use crate::control::claude_accounts::{self, Account, SEED_ACCOUNT};
+use crate::control::claude_accounts;
 use crate::control::registry;
 use crate::places::Ground;
 use crate::places::trust::{config_file, mark_onboarded, trust_folder};
 use crate::worker_session::warmth;
 use crate::{Refusal, now_ms};
-use store::{all, one, run};
-
-/// The model a worker's run is first composed on, before the job key's tier lays its own on it: the
-/// value a base prompt's `{{model}}` reads in a pinned provider's program.
-pub const WORKER_MODEL: &str = "claude-opus-5";
-
-/// The program a worker stands, and the session it opened where it opened one with nothing said in it
-/// yet.
-#[derive(Serialize)]
-pub struct Standing {
-  pub program: Program,
-  pub standby: Option<Standby>,
-  /// What the program stands on, for the line the pass writes.
-  pub on: String,
-}
-
-// The login a session record names: its account, or the seed account a record naming none stands for.
-fn recorded(account: Option<&Account>) -> String {
-  account.map_or_else(|| SEED_ACCOUNT.to_owned(), |account| account.id.clone())
-}
+use store::{all, run};
 
 /// How long a worker's kept session on a model stands unused before its record is retired: the cache
 /// lifetime its Claude Code session is judged warm by, or the life the environment gives a session where
@@ -67,52 +43,6 @@ pub async fn session_ttl_ms(ground: &Ground, model: &str) -> Option<i64> {
   let lifetime = warmth::lifetime_ms("claude-code", model);
 
   warmth::record_ttl_ms(configured, lifetime)
-}
-
-// The worker's kept session on this model and login, where one is resumable: one idle past the life a
-// session is given is retired.
-async fn resumable_session(
-  ground: &Ground,
-  worker: &str,
-  model: &str,
-  account: &str,
-) -> Result<Option<(String, String, Option<String>)>, Refusal> {
-  let held = crate::worker_session::records::sessions(&ground.db, worker)
-    .await?
-    .into_iter()
-    .find(|held| held.model == model && held.account == account);
-  let Some(held) = held else { return Ok(None) };
-
-  if let Some(ttl) = session_ttl_ms(ground, model).await
-    && now_ms() - held.last_reply_at * 1000 > ttl
-  {
-    crate::worker_session::records::forget(&ground.db, worker, model, Some(account)).await?;
-
-    return Ok(None);
-  }
-
-  Ok(Some((held.session_id, held.account, held.answered_model)))
-}
-
-// The model a kept session goes on: the one it fell to, where the worker does not heal a downgrade.
-async fn session_launch_model(
-  ground: &Ground,
-  worker: &str,
-  fallen: Option<String>,
-  model: String,
-) -> Result<String, Refusal> {
-  let Some(fallen) = fallen else { return Ok(model) };
-  let heals = one(
-    &ground.db,
-    r#"SELECT "downgrade_heal" FROM "repositories" WHERE "name" = $1"#,
-    vec![worker.into()],
-  )
-  .await?
-  .map(|row| row.try_get::<i64>("", "downgrade_heal"))
-  .transpose()?
-  .is_none_or(|heal| heal != 0);
-
-  Ok(if heals { model } else { fallen })
 }
 
 /// The prefix the worker line opens a session on in `cwd`, on `model` at `effort` — the line's own where
@@ -154,118 +84,6 @@ pub async fn worker_prefix_digest(
   }))
 }
 
-/// Claude Code's standing program for a worker: the job's line on the configured job model — its pin's
-/// where it names one on Claude Code — and the login the walk offers now, on the worker's kept session
-/// where one is resumable and on a fresh one otherwise, its settings the worker's own with the place's
-/// status line and hooks.
-pub async fn claude_program(
-  ground: &Ground,
-  machine: &Machine,
-  worker: &str,
-  cwd: &str,
-) -> Result<Standing, Refusal> {
-  let trees = Trees::of(ground);
-  // The logins its supply takes: a person's job's own or the lendable ones, the platform's otherwise
-  // (docs/supply.md, 「Choosing a source as a run starts」).
-  let carrying = crate::supply::carrying(crate::supply::chosen_for(&ground.roots.data, worker).as_ref());
-  let walked = claude_accounts::walk_for_user(claude_accounts::Judging::of(ground), carrying, None)
-    .await
-    .map_err(|refused| fault(refused.error))?
-    .into_iter()
-    .next();
-
-  // A program is stood only on a login that answers now, never on the machine's own in place of one.
-  if walked.is_none()
-    && !claude_accounts::carried_for_user(&ground.db, carrying)
-      .await
-      .map_err(|refused| fault(refused.error))?
-      .is_empty()
-  {
-    return Err(fault(format!("{worker}: no login answers now, so no program is stood")));
-  }
-  // The model the worker's pin names on Claude Code where it names one (docs/model-tiers.md, 「An agent's
-  // own model」), the job key's mapping there otherwise.
-  let model = match pinned_model_on(&ground.db, worker, "claude-code").await? {
-    Some(model) => model,
-    None => {
-      crate::order::role_entry(&ground.db, crate::agent_roles::job_role(), "claude-code")
-        .await
-        .map_err(fault)?
-        .model
-    }
-  };
-  let held = resumable_session(ground, worker, &model, &recorded(walked.as_ref())).await?;
-  let account = match &held {
-    None => walked.clone(),
-    Some((_, account, _)) => claude_accounts::accounts(&ground.db)
-      .await
-      .map_err(|refused| fault(refused.error))?
-      .into_iter()
-      .find(|one| &one.id == account)
-      .map(|one| claude_accounts::judged(one, &ground.roots.data, crate::now_ms())),
-  };
-  let mut line = configured_pinned(
-    ground,
-    machine,
-    worker_run(ground, &trees, Some(worker), account.as_ref(), &model, cwd).await?,
-    worker,
-    "claude-code",
-  )
-  .await?;
-
-  if let Some((_, _, fallen)) = &held {
-    line.model = session_launch_model(ground, worker, fallen.clone(), line.model).await?;
-  }
-
-  let place = Place::of(&trees.data, worker);
-  let settings = write_place_settings(
-    &place.path,
-    read_settings(&line.settings),
-    &status_root(ground),
-    Holds::of_line(LINE),
-  )?;
-  let session = match &held {
-    Some((id, _, _)) => Session::Resume(id.clone()),
-    None => Session::Open(
-      Standby::opening(&place.path, &line.model, &recorded(account.as_ref()))
-        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
-    ),
-  };
-  let command = Command {
-    args: claude::worker_args(&line, &settings, Some(&session))?,
-    cwd: line.cwd.clone(),
-    env: claude::command_env(
-      ground.env(),
-      account.as_ref(),
-      &claude::Runs::of_place(&trees.data, &place.path),
-      line.thinking,
-    )?,
-  };
-  let env = claude::line_environment(&command, &format!("bmo-standby-{worker}"), account.as_ref());
-  let program = resident_of(machine, &place.path, &command.cwd, &command.args, &env, session.id());
-  let standby = match (&session, program.opened.clone().flatten()) {
-    (Session::Open(id), Some(record)) => Some(Standby {
-      identity: program.identity.clone(),
-      session_id: id.clone(),
-      model: line.model.clone(),
-      account: recorded(account.as_ref()),
-      record,
-      prefix_digest: Some(worker_prefix_digest(ground, &trees, cwd, &line.model, None).await?),
-    }),
-    _ => None,
-  };
-  let on = match &session {
-    Session::Resume(id) => format!("session {id}"),
-    Session::Open(_) => "a fresh session".to_owned(),
-  };
-
-  Ok(Standing {
-    program,
-    standby,
-    on,
-  })
-}
-
 /// The tree the place's status verb is run out of: the deployed one where it holds the verbs' binary, the
 /// running code's otherwise.
 pub fn status_root(ground: &Ground) -> PathBuf {
@@ -274,98 +92,6 @@ pub fn status_root(ground: &Ground) -> PathBuf {
   } else {
     ground.code_root()
   }
-}
-
-/// The worker's line on a pinned provider: the job key's mapping there, or, for a pin naming one of the
-/// provider's own models, that model on its own defaults unless the key's tier maps to it. The line is composed
-/// on the model the run goes out on, the pin's or else the entry's, so what it carries for that model — a
-/// registration's result-language piece — stands in it from the first turn.
-pub(crate) async fn pinned_run(
-  ground: &Ground,
-  machine: &Machine,
-  trees: &Trees,
-  worker: &str,
-  cwd: &str,
-  provider: &str,
-  model: Option<&str>,
-) -> Result<(WorkerRun, Option<i64>), Refusal> {
-  let entry = crate::order::role_entry(&ground.db, crate::agent_roles::job_role(), provider)
-    .await
-    .ok();
-  let composed_on = model.or(entry.as_ref().map(|entry| entry.model.as_str())).unwrap_or(WORKER_MODEL);
-  let base = worker_run_on(ground, trees, Some(worker), None, composed_on, cwd, provider).await?;
-  let Some(model) = model else {
-    return Ok((configured(ground, machine, base, provider).await?, None));
-  };
-  let (mapped, answer_tokens) = match entry {
-    Some(entry) if entry.model == model => (entry.effort, entry.answer_tokens),
-    _ => (None, None),
-  };
-  let mut run = base;
-
-  run.effort = effort_of(ground, machine, provider, model, mapped.as_deref(), run.reasoning.as_ref())
-    .await?
-    .unwrap_or_default();
-  run.model = model.to_owned();
-  run.tier = None;
-
-  Ok((run, answer_tokens))
-}
-
-/// The registry's Claude Code on the gateway for a worker pinned to it: the worker's line on the
-/// registration, placed on one of its nodes where it has several, with the place's settings and its
-/// home's first-run questions answered, on a session it opens itself.
-pub async fn registered_program(
-  ground: &Ground,
-  machine: &Machine,
-  worker: &str,
-  cwd: &str,
-  model: Option<&str>,
-) -> Result<Standing, Refusal> {
-  let trees = Trees::of(ground);
-  let (run, answer_tokens) = pinned_run(ground, machine, &trees, worker, cwd, "registered", model).await?;
-  let (command, held) =
-    registered_command(ground, machine, worker, &run, answer_tokens, Placing::Composed, None).await?;
-
-  Ok(Standing {
-    program: Program {
-      identity: command_digest(&command),
-      command,
-      restart: None,
-      opened: None,
-    },
-    standby: None,
-    on: held,
-  })
-}
-
-/// Claude Code on the gateway for a worker pinned to a member road: the worker's line on the member, with
-/// the place's settings and its home's first-run questions answered, on a session it opens itself.
-pub async fn member_program(
-  ground: &Ground,
-  machine: &Machine,
-  worker: &str,
-  cwd: &str,
-  road: &'static str,
-  model: Option<&str>,
-) -> Result<Standing, Refusal> {
-  let trees = Trees::of(ground);
-  let (run, answer_tokens) = pinned_run(ground, machine, &trees, worker, cwd, road, model).await?;
-  let held = member_model(machine, road, &run.model)?;
-  let command =
-    member_command(ground, machine, worker, road, &run, &held, answer_tokens, Placing::Composed, None)
-      .await?;
-
-  Ok(Standing {
-    program: Program {
-      identity: command_digest(&command),
-      command,
-      restart: None,
-      opened: None,
-    },
-    standby: None,
-    on: held.name,
-  })
 }
 
 /// The member a road holds by a name, or the refusal naming it.
@@ -380,124 +106,6 @@ pub fn member_model(machine: &Machine, road: &'static str, name: &str) -> Result
   })?;
 
   Ok(GatewayModel::member(machine, road, &held))
-}
-
-/// Claude Code on the gateway for a run of the worker's line on a member: the line on the member's name,
-/// the member's home, and the window, the answer ceiling, the wait and the thinking the member names.
-#[allow(clippy::too_many_arguments)]
-pub async fn member_command(
-  ground: &Ground,
-  machine: &Machine,
-  worker: &str,
-  road: &'static str,
-  run: &WorkerRun,
-  held: &GatewayModel,
-  answer_tokens: Option<i64>,
-  placing: Placing,
-  session: Option<&Session>,
-) -> Result<agent_host::place::ResidentCommand, Refusal> {
-  let sampling = worker_sampling(ground, worker)
-    .await?
-    .map(|sampling| serde_json::to_string(&sampling))
-    .transpose()
-    .map_err(|why| fault(why.to_string()))?;
-  let claude_effort =
-    harness_providers::provider(road).and_then(|provider| provider.claude_effort(&run.effort));
-  let on = OnGateway {
-    agent: worker,
-    model: &run.model,
-    effort: &run.effort,
-    cwd: &run.cwd,
-    settings: read_settings(&run.settings),
-    holds: Holds::of_line(LINE),
-    sampling,
-    role: None,
-    card_terms: Default::default(),
-    thinking: Some(run.thinking),
-    claude_effort,
-    backend_effort: Some(&run.effort),
-  };
-
-  gateway_command(ground, machine, held, on, answer_tokens, placing, |name, effort, thinking, settings| {
-    let mut sent = run.clone();
-
-    sent.model = name.to_owned();
-    sent.effort = effort.to_owned();
-    sent.thinking = thinking;
-
-    claude::worker_args(&sent, settings, session)
-  })
-  .await
-  .map(|(command, _)| command)
-}
-
-/// Claude Code on the gateway for a run of the worker's line on a registration: the line on the
-/// registration's name, on its node where it stands on one, with the place's settings and its home's
-/// first-run questions answered, on the session named or one the program opens itself; the command, and
-/// the registration's name.
-pub async fn registered_command(
-  ground: &Ground,
-  machine: &Machine,
-  worker: &str,
-  run: &WorkerRun,
-  answer_tokens: Option<i64>,
-  placing: Placing,
-  session: Option<&Session>,
-) -> Result<(agent_host::place::ResidentCommand, String), Refusal> {
-  let held = registry::registration(&ground.db, &run.model)
-    .await
-    .map_err(|refused| fault(refused.error))?
-    .filter(|held| held.offered())
-    .ok_or_else(|| fault(format!("{}: {}", REGISTERED.presence.not_registered, run.model)))?;
-  let window = crate::cards::window(ground, &held, None).await?;
-  let model = GatewayModel::registration(machine, &held, window);
-  let sampling = worker_sampling(ground, worker)
-    .await?
-    .map(|sampling| serde_json::to_string(&sampling))
-    .transpose()
-    .map_err(|why| fault(why.to_string()))?;
-  let on = OnGateway {
-    agent: worker,
-    model: &run.model,
-    effort: &run.effort,
-    cwd: &run.cwd,
-    settings: read_settings(&run.settings),
-    holds: Holds::of_line(LINE),
-    sampling,
-    role: None,
-    card_terms: Default::default(),
-    thinking: None,
-    claude_effort: None,
-    backend_effort: None,
-  };
-
-  gateway_command(
-    ground,
-    machine,
-    &model,
-    on,
-    answer_tokens,
-    placing,
-    |name, effort, thinking, settings| {
-      let mut sent = run.clone();
-
-      sent.model = name.to_owned();
-      sent.effort = effort.to_owned();
-      sent.thinking = thinking;
-
-      claude::worker_args(&sent, settings, session)
-    },
-  )
-  .await
-}
-
-/// Where a run's session on the gateway stands as its command is composed.
-pub enum Placing {
-  /// Placed as the command is composed, after the place's settings are written: a program stood with
-  /// nothing put in, whose picker names the model alone.
-  Composed,
-  /// Placed before, on the node named or on none in particular, which the picker names too.
-  At(Option<String>),
 }
 
 /// The model a run on the gateway goes out on: a registration, or a member of an external provider's road.
@@ -587,14 +195,15 @@ pub struct OnGateway<'a> {
 /// The command Claude Code stands on for a line on a model of the gateway: the model's home settled, the
 /// place's settings with the model's row in the program's picker, the words the line makes of the name the
 /// run is sent under and its thinking — the place's settings handed through the home's own — and the
-/// gateway's variables; with the model's name.
+/// gateway's variables; the session stood on the registration's address given, on none in particular where
+/// none is named; with the model's name.
 pub async fn gateway_command(
   ground: &Ground,
   machine: &Machine,
   held: &GatewayModel,
   on: OnGateway<'_>,
   answer_tokens: Option<i64>,
-  placing: Placing,
+  placement: Option<String>,
   words: impl FnOnce(&str, &str, bool, &Path) -> Result<Vec<String>, Refusal>,
 ) -> Result<(agent_host::place::ResidentCommand, String), Refusal> {
   let trees = Trees::of(ground);
@@ -612,27 +221,16 @@ pub async fn gateway_command(
   let place = Place::of(&trees.data, on.agent);
   // The model's row in the program's picker, whose label the program shows at the top of its screen in
   // place of the name the run is sent under (docs/own-llm.md, 「Claude Code in the pane」): the run as it
-  // is placed when the settings are written.
+  // is placed.
+  let placed = held.placed(&placement);
   let mut picked = on.settings;
-  let shown = match &placing {
-    Placing::Composed => held.name.clone(),
-    Placing::At(node) => held.placed(node),
-  };
 
   picked.insert(
     "modelPicker".to_owned(),
-    json!({ "options": [{ "model": shown, "label": held.label }] }),
+    json!({ "options": [{ "model": placed.clone(), "label": held.label }] }),
   );
 
   let settings = write_place_settings(&place.path, picked, &status_root(ground), on.holds)?;
-  let placement = match placing {
-    Placing::Composed => match &held.registration {
-      Some(registration) => place_registration(ground, registration).await?,
-      None => None,
-    },
-    Placing::At(node) => node,
-  };
-  let placed = held.placed(&placement);
   let answer_tokens = answer_tokens.unwrap_or(held.answer_tokens);
 
   // A window read from a card leaves the answer ceiling unchecked until now: one that leaves no room in it is
@@ -946,153 +544,4 @@ pub(crate) fn gateway_variables(
     ("BUN_CONFIG_HTTP_IDLE_TIMEOUT", Some((NO_WAIT_MS / 1_000).to_string())),
     ("ANTHROPIC_CUSTOM_HEADERS", (!headers.is_empty()).then(|| headers.join("\n"))),
   ]
-}
-
-// The worker's own sampling as the gateway's header carries it, in the order it was saved: every
-// setting but the answer ceiling, a setting the chat template reads under the template's own field;
-// none where it names none.
-pub(crate) async fn worker_sampling(
-  ground: &Ground,
-  worker: &str,
-) -> Result<Option<indexmap::IndexMap<String, Value>>, Refusal> {
-  let named = worker::repository_name_of(ground, worker).await?;
-  let Some(text) = crate::queue::settings::get(&ground.db, &format!("agent_sampling:{named}")).await?
-  else {
-    return Ok(None);
-  };
-  let Ok(saved) = serde_json::from_str::<indexmap::IndexMap<String, Value>>(&text) else {
-    return Ok(None);
-  };
-  let generation = &policy::supervisors::GENERATION;
-  let mut sampling: indexmap::IndexMap<String, Value> = indexmap::IndexMap::new();
-  let mut template: indexmap::IndexMap<String, Value> = indexmap::IndexMap::new();
-
-  for (name, value) in saved {
-    let usable = value.as_f64().is_some_and(f64::is_finite) || value.is_boolean();
-
-    if !usable || name == "max_tokens" {
-      continue;
-    }
-
-    match generation.setting(&name) {
-      Some(setting) if setting.template => {
-        template.insert(name, value);
-      }
-      _ if value.is_number() => {
-        sampling.insert(name, value);
-      }
-      _ => {}
-    }
-  }
-
-  if !template.is_empty() {
-    sampling.insert(
-      "chat_template_kwargs".to_owned(),
-      serde_json::to_value(&template).map_err(|why| fault(why.to_string()))?,
-    );
-  }
-
-  Ok((!sampling.is_empty()).then_some(sampling))
-}
-
-/// The pane program for a worker pinned to a provider that stands one with nothing put in: the terminal client on the
-/// worker's place and dsh session, on the model its pin names where it names one, its screen kept open
-/// across turns and a line typed at it sent into the same session.
-#[allow(clippy::too_many_arguments)]
-pub async fn inbox_program(
-  ground: &Ground,
-  machine: &Machine,
-  worker: &str,
-  cwd: &str,
-  provider: &str,
-  program: &str,
-  dsh: &str,
-  model: Option<&str>,
-) -> Result<Standing, Refusal> {
-  let trees = Trees::of(ground);
-  let (run, _) = pinned_run(ground, machine, &trees, worker, cwd, provider, model).await?;
-  let place = Place::of(&trees.data, worker);
-  let mut env: BTreeMap<String, String> = ground.env().clone();
-
-  env.extend(policy::providers::claude_code::CLAUDE_CODE.launch.variables.clone());
-
-  let laid = super::dsh::Composed {
-    line: LINE,
-    provider,
-    system: run.system_prompt.as_deref(),
-    rules: Some(&run.rules),
-    shown: None,
-    allowed: None,
-    cwd: &run.cwd,
-    model: &run.model,
-    effort: &run.effort,
-    chosen: run.reasoning.as_ref().is_some_and(|reasoning| reasoning.level.is_some()),
-    thinking: run.thinking,
-    mcp: Some(&run.mcp_config),
-    compact_at: None,
-  };
-  let command = super::openrouter::resident_command(
-    ground,
-    machine,
-    provider,
-    program,
-    dsh,
-    &place.path,
-    worker,
-    &laid,
-    &env,
-  )?;
-
-  Ok(Standing {
-    program: Program {
-      identity: command_digest(&command),
-      command,
-      restart: None,
-      opened: None,
-    },
-    standby: None,
-    on: run.model,
-  })
-}
-
-/// A session a person opened in the standing program, taken as the worker's kept session on that
-/// program's model and login. A session nothing has been said in is left standing, unless the program
-/// that opened it is no longer the place's: then there is nothing to take and nothing to keep. Answers
-/// the session taken.
-pub async fn claim_standby(
-  ground: &Ground,
-  worker: &str,
-  place: &Place,
-) -> Result<Option<String>, Refusal> {
-  let Some(standby) = Standby::read(&place.path) else { return Ok(None) };
-
-  if !standby.record.exists() {
-    if place.program().is_none_or(|program| program.identity != standby.identity) {
-      Standby::drop_from(&place.path);
-    }
-
-    return Ok(None);
-  }
-
-  let replied = std::fs::metadata(&standby.record)
-    .and_then(|meta| meta.modified())
-    .ok()
-    .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-    .map_or(0, |since| since.as_secs() as i64);
-
-  let _ = replied;
-
-  crate::worker_session::records::record(
-    &ground.db,
-    worker,
-    &standby.model,
-    &standby.account,
-    &standby.session_id,
-    standby.prefix_digest.as_deref(),
-    None,
-  )
-  .await?;
-  Standby::drop_from(&place.path);
-
-  Ok(Some(standby.session_id))
 }

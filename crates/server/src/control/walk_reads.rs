@@ -183,7 +183,7 @@ impl Route for AddProvider {
       .map_err(field_refused)?;
 
     // The models it lists gained addresses, so every program standing on one is stood again.
-    super::models::restand(&call);
+    super::models::roads_moved(&call);
 
     Ok(answer(StatusCode::CREATED, any_view(call.ground(), &name).await?))
   }
@@ -209,7 +209,7 @@ impl Route for RemoveProvider {
     custom_providers::removed(call.store(), &call.data_root(), &name)
       .await
       .map_err(field_refused)?;
-    super::models::restand(&call);
+    super::models::roads_moved(&call);
 
     Ok(axum::response::IntoResponse::into_response(StatusCode::NO_CONTENT))
   }
@@ -251,7 +251,7 @@ impl Route for ChangeProvider {
       custom_providers::changed(call.store(), &call.data_root(), &name, &asked)
         .await
         .map_err(field_refused)?;
-      super::models::restand(&call);
+      super::models::roads_moved(&call);
 
       let mut shown = any_view(call.ground(), &name).await?;
 

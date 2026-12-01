@@ -432,14 +432,11 @@ pub async fn sweep(ground: &Ground, herdr: &Herdr, standing: &Standing) -> Resul
 }
 
 /// What a job's end leaves in herdr swept, once the end has been answered: this machine's herdr, and each
-/// ready work node's whose link the node service reports up, on its own socket; then the pinned workers'
-/// programs stood again, waiting for the checkout's lock the ended runner still holds to be let go.
+/// ready work node's whose link the node service reports up, on its own socket.
 pub async fn after_job_end(ground: &Ground) {
   if let Err(refusal) = sweep_everywhere(ground).await {
     eprintln!("agency: leftover sweep: {}", refusal.detail);
   }
-
-  crate::places::standby::restand_all(ground, true).await;
 }
 
 /// What stands beside herdr's picture as this root sees it: every name whose own workspace stands, a pane a

@@ -85,6 +85,11 @@
   own: the directory is part of every Claude session's prefix, and a session is kept under its
   directory's name, so a path that moved per job would cold-start every session and could resume
   none of them.
+- **Nothing of the checkout is stood ahead of a job.** No head, no program and no place of the checkout's
+  own is stood for it before it goes: a job launched at it runs in a place of its own (`docs/agent-control.md`,
+  「Nothing of a role stands between runs」), and what carries over is the sessions kept under its path
+  (`docs/sessions.md`, 「A role's session」). A word said where no job runs is the one turn that stands a
+  program in the checkout's own place (`docs/agent-control.md`, 「Words said to a worker」).
 - **The worktree is made at the launch, before the job's prompt is composed and the run's program is
   stood, the first time a job lands on it** — on whichever road the launch takes. The prompt's header
   reads the checkout's directory (`docs/worker-bench.md`, 「Preamble」), so it reads the worktree as it

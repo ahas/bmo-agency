@@ -79,11 +79,8 @@ its own. Every moment and span is in epoch milliseconds.
   is written as the session's last answer.
 - **A ping is one turn of the keepalive's word into the kept session** (`policy/keepalive.toml`), holding no
   slot of the role. A role's session is pinged on the command its run went out on, in a pane of its own,
-  the session held while the ping goes so no run resumes it meanwhile. A job's session at its repository's
-  checkout, the worker's own, is pinged by a turn on that session (`docs/agent-control.md`, 「The keepalive
-  ping goes into the same program as the turns」), its command composed as the agent's own, so it is the
-  command the agent's job went out on. A ping that answers leaves the session valid from that moment; one
-  that does not leaves the session as it stood.
+  the session held while the ping goes so no run resumes it meanwhile. A ping that answers leaves the
+  session valid from that moment; one that does not leaves the session as it stood.
 - **No ping goes, and what is remembered is let go,** where the agent is gone, switched off or no longer
   keeps its cache warm, where the session was dropped, a later run kept another session at the same key, its
   cache has already gone, or its provider publishes no lifetime. A session a run or a fold holds is passed

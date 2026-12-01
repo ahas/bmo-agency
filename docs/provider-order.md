@@ -181,8 +181,8 @@ person's run goes out inside its road is `docs/supply.md`.
 - **A job goes out on the road of its agent,** the one its item names or its launch took for its item's model,
   that agent's provider, model and effort (`docs/repositories.md`, 「An agent an item names」). Every job has one
   from its launch, so no repository's pin carries a job.
-- **A repository's pinned model** carries a run in the repository that names no agent — its worker's session
-  or standby — instead of the role's agents' roads, and that run waits while the pin cannot take it
+- **A repository's pinned model** carries a run in the repository that names no agent — a word said at its
+  checkout, for instance — instead of the role's agents' roads, and that run waits while the pin cannot take it
   (`docs/repositories.md`, 「A pinned model」).
 - **A run of an agent that names no road** — the `coder` role's, as seeded — goes out on the asking
   supervisor's road as it stands when it is asked, and waits while that road cannot take it

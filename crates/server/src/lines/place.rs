@@ -671,18 +671,6 @@ impl Place {
       .map_err(|why| fault(format!("{}: {why}", self.program_file().display())))
   }
 
-  /// A program written into a place that holds none, for the head to start with nothing put in. A
-  /// place that already holds one keeps it. Answers whether it was written.
-  pub fn offer(&self, program: &Program) -> Result<bool, Refusal> {
-    if self.program_file().exists() {
-      return Ok(false);
-    }
-
-    self.write_program(program)?;
-
-    Ok(true)
-  }
-
   /// A program written into a place in place of whatever it holds, and the one standing ended where it
   /// is another, which the loop answers by starting the new one in the same pane. The new one is
   /// written first, so the loop finds it rather than nothing. Answers the program the place held
@@ -786,60 +774,6 @@ impl Place {
 /// The session token a written program carries.
 pub fn token_of(program: &Program) -> Option<&str> {
   program.command.env.get(super::token::TOKEN_VARIABLE).map(String::as_str)
-}
-
-/// The session a worker's standing program opened while nothing has been said in it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Standby {
-  /// The program this session was opened by, as the place names it.
-  pub identity: String,
-  pub session_id: String,
-  pub model: String,
-  /// The login, as the worker's session records name it.
-  pub account: String,
-  /// The session's own record, which exists once anything has been said in it.
-  pub record: PathBuf,
-  /// What the prefix the session opens on reduces to.
-  pub prefix_digest: Option<String>,
-}
-
-impl Standby {
-  fn file(place: &Path) -> PathBuf {
-    place.join("standby.json")
-  }
-
-  pub fn read(place: &Path) -> Option<Self> {
-    serde_json::from_slice(&std::fs::read(Self::file(place)).ok()?).ok()
-  }
-
-  pub fn write(&self, place: &Path) -> Result<(), Refusal> {
-    agent_host::disk::private_dir(place).map_err(|why| fault(format!("{}: {why}", place.display())))?;
-
-    let mut bytes = serde_json::to_vec(self).map_err(|why| fault(why.to_string()))?;
-
-    bytes.push(b'\n');
-    agent_host::disk::publish_bytes(&Self::file(place), &bytes)
-      .map_err(|why| fault(format!("{}: {why}", Self::file(place).display())))
-  }
-
-  pub fn drop_from(place: &Path) {
-    let _ = std::fs::remove_file(Self::file(place));
-  }
-
-  /// The session a turn about to open a fresh one on this model and login opens instead: the one the
-  /// standing program already opened, while nothing has been said in it. The standby is spent by it.
-  pub fn opening(place: &Path, model: &str, account: &str) -> Option<String> {
-    let standby = Self::read(place)?;
-
-    if standby.model != model || standby.account != account || standby.record.exists() {
-      return None;
-    }
-
-    Self::drop_from(place);
-
-    Some(standby.session_id)
-  }
 }
 
 /// A line's own settings as an object to lay the place's over; none where the file is not there or

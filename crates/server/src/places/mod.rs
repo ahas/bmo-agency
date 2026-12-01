@@ -1,10 +1,13 @@
-//! The workers' places in herdr, stood by agency's server (docs/agent-control.md, 「One standing pane per
-//! agent」): every agent's head and its room sessions' follow panes, the workbenches, a worker's folder
-//! trusted and its dev server, the nodes' workspaces, the runs' leftovers swept and a renamed
-//! worker's checkout, stood as the process starts, as it attaches to herdr and on their clocks.
+//! The places agency's server stands in herdr (docs/agent-control.md, 「One standing pane per supervisor」,
+//! 「Which agents are resident」): every supervisor's head and its room sessions' follow panes, the
+//! workbenches, a checkout's folder trusted and its dev server, the nodes' workspaces, the runs' leftovers
+//! swept, a renamed checkout's folder moved, a renamed repository brought to its new name and the grown
+//! support checkouts settled, stood as the process starts, as it attaches to herdr and on their clocks. A run
+//! of a role stands its own program in a place of its own when its turn goes out, and nothing here stands one
+//! ahead of it.
 //!
-//! What an agent's program is stays its launcher's: a head stood here is answered whatever the place holds
-//! once the launcher writes it (docs/agent-control.md, 「One standing pane per agent」).
+//! What an agent's program is stays its turn's: a head stood here is answered whatever the place holds once
+//! the door has written a program into it (docs/agent-control.md, 「One standing pane per supervisor」).
 
 pub mod base_mains;
 pub mod branch;
@@ -23,7 +26,7 @@ pub mod locks;
 pub mod nodes;
 pub mod process_table;
 pub mod renames;
-pub mod standby;
+pub mod staleness;
 pub mod trust;
 
 use std::sync::Arc;

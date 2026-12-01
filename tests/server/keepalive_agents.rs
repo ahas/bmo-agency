@@ -2,8 +2,11 @@
 //! pass makes of a remembered session, the one warm session an agent, and the session's own row through a
 //! ping.
 
+use std::collections::BTreeMap;
+
 use agency_server::apart_sessions::{self, Answered, Kept, SessionKey};
-use agency_server::keepalive::agents::{How, Judged, Warm, forget, judged, remember, remembered};
+use agency_server::keepalive::agents::{Judged, Warm, forget, judged, remember, remembered};
+use agency_server::lines::claude::Command;
 use agency_server::role_agents::{RoleAgent, composed_as, seated_at, worked_in};
 use harness_providers::PlaceCache;
 
@@ -133,19 +136,17 @@ fn an_agent_has_one_warm_session_its_last() {
     role: "coder".to_owned(),
     provider: "claude-code".to_owned(),
     model: "claude-opus-5".to_owned(),
-    how: How::Worker {
-      row: agency_server::places::AgentRow {
-        name: "repo-a".to_owned(),
-        kind: "worker".to_owned(),
-        label: None,
-        herdr_label: None,
-        node: None,
-        cwd: None,
-        dev_command: None,
-        support_of: None,
-        resting: false,
-      },
+    line: "worker".to_owned(),
+    run_name: format!("job-{session}"),
+    effort: "high".to_owned(),
+    account: None,
+    command: Command {
+      args: vec![],
+      cwd: "/checkouts/repo-a".to_owned(),
+      env: BTreeMap::new(),
     },
+    parent: None,
+    root: None,
   };
   let of = |agent: &str| remembered().into_iter().find(|held| held.agent == agent).map(|held| held.session);
 

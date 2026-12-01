@@ -178,7 +178,8 @@ impl SessionHolder for Worker {
     Box::pin(async { Ok(Clearing::AtOnce) })
   }
 
-  // Every waiting ask of a worker that runs nothing carried out whole; the rest wait for its next job.
+  // Every waiting ask of a worker that runs nothing carried out whole; the rest wait until nothing of it
+  // runs and a pass takes them up.
   fn carry_out<'a>(&'a self, places: &'a crate::places::Places, running: &'a Running) -> Holding<'a, ()> {
     Box::pin(async move {
       let waiting = all(
@@ -479,7 +480,7 @@ async fn ask(
 }
 
 /// Every waiting ask carried out as far as its holder carries one out here; the rest wait for their
-/// session's next turn or job. A list of what runs that cannot be read counts every worker as running. What
+/// session's next turn, or until nothing of their holder runs and a later pass takes them up. A list of what runs that cannot be read counts every worker as running. What
 /// it stands on is taken off the call before anything is awaited, so no route holds the call across a wait.
 pub fn carry_out_waiting(call: &Call) -> impl Future<Output = ()> + Send + use<> {
   let places = call.places().cloned();

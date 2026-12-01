@@ -56,7 +56,7 @@ fn a_command_opening_its_session_is_compared_by_the_form_that_resumes_it() {
   let machine = Machine::with_env([("HOME".to_owned(), "/fixture/home".to_owned())], "/data");
   let place = Path::new("/data/agent-places/worker");
   let env = BTreeMap::from([
-    ("BMO_RUN_NAME".to_owned(), "bmo-standby-worker".to_owned()),
+    ("BMO_RUN_NAME".to_owned(), "bmo-job-41".to_owned()),
     ("BMO_TURN_ROOM".to_owned(), "5".to_owned()),
     ("PATH".to_owned(), "/bin".to_owned()),
   ]);

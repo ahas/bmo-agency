@@ -67,7 +67,7 @@ The owner's words:
   nothing else of the supervisor's: no shell tab, no drawn status beside it, no pane opened for one turn.
 - **Every run of a role has a pane of its own,** opened for the run in a workspace of its own and closed
   with it (`docs/agents.md`, 「A run in a pane of its own」). Nothing of a role stands between its runs —
-  no head, no program, no place — so the heads, the places and the standing pass below are a
+  no head, no program, no place — so the heads, the places and the pass that stands them below are a
   supervisor's alone.
 - **What stands in a supervisor's pane is one of two things.**
   - **A resident supervisor's pane is its program.** The provider's own interactive program — Claude
@@ -147,13 +147,13 @@ The owner's words:
     ID`, and the same `--session-id` starts again cleanly (measured). So the agent host answers the
     resuming command only once the record the launcher named exists, and the opening command until
     then; a program written with no record named is started again on its resuming command.
-  - **Written with nothing to do.** A supervisor whose own launcher has a program to stand while no
-    turn has asked for one has it written by the standing pass below, into a place that holds none, and
-    the head starts it with nothing put in. The pass offers each supervisor to its launcher and writes
-    what that launcher answers; which answer, and with what, is each launcher's own. No role is offered:
-    a role's program stands only in the pane its run opens (「Nothing of a role stands between runs」).
-    The heads, the launchers and the pass are agency's server's, the chat receiver's, and a head stood
-    before the offer takes the program as a view gives way (below).
+  - **Written by the turn that needs it.** Nothing writes a program into a place ahead of a turn: the
+    turn's launcher writes it as the turn goes out — a round, a keepalive and a fold among them — and the
+    head starts what the place holds, so the program stands on from then and rests at its prompt between
+    the turns. Which program a launcher writes, and with what, is each launcher's own; no role's stands
+    before the run that opens its pane (「Nothing of a role stands between runs」). The heads are agency's
+    server's and the launchers the chat receiver's, and a head stood while its place holds no program is
+    answered the view, which gives way once one is written (below).
   - **Handed back.** Where the supervisor's provider declares no program or its line keeps no session, the
     launcher takes the program out of the place and ends it, and the head, starting again, is answered
     the view. The chat does this on every round it runs on the host, so a program written while its
@@ -176,7 +176,7 @@ The owner's words:
     waits twice as long as the one before, from two seconds up to thirty. The start is recorded before
     the wait, with the time it waits until, so the place reads as held meanwhile.
   - **Only the same program starting again counts.** A start on another program than the one that ran
-    last — a command a turn or the standing pass wrote in its place — begins the place's start history
+    last — a command a turn wrote in its place — begins the place's start history
     afresh, so a place whose program is replaced from one turn to the next is neither held back nor taken
     for a loop.
   - **A program in a loop rests.** Six starts of its program within five minutes is a program in a
@@ -198,7 +198,7 @@ The owner's words:
   program all the same.
 - **A head of another kind is replaced once nothing runs on it.** A head loop that starts anything
   but `pane-head` — a head a herdr kept standing from an earlier deployment — is closed by the
-  standing pass once no open execution names its pane, and `pane-head` is stood in its place. A pane at work keeps its head
+  heads' pass once no open execution names its pane, and `pane-head` is stood in its place. A pane at work keeps its head
   until a later pass finds it idle: closing it would end the program standing in it.
   - **A name with no row is covered too.** Message sending, a voice briefing and a watch launch under
     a name the store keeps no supervisor or role for, and their workspaces carry that name as
@@ -401,12 +401,12 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     own file of agency's policy (`policy/providers/`), which agency's server's resident door and
     the TypeScript surfaces both read: the server puts a turn through the door the provider
     names there and never through one chosen by the provider's name.
-- **Whether it stands with nothing put in.** A surface whose program can be stood from a supervisor's
-  own line alone, before any turn has asked for it, says how: the command, with whatever a person's
-  first turn at the program needs laid down beside it in the place. The inbox surface does — the terminal client
-  takes a typed line into the same dsh session it keeps, so no run need be laid down — and Codex's
-  surface stands only with a turn. The standing pass reads it for a supervisor alone; no role's program
-  stands before its run (「Nothing of a role stands between runs」).
+- **How its program is stood up.** A surface says how the command its program stands on is made, with
+  whatever the first turn at it needs laid down beside it in the place. The inbox surface's terminal
+  client takes a typed line into the same dsh session it keeps, so nothing has to be laid down for the
+  first turn to reach it; Codex's surface is composed only with a turn. What a supervisor's turn composes
+  is read from this declaration; no role's program stands before its run
+  (「Nothing of a role stands between runs」).
 - **Whether a standing program is its own,** read off the command the program was started on: Claude
   Code's and Codex's by the executable, the terminal client's by the program's file name and the provider its
   model choice names, `[provider, model]`, so a program started from another tree, wherever that tree
@@ -1365,7 +1365,7 @@ takes them, however the job stands when they arrive.
   - A supervisor's program that ends is started again by its loop in the same pane, resuming its
     session. A turn it was running ends as a lost transport, never as an answer.
   - A pane that is gone — closed by a person, or taken by a herdr that died — is stood up again by the
-    bot's standing pass on attach and every ten minutes, and a turn that finds it missing waits for
+    bot's heads' pass on attach and every ten minutes, and a turn that finds it missing waits for
     that rather than opening a pane of its own.
   - **A place that will not stand is rebuilt, once per turn.** A turn waits for its program to come up
     however long that takes, and ends early only on what the place says. A program in a start loop or
@@ -1632,9 +1632,10 @@ it names a job.
 
 ### What standing costs
 
-Measured on this machine: one resident chat program and one resident worker program stood up in
-throwaway workspaces, both on Sonnet 5 at low effort, with the machine read before they stood and while
-both did.
+Measured on this machine: two resident programs stood up in throwaway workspaces, a chat line's and a
+worker line's, both on Sonnet 5 at low effort, with the machine read before they stood and while both did.
+A worker line's program stands in a pane only while a turn of its own is being put there; only a
+supervisor's stands for good (「What stands」 below).
 
 - **What stands.** One resident program per supervisor stands for good; every run of a role adds one
   pane and one workspace while it goes, and takes them away as it ends.
@@ -1647,7 +1648,7 @@ both did.
   decisions made by the one agent host, so neither adds a process per pane.
 - **Memory, per program, measured as each pane's process tree:**
 
-  | Process | Chat (after one round) | Worker (after five turns) |
+  | Process | Chat (after one round) | Worker line (after five turns) |
   |---|---|---|
   | The pane's loop | 1,896 kB | 1,892 kB |
   | The Claude Code program | 273,620 kB | 343,388 kB |
@@ -1670,8 +1671,8 @@ both did.
     35,721 prompt tokens from cache.
 - **Cache.** Moving a line to the interactive program moves its prefix once (「The cache prefix」): the
   chat's session is written again in full on its first resident turn. After that the turns read it:
-  a keepalive into the measured worker program, two turns after its first, read 34,476 tokens from
-  cache and wrote 60.
+  the second and third turns into the measured worker line's program read 34,476 tokens from cache and
+  wrote 60.
 
 ### The host
 
@@ -2392,7 +2393,7 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
   process that logs on HUP logged and ended. The hangup reaches only the pane's own session, so what the
   run started in a session of its own — a server put in the background, a browser's daemon — is ended by
   the run's group once the program has gone (`docs/run-groups.md`). A workspace with only that pane disappears with it, and in a
-  fixed workspace only that pane drops. No stop uses it on an agent's pane, which the standing pass
+  fixed workspace only that pane drops. No stop uses it on a supervisor's pane, which the heads' pass
   would only stand up again.
 - **`workspace.close`** also kills the processes in it but takes the head pane of a fixed workspace with
   it, so it is not used to end one run. It is the same place as `systemctl stop`ing a unit, and differs

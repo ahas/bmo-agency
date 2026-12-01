@@ -773,7 +773,7 @@ impl Route for OwnerRemoval {
     .await?;
 
     if registrations > 0 {
-      super::models::restand(&call);
+      super::models::roads_moved(&call);
     }
 
     if removed.0.get("role-agents").is_some_and(|gone| *gone > 0) {
@@ -851,7 +851,7 @@ impl Route for UnitRemoval {
     .await?;
 
     if registrations > 0 {
-      super::models::restand(&call);
+      super::models::roads_moved(&call);
     }
 
     if seats > 0 {

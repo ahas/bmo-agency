@@ -1,7 +1,6 @@
 //! The warming of an agent's kept session (docs/keepalive-schedule.md, 「An agent's kept session」): one
 //! session an agent that keeps its cache warm, the one its last answered run kept, pinged before its cache
-//! cools by one more turn into it: on its run's own command for a role's session, and through the worker's
-//! own session turn for a job's session at its repository's checkout. What a ping goes out on is held in
+//! cools by one more turn into it, on the command that run went out on. What a ping goes out on is held in
 //! memory alone, since a command carries its run's whole environment; a restart lets the warm sessions cool.
 
 use std::collections::BTreeMap;
@@ -13,7 +12,7 @@ use policy::pool_warm::POOL_WARM;
 
 use crate::apart_sessions::{self, Kept};
 use crate::lines::claude::Command;
-use crate::places::{AgentRow, Ground};
+use crate::places::Ground;
 use crate::role_agents::RoleAgent;
 
 /// What a ping of an agent's kept session goes out on: the run that kept it.
@@ -25,26 +24,16 @@ pub struct Warm {
   pub role: String,
   pub provider: String,
   pub model: String,
-  pub how: How,
-}
-
-/// How a kept session is pinged, by the kind of run that kept it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum How {
-  /// A role's session: one more turn on the command its run went out on, as it went out.
-  Apart {
-    line: String,
-    /// The name the run stood under.
-    run_name: String,
-    effort: String,
-    account: Option<String>,
-    command: Command,
-    parent: Option<String>,
-    root: Option<String>,
-  },
-  /// A job's session at its repository's checkout, the worker's own: a turn on that session, which composes
-  /// the worker's command afresh as the agent's.
-  Worker { row: AgentRow },
+  /// The line the run went out on.
+  pub line: String,
+  /// The name the run stood under.
+  pub run_name: String,
+  pub effort: String,
+  pub account: Option<String>,
+  /// The command the run went out on, which the ping goes out on again.
+  pub command: Command,
+  pub parent: Option<String>,
+  pub root: Option<String>,
 }
 
 // The warm sessions, one an agent, by the agent's name.
@@ -177,12 +166,7 @@ pub async fn pass(ground: &Ground, now: impl Fn() -> i64) -> Result<usize, Strin
           continue;
         }
 
-        let answered = match &warm.how {
-          How::Apart { .. } => crate::door::apart::ping(ground, &warm).await,
-          How::Worker { row } => worker_ping(ground, &warm, row).await,
-        };
-
-        if answered {
+        if crate::door::apart::ping(ground, &warm).await {
           warmed += 1;
         }
       }
@@ -190,46 +174,4 @@ pub async fn pass(ground: &Ground, now: impl Fn() -> i64) -> Result<usize, Strin
   }
 
   Ok(warmed)
-}
-
-// A job's session pinged: one turn of the keepalive's word on the worker's own session, composed as the
-// agent's, so the command it goes out on is the one the agent's job went out on. The turn records its own
-// answer on the session.
-async fn worker_ping(ground: &Ground, warm: &Warm, row: &AgentRow) -> bool {
-  use crate::door::turn::Quiet;
-  use crate::worker_session::{Asked, Side, turn};
-
-  let asked = Asked {
-    worker: row,
-    model: warm.model.clone(),
-    session: Some(warm.session.clone()),
-    prompt: policy::keepalive::KEEPALIVE.prompt.clone(),
-    name: format!("keepalive-{}", warm.agent),
-    title: policy::door_words::DOOR_WORDS.keepalive_title.clone(),
-    label: "keepalive".to_owned(),
-    clock: None,
-  };
-  let turned =
-    crate::role_agents::composed_as(warm.agent.clone(), turn(&Side { ground }, asked, &mut Quiet)).await;
-
-  match turned {
-    Ok(turned) if turned.reached => {
-      println!("keepalive {} {}: warmed", warm.agent, warm.session);
-
-      true
-    }
-    Ok(_) => {
-      eprintln!(
-        "keepalive {} {}: the ping did not answer, the session stands as it was",
-        warm.agent, warm.session
-      );
-
-      false
-    }
-    Err(why) => {
-      eprintln!("keepalive {} {}: the ping was refused: {}", warm.agent, warm.session, why.detail);
-
-      false
-    }
-  }
 }

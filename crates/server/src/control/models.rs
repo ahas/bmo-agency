@@ -828,18 +828,15 @@ impl Route for CatalogueChange {
 
 crate::moved!(CatalogueChange);
 
-// A model changed, so every program standing on a pin that names it is checked against the pin and the
-// registration's addresses now: a worker's is stood again between its turns, and a supervisor's stale one has its
-// sessions replaced through their handoff while it is quiet (docs/supervisors.md, 「Where a supervisor's turn
-// runs」).
-pub(super) fn restand(call: &crate::control::Call) {
+// A model changed, so every supervisor whose standing program names a model or an address its pin and its
+// registration no longer holds has its sessions replaced through their handoff while it is quiet
+// (docs/supervisors.md, 「Where a supervisor's turn runs」).
+pub(super) fn roads_moved(call: &crate::control::Call) {
   if let Some(places) = call.places().cloned() {
     let sessions = call.sessions();
 
     tokio::spawn(async move {
-      crate::places::standby::restand_all(&places.ground, false).await;
-
-      for agent in crate::places::standby::stale_supervisors(&places.ground).await {
+      for agent in crate::places::staleness::stale_supervisors(&places.ground).await {
         if let Some(sessions) = &sessions {
           sessions.road_moved(&agent).await;
         }
@@ -998,7 +995,7 @@ impl Route for CreateModel {
       Err(sentence) => return Err(Refused::new(StatusCode::BAD_REQUEST, sentence)),
     }
 
-    restand(&call);
+    roads_moved(&call);
 
     match super::registry::registered_model(db, &data_root, &name).await? {
       Some(view) => Ok(answer(StatusCode::CREATED, view)),
@@ -1122,7 +1119,7 @@ impl Route for ChangeModel {
       return Err(Refused::new(StatusCode::BAD_REQUEST, sentence));
     }
 
-    restand(&call);
+    roads_moved(&call);
 
     let Some(mut view) = super::registry::registered_model(db, &data_root, &name).await? else {
       return Err(Refused::failed("the model was changed but not read"));
@@ -1177,7 +1174,7 @@ impl Route for DeleteModel {
 
     match super::registry::change(db, &data_root, &json!({ "action": "remove", "name": name })).await? {
       Ok(()) => {
-        restand(&call);
+        roads_moved(&call);
 
         Ok(StatusCode::NO_CONTENT.into_response())
       }
@@ -1248,7 +1245,7 @@ impl Route for SetModelAddress {
       Err(Fault::Failed(failed)) => return Err(failed),
     }
 
-    restand(&call);
+    roads_moved(&call);
 
     match super::registry::registered_model(db, &data_root, &name).await? {
       Some(view) => Ok(answer(StatusCode::OK, view)),

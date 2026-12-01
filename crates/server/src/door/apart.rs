@@ -250,36 +250,24 @@ pub async fn ping(ground: &Ground, warm: &crate::keepalive::agents::Warm) -> boo
     }
   }
 
-  let crate::keepalive::agents::How::Apart {
-    line,
-    run_name,
-    effort,
-    account,
-    command,
-    parent,
-    root,
-  } = &warm.how
-  else {
-    return false;
-  };
-  let mut command = command.clone();
+  let mut command = warm.command.clone();
 
   command.args = resumed_command(&command.args, &warm.session);
 
   let ping = Apart {
-    agent: run_name,
+    agent: &warm.run_name,
     role: &warm.role,
-    line,
+    line: &warm.line,
     provider: &warm.provider,
     title: DOOR_WORDS.keepalive_title.clone(),
     command,
     session: warm.session.clone(),
     prompt: policy::keepalive::KEEPALIVE.prompt.clone(),
     model: warm.model.clone(),
-    effort: effort.clone(),
-    account: account.clone(),
-    parent: parent.clone(),
-    root: root.clone(),
+    effort: warm.effort.clone(),
+    account: warm.account.clone(),
+    parent: warm.parent.clone(),
+    root: warm.root.clone(),
     run: None,
     resume: None,
     resume_else: None,
@@ -331,15 +319,13 @@ impl Folding<'_> {
       role: self.role.to_owned(),
       provider: self.provider.to_owned(),
       model: self.model.clone(),
-      how: crate::keepalive::agents::How::Apart {
-        line: self.line.to_owned(),
-        run_name: self.agent.to_owned(),
-        effort: self.effort.clone(),
-        account: self.account.clone(),
-        command: self.command.clone(),
-        parent: self.parent.clone(),
-        root: self.root.clone(),
-      },
+      line: self.line.to_owned(),
+      run_name: self.agent.to_owned(),
+      effort: self.effort.clone(),
+      account: self.account.clone(),
+      command: self.command.clone(),
+      parent: self.parent.clone(),
+      root: self.root.clone(),
     }
   }
 

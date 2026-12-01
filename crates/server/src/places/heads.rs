@@ -1,10 +1,10 @@
-//! Every agent's head, standing (docs/agent-control.md, 「One standing pane per agent」). A head is the
-//! agent's one pane — its program where its launcher has written one into its place, the view of it
-//! otherwise — and it is the only place the agent's state is shown while nothing of it runs, so it is
-//! stood up rather than left to the first turn that needs it.
+//! Every supervisor's head, standing (docs/agent-control.md, 「One standing pane per supervisor」). A head is
+//! the supervisor's one pane — its program where a turn has written one into its place, the view of it
+//! otherwise — and it is the only place its state is shown while nothing of it runs, so it is stood up
+//! rather than left to the first turn that needs it.
 //!
 //! A renamed agent's old workspace is closed first, head and all: nothing answers to its old name any
-//! more, and the new name stands its own. Then each agent's home is stood, a head of the other kind in
+//! more, and the new name stands its own. Then each supervisor's home is stood, a head of the other kind in
 //! it replaced once no open execution names its pane, and the leftovers of its workspace closed. The
 //! names that launch with no row stand nothing of their own, but a head of the other kind left in their
 //! workspace is replaced the same way.
@@ -146,11 +146,6 @@ pub async fn stand_all(places: &Places) {
   let busy = busy_panes(places).await.unwrap_or_default();
 
   for row in &rows {
-    // What a worker stands with nothing put in is written before its head, which is answered it.
-    if let Err(refusal) = super::standby::stand_idle(ground, row).await {
-      eprintln!("standby {}: {}", row.name, refusal.detail);
-    }
-
     if let Err(why) = stand_one(places, row, &busy).await {
       eprintln!("head of {}: {why}", row.name);
     }

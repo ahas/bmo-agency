@@ -1,7 +1,5 @@
-//! A job's turn on its worker's session (docs/api.md, 「Sessions」, a work turn's parts): the session its
-//! resume settles on, or the turn back to its runner; a lost session asked again once under `auto` and put
-//! back under a session named; the composed turn handed its variables, its agent, its job's marker, its
-//! work key and its unit; and its end read whole — the reply, a turn back, a person waited on, a stop, and
+//! A job's turn on a session no worker holds (docs/api.md, 「Sessions」, a work turn's parts): the composed
+//! turn handed its variables, its agent, its job's marker, its work key and its unit; and its end read whole — the reply, a turn back, a person waited on, a stop, and
 //! every failure by its kind — with what it went out on, where its time went and its compaction. An
 //! answered turn's usage is recorded under its agent and the run it is logged under. A worker's
 //! state names its generation, its context and what its next turn would continue, on a store of the test's
@@ -23,13 +21,11 @@ use agency_server::door::turn::{Seat, Timings, Turn};
 use agency_server::herdr_backend::{HerdrSessions, carried_of};
 use agency_server::job_run::claude::failure::{AccountFailure, Failure, RunEnding};
 use agency_server::job_run::claude::turn::{
-  Beside, Choice, Settled, TASK_LOCKED, TURN_AGENT, Unanswered, after_unanswered, choose, compacts, ended,
-  failure_of, noted, with_work, work_clocks,
+  Beside, Settled, TASK_LOCKED, TURN_AGENT, compacts, ended, failure_of, noted, with_work, work_clocks,
 };
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
 use agency_server::worker_session::records::{self, generation, note_carried, record};
-use agency_server::worker_session::{STALE_SESSION, UNKNOWN_SESSION};
 use agent_session::{
   self as contract, Context, EngineError, JobMark, Mapping, Outcome, Resume, SessionId, Sessions, Span,
   WentOut, WorkParts,
@@ -66,72 +62,6 @@ fn work(resume: Resume) -> WorkParts {
       ("BMO_RUN_NAME".into(), "elsewhere".into()),
     ]),
   }
-}
-
-#[test]
-fn the_session_a_turn_goes_on_is_the_one_its_resume_names_or_the_turn_goes_back() {
-  let kept = || Some("harness-1".to_owned());
-
-  assert_eq!(choose(&Resume::Auto, kept()), Choice::Go(kept()));
-  assert_eq!(choose(&Resume::Auto, None), Choice::Go(None));
-  assert_eq!(choose(&Resume::Fresh, kept()), Choice::Go(None));
-  assert_eq!(
-    choose(
-      &Resume::Session {
-        id: "harness-1".into()
-      },
-      kept()
-    ),
-    Choice::Go(kept()),
-    "the session named, where the login carrying the turn keeps it"
-  );
-  assert_eq!(
-    choose(
-      &Resume::Session {
-        id: "harness-0".into()
-      },
-      kept()
-    ),
-    Choice::Back(kept()),
-    "a login whose session differs puts the turn back with the one it would continue"
-  );
-  assert_eq!(
-    choose(
-      &Resume::Session {
-        id: "harness-0".into()
-      },
-      None
-    ),
-    Choice::Back(None)
-  );
-}
-
-#[test]
-fn a_lost_session_is_asked_again_once_under_auto_and_put_back_where_the_runner_named_it() {
-  let lost = format!("Error: {UNKNOWN_SESSION} harness-1");
-  let stale = format!("Error: {STALE_SESSION}. Provide a prompt to continue the conversation.");
-
-  assert_eq!(after_unanswered(&Resume::Auto, Some("harness-1"), &lost), Unanswered::Again);
-  assert_eq!(after_unanswered(&Resume::Auto, Some("harness-1"), &stale), Unanswered::Again);
-  assert_eq!(
-    after_unanswered(
-      &Resume::Session {
-        id: "harness-1".into()
-      },
-      Some("harness-1"),
-      &lost
-    ),
-    Unanswered::Back
-  );
-  assert_eq!(
-    after_unanswered(&Resume::Auto, None, &lost),
-    Unanswered::Failed,
-    "a fresh session lost nothing"
-  );
-  assert_eq!(
-    after_unanswered(&Resume::Auto, Some("harness-1"), "the pane went away"),
-    Unanswered::Failed
-  );
 }
 
 fn composed() -> Turn {

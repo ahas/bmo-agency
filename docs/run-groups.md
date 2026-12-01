@@ -8,11 +8,11 @@ server again starts it again.
 ## Which runs
 
 - **A run in a pane of its own** (`docs/agents.md`, 「A run in a pane of its own」) on this machine's herdr:
-  a worker ask, a search, a browse, a job's turn outside every worker's and branch checkout's place, and
+  a worker ask, a search, a browse, a job's turn outside every standing checkout's place, and
   every other run opened in a workspace of its own. Its program is started inside a run group of its own,
   and the group and the run's record are what end its processes.
-- **A run put into a worker's or a co-work branch checkout's standing program:** a job's turn on its
-  worker, a word said to the worker and its keepalive ping, and a branch checkout's task. The program
+- **A run put into a standing checkout's program:** a word said at a checkout where no job runs, on the
+  session its role keeps there, and a co-work branch checkout's task. The program
   outlives the run, so the run has no group of its own and is ended by what it left marked (「A run in a
   standing program」). Whether a turn's run is one is its caller's word on the turn, never read off the
   folder. A supervisor's standing program is not a run's: what its turns start is its own.

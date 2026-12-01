@@ -1,35 +1,31 @@
-//! A job's turn on its worker's own session (docs/api.md, 「Sessions」, a work turn's parts): carried by the
-//! logins its work key is offered for its user, each tried in turn where one fails on the login rather
-//! than on the work; on the model, the mapping and the session its runner named, behind the agent lock the
-//! worker's jobs share, with the owner's waiting reset carried out, the standby claimed and the held session
-//! judged before it goes; in its folder, under its run name and title, its variables beside the line's
-//! own; and read back as the whole of its end — the reply, or the failure by its kind — with what it went
-//! out on, where its time went and whether its session was compacted.
+//! A job's turn on a session no worker holds (docs/api.md, 「Sessions」, a work turn's parts): carried by the
+//! logins its work key is offered for its user, each tried in turn where one fails on the login rather than
+//! on the work; on the provider, model and folder its scope names, behind the agent lock the runs of its
+//! agent share; in its folder, under its run name and title, its variables beside the line's own; and read
+//! back as the whole of its end — the reply, or the failure by its kind — with what it went out on, where
+//! its time went and whether its session was compacted. Nothing of a worker's kept sessions is read,
+//! judged, recorded or remembered for a job's turn.
 //!
-//! Which model, which session, which login and which folder a job's turn needs is its runner's: this
-//! carries that choice through the worker's records, the held session's judgement and the door, and
-//! judges none of it. Where the session the turn settles on is not the one its runner composed its prompt
-//! for, nothing goes in and the turn goes back to its runner with the session it would continue.
-//!
-//! A thrown-away session's turn — a co-work branch's or a runner line's — is the same turn on a session no
-//! worker keeps: on the provider, model and folder its scope names, with nothing of a worker's records read,
-//! judged, recorded or remembered for it, in the standing branch checkout its folder is or in a pane of its
-//! own; a branch's opens a session of its own, and a runner line's the one its agent's role gives it. One whose scope hands in a runner line's instructions goes out on that line
-//! instead of the worker line, whole, in a pane of its own, its variables the run's record variables
-//! (docs/api.md, 「sessions」).
+//! Where the turn goes is its scope's: one whose scope hands in a runner line's instructions goes out whole
+//! on that line, in a pane of its own, its variables the run's record variables (docs/api.md, 「sessions」);
+//! a role's run goes out in a pane of its own, on the session its role gives it at the folder, provider and
+//! model its scope names; a co-work branch whose folder is a standing checkout goes into that checkout's
+//! program, an agent of its own. Which model, which folder and which login a turn needs is its runner's:
+//! this carries that choice through the door and judges none of it. Where the session a turn would continue
+//! stands under another command than its own, nothing goes in and the turn goes back to its runner, so that
+//! session is handed over first.
 
 use std::time::Duration;
 
 use agent_session::{
-  self as contract, Apart, EngineError, Fault, FaultKind, JobMark, Outcome, Resume, SessionId, TurnEnd,
-  WentOut, WorkParts,
+  self as contract, Apart, EngineError, Fault, FaultKind, JobMark, Outcome, SessionId, TurnEnd, WentOut,
+  WorkParts,
 };
 use sea_orm::DatabaseConnection;
 use serde_json::Value;
 
 use super::failure::{AccountFailure, Failure, RunEnding, of_unanswered};
 use super::renewal::Renewing;
-use super::reset::carry_out_worker_reset;
 use super::walk::{Attempt, PassedOver, Walking, on_accounts};
 use crate::Refusal;
 use crate::control::claude_accounts::Account;
@@ -48,11 +44,11 @@ use crate::lines::Trees;
 use crate::lines::claude::{self, Command, Runs, Session, command_env};
 use crate::lines::place::Place;
 use crate::lines::runner::{RunnerRun, given_run};
-use crate::lines::standing::{claim_standby, session_ttl_ms, worker_prefix_digest};
+use crate::lines::standing::session_ttl_ms;
 use crate::lines::worker::{LINE, WorkerRun, effort_of, role_run, worker_run};
 use crate::places::branch::{self, BranchRun};
 use crate::places::home::Home;
-use crate::places::{AgentRow, Ground, locks};
+use crate::places::{Ground, locks};
 use crate::queue::orderer::JobService;
 use crate::queue::stops::job_stop_reason;
 use crate::road::Road;
@@ -61,12 +57,9 @@ use crate::run_log::lines::Line;
 use crate::run_log::spans::JobSpan;
 use crate::run_log::{AgentKind, RunLog, Target};
 use crate::session_questions::{Questions, TurnQuestion};
-use crate::worker_session::fold::{fold, worker_fold_ratio, worker_session_full};
-use crate::worker_session::held::{self, SessionRun};
-use crate::worker_session::records::{self, fallen_model, heal, launch_model, note_carried, record};
-use crate::worker_session::{
-  Composed, PROVIDER, compose, compose_at, compose_own, evidence, unknown_session,
-};
+use crate::worker_session::held;
+use crate::worker_session::records;
+use crate::worker_session::{Composed, PROVIDER, compose_at, evidence};
 
 /// The variable the agent a turn's program is a turn of goes by, so what the verbs it runs file stands
 /// under that agent.
@@ -80,20 +73,14 @@ pub const TASK_LOCKED: &str = "BMO_TASK_LOCKED";
 pub struct WorkAsked<'a> {
   pub ground: &'a Ground,
   pub agent: &'a str,
-  pub seat: WorkSeat<'a>,
+  /// The session the turn goes on, which no worker holds: where it goes is read from its scope.
+  pub apart: &'a Apart,
   pub work: &'a WorkParts,
   pub job: Option<JobMark>,
   pub prompt: &'a str,
   /// The session the turn goes on, which a question the turn stops on is put to the caller under.
   pub session: &'a SessionId,
   pub questions: &'a Questions,
-}
-
-/// The session a job's turn goes on: the worker's own, by its row, or one thrown away, by its scope.
-#[derive(Clone, Copy)]
-pub enum WorkSeat<'a> {
-  Worker(&'a AgentRow),
-  Apart(&'a Apart),
 }
 
 /// Where a thrown-away session's turn goes: the standing branch checkout its folder is, under the co-work
@@ -229,50 +216,6 @@ pub async fn role_command(
   };
 
   Ok((line, command))
-}
-
-/// Which session an attempt goes on, or that the turn goes back to its runner with the session it would
-/// continue, none for a fresh one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Choice {
-  Go(Option<String>),
-  Back(Option<String>),
-}
-
-/// The session a turn's `resume` goes on, given the one the worker keeps for the turn's model and the login
-/// carrying it: under `auto` the kept one, under `fresh` none, and under `session` the one named where it
-/// is the kept one; a session named that the login carrying the turn does not keep is not the one the
-/// turn's prompt was composed for.
-pub fn choose(resume: &Resume, kept: Option<String>) -> Choice {
-  match resume {
-    Resume::Auto => Choice::Go(kept),
-    Resume::Fresh => Choice::Go(None),
-    Resume::Session { id } if kept.as_deref() == Some(id.as_str()) => Choice::Go(kept),
-    Resume::Session { .. } => Choice::Back(kept),
-  }
-}
-
-/// What a turn that did not answer on a resumed session comes to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unanswered {
-  /// The program no longer held the session: under `auto`, asked again once on a fresh one.
-  Again,
-  /// The program no longer held the session the runner named: back to the runner for a fresh one.
-  Back,
-  /// Read as a failure.
-  Failed,
-}
-
-/// What a turn that left no answer comes to, by the session it went on and what it left.
-pub fn after_unanswered(resume: &Resume, went_on: Option<&str>, evidence: &str) -> Unanswered {
-  if went_on.is_none() || !unknown_session(evidence) {
-    return Unanswered::Failed;
-  }
-
-  match resume {
-    Resume::Session { .. } => Unanswered::Back,
-    Resume::Auto | Resume::Fresh => Unanswered::Again,
-  }
 }
 
 /// The composed turn handed what its runner named beyond the line: its variables beside the line's own,
@@ -560,15 +503,12 @@ pub fn ended(run: &str, walked: Result<Settled, Failure>, beside: Beside) -> Tur
 /// a user that is no user's id, is refused; every other way the turn ends is its end.
 pub async fn carry(asked: &WorkAsked<'_>, shown: &dyn Shows) -> Result<TurnEnd, Fault> {
   let work = asked.work;
-  let (provider, model) = match asked.seat {
-    WorkSeat::Worker(_) => (work.provider.as_str(), work.model.as_str()),
-    WorkSeat::Apart(apart) => (apart.provider.as_str(), apart.model.as_str()),
-  };
+  let apart = asked.apart;
 
-  if provider != PROVIDER {
+  if apart.provider != PROVIDER {
     return Err(Fault::new(
       FaultKind::Refused,
-      format!("{}: a job's turn goes out on {PROVIDER}, not {provider}", asked.agent),
+      format!("{}: a job's turn goes out on {PROVIDER}, not {}", asked.agent, apart.provider),
     ));
   }
 
@@ -608,7 +548,7 @@ pub async fn carry(asked: &WorkAsked<'_>, shown: &dyn Shows) -> Result<TurnEnd, 
   let walked = on_accounts(
     &Walking {
       ground: asked.ground,
-      model,
+      model: apart.model.as_str(),
       accounts: &work.accounts,
     },
     &work.work_key,
@@ -631,14 +571,6 @@ pub async fn noted(ground: &Ground, agent: &str, run: &str, reply: &Reply) -> Re
 
 fn refused(why: Refusal) -> Failure {
   Failure::error(why.detail)
-}
-
-// What one primary run left: its answer, a turn back to its runner, or the text a turn that did not
-// answer left behind.
-enum Primary {
-  Answered(Box<Reply>),
-  Back(Option<String>),
-  Unanswered(String),
 }
 
 // The turn on the logins the walk offers, and what it learned beside its end: the prompt it goes out with on
@@ -799,12 +731,9 @@ impl Attempting<'_, '_> {
     self.continued.clone().unwrap_or_else(|| self.asked.prompt.to_owned())
   }
 
-  // The model the turn goes out on, as the job keeps its roads: its mapping's, or its thrown-away session's.
+  // The model the turn goes out on: the one its scope names.
   fn model(&self) -> &str {
-    match self.asked.seat {
-      WorkSeat::Worker(_) => &self.asked.work.mapping.model,
-      WorkSeat::Apart(apart) => &apart.model,
-    }
+    &self.asked.apart.model
   }
 
   // Whether the turn goes into a standing program on a work node.
@@ -814,97 +743,33 @@ impl Attempting<'_, '_> {
     self.standing_agent().is_some_and(|agent| Place::of(data, &agent).node().is_some())
   }
 
-  // The agent whose standing program the turn goes into: the worker, or the standing branch checkout a
-  // thrown-away session's folder is; none for a pane of the turn's own.
+  // The agent whose standing program the turn goes into: the standing branch checkout a thrown-away
+  // session's folder is; none for a pane of the turn's own.
   fn standing_agent(&self) -> Option<String> {
-    match self.asked.seat {
-      WorkSeat::Worker(row) => Some(row.name.clone()),
-      WorkSeat::Apart(apart) => match apart_seat(self.asked.ground, apart) {
-        Some(ApartSeat::Standing(home)) => Some(home.agent),
-        _ => None,
-      },
+    match apart_seat(self.asked.ground, self.asked.apart) {
+      Some(ApartSeat::Standing(home)) => Some(home.agent),
+      _ => None,
     }
   }
 
-  // One login's attempt: the owner's reset and the standby first, the session the turn's resume settles on,
-  // and the turn asked again on a fresh session where the program has lost the one it resumed. A
-  // thrown-away session's turn reads none of a worker's sessions.
+  // One login's attempt: the turn on the session its scope names, put where its scope says — on its runner
+  // line in a pane of its own, on its role's session in a pane of its own, or into the program of the
+  // standing branch checkout its folder is.
   async fn on_login(&mut self, account: Option<Account>) -> Result<Settled, Failure> {
     let ground = self.asked.ground;
-    let work = self.asked.work;
-    let worker = self.asked.agent;
+    let apart = self.asked.apart;
 
-    if let WorkSeat::Apart(apart) = self.asked.seat {
-      if apart.on_runner_line() {
-        return self.on_runner(apart, account).await;
-      }
-
-      // A role's run is a pane of its own on the session its role gives it; a co-work branch in a standing
-      // branch checkout goes into that checkout's program.
-      if !matches!(apart_seat(ground, apart), Some(ApartSeat::Standing(_))) {
-        return self.on_role(apart, account).await;
-      }
-
-      return match self.primary(None, account).await? {
-        Primary::Answered(reply) => Ok(Settled::Answered(reply)),
-        Primary::Back(continues) => Ok(Settled::Back(continues)),
-        Primary::Unanswered(left) => Err(of_unanswered(&left, &work.work_key)),
-      };
-    }
-    let recorded = account.as_ref().map_or_else(
-      || crate::control::claude_accounts::SEED_ACCOUNT.to_owned(),
-      |account| account.id.clone(),
-    );
-
-    if carry_out_worker_reset(ground, worker).await.map_err(refused)? {
-      println!("{worker}: its sessions are cleared as the owner asked, so this job opens a new one");
+    if apart.on_runner_line() {
+      return self.on_runner(apart, account).await;
     }
 
-    claim_standby(ground, worker, &Place::of(&ground.roots.data, worker))
-      .await
-      .map_err(refused)?;
-
-    let ttl = session_ttl_ms(ground, &work.model).await;
-    let kept = records::resumable(&ground.db, worker, &work.model, &recorded, ttl)
-      .await
-      .map_err(refused)?;
-    // A job whose agent keeps no sessions opens a new one for a turn that leaves the choice to agency
-    // (docs/agent-roles.md, 「A role's sessions」); a job whose agent cannot be told resumes as it would.
-    let kept = match crate::role_agents::seated_at(&ground.db, None, Some(&work.cwd)).await {
-      Ok(Some(agent)) if !agent.sessions.keeps() && matches!(work.resume, Resume::Auto) => None,
-      _ => kept,
-    };
-    let resume = match choose(&work.resume, kept) {
-      Choice::Go(resume) => resume,
-      Choice::Back(continues) => return Ok(Settled::Back(continues)),
-    };
-    let left = match self.primary(resume.clone(), account.clone()).await? {
-      Primary::Answered(reply) => return Ok(Settled::Answered(reply)),
-      Primary::Back(continues) => return Ok(Settled::Back(continues)),
-      Primary::Unanswered(left) => left,
+    // A role's run is a pane of its own on the session its role gives it; a co-work branch in a standing
+    // branch checkout goes into that checkout's program.
+    let Some(ApartSeat::Standing(home)) = apart_seat(ground, apart) else {
+      return self.on_role(apart, account).await;
     };
 
-    match after_unanswered(&work.resume, resume.as_deref(), &left) {
-      Unanswered::Failed => Err(of_unanswered(&left, &work.work_key)),
-      Unanswered::Back => {
-        records::forget(&ground.db, worker, &work.model, Some(&recorded))
-          .await
-          .map_err(refused)?;
-
-        Ok(Settled::Back(None))
-      }
-      Unanswered::Again => {
-        records::forget(&ground.db, worker, &work.model, Some(&recorded))
-          .await
-          .map_err(refused)?;
-
-        match self.primary(None, account).await? {
-          Primary::Answered(reply) => Ok(Settled::Answered(reply)),
-          Primary::Back(continues) => Ok(Settled::Back(continues)),
-          Primary::Unanswered(left) => Err(of_unanswered(&left, &work.work_key)),
-        }
-      }
-    }
+    self.on_checkout(home, account).await
   }
 
   // A thrown-away session's turn on its runner line with the instructions its caller handed in, a run apart
@@ -1115,26 +980,19 @@ impl Attempting<'_, '_> {
     Ok(Settled::Answered(Box::new(reply)))
   }
 
-  // The run on the worker line with the turn's mapping laid on it, delivered under the agent's lock: the
-  // held session judged, the turn put in, and the session that answered kept.
-  async fn primary(
-    &mut self,
-    resume: Option<String>,
-    account: Option<Account>,
-  ) -> Result<Primary, Failure> {
+  // The turn put into a standing checkout's program, on the worker line with the turn's mapping laid on it
+  // and delivered under the agent's lock: on the model and in the folder its scope names, on a session of
+  // its own that nothing of a worker's records judges or keeps.
+  async fn on_checkout(&mut self, home: Home, account: Option<Account>) -> Result<Settled, Failure> {
     let ground = self.asked.ground;
     let db = &ground.db;
     let work = self.asked.work;
-    let seat = self.asked.seat;
+    let apart = self.asked.apart;
     let worker = self.asked.agent;
     let trees = Trees::of(ground);
     let machine = ground.machine();
-    // A thrown-away session goes out on the model and in the folder its scope names.
-    let (kept_on, model, cwd) = match seat {
-      WorkSeat::Worker(_) => (&work.model, &work.mapping.model, &work.cwd),
-      WorkSeat::Apart(apart) => (&apart.model, &apart.model, &apart.cwd),
-    };
-    let mut line = worker_run(ground, &trees, Some(worker), account.as_ref(), kept_on, cwd)
+    let model = apart.model.as_str();
+    let mut line = worker_run(ground, &trees, Some(worker), account.as_ref(), model, &apart.cwd)
       .await
       .map_err(refused)?;
 
@@ -1149,23 +1007,8 @@ impl Attempting<'_, '_> {
     .await
     .map_err(refused)?
     .unwrap_or_default();
-    line.model.clone_from(model);
+    line.model.clone_from(&apart.model);
     line.tier.clone_from(&work.mapping.tier);
-
-    // A kept session the safeguard refused goes out on the model that answered it, whatever the mapping
-    // names; a fresh one goes out on its own model.
-    let own = line.model.clone();
-
-    if let Some(held) = &resume {
-      let mark = records::sessions(db, worker)
-        .await
-        .map_err(refused)?
-        .into_iter()
-        .find(|one| &one.session_id == held)
-        .and_then(|one| one.answered_model);
-
-      line.model = launch_model(db, worker, mark.as_deref(), line.model).await.map_err(refused)?;
-    }
 
     let lock = locks::agent_lock_path(&ground.roots.data, &held::scope_of(worker));
     // Another turn in the same program is waited out, the wait said in the job's log as it starts and ends.
@@ -1184,19 +1027,7 @@ impl Attempting<'_, '_> {
         held_lock
       }
     };
-    let session = SessionRun {
-      mode: held::MODE,
-      line,
-      prompt: self.prompt(),
-      resume,
-      account,
-      placement: None,
-    };
-    // A session thrown away is no session the worker holds, and is judged by nothing.
-    let prepared = match seat {
-      WorkSeat::Worker(_) => held::prepare(ground, worker, session).await.map_err(refused)?,
-      WorkSeat::Apart(_) => session,
-    };
+    let prompt = self.prompt();
 
     if !provider_enabled(db, PROVIDER).await.map_err(|why| Failure::error(why.error))? {
       return Err(Failure::Unavailable {
@@ -1206,21 +1037,7 @@ impl Attempting<'_, '_> {
       });
     }
 
-    // The session the runner named, replaced by the judging, is not the one its prompt was composed for.
-    if let (WorkSeat::Worker(_), Resume::Session { id }) = (seat, &work.resume)
-      && prepared.resume.as_deref() != Some(id.as_str())
-    {
-      return Ok(Primary::Back(prepared.resume.clone()));
-    }
-
-    let mut sent = prepared.clone();
-
-    // A session the preparation replaced is a fresh one, and a fresh session carries no mark.
-    if sent.resume.is_none() && sent.line.model != own {
-      sent.line.model.clone_from(&own);
-    }
-
-    let went_out = went_out_of(&sent.line);
+    let went_out = went_out_of(&line);
 
     self.shown.went_out(&went_out);
     self.beside.went_out = Some(went_out);
@@ -1231,7 +1048,7 @@ impl Attempting<'_, '_> {
         Line {
           source: Some(PROVIDER.to_owned()),
           state: Some("running"),
-          ..Line::note(format!("{PROVIDER} · {}", sent.line.model))
+          ..Line::note(format!("{PROVIDER} · {}", line.model))
         },
       )
       .await;
@@ -1239,29 +1056,13 @@ impl Attempting<'_, '_> {
     let composing = Composed {
       name: work.name.clone(),
       title: work.title.clone(),
-      prompt: sent.prompt.clone(),
+      prompt,
       clock: None,
     };
-    let account = sent.account.as_ref();
-    let composed = match seat {
-      WorkSeat::Worker(row) => {
-        compose(ground, row, &sent.line, account, sent.resume.as_deref(), composing).await
-      }
-      WorkSeat::Apart(apart) => match apart_seat(ground, apart) {
-        Some(ApartSeat::Standing(home)) => {
-          let agent = home.agent.clone();
-
-          compose_at(ground, &agent, home, &sent.line, account, None, composing).await
-        }
-        Some(ApartSeat::Own(herdr)) => compose_own(ground, herdr, &sent.line, account, composing),
-        None => {
-          return Err(Failure::Transport {
-            message: format!("{worker}: this machine names no herdr for the place {cwd} stands in"),
-          });
-        }
-      },
-    }
-    .map_err(refused)?;
+    let agent = home.agent.clone();
+    let composed = compose_at(ground, &agent, home, &line, account.as_ref(), None, composing)
+      .await
+      .map_err(refused)?;
     let turn = with_work(composed, worker, work, self.asked.job);
     let mut watch = WorkWatch {
       ground,
@@ -1279,7 +1080,7 @@ impl Attempting<'_, '_> {
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
     };
     let ending = put(ground, &turn, &mut watch).await.map_err(Failure::error)?;
-    let primary = match ending {
+    let settled = match ending {
       Ending::Blocked { .. } => Err(Failure::Person),
       Ending::Untrusted { folder, config, .. } => Err(Failure::Untrusted { folder, config }),
       // A job's turn cut at its bound was marked stopped before the interrupt, so its item is released.
@@ -1289,13 +1090,7 @@ impl Attempting<'_, '_> {
           .await
           .map_err(refused)?;
 
-        // A session thrown away keeps no record of what it was sent or of the model it fell to.
-        if let WorkSeat::Worker(row) = seat {
-          held::remember(ground, worker, &prepared, &reply).await.map_err(refused)?;
-          self.kept(row, &sent, &own, &reply).await.map_err(refused)?;
-        }
-
-        Ok(Primary::Answered(reply))
+        Ok(Settled::Answered(reply))
       }
       other => {
         // Stopped from outside while the turn ran: the ending is the stop, however the pane looked.
@@ -1306,79 +1101,13 @@ impl Attempting<'_, '_> {
             self.beside.engine_error = Some(EngineError { kind: kind.clone() });
           }
 
-          Ok(Primary::Unanswered(evidence(&other).to_owned()))
+          Err(of_unanswered(evidence(&other), &work.work_key))
         }
       }
     };
 
     drop(held_lock);
-    primary
-  }
-
-  // The session that answered recorded for the turn's model and login — unless it answered on a lesser
-  // model, when its record is dropped — with the context it carried, and folded once it is full.
-  async fn kept(&self, row: &AgentRow, sent: &SessionRun, own: &str, reply: &Reply) -> Result<(), Refusal> {
-    let ground = self.asked.ground;
-    let work = self.asked.work;
-    let worker = row.name.as_str();
-    let Some(session_id) = reply.session_id.clone() else {
-      println!("{worker}: the job's turn named no session, so there is none to hold open");
-
-      return Ok(());
-    };
-    let account = sent.recorded_account();
-    let job = self.asked.job.map(|job| job.job);
-    let fell = heal(ground, worker, &work.model, &sent.line.model, &account, &reply.spend, job).await?;
-
-    if fell.dropped {
-      println!("{worker} {}: dropped {session_id}, the next job opens a fresh one", work.model);
-
-      return Ok(());
-    }
-
-    let digest = worker_prefix_digest(
-      ground,
-      &Trees::of(ground),
-      &work.cwd,
-      &sent.line.model,
-      Some(&sent.line.effort),
-    )
-    .await?;
-    let fallen = fallen_model(own, &sent.line.model, &fell.models);
-
-    record(&ground.db, worker, &work.model, &account, &session_id, Some(&digest), fallen.as_deref())
-      .await?;
-    note_carried(&ground.db, worker, &work.model, &account, sent.resume.is_none(), reply).await?;
-
-    let fold_ratio = worker_fold_ratio(ground, &reply.mode, None, Some(&work.cwd)).await;
-
-    if worker_session_full(reply.context_ratio, fold_ratio) {
-      println!("{worker} {}: {session_id} is full, folding it", work.model);
-      fold(ground, row, &work.model, &account, &session_id).await;
-    }
-
-    // The session is remembered as its agent's warm one where the agent the job was let in on keeps its
-    // cache warm (docs/keepalive-schedule.md, 「An agent's kept session」): the job still holds its slot at
-    // its checkout, which names the agent.
-    match crate::role_agents::seated_at(&ground.db, None, Some(&work.cwd)).await {
-      Ok(Some(agent)) if agent.keeps_cache => {
-        crate::keepalive::agents::remember(crate::keepalive::agents::Warm {
-          session: session_id,
-          role: agent.role,
-          agent: agent.name,
-          provider: reply.mode.clone(),
-          model: work.model.clone(),
-          how: crate::keepalive::agents::How::Worker { row: row.clone() },
-        })
-      }
-      Ok(Some(agent)) => {
-        crate::keepalive::agents::forget(&agent.name);
-      }
-      Ok(None) => {}
-      Err(why) => eprintln!("{worker}: the agent its job was let in on could not be read: {why}"),
-    }
-
-    Ok(())
+    settled
   }
 
   // Whether the turn's job was stopped: the owner's stop of its job, or a cancellation over its run or the
