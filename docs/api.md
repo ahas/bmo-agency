@@ -2607,27 +2607,28 @@ service.
 - **A job that is stopped gives its lease back.** A stop — the harness's or the owner's, or the pass below
   ending a job whose process went away — returns the item's lease to the job service as the end is written,
   so the item is open again for a rerun.
-- **A job's end reaches the room.** A job's answered turn ends it only once its review has taken the work
-  (`docs/job-review.md`, 「The job's end」); however a job ends, agency queues the job's report for the item's
-  orderer through the receiver's `POST /instructions`: an order under the sort `job` in the orderer's room,
-  naming the supervisor that ordered the item the orderer was found on, and carrying the item, the repository,
-  the role, the outcome and the report, under the kind `job-ended:<item>` and the event
-  `job-ended:#<item>`; an ended job's order names the lease that still stands on the item, which the close
-  ends. The report goes whole only where no review examined it — a job stopped, failed or blocked; a job that
-  ended `ended`, whose
-  report its review passed and so told the orderer already, has its order name that report and the item it
-  stands on instead (`docs/job-review.md`, 「The job's end」). Agency owes it in its
-  outbox until the receiver takes it, and owes the end of a job whose notice a restart of agency cut off once the
-  policy's grace has passed (`docs/agent-control.md`, 「An item's change is told to its orderer」); the receiver
-  keeps the instruction until a turn takes it, so a chat session being replaced when the job ended loses nothing.
-  The supervisor reads the report and relays the job's end in a few lines in that room, as its own manual
-  says, the report itself staying whole on the item. The orderer is the item's room, else its parent's up
-  the chain it was raised from, read from the job service (`docs/agent-control.md`, 「An item's change is
-  told to its orderer」); where the job service cannot be read or the chain finds no room, the job's own
-  `roomId` from the launch, which the harness hands over as the item's `scope`; and where none is found, the
-  owner's private room, which is the room the receiver gives an instruction that names none. A job that ends
-  `failed` or `blocked` in a room other than the owner's private room is also queued as an instruction in the
-  owner's private room, under the kind `job-failed:<item>`.
+- **A job's end reaches the room.** A job's answered turn ends it only once its review has taken the
+  work (`docs/job-review.md`, 「The job's end」); however a job ends, agency queues the job's report
+  for the item's orderer through the receiver's `POST /instructions`: an order under the sort `job`
+  in the orderer's room, naming the supervisor that ordered the item the orderer was found on, and
+  carrying the item, the repository, the role, the outcome and the report, under the kind
+  `job-ended:<item>` and the event `job-ended:#<item>`; an ended job's order names the lease that
+  still stands on the item, which the close ends. The report goes whole only where no review
+  examined it — a job stopped, failed or blocked; a job that ended `ended`, whose report its review
+  passed and so told the orderer already, has its order name that report and the item it stands on
+  instead (`docs/job-review.md`, 「The job's end」). Agency owes it in its outbox until the receiver
+  takes it, and owes the end of a job whose notice a restart of agency cut off once the policy's
+  grace has passed (`docs/agent-control.md`, 「An item's change is told to its orderer」); the
+  receiver keeps the instruction until a turn takes it, so a chat session being replaced when the
+  job ended loses nothing. The supervisor reads the report and relays the job's end in a few lines
+  in that room, as its own manual says, the report itself staying whole on the item. The orderer is
+  the item's room, else its parent's up the chain it was raised from, read from the job service
+  (`docs/agent-control.md`, 「An item's change is told to its orderer」); where the job service cannot
+  be read or the chain finds no room, the job's own `roomId` from the launch, which the harness
+  hands over as the item's `scope`; and where none is found, the owner's private room, which is the
+  room the receiver gives an instruction that names none. A job that ends `failed` or `blocked` in a
+  room other than the owner's private room is also queued as an instruction in the owner's private
+  room, under the kind `job-failed:<item>`.
 
 - **A job whose turn goes on across agency's restart ends as its turn does.** Its turn is kept in flight
   while it goes, and the server that starts next picks it up (「sessions」 above): a turn whose program's

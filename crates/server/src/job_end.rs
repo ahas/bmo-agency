@@ -229,9 +229,10 @@ pub async fn unowed_ends(
   Ok(owed)
 }
 
-/// The orderer a job's end is told to: the item's, up the chain it was raised from, read from the job service,
-/// with the supervisor that ordered the item it was found on; where the service cannot be read or the chain
-/// finds no room, the room the job was launched for, which names no supervisor to speak it.
+/// The orderer a job's end is told to: the item's, up the chain it was raised from, read from the job
+/// service, with the supervisor that ordered the item it was found on as its voice; where the chain finds
+/// no room, the room the job was launched for, which brings no supervisor of its own, and where the
+/// service cannot be read, neither room nor voice, so the room it reaches speaks in its own.
 pub async fn orderer(vars: &BTreeMap<String, String>, member: &Value) -> crate::queue::orderer::Orderer {
   let launched = member["roomId"].as_i64().filter(|room| *room != 0);
   let found = match (crate::queue::orderer::JobService::of(vars), member["itemId"].as_i64()) {
