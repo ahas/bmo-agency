@@ -302,8 +302,8 @@ pub async fn clear_one(db: &DatabaseConnection, account: &str, node: &str) -> Re
 }
 
 /// Why a node cannot be an account's, or none where the node service keeps it as a hub node reserved for no
-/// service: a person's machine. For the administrator's account, `any_kind`, any node the service keeps reserved
-/// for no service will do, since its records place no run and only say which machines it owns.
+/// service: a person's machine. For the administrator's account, `any_kind`, any node the service keeps will do,
+/// one reserved for a service among them, since its records place no run and only say which machines it owns.
 pub async fn refusal(
   nodes: &dyn NodeService,
   node: &str,
@@ -320,6 +320,9 @@ pub async fn refusal(
       "{node} is no hub node, so it is no person's machine: name a hub node the console's node screen lists, \
          or join the machine to the hub first"
     )),
+    // The administrator's account holds any node the service keeps, the ones it reserved for a service among
+    // them: its records place no run and only say which machines it owns.
+    Some(_) if any_kind => None,
     Some(read) => read.role.map(|role| {
       format!(
         "{node} is reserved for {role}, so it is no person's machine: name another hub node; only the \

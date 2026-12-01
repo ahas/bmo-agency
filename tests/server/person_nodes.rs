@@ -221,6 +221,9 @@ async fn only_a_hub_node_the_node_service_keeps_and_reserves_for_no_service_can_
        administrator frees a reserved node"
     )
   );
+  // The administrator's account holds any node the service keeps, a reserved one and one no hub reaches among them.
+  assert_eq!(person_nodes::refusal(&TwoNodes, "engine", true).await.unwrap(), None);
+  assert_eq!(person_nodes::refusal(&TwoNodes, "box", true).await.unwrap(), None);
   assert_eq!(
     person_nodes::refusal(&TwoNodes, "gone", false).await.unwrap().as_deref(),
     Some(
