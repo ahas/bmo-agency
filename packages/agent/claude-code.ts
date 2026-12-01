@@ -875,12 +875,16 @@ export function runKeyPath(endpoint: Pick<ClaudeEndpoint, "keyPath">, env: Recor
   return callKey !== null && usableKeyFile(callKey) ? callKey : endpoint.keyPath();
 }
 
-// The agent a place stands for: a thrown-away session's place read as its session's agent, as its record names
-// it, and any other place as its own name.
+// The agent a place stands for: a thrown-away session's place read as its session's agent, taken up to the
+// session's last `@` (where the run marker stands, so a node checkout's `base@node` agent stays whole), and any
+// other place as its own name.
 function placeAgent(place: string): string {
   try {
     const record = JSON.parse(readFileSync(join(place, "apart-place.json"), "utf8")) as { place?: unknown; session?: unknown };
-    const agent = typeof record.session === "string" ? record.session.split("@")[0] : "";
+    const agent =
+      typeof record.session === "string"
+        ? record.session.slice(0, Math.max(record.session.lastIndexOf("@"), 0))
+        : "";
 
     if (record.place === basename(place) && agent) return agent;
   } catch {

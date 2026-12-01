@@ -9,7 +9,9 @@
 //! the caller opened, held there too, carries ordinary turns on the provider and model it names, resuming the
 //! session its road keeps. A session is known by its agent and its scope — `<agent>@worker`,
 //! `<agent>@<room>`, `<agent>`, `<agent>@run:<n>`, `<agent>@conversation:<n>` — and stands across the
-//! generations its harness opens.
+//! generations its harness opens. A node checkout's name holds an `@` of its own (`<repository>@<node>`), so
+//! the scope marker is read after the id's LAST `@`: the agent runs up to it, and only the agent may hold one,
+//! since a room is a number and a marker names none.
 //!
 //! A turn is carried whole before *send a turn* answers with its end: whether the program took the words,
 //! or refused them while it waits on a person, and how it ended. Its end is published as `turn-ended`, and
@@ -389,9 +391,10 @@ fn listed(agent: String, scope: Scope) -> Option<Session> {
   id_of(&agent, &scope).map(|id| Session { id, agent, scope })
 }
 
-/// The agent and scope a session's id names.
+/// The agent and scope a session's id names. The scope marker stands after the last `@`, since a node
+/// checkout's agent name holds one of its own and a room's id never does.
 pub fn scope_of(id: &SessionId) -> (String, Scope) {
-  match id.0.split_once('@') {
+  match id.0.rsplit_once('@') {
     None => (id.0.clone(), Scope::Agent),
     Some((agent, WORKER)) => (agent.to_owned(), Scope::Worker),
     Some((agent, room)) => (agent.to_owned(), Scope::Room(room.to_owned())),
@@ -456,9 +459,10 @@ pub fn is_conversation(id: &SessionId) -> bool {
   numbered_scope(id, CONVERSATION)
 }
 
-// The number a thrown-away session's or a conversation's id was given.
+// The number a thrown-away session's or a conversation's id was given: read after the id's last `@`, where
+// the marker stands even when the agent is a node checkout's `base@node`.
 fn session_number(id: &str) -> Option<i64> {
-  let (_, scope) = id.split_once('@')?;
+  let (_, scope) = id.rsplit_once('@')?;
   let number = scope
     .strip_prefix(APART)
     .or_else(|| scope.strip_prefix(CONVERSATION))?
@@ -467,10 +471,10 @@ fn session_number(id: &str) -> Option<i64> {
   number.parse().ok()
 }
 
-// Whether a session's id names a numbered session of the scope word given.
+// Whether a session's id names a numbered session of the scope word given, its marker read after the last `@`.
 fn numbered_scope(id: &SessionId, word: &str) -> bool {
   id.0
-    .split_once('@')
+    .rsplit_once('@')
     .and_then(|(_, scope)| scope.strip_prefix(word))
     .is_some_and(|rest| rest.strip_prefix(':').is_some_and(|number| number.parse::<u64>().is_ok()))
 }
@@ -3888,10 +3892,19 @@ impl HerdrSessions {
 
 impl Sessions for HerdrSessions {
   async fn start(&self, request: Start) -> Result<Session, Fault> {
-    if matches!(&request.scope, Scope::Apart(_) | Scope::Conversation(_))
-      && (request.agent.trim().is_empty() || request.agent.contains('@'))
+    // A turn runs under a name. A role's run may name a node checkout `base@node`, whose thrown-away session
+    // `base@node@run:<n>` reads its scope after the id's last `@`, so an `@` stands in that name.
+    if matches!(&request.scope, Scope::Apart(_) | Scope::Conversation(_)) && request.agent.trim().is_empty()
     {
       return Err(fault(FaultKind::Refused, format!("{} is no name a turn runs under", request.agent)));
+    }
+    // A conversation's owner is a conversational agent — a supervisor, never a checkout — so its name holds no
+    // `@`; only a thrown-away session's checkout name may.
+    if matches!(&request.scope, Scope::Conversation(_)) && request.agent.contains('@') {
+      return Err(fault(
+        FaultKind::Refused,
+        format!("{} is no conversational agent's name", request.agent),
+      ));
     }
 
     self.admitted(&request.agent, &request.scope).await?;

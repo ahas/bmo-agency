@@ -137,6 +137,39 @@ fn a_kept_turn_stands_as_its_programs_record_says() {
   assert!(matches!(standing(&place, &turn), Standing::Ended(Came::Answered(_))));
 }
 
+// A node checkout's kept turn ran in a thrown-away session `base@node@run:<n>`, whose name holds an `@` of
+// its own: its place is read from the last one, so the turn is adopted from the run's place and not from the
+// checkout agent's own. A worker's turn of the same checkout, no thrown-away session, still stands for the agent.
+#[test]
+fn a_kept_turn_on_a_node_checkouts_thrown_away_session_is_read_from_its_place() {
+  let data = tempfile::tempdir().unwrap();
+  let checkout = "bmo-agency@node-1";
+  let apart = agent_session::SessionId(format!("{checkout}@run:5"));
+
+  assert!(
+    agency_server::herdr_backend::is_apart(&apart),
+    "the run marker reads after the checkout's own @"
+  );
+
+  let kept = InFlight {
+    session: apart.0.clone(),
+    ..in_flight("job-9", checkout, 61, Some(7), None, Some(9))
+  };
+
+  assert_eq!(
+    place_name_of(data.path(), &kept),
+    agency_server::apart_places::place_name(&apart),
+    "the kept turn is named by its thrown-away session's place"
+  );
+
+  let worker = InFlight {
+    session: format!("{checkout}@worker"),
+    ..in_flight("job-9", checkout, 61, Some(7), None, Some(9))
+  };
+
+  assert_eq!(place_name_of(data.path(), &worker), checkout, "a worker's turn stands for its agent");
+}
+
 #[test]
 fn a_turn_put_in_after_others_under_the_same_name_stands_as_its_own_lines_say() {
   let data = tempfile::tempdir().unwrap();

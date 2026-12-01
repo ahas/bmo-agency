@@ -85,6 +85,20 @@ describe("a run of Claude Code on a gateway road", () => {
     expect(command.env?.ANTHROPIC_CUSTOM_HEADERS).toBe("x-bmo-run: u42-work");
   });
 
+  test("names a node checkout's thrown-away place by its whole name, read to the last @", async () => {
+    const place = join(root, "agent-places", "apart-bmo-agency-node-1-run-3");
+
+    mkdirSync(place, { recursive: true });
+    writeFileSync(
+      join(place, "apart-place.json"),
+      JSON.stringify({ place: "apart-bmo-agency-node-1-run-3", session: "bmo-agency@node-1@run:3" }),
+    );
+
+    const command = await claudeCodeAt(endpoint).command(run({ BMO_OWNER_ACCOUNT: "42", BMO_AGENT_PLACE: place }));
+
+    expect(command.env?.ANTHROPIC_CUSTOM_HEADERS).toBe("x-bmo-run: bmo-agency@node-1");
+  });
+
   test("goes out under the road's own key for an account with no call key, and for a run of no account", async () => {
     const runs: Record<string, string>[] = [{ BMO_OWNER_ACCOUNT: "7" }, {}];
 

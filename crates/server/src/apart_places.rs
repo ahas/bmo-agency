@@ -53,11 +53,13 @@ pub fn session_of(data: &Path, name: &str) -> Option<String> {
 }
 
 /// The agent whose thrown-away session a place is, as its record names the session: the name before the
-/// session's `@`; none for a name that is no such place.
+/// session's last `@`, where the run marker stands even for a node checkout's `base@node` agent; none for a
+/// name that is no such place.
 pub fn session_agent(data: &Path, name: &str) -> Option<String> {
   let session = session_of(data, name)?;
+  let agent = session.rsplit_once('@').map_or(session.as_str(), |(agent, _)| agent);
 
-  session.split('@').next().filter(|agent| !agent.is_empty()).map(str::to_owned)
+  (!agent.is_empty()).then(|| agent.to_owned())
 }
 
 /// A job's run as the place it works in is shown to a person: the run's own name, the item it works where

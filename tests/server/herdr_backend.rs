@@ -2,7 +2,9 @@
 //! thrown-away session's, which only its start numbers; and a failed
 //! turn's ending, which carries the engine's error kind where its engine ended it with one.
 
-use agency_server::herdr_backend::{TurnEnded, failure_of, id_of, scope_of};
+use agency_server::herdr_backend::{
+  TurnEnded, apart_id, conversation_id, failure_of, id_of, is_apart, is_conversation, scope_of,
+};
 use agency_server::supervisor_turn::run::NoAnswer;
 use agent_session::{Apart, Scope, SessionId, TurnEnd};
 use serde_json::json;
@@ -19,6 +21,33 @@ fn a_session_id_names_its_agent_and_scope_and_reads_back() {
   assert_eq!(
     id_of("supervisor-a", &Scope::Room("7".into())),
     Some(SessionId("supervisor-a@7".into()))
+  );
+}
+
+// A node checkout is named `base@node`, so its session ids carry two `@`: the agent runs to the last one and
+// the scope marker reads there (docs/api.md, 「sessions」).
+#[test]
+fn a_node_checkouts_scope_reads_from_its_id_after_the_last_at() {
+  let node = "bmo-agency@node-1";
+
+  assert_eq!(scope_of(&id_of(node, &Scope::Worker).unwrap()), (node.to_owned(), Scope::Worker));
+
+  let apart = apart_id(node, 3);
+
+  assert_eq!(apart, SessionId("bmo-agency@node-1@run:3".into()));
+  assert!(is_apart(&apart), "the run marker reads after the checkout's own @");
+  assert!(!is_conversation(&apart));
+
+  let conversation = conversation_id(node, 4);
+
+  assert_eq!(conversation, SessionId("bmo-agency@node-1@conversation:4".into()));
+  assert!(is_conversation(&conversation));
+  assert!(!is_apart(&conversation));
+
+  // A plain-named agent's room session reads unchanged, its room being a number with no @ in it.
+  assert_eq!(
+    scope_of(&SessionId("supervisor-a@7".into())),
+    ("supervisor-a".to_owned(), Scope::Room("7".into()))
   );
 }
 

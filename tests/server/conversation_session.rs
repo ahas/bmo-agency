@@ -194,6 +194,7 @@ async fn a_conversation_stands_on_the_provider_and_model_it_names_and_switches_b
   );
   assert_eq!(
     sessions
+      // A `@` names a checkout's thrown-away session; a conversation's owner is a supervisor, never one.
       .start(start("a@b", conversation("codex", "gpt-5", "/tmp/run-c")))
       .await
       .unwrap_err()

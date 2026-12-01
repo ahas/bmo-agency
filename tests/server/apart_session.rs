@@ -156,9 +156,50 @@ async fn a_thrown_away_session_stands_from_its_start_to_its_end_and_keeps_nothin
   );
   sessions.end(&elsewhere.id).await.unwrap();
   assert_eq!(
-    sessions.start(start("a@b", apart("claude-code", "/tmp/run-c"))).await.unwrap_err().kind,
-    FaultKind::Refused
+    sessions.start(start("  ", apart("claude-code", "/tmp/run-c"))).await.unwrap_err().kind,
+    FaultKind::Refused,
+    "a turn runs under a name"
   );
+}
+
+// A node checkout's job runs in a thrown-away session `base@node@run:<n>`: its name holds an `@` of its own,
+// so the agent, the run marker and the state all read from the last one. The session's state (its own scope)
+// and the scope a reader of the run reaches first (the words route) resolve to the run, not a room named for
+// the node.
+#[tokio::test]
+async fn a_node_checkouts_job_runs_in_a_thrown_away_session_whose_name_holds_an_at() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let places = Places::new(ground(&scratch, &machine, None), Arc::default());
+  let sessions = HerdrSessions::new(places);
+  let checkout = "bmo-agency@node-1";
+  let started = sessions.start(start(checkout, apart("claude-code", "/tmp/run-node"))).await.unwrap();
+
+  assert_eq!(started.agent, checkout);
+  assert!(started.id.0.starts_with("bmo-agency@node-1@run:"), "{}", started.id.0);
+  assert!(is_apart(&started.id), "the run marker reads after the checkout's own @");
+
+  // The session's state is the thrown-away session's, on the provider and folder it started with.
+  let state = sessions.read_state(&started.id, None).await.unwrap();
+
+  assert_eq!(
+    (state.provider.as_str(), state.model.as_str(), state.place.as_str(), state.generation),
+    ("claude-code", "claude-sonnet-5", "/tmp/run-node", 1)
+  );
+
+  // The scope the words route reads before anything else names the run, under the whole checkout's name.
+  let (agent, scope) = sessions.held_scope(&started.id).await.unwrap();
+
+  assert_eq!(agent, checkout);
+  assert!(matches!(scope, Scope::Apart(_)), "words reach a node checkout's run: {scope:?}");
+
+  sessions.end(&started.id).await.unwrap();
+
+  assert_eq!(sessions.read_state(&started.id, None).await.unwrap_err().kind, FaultKind::Unknown);
 }
 
 #[tokio::test]

@@ -710,6 +710,9 @@ owner and the scope: the supervisor's name alone for its session, `<supervisor>@
 number the service gives it for a role's run (`<role>@run:<n>`) and a conversation
 (`<supervisor>@conversation:<n>`), so every start of one of those is a session of its own; a number whose
 role's session's place the process before left standing for a turn picked up across a restart is passed over.
+A checkout on a node is a role's owner named `base@node` (`docs/worker-slots.md`), so its id holds two `@`;
+the scope marker is read after the LAST one — the owner runs up to it, and a room's id, being a number, never
+holds one.
 
 A conversation is the caller's: its start names the model, the provider (Claude Code where it names none) and,
 where it names one, the folder its turns go out on, and its turns are ordinary prompts with the context around
