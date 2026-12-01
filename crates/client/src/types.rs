@@ -3726,6 +3726,13 @@ pub struct SupervisorAccounts {
   pub items: Vec<SupervisorAccount>,
 }
 
+/// SupervisorAccountRemoved: the supervisor and the chat service whose account was removed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SupervisorAccountRemoved {
+  pub supervisor: String,
+  pub service: String,
+}
+
 /// SupervisorAccountChange: an account's number and secret, both to stand one, either to change one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -5809,4 +5816,44 @@ pub struct MoveRoad {
   pub position: i64,
   /// the position it moves to, counted from 0
   pub to: i64,
+}
+
+/// A supervisor's accounts on chat services read (docs/supervisors.md, 「Its accounts on chat services」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ListSupervisorAccounts {
+  /// the supervisor's name
+  pub supervisor: String,
+}
+
+/// A supervisor's account on one chat service stood whole.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AddSupervisorAccount {
+  /// the supervisor's name
+  pub supervisor: String,
+  /// the chat service's key
+  pub service: String,
+  /// the account's number on the service, one line of 1 to 200 characters
+  pub number: String,
+  /// the name of the saved secret its sign-in is kept in, never its value; one line of 1 to 200 characters
+  pub secret: String,
+}
+
+/// The fields given of a supervisor's account on one chat service changed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SetSupervisorAccount {
+  /// the supervisor's name
+  pub supervisor: String,
+  /// the chat service's key
+  pub service: String,
+  #[serde(flatten)]
+  pub change: SupervisorAccountChange,
+}
+
+/// A supervisor's account on one chat service removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemoveSupervisorAccount {
+  /// the supervisor's name
+  pub supervisor: String,
+  /// the chat service's key
+  pub service: String,
 }

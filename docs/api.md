@@ -367,8 +367,9 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   `GET /supervisors/{supervisorName}/accounts` lists them, each `service`, `number` (a string, as the service
   numbers it) and `secret` (the saved secret's name); `PUT /supervisors/{supervisorName}/accounts/{service}`
   stands the one of that service, `number` and `secret` both given, each 1 to 200 characters with no line break,
-  else refused 400 naming the field; `PATCH` of the same address changes the fields it names; `DELETE` removes it,
-  404 `not-found` where none stands. An unknown supervisor is 404 `not-found` on every one.
+  else refused 400 naming the field; `PUT` and `PATCH` (which changes the fields it names) answer the account as it
+  then stands; `DELETE` removes it, answering the `supervisor` and the `service`, 404 `not-found` where none
+  stands. An unknown supervisor is 404 `not-found` on every one.
 - **`PATCH /supervisors/{supervisorName}` changes the fields the body names:** `label`, `aliases`, `nameTag` (one
   line of at most forty characters, an emoji in it as written, or null or blank for the default, else refused 400
   with `field` `nameTag`), `icon` (one icon name of the console's set, at most eighty characters with no space, or
@@ -2948,6 +2949,12 @@ tool is a thin call of one route through the agency's own client.
   /role-agents/{agentName}/roads`, `PATCH /role-agents/{agentName}/roads/{position}`, `DELETE
   /role-agents/{agentName}/roads/{position}` and `POST .../roads/{position}/move`, each naming the agent, and answer
   the agent with its `roads` as they then stand (`docs/role-agents.md`, 「An agent's roads」).
+- `supervisor_account_list`, `supervisor_account_add`, `supervisor_account_set` and `supervisor_account_remove`
+  call `GET /supervisors/{supervisorName}/accounts`, `PUT /supervisors/{supervisorName}/accounts/{service}`,
+  `PATCH` and `DELETE` of that same address, each naming the `supervisor` and, but for the list, the chat
+  `service`; the add takes `number` and `secret` both, the change either, `secret` the saved secret's name and
+  never its value. They answer as the routes answer (「supervisors」 above; `docs/supervisors.md`, 「Its accounts
+  on chat services」).
 - **Installing the package.** `bun pm pack` in `packages/client` writes `agency-client-<version>.tgz`, and a
   downstream checkout names that file in its dependencies as a `file:` address. The pack carries the
   manifest, the entry point and the generated types; `openapi-fetch` comes with it as the package's one

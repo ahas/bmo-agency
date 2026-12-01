@@ -35,11 +35,24 @@ pub const AGENT_ROAD_REMOVE: &str = "Remove one road of an agent's list, by its 
 /// What `agent_road_move` does, as its server and the document both say it.
 pub const AGENT_ROAD_MOVE: &str = "Move one road of an agent's list from its position to `to`, both counted from 0, so it is asked earlier or later; the agent is answered with its roads in their new order.";
 
+/// What `supervisor_account_list` does, as its server and the document both say it.
+pub const SUPERVISOR_ACCOUNT_LIST: &str = "List a supervisor's own accounts on chat services, one per service at most: each the service's key, the account's number there and the name of the saved secret its sign-in is kept in.";
+
+/// What `supervisor_account_add` does, as its server and the document both say it.
+pub const SUPERVISOR_ACCOUNT_ADD: &str = "Stand a supervisor's own account on a chat service, replacing the one standing there: its number on the service and the name of the saved secret its sign-in is kept in, never the secret's value, both given, each one line of 1 to 200 characters. A room whose members hold the account is answered through it. Answers the account as it then stands.";
+
+/// What `supervisor_account_set` does, as its server and the document both say it.
+pub const SUPERVISOR_ACCOUNT_SET: &str = "Change a supervisor's own account on a chat service: its number, or the name of the saved secret its sign-in is kept in (never the secret's value), the fields given, each one line of 1 to 200 characters. Answers the account as it then stands.";
+
+/// What `supervisor_account_remove` does, as its server and the document both say it.
+pub const SUPERVISOR_ACCOUNT_REMOVE: &str =
+  "Remove a supervisor's own account on a chat service; the saved secret it named stays.";
+
 /// What `queue_decide` does, as its server and the document both say it.
 pub const QUEUE_DECIDE: &str = "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, naming as agent the agent it waits for where it waits for one so that agent's idle notice brings it back, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.";
 
 /// The tools the agency's MCP server lists.
-pub const TOOLS: [Tool; 11] = [
+pub const TOOLS: [Tool; 15] = [
   Tool {
     name: "file_item",
     description: FILE_ITEM,
@@ -88,6 +101,34 @@ pub const TOOLS: [Tool; 11] = [
     input: "MoveRoad",
     output: "RoleAgent",
     route: "POST /role-agents/{agentName}/roads/{position}/move",
+  },
+  Tool {
+    name: "supervisor_account_list",
+    description: SUPERVISOR_ACCOUNT_LIST,
+    input: "ListSupervisorAccounts",
+    output: "SupervisorAccounts",
+    route: "GET /supervisors/{supervisorName}/accounts",
+  },
+  Tool {
+    name: "supervisor_account_add",
+    description: SUPERVISOR_ACCOUNT_ADD,
+    input: "AddSupervisorAccount",
+    output: "SupervisorAccount",
+    route: "PUT /supervisors/{supervisorName}/accounts/{service}",
+  },
+  Tool {
+    name: "supervisor_account_set",
+    description: SUPERVISOR_ACCOUNT_SET,
+    input: "SetSupervisorAccount",
+    output: "SupervisorAccount",
+    route: "PATCH /supervisors/{supervisorName}/accounts/{service}",
+  },
+  Tool {
+    name: "supervisor_account_remove",
+    description: SUPERVISOR_ACCOUNT_REMOVE,
+    input: "RemoveSupervisorAccount",
+    output: "SupervisorAccountRemoved",
+    route: "DELETE /supervisors/{supervisorName}/accounts/{service}",
   },
   Tool {
     name: "assign_worker",

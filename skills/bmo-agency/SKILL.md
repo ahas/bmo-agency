@@ -12,7 +12,9 @@ Agency supplies, delivers and controls agents. Its tools reach you two ways:
   one's manual comes with its first call; `bmo use agency/<tool> --describe` prints it again.
 - **Agency's own MCP server, `agency`:** `mcp__agency__assign_worker`, `mcp__agency__release_worker`,
   `mcp__agency__run_job`, `mcp__agency__queue_decide`, `mcp__agency__agent_road_add`,
-  `mcp__agency__agent_road_set`, `mcp__agency__agent_road_remove` and `mcp__agency__agent_road_move`. The job service's tools named below are its own MCP server's, `job`
+  `mcp__agency__agent_road_set`, `mcp__agency__agent_road_remove`, `mcp__agency__agent_road_move`,
+  `mcp__agency__supervisor_account_list`, `mcp__agency__supervisor_account_add`,
+  `mcp__agency__supervisor_account_set` and `mcp__agency__supervisor_account_remove`. The job service's tools named below are its own MCP server's, `job`
   (`mcp__job__job_lease_next` and the rest).
 
 Never reach agency's routes by hand: every step here is one of these tools or a `bmo` command.
@@ -195,6 +197,22 @@ one it left.
 Each answers the agent with its `roads` in order, and `runningWork` `run-to-end` where it carries a run: that run
 keeps the road it went out on. Never write `roads` with a change of the agent: the list changes one road at a time.
 
+## A supervisor's accounts on chat services
+
+A supervisor holds at most one account of its own on each chat service: the service's key, the account's number
+there (as the service numbers it, a string) and the name of the saved secret its sign-in is kept in, never the
+secret's value. A room whose members hold one of them is answered through that account.
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `mcp__agency__supervisor_account_list` | `supervisor` | lists its accounts, by service |
+| `mcp__agency__supervisor_account_add` | `supervisor`, `service`, `number`, `secret` | stands its account on that service, replacing the one standing there |
+| `mcp__agency__supervisor_account_set` | `supervisor`, `service`; `number`, `secret`, either or both | changes the fields given of its account on that service |
+| `mcp__agency__supervisor_account_remove` | `supervisor`, `service` | removes its account on that service |
+
+`number` and `secret` are each one line of 1 to 200 characters. The add and the change answer the account as it
+then stands.
+
 ## When a tool refuses
 
 An answer with `isError: true` is a refusal, never a success. Its text is agency's `status`, `code` and `error`
@@ -216,3 +234,5 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `upstream-failed` | The job service did not answer; call again once it does. |
 | status 422 on a road | The road is one the agent already holds, or its account is not registered or not one its owner may use; name another road. |
 | status 404 on a road | The agent holds no road at that position; read the agent's `roads` and use a position it lists. |
+| status 400 on an account | Fix the field the sentence names: `number` or `secret`, one line of 1 to 200 characters, and both on an add. |
+| status 404 on an account | The supervisor is unknown, or holds no account on that service; list its accounts and name one it holds. |

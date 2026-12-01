@@ -8,6 +8,7 @@ mod types;
 pub use client::{AgencyClient, Answer, ClientFailure, ListAccountsQuery, OrgUnitRemovalQuery};
 pub use tools::{
   AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, FILE_ITEM, QUEUE_DECIDE, REVIEW_JOB,
-  STOP_JOB, TOOLS, Tool,
+  STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE,
+  SUPERVISOR_ACCOUNT_SET, TOOLS, Tool,
 };
 pub use types::*;

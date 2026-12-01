@@ -1315,6 +1315,53 @@ impl AgencyClient {
     .await
   }
 
+  /// `GET /supervisors/{supervisorName}/accounts`: A supervisor's accounts on chat services, by service.
+  pub async fn list_supervisor_accounts(&self, supervisor_name: &str) -> Answer<SupervisorAccounts> {
+    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "accounts"])).await
+  }
+
+  /// `PUT /supervisors/{supervisorName}/accounts/{service}`: Stand a supervisor's account on a chat service: its
+  /// number and its secret's name.
+  pub async fn stand_supervisor_account(
+    &self,
+    supervisor_name: &str,
+    service: &str,
+    body: &SupervisorAccountChange,
+  ) -> Answer<SupervisorAccount> {
+    Self::answered(
+      self
+        .request(Method::PUT, &["supervisors", supervisor_name, "accounts", service])
+        .json(body),
+    )
+    .await
+  }
+
+  /// `PATCH /supervisors/{supervisorName}/accounts/{service}`: Change the fields named of a supervisor's account
+  /// on a chat service.
+  pub async fn change_supervisor_account(
+    &self,
+    supervisor_name: &str,
+    service: &str,
+    body: &SupervisorAccountChange,
+  ) -> Answer<SupervisorAccount> {
+    Self::answered(
+      self
+        .request(Method::PATCH, &["supervisors", supervisor_name, "accounts", service])
+        .json(body),
+    )
+    .await
+  }
+
+  /// `DELETE /supervisors/{supervisorName}/accounts/{service}`: Remove a supervisor's account on a chat service.
+  pub async fn remove_supervisor_account(
+    &self,
+    supervisor_name: &str,
+    service: &str,
+  ) -> Answer<SupervisorAccountRemoved> {
+    Self::answered(self.request(Method::DELETE, &["supervisors", supervisor_name, "accounts", service]))
+      .await
+  }
+
   /// `GET /supervisors/{supervisorName}/settings`: A supervisor's settings, its system prompt and its room
   /// sessions.
   pub async fn get_supervisor_settings(&self, supervisor_name: &str) -> Answer<SupervisorSettings> {

@@ -8170,7 +8170,14 @@
         "summary": "Remove a supervisor's account on a chat service.",
         "responses": {
           "200": {
-            "description": "Answered."
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupervisorAccountRemoved"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -21091,6 +21098,22 @@
         },
         "description": "SupervisorAccountChange: an account's number and secret, both to stand one, either to change one."
       },
+      "SupervisorAccountRemoved": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "supervisor",
+          "service"
+        ],
+        "description": "SupervisorAccountRemoved: the supervisor and the chat service whose account was removed."
+      },
       "SupervisorSleep": {
         "type": "object",
         "properties": {
@@ -25867,6 +25890,95 @@
         ],
         "description": "One road of an agent's list moved."
       },
+      "ListSupervisorAccounts": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string",
+            "description": "the supervisor's name"
+          }
+        },
+        "required": [
+          "supervisor"
+        ],
+        "description": "A supervisor's accounts on chat services read (docs/supervisors.md, 「Its accounts on chat services」)."
+      },
+      "AddSupervisorAccount": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string",
+            "description": "the supervisor's name"
+          },
+          "service": {
+            "type": "string",
+            "description": "the chat service's key"
+          },
+          "number": {
+            "type": "string",
+            "description": "the account's number on the service, one line of 1 to 200 characters"
+          },
+          "secret": {
+            "type": "string",
+            "description": "the name of the saved secret its sign-in is kept in, never its value; one line of 1 to 200 characters"
+          }
+        },
+        "required": [
+          "supervisor",
+          "service",
+          "number",
+          "secret"
+        ],
+        "description": "A supervisor's account on one chat service stood whole."
+      },
+      "SetSupervisorAccount": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string",
+            "description": "the supervisor's name"
+          },
+          "service": {
+            "type": "string",
+            "description": "the chat service's key"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "supervisor",
+          "service"
+        ],
+        "description": "The fields given of a supervisor's account on one chat service changed."
+      },
+      "RemoveSupervisorAccount": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string",
+            "description": "the supervisor's name"
+          },
+          "service": {
+            "type": "string",
+            "description": "the chat service's key"
+          }
+        },
+        "required": [
+          "supervisor",
+          "service"
+        ],
+        "description": "A supervisor's account on one chat service removed."
+      },
       "ReleaseWorker": {
         "type": "object",
         "properties": {
@@ -27021,6 +27133,50 @@
         "$ref": "#/components/schemas/RoleAgent"
       },
       "route": "POST /role-agents/{agentName}/roads/{position}/move"
+    },
+    {
+      "name": "supervisor_account_list",
+      "description": "List a supervisor's own accounts on chat services, one per service at most: each the service's key, the account's number there and the name of the saved secret its sign-in is kept in.",
+      "input": {
+        "$ref": "#/components/schemas/ListSupervisorAccounts"
+      },
+      "output": {
+        "$ref": "#/components/schemas/SupervisorAccounts"
+      },
+      "route": "GET /supervisors/{supervisorName}/accounts"
+    },
+    {
+      "name": "supervisor_account_add",
+      "description": "Stand a supervisor's own account on a chat service, replacing the one standing there: its number on the service and the name of the saved secret its sign-in is kept in, never the secret's value, both given, each one line of 1 to 200 characters. A room whose members hold the account is answered through it. Answers the account as it then stands.",
+      "input": {
+        "$ref": "#/components/schemas/AddSupervisorAccount"
+      },
+      "output": {
+        "$ref": "#/components/schemas/SupervisorAccount"
+      },
+      "route": "PUT /supervisors/{supervisorName}/accounts/{service}"
+    },
+    {
+      "name": "supervisor_account_set",
+      "description": "Change a supervisor's own account on a chat service: its number, or the name of the saved secret its sign-in is kept in (never the secret's value), the fields given, each one line of 1 to 200 characters. Answers the account as it then stands.",
+      "input": {
+        "$ref": "#/components/schemas/SetSupervisorAccount"
+      },
+      "output": {
+        "$ref": "#/components/schemas/SupervisorAccount"
+      },
+      "route": "PATCH /supervisors/{supervisorName}/accounts/{service}"
+    },
+    {
+      "name": "supervisor_account_remove",
+      "description": "Remove a supervisor's own account on a chat service; the saved secret it named stays.",
+      "input": {
+        "$ref": "#/components/schemas/RemoveSupervisorAccount"
+      },
+      "output": {
+        "$ref": "#/components/schemas/SupervisorAccountRemoved"
+      },
+      "route": "DELETE /supervisors/{supervisorName}/accounts/{service}"
     },
     {
       "name": "assign_worker",

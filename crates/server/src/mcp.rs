@@ -6,11 +6,14 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use bmo_agency_client::{
-  AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, AddRoad, AgencyClient, Answer,
-  AssignWorker, Assignment, AssignmentChange, AssignmentState, ClientFailure, FILE_ITEM, FallbackMove,
-  FileItem, ItemFiled, ItemFilingAsk, Job, JobReviewAsk, JobReviewed, JobStopAsk, MoveRoad, QUEUE_DECIDE,
-  QueueDecide, QueueDecisionAsk, QueueRecommendation, REVIEW_JOB, ReleaseWorker, RemoveRoad, ReviewJob,
-  RoadAdd, RoleAgent, RunJob, STOP_JOB, SetRoad, StopJob,
+  AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, AddRoad, AddSupervisorAccount,
+  AgencyClient, Answer, AssignWorker, Assignment, AssignmentChange, AssignmentState, ClientFailure,
+  FILE_ITEM, FallbackMove, FileItem, ItemFiled, ItemFilingAsk, Job, JobReviewAsk, JobReviewed, JobStopAsk,
+  ListSupervisorAccounts, MoveRoad, QUEUE_DECIDE, QueueDecide, QueueDecisionAsk, QueueRecommendation,
+  REVIEW_JOB, ReleaseWorker, RemoveRoad, RemoveSupervisorAccount, ReviewJob, RoadAdd, RoleAgent, RunJob,
+  STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE,
+  SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob, SupervisorAccount,
+  SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
 };
 use rmcp::model::{
   CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeResult,
@@ -223,6 +226,41 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       "POST /role-agents/{agentName}/roads/{position}/move",
       |client, moved: MoveRoad| async move {
         client.create_role_agent_road_move(&moved.agent, moved.position, &FallbackMove { to: moved.to }).await
+      },
+    ),
+    tool::<ListSupervisorAccounts, SupervisorAccounts, _, _>(
+      "supervisor_account_list",
+      SUPERVISOR_ACCOUNT_LIST,
+      "GET /supervisors/{supervisorName}/accounts",
+      |client, list: ListSupervisorAccounts| async move { client.list_supervisor_accounts(&list.supervisor).await },
+    ),
+    tool::<AddSupervisorAccount, SupervisorAccount, _, _>(
+      "supervisor_account_add",
+      SUPERVISOR_ACCOUNT_ADD,
+      "PUT /supervisors/{supervisorName}/accounts/{service}",
+      |client, add: AddSupervisorAccount| async move {
+        let body = SupervisorAccountChange {
+          number: Some(add.number),
+          secret: Some(add.secret),
+        };
+
+        client.stand_supervisor_account(&add.supervisor, &add.service, &body).await
+      },
+    ),
+    tool::<SetSupervisorAccount, SupervisorAccount, _, _>(
+      "supervisor_account_set",
+      SUPERVISOR_ACCOUNT_SET,
+      "PATCH /supervisors/{supervisorName}/accounts/{service}",
+      |client, set: SetSupervisorAccount| async move {
+        client.change_supervisor_account(&set.supervisor, &set.service, &set.change).await
+      },
+    ),
+    tool::<RemoveSupervisorAccount, SupervisorAccountRemoved, _, _>(
+      "supervisor_account_remove",
+      SUPERVISOR_ACCOUNT_REMOVE,
+      "DELETE /supervisors/{supervisorName}/accounts/{service}",
+      |client, remove: RemoveSupervisorAccount| async move {
+        client.remove_supervisor_account(&remove.supervisor, &remove.service).await
       },
     ),
     tool::<AssignWorker, Assignment, _, _>(

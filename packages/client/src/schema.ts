@@ -6153,6 +6153,11 @@ export interface components {
             number?: string | null;
             secret?: string | null;
         };
+        /** @description SupervisorAccountRemoved: the supervisor and the chat service whose account was removed. */
+        SupervisorAccountRemoved: {
+            supervisor: string;
+            service: string;
+        };
         /**
          * @description A supervisor's sleep setting (docs/sleep.md, 「Its setting」): whether it sleeps and its own hour, none for the
          *     policy's, beside the policy's hour, the day it last slept for and the moment it last tried.
@@ -7876,6 +7881,38 @@ export interface components {
              * @description the position it moves to, counted from 0
              */
             to: number;
+        };
+        /** @description A supervisor's accounts on chat services read (docs/supervisors.md, 「Its accounts on chat services」). */
+        ListSupervisorAccounts: {
+            /** @description the supervisor's name */
+            supervisor: string;
+        };
+        /** @description A supervisor's account on one chat service stood whole. */
+        AddSupervisorAccount: {
+            /** @description the supervisor's name */
+            supervisor: string;
+            /** @description the chat service's key */
+            service: string;
+            /** @description the account's number on the service, one line of 1 to 200 characters */
+            number: string;
+            /** @description the name of the saved secret its sign-in is kept in, never its value; one line of 1 to 200 characters */
+            secret: string;
+        };
+        /** @description The fields given of a supervisor's account on one chat service changed. */
+        SetSupervisorAccount: {
+            /** @description the supervisor's name */
+            supervisor: string;
+            /** @description the chat service's key */
+            service: string;
+            number?: string | null;
+            secret?: string | null;
+        };
+        /** @description A supervisor's account on one chat service removed. */
+        RemoveSupervisorAccount: {
+            /** @description the supervisor's name */
+            supervisor: string;
+            /** @description the chat service's key */
+            service: string;
         };
         /** @description The body that releases an assignment the harness will not run. */
         ReleaseWorker: {
@@ -13140,7 +13177,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SupervisorAccountRemoved"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];

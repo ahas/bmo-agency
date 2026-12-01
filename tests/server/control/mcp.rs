@@ -1,5 +1,5 @@
 //! The harness plugin's MCP server as a harness starts it: `bmo-agency mcp` over pipes, its tools listed as
-//! the OpenAPI document states them.
+//! the OpenAPI document states them; and its tools called on a running server, each reaching its route.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
@@ -12,6 +12,8 @@ use axum::{Json, Router};
 use serde_json::{Value, json};
 
 use crate::support::binary;
+use crate::support::scratch::Scratch;
+use crate::support::standing;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
@@ -89,6 +91,10 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
       "agent_road_set",
       "agent_road_remove",
       "agent_road_move",
+      "supervisor_account_list",
+      "supervisor_account_add",
+      "supervisor_account_set",
+      "supervisor_account_remove",
       "assign_worker",
       "release_worker",
       "run_job",
@@ -204,4 +210,55 @@ async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no
   assert!(text.contains("the stand-in took the job"), "{text}");
   assert!(!text.contains("not-permitted"), "{text}");
   assert_eq!(asked.lock().unwrap().len(), 1, "agency was asked the job once");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_supervisor_account_tools_list_add_change_and_remove_through_a_running_server() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+  crate::support::rows::supervisor(scratch.db(), "agent-a", &[]).await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let client =
+    bmo_agency_client::AgencyClient::new(&format!("http://127.0.0.1:{}", server.port), token).unwrap();
+  let tools = agency_server::mcp::tools(None);
+  let call = |name: &str, arguments: Value| {
+    let tool = tools.iter().find(|tool| tool.name == name).expect("the tool is listed");
+
+    tool.call(client.clone(), arguments)
+  };
+
+  let added = call(
+    "supervisor_account_add",
+    json!({ "supervisor": "agent-a", "service": "chat-x", "number": "1001", "secret": "bot-a" }),
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(added, json!({ "service": "chat-x", "number": "1001", "secret": "bot-a" }));
+
+  let changed = call(
+    "supervisor_account_set",
+    json!({ "supervisor": "agent-a", "service": "chat-x", "secret": "bot-b" }),
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(changed, json!({ "service": "chat-x", "number": "1001", "secret": "bot-b" }));
+  assert_eq!(
+    call("supervisor_account_list", json!({ "supervisor": "agent-a" })).await.unwrap(),
+    json!({ "items": [changed] })
+  );
+  assert_eq!(
+    call("supervisor_account_remove", json!({ "supervisor": "agent-a", "service": "chat-x" }))
+      .await
+      .unwrap(),
+    json!({ "supervisor": "agent-a", "service": "chat-x" })
+  );
+
+  drop(server);
 }

@@ -79,7 +79,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   secret its sign-in is kept in, never the secret's value. A Telegram bot is one, the bot's number its token's part
   before the colon. One service holds one account of a supervisor's at most.
 - **They are the supervisor's alone:** listed, added, changed and removed by the supervisor's own routes
-  (`docs/api.md`, 「supervisors」), the console and the agent's verbs alike, and gone with the supervisor.
+  (`docs/api.md`, 「supervisors」), the console and the agent's verbs alike, and gone with the supervisor. An agent
+  reaches them through agency's MCP tools `supervisor_account_list`, `supervisor_account_add`,
+  `supervisor_account_set` and `supervisor_account_remove` (`docs/api.md`, 「The harness plugin」).
 - **What they are for:** a room whose member list holds one of a supervisor's accounts is one it answers through
   that account; one holding none is answered in its owner's own account, behind its name tag (「Its name tag」).
   The receiver matches a room's members against them (its `docs/wake.md`, 「Who reaches the session」), and a chat
