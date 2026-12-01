@@ -184,7 +184,9 @@ impl Dsh {
   }
 }
 
-/// What a provider's standing program takes from outside its turns.
+/// What a provider's standing program takes from outside its turns. The two program names below stand
+/// only on the road whose turns go through the pane program's own inbox; no provider of this build
+/// names either, since every session of it runs on Claude Code (docs/sessions.md).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Resident {
