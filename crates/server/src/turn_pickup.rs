@@ -333,6 +333,7 @@ pub fn rests_on_hooks(place: &Place, turn: &InFlight, at_rest: bool, rest: &mut 
     .filter(|run| !run.person && run.ended_at.is_none() && run.name.as_deref() == Some(turn.run.as_str()));
   let Some(run) = open.filter(|_| span_named(&record_of(&place.path).1, &turn.run).is_none()) else {
     *rest = RoundRest::default();
+    crate::watches::machine_turn::park(&turn.run, false);
 
     return false;
   };
@@ -340,6 +341,10 @@ pub fn rests_on_hooks(place: &Place, turn: &InFlight, at_rest: bool, rest: &mut 
   let (lines, _) = hooks_round(place, &hooks, run.started_at);
   let failure = latest_failure(&place.path, run.started_at).is_some();
   let going = notices_of(place) == Notices::Joined && background_going(&lines);
+
+  // A program resting while the round waits only for its own background work is no work of its agent's, on a
+  // picked-up turn as on a live one (docs/role-agents.md, 「When an agent is busy」).
+  crate::watches::machine_turn::park(&turn.run, going && at_rest);
 
   rest.over(lines.len(), at_rest, ends_on_turn_end(&lines), failure, going)
 }
@@ -1528,6 +1533,10 @@ pub async fn watch_tools(
   };
   let notes = watch.look(&turn.run, records, 0, program, now, &mut question).await;
 
+  // A call reading a deploy tree's record is a wait on a deployment, on a picked-up turn as on a live one
+  // (docs/role-agents.md, 「When an agent is busy」).
+  crate::watches::machine_turn::read_calls(&turn.run, records, 0);
+
   keep_notes(ground, &notes, log).await
 }
 
@@ -1718,6 +1727,8 @@ async fn filed(ground: &Ground, turn: &InFlight) -> usize {
 /// turn's id, a job ended with it, and the turn no longer kept.
 pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Came, noted: bool) {
   let db = &ground.db;
+
+  crate::watches::machine_turn::released(&turn.run);
   let (written, records) = record_of(&place.path);
   let rows = open_rows(ground, &turn.run).await;
   let source = rows

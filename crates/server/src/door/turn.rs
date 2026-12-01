@@ -2128,6 +2128,10 @@ async fn watch_turn<W: Watch>(
       let mut question = CallerQuestion(&mut *door.watch);
       let said = watching.look(&turn.name, records, from, program, now_ms(), &mut question).await;
 
+      // A call reading a deploy tree's record is a wait on a deployment (docs/role-agents.md, 「When an agent is
+      // busy」).
+      crate::watches::machine_turn::read_calls(&turn.name, records, from);
+
       for note in &said {
         let sentence = note.sentence();
 
@@ -2716,7 +2720,7 @@ async fn watch_turn<W: Watch>(
   // The round is read to its end, so no word of it is still to arrive, and a mark left by a word whose
   // submit never came would take the next person's line for the bot's.
   door.hand(false);
-  crate::watches::machine_turn::park(&door.turn.name, false);
+  crate::watches::machine_turn::released(&door.turn.name);
 
   // The turn's lines as they stand at its end, read across the waits below: the reader holds them from the
   // turn's beginning, so this is the one copy a turn makes of them.

@@ -214,11 +214,12 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A job that moves to another agent, model or session carries its handoff.** The session it leaves writes
   what is done, found, under way and left, and the next session, a relaunch of its item on another agent
   included, opens on it (`docs/sessions.md`, 「The handoff a job's session leaves」).
-- **An agent carries one job from its first turn to its end.** The seat a job's first turn is let in on stays
+- **A job keeps its agent from its first turn to its end.** The seat a job's first turn is let in on stays
   the job's through every turn after it and every wait between them — its review, a stage passed and the next
   handed over — and is given back only as the job ends, stopped, failed or done, or as its review pauses it
   (`docs/job-review.md`, 「The owner's word」). Its next stage, asked by its supervisor's review, runs on that
-  seat at once, before any other run of the role (`docs/role-slots.md`, 「The line」).
+  seat at once, waiting for no other run of the role, though another job was let in on the agent while it
+  stood under review (`docs/role-slots.md`, 「The line」).
 - **Agency starts no job by itself.** A launch naming an agent that is busy, or naming a model whose every
   candidate is busy, is refused at once (`docs/repositories.md`, 「An agent an item names」), never queued to
   start later, and no turn of work goes out unless a supervisor's launch or review move asks for it now. When
@@ -263,69 +264,61 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
 ## When an agent is busy
 
-- **An agent takes one run at work at a time.** That is the whole rule, and one reading of it answers every
-  place that asks: the queue's standing and the idle agent's notice (`docs/agent-control.md`, 「An idle agent is
-  told to the orderers of the items it could take」), a job's launch and a support checkout's growth
-  (`docs/repositories.md`, 「An agent an item names」; `docs/worker-slots.md`), each reading the jobs' rows and the
-  slot requests as they stand at that moment. What an agent carries is its jobs at work and the slot requests let
-  in on it that no such job owns, each counted once; with one carried it takes nothing more, and a launch onto it
-  is refused 409 `agent-busy` with a sentence naming the rule, the limit of one and what it carries.
-- **An agent is busy while a run it carries is at work.** It carries a run while a slot request let in on it
-  stands active, and any run but a job's is at work for as long as it stands.
-- **A job is at work except while it stands in the machine's turn,** in one of three states and in no other:
-  - testing, or waiting to test: a process it started stands in a lane of the testbed's turn or its repository's
-    close line, or waits in line for one — the job's own pane program, or a process descended from it, is among
-    the processes the testbed records for its lanes and close lines;
-  - waiting on its own background work: its program has ended its turn and rests, and its round waits only for
-    the notice of work the turn left running in the background — a long test run, a subagent, a workflow — which
-    wakes the program in the same job (`docs/agent-control.md`, 「Words that arrive while a turn is working」).
-    The round's own watch says so as it reads the pane, so the job stands in the machine's turn from the look the
-    program is found resting with such work still to come until the look it is found working again.
+- **An agent is busy while a job of it is in a work turn, and takes no new job then.** That is the whole rule,
+  and one reading of it answers every place that asks: the queue's standing and the idle agent's notice
+  (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」), a job's launch
+  and a support checkout's growth (`docs/repositories.md`, 「An agent an item names」; `docs/worker-slots.md`),
+  each reading the jobs' rows and the slot requests as they stand at that moment. What an agent carries at work
+  is its jobs in a work turn and the slot requests let in on it that no job owns, each counted once, and any run
+  but a job's is at work for as long as its request stands active; with one carried it takes nothing more, and
+  a launch onto it is refused 409 `agent-busy` with a sentence naming the rule, the limit of one and what it
+  carries.
+- **A job is in a work turn while it starts, and while it runs doing its own work:** writing, reading, asking
+  its supervisor from inside its turn, and every test, build, check, run and close it runs itself in the
+  foreground, however long it takes and whatever line of the testbed's it waits in.
+- **A job that waits leaves its agent free,** in one of three states and in no other:
+  - under its supervisor's review: its turn ended with its report and the job stands `reviewing`, until a
+    review move hands it a rework or its next stage and it runs again (`docs/job-review.md`);
+  - resting on its own background work: its program has ended its turn and rests, and its round waits only for
+    the notice of work the turn left running in the background — a long test run, a subagent, a workflow, a
+    wait on a deployment — which wakes the program in the same job (`docs/agent-control.md`, 「Words that arrive
+    while a turn is working」). The round's own watch says so as it reads the pane, a live turn's and one a
+    server restart picked up alike, so the job rests from the look the program is found resting with such work
+    still to come until the look it is found working again;
+  - waiting on a deployment: its item carries a close whose commit waits for its repository's deployment
+    (`waiting-batch` or `waiting-live`, below) and none that is testing, and a tool call its turn waits on in
+    the foreground reads a deploy tree's record of the commit that runs, the `deployed.json` the testbed keeps
+    under each deploy root (the testbed's `docs/deploy.md`, 「The places」): a wait polling for its commit to go
+    live, so it can check it there. The call is read as the call clock reads the job's own work a call waits
+    on, by the path its command names (`docs/agent-control.md`, 「A run's tool calls are held to a clock」). A
+    job reworking after a review's rejection while its earlier commit still waits writes, tests and closes
+    first, and is at work all that time.
 
-  Writing, reading, a review round, a question waiting on the owner, the pause between one stage and the next
-  and every other state are work, and keep its agent busy as long as the job stands. A commit its close merged
-  and that waits for its repository's batch deployment is among them: a close ends at the merge, the batch
-  deployment is the supervisor's and waits on no job, and the job meanwhile writes its report, stands under
-  review and takes its next stage or rework in the same session.
-- **An agent whose every job stands in the machine's turn is free for another job.** The queue's notice offers
-  it its next awaiting item, one whose checkout is free (`docs/agent-control.md`, 「An item's change is told to
-  its orderer」), and a launch onto it goes through. The new job is a session of its own in its own checkout,
-  on the same agent's road.
-- **Each job keeps its agent, its seat, its session, its role and its road throughout.** When a job's test
-  ends, or its background work wakes it, it simply goes on, so an agent may carry two
-  jobs or more at once; it is offered nothing new until every job it carries stands in the machine's turn
-  again. A job standing in the machine's turn counts against no cap (`docs/role-slots.md`, 「The cap」).
-- **Which jobs stand in the machine's turn is read, never guessed** from a job's tool lines or its command
-  words; a job waiting on its own background work is the one its round's watch names by its run. Agency reads it every few seconds (`policy/machine-turn.toml`): the testbed's lanes as
-  `bmo-testbed status --json` prints them, every seat's holder, every waiter and every run placed on another
-  machine, each attributed to the job whose own pane program is that run's process or stands above it on the
-  machine's process tree (the bullet below); the job service's items carrying the label `close-phase`, under a
-  close in any repository; and, for a running job whose item's close is testing, the close line the same status
-  prints run in the job's checkout.
-- **A testbed run belongs to the job that started it, by its process.** Each lane and close-line entry the
-  testbed records carries the process that asked for its turn, which runs inside the pane of the job whose work
-  it tests. Agency walks that process up the machine's process tree and gives the run to the standing job whose
-  own pane program it reaches — never by the checkout's path alone, which a sibling job sharing a support
-  checkout, a second job in one checkout, and the supervisor's own runs in a job's checkout all share, each
-  wrongly freeing the job they merely stand beside. The job's pane program is the one its run's open turn names in
-  `turn_liveness`. Where the run has no turn open, the shape of every turn a server restart picked up while its
-  program kept working, it is the program the job's place records for its run, the one the restart reads when it
-  picks the turn up, where that process still runs on this machine and is the one it recorded. Else it is the
-  process on the machine whose command line opens the job's session. No run stands under a pane none of these
-  names. A job's checkout is still the one its seat was last let in at, which a job under review keeps though its
-  slot was given back; it
-  is read only to know which repository's close line to print, never to claim a run. So each run is at most one
-  job's, and a job stands in the machine's turn only on its own work.
+  The second and third are the job standing in the machine's turn.
+- **One agent may carry several jobs.** An agent whose every job waits is free: the queue's notice offers it
+  its next awaiting item, one whose checkout is free (`docs/agent-control.md`, 「An item's change is told to its
+  orderer」), and a launch onto it goes through. The new job is a session of its own in its own checkout, on the
+  same agent's road. The limit of one gates a new job alone: each job keeps its agent, its seat, its session,
+  its role and its road throughout, and a waiting job whose review hands it more, whose background work wakes
+  it or whose commit went live simply goes on, so an agent may work two turns or more at once for a while; it is
+  offered nothing new until every job it carries waits again. A job standing in the machine's turn, or under
+  review, counts against no cap (`docs/role-slots.md`, 「The cap」).
+- **Which jobs wait is read, never assumed.** A job under review is read by its state. The machine's turn is
+  read every few seconds (`policy/machine-turn.toml`): the runs resting on their own background work, as each
+  round's watch names them; the runs whose turn waits in the foreground on a call reading a deploy tree's
+  record, as the turn's watch reads its open calls off the turn's record, a picked-up turn's included; and the
+  job service's items carrying the label `close-phase`, under a close in any repository. Each job's mark is
+  kept on its row until the next reading. A reading that fails marks nothing, so a job no reading names is at
+  work, and a job that is not running is never marked.
 - **An item carries a pair of labels for each repository its work was closed in** (the job service's
   `docs/cli.md`, 「`bmo-job job close`」): `close-phase:<repository>`, which the close writes `testing` while it
   checks and `waiting-batch` once its commit is merged and waits for that repository's batch deployment, and
   `close-commit:<repository>`, that commit. The repository is the name its testbed declaration gives. The pair
   `close-phase` and `close-commit` with no repository sums them up, and is read alone only on an item that
   carries no repository's pair, where `waiting-live` stands for a commit an older close left. A label alone
-  marks no job, since one outlives the close that wrote it: `testing` in any pair only sends agency to the
-  close line, and a pair reading `waiting-batch` or `waiting-live` marks nothing, its job at work.
-- **Each job's mark is kept on its row until the next reading.** A reading that fails marks nothing, so a job
-  no reading names is at work.
+  marks no job, since one outlives the close that wrote it: a pair reading `waiting-batch` or `waiting-live`
+  lets a foreground wait on a deploy tree's record mark its job, and a pair reading `testing` keeps the job at
+  work whatever its calls read.
 
 ## Changing the agents
 

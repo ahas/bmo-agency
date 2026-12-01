@@ -78,7 +78,6 @@ dependencies = [
  "bmo-node-client",
  "bmo-pocket-client",
  "bmo-secret-shapes",
- "bmo-testbed-client",
  "brush-parser",
  "cache-siren",
  "chrono",
@@ -574,16 +573,6 @@ dependencies = [
  "regex",
  "serde",
  "toml 0.8.23",
-]
-
-[[package]]
-name = "bmo-testbed-client"
-version = "0.0.0"
-dependencies = [
- "schemars",
- "serde",
- "serde_json",
- "strum 0.28.0",
 ]
 
 [[package]]

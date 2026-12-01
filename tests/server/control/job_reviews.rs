@@ -626,7 +626,7 @@ fn turn_ask(job: i64, turn: i64, agent: &str) -> Asked<'_> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_s_next_stage_runs_on_its_agent_before_a_job_waiting_for_that_agent_starts() {
+async fn a_job_under_review_lets_a_waiting_job_in_on_its_agent_and_its_next_stage_runs_on_its_own_seat() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
@@ -672,12 +672,15 @@ async fn a_job_s_next_stage_runs_on_its_agent_before_a_job_waiting_for_that_agen
 
   let asked_again = dispatch::request(db, &second.token).await.unwrap().unwrap();
 
-  assert!(
-    dispatch::acquire(&ground, &asked_again).await.unwrap().is_none(),
-    "the waiting job is not let in on a seat a reviewing job holds"
+  let let_in = dispatch::acquire(&ground, &asked_again).await.unwrap().unwrap();
+
+  assert_eq!(
+    let_in.seat.as_deref(),
+    Some(agent),
+    "the waiting job is let in on the agent of a job under review (docs/role-agents.md, 「When an agent is busy」)"
   );
 
-  // The first job's next stage goes out on the seat it holds, asking nothing, while the second still waits.
+  // The first job's next stage goes out on the seat it holds, asking nothing, beside the second.
   let next = work::job_seat(&ground, 31, &turn_ask(31, 2, agent)).await.unwrap().unwrap();
 
   assert_eq!(next.token, first.token, "the next stage runs on the seat its first stage held");
@@ -688,15 +691,10 @@ async fn a_job_s_next_stage_runs_on_its_agent_before_a_job_waiting_for_that_agen
     1,
     "the next stage asks for no slot of its own"
   );
-  assert_eq!(dispatch::request(db, &second.token).await.unwrap().unwrap().state, "waiting");
-
-  // Only the first job's end gives the agent to the job that waited for it.
-  agency_server::job_end::slot_given_back(db, &ground.events, 31, "ended").await;
-
-  let asked_again = dispatch::request(db, &second.token).await.unwrap().unwrap();
-  let let_in = dispatch::acquire(&ground, &asked_again).await.unwrap().unwrap();
-
-  assert_eq!(let_in.seat.as_deref(), Some(agent));
+  assert!(
+    active(&first.token).await && active(&second.token).await,
+    "both jobs hold the agent's seat"
+  );
 }
 
 // The order a check is told in names the language the run writes its results for a person in, read off the road

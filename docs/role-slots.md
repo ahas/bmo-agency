@@ -56,7 +56,7 @@ is and which one a run takes is `docs/role-agents.md`.
 
 - **A role's cap is the most of its runs that are let in at work at once: the number of its agents that are
   switched on.** A run beyond it waits for a slot and none is refused, and none is let in beyond it. A job
-  standing in the machine's turn keeps its
+  standing in the machine's turn or under review keeps its
   seat and counts against no cap (`docs/role-agents.md`, 「When an agent is busy」), so its agent's next job is
   let in beside it.
 - **The cap is the role's alone.** It is counted over every run of the role wherever it works, each run on
@@ -131,11 +131,11 @@ is and which one a run takes is `docs/role-agents.md`.
   each start and end a session of their own, and its review waits between them with none running, so the
   lease is bound to no run: no turn's end, no pass of the line and no restart of agency gives it back, and it
   stands in the store across a restart as it stood before. Every later turn of the job — a stage handed over,
-  a question or a rework of its review — goes out on that lease without asking again, so no request of
-  another job, however long it has waited, is let in on the job's agent between the job's turns
-  (`docs/role-agents.md`, 「Which agent a run takes」). Only while the job stands in the machine's turn —
-  testing, waiting to test or waiting on its own background work — is another job let in on its agent
-  beside it, the job keeping its lease all the same (`docs/role-agents.md`, 「When an agent is busy」).
+  a question or a rework of its review — goes out on that lease without asking again, waiting for no other
+  run (`docs/role-agents.md`, 「Which agent a run takes」). While the job waits — under review, resting on its
+  own background work or waiting on a deployment — another job is let in on its agent beside it, the job
+  keeping its lease all the same, and its next turn goes out on that lease beside the other job's
+  (`docs/role-agents.md`, 「When an agent is busy」).
 - **A job's lease is given back when that job ends,** however it ended: its turn's end, its stop
   (`docs/api.md`, 「assignments and jobs」) or its reap as a job whose process went away. Every write of a
   job's end gives back every request asked under the job's owner, as that owner's release gives it back

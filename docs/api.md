@@ -2644,8 +2644,8 @@ service.
   `docs/agent-control.md`, 「An item's change is told to its orderer」), and the mark is let go as a job of the
   item is launched. A launch naming an agent that is busy (`docs/role-agents.md`, 「When an agent is busy」) is
   refused 409 `agent-busy` at once, its sentence naming the agent, the job or run it carries at work and the
-  rule with its limit, one run at work for each agent, an agent whose every job stands in the machine's turn
-  being free, as the queue's standing and its notices read it: nothing is written,
+  rule with its limit, one run at work for each agent, an agent whose every job waits, under review or in the
+  machine's turn, being free, as the queue's standing and its notices read it: nothing is written,
   the assignment stays held, and no request waits to start it later. The orderer is told once the agent is
   free (`item-awaits-launch`), and launches it then. An item's `model` label beside an `agent` label is not
   read. The job answers `chosenBy` `item`, its agent having
@@ -3000,8 +3000,7 @@ kind, event and code); the question a reply settled on its recommendation is rea
 /items/{itemId}`, by their `raisedBy` field, else their `raised-by` label, up the chain; and for pull request reviews the job service's `GET /items` by the `pr` label,
 `POST /items`, `POST /items/{itemId}/notes` and `PATCH /items/{itemId}`; every few seconds, for the jobs standing
 in the machine's turn (`docs/role-agents.md`, 「When an agent is busy」), the job service's `GET /items` with
-`label` `close-phase` and the testbed's lanes as `bmo-testbed status --json` prints them, read through the
-types of the testbed's published client `bmo-testbed-client`; every few seconds, for a deployment that did not go live
+`label` `close-phase`; every few seconds, for a deployment that did not go live
 (`docs/agent-control.md`, 「A deployment's start and its end are told」), the progress record under the deploy
 root of every repository agency holds on this machine, the user manager's `systemctl --user is-active` for a
 run's unit, and that unit's journal through `journalctl --user`, its last lines and the testbed's event line

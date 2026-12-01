@@ -1147,7 +1147,7 @@ async fn a_session_s_end_frees_the_holds_it_took_and_leaves_a_running_job_s() {
 
 // Agency starts no job by itself (docs/role-agents.md, 「Which agent a run takes」): a launch onto an agent that
 // carries a job, or any other run, is refused at once naming what it carries, with nothing written and nothing
-// left waiting to start it later; once the agent is free, or the job on it paused, the launch goes.
+// left waiting to start it later; once the agent is free, or the job on it under review, the launch goes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_to_start_it() {
   let scratch = Scratch::new().await;
@@ -1163,12 +1163,12 @@ async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
-  // Another job stands on the agent under review, its review not paused.
+  // Another job stands on the agent in its work turn.
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
-           "started_at", "prompt", "item_agent", "review_parked")
-         VALUES (900, 80, 0, 'harness', 0, 'elsewhere', 'reviewing', 0, 'work', $1, false)"#,
+           "started_at", "prompt", "item_agent")
+         VALUES (900, 80, 0, 'harness', 0, 'elsewhere', 'running', 0, 'work', $1)"#,
       vec![AGENT.into()],
     )
     .await;
@@ -1188,11 +1188,9 @@ async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_
 
   nothing_started().await;
 
-  // Paused under its review, that job answers for the agent no longer; a run let in on the agent refuses the
-  // launch as well.
-  scratch
-    .run(r#"UPDATE "jobs" SET "review_parked" = true WHERE "id" = 900"#, vec![])
-    .await;
+  // Under its supervisor's review that job answers for the agent no longer; a run let in on the agent refuses
+  // the launch as well.
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 900"#, vec![]).await;
   scratch
     .run(
       r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "path", "provider",

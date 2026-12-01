@@ -11,7 +11,8 @@ use store::{Fault, all};
 use crate::order_run::dispatch::JOB_OWNER;
 use crate::watches::machine_turn::AT_WORK;
 
-/// How many runs at work an agent carries at once.
+/// How many runs at work an agent carries at once: a job in a work turn is one, and an agent may carry other
+/// jobs beside it that wait.
 pub const RUNS_AT_WORK: usize = 1;
 
 /// What each agent carries at work, by its name, each in the words a refusal names it by.
@@ -43,21 +44,22 @@ impl Carried {
 /// The rule a refusal of a busy agent names, with its limit.
 pub fn rule() -> String {
   format!(
-    "an agent carries at most {RUNS_AT_WORK} run at work at a time, a job testing or resting on its own \
-     background work counting for none"
+    "an agent carries at most {RUNS_AT_WORK} run at work at a time, a job in a work turn counting as one and \
+     a job under review, resting on its own background work or waiting on a deployment counting for none"
   )
 }
 
 /// What every agent carries at work now, or `agent` alone where one is named: each job naming it that stands
-/// starting, running, or under a review that has not paused it, and is not in the machine's turn; and each slot
-/// request let in on it that is at work and that no such job owns, so a job and its own request count once.
+/// starting or running and is not in the machine's turn, a job in a work turn; and each slot request let in on
+/// it that is at work and that no such job owns, so a job and its own request count once. A job under review
+/// counts for none.
 pub async fn carried<C: ConnectionTrait>(db: &C, agent: Option<&str>) -> Result<Carried, Fault> {
   let named = agent.map(str::to_owned);
   let jobs = all(
     db,
     r#"SELECT "id", "item_id", "item_agent" FROM "jobs"
        WHERE "item_agent" IS NOT NULL AND "item_agent" <> '' AND NOT "machine_turn"
-         AND ("state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked"))
+         AND "state" IN ('starting', 'running')
          AND ($1::text IS NULL OR "item_agent" = $1)
        ORDER BY "id""#,
     vec![named.clone().into()],
