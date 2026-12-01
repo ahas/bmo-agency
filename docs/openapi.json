@@ -13057,6 +13057,52 @@
         ]
       }
     },
+    "/nodes/reach": {
+      "get": {
+        "operationId": "getNodeReach",
+        "tags": [
+          "person-nodes"
+        ],
+        "summary": "The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for the administrator's account.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeReach"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "upstream-failed"
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account's id, written out as a decimal number"
+            }
+          }
+        ]
+      }
+    },
     "/nodes/{nodeName}/access": {
       "get": {
         "operationId": "getNodeAccess",
@@ -25691,7 +25737,7 @@
         "required": [
           "node"
         ],
-        "description": "The body that sets one node of an account: a hub node the node service keeps, any node it keeps for the\nadministrator's account, and the record's marks, each false where left out."
+        "description": "The body that sets one node of an account: a node the node service keeps that it reserves for no\nservice, a hub node or one reached over SSH alike, and the record's marks, each false where left out.\nThe `own` and `default` marks place a run, so they stand where a hub link can carry it."
       },
       "UnitNodeList": {
         "type": "object",
@@ -27218,6 +27264,26 @@
           "note"
         ],
         "description": "CataloguePromotion: one request to make a shared app a platform app."
+      },
+      "NodeReach": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The node names the account reaches, in the node service's own order."
+          }
+        },
+        "required": [
+          "account",
+          "nodes"
+        ],
+        "description": "NodeReach: the nodes one account reaches, which a service above reads in one call instead of restating\nthe rule: the nodes its records name, and the platform's shared nodes besides where the account is the\nadministrator's."
       },
       "NodeAccess": {
         "type": "object",

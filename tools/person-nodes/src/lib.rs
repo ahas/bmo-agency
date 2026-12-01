@@ -446,7 +446,9 @@ fn next(entry: &str, status: u16, code: Option<&str>) -> &'static str {
       "Mark both records co-owned, the other account's on its owner's call, or choose another node."
     }
     (_, _, Some("not-a-hub-node")) => {
-      "Name a hub node the console's node screen lists, by its key, or join the machine to the hub first."
+      "Name a node the console's node screen lists, by its key: any account holds a node the node service keeps \
+       unless it reserves that node for a service, which is the administrator's account's alone, and `own` or \
+       `default` needs a hub node, whose link carries the account's runs."
     }
     (_, _, Some("not-in-unit")) => {
       "A unit's node takes only an account standing in a unit holding it: ask the unit's head, or tell the owner."

@@ -208,33 +208,104 @@ async fn a_node_another_account_s_record_names_is_refused_unless_both_records_ar
   assert_eq!(person_nodes::owners_of(db, "pc-7").await.unwrap(), ["7", "8"]);
 }
 
-// "only a hub node the node service keeps and reserves for no service can be an account's"
+// "a record names any node the node service keeps that it reserves for no service, and its PC marks stand
+// on a hub node alone"
 #[tokio::test]
-async fn only_a_hub_node_the_node_service_keeps_and_reserves_for_no_service_can_be_an_account_s() {
-  assert_eq!(person_nodes::refusal(&TwoNodes, "pc-7", false).await.unwrap(), None);
+async fn a_record_names_any_kept_node_and_its_pc_marks_stand_on_a_hub_node_alone() {
+  let unmarked = person_nodes::Marks::default();
+  let owned = marks(false, true);
+  let defaulted = person_nodes::Marks {
+    co_owned: false,
+    own: false,
+    default: true,
+  };
+
+  // A member's record holds a hub node or a node reached over SSH alike: ownership is one rule for every account.
+  assert_eq!(person_nodes::refusal(&TwoNodes, "pc-7", unmarked, false).await.unwrap(), None);
+  assert_eq!(person_nodes::refusal(&TwoNodes, "box", unmarked, false).await.unwrap(), None);
+  // The marks that name the PC stand where a hub link reaches it: an SSH node lends reach alone.
   assert_eq!(
-    person_nodes::refusal(&TwoNodes, "box", false).await.unwrap().as_deref(),
+    person_nodes::refusal(&TwoNodes, "box", owned, false).await.unwrap().as_deref(),
     Some(
-      "box is no hub node, so it is no person's machine: name a hub node the console's node screen lists, or \
-       join the machine to the hub first"
+      "box is no hub node, so it is no PC of the account: a record naming it carries neither `own` nor \
+       `default`; name a hub node the console's node screen lists for that mark, or hold box unmarked"
     )
   );
   assert_eq!(
-    person_nodes::refusal(&TwoNodes, "engine", false).await.unwrap().as_deref(),
+    person_nodes::refusal(&TwoNodes, "box", defaulted, false).await.unwrap().as_deref(),
+    person_nodes::refusal(&TwoNodes, "box", owned, false).await.unwrap().as_deref(),
+    "the default mark names the PC as the own mark does"
+  );
+  assert_eq!(person_nodes::refusal(&TwoNodes, "pc-7", owned, false).await.unwrap(), None);
+  // A node reserved for a service is the administrator's account's alone to hold: a person holding one would
+  // turn a platform machine into an owned node.
+  assert_eq!(
+    person_nodes::refusal(&TwoNodes, "engine", unmarked, false).await.unwrap().as_deref(),
     Some(
-      "engine is reserved for voice, so it is no person's machine: name another hub node; only the \
+      "engine is reserved for voice, so it is no account's own machine: name another node; only the \
        administrator frees a reserved node"
     )
   );
-  // The administrator's account holds any node the service keeps, a reserved one and one no hub reaches among them.
-  assert_eq!(person_nodes::refusal(&TwoNodes, "engine", true).await.unwrap(), None);
-  assert_eq!(person_nodes::refusal(&TwoNodes, "box", true).await.unwrap(), None);
+  // The administrator's own machine is this one, so any kept node and any mark stands for that account.
+  assert_eq!(person_nodes::refusal(&TwoNodes, "engine", unmarked, true).await.unwrap(), None);
+  assert_eq!(person_nodes::refusal(&TwoNodes, "box", owned, true).await.unwrap(), None);
   assert_eq!(
-    person_nodes::refusal(&TwoNodes, "gone", false).await.unwrap().as_deref(),
+    person_nodes::refusal(&TwoNodes, "gone", unmarked, false).await.unwrap().as_deref(),
     Some(
       "gone is no node the node service keeps: name one the console's node screen lists, or join the machine \
        to the hub first"
     )
+  );
+}
+
+// "an account reaches the nodes its records name, and the administrator's account reaches the platform's
+// shared nodes besides, in the node list's own order"
+#[tokio::test]
+async fn an_account_reaches_its_records_nodes_and_the_administrator_reaches_the_shared_ones_besides() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  person_nodes::set(db, "7", "box", marks(false, false)).await.unwrap().unwrap();
+  person_nodes::set(db, "1", "pc-7", marks(false, false)).await.unwrap().unwrap();
+
+  assert_eq!(person_nodes::reached(db, &TwoNodes, "7", false).await.unwrap(), ["box"]);
+  assert_eq!(
+    person_nodes::reached(db, &TwoNodes, "8", false).await.unwrap(),
+    Vec::<String>::new(),
+    "an account no record names reaches nothing of anyone's"
+  );
+  // The administrator reaches its own records' nodes and the shared ones besides, the reserved node among
+  // them, in the node service's order; a node another account's record names stays that account's.
+  assert_eq!(person_nodes::reached(db, &TwoNodes, "1", true).await.unwrap(), ["engine", "pc-7"]);
+  assert_eq!(
+    person_nodes::reached(db, &TwoNodes, "1", false).await.unwrap(),
+    ["pc-7"],
+    "without the administrator's account a plain account reaches its records alone"
+  );
+
+  person_nodes::clear(db, "7").await.unwrap();
+
+  assert_eq!(
+    person_nodes::reached(db, &TwoNodes, "1", true).await.unwrap(),
+    ["box", "engine", "pc-7"],
+    "a node whose last record went stands shared"
+  );
+}
+
+// "a node a unit holds is the unit's, shared to nobody, until an account is designated onto it"
+#[tokio::test]
+async fn a_unit_s_node_is_shared_to_nobody_and_reached_only_by_its_designated_accounts() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  person_nodes::give_unit(db, 11, "box").await.unwrap().unwrap();
+  person_nodes::set(db, "7", "box", marks(true, false)).await.unwrap().unwrap();
+
+  assert_eq!(person_nodes::reached(db, &TwoNodes, "7", false).await.unwrap(), ["box"]);
+  assert_eq!(
+    person_nodes::reached(db, &TwoNodes, "1", true).await.unwrap(),
+    ["engine", "pc-7"],
+    "the administrator's shared reach skips a node a unit holds"
   );
 }
 

@@ -25,12 +25,19 @@ desktop coding agent whose models and tools are served from elsewhere.
   organisation's node takes them only where the organisation designates the administrator's account onto it. A
   node reached by mistake while working is another company's machine, so nothing reaches it by default. What
   the administrator's grant adds is the platform's own shared nodes (「Who reaches a node」).
+- **A record may name any node the node service keeps,** a hub node or one reached over SSH alone, such as a
+  person's own Linux box or this machine's entry. What a record places on the machine follows the machine: whose
+  record it is changes nothing. Two facts the node service tells narrow what any account's record may name. A node
+  it reserves for a service is the administrator's account's alone to hold, since a person holding one would turn a
+  platform machine into an owned node. And a node no hub link reaches is no PC, since a PC is reached through its
+  hub link (「A person's PC」): such a record lends its account its reach alone and carries neither `own` nor
+  `default`.
 - **This machine stands as a node of its own,** the node service's entry for it, and the administrator's account
-  owns it by a record like any other: the administrator's account is the one account whose record may name a node
-  the node service keeps that is no hub node, such as this machine's SSH entry, since that record places no run
-  (its runs stand on its isolation node, 「Which node is a person's」) and only says whose the machine is. The road
-  is `bmo-agency node person add <administrator's account> <node> --own`, or the same `PUT
-  /person-nodes/{ownerAccount}` from the console (`docs/api.md`, 「person-nodes」).
+  owns it by a record like any other: the administrator's account is the one account whose record may mark a
+  node the node service keeps that is no hub node `own`, such as this machine's SSH entry, since its own machine
+  is this one (its runs stand on its isolation node, 「Which node is a person's」). The road is `bmo-agency node
+  person add <administrator's account> <node> --own`, or the same `PUT /person-nodes/{ownerAccount}` from the
+  console (`docs/api.md`, 「person-nodes」).
 
 ## An organisation's nodes
 
@@ -64,10 +71,11 @@ desktop coding agent whose models and tools are served from elsewhere.
   `docs/accounts.md`, 「Invitations and a person's machine」). An account has one own node, and may be
   **designated** onto further nodes besides it: an account holds one record a node it stands on, many accounts
   stand on one node and one account on many, each set and taken away on its own by the callers 「An
-  organisation's nodes」 names (`docs/api.md`, 「person-nodes」), and each names a node the node service keeps
-  as a hub node, or for the administrator's account any node it keeps (「Shared nodes and owned nodes」). The
-  node service lists them as any hub nodes (`docs/work-nodes.md`, 「In herdr」). A node one account holds as its
-  own is its alone until its owner names another: no other account, the administrator's call included, takes it
+  organisation's nodes」 names (`docs/api.md`, 「person-nodes」), and each names a node the node service keeps that
+  it reserves for no service, a hub node or one reached over SSH alone (「Shared nodes and owned nodes」). The
+  node service lists a person's own machine among its hub nodes, as any other's (`docs/work-nodes.md`, 「In
+  herdr」). A node one account holds as its own is its alone until its owner names another: no other account, the
+  administrator's call included, takes it
   as its own, and a further account comes onto it only co-owned, on the owner's own call.
 - **An account has one default node among its records,** marked `default`, set by the same callers as the record;
   where it marks none, its own node stands in for it, else its newest designation. The default node is the
@@ -154,11 +162,13 @@ desktop coding agent whose models and tools are served from elsewhere.
 - **An add on a node the account already stands on is refused,** pointing to set; **a set on a record that does
   not stand is refused,** pointing to add, and so is a set naming no mark; a show or a removal of a record that
   does not stand is refused naming the account and the node, pointing to the account's listing.
-- **The verb is the deployment's own call,** on the store: an add or a set is refused where the node is no hub
-  node the node service keeps reserved for no service (for the administrator's account any node it keeps), where
-  a unit holds the node, whose designations go through `PUT /person-nodes/{ownerAccount}` (「An organisation's
-  nodes」), and where another account's record names the node and the two are not both co-owned (「Several accounts
-  on one node」); each refusal says the step past it.
+- **The verb is the deployment's own call,** on the store: an add or a set is refused where the node service keeps
+  no node of that name, where it reserves the node for a service and the account named is no administrator's,
+  where the record marks `own` or `default` on a node no hub link reaches and the account named is no
+  administrator's, whose records place no run (「Shared nodes and owned nodes」), where a unit holds the node, whose
+  designations go through `PUT /person-nodes/{ownerAccount}` (「An organisation's nodes」), and where another
+  account's record names the node and the two are not both co-owned (「Several accounts on one node」); each refusal
+  says the step past it.
 - **The tools ask the routes as the deployment** (`docs/tools.md`, 「The person-node tools」), for the owner's
   supervisors alone, and carry the routes' refusals.
 
@@ -837,6 +847,11 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
   control port for each run with the run's caller named as `agent`, and takes the node's owners alone from the
   answer (the node service's `docs/nodes.md`, 「A person's node」). A run of an account's seat whose record is held
   under no name agency knows names no account, so it reaches no node at all, its own account's included.
+- **One read gives a whole account's reach,** `GET /nodes/reach?account=<id>` (`docs/api.md`, 「person-nodes」): the
+  names of every node the account reaches, every node its records name and, where the account is the
+  administrator's, the platform's shared nodes besides, in the node service's own order. A service above that must
+  know what one account reaches asks this read instead of reckoning it from a listing, so the rule stands in agency
+  alone.
 - **The hub's settings file is read by the units that reach a hub, and by no agent:** the node tool, run by the
   tool host for a call a caller makes; agency's server and its node verbs, for a PC's workplace and its link; and
   the node service, for its checks, its readings and the runs units make through it, reading the hub's control

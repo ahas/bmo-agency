@@ -5652,8 +5652,9 @@ pub struct ClaudeLoginCode {
   pub code: String,
 }
 
-/// The body that sets one node of an account: a hub node the node service keeps, any node it keeps for the
-/// administrator's account, and the record's marks, each false where left out.
+/// The body that sets one node of an account: a node the node service keeps that it reserves for no
+/// service, a hub node or one reached over SSH alike, and the record's marks, each false where left out.
+/// The `own` and `default` marks place a run, so they stand where a hub link can carry it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonNodeAsk {
@@ -5695,6 +5696,17 @@ pub struct UnitNodeList {
 #[serde(rename_all = "camelCase")]
 pub struct UnitNodeAsk {
   pub node: String,
+}
+
+/// NodeReach: the nodes one account reaches, which a service above reads in one call instead of restating
+/// the rule: the nodes its records name, and the platform's shared nodes besides where the account is the
+/// administrator's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeReach {
+  pub account: String,
+  /// The node names the account reaches, in the node service's own order.
+  pub nodes: Vec<String>,
 }
 
 /// NodeAccess: whether a caller reaches a node, as the node service's tool asks it before it runs a command there.

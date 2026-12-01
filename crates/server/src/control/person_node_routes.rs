@@ -206,8 +206,8 @@ fn marks_in(body: &Value) -> Result<Marks, Refused> {
   })
 }
 
-/// `PUT /person-nodes/{ownerAccount}`: one node of an account set, a hub node the node service keeps, any node it
-/// keeps for the administrator's account, on a call the node lets set it.
+/// `PUT /person-nodes/{ownerAccount}`: one node of an account set, a node the node service keeps that it
+/// reserves for no service, its marks placed within what the node can hold, on a call the node lets set it.
 pub struct SetPersonNode;
 
 impl Route for SetPersonNode {
@@ -222,9 +222,10 @@ impl Route for SetPersonNode {
     let marks = marks_in(&body)?;
     let administrators = crate::account_isolation::is_administrator(&call.ground().db, &account).await?;
 
-    if let Some(why) = person_nodes::refusal(call.ground().peers.node.as_ref(), &node, administrators)
-      .await
-      .map_err(unanswered)?
+    if let Some(why) =
+      person_nodes::refusal(call.ground().peers.node.as_ref(), &node, marks, administrators)
+        .await
+        .map_err(unanswered)?
     {
       return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("not-a-hub-node"));
     }
@@ -307,6 +308,38 @@ impl Route for NodeAccess {
 
 crate::moved!(NodeAccess);
 
+/// `GET /nodes/reach?account=`: the nodes one account reaches, the whole rule of `docs/person-nodes.md`,
+/// 「Who reaches a node」 in one read for a service above that lists machines for a person: the nodes its
+/// records name, and the platform's shared nodes besides where the account is the administrator's, in the
+/// node service's own order.
+pub struct NodeReach;
+
+impl Route for NodeReach {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/nodes/reach";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let no_account = || {
+      Refused::new(StatusCode::BAD_REQUEST, "account must be a positive decimal account id")
+        .with_code("bad-request")
+    };
+    let account = given(&call, "account").ok_or_else(no_account)?;
+
+    if account.parse::<i64>().ok().filter(|id| *id > 0).is_none() {
+      return Err(no_account());
+    }
+
+    let administrator = crate::account_isolation::owners_own(&call.ground().db, &account).await?;
+    let nodes =
+      person_nodes::reached(call.store(), call.ground().peers.node.as_ref(), &account, administrator)
+        .await?;
+
+    Ok(answer(StatusCode::OK, json!({ "account": account, "nodes": nodes })))
+  }
+}
+
+crate::moved!(NodeReach);
+
 fn unit_of(call: &Call) -> Result<i64, Refused> {
   call
     .param("unit")
@@ -371,9 +404,10 @@ impl Route for SetUnitNode {
     let body = call.body().await?;
     let node = node_in(&body)?;
 
-    if let Some(why) = person_nodes::refusal(call.ground().peers.node.as_ref(), &node, true)
-      .await
-      .map_err(unanswered)?
+    if let Some(why) =
+      person_nodes::refusal(call.ground().peers.node.as_ref(), &node, person_nodes::Marks::default(), true)
+        .await
+        .map_err(unanswered)?
     {
       return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("not-a-hub-node"));
     }

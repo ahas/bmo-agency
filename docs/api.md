@@ -2257,6 +2257,7 @@ where the shell stands in an agent's program, else the owner.
 | PUT | `/person-nodes/{ownerAccount}` | One node an account stands on set, beside the ones its other records name: `node`, `coOwned`, `own` and `default`, each false where left out. |
 | DELETE | `/person-nodes/{ownerAccount}` | An account's node records, all of them, taken away; `?node=` takes one away. |
 | GET | `/nodes/{nodeName}/access` | Whose a node is and whether a caller reaches it: its owners, whether it is shared, the units holding it, the caller's account and the administrator's grant. |
+| GET | `/nodes/reach` | The node names one account reaches, `?account=`: its records' nodes, plus the platform's shared nodes where it is the administrator's account. |
 
 - **An account's nodes are the owned nodes it is an owner of** (`docs/person-nodes.md`, 「Shared nodes and owned
   nodes」 and 「Which node is a person's」): an account holds one record a node — its **own node**, the machine bound
@@ -2281,9 +2282,12 @@ where the shell stands in an agent's program, else the owner.
   (`docs/tools.md`, 「The person-node tools」).
 - **A body may name `coOwned` as `shared`,** the mark's older name, read the same; a body naming both with
   different values is 400.
-- **The node is one the node service keeps as a hub node reserved for no service,** or, for the administrator's
-  account, any node it keeps reserved for no service, since such a record places no run: another is 422
-  `not-a-hub-node`, and a node service that cannot answer is 502 `upstream-failed`. Taking away a record no
+- **The node is any node the node service keeps that it reserves for no service,** a hub node or one reached over
+  SSH alike, as `docs/person-nodes.md` 「Shared nodes and owned nodes」 tells it. A node the service reserves for a
+  service is the administrator's account's alone to hold. A record naming a node no hub link reaches lends its
+  account its reach and is no PC of its, so it carries neither `own` nor `default` unless the account is the
+  administrator's, whose own machine is this one. A record naming anything else is
+  422 `not-a-hub-node`, and a node service that cannot answer is 502 `upstream-failed`. Taking away a record no
   account holds is 404 `not-found`.
 - **Who may set a record is the node's** (`docs/person-nodes.md`, 「An organisation's nodes」). The caller is the
   person `Owner-Key` names, judged as that person here and as the administrator where the key names the
@@ -2330,6 +2334,16 @@ where the shell stands in an agent's program, else the owner.
   names. `agent` may stand out, and the node service's owners' read leaves it out: the answer then holds no
   caller — `account` and `agent` null, `administrator` and `reaches` false — and the `owners` alone say whose the
   node is.
+- **`GET /nodes/reach?account=` answers the whole reach of one account in one read,** for a service above that must
+  judge what an account reaches without restating the rule (`docs/person-nodes.md`, 「Who reaches a node」).
+  `account` is the account's decimal id, and the answer is `account`, that id, and `nodes`, the names of the nodes
+  the account reaches: every node of the node service's list the account's records name and, where the account is
+  the administrator's, the platform's shared nodes besides, a node no record and no unit names, the nodes the
+  platform's own services stand on among them. They come in the node service's own order, and one it keeps no
+  longer is left out of them. The route answers on the control token as every other route here, for any account
+  named, and judges no caller of its own; it answers nothing else about the account. An `account` that is no
+  positive whole number, or none, is 400 `bad-request`, and a node service that cannot answer 502
+  `upstream-failed`.
 - **The administrator's grant is written into the records agency issues** (`docs/tools.md`, 「The session record」):
   a record held under the name of a supervisor of the administrator's account holds each grant
   `policy/person-nodes.toml` names, `node.admin`, which marks the holder the platform's operator and reaches the

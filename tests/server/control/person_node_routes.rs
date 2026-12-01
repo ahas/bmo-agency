@@ -4,6 +4,7 @@
 
 use agency_server::person_nodes;
 use bmo_agency_client::{NodeAccess, PersonNode, PersonNodeList};
+use serde_json::Value;
 
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
@@ -106,4 +107,35 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
     .collect();
 
   assert_eq!(read, vec![("7", "pc-7", true)], "a node connected and heard from just now is linked");
+}
+
+// "the reach read is asked with a whole account's id, and answers nothing without one it can read"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_reach_read_refuses_an_account_it_cannot_read() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let client = reqwest::Client::new();
+
+  for query in ["", "?account=", "?account=zero", "?account=0", "?account=-4", "?account=7-9"] {
+    let answer = client
+      .get(format!("http://127.0.0.1:{}/nodes/reach{query}", server.port))
+      .bearer_auth(token)
+      .send()
+      .await
+      .unwrap();
+    let asked = if query.is_empty() { "no account" } else { query };
+
+    assert_eq!(answer.status().as_u16(), 400, "{asked} is no account's id");
+    assert_eq!(
+      answer.json::<Value>().await.unwrap()["code"],
+      "bad-request",
+      "{asked} is refused by code"
+    );
+  }
 }

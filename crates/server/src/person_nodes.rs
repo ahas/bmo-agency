@@ -7,6 +7,7 @@
 //! sharing one node, each under a root of its own (「Several accounts on one node」); and who reaches a node (「Who
 //! reaches a node」).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
@@ -162,6 +163,14 @@ pub struct Marks {
   pub default: bool,
 }
 
+impl Marks {
+  /// Whether the marks name the node the account's PC: `own` names the account's own machine and `default`
+  /// marks the PC its programs reach first.
+  pub fn names_pc(self) -> bool {
+    self.own || self.default
+  }
+}
+
 /// One node of an account set, beside the ones its other records name: `own` marks it the account's own
 /// machine, which the account has one of; any other record is a designation, the account onto a node it may
 /// co-own with others; `default` marks the node its runs are placed on, clearing the mark on its others. Why it
@@ -305,13 +314,16 @@ pub async fn clear_one(db: &DatabaseConnection, account: &str, node: &str) -> Re
   )
 }
 
-/// Why a node cannot be an account's, or none where the node service keeps it as a hub node reserved for no
-/// service: a person's machine. For the administrator's account, `any_kind`, any node the service keeps will do,
-/// one reserved for a service among them, since its records place no run and only say which machines it owns.
+/// Why a node cannot stand in an account's record with the marks given, or none where it can. The node service
+/// keeps the node; a node it reserves for a service is the administrator's account's alone to hold, since a
+/// person holding one would turn a platform machine into an owned node; and a node no hub link reaches is no PC,
+/// so a record naming one carries neither `own` nor `default` unless the account is the administrator's, whose
+/// own machine is this one. `administrator` is whether they are.
 pub async fn refusal(
   nodes: &dyn NodeService,
   node: &str,
-  any_kind: bool,
+  marks: Marks,
+  administrator: bool,
 ) -> Result<Option<String>, PeerFault> {
   let kept = nodes.node_reads().await?.into_iter().find(|read| read.name == node);
 
@@ -320,20 +332,65 @@ pub async fn refusal(
       "{node} is no node the node service keeps: name one the console's node screen lists, or join the machine to the \
        hub first"
     )),
-    Some(read) if read.kind != NodeKind::Jake && !any_kind => Some(format!(
-      "{node} is no hub node, so it is no person's machine: name a hub node the console's node screen lists, \
-         or join the machine to the hub first"
-    )),
-    // The administrator's account holds any node the service keeps, the ones it reserved for a service among
-    // them: its records place no run and only say which machines it owns.
-    Some(_) if any_kind => None,
-    Some(read) => read.role.map(|role| {
-      format!(
-        "{node} is reserved for {role}, so it is no person's machine: name another hub node; only the \
+    // The administrator's account holds a node reserved for a service, which no other account may, and marks
+    // this machine's entry as its own. A PC is reached through its hub link; a node reached over SSH alone lends
+    // its account reach by itself.
+    Some(read) if !administrator => match read.role {
+      Some(role) => Some(format!(
+        "{node} is reserved for {role}, so it is no account's own machine: name another node; only the \
            administrator frees a reserved node"
-      )
-    }),
+      )),
+      None if read.kind != NodeKind::Jake && marks.names_pc() => Some(format!(
+        "{node} is no hub node, so it is no PC of the account: a record naming it carries neither `own` nor \
+           `default`; name a hub node the console's node screen lists for that mark, or hold {node} unmarked"
+      )),
+      None => None,
+    },
+    Some(_) => None,
   })
+}
+
+/// The nodes `account` reaches, in the node service's own order: every node the account's records name, and
+/// where `administrator` the platform's shared nodes besides, a node no account's record and no unit's names.
+/// A node the list no longer keeps is left out. This is the whole reach rule of `docs/person-nodes.md`,
+/// 「Who reaches a node」, read at once by a service above that lists machines for a person.
+pub async fn reached(
+  db: &DatabaseConnection,
+  nodes: &dyn NodeService,
+  account: &str,
+  administrator: bool,
+) -> Result<Vec<String>, Refusal> {
+  let records = names(
+    all(
+      db,
+      r#"SELECT "node" FROM "person_nodes" WHERE "owner_account" = $1"#,
+      vec![account.into()],
+    )
+    .await?,
+  )?;
+  let named = names(all(db, r#"SELECT DISTINCT "node" FROM "person_nodes""#, vec![]).await?)?;
+  let held = names(all(db, r#"SELECT DISTINCT "node" FROM "unit_nodes""#, vec![]).await?)?;
+
+  Ok(
+    nodes
+      .node_reads()
+      .await?
+      .into_iter()
+      .filter(|read| {
+        records.contains(&read.name)
+          || (administrator && !named.contains(&read.name) && !held.contains(&read.name))
+      })
+      .map(|read| read.name)
+      .collect(),
+  )
+}
+
+/// The `node` column of each row, as one set.
+fn names(rows: Vec<sea_orm::QueryResult>) -> Result<BTreeSet<String>, Refusal> {
+  rows
+    .iter()
+    .map(|row| row.try_get("", "node").map_err(Refusal::from))
+    .collect::<Result<BTreeSet<String>, _>>()
 }
 
 /// The node each supervisor stands on, by name: its owner account's isolation node, none for a supervisor of a unit

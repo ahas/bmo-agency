@@ -212,9 +212,9 @@ async fn standing(db: &DatabaseConnection, account: &str, node: &str) -> Result<
     .ok_or_else(|| not_found(account, node))
 }
 
-/// The record written with the marks given, where the node may be the account's: a hub node the node service keeps
-/// reserved for no service, any node it keeps for the administrator's account, no unit's node, and none another
-/// account's record holds unless both are co-owned.
+/// The record written with the marks given, where the node may be the account's: a node the node service keeps
+/// that it reserves for no service, a node no hub link reaches held unmarked unless the account is the
+/// administrator's, no unit's node, and none another account's record holds unless both are co-owned.
 async fn written(
   db: &DatabaseConnection,
   nodes: &dyn NodeService,
@@ -225,7 +225,7 @@ async fn written(
   let administrators = crate::account_isolation::is_administrator(db, account).await.map_err(refused)?;
   let unanswered = |fault: crate::peers::PeerFault| VerbError::Refused(fault.to_string());
 
-  if let Some(why) = person_nodes::refusal(nodes, node, administrators).await.map_err(unanswered)? {
+  if let Some(why) = person_nodes::refusal(nodes, node, marks, administrators).await.map_err(unanswered)? {
     return Err(VerbError::Refused(why));
   }
 

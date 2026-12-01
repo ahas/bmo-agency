@@ -3069,6 +3069,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/nodes/reach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for the administrator's account. */
+        get: operations["getNodeReach"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/nodes/{nodeName}/access": {
         parameters: {
             query?: never;
@@ -7769,8 +7786,9 @@ export interface components {
             linked: boolean;
         };
         /**
-         * @description The body that sets one node of an account: a hub node the node service keeps, any node it keeps for the
-         *     administrator's account, and the record's marks, each false where left out.
+         * @description The body that sets one node of an account: a node the node service keeps that it reserves for no
+         *     service, a hub node or one reached over SSH alike, and the record's marks, each false where left out.
+         *     The `own` and `default` marks place a run, so they stand where a hub link can carry it.
          */
         PersonNodeAsk: {
             node: string;
@@ -8357,6 +8375,16 @@ export interface components {
             /** Format: int64 */
             at: number;
             note: string;
+        };
+        /**
+         * @description NodeReach: the nodes one account reaches, which a service above reads in one call instead of restating
+         *     the rule: the nodes its records name, and the platform's shared nodes besides where the account is the
+         *     administrator's.
+         */
+        NodeReach: {
+            account: string;
+            /** @description The node names the account reaches, in the node service's own order. */
+            nodes: string[];
         };
         /** @description NodeAccess: whether a caller reaches a node, as the node service's tool asks it before it runs a command there. */
         NodeAccess: {
@@ -16535,6 +16563,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["AppRefused"];
+        };
+    };
+    getNodeReach: {
+        parameters: {
+            query: {
+                account: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeReach"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            502: components["responses"]["UpstreamFailed"];
         };
     };
     getNodeAccess: {
