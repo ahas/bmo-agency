@@ -190,6 +190,7 @@ impl Gate for PublishedGate {
       let ask = TranslationAsk {
         language: language.to_owned(),
         originals,
+        note: None,
       };
 
       self.client.translate(&ask).await.map(|answer| answer.readings).map_err(fault)

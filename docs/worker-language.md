@@ -89,6 +89,12 @@ screens, the rooms — is read in the owner's language by the units that show it
   translated as words handed to it, and its questions and reports are a worker's own.
 - **A co-work step's prompt** is composed by the job unit, which translates what it carries before it
   enqueues the step; an earlier stage's result is a co-worker's own English and passes untouched.
+- **The worker ask translates the task it hands a run.** `bmo/worker_ask` asks the gate for the English of
+  its words, as the chat line's record names the gate, before the run's turn goes in, bounded at two minutes
+  since the gate's translator works through a queue; words in the Latin script ask nothing. A reading the gate
+  rendered only in part goes in as it answered, and words it did not answer in time, or a record naming no
+  gate, go in as written; each is told once on the tool's error stream, and the ask is never refused for its
+  language (「The worker ask」 in `docs/tools.md`).
 - **No translation for a job's prompt.** Whoever hands a job its prompt, agency hands it to the
   worker as written. A part in another language that a person handed
   over anyway reaches the worker as written, and the worker reads it as it stands.

@@ -10,8 +10,9 @@ refused for being busy.
 
 ## Arguments
 
-- `words` (required): the task, in English, as the worker run is given it. The run never sees this conversation:
-  say everything it needs.
+- `words` (required): the task, written in English, as the worker run is given it. Words in another language are
+  put into English through the platform's translator before the run reads them, never refused. The run never sees
+  this conversation: say everything it needs.
 - `folder`: the absolute path the run works in, made if it does not exist. default: your scratch workspace. Name a
   repository's checkout only in the owner's own turn; a checkout on another node cannot be named.
 - `app`: a personal app of the person you serve, by its name (a lower-case letter, then lower-case letters, digits

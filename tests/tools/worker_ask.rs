@@ -23,6 +23,7 @@ struct Asked {
   started: Option<Value>,
   turned: Option<(String, Value)>,
   finished: Vec<Value>,
+  translated: Option<Value>,
 }
 
 #[derive(Clone)]
@@ -104,6 +105,13 @@ async fn lines(State(stub): State<Stub>) -> Json<Value> {
   ] }))
 }
 
+// A stand-in gate reading every original into the one English text, keeping what it was asked.
+async fn translations(State(stub): State<Stub>, Json(body): Json<Value>) -> Json<Value> {
+  stub.asked.lock().unwrap().translated = Some(body);
+
+  Json(json!({ "readings": [{ "text": "Add a file named notes.md.", "whole": true }] }))
+}
+
 async fn server(stub: Stub) -> Api {
   let app = Router::new()
     .route("/repositories", get(repositories))
@@ -112,6 +120,7 @@ async fn server(stub: Stub) -> Api {
     .route("/sessions", post(start))
     .route("/sessions/{id}/turns", post(turn))
     .route("/log/agents/{name}/lines", get(lines))
+    .route("/translations", post(translations))
     .with_state(stub);
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
@@ -313,4 +322,36 @@ async fn agency_is_asked_where_the_data_roots_env_file_names_it() {
   ask_with(&api, &session(agency.root.path()), input).await;
 
   agency.assert_asked_under_the_files_token();
+}
+
+#[tokio::test]
+async fn korean_words_reach_the_run_in_english_through_the_gate_the_record_names() {
+  let home = tempfile::tempdir().unwrap();
+  let folder = home.path().join("scratch");
+  std::fs::create_dir_all(&folder).unwrap();
+  let stub = stub(&folder, 0);
+  let held = stub.asked.clone();
+  let api = server(stub).await;
+  let token = home.path().join("gate.token");
+  std::fs::write(&token, "gate-token").unwrap();
+  let mut session = session(home.path());
+  session
+    .variables
+    .insert("BMO_GATE_URL".to_owned(), format!("http://127.0.0.1:{}", api.control.port));
+  session
+    .variables
+    .insert("BMO_GATE_TOKEN_FILE".to_owned(), token.to_string_lossy().into_owned());
+  // Korean words, their syllables counted out rather than written into the test.
+  let korean: String = (0..5).map(|at| char::from_u32(0xac00 + at * 29).unwrap()).collect();
+
+  ask_with(&api, &session, asked(&korean, &folder)).await;
+
+  let held = held.lock().unwrap();
+  let translated = held.translated.clone().unwrap();
+  let (_, turn) = held.turned.clone().unwrap();
+
+  assert_eq!(translated["language"], "en");
+  assert_eq!(translated["originals"][0], korean.as_str());
+  assert!(turn["prompt"].as_str().unwrap().ends_with("\n\nAdd a file named notes.md."), "{turn}");
+  assert!(!turn["prompt"].as_str().unwrap().contains(&korean), "{turn}");
 }

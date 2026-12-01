@@ -323,14 +323,15 @@ pub async fn ask_with(api: &Api, session: &Session, input: AskInput) -> Answer {
   }
 
   let since = now_ms();
+  let words = english(session, input.words.trim()).await;
   let prompt = match (&guide, &input.app) {
     (Some(guide), Some(app)) => format!(
       "Work in {}, the folder of the personal app {}, and follow the guide below.\n\n{}\n\n{guide}",
       folder.display(),
       app.trim(),
-      input.words.trim()
+      words
     ),
-    _ => format!("Work in {}.\n\n{}", folder.display(), input.words.trim()),
+    _ => format!("Work in {}.\n\n{words}", folder.display()),
   };
   let turned = ok(
     api
@@ -520,4 +521,74 @@ fn now_ms() -> i64 {
   std::time::SystemTime::now()
     .duration_since(std::time::UNIX_EPOCH)
     .map_or(0, |since| since.as_millis() as i64)
+}
+
+/// The longest the gate is waited on for the English of an ask's words; its translator works through a queue.
+pub const GATE_CEILING: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The words a run is handed, in English (docs/tools.md, 「The worker ask」): words in the Latin script as written,
+/// and any other as the gate the record names reads them into English, else as written, each outcome told once on
+/// the error stream. Never refused for its language.
+pub async fn english(session: &Session, words: &str) -> String {
+  let latin = words.chars().filter(|letter| letter.is_alphabetic()).all(
+    |letter| matches!(letter, 'a'..='z' | 'A'..='Z' | '\u{00c0}'..='\u{024f}' | '\u{1e00}'..='\u{1eff}'),
+  );
+
+  if latin {
+    return words.to_owned();
+  }
+
+  match gate_reading(session, words).await {
+    Ok((text, true)) => {
+      eprintln!("worker_ask: the words were put into English by the gate");
+      text
+    }
+    Ok((text, false)) => {
+      eprintln!("worker_ask: the words were put into English only in part by the gate");
+      text
+    }
+    Err(why) => {
+      eprintln!("worker_ask: the words go as written: {why}");
+      words.to_owned()
+    }
+  }
+}
+
+// The gate's reading of `words` into English and whether it is whole, at the address and with the token file the
+// record names, else this process's environment.
+async fn gate_reading(session: &Session, words: &str) -> Result<(String, bool), String> {
+  let named = |name: &str| {
+    session
+      .variables
+      .get(name)
+      .cloned()
+      .or_else(|| std::env::var(name).ok())
+      .map(|value| value.trim().to_owned())
+      .filter(|value| !value.is_empty())
+  };
+  let address = named("BMO_GATE_URL").ok_or("the record names no gate in BMO_GATE_URL")?;
+  let token_file =
+    named("BMO_GATE_TOKEN_FILE").ok_or("the record names no gate token in BMO_GATE_TOKEN_FILE")?;
+  let token = std::fs::read_to_string(&token_file)
+    .map_err(|why| format!("the gate's token file could not be read: {why}"))?;
+  let answer = reqwest::Client::new()
+    .post(format!("{}/translations", address.trim_end_matches('/')))
+    .bearer_auth(token.trim())
+    .json(&json!({ "language": "en", "originals": [words] }))
+    .timeout(GATE_CEILING)
+    .send()
+    .await
+    .map_err(|why| format!("the gate did not answer: {why}"))?;
+
+  if !answer.status().is_success() {
+    return Err(format!("the gate answered {}", answer.status()));
+  }
+
+  let body: Value = answer.json().await.map_err(|why| format!("the gate's answer is no reading: {why}"))?;
+  let reading = &body["readings"][0];
+
+  match (reading["text"].as_str(), reading["whole"].as_bool()) {
+    (Some(text), Some(whole)) => Ok((text.to_owned(), whole)),
+    _ => Err("the gate's answer is no reading".to_owned()),
+  }
 }

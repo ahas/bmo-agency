@@ -221,6 +221,11 @@ here.
   workspace under the data root where neither is named, made on first use; a repository's checkout may be named
   only in the owner's turn, and the run is then handed that repository's own (`docs/repositories.md`, 「What a
   run in a repository is handed」).
+- **Its words reach the run in English.** Words holding a letter outside the Latin script are asked of the gate
+  the record names in `BMO_GATE_URL` and `BMO_GATE_TOKEN_FILE`, into English, bounded at two minutes; what the
+  gate answered goes into the run's turn, and the words as written where it answered nothing in time or the
+  record names no gate, each told once on the tool's error stream (`docs/worker-language.md`, 「What agency
+  translates on the way in」). The slot's title keeps the words as written.
 - **An app names a personal app of the person the session acts for** (`docs/person-nodes.md`, 「Personal apps」):
   its name, a lower-case letter, then lower-case letters, digits and `_`, which is the tool's and its entry's. The
   run works in that app's folder of 'my apps', `my-apps/<name>` under the data root, which the person's PC reads as
