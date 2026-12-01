@@ -478,8 +478,9 @@ pub async fn set_up_workplace(
   };
 
   // Bun, and every Claude Code release built on it, needs a processor with AVX: on one without, as a
-  // virtual machine on a generic processor type is, it crashes on its first line.
-  if shell.run("grep -q -w avx /proc/cpuinfo").await.code != 0 {
+  // virtual machine on a generic processor type is, it crashes on its first line. A sandbox that hides the kernel's
+  // files, as an isolation node's does, gives no processor to read, and bun's own run below says whether it runs.
+  if shell.run("! test -r /proc/cpuinfo || grep -q -w avx /proc/cpuinfo").await.code != 0 {
     missing.push("cpu: the node's processor offers no AVX, which bun and Claude Code need; a virtual machine takes it with a processor type that passes the host's through".into());
   } else if found(shell, &root, "bun").await
     && !shell.run(&with_path(&root, "bun -e 'console.log(6 * 7)'")).await.stdout.contains("42")

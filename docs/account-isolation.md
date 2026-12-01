@@ -12,8 +12,9 @@ every node shares are `docs/work-nodes.md`.
   account. They run as the owner's user, with what that user holds — its sudo, its docker, its home, the data root,
   the hub's settings file — and their supervisors hold the administrator's grant (「Who reaches a node」 in
   `docs/person-nodes.md`).
-- **Every other account works inside its own node alone:** its PC where its record names one, else its isolation
-  node on this machine (「The isolation node」 below). Nothing of it runs as the owner's user, on another account's
+- **Every other account works inside its own isolation node on this machine alone** (「The isolation node」 below),
+  whatever nodes its records name: a person's PC is a resource its programs reach through jake, its commands and its
+  files, and holds none of its sessions (`docs/person-nodes.md`, 「A person's PC」). Nothing of it runs as the owner's user, on another account's
   node, or on a work node of the deployment's.
 - **On this machine an account reads and writes inside its isolation space alone:** the home of the system user its
   isolation node runs as. A read or a write of anything outside it — the owner's home, the data root, the hub's

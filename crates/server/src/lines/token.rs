@@ -533,7 +533,7 @@ pub async fn runner_of(ground: &Ground, account: &str) -> Result<Option<Runner>,
     return Ok(Some(Runner::Command(words.to_vec())));
   }
 
-  let Some(node) = crate::person_nodes::node_of(&ground.db, account).await? else {
+  let Some(node) = crate::person_nodes::pc_of(&ground.db, account).await? else {
     return Ok(None);
   };
   let spec = node_link::spec::Spec::read(&roots.spec_path(&node)).ok();

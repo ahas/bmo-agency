@@ -79,12 +79,12 @@ desktop coding agent whose models and tools are served from elsewhere.
   agents nor judge what they run. Which node a run of an agent stands on is the agent's home
   (`docs/role-agents.md`, 「What an agent is」), chosen from the nodes of its account — its own machine and its
   designations — and, for an agent of no account, a node the administrator's account owns; where an agent names no
-  home and the run is not a job's at its worker's, the account's default node places it, else its own node, else
-  its newest designation.
+  home and the run is not a job's at its worker's, the account's isolation node places it, since a person's PC holds
+  no session (「A person's PC」).
 - **The administrator's account needs no records: its own node is this machine.** Its runs are the owner's own
   and stand here whatever records name it; its records say which nodes it owns, this machine's among them
-  (「Shared nodes and owned nodes」), and so where the agents of the deployment's own may stand. Any other account with no record waits on the node its invitation binds it to, its isolation
-  node standing in place until then (`docs/account-isolation.md`). So every account but the administrator's
+  (「Shared nodes and owned nodes」), and so where the agents of the deployment's own may stand. Any other account's runs stand on its isolation node on this machine
+  from the start, whatever its records name (`docs/account-isolation.md`). So every account but the administrator's
   comes to the platform with a node of its own.
 - **An account's runs go there and nowhere else:** a run of an agent of another account than the administrator's, or
   of a unit, that no home, default node or worker places on a node of its own is refused before it starts,
@@ -812,41 +812,27 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
   sessions that run as that user are the owner's and the deployment's own, which keep the whole machine
   (`docs/account-isolation.md`, 「The scope」): its supervisors reach through the tool the shared nodes and the
   nodes the administrator's account owns, and its role agents' and jobs' runs reach none through the tool while their shells
-  read the file. No session of any other account runs as that user: its runs stand on its PC, or on its isolation
+  read the file. No session of any other account runs as that user: its runs stand on its isolation
   node under a user of its own, which neither reads the file nor runs `sudo` or docker.
 
-## What the PC needs
+## A person's PC
 
-- **A Linux shell:** WSL on a Windows PC, a Linux PC as it stands. herdr and the programs run there, as on every work
-  node (「The workplace on a node」 in `docs/work-nodes.md`).
-- **jake, installed by the invitation,** and nothing else installed by hand: agency lays the workplace down through
-  jake — the tools, herdr, the programs and the data root — as setup lays one down on an SSH node.
-- **A user manager of its own that runs while nobody is logged in:** systemd in the Linux shell, with lingering on
-  for the person's account, since every long step and the far end run as units of it.
-- **bubblewrap in the Linux shell,** for the person's personal tools alone (「Personal tools on a PC」): the
-  `bubblewrap` package, which the setup installs where `sudo` asks no password, with unprivileged user namespaces on,
-  as WSL and most distributions have them.
-- **jake's agent offering the link's two ports to stream to:** the far end's mirror and herdr ports among its
-  stream ports, which are agency's policy (`policy/person-nodes.toml`). The agent listens on nothing for the link:
-  the ports a program on the PC reaches home through are the far end's own (「The link over jake」).
+- **A PC is a resource, never a workplace:** the account's sessions stand on its isolation node on this machine, and
+  its programs reach the PC through jake — a command run there, a file sent or fetched (「Who reaches a node」). So a
+  PC needs jake alone, the desktop app's built-in agent or an install, and nothing else: no Linux shell, no WSL, no
+  user manager, no herdr and no Claude Code of agency's.
+- **Agency stands no workplace on a PC by itself,** and checks none: the process keeping the links stands up and
+  checks the isolation nodes and the deployment's own work nodes alone (`docs/work-nodes.md`, 「The link」). A
+  workplace a PC already holds is left as it stands, its link kept while it is ready.
 
 ## The workplace on a PC
 
-`bmo-agency node work setup <node> --install`, `check` and `sync` stand, read and bring up a PC's workplace with
-the steps an SSH node's take (`docs/work-nodes.md`, 「The workplace on a node」), through the hub the node service
-names for the node: its control address, its settings file, and the agent's name, every request carrying a
-credential scoped to that agent (「Who reaches a node」).
-
-- **A person's PC is stood up by itself, with nobody's hand:** the process keeping the links (`docs/work-nodes.md`,
-  「The link」) starts the setup, with `--install`, as a unit of its own, `bmo-node-setup-<node>`, on the server's own
-  environment file, for every node an account's record names that its hub holds now (the node service answers it
-  up) and that has no workplace yet. So a person who joins by invitation has their PC's workplace laid down and its
-  link stood as soon as their machine is proven and attached, and a PC that was off waits for its agent to attach.
-- **One not ready is stood up again, not only checked:** once the policy's while (`policy/person-nodes.toml`) has
-  passed since the setup, sync or check that left it missing something, and while its hub holds it, the setup runs
-  again with `--install`, since a check installs nothing and a PC whose first setup was cut short — the agent going
-  away mid-step, a tool not yet installed — would otherwise stay missing for good. Its link stands once a setup finds
-  it ready, as for any workplace.
+`bmo-agency node work setup <node> --install`, `check` and `sync` still stand, read and bring up a PC's workplace by
+the administrator's own call, with the steps an SSH node's take (`docs/work-nodes.md`, 「The workplace on a node」),
+through the hub the node service names for the node: its control address, its settings file, and the agent's name,
+every request carrying a credential scoped to that agent (「Who reaches a node」). Such a workplace needs a Linux
+shell, WSL on a Windows PC, with a user manager running while nobody is logged in, bubblewrap for the person's
+personal tools, and jake's agent offering the link's two ports to stream to (`policy/person-nodes.toml`).
 
 - **A command goes through the hub whole, as bytes no shell on the way reads:** the hub is handed one line that
   decodes the command and gives it to the Linux shell, since an agent on a Windows PC hands its Linux shell a line

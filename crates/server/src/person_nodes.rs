@@ -84,11 +84,21 @@ pub async fn record_of<C: ConnectionTrait>(
   Ok(row.as_ref().map(of_row).transpose()?)
 }
 
-/// The node an account's runs stand on: its default node, else its own node, else the newest of the nodes its records
-/// name, else its isolation node;
-/// none for the administrator's account, whose runs are the owner's own (docs/account-isolation.md,
-/// 「The scope」).
+/// The node an account's runs stand on: its isolation node on this machine, whatever nodes its records name, since a
+/// person's PC is a resource its programs reach through jake and holds no session; none for the administrator's
+/// account, whose runs are the owner's own (docs/account-isolation.md, 「The scope」).
 pub async fn node_of<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<String>, Refusal> {
+  placed_for(db, Some(account), None).await
+}
+
+/// The PC an account's records name, a resource its programs reach and where its personal tools and its local AIs
+/// stand: its default node, else its own node, else the newest of the nodes its records name; none where they name
+/// none, and for the administrator's account (docs/person-nodes.md, 「A person's PC」).
+pub async fn pc_of<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<String>, Refusal> {
+  if crate::account_isolation::owners_own(db, account).await? {
+    return Ok(None);
+  }
+
   let row = one(
     db,
     r#"SELECT "node" FROM "person_nodes"
@@ -96,9 +106,8 @@ pub async fn node_of<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option
     vec![account.into()],
   )
   .await?;
-  let recorded = row.map(|row| row.try_get::<String>("", "node")).transpose()?;
 
-  placed_for(db, Some(account), recorded).await
+  Ok(row.map(|row| row.try_get::<String>("", "node")).transpose()?)
 }
 
 /// The node a supervisor's program stands on: the one its account's runs stand on, none for a supervisor of no
@@ -114,13 +123,14 @@ pub async fn supervisor_node<C: ConnectionTrait>(
   }
 }
 
-/// The node the runs of an account stand on, given the nodes its records name: the administrator's account
-/// stands on this machine and no record carries it away, its runs being the owner's own; for any other, the node
-/// its records place it on, else its isolation node; none for no account.
+/// The node the runs of an account stand on, whatever node its records or its agent's home name: the
+/// administrator's account stands on this machine, its runs being the owner's own; any other on its isolation node on
+/// this machine, since a person's PC is a resource and holds no session (docs/account-isolation.md, 「The scope」);
+/// none for no account.
 pub async fn placed_for<C: ConnectionTrait>(
   db: &C,
   account: Option<&str>,
-  recorded: Option<String>,
+  _recorded: Option<String>,
 ) -> Result<Option<String>, Refusal> {
   let Some(account) = account else { return Ok(None) };
 
@@ -128,7 +138,7 @@ pub async fn placed_for<C: ConnectionTrait>(
     return Ok(None);
   }
 
-  Ok(recorded.or_else(|| Some(crate::account_isolation::node_name(account))))
+  Ok(Some(crate::account_isolation::node_name(account)))
 }
 
 /// Why a record cannot name a node: another account's record names it, and the two are not both co-owned.

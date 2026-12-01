@@ -101,8 +101,13 @@ async fn an_account_s_nodes_are_set_kept_one_a_node_listed_and_taken_away() {
   );
   assert_eq!(
     person_nodes::node_of(db, "7").await.unwrap().as_deref(),
+    Some("account-7"),
+    "an account's runs stand on its isolation node whatever its records name"
+  );
+  assert_eq!(
+    person_nodes::pc_of(db, "7").await.unwrap().as_deref(),
     Some("pc-7"),
-    "the newest record places the account's runs"
+    "the newest record names the account's PC"
   );
   person_nodes::set(
     db,
@@ -117,9 +122,9 @@ async fn an_account_s_nodes_are_set_kept_one_a_node_listed_and_taken_away() {
   .unwrap()
   .unwrap();
   assert_eq!(
-    person_nodes::node_of(db, "7").await.unwrap().as_deref(),
+    person_nodes::pc_of(db, "7").await.unwrap().as_deref(),
     Some("box"),
-    "the default node places the account's runs, newer records or not"
+    "the default node is the account's PC, newer records or not"
   );
   person_nodes::set(
     db,
@@ -147,9 +152,9 @@ async fn an_account_s_nodes_are_set_kept_one_a_node_listed_and_taken_away() {
   assert!(person_nodes::clear_one(db, "7", "pc-7").await.unwrap());
   assert!(!person_nodes::clear_one(db, "7", "pc-7").await.unwrap());
   assert_eq!(
-    person_nodes::node_of(db, "7").await.unwrap().as_deref(),
+    person_nodes::pc_of(db, "7").await.unwrap().as_deref(),
     Some("box"),
-    "taking one node away leaves the account on its other"
+    "taking one node away leaves the account's PC its other"
   );
   assert_eq!(person_nodes::owners_of(db, "box").await.unwrap(), ["7"]);
   assert!(person_nodes::clear(db, "7").await.unwrap());
@@ -253,7 +258,7 @@ async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_no_account_or_
   let node =
     |name: &'static str| async move { AgentRow::supervisor_named(db, name).await.unwrap().unwrap().node };
 
-  assert_eq!(node("u7").await.as_deref(), Some("pc-7"));
+  assert_eq!(node("u7").await.as_deref(), Some("account-7"), "a PC holds no session");
   assert_eq!(
     node("u8").await.as_deref(),
     Some("account-8"),
@@ -266,13 +271,13 @@ async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_no_account_or_
       .await
       .unwrap()
       .iter()
-      .any(|row| row.name == "u7" && row.node.as_deref() == Some("pc-7"))
+      .any(|row| row.name == "u7" && row.node.as_deref() == Some("account-7"))
   );
   assert_eq!(
     supervisors_placed(db).await.unwrap(),
     [
       ("bmo".into(), None),
-      ("u7".into(), Some("pc-7".into())),
+      ("u7".into(), Some("account-7".into())),
       ("u8".into(), Some("account-8".into())),
       ("u9".into(), None)
     ]
@@ -301,7 +306,7 @@ async fn a_role_run_stands_on_its_seat_s_account_s_node_and_one_on_the_deploymen
     node: node.map(str::to_owned),
   };
 
-  assert_eq!(placed("coder-07").await.unwrap(), on(Some("7"), Some("pc-7")));
+  assert_eq!(placed("coder-07").await.unwrap(), on(Some("7"), Some("account-7")));
   assert_eq!(placed("coder-08").await.unwrap(), on(Some("8"), Some("account-8")));
   assert_eq!(placed("coder-01").await.unwrap(), on(None, None));
   assert_eq!(
@@ -497,10 +502,11 @@ async fn a_waiting_run_s_placement_is_read_from_the_present_records_and_a_role_r
   agency_server::apart_places::mark(&ground, &name, &session, Some("7")).unwrap();
   mark_place_on(&place, Some("pc-7"), "/work").unwrap();
 
-  assert_eq!(node("u7").await, Some(Some("pc-7".to_owned())));
+  // A place marked on the PC before is marked again on the isolation node, where the account's runs stand now.
+  assert_eq!(node("u7").await, Some(Some("account-7".to_owned())));
   assert_eq!(
     placed(&ground, &name).await.unwrap().map(|(_, node)| node),
-    Some(Some("pc-7".to_owned()))
+    Some(Some("account-7".to_owned()))
   );
 
   person_nodes::clear(db, "7").await.unwrap();
@@ -767,9 +773,9 @@ async fn a_role_session_s_turn_runs_as_the_seat_of_its_slot_one_asked_with_no_pa
     composed_as(seat, run_placed(db, Some("worker"), folder)).await.unwrap(),
     RunPlaced {
       account: Some("7".into()),
-      node: Some("pc-7".into()),
+      node: Some("account-7".into()),
     },
-    "run as its slot's seat, the turn stands on that seat's account's node"
+    "run as its slot's seat, the turn stands on that seat's account's isolation node"
   );
 }
 

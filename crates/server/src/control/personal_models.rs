@@ -107,7 +107,7 @@ async fn may_hold(ground: &Ground, account: i64) -> Result<(), Refused> {
 
 // The person's PC's link spec written again, so a local AI added, switched or removed is listened for at once.
 async fn respec(ground: &Ground, account: i64) {
-  if let Ok(Some(node)) = crate::person_nodes::node_of(&ground.db, &account.to_string()).await
+  if let Ok(Some(node)) = crate::person_nodes::pc_of(&ground.db, &account.to_string()).await
     && let Err(why) =
       crate::watches::links::write_node_spec(&ground.db, ground.peers.node.as_ref(), &ground.roots, &node)
         .await

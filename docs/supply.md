@@ -115,15 +115,16 @@ platform pays for takes it.
 - **A person's new login is named by agency** where the start names none: `claude-NN`, one past the highest
   number among every account's names, the platform's and other people's among them, which the person cannot see.
   A name the person gives that another account holds is refused 409 `name-taken`.
-- **A person with no node attached cannot sign in yet:** the start is refused 409 `node-not-attached` where the
-  node's link is not heard now, and 409 `node-not-ready` where it has no ready workplace yet, as while it is first
-  set up (`docs/person-nodes.md`, 「The workplace on a PC」).
+- **A sign-in runs on the person's isolation node on this machine,** never on their PC (`docs/person-nodes.md`,
+  「A person's PC」): the start is refused 409 `node-not-attached` where that node's link is not heard now, and 409
+  `node-not-ready` where it has no ready workplace yet, as while it is first stood up (`docs/account-isolation.md`,
+  「Standing it up」).
 - **The sign-in runs the workplace's own Claude Code,** `<root>/bin/claude-code/claude` (`docs/work-nodes.md`, 「The
   workplace on a node」), never a `claude` the person installed for themselves. Where it does not stand yet — the
   node's setup record names no copy, or the pane finds none at its path — the start is refused 409 `no-cli`,
-  saying Claude Code is not installed on the PC yet and is being installed, and the node's setup is started with
-  `--install` as a unit of its own (`docs/person-nodes.md`, 「The workplace on a PC」), so a start a few minutes
-  later finds it.
+  saying Claude Code is not installed on the node yet and is being installed, and the node's setup is started with
+  `--install` as a unit of its own (`docs/account-isolation.md`, 「Standing it up」), so a start a few minutes later
+  finds it.
 - **A new login that does not take leaves nothing on the node:** given up, refused, past its bound or never shown an
   address, its pane closes and the shell holding it takes the new login's directory away where the CLI wrote no
   login into it. A login signed in again keeps its directory whatever the sign-in came to.

@@ -1148,9 +1148,8 @@ pub async fn settle(
     }
   }
 
-  // A person's PC, a node an account's record names, is stood up apart from the server once its hub holds it: at
-  // once where it has no workplace, and again once a while has passed since what left it not ready, since a check
-  // installs nothing (docs/person-nodes.md, 「The workplace on a PC」).
+  // A person's PC, a node an account's record names, holds no workplace of the server's: its programs reach it
+  // through jake as a resource, so it is neither stood up nor checked here (docs/person-nodes.md, 「A person's PC」).
   let pcs: BTreeSet<String> = crate::person_nodes::every(db)
     .await
     .map_err(refused)?
@@ -1158,22 +1157,6 @@ pub async fn settle(
     .map(|record| record.node)
     .filter(|node| crate::account_isolation::Isolation::of_node(node).is_none())
     .collect();
-
-  for node in &pcs {
-    let due = match held.iter().find(|place| &place.node == node) {
-      None => true,
-      Some(place) => {
-        place.state != "ready"
-          && place.checked_at.is_none_or(|at| now - at >= PERSON_NODES.setup_again_seconds)
-      }
-    };
-
-    // A PC whose hub does not hold it now is not asked: its setup would fail at the first step, and it is stood up
-    // once its agent attaches.
-    if due && nodes.link_up(node).await.unwrap_or(false) && units.set_up(node).await {
-      settled.setting_up.push(node.clone());
-    }
-  }
 
   let deployed = deployed_commit(&roots.deploy);
 

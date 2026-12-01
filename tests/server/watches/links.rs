@@ -200,10 +200,9 @@ impl NodeService for HoldsPcs {
   }
 }
 
-// "a person's PC is stood up by itself once its hub holds it, and again past the while where it is left not ready"
+// "agency stands no workplace on a PC by itself, and checks none"
 #[tokio::test]
-async fn a_persons_pc_is_stood_up_by_itself_once_its_hub_holds_it_and_again_past_the_while_where_it_is_not_ready()
- {
+async fn a_persons_pc_is_neither_stood_up_nor_checked_and_another_hub_node_is_checked_again() {
   let scratch = Scratch::new().await;
   let trees = tempfile::tempdir().unwrap();
   let roots = Roots {
@@ -224,8 +223,8 @@ async fn a_persons_pc_is_stood_up_by_itself_once_its_hub_holds_it_and_again_past
   let now = chrono::Utc::now().timestamp();
   let again = policy::person_nodes::PERSON_NODES.setup_again_seconds;
 
-  // u6 is off, u7 newly joined with no workplace, u8 left missing longer ago than the while, u9 just now; u5 is a
-  // hub node no account's record names, left missing, which is checked again as any node is.
+  // u6 is off, u7 newly joined with no workplace, u8 left missing longer ago than the while, u9 just now: PCs all, none
+  // stood up; u5 is a hub node no account's record names, left missing, which is checked again as any node is.
   for (account, node) in [("6", "u6"), ("7", "u7"), ("8", "u8"), ("9", "u9")] {
     agency_server::person_nodes::set(
       db,
@@ -254,9 +253,9 @@ async fn a_persons_pc_is_stood_up_by_itself_once_its_hub_holds_it_and_again_past
   let units = Units::default();
   let settled = settle(db, &HoldsPcs, &units, &roots).await.unwrap();
 
-  assert_eq!(settled.setting_up, ["u7", "u8"], "the PCs held now, new or left missing past the while");
-  assert_eq!(*units.set_up.lock().unwrap(), ["u7", "u8"]);
-  assert_eq!(settled.checking, ["u5"], "a PC is stood up again rather than checked");
+  assert!(settled.setting_up.is_empty(), "a PC is a resource: no workplace is stood up on it");
+  assert!(units.set_up.lock().unwrap().is_empty());
+  assert_eq!(settled.checking, ["u5"], "a PC is not checked, a hub node no record names is");
   assert!(units.started.lock().unwrap().is_empty(), "no link stands on a workplace not ready");
 }
 
@@ -353,16 +352,11 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   assert!(!pc.env_keep.iter().any(|kept| kept.starts_with("ANTHROPIC_AUTH")));
   // An account's node asks its bridge for the policy's verbs alone (docs/person-nodes.md, 「Who reaches a node」).
   assert_eq!(pc.bridge_verbs.as_ref(), Some(&policy::person_nodes::PERSON_NODES.bridge_verbs));
-  // The supervisor's place goes there: its program sent, its running record brought back.
-  assert_eq!(place_node(&roots.place("u7-bmo")).as_deref(), Some("u7"));
-  assert!(pc.push.iter().any(|push| push.local == roots.place("u7-bmo")));
-  assert_eq!(
-    pc.folders,
-    ["/home/tester/node-root/data/supervisor-homes/u7-bmo"],
-    "its folder is made there, under the node's data root on a node its account alone owns"
-  );
-  assert!(pc.pull.iter().any(|landing| landing.local == roots.place("u7-bmo")
-    && landing.pull.remote == "/home/tester/node-root/data/agent-places/u7-bmo"));
+  // The supervisor's place goes to its account's isolation node, never to the PC, which holds no session
+  // (docs/person-nodes.md, 「A person's PC」).
+  assert_eq!(place_node(&roots.place("u7-bmo")).as_deref(), Some("account-7"));
+  assert!(!pc.push.iter().any(|push| push.local == roots.place("u7-bmo")));
+  assert!(pc.folders.is_empty(), "no supervisor's folder is made on a PC");
   assert!(pc.path_head[0].ends_with("node-root/bun/bin"));
   assert_eq!(place_node(&roots.place("worker")).as_deref(), Some("n1"));
 
@@ -533,13 +527,9 @@ async fn each_account_sharing_a_node_keeps_its_supervisors_folders_under_a_root_
 
   assert_eq!(own("u7-bmo"), "/home/tester/node-root/accounts/7/supervisor-homes/u7-bmo");
   assert_eq!(own("u8-bmo"), "/home/tester/node-root/accounts/8/supervisor-homes/u8-bmo");
-  let mut folders = pc.folders.clone();
-
-  folders.sort();
-  assert_eq!(folders, [own("u7-bmo"), own("u8-bmo")], "each folder is made under its account's root");
-  // The places stay in the node's data root, which every account on it shares.
-  assert!(pc.pull.iter().any(|landing| landing.local == roots.place("u8-bmo")
-    && landing.pull.remote == "/home/tester/node-root/data/agent-places/u8-bmo"));
+  // Neither account's supervisor stands on the shared PC: each stands on its own isolation node.
+  assert!(pc.folders.is_empty(), "no supervisor's folder is made on a shared PC");
+  assert!(!pc.pull.iter().any(|landing| landing.local == roots.place("u8-bmo")));
 }
 
 // A login lent to an account never stays on a PC other accounts share: the program standing there on it is let go
