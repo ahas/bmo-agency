@@ -105,14 +105,14 @@ impl Checkouts {
 }
 
 // A path's boundary: what may follow a directory's name where the text names that directory itself.
-const BOUNDARY: &str = r#"(?:[/\s"';&|)]|$)"#;
+pub(crate) const BOUNDARY: &str = r#"(?:[/\s"';&|)]|$)"#;
 
 fn trimmed(path: &str) -> &str {
   path.trim_end_matches('/')
 }
 
 // Whether a path lies inside a directory or is the directory itself.
-fn within(path: &str, root: &str) -> bool {
+pub(crate) fn within(path: &str, root: &str) -> bool {
   let root = trimmed(root);
 
   path == root || path.starts_with(&format!("{root}/"))
@@ -120,7 +120,7 @@ fn within(path: &str, root: &str) -> bool {
 
 // A word read from the directory `at`: joined to it where it is relative, then its `.` and `..` parts walked,
 // so the path it names is compared as it stands.
-fn resolved(at: &str, word: &str) -> String {
+pub(crate) fn resolved(at: &str, word: &str) -> String {
   let joined = if word.starts_with('/') { word.to_owned() } else { format!("{}/{word}", trimmed(at)) };
   let mut parts: Vec<&str> = vec![];
 
@@ -516,12 +516,12 @@ fn written_words<'a>(program: &str, args: &'a [String]) -> Vec<&'a String> {
 }
 
 // A path spelled relative to wherever the shell stands.
-fn relative_path(word: &str) -> bool {
+pub(crate) fn relative_path(word: &str) -> bool {
   !word.is_empty() && !word.starts_with(['-', '/', '~', '$', '&'])
 }
 
 // The text a shell is handed with `-c`, or the text given to `eval`.
-fn handed_text(run: &reading::Run) -> Option<String> {
+pub(crate) fn handed_text(run: &reading::Run) -> Option<String> {
   if run.program == "eval" {
     Some(run.args.join(" "))
   } else if SHELLS.contains(&run.program.as_str()) {
@@ -547,7 +547,7 @@ pub struct Standing {
 impl Standing {
   // Where a `cd` to these words leaves the shell: the directory its first plain word names, read from here where
   // it is relative; the home where it names none; unknown where its word cannot be read.
-  fn after_cd(&self, args: &[String]) -> Option<String> {
+  pub(crate) fn after_cd(&self, args: &[String]) -> Option<String> {
     let home = (!self.home.is_empty()).then(|| trimmed(&self.home).to_owned());
 
     match args.iter().find(|arg| !arg.starts_with('-')) {

@@ -10,6 +10,7 @@ pub mod machine_change;
 pub mod reading;
 pub mod records;
 pub mod removal;
+pub mod saved_values;
 pub mod shell;
 pub mod testbed;
 pub mod writes;

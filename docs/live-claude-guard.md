@@ -49,9 +49,10 @@
   text handed to `eval` or a shell, and where a word was read as a command, why it was read that way. So a
   job reads what was blocked and why instead of guessing at the rule and writing around it.
 - **In what order:** first what no opening lets through — print mode (below), a removal the CLI would stop
-  on and the shell habits that stall a job (「The same hook refuses a removal the CLI would stop on」, 「The
-  same hook refuses the shell habits that stall a job」), a change to `STRUCTURE.md` the job's item does not
-  carry the owner's word for and a write into another worker's checkout — then a heavy command started
+  on, the shell habits that stall a job and a command that would print a saved value (「The same hook
+  refuses a removal the CLI would stop on」, 「The same hook refuses the shell habits that stall a job」,
+  「The same hook refuses a command that prints a saved value」), a change to `STRUCTURE.md` the job's item
+  does not carry the owner's word for and a write into another worker's checkout — then a heavy command started
   outside the testbed (「The same hook sends a heavy command to the testbed」), then the four things below
   unless the job has opened the guard. A command none of them refuses goes to the tool with its standard
   input closed, and a file tool's call none refuses goes to the tool as it came.
@@ -301,6 +302,35 @@ This is what the hook does on every line, whether or not it judges as the job gu
   `timeout` or a covering one, `run_in_background`, `pgrep -af`, a `for` loop of fixed turns waiting two
   minutes at most, and a loop under `timeout -k 10 <secs> zsh -c '…'`.
 - **Nothing opens it.** Each refusal names what the command would have done and how to write it.
+
+## The same hook refuses a command that prints a saved value
+
+- **Why:** the data root's `env/` folder and the `secrets/` beside it are where every token and key of this
+  deployment stands — the console saves a secret as a file under `env/`, and the runner writes each token it
+  hands a program under `secrets/`. A command that prints one of those files writes the value into the
+  session's own record: the CLI keeps that record itself, so the reading agency makes before it appends a line
+  of its own (docs/agent-control.md, 「A record holds no secret」) never sees it, and the value goes on being
+  read by every later turn, by a folding, and by whatever the job hands on.
+- **What it refuses:** a command that names a file or a folder under those two folders and runs a program
+  whose answer is the text of what it read — `cat`, `bat`, `head`, `tail`, `tac`, `nl`, `less`, `more`,
+  `strings`, `od`, `xxd`, `hexdump`, `base64`, `jq`, `yq`, `diff`, `sort`, `uniq`, `rev`, `fold`, `fmt`, `awk`
+  and `sed` with no in-place edit, and a searcher (`grep`, `rg`, `ag`, `ack`) that answers with the lines it
+  matched. The place is read as another worker's checkout is (「The same hook keeps a job to its own
+  checkout」): behind assignments and runners, inside the text handed to a shell's `-c` or to `eval`, in any
+  spelling of the home, under the word `BMO_DATA_DIR` wherever the command holds it, and — after a `cd` into
+  one of the two folders — by every relative word.
+- **What it lets through:** whatever answers with a name, a count or a number instead of the text — `ls`,
+  `find`, `stat`, `wc`, `cmp`, a checksum — a searcher told to answer with file names, counts or nothing
+  (`-l`, `-c`, `-q` and their long spellings), the field keys of a saved file read alone (`cut` at its first
+  field, which is how a saved secret is looked up by name), a write into those folders (the in-place edit, the
+  redirect, a copy out of them), and every program that is no reader of text.
+- **How a value is reached instead:** a job that must use one hands the consumer the file it stands in, as the
+  runner hands a job its own tokens (`docs/agent-control.md`, 「A token is handed as the file it stands in」),
+  or reads the file inside a program of its own that prints only what it needs — a key, a port, a path. What a
+  script the job wrote does with the file is outside this reading, as it is outside every other here (「What
+  the guard is not」); what this rule stops is a command line putting the value where the session reads it.
+- **Nothing opens it.** The refusal names the program and the word it was read in, and says how to read the
+  file's keys.
 
 ## A supervisor writes in no code repository
 

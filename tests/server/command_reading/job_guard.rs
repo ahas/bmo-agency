@@ -398,3 +398,17 @@ async fn a_supervisors_kill_or_install_is_refused_and_asks_nobody() {
     assert!(matches!(answered(command, SUPERVISOR, &stand).await, Answered::Sent(_)), "{command}");
   }
 }
+
+#[tokio::test]
+async fn a_command_that_would_print_a_saved_value_is_refused_without_asking_the_store() {
+  let stand = Stand::default();
+  let refused = refused(answered("cat $BMO_DATA_DIR/env/receiver.toml", JOB, &stand).await);
+
+  assert!(refused.contains("saved secrets"), "{refused}");
+  assert_eq!(*stand.asked_checkouts.lock().unwrap(), 0, "the rule is a reading of the command's text");
+  assert_eq!(
+    *stand.asked_dirs.lock().unwrap(),
+    0,
+    "and it is judged before the records are asked about"
+  );
+}

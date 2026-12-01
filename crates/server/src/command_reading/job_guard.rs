@@ -1,8 +1,8 @@
 //! The job guard: what agency's shell hook refuses of a shell command on a line whose programs are jobs'
 //! (docs/live-claude-guard.md). It refuses, in this order, what no opening lets through — Claude Code in
-//! print mode, a removal the CLI would stop on, a shell habit that stalls a job, a change to the statement
-//! document the job's item does not open, a write into another worker's checkout, a write of a file an
-//! umbrella's folder tracks — then a heavy command
+//! print mode, a removal the CLI would stop on, a shell habit that stalls a job, a command that prints a
+//! saved value, a change to the statement document the job's item does not open, a write into another
+//! worker's checkout, a write of a file an umbrella's folder tracks — then a heavy command
 //! started outside the testbed, then a command that starts Claude Code, writes into its session records, forks
 //! a session or puts words into a pane, unless the job has opened the live-Claude guard for itself, in which
 //! case the command is recorded against the opening and let through. Of a file tool's write it refuses the
@@ -17,6 +17,7 @@ use super::ShellCall;
 use super::habits::habit_refusal;
 use super::records::{CliRecords, command_refusal, print_mode_refusal};
 use super::removal::removal_refusal;
+use super::saved_values::print_refusal;
 use super::testbed::{Classified, testbed_refusal};
 use super::writes::{
   Checkouts, DeployTree, ForeignCheckout, Standing, deploy_command_write, deploy_file_write,
@@ -210,6 +211,7 @@ pub async fn job_refusal(
   if let Some(refused) = print_mode_refusal(command)
     .or_else(|| removal_refusal(command))
     .or_else(|| habit_refusal(command, call))
+    .or_else(|| print_refusal(command, home, cwd))
   {
     return Some(refused);
   }
