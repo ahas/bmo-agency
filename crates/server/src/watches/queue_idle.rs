@@ -141,6 +141,9 @@ pub struct Standing {
   /// Why each free agent that cannot be used now cannot, by its name (docs/agent-control.md, 「An agent that cannot
   /// be used now」): none of them is idle.
   pub unusable: BTreeMap<String, String>,
+  /// The deployment's own launcher, whose seats the queue offers and its launch takes (docs/role-agents.md,
+  /// 「Which agent a run takes」).
+  pub launcher: crate::role_agents::Launcher,
 }
 
 impl Standing {
@@ -186,12 +189,11 @@ impl Standing {
     named && self.free_for(item.assignee.as_deref())
   }
 
-  /// Whether an agent is free: switched on, of the deployment's own account, on a road naming a provider and a
-  /// model, and carrying no run.
+  /// Whether an agent is free: switched on, a seat the deployment's own launch may take, of no account or of the
+  /// administrator's, on a road naming a provider and a model, and carrying no run.
   pub fn free_now(&self, agent: &RoleAgent) -> bool {
     agent.enabled
-      && agent.owner_account.is_none()
-      && agent.owner_unit.is_none()
+      && agent.launch_may_take(&self.launcher)
       && agent.provider.is_some()
       && agent.model.is_some()
       && !self.carrying.contains(&agent.name)
@@ -1166,6 +1168,7 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
     agents,
     roles,
     unusable: BTreeMap::new(),
+    launcher: crate::role_agents::Launcher::deployment_own(db).await?,
   })
 }
 
@@ -1474,6 +1477,7 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
       Some(name) => &agent.name == name,
       None => {
         !agent.named_only
+          && agent.launch_may_take(&standing.launcher)
           && agent.role == item.role()
           && item.model.as_deref().is_none_or(|model| agent.runs(model))
       }

@@ -247,16 +247,7 @@ impl Launcher {
     account: Option<i64>,
   ) -> Result<Self, Fault> {
     let units = seat_units(ground, agents, account).await;
-    let administrator = one(
-      &ground.db,
-      r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
-      vec![store::settings::ADMINISTRATOR.into()],
-    )
-    .await?
-    .map(|row| row.try_get::<String>("", "value"))
-    .transpose()?
-    .as_deref()
-    .and_then(store::settings::leading_integer);
+    let administrator = administrator(&ground.db).await?;
 
     Ok(Self {
       account,
@@ -264,6 +255,31 @@ impl Launcher {
       administrator,
     })
   }
+
+  /// The deployment's own launcher, of no account, as the queue's standing reads the seats a launch of its may
+  /// take: those of no account and the administrator's.
+  pub async fn deployment_own<C: ConnectionTrait>(db: &C) -> Result<Self, Fault> {
+    Ok(Self {
+      administrator: administrator(db).await?,
+      ..Self::default()
+    })
+  }
+}
+
+/// The administrator's account, as the settings name it; none where they name none.
+async fn administrator<C: ConnectionTrait>(db: &C) -> Result<Option<i64>, Fault> {
+  Ok(
+    one(
+      db,
+      r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
+      vec![store::settings::ADMINISTRATOR.into()],
+    )
+    .await?
+    .map(|row| row.try_get::<String>("", "value"))
+    .transpose()?
+    .as_deref()
+    .and_then(store::settings::leading_integer),
+  )
 }
 
 /// A role's agents with their roads, as a refusal for a model none of them runs names them: one an agent, its

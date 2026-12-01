@@ -18,7 +18,8 @@ use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
 use agency_server::watches::queue_idle::{
   DRAFT_TOLD_PREFIX, Draft, IDLE_OWED, IDLE_SEEN_PREFIX, Open, Standing, approval_instruction, brief_head,
-  catalogue, draft_of, drafts_due, held, idle_agents, idle_instruction, room_of, tell_idle, unlaunchable,
+  catalogue, draft_of, drafts_due, held, idle_agents, idle_instruction, reasons, room_of, tell_idle,
+  unlaunchable,
 };
 use axum::body::Bytes;
 use axum::extract::State;
@@ -118,7 +119,7 @@ fn for_coder(id: i64) -> Open {
 // could take says so; one free agent with nothing to take is kept as such, an idle one by the items it could take.
 #[test]
 fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_it() {
-  use agency_server::watches::queue_idle::{reasons, why_waiting};
+  use agency_server::watches::queue_idle::why_waiting;
 
   let mut held = Standing {
     agents: vec![coder("coder-a", "opus"), agent("writer-a", "writer", "opus")],
@@ -1421,6 +1422,41 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
   agents_changed(db, &vars).await;
 
   assert_eq!(refused(&peers)[5], ("item-agent-refused:144".to_owned(), json!(-1440)));
+}
+
+// The standing reads the seats the deployment's own launch takes: an administrator's seat is free and offered, and
+// a person's seat is neither offered nor named busy for an item none names (docs/agent-control.md, 「An idle agent
+// is told to the orderers of the items it could take」).
+#[test]
+fn the_standing_offers_the_seats_the_deployment_s_own_launch_takes_and_names_no_other_busy() {
+  let administrators = RoleAgent {
+    owner_account: Some(1),
+    ..coder("coder-admin", "model-a")
+  };
+  let persons = RoleAgent {
+    owner_account: Some(65),
+    ..coder("coder-person", "model-a")
+  };
+  let mut standing = Standing {
+    agents: vec![administrators, persons],
+    roles: vec!["coder".to_owned()],
+    launcher: agency_server::role_agents::Launcher {
+      administrator: Some(1),
+      ..Default::default()
+    },
+    ..standing(vec![for_coder(1)], &["w1"])
+  };
+  let why = |standing: &Standing| {
+    let reasons = reasons(standing);
+
+    reasons.iter().find(|reason| reason.subject == "item:1").unwrap().reason.clone()
+  };
+
+  assert_eq!(idle(&standing), [("coder-admin".to_owned(), vec![1])]);
+  assert!(why(&standing).ends_with("it can start now on coder-admin"), "{}", why(&standing));
+
+  standing.carrying = vec!["coder-admin".to_owned()];
+  assert_eq!(why(&standing), "every agent that could take it is busy: coder-admin");
 }
 
 // "Every queue notice carries the queue's standing": the idle agents with their roles and models, and each waiting

@@ -3536,7 +3536,8 @@ them run a browser, and whose a place is.
   beside its own jobs and agents. An item stands open only once an approver approved it or it was raised with
   one of the job service's unattended labels, a pull request's review among them, so its state is the whole of
   whether it may be launched. An agent is idle where all of these hold:
-  - it is switched on, of the deployment's own account, and its road names a provider and a model;
+  - it is switched on, a seat the deployment's own launch may take — of no account or of the administrator's
+    account (`docs/role-agents.md`, 「Which agent a run takes」) — and its road names a provider and a model;
   - it can be used now (「An agent that cannot be used now」 below): nothing the system knows of keeps a run of
     it from going out;
   - it is free: no job naming it stands `starting` or `running` and no slot request is let in on it, a job
@@ -3683,7 +3684,8 @@ them run a browser, and whose a place is.
   gives no lease, no checkout agency holds is of its assignee, its role is none agency holds, its `agent` label
   takes no launch, no agent of its role switched on runs its model, no checkout it may go to is free, every agent
   that could take it cannot be used now (naming each with its reason), every agent that could take it is busy
-  (naming them), or it can start now on the idle agents naming them. The orderer reads the whole queue beside the
+  (naming them: the agents of its role the deployment's own launch may take, switched on, held for no named
+  run and carrying a run at work as the launch reads it), or it can start now on the idle agents naming them. The orderer reads the whole queue beside the
   one change the notice tells, so an idle agent and the item it could take are never seen apart.
 - **The standing is the minute pass's,** read once each minute and carried while it is no older than its
   freshness, agency's setting `standingFreshSeconds` (`docs/api.md`, 「settings」; five minutes unless the owner
