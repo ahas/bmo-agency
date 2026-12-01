@@ -191,6 +191,25 @@ impl RoleAgent {
         && self.owner_account == launcher.administrator)
   }
 
+  /// Why a run of it may not stand on this machine, the administrator's, where nothing places it on a node of its
+  /// own: an agent of a unit, or of an account other than the administrator's (`administrator`, its id in digits);
+  /// none for an agent of no account or of the administrator's (docs/role-agents.md, 「What an agent is」).
+  pub fn foreign_here(&self, administrator: Option<&str>) -> Option<String> {
+    let whose = match (self.owner_account, self.owner_unit) {
+      (_, Some(unit)) => format!("unit {unit}"),
+      (Some(account), None) if Some(account.to_string().as_str()) != administrator => {
+        format!("account {account}")
+      }
+      _ => return None,
+    };
+
+    Some(format!(
+      "foreign-machine: the agent {} of {whose} has no node of its own to run on, and this machine is the \
+       administrator's; give the agent a home node of its account, or connect its account's machine",
+      self.name
+    ))
+  }
+
   /// Whether it is a candidate for an item naming this model in this role, for this launcher: switched on, of
   /// the role, on a road that runs the model, and a seat the launch may take (docs/role-agents.md, 「Which agent
   /// a run takes」).

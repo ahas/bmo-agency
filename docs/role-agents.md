@@ -12,9 +12,12 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   (「When an agent is busy」 below). A role with three agents has three of its runs at work at once, and a role
   with none runs nothing.
 - **An agent has a home node.** Its runs go out there: the machine that carries the session of the agent,
-  chosen by the administrator from the nodes it may place agents on. None names this machine, the
-  deployment's own default; a named home is a hub node the node service keeps (docs/person-nodes.md,
-  「Which node is a person's」). An agent stands only on an owned node its account is among the owners of,
+  chosen by the administrator from the nodes it may place agents on. A named home is a hub node the node service
+  keeps (docs/person-nodes.md, 「Which node is a person's」). None leaves the run where its account's own node or
+  its job's worker places it; where that is this machine, only an agent of no account or of the administrator's
+  account runs there, this machine being the administrator's. A run of any other agent that nothing places on a
+  node of its own account is refused before it starts, `foreign-machine`, naming the agent and its account, so no
+  person's or unit's agent ever runs on the administrator's machine. An agent stands only on an owned node its account is among the owners of,
   whoever writes its home, the super-administrator's call included: a person's agent on a node its account is
   designated onto, an agent of no account on a node the administrator's account owns, this machine's among
   them. A shared node, one no account's record and no unit's names, takes no agent until the agent's account

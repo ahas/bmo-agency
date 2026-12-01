@@ -3178,12 +3178,19 @@ impl HerdrSessions {
           // worker does, whose checkout it works (docs/worker-slots.md, 「Names and places」). A node that
           // cannot be read ends the turn refused, as any other turn refused once it began.
           let seat = crate::role_agents::session_seat(db, &turn.session.0).await;
-          let home = match seat.as_ref().ok().cloned().flatten() {
-            Some(name) => crate::role_agents::named(db, &name)
-              .await
-              .ok()
-              .flatten()
-              .and_then(|agent| agent.home_node),
+          let seated = match seat.as_ref().ok().cloned().flatten() {
+            Some(name) => crate::role_agents::named(db, &name).await.ok().flatten(),
+            None => None,
+          };
+          let home = seated.as_ref().and_then(|agent| agent.home_node.clone());
+          // This machine is the administrator's: an agent of another account or of a unit that nothing places on a
+          // node of its own runs nowhere (docs/role-agents.md, 「What an agent is」).
+          let foreign = match &seated {
+            Some(agent) => {
+              let administrator = crate::account_isolation::administrator(db).await.ok().flatten();
+
+              agent.foreign_here(administrator.as_deref())
+            }
             None => None,
           };
           let going = crate::on_heap(|| async {
@@ -3206,6 +3213,12 @@ impl HerdrSessions {
                   placed
                 }
               };
+            }
+
+            if placed.node.is_none()
+              && let Some(why) = foreign.clone()
+            {
+              return Err(fault(FaultKind::Refused, why));
             }
 
             match placed.node.is_none() && apart.provider == worker_session::PROVIDER {

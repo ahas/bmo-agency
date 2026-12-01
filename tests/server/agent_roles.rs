@@ -117,6 +117,30 @@ async fn a_run_that_holds_no_seat_goes_out_as_the_agent_its_road_was_taken_from(
 // A launch takes the seats its account may take, and the deployment's own, of no account, the administrator's
 // seats beside its own; an agent on the model it may not take is named with why, one of another road is not
 // (docs/role-agents.md, 「Which agent a run takes」).
+// This machine is the administrator's (docs/role-agents.md, 「What an agent is」): an agent of no account or of the
+// administrator's runs here where nothing places it elsewhere, and one of another account or of a unit never does.
+#[test]
+fn only_the_platforms_and_the_administrators_agents_run_on_this_machine() {
+  let filed = |name: &str, account: Option<i64>, unit: Option<i64>| agency_server::role_agents::RoleAgent {
+    owner_account: account,
+    owner_unit: unit,
+    ..advised(name, "model-a", "none")
+  };
+
+  assert_eq!(filed("platform", None, None).foreign_here(Some("1")), None);
+  assert_eq!(filed("owners", Some(1), None).foreign_here(Some("1")), None);
+
+  let person = filed("persons", Some(65), None).foreign_here(Some("1")).unwrap();
+
+  assert!(
+    person.starts_with("foreign-machine:") && person.contains("persons") && person.contains("account 65"),
+    "{person}"
+  );
+  assert!(filed("units", None, Some(4)).foreign_here(Some("1")).unwrap().contains("unit 4"));
+  // With no administrator named, a person's agent is foreign all the same.
+  assert!(filed("owners", Some(1), None).foreign_here(None).is_some());
+}
+
 #[test]
 fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_no_other() {
   use agency_server::role_agents::Launcher;
