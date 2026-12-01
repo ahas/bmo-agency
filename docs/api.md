@@ -731,7 +731,7 @@ the slot and starts the role's session on it. A start naming `worker` is refused
 A role's session is the session of one run of a role (`docs/agents.md`, 「A run in a pane of its own」). It runs
 on the slot its caller was let in on (「slots, reservations and places」): its start names `slot`, that slot
 request's token, and the session runs as the slot's role on the provider, model and effort the slot was let
-in on, on the role's line.
+in on, on the role's line. A start naming no `slot` goes out on a seat of the role it names instead, below.
 
 - **`slot`** must name a request that is `active`; a token no request holds, or one waiting, reserved or given
   back, is refused 422 `slot-not-active`.
@@ -739,20 +739,51 @@ in on, on the role's line.
   role the store does not hold 422 `unknown-role`.
 - **`provider` and `model`**, where the start names them, are the slot's own; either differing is refused 422
   `contradicts-slot`, so a start never moves a run off the road its slot was let in on.
-- **`cwd`** is the path the run works at: the one the start names, else the slot's `path`, else the line's own
-  deployed directory.
-- **A start naming no `slot`** is refused 400: a role's session runs on a slot and on nothing else.
+- **`cwd`** is the path the run works at: the one the start names, else the slot's `path` where the start names
+  a slot, else the line's own deployed directory.
 - **A slot carries several sessions in turn.** A start naming a slot binds its lease to the session it opens,
   whether or not the lease was bound to another before, and that other session's end no longer gives the
   lease back; ending the session the lease is bound to does (`docs/role-slots.md`, 「The line」). A caller
   running sessions one after another on one slot starts the next before it ends the one before.
+
+**A start naming no `slot` goes out on a seat of its role.** Only its `role` is required, and a start naming
+none is refused 400. The run goes out as one of that role's agents, its seat, on that seat's road, effort and
+home node, read from the role's own configuration (`docs/role-agents.md`, 「Which agent a run takes」). The seat
+is the agent the start names as `agent` (`agentName`), by its key, and that agent's own road is then walked
+alone and never left for another; where the start names no agent, the role's own order is walked, the roads of
+its agents carrying no run first, and the seat is the agent the road the run goes out on was taken from, never
+one held for the runs that name it (`namedOnly`). Such a run asks no place in the role's line and binds no
+lease: it is counted against no cap and makes no agent busy, and what bounds it is its road and the cards the
+arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The cap」; `docs/role-agents.md`,
+「When an agent is busy」; `docs/own-llm.md`, 「An engine the arbiter stands」).
+
+- **The session still goes by its role's name.** An `agent` named on a start holding no slot names what the run
+  goes out as, not what the session is known by: the start's answer, the session's state and every listing of
+  sessions name the role as `agentName`, and the session carries the role as `role` and the role's `foldRatio`.
+  Its turns are composed as the seat, and stand where the seat's home node stands.
+- **A role the store does not hold** is refused 422 `unknown-role`; an `agent` that is none of that role's
+  422 `unknown-agent`, the sentence naming the role's agents, and one the owner switched off 422 `agent-off`.
+- **`provider` and `model`**, where a start naming an `agent` names them with it, are that seat's own; either
+  differing is refused 422 `contradicts-seat`, so such a start never moves a run off its seat's road. A start
+  naming no `agent` may name a road of its own, `provider` and `model` together, and goes out on exactly that.
+- **A run the role seats no agent on** — its road one none of the role's agents stands on, or one only an agent
+  held for the runs that name it stands on — goes out all the same, composed as its role's preset alone and
+  keeping no session (`docs/role-agents.md`, 「What a run reads off its agent」; `docs/agent-roles.md`,
+  「A role's sessions」).
+- **A start whose road cannot be answered now** — its seat's own, the one it names, or its role's order walked —
+  is refused 409 `road-closed`, the sentence naming each road and why it cannot (`docs/provider-order.md`,
+  「Whether a road can answer」). The start is answered at once: a run that holds no slot stands in no line, so
+  nothing waits there for a road to reopen.
+- **A run that holds no slot asks no supervisor,** so a role whose order holds no road — every switched-on
+  agent naming none, or none switched on at all — or a seat naming none, is refused 422 with why where the start
+  names no `provider` (「A role that follows its supervisor」 in `docs/role-slots.md`).
 
 A role's session's first prompt carries no reference the gate reads: the gate reads a brain only for the
 supervisor a call names, and a role's session names none. A job's first prompt carries the reading's
 entries (「assignments and jobs」), and a co-work branch's prompt is composed by its parent.
 
 A role's session may be handed its instructions whole, for a consumer that composes its own — the research unit,
-which asks for the slots and the sessions its searches, browses, rounds and branches go out in, is one: the
+which asks for the sessions its searches, browses, rounds and branches go out in, is one: the
 start names `systemPrompt`, the instructions, and `line`, the runner line it goes out on — `search` or `browse`,
 whose system prompt is the platform's harness opening and then that text, with the line's standing MCP
 configuration and the tools it allows, or `plain`, whose system prompt is that text alone, with no tool and no MCP
@@ -773,7 +804,9 @@ prompt. Beside them its road is checked, and the start may name the rest below:
 - **`cardRank` and `cardPool`:** the rank a demand its turns ask stands at, a whole number of zero or more, and
   its pool, `key` and `cards`, a text that is not empty and a whole number of one or more; each refused 400
   otherwise (the arbiter's `docs/placement.md`, 「A demand's rank」, 「A pool」). Named by neither, the rank is that of
-  the supervisor that asked the session's slot, its `askedBy`, as `docs/own-llm.md` says, and there is no pool.
+  the supervisor that asked the session's slot, its `askedBy`, as `docs/own-llm.md` says, and there is no pool;
+  a session started with no slot was asked by no supervisor, so named by neither its demand is asked at the
+  default rank in no pool.
 - **`labels`:** an object the session's record carries, each key and its value written under that key of the
   record's `labels`, for the placed tools that read them; a key agency writes itself — `line`, `checkout`,
   `archive`, `role`, `place`, `reads`, `unit` and `company` — is refused 400. The record's `reads` holds the
@@ -915,8 +948,9 @@ and `reason`, why it did not go in, where it did not.
   and answered 410 `run-ended` only once the job has ended.
 - **Who may say:** the owner, `by` naming `owner` or nothing, and the supervisor that asked for the run, the
   `askedBy` of the slot it runs on; for a job, its holder and the
-  `askedBy` of its seat. Any other name is refused 403 `not-the-sender`; the control port's own bearer is what
-  stands behind a name.
+  `askedBy` of its seat. A run started with no slot was asked by no supervisor, so the owner alone may say words
+  to it. Any other name is refused 403 `not-the-sender`; the control port's own bearer is what stands behind a
+  name.
 - **A run's session is a role's, never a supervisor's or a room's:** any other scope's session is refused 422
   `not-a-run`. A room's words go by the room's own push (`POST /sessions/{sessionId}/turns/{turnId}/inputs`).
 - **The words are offered to the turn the run carries now,** and taken only where its provider declares it

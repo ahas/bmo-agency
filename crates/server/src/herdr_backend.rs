@@ -3177,7 +3177,12 @@ impl HerdrSessions {
           // the node (docs/person-nodes.md, 「Which node is a person's」); a JOB without a home stands where its
           // worker does, whose checkout it works (docs/worker-slots.md, 「Names and places」). A node that
           // cannot be read ends the turn refused, as any other turn refused once it began.
-          let seat = crate::role_agents::session_seat(db, &turn.session.0).await;
+          // The seat the run goes out as: that of the slot its session was started on, or the one its start
+          // named outright, a run that holds no slot (docs/role-agents.md, 「What a run reads off its agent」).
+          let seat = match crate::role_agents::session_seat(db, &turn.session.0).await {
+            Ok(None) => Ok(apart.seat.clone()),
+            read => read,
+          };
           let seated = match seat.as_ref().ok().cloned().flatten() {
             Some(name) => crate::role_agents::named(db, &name).await.ok().flatten(),
             None => None,

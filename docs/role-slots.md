@@ -8,10 +8,17 @@ is and which one a run takes is `docs/role-agents.md`.
 
 ## Who takes a slot
 
-- **Every run of a role takes a slot of that role before its program launches:** a job's run, a worker
-  ask, a co-work order's builder stage, a co-work branch, a search's or a browse's run and
-  its branches, and a translation. Nothing runs a role's program outside a slot. A subagent a
-  run's own program opens is part of that run and takes none (`docs/agent-roles.md`, 「Subagents」).
+- **Every run of a role takes a slot of that role before its program launches, unless its start holds no
+  slot:** a job's run, a worker ask, a co-work order's builder stage, a co-work branch, a search's or a browse's
+  run and its branches, and a translation. A subagent a run's own program opens is part of that run and takes
+  none (`docs/agent-roles.md`, 「Subagents」).
+- **A lease is a lock on one seat, not a bound on how many runs a role may have.** A run started on its role's
+  configuration with no slot asks nothing of the line and holds no lease: it goes out on the seat and the road
+  the role's own row and its agents give it (`docs/api.md`, 「sessions」), is counted against no cap and makes no
+  agent busy, because a cap and a busy agent are both judged on the leases alone. What holds such a run back is
+  its road and the cards the engine grants, never a seat kept from it by another run. The line stays for the
+  work that needs one: work that must stand on one checkout or one agent's seat, and work that must wait for a
+  road rather than be refused while it cannot answer.
 - **A supervisor's turn takes none.** A supervisor is no role; its turns are bounded by its one program
   (`docs/supervisors.md`, 「Where a supervisor's turn runs」).
 - **A word's turn on a worker's own session takes none.** It is a turn spoken to a worker, not a run of
@@ -59,8 +66,12 @@ is and which one a run takes is `docs/role-agents.md`.
   standing in the machine's turn, under review or with its item's commit merged keeps its seat and counts
   against no cap (`docs/role-agents.md`, 「When an agent is busy」), so its agent's next job is
   let in beside it.
-- **The cap is the role's alone.** It is counted over every run of the role wherever it works, each run on
-  an agent of its own; no path carries a limit of its own.
+- **The cap counts leases.** How many of a role's runs are at work is read off its slot requests let in, so a
+  run started with no slot stands outside it, and a role carries more runs than it has agents through those runs
+  alone. That is intended: the cap's job is one run per seat of the role, for the work that holds a seat, and a
+  run that holds none asks for none.
+- **The cap is the role's alone.** It is counted over every run of the role that holds a lease, wherever it
+  works, each run on an agent of its own; no path carries a limit of its own.
 - **Runs do not take turns at a path.** A run occupies a slot of its role wherever it works; two runs at
   two paths, or two runs a caller sends to one folder, are two slots. What keeps two jobs out of one
   checkout is the repository's checkout, not the slot (`docs/worker-slots.md`).
@@ -218,7 +229,8 @@ is and which one a run takes is `docs/role-agents.md`.
   thinking and answer room each of its turns takes are that supervisor's for the road, on Claude Code and on a
   provider's program standing in a place of its own alike.
 - **A slot of such a role that no supervisor asks is refused** 422 with why, and nothing starts, since it has
-  no road to go out on.
+  no road to go out on. A run of such a role started with no slot asks no supervisor either, so it goes out only
+  where its start names a road of its own, and is refused 422 where it names none.
 - **An agent the owner sets a road goes out on that road instead,** like any role's agent; in a role holding
   agents of both kinds, only a slot let in on an agent that names none follows its asking supervisor.
 - **An agent that follows its asker while naming a road of its own** goes out on its asking supervisor's road

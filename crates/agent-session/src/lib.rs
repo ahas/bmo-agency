@@ -76,6 +76,11 @@ pub struct Apart {
   /// The supervisor that asked its slot, whose entry for the road each turn goes out on where its role follows
   /// the supervisor that asks it (docs/role-slots.md, 「A role that follows its supervisor」).
   pub asked_by: Option<String>,
+  /// The agent its run goes out as, named outright by a start that holds no slot (docs/role-agents.md, 「Which
+  /// agent a run takes」): each turn is composed as that agent and stands where its home node stands. None where
+  /// its slot names its seat, which is read off the slot each turn goes, and none for a run of a road no agent
+  /// of the role stands on.
+  pub seat: Option<String>,
   /// The harness session its turns continue, named by its caller, where the caller names one: resumed while its
   /// record stands, whatever the role keeps, and a new one opened where it does not (docs/sessions.md, 「A
   /// role's session」).

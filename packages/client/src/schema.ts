@@ -3265,10 +3265,16 @@ export interface components {
         SessionStart: {
             /**
              * @description The token of the slot request a role's run was let in on: the run takes its role, provider, model, effort
-             *     and, where the start names no folder, its path.
+             *     and, where the start names no folder, its path. A start naming no slot goes out on a seat of the role it
+             *     names, on that seat's road, effort and home node, and holds no lease.
              */
             slot?: string | null;
+            /**
+             * @description The agent the session goes by: a supervisor's name, or a role's. Where a role's start holds no slot, the
+             *     agent it names is the seat its run goes out as, and the session still goes by its role's name.
+             */
             agentName?: string | null;
+            /** @description `agentName` under its older name, read where that names none. */
             agent?: string | null;
             scope: unknown;
             /** Format: int64 */
@@ -3314,6 +3320,10 @@ export interface components {
             cwd?: string | null;
             /** Format: int64 */
             todo?: number | null;
+            /**
+             * @description The role its run holds: the slot's where the start names one, else the role named outright, which a start
+             *     holding no slot must name.
+             */
             role?: string | null;
         };
         /** @description A pool the demands of a work stand in: its key, and the most cards they use of one service at once. */

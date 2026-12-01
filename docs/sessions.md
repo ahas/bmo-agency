@@ -493,6 +493,12 @@ statements below about either are kept for a rollback to the road a deployment l
   session its first turn opened. Two agents
   never share a session, whatever role and road they hold in common; a run whose agent cannot be told keeps
   no session (`docs/agent-roles.md`, 「A role's sessions」).
+- **A run whose start holds no slot is seated by that start.** Its seat is the agent its start names, or,
+  naming none, the agent of its role that its road was taken from, the role's own order answering for the road
+  and the effort it goes out on. Every turn of it is composed as that seat, so the key above and the rules
+  below read that agent, and the run stands where the seat's home node stands (`docs/role-agents.md`, 「What a
+  run reads off its agent」; `docs/api.md`, 「sessions」). The session is known by its role's name and not its
+  seat's: an `agent` named on such a start says what the run goes out as, never what the session is called.
 - **The path is the folder the run works in:** a repository's checkout for a job, a support worktree for a
   job there, the task's folder for a worker ask, a place for a co-work branch, the line's own
   directory for a search. A session is kept per folder by the program itself, so a folder that moved is a

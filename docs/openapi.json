@@ -13511,19 +13511,21 @@
               "string",
               "null"
             ],
-            "description": "The token of the slot request a role's run was let in on: the run takes its role, provider, model, effort\nand, where the start names no folder, its path."
+            "description": "The token of the slot request a role's run was let in on: the run takes its role, provider, model, effort\nand, where the start names no folder, its path. A start naming no slot goes out on a seat of the role it\nnames, on that seat's road, effort and home node, and holds no lease."
           },
           "agentName": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The agent the session goes by: a supervisor's name, or a role's. Where a role's start holds no slot, the\nagent it names is the seat its run goes out as, and the session still goes by its role's name."
           },
           "agent": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "`agentName` under its older name, read where that names none."
           },
           "scope": true,
           "roomId": {
@@ -13654,7 +13656,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The role its run holds: the slot's where the start names one, else the role named outright, which a start\nholding no slot must name."
           }
         },
         "required": [

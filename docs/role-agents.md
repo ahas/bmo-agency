@@ -158,10 +158,11 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
 ## What a run reads off its agent
 
-- **A run finds its agent by the slot it holds.** A turn of a role's session takes the seat of the slot its
-  session was started on (`docs/api.md`, 「sessions」), whatever folder it works in, so a slot asked with no
-  path still runs as its seat, on its seat's account and node; everything the turn reads off its agent, below,
-  reads that seat. Any other run takes the seat of the slot request of its role that stands
+- **A run finds its agent by the slot it holds, or by the seat its start named.** A turn of a role's session
+  takes the seat of the slot its session was started on or, the session having been started with no slot, the
+  seat that start named or its road was taken from (`docs/api.md`, 「sessions」), whatever folder it works in, so
+  a slot asked with no path still runs as its seat, on its seat's account and node; everything the turn reads off
+  its agent, below, reads that seat. Any other run takes the seat of the slot request of its role that stands
   active at the folder the run works in — a job's checkout, a worker ask's folder, a place — the newest
   where more than one stands there. A run that names no folder, a translation among them, takes the seat of
   its role's only active request. A run whose seat neither tells stands on its role's preset alone.
@@ -200,7 +201,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   launches it from what it has learned of the work and of its agents, or by the owner's own word; a job whose
   item names neither is refused at its launch (`docs/repositories.md`, 「An agent an item names」). Where the
   item names an agent, nothing in the agency picks one; an `agent` label stands over a `model` label.
-- **Every run that takes an agent passes one seat judgement.** Whatever names the agent — an item's `agent`
+- **Every launch that takes an agent passes one seat judgement.** Whatever names the agent — an item's `agent`
   label, by the agent's key or by its label among the seats the launch may take, a candidate taken for its `model` label, the agent a filing is checked against, the agent a checkout
   is grown for — the agency seats it only through one judgement of the launch's seats, so no way of naming an
   agent reaches a seat the launch may not take. A launch may take the seats of the account of the supervisor
@@ -254,6 +255,16 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   model alone, is let in only on an agent whose road is that one, and waits for such an agent however long
   it takes; where no agent of the role stands on that road it is let in on an agent that names none, and
   where the role holds no such agent either it is refused with the roads the role's agents hold.
+- **A role's session started with no slot names its seat outright.** The seat is one of that role's agents,
+  taken by its key and switched on, or the start is refused (`docs/api.md`, 「sessions」). The start is no
+  launch: nothing asks whose seat it is and no candidate list is walked, so an agent held for the runs that name
+  it is taken here for the very reason that it is held — this start names it — and one switched off is refused,
+  never waited for. Naming the seat fixes its road: the run goes out on that road alone or is refused, and never
+  moves to another; a seat that names no road follows the supervisor that asks the run, and a run started with
+  no slot asks no supervisor, so such a seat answers no start. Where the start names no agent, the seat is the agent the road the
+  run goes out on was taken from, its role's order walked in its own order, and an agent held for the runs that
+  name it answers no run that names none. The seat holds nothing against another run: no lease stands on it
+  (「When an agent is busy」 below).
 - **A translation holds no seat.** It is asked of no slot and waits in no line: it goes out on the first road of
   its role's agents that can answer, with the effort and advisor of the agent that road was taken from — the
   first agent standing on it that carries no run, else the first that does (`docs/launch-lines.md`, 「Translate
@@ -293,6 +304,11 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   no job owns, each counted once, and any run but a job's is at work for as long as its request stands active;
   with one carried it takes nothing more, and a launch onto it is refused 409 `agent-busy` with a sentence
   naming the rule, the limit of one and what it carries.
+- **A run that holds no lease makes no agent busy.** Both parts of that reading — the jobs whose turn is on the
+  model and the slot requests let in on the agent — name what a lease binds, so a run started on its role's
+  configuration with no slot stands in neither: it leaves the agent free for a job's launch and for every other
+  such run, and any number of them go out on one agent at once (`docs/api.md`, 「sessions」; `docs/role-slots.md`,
+  「The cap」). It is composed as that seat all the same, on its road, its node and its prompt.
 - **A job's turn is on the model while it starts, and while its program asks the model or waits on work that
   asks it:** writing, reading, choosing its next call, a subagent it waits on in the foreground, and any tool
   call open beside a shell command. A question to its supervisor asked through a shell command is a shell

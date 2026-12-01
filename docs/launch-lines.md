@@ -481,7 +481,7 @@
 - **Plain runner**: the line a session goes out on where the instructions its caller hands in are the whole of
   what its run is told — the note unit's note assistant (`docs/agent-roles.md`, 「The note-assistant role」).
   It is carried by agency and composed, as the search line is, by whoever starts a session on it
-  (`docs/api.md`, 「sessions」). On Claude Code: the model and effort the session's slot names, don't-ask mode,
+  (`docs/api.md`, 「sessions」). On Claude Code: the model and effort the session was started on, don't-ask mode,
   no built-in tool shown and none allowed, an empty MCP configuration under the strict flag so no server of
   any kind stands, no settings sources so no CLAUDE.md, memory, user or project setting and hook is read,
   slash commands and skills switched off, no Chrome, run in the line's own deployed directory. No tool host

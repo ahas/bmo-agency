@@ -1,14 +1,14 @@
 //! A turn's context as the turn route reads it from a body: every part optional, the room's block whole,
 //! the road and the persona trimmed and none where blank, a work turn's parts whole by the names a job's
-//! runner sends, and a body that does not read refused. A start's scope, a question's answer, a session's
-//! state and a turn's end as the routes read and write them. A turn's work carried to its end though its
-//! caller lets go. The interrupt's answer, which says stopped only of a turn that ended.
+//! runner sends, and a body that does not read refused. A start's scope, its seat and its slot, a question's
+//! answer, a session's state and a turn's end as the routes read and write them. A turn's work carried to
+//! its end though its caller lets go. The interrupt's answer says stopped only of a turn that ended.
 
 use std::collections::BTreeMap;
 
 use agency_server::control::session_ops::{
-  answer_read, carried, context_read, ended_within, interrupted, scope_read, scope_value, state_value,
-  work_asked, work_of,
+  answer_read, carried, context_read, ended_within, interrupted, scope_asked, scope_read, scope_value,
+  state_value, work_asked, work_of,
 };
 use agent_session::{
   AccountFailure, Answer, Apart, Asks, Context, Conversation, Failure, GateAsk, JobMark, Mapping, Outcome,
@@ -503,8 +503,8 @@ async fn work_a_caller_lets_go_of_is_carried_to_its_end() {
   assert_eq!(carried(async { "answered" }).await, "answered");
 }
 
-// A role's start laid on the slot its caller was let in on: the slot's role, road, effort and path, a field
-// contradicting it refused, a slot not let in refused, and a start naming no slot refused whatever road it names.
+// A role's start laid on the slot its caller was let in on: the slot's role, road, effort and path, the
+// session's demand and rank, a slot not let in refused, and a field contradicting the slot refused.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_roles_start_runs_on_the_slot_it_names() {
   use agency_server::control::session_ops::on_slot;
@@ -619,21 +619,302 @@ async fn a_roles_start_runs_on_the_slot_it_names() {
 
     assert_eq!(refused.code.as_deref(), Some("contradicts-slot"));
   }
+}
 
-  let mut named = Apart {
-    provider: "claude-code".into(),
-    model: "opus-5".into(),
-    role: Some("worker".into()),
-    ..Apart::default()
+// The owner's switch for one provider, as the settings table keeps it.
+async fn provider_switch(db: &sea_orm::DatabaseConnection, provider: &str, on: bool) {
+  store::run(
+    db,
+    r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2)
+       ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
+    vec![format!("provider_switch:{provider}").into(), (if on { "on" } else { "off" }).into()],
+  )
+  .await
+  .unwrap();
+}
+
+// A start of the worker role naming only what the case names beside it.
+fn start(named: serde_json::Value) -> serde_json::Value {
+  let mut body = json!({ "scope": "role", "role": "worker" });
+
+  for (field, value) in named.as_object().unwrap() {
+    body[field] = value.clone();
+  }
+
+  body
+}
+
+// A role's start that names no slot, read as its route reads it, and answered on its role's configuration:
+// the apart its road and role are laid on by the scope, then by the seat, or the refusal it answers with.
+async fn started_without_a_slot(
+  ground: &agency_server::places::Ground,
+  body: serde_json::Value,
+) -> Result<Apart, agency_server::control::Refused> {
+  let Scope::Apart(mut apart) = scope_asked(&body)? else {
+    panic!("a role's run names its role: {body}")
   };
 
-  assert!(
-    on_slot(&ground.db, &json!({}), &mut named).await.is_err(),
-    "no slot, whatever road the start names"
+  agency_server::control::session_ops::on_seat(&ground.db, ground, &body, &mut apart).await?;
+
+  Ok(apart)
+}
+
+// A role's run that names no slot goes out on the seat and the road its role's configuration gives it: the
+// seat its start names, with that seat's road and effort, else the agent its road was taken from. No seat
+// stands for a road none of its agents stands on, or one held for the runs that name it outright. Naming
+// neither seat nor road, it goes out on the first road of its order that can carry the line now.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_run_that_names_no_slot_goes_out_on_the_seat_and_road_its_role_gives_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+  crate::support::grounds::deepseek_balance(&ground, 5.0).await;
+  // Its first seat stands on a provider the owner has switched off, so the walk moves past that road.
+  provider_switch(scratch.db(), "codex", false).await;
+  crate::support::rows::seats(
+    scratch.db(),
+    "worker",
+    &[("codex", "gpt-5"), ("deepseek", "deepseek-flash"), ("deepseek", "deepseek-reasoner")],
+  )
+  .await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "effort" = 'high' WHERE "name" = 'worker-02'"#, vec![])
+    .await;
+  // The last seat is held for the runs that name it outright.
+  scratch
+    .run(r#"UPDATE "role_agents" SET "named_only" = 1 WHERE "name" = 'worker-03'"#, vec![])
+    .await;
+
+  let names_a_seat = start(json!({ "agentName": "worker-02" }));
+  let as_seat = started_without_a_slot(&ground, names_a_seat).await.unwrap();
+
+  assert_eq!(
+    (
+      as_seat.role.as_deref(),
+      as_seat.provider.as_str(),
+      as_seat.model.as_str(),
+      as_seat.effort.as_deref(),
+      as_seat.seat.as_deref()
+    ),
+    (Some("worker"), "deepseek", "deepseek-flash", Some("high"), Some("worker-02")),
+    "the seat its start names gives the run its road and its effort"
   );
+
+  let names_its_road =
+    start(json!({ "agentName": "worker-02", "provider": "deepseek", "model": "deepseek-flash" }));
+  let beside_its_road = started_without_a_slot(&ground, names_its_road).await.unwrap();
+
+  assert_eq!(
+    (
+      beside_its_road.provider.as_str(),
+      beside_its_road.model.as_str(),
+      beside_its_road.seat.as_deref()
+    ),
+    ("deepseek", "deepseek-flash", Some("worker-02")),
+    "a seat goes out on its own road whatever road the start names beside it"
+  );
+
+  let names_a_road = start(json!({ "provider": "deepseek", "model": "deepseek-flash" }));
+  let from_a_seat = started_without_a_slot(&ground, names_a_road).await.unwrap();
+
+  assert_eq!(
+    (from_a_seat.model.as_str(), from_a_seat.effort.as_deref(), from_a_seat.seat.as_deref()),
+    ("deepseek-flash", Some("high"), Some("worker-02")),
+    "a road named outright goes out as the agent of it the order took it from"
+  );
+
+  let held_for_named = start(json!({ "provider": "deepseek", "model": "deepseek-reasoner" }));
+  let unnamed_seat = started_without_a_slot(&ground, held_for_named).await.unwrap();
+
+  assert_eq!(
+    (unnamed_seat.model.as_str(), unnamed_seat.seat.as_deref()),
+    ("deepseek-reasoner", None),
+    "a seat held for the runs that name it answers none that name none"
+  );
+
+  let no_seat_stands = start(json!({ "provider": "deepseek", "model": "deepseek-quiet" }));
+  let stranger_road = started_without_a_slot(&ground, no_seat_stands).await.unwrap();
+
+  assert_eq!(
+    (
+      stranger_road.provider.as_str(),
+      stranger_road.model.as_str(),
+      stranger_road.effort.as_deref(),
+      stranger_road.seat.as_deref()
+    ),
+    ("deepseek", "deepseek-quiet", None, None),
+    "a road no agent of the role stands on is run by none of them"
+  );
+
+  // A start naming neither a seat nor a road.
+  let names_nothing = start(serde_json::Map::new().into());
+  let on_order = started_without_a_slot(&ground, names_nothing).await.unwrap();
+
+  assert_eq!(
+    (on_order.provider.as_str(), on_order.model.as_str(), on_order.seat.as_deref()),
+    ("deepseek", "deepseek-flash", Some("worker-02")),
+    "the order's first road that can carry the line now, with the seat it was taken from"
+  );
+
+  // None of these runs holds a lease of the line, so none of them seats an agent or fills the role's cap.
   assert!(
-    on_slot(&ground.db, &json!({}), &mut Apart::default()).await.is_err(),
-    "no slot and no road"
+    agency_server::role_agents::carrying(scratch.db(), "worker").await.unwrap().is_empty(),
+    "no seat of the role is taken by a run that holds no slot"
+  );
+}
+
+// A role's run that names no slot is refused by what it names: a role the store does not hold, a name that
+// is no agent of its role, an agent switched off, a road other than its seat's own, and a road that cannot
+// carry the line now. Where it has no road to go out on at all, it is refused outright.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_run_that_names_no_slot_is_refused_by_its_seat_its_road_or_its_roles_order() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+  crate::support::grounds::deepseek_balance(&ground, 5.0).await;
+  provider_switch(scratch.db(), "codex", false).await;
+  crate::support::rows::seats(scratch.db(), "worker", &[("deepseek", "deepseek-flash")]).await;
+
+  let names_a_stranger = json!({ "scope": "role", "role": "nobody", "agentName": "worker-01" });
+  let no_role = started_without_a_slot(&ground, names_a_stranger).await.unwrap_err();
+
+  assert_eq!(
+    (no_role.status.as_u16(), no_role.code.as_deref()),
+    (422, Some("unknown-role")),
+    "{}",
+    no_role.error
+  );
+
+  let no_seat = started_without_a_slot(&ground, start(json!({ "agentName": "worker-09" })))
+    .await
+    .unwrap_err();
+
+  assert_eq!(
+    (no_seat.status.as_u16(), no_seat.code.as_deref()),
+    (422, Some("unknown-agent")),
+    "{}",
+    no_seat.error
+  );
+
+  scratch
+    .run(r#"UPDATE "role_agents" SET "enabled" = 0 WHERE "name" = 'worker-01'"#, vec![])
+    .await;
+
+  let switched_off = started_without_a_slot(&ground, start(json!({ "agentName": "worker-01" })))
+    .await
+    .unwrap_err();
+
+  assert_eq!(
+    (switched_off.status.as_u16(), switched_off.code.as_deref()),
+    (422, Some("agent-off")),
+    "{}",
+    switched_off.error
+  );
+  scratch
+    .run(r#"UPDATE "role_agents" SET "enabled" = 1 WHERE "name" = 'worker-01'"#, vec![])
+    .await;
+
+  // A seat goes out on its own road: a provider or a model other than that road's own is refused.
+  for (provider, model) in [("codex", "deepseek-flash"), ("deepseek", "gpt-5")] {
+    let mut body = start(json!({ "agentName": "worker-01" }));
+
+    body["provider"] = provider.into();
+    body["model"] = model.into();
+
+    let refused = started_without_a_slot(&ground, body).await.unwrap_err();
+
+    assert_eq!(
+      (refused.status.as_u16(), refused.code.as_deref()),
+      (422, Some("contradicts-seat")),
+      "a seat on {provider} and {model} is refused: {}",
+      refused.error
+    );
+  }
+
+  // A road that cannot carry the line now is walked alone when the start names it: the run waits on it, and
+  // its start refuses it for that.
+  let closed = started_without_a_slot(&ground, start(json!({ "provider": "codex", "model": "gpt-5" })))
+    .await
+    .unwrap_err();
+
+  assert_eq!(
+    (closed.status.as_u16(), closed.code.as_deref()),
+    (409, Some("road-closed")),
+    "{}",
+    closed.error
+  );
+
+  // The seat names no road, so the run goes out on the road of the supervisor that asks it, and a run that
+  // holds no slot asks no supervisor.
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = NULL, "model" = NULL WHERE "name" = 'worker-01'"#,
+      vec![],
+    )
+    .await;
+
+  let follower = started_without_a_slot(&ground, start(json!({ "agentName": "worker-01" })))
+    .await
+    .unwrap_err();
+
+  assert_eq!(follower.status.as_u16(), 422, "{}", follower.error);
+  assert_eq!(
+    follower.code, None,
+    "a run with no road to follow answers no code of its own: {}",
+    follower.error
+  );
+
+  // The role's order names no road either, so a start naming none has none to walk.
+  crate::support::rows::seats(scratch.db(), "worker", &[]).await;
+  let no_order = started_without_a_slot(&ground, start(serde_json::Map::new().into())).await.unwrap_err();
+
+  assert_eq!(no_order.status.as_u16(), 422, "{}", no_order.error);
+  assert_eq!(
+    no_order.code, None,
+    "a role with no road of its own answers no code of its own: {}",
+    no_order.error
+  );
+}
+
+// A role's session started with no slot goes by its role's name, not the agent it names as its seat, and
+// stands on that seat's road.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_session_started_with_no_slot_goes_by_its_roles_name_on_its_seats_road() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+  crate::support::grounds::deepseek_road(home.path());
+  crate::support::rows::seats(scratch.db(), "producer", &[("deepseek", "deepseek-flash")]).await;
+  crate::support::grounds::deepseek_balance(
+    &crate::support::grounds::ground_on(scratch.db().clone(), home.path()),
+    5.0,
+  )
+  .await;
+
+  let server = crate::support::standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let answer = reqwest::Client::new()
+    .post(format!("http://127.0.0.1:{}/sessions", server.port))
+    .bearer_auth(token)
+    .json(&json!({
+      "scope": "role", "role": "producer", "agentName": "producer-01", "cwd": "/checkouts/seated"
+    }))
+    .send()
+    .await
+    .unwrap();
+  let status = answer.status().as_u16();
+  let started = answer.json().await.unwrap_or(serde_json::Value::Null);
+
+  assert_eq!(status, 201, "{started}");
+  assert_eq!(started["agentName"], json!("producer"), "the session goes by its role: {started}");
+  assert_eq!(
+    (started["provider"].as_str(), started["model"].as_str()),
+    (Some("deepseek"), Some("deepseek-flash")),
+    "the run goes out on the seat's road: {started}"
   );
 }
 

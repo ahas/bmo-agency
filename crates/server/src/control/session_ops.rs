@@ -665,11 +665,26 @@ impl Route for SessionStart {
     let mut scope = scope_asked(&body)?;
 
     if let Scope::Apart(apart) = &mut scope {
-      on_slot(call.store(), &body, apart).await?;
+      // A role's run goes out on the slot its caller was let in on, or, holding no slot, on the seat and the
+      // road its role's configuration gives it (docs/role-slots.md, 「Who takes a slot」).
+      if slot_named(&body).is_some() {
+        on_slot(call.store(), &body, apart).await?;
+      } else {
+        on_seat(call.store(), call.ground(), &body, apart).await?;
+      }
     }
 
-    // A role's run goes under its role's name where its start names no other.
+    // A role's run goes under its role's name where its start names no other, and a start holding no slot
+    // names its role's agent for the seat its run goes out on, not for the agent its session goes by.
     let agent = match (&scope, agent_named(&body)) {
+      (
+        Scope::Apart(Apart {
+          role: Some(role),
+          seat: Some(_),
+          ..
+        }),
+        Ok(_),
+      ) => role.clone(),
       (_, Ok(agent)) => agent.to_owned(),
       (
         Scope::Apart(Apart {
@@ -746,7 +761,8 @@ fn contradicts(why: String) -> Refused {
 
 /// A role's start laid on the slot its caller was let in on (docs/api.md, 「sessions」): the slot's role, provider,
 /// model and effort, and its path where the start names no folder. The slot must be active; a role, provider or
-/// model the start names must be the slot's own. A start naming no slot is refused.
+/// model the start names must be the slot's own. A start naming no slot goes out on a seat of its role, which
+/// is settled by `on_seat`.
 pub async fn on_slot(
   db: &sea_orm::DatabaseConnection,
   body: &Value,
@@ -809,6 +825,124 @@ pub async fn on_slot(
   }
 
   Ok(())
+}
+
+/// A role's run started on its role's configuration with no slot (docs/role-slots.md, 「Who takes a slot」):
+/// the seat it goes out as — the agent its start names, else the one its role's order took its road from —
+/// with that seat's road, effort and home node read off its own row. It asks no place in the role's line,
+/// holds no seat against any other run and counts against no cap: what it waits on is the road it goes out on,
+/// which the one road resolution answers for it now, and the card the arbiter grants where the engine watch
+/// stands one. `role` is required, `agent` and a road named outright are not; a seat named by the start is
+/// that seat alone, and its road is walked alone, waited on and never left.
+pub async fn on_seat(
+  db: &sea_orm::DatabaseConnection,
+  ground: &crate::places::Ground,
+  body: &Value,
+  apart: &mut Apart,
+) -> Result<(), Refused> {
+  let role = apart.role.as_deref().ok_or_else(|| {
+    bad("a role's run names the slot it was let in on, or its role and the agent of it it goes out as")
+  })?;
+  let held = crate::agent_roles::named(db, role)
+    .await
+    .map_err(Refused::failed)?
+    .ok_or_else(|| unknown(role))?;
+  let named = agent_named(body).ok();
+  let seat = match named {
+    Some(wanted) => Some(held.agent(wanted).ok_or_else(|| {
+      Refused::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        format!(
+          "{wanted} is no agent of the {role} role, which holds {}",
+          held.agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>().join(", ")
+        ),
+      )
+      .with_code("unknown-agent")
+    })?),
+    None => None,
+  };
+
+  if let Some(seat) = seat {
+    if !seat.enabled {
+      return Err(
+        Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("{} is switched off", seat.shown()))
+          .with_code("agent-off"),
+      );
+    }
+
+    for (field, named, own) in [
+      ("provider", &apart.provider, seat.provider.as_deref().unwrap_or_default()),
+      ("model", &apart.model, seat.model.as_deref().unwrap_or_default()),
+    ] {
+      if !named.is_empty() && named.as_str() != own {
+        return Err(contradicts_seat(format!(
+          "The seat {seat} goes out on the {field} {own}, not {named}",
+          seat = seat.name
+        )));
+      }
+    }
+  }
+
+  // A seat that names no road, and a role whose order is a supervisor's, go out on the road of the supervisor
+  // that asks the run (docs/role-slots.md, 「A role that follows its supervisor」) — and a run that holds no
+  // slot asks no supervisor, so where the start names no road either it has no road to go out on.
+  let own = seat.and_then(crate::role_agents::RoleAgent::entry);
+  let road_named = !apart.provider.is_empty();
+
+  if !road_named && own.is_none() && seat.is_some()
+    || !road_named && seat.is_none() && held.order.follows_supervisor()
+  {
+    return Err(Refused::new(
+      StatusCode::UNPROCESSABLE_ENTITY,
+      format!(
+        "The {role} role goes out on the road of the supervisor that asks it, and this run asks no supervisor \
+         and names no road"
+      ),
+    ));
+  }
+
+  // The road the run goes out on, answered now by the one road resolution: the seat's own road where one is
+  // named, else the road the start names, else its role's order walked in its own order.
+  let named_road = (!apart.provider.is_empty() && !apart.model.is_empty()).then(|| crate::order::Entry {
+    provider: apart.provider.clone(),
+    account: None,
+    model: apart.model.clone(),
+    effort: None,
+    thinking: None,
+    answer_tokens: None,
+    advisor: None,
+  });
+  let fixed = own.as_ref().or(named_road.as_ref());
+  let asked = crate::road::Ask {
+    fixed,
+    ..crate::road::Ask::of(crate::road::Row::Role(role), &held.line, &held.order)
+  };
+  let resolution = crate::road::resolve(ground, &asked).await.map_err(Refused::failed)?;
+  let Some((road, entry)) = resolution.going() else {
+    return Err(Refused::new(StatusCode::CONFLICT, resolution.sentence()).with_code("road-closed"));
+  };
+  // The seat the road was taken from, where the start named none: a named-only seat is held for the runs that
+  // name it and answers no run that names none (docs/role-agents.md, 「Which agent a run takes」).
+  let seat =
+    seat.or_else(|| held.agent_of_road(&road.provider, &road.model).filter(|agent| !agent.named_only));
+  apart.role = Some(role.to_owned());
+  apart.provider = road.provider.clone();
+  apart.model = road.model.clone();
+  apart.effort = seat.and_then(|agent| agent.effort.clone()).or_else(|| entry.effort.clone());
+  apart.seat = seat.map(|agent| agent.name.to_owned());
+
+  Ok(())
+}
+
+/// Why a start naming a road of its own names one other than the seat it named has that seat's own.
+fn contradicts_seat(why: String) -> Refused {
+  Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("contradicts-seat")
+}
+
+/// The refusal of a role the store does not hold, as the session's start answers it.
+fn unknown(role: &str) -> Refused {
+  Refused::new(StatusCode::UNPROCESSABLE_ENTITY, crate::agent_roles::unknown(role))
+    .with_code("unknown-role")
 }
 
 /// Why a thrown-away session on a runner line cannot go out on the provider its start names, in one sentence:

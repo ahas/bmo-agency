@@ -420,7 +420,7 @@ async fn tile(port: u16, token: &str, slot: &str) -> Value {
 // A slot carrying role sessions in turn: each start moves its lease onto the session it opens, a session the
 // lease moved off ends without giving the slot back, a tile names its session and a run only once one is
 // named, and the owner's release ends the session the slot is bound to with it. A turn sent to a
-// repository's worker address and a start naming no slot are refused.
+// repository's worker address is refused.
 async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
   let (status, asked) = call(
     port,
@@ -512,19 +512,6 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
   }
 
   // The forms that are gone.
-  let (status, refused) = call(
-    port,
-    token,
-    reqwest::Method::POST,
-    "/sessions",
-    Some(
-      json!({ "scope": "role", "role": "producer", "provider": entry["provider"], "model": entry["model"] }),
-    ),
-  )
-  .await;
-
-  assert_eq!(status, 400, "a start naming no slot: {refused}");
-
   let (status, refused) = call(
     port,
     token,

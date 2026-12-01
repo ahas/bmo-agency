@@ -2950,11 +2950,15 @@ pub struct SessionOptions {
 #[serde(rename_all = "camelCase")]
 pub struct SessionStart {
   /// The token of the slot request a role's run was let in on: the run takes its role, provider, model, effort
-  /// and, where the start names no folder, its path.
+  /// and, where the start names no folder, its path. A start naming no slot goes out on a seat of the role it
+  /// names, on that seat's road, effort and home node, and holds no lease.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub slot: Option<String>,
+  /// The agent the session goes by: a supervisor's name, or a role's. Where a role's start holds no slot, the
+  /// agent it names is the seat its run goes out as, and the session still goes by its role's name.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub agent_name: Option<String>,
+  /// `agentName` under its older name, read where that names none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub agent: Option<String>,
   pub scope: Value,
@@ -3002,6 +3006,8 @@ pub struct SessionStart {
   pub cwd: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub todo: Option<i64>,
+  /// The role its run holds: the slot's where the start names one, else the role named outright, which a start
+  /// holding no slot must name.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub role: Option<String>,
 }
