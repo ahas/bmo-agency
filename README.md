@@ -78,6 +78,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 (cd packages && bun install && bunx tsc --noEmit)
 (cd tests/packages && bun test)
+cargo run -p agency-server --bin bmo-agency -- openapi > docs/openapi.json
 ```
 
 ## Licence

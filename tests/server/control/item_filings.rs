@@ -1,6 +1,7 @@
 //! An item a supervisor files (docs/api.md, 「assignments and jobs」): its room the turn's, `asked-by=owner` stamped
-//! only where the turn is the owner's, any such label the call names let go, the repository it names written as
-//! its `assigneeName`, where a launch reads it, and no item for an agent carrying no turn.
+//! only where the turn is the owner's, `ordered-by` stamped with the filing supervisor, any such label the call
+//! names let go, the repository it names written as its `assigneeName`, where a launch reads it, and no item for an
+//! agent carrying no turn.
 
 use agency_server::control::item_filings::{item_of, steps_check};
 use agency_server::mcp::tools;
@@ -40,13 +41,22 @@ fn the_owner_s_turn_stamps_his_ask_and_the_room_is_the_turn_s() {
   .unwrap();
 
   assert_eq!(owner["scope"], "-9000000000003");
-  assert_eq!(owner["labels"], json!({ "asked-by": "owner", "lane": "repair" }));
+  assert_eq!(
+    owner["labels"],
+    json!({ "asked-by": "owner", "lane": "repair", "ordered-by": "chat-agent" })
+  );
   assert_eq!((&owner["assigneeName"], &owner["queueName"]), (&json!("helper"), &json!("todo")));
   assert!(owner.get("priority").is_none(), "a field the call left out is left out");
 
-  // Anyone else's turn files a draft: no stamp, and an `asked-by` or an `account` the call names is let go.
+  // Anyone else's turn files a draft: no stamp, and an `asked-by`, `account` or `ordered-by` the call names is
+  // let go, the filing supervisor's own name standing in its place.
   let other = item_of(
-    &ask(&[("asked-by", "owner"), ("account", "7"), ("lane", "repair")]),
+    &ask(&[
+      ("asked-by", "owner"),
+      ("account", "7"),
+      ("ordered-by", "another-agent"),
+      ("lane", "repair"),
+    ]),
     Mark {
       chat_id: -5,
       privileged: false,
@@ -54,7 +64,7 @@ fn the_owner_s_turn_stamps_his_ask_and_the_room_is_the_turn_s() {
   )
   .unwrap();
 
-  assert_eq!(other["labels"], json!({ "lane": "repair" }));
+  assert_eq!(other["labels"], json!({ "lane": "repair", "ordered-by": "chat-agent" }));
   assert_eq!(other["scope"], "-5");
 }
 
@@ -74,7 +84,7 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
   let item = item_of(&in_repository, TURN).unwrap();
 
   assert_eq!(item["assigneeName"], "web", "{item}");
-  assert_eq!(item["labels"], json!({ "series": "rustsec-2026-0101" }));
+  assert_eq!(item["labels"], json!({ "series": "rustsec-2026-0101", "ordered-by": "chat-agent" }));
   assert!(item.get("repository").is_none(), "the repository travels as the assignee alone: {item}");
 
   // Naming the same assignee beside it changes nothing.
@@ -313,7 +323,10 @@ fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
 
   assert_eq!(
     with_account(item.clone(), Some(65))["labels"],
-    json!({ "lane": "repair", "account": "65" })
+    json!({ "lane": "repair", "account": "65", "ordered-by": "chat-agent" })
   );
-  assert_eq!(with_account(item, None)["labels"], json!({ "lane": "repair" }));
+  assert_eq!(
+    with_account(item, None)["labels"],
+    json!({ "lane": "repair", "ordered-by": "chat-agent" })
+  );
 }

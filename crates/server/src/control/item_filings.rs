@@ -1,6 +1,7 @@
 //! An item a supervisor files (docs/api.md, 「assignments and jobs」): raised in the job service under the room of
-//! the turn the agent carries now, and marked as the owner's ask where that turn is privileged, so neither is the
-//! model's to write; the repository it names goes where a launch reads it, the item's `assigneeName`.
+//! the turn the agent carries now, marked as the owner's ask where that turn is privileged, and labelled with the
+//! supervisor that filed it, so none of the three is the model's to write; the repository it names goes where a
+//! launch reads it, the item's `assigneeName`.
 
 use std::collections::BTreeMap;
 
@@ -26,6 +27,8 @@ pub const ASKED_BY: &str = "asked-by";
 pub const OWNER: &str = "owner";
 /// The label naming the account whose supervisor filed the item, agency's alone.
 pub const ACCOUNT: &str = "account";
+/// The label naming the supervisor that filed the item, agency's alone: whoever tells of the item has its voice.
+pub const ORDERED_BY: &str = "ordered-by";
 
 /// A name the ask gives, trimmed; none where it is left out or blank.
 fn given(name: Option<&String>) -> Option<&str> {
@@ -44,19 +47,25 @@ pub fn assignee_of(ask: &ItemFilingAsk) -> Result<Option<&str>, String> {
   }
 }
 
-/// The item the job service is asked to raise: the ask as it came, its room the turn's, its `asked-by` label
-/// agency's alone, and its `assigneeName` the repository it names.
+/// The item the job service is asked to raise: the ask as it came, its room the turn's, its `asked-by`, `account`
+/// and `ordered-by` labels agency's alone, and its `assigneeName` the repository it names.
 pub fn item_of(ask: &ItemFilingAsk, mark: turn_marks::Mark) -> Result<Value, String> {
   let assignee = assignee_of(ask)?;
   let mut labels: BTreeMap<String, String> = ask
     .labels
     .iter()
-    .filter(|(key, _)| key.as_str() != ASKED_BY && key.as_str() != ACCOUNT)
+    .filter(|(key, _)| !matches!(key.as_str(), ASKED_BY | ACCOUNT | ORDERED_BY))
     .map(|(k, v)| (k.clone(), v.clone()))
     .collect();
 
   if mark.privileged {
     labels.insert(ASKED_BY.to_owned(), OWNER.to_owned());
+  }
+
+  let agent = ask.agent_name.trim();
+
+  if !agent.is_empty() {
+    labels.insert(ORDERED_BY.to_owned(), agent.to_owned());
   }
 
   let mut item = json!({

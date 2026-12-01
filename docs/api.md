@@ -2336,7 +2336,7 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
 | POST | `/instruction-texts` | The work-order step's line composed from an instruction. |
-| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its room as the item's `scope`, the repository it names as its `assigneeName`, and `asked-by=owner` where every message of that turn is the owner's. |
+| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, and `asked-by=owner` where every message of that turn is the owner's. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
 | POST | `/pane-deaths` | A head pane died: `agent` is the key its head stands under (`docs/agent-control.md`, 「A place's key」); where it is a checkout's, every job that checkout is running ends failed with the exit `code` and the `last` stderr line as its report, and a supervisor's head ends no job. |
@@ -2510,6 +2510,9 @@ service.
   - its labels gain `account`, the id of the account the filing supervisor is filed under, where it is filed under
     one, and lose any `account` the call names, so a person's console reads the items their own supervisors filed
     as theirs (bmo-web's `docs/web.md`, the TODO panel's section);
+  - its labels gain `ordered-by`, the name of the supervisor that filed it, and lose any `ordered-by` the call
+    names, so the item itself says whose work it is: a notice told of the item, in the room several supervisors
+    answer, is spoken by the one that ordered the work (bmo-job's `docs/cli.md`, 「`bmo-job job ask`」);
   - an agent carrying no turn now files no item: 409 `no-turn`;
   - **it names its agent, or a model and a role** (`docs/repositories.md`, 「An agent an item names」): a call
     whose `agent` and `model` labels are both missing, empty or `auto` is refused 409 `agent-unnamed`, nothing
