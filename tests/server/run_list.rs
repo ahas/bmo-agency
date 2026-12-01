@@ -17,6 +17,7 @@ async fn seeded(scratch: &Scratch) -> Vec<i64> {
       scratch.db(),
       &Opening {
         agent: if at < 3 { "agent-a".into() } else { "agent-b".into() },
+        kind: agency_server::run_log::AgentKind::Unnamed,
         chat_id: Some(if at % 3 == 0 { -5 } else { -6 }),
         work_unit: format!("unit-{at}"),
         depth: 0,

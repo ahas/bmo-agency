@@ -84,7 +84,7 @@ pub async fn only_supervisor_of_room<C: ConnectionTrait>(
   let rows = all(
     db,
     r#"SELECT DISTINCT "r"."agent" FROM "runs" AS "r" JOIN "supervisors" AS "s" ON "s"."name" = "r"."agent"
-       WHERE "r"."chat_id" = $1"#,
+       WHERE "r"."chat_id" = $1 AND "r"."agent_kind" IS DISTINCT FROM 'checkout'"#,
     vec![room.into()],
   )
   .await?;

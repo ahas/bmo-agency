@@ -377,6 +377,7 @@ async fn a_claude_code_model_is_held_to_the_claude_catalogue() {
 fn log() -> RunLog {
   RunLog::new(Target {
     agent: "chat-agent".into(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "chat:-5:1".into(),
     chat_id: Some(-5),
     job_id: None,

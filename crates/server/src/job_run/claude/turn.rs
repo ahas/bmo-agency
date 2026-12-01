@@ -59,7 +59,7 @@ use crate::road::Road;
 use crate::run_clock::CallAsks;
 use crate::run_log::lines::Line;
 use crate::run_log::spans::JobSpan;
-use crate::run_log::{RunLog, Target};
+use crate::run_log::{AgentKind, RunLog, Target};
 use crate::session_questions::{Questions, TurnQuestion};
 use crate::worker_session::fold::{fold, worker_fold_ratio, worker_session_full};
 use crate::worker_session::held::{self, SessionRun};
@@ -593,6 +593,7 @@ pub async fn carry(asked: &WorkAsked<'_>, shown: &dyn Shows) -> Result<TurnEnd, 
   };
   let mut log = RunLog::new(Target {
     agent: asked.agent.to_owned(),
+    kind: AgentKind::of_job_or(asked.job.map(|job| job.job), AgentKind::Unnamed),
     run: work.unit.clone().unwrap_or_else(|| work.name.clone()),
     chat_id: Some(work.chat),
     job_id: asked.job.map(|job| job.job),

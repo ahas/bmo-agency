@@ -60,7 +60,7 @@ impl Route for SweepServers {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let worker = worker_of(&call)?;
     let ground = call.ground();
-    let row = AgentRow::named(&ground.db, &worker)
+    let row = AgentRow::checkout_named(&ground.db, &worker)
       .await?
       .ok_or_else(|| Refused::new(StatusCode::NOT_FOUND, format!("no checkout is named {worker}")))?;
     let checkout = ground.checkout_of(&row);
@@ -127,7 +127,7 @@ impl Route for PrefixTouched {
     let moved: Moved = read_body(&mut call, "a change's files").await?;
     let worker = moved.worker_name.clone().unwrap_or_default();
 
-    if !AgentRow::named(call.store(), &worker).await?.is_some_and(|row| row.kind == "worker") {
+    if AgentRow::checkout_named(call.store(), &worker).await?.is_none() {
       return Err(bad(format!("no worker is named {worker}")));
     }
 

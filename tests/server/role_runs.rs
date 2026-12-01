@@ -187,6 +187,7 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
 
   RunLog::new(Target {
     agent: ROLE.into(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: run.into(),
     chat_id: Some(-5),
     job_id: None,

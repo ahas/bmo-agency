@@ -51,12 +51,15 @@ once, on first use.
 ## The renames
 
 A supervisor or a repository that stood under another name is declared in `policy/agent-renames.toml`:
-the name it had and the one it has now, its label and aliases as the row was seeded and as it reads now,
-and what its places moved by. The side that keeps the places renames a repository's row and every record of
-its checkouts by it, moves its workbenches, moves the job service's items assigned the earlier name, closes
-the old name's workspace and moves a renamed repository's checkout directory where one is named
-(`docs/agent-control.md`; `docs/worker-slots.md`, 「A renamed repository」). The earlier name answers as the new
-one wherever an assignee, an item or a route names a repository or a checkout.
+its kind, `supervisor` or `repository`, the name it had and the one it has now, its label and aliases as the
+row was seeded and as it reads now, and what its places moved by. A supervisor's name and a repository's are
+two name spaces (`docs/agents.md`, 「Two axes」), so every reading of a rename looks the old name up in its own
+kind alone, and a repository's rename to a name only a supervisor holds is no clash. The side that keeps the
+places renames a repository's row and every record of its checkouts by it, moves its workbenches, moves the job
+service's items assigned the earlier name, closes the old name's workspace — under its checkout's key and under
+its bare name alike (`docs/agent-control.md`, 「A place's key」) — and moves a renamed repository's checkout
+directory where one is named (`docs/agent-control.md`; `docs/worker-slots.md`, 「A renamed repository」). The
+earlier name answers as the new one wherever an assignee, an item or a route names a repository or a checkout.
 
 ## A line's shown entries
 

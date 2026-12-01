@@ -23,6 +23,7 @@ async fn spent_run(scratch: &Scratch, agent: &str, input: i64, cost_micros: i64,
   let now = now_ms();
   let opening = Opening {
     agent: agent.to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     chat_id: None,
     work_unit: format!("{agent}-{input}"),
     depth: 0,

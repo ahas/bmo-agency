@@ -690,6 +690,7 @@ impl Second {
       db: bench.scratch.db().clone(),
       log: RunLog::new(Target {
         agent: "worker".to_owned(),
+        kind: agency_server::run_log::AgentKind::Unnamed,
         run: format!("job-{SECOND_JOB}"),
         chat_id: None,
         job_id: Some(SECOND_JOB),
@@ -905,6 +906,7 @@ impl<'b> Refusing<'b> {
       ground: &bench.ground,
       log: RunLog::new(Target {
         agent: "coder".to_owned(),
+        kind: agency_server::run_log::AgentKind::Unnamed,
         run: format!("job-{REFUSED_JOB}"),
         chat_id: None,
         job_id: Some(REFUSED_JOB),

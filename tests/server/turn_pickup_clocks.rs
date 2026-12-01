@@ -166,6 +166,7 @@ async fn a_resumed_turn_s_blocked_call_is_cut_and_its_lines_are_kept() {
   let mut watch = ToolWatch::new(clock());
   let mut log = RunLog::new(Target {
     agent: "worker".into(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "job-41".into(),
     chat_id: Some(5),
     job_id: Some(41),

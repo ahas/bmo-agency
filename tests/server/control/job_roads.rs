@@ -143,6 +143,7 @@ impl Carrier for Walks<'_> {
       prompt: prompt.to_owned(),
       log: RunLog::new(Target {
         agent: "helper".to_owned(),
+        kind: agency_server::run_log::AgentKind::Unnamed,
         run: "job-7".to_owned(),
         chat_id: None,
         job_id: Some(7),
@@ -418,6 +419,7 @@ async fn a_road_that_stopped_answering_leaves_the_job_s_run_log_as_the_handoff_t
   let ground = standing_naming(&scratch, home.path(), &vars).await;
   let mut log = RunLog::new(Target {
     agent: "helper".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "job-7".to_owned(),
     chat_id: None,
     job_id: Some(7),
@@ -1248,6 +1250,7 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
 
   let mut log = RunLog::new(Target {
     agent: "helper".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "job-7".to_owned(),
     chat_id: None,
     job_id: Some(7),

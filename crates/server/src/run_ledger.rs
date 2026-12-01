@@ -13,6 +13,7 @@ use store::{all, one, run};
 use crate::Refusal;
 use crate::host_run::{self, Command, Left};
 use crate::places::Ground;
+use crate::run_log::AgentKind;
 
 /// The outcome a run is closed with where its runner never started.
 const LAUNCH_ERROR: &str = "error";
@@ -39,6 +40,10 @@ impl SearchId {
 #[serde(rename_all = "camelCase")]
 pub struct Opening {
   pub agent: String,
+  /// The kind of place its agent is, where its opener knows it; a run opened across the boundary names none
+  /// (docs/run-records.md, 「The run ledger」).
+  #[serde(skip)]
+  pub kind: AgentKind,
   #[serde(default, alias = "chat_id")]
   pub chat_id: Option<i64>,
   /// The unit of work the run is: the name its log lines and its runner stand under.
@@ -191,14 +196,20 @@ impl From<Refusal> for NotClosed {
 pub async fn open<C: ConnectionTrait>(db: &C, opening: &Opening) -> Result<i64, Refusal> {
   // The run stands under its agent's owners: the account or unit the agent row is filed under, none for the
   // platform's, so a head's list and a stranger's are each read by the row's own ground (docs/api.md, 「runs」).
-  let owners = one(
-    db,
-    r#"SELECT "owner_account", "owner_unit" FROM "supervisors" WHERE "name" = $1
-       UNION ALL
-       SELECT "owner_account", "owner_unit" FROM "role_agents" WHERE "name" = $1 LIMIT 1"#,
-    vec![opening.agent.clone().into()],
-  )
-  .await?;
+  // A checkout is no supervisor's and no seat's row, whatever name it shares with one.
+  let owners = match opening.kind {
+    AgentKind::Checkout => None,
+    _ => {
+      one(
+        db,
+        r#"SELECT "owner_account", "owner_unit" FROM "supervisors" WHERE "name" = $1
+           UNION ALL
+           SELECT "owner_account", "owner_unit" FROM "role_agents" WHERE "name" = $1 LIMIT 1"#,
+        vec![opening.agent.clone().into()],
+      )
+      .await?
+    }
+  };
   let (owner_account, owner_unit) = owners.map_or((None, None), |row| {
     (
       row.try_get::<Option<i64>>("", "owner_account").unwrap_or(None),
@@ -212,8 +223,8 @@ pub async fn open<C: ConnectionTrait>(db: &C, opening: &Opening) -> Result<i64, 
          ("agent", "chat_id", "work_unit", "owner_account", "owner_unit", "depth", "cap_ms", "started_at",
           "started_by", "search_id", "round",
           "message_id",
-          "title", "carried")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING "id""#,
+          "title", "carried", "agent_kind")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING "id""#,
     vec![
       opening.agent.clone().into(),
       opening.chat_id.into(),
@@ -229,6 +240,7 @@ pub async fn open<C: ConnectionTrait>(db: &C, opening: &Opening) -> Result<i64, 
       opening.message_id.into(),
       opening.title.clone().into(),
       opening.carried.into(),
+      opening.kind.column().into(),
     ],
   )
   .await?

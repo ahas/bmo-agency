@@ -78,9 +78,15 @@ pub async fn cancelled(db: &DatabaseConnection, names: &[&str]) -> Result<bool, 
 // How often a removal looks again whether the rows it waits on have closed.
 const OPEN_POLL: Duration = Duration::from_millis(500);
 
-/// Every row naming this agent as the one it is for taken, once the agent itself is gone
+// A row of a supervisor's own, beside its name: none of a run on the worker line, nor a child of one, which is a
+// checkout's of the same name (docs/agent-control.md, 「A place's key」).
+const SUPERVISORS_OWN: &str = r#"NOT EXISTS (SELECT 1 FROM "agent_executions" AS "w"
+  WHERE ("w"."body"::jsonb)->>'root' = ("agent_executions"."body"::jsonb)->>'root'
+    AND ("w"."body"::jsonb)->>'line' = 'worker')"#;
+
+/// Every row naming this supervisor as the one it is for taken, once the supervisor itself is gone
 /// (docs/supervisors.md, 「Adding and removing a supervisor」), with each row's envelope directory
-/// and the attempt count of a root no row holds any more. A row still open is waited on until it closes,
+/// and the attempt count of a root no row holds any more; a checkout's rows of the same name stay. A row still open is waited on until it closes,
 /// however long that takes, since its collector writes it as it ends and would write back a row taken
 /// before then. Answers what of the disk could not be removed.
 pub async fn forget_agent(
@@ -91,8 +97,10 @@ pub async fn forget_agent(
   loop {
     let open = one(
       db,
-      r#"SELECT count(*) AS "open" FROM "agent_executions"
-         WHERE ("body"::jsonb)->>'agent' = $1 AND ("body"::jsonb)->>'endedAt' IS NULL"#,
+      &format!(
+        r#"SELECT count(*) AS "open" FROM "agent_executions"
+           WHERE ("body"::jsonb)->>'agent' = $1 AND ("body"::jsonb)->>'endedAt' IS NULL AND {SUPERVISORS_OWN}"#
+      ),
       vec![agent.into()],
     )
     .await?
@@ -108,8 +116,10 @@ pub async fn forget_agent(
 
   let taken = all(
     db,
-    r#"DELETE FROM "agent_executions" WHERE ("body"::jsonb)->>'agent' = $1
-       RETURNING "id", ("body"::jsonb)->>'root' AS "root""#,
+    &format!(
+      r#"DELETE FROM "agent_executions" WHERE ("body"::jsonb)->>'agent' = $1 AND {SUPERVISORS_OWN}
+         RETURNING "id", ("body"::jsonb)->>'root' AS "root""#
+    ),
     vec![agent.into()],
   )
   .await?;

@@ -2254,7 +2254,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its room as the item's `scope`, the repository it names as its `assigneeName`, and `asked-by=owner` where every message of that turn is the owner's. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
-| POST | `/pane-deaths` | A head pane died: every job its worker (`agent`) is running ends failed with the exit `code` and the `last` stderr line as its report. |
+| POST | `/pane-deaths` | A head pane died: `agent` is the key its head stands under (`docs/agent-control.md`, 「A place's key」); where it is a checkout's, every job that checkout is running ends failed with the exit `code` and the `last` stderr line as its report, and a supervisor's head ends no job. |
 
 The list answers the newest jobs first, `limit` of them (50 where it names none, at most 500), and pages by a
 job's id as the runs' list does: with `before`, the jobs before that id; with `after`, the jobs after it nearest

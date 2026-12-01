@@ -13,12 +13,12 @@
 
 use std::collections::HashSet;
 
-use policy::agent_renames::AGENT_RENAMES;
+use policy::agent_renames::{AGENT_RENAMES, RenamedKind};
 use serde_json::{Value, json};
 use store::all;
 
 use super::home::{Home, workspace_agents};
-use super::{AgentRow, Places};
+use super::{AgentRow, Ground, Places, checkout_of_key};
 use crate::Refusal;
 
 /// The panes an open execution names: what runs on them is still at work.
@@ -84,13 +84,35 @@ async fn stand_one(places: &Places, row: &AgentRow, busy: &HashSet<String>) -> R
   }
 }
 
+// The home of a name herdr's workspaces carry that no supervisor stands under. A checkout's key is its row's home,
+// under the label the checkout is shown by; a thrown-away place is stood under the label it shows, so replacing its
+// head never writes the place's own name over the job its run works.
+async fn other_home(ground: &Ground, name: &str) -> Option<Home> {
+  if let Some(checkout) = checkout_of_key(name) {
+    return match AgentRow::checkout_named(&ground.db, checkout).await {
+      Ok(Some(row)) => ground.home_of_row(&row).await.ok().flatten(),
+      _ => ground.checkout_home(checkout).await.ok().flatten(),
+    };
+  }
+
+  let shown = crate::apart_places::label(ground, name).await;
+
+  ground.home_of(name, &shown)
+}
+
 /// Every agent's head stood, as the pass above says.
 pub async fn stand_all(places: &Places) {
   let ground = &places.ground;
   let Some(herdr) = ground.herdr.clone() else { return };
 
   for rename in &AGENT_RENAMES.renames {
-    match AgentRow::named(&ground.db, &rename.from).await {
+    // The old name is looked up, and its home closed, in the name space the rename is in.
+    let standing = match rename.kind {
+      RenamedKind::Supervisor => AgentRow::supervisor_named(&ground.db, &rename.from).await,
+      RenamedKind::Repository => AgentRow::checkout_named(&ground.db, &rename.from).await,
+    };
+
+    match standing {
       Ok(None) => {}
       Ok(Some(_)) => continue,
       Err(refusal) => {
@@ -99,7 +121,14 @@ pub async fn stand_all(places: &Places) {
       }
     }
 
-    let Some(home) = ground.home_of(&rename.from, &rename.label.seeded) else {
+    let home = match rename.kind {
+      RenamedKind::Supervisor => Ok(ground.home_of(&rename.from, &rename.label.seeded)),
+      RenamedKind::Repository => ground.checkout_home(&rename.from).await,
+    };
+    let Some(home) = home.unwrap_or_else(|refusal| {
+      eprintln!("head of {}: {}", rename.from, refusal.detail);
+      None
+    }) else {
       continue;
     };
 
@@ -133,17 +162,19 @@ pub async fn stand_all(places: &Places) {
     .map(|row| row.name.as_str())
     .chain(AGENT_RENAMES.renames.iter().map(|rename| rename.from.as_str()))
     .collect();
+  let renamed_checkouts: HashSet<String> = AGENT_RENAMES
+    .renames
+    .iter()
+    .filter(|rename| rename.kind == RenamedKind::Repository)
+    .map(|rename| super::checkout_key(&rename.from))
+    .collect();
 
   for name in workspace_agents(&herdr).await.unwrap_or_default() {
-    if known.contains(name.as_str()) {
+    if known.contains(name.as_str()) || renamed_checkouts.contains(&name) {
       continue;
     }
 
-    // A thrown-away place is stood under the label it shows, so replacing its head never writes the
-    // place's own name over the job its run works.
-    let shown = crate::apart_places::label(ground, &name).await;
-
-    if let Some(home) = ground.home_of(&name, &shown) {
+    if let Some(home) = other_home(ground, &name).await {
       replace_other_heads(&home, &busy).await;
     }
   }

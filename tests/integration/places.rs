@@ -11,7 +11,7 @@ use agency_server::peers::Asking;
 use agency_server::peers::node::{NodeKind, NodeRow, NodeService};
 use agency_server::places::follow::FollowTurns;
 use agency_server::places::nodes::{NodeList, NodesMoved};
-use agency_server::places::{Ground, Places, checkouts, dev, follow, heads, locks, nodes};
+use agency_server::places::{Ground, Places, checkout_key, checkouts, dev, follow, heads, locks, nodes};
 use common::Scratch;
 use common::herdr::HerdrModel;
 
@@ -354,7 +354,10 @@ async fn a_worker_is_settled_its_dev_pane_follows_its_row_and_comes_back_only_fo
     words(&[&binary, "dev-pane", "w", &format!("--version={}", bench.version(&["bin/bmo-agency"]))]);
 
   assert!(bench.data().join("workbench").join("w").is_dir());
-  assert_eq!(herdr.commands_of("agent", "w"), [bench.head("w"), dev_pane.clone()]);
+  assert_eq!(
+    herdr.commands_of("agent", &checkout_key("w")),
+    [bench.head(&checkout_key("w")), dev_pane.clone()]
+  );
 
   let config: Value =
     serde_json::from_str(&std::fs::read_to_string(bench.home.path().join(".claude.json")).unwrap())
@@ -364,15 +367,21 @@ async fn a_worker_is_settled_its_dev_pane_follows_its_row_and_comes_back_only_fo
 
   // Settled again, the pane stands as it was.
   dev::settle(bench.ground(), "w").await;
-  assert_eq!(herdr.commands_of("agent", "w"), [bench.head("w"), dev_pane.clone()]);
+  assert_eq!(
+    herdr.commands_of("agent", &checkout_key("w")),
+    [bench.head(&checkout_key("w")), dev_pane.clone()]
+  );
 
   // The request taken back closes it, and asked again, it stands again.
   std::fs::remove_file(wanted("w")).unwrap();
   dev::settle(bench.ground(), "w").await;
-  assert_eq!(herdr.commands_of("agent", "w"), [bench.head("w")]);
+  assert_eq!(herdr.commands_of("agent", &checkout_key("w")), [bench.head(&checkout_key("w"))]);
   ask("w");
   dev::settle(bench.ground(), "w").await;
-  assert_eq!(herdr.commands_of("agent", "w"), [bench.head("w"), dev_pane]);
+  assert_eq!(
+    herdr.commands_of("agent", &checkout_key("w")),
+    [bench.head(&checkout_key("w")), dev_pane]
+  );
 
   // The command taken off the row closes the pane.
   bench
@@ -380,7 +389,7 @@ async fn a_worker_is_settled_its_dev_pane_follows_its_row_and_comes_back_only_fo
     .run(r#"UPDATE "repositories" SET "dev_command" = NULL WHERE "name" = 'w'"#, vec![])
     .await;
   dev::settle(bench.ground(), "w").await;
-  assert_eq!(herdr.commands_of("agent", "w"), [bench.head("w")]);
+  assert_eq!(herdr.commands_of("agent", &checkout_key("w")), [bench.head(&checkout_key("w"))]);
 
   // Put back after herdr came back: only the checkout a job is at work in, a support checkout running its
   // repository's command.
@@ -402,11 +411,11 @@ async fn a_worker_is_settled_its_dev_pane_follows_its_row_and_comes_back_only_fo
 
   assert!(
     herdr
-      .commands_of("agent", "w-w2")
+      .commands_of("agent", &checkout_key("w-w2"))
       .iter()
       .any(|command| command.get(2).map(String::as_str) == Some("w-w2"))
   );
-  assert!(herdr.commands_of("agent", "quiet").is_empty());
+  assert!(herdr.commands_of("agent", &checkout_key("quiet")).is_empty());
   assert!(bench.data().join("workbench").join("quiet").is_dir());
 }
 

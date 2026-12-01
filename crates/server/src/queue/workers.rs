@@ -271,14 +271,10 @@ pub async fn repositories_by_checkout(
   )
 }
 
-/// Every name a repository or a supervisor stands under, with every checkout's: the names a new one may not
-/// take.
+/// Every name a repository or one of its checkouts stands under: the names a new repository may not take. A
+/// supervisor's name is another name space and takes none of them (docs/agents.md, 「Two axes」).
 pub async fn taken_names(db: &DatabaseConnection) -> Result<Vec<String>, Refusal> {
   let mut names: Vec<String> = workers(db).await?.into_iter().map(|worker| worker.name).collect();
-
-  for row in all(db, r#"SELECT "name" FROM "supervisors""#, vec![]).await? {
-    names.push(row.try_get("", "name")?);
-  }
 
   names.sort();
   names.dedup();

@@ -342,7 +342,8 @@ pub(crate) async fn canonical_agent<C: ConnectionTrait>(db: &C, name: &str) -> R
   let latest = store::one(
     db,
     r#"SELECT "r"."agent" FROM "runs" AS "r" JOIN "supervisors" AS "s" ON "s"."name" = "r"."agent"
-       WHERE "r"."chat_id" = $1 AND "s"."session_scope" = 'agent' ORDER BY "r"."id" DESC LIMIT 1"#,
+       WHERE "r"."chat_id" = $1 AND "s"."session_scope" = 'agent' AND "r"."agent_kind" IS DISTINCT FROM 'checkout'
+       ORDER BY "r"."id" DESC LIMIT 1"#,
     vec![chat_id.into()],
   )
   .await?;

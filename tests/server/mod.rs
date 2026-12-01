@@ -211,6 +211,7 @@ mod places {
   mod idle_supports;
   mod item_sweep;
   mod locks;
+  mod name_spaces;
   mod nodes;
   mod renames;
   mod workbench;

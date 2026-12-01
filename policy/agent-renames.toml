@@ -2,16 +2,18 @@
 # it, and the side that keeps the agents' places closes an old name's herdr workspace and moves a renamed
 # worker's checkout by it (docs/agent-control.md; docs/worker-slots.md).
 #
-# Each rename names the name it had and the one it has now; the label, and the aliases where they moved,
+# Each rename names its kind, `supervisor` or `repository`, since the two are name spaces of their own; the name it
+# had and the one it has now; the label, and the aliases where they moved,
 # as the row was seeded and as it reads now; the scope its settings were kept under; its checkout's
 # directory before and after; and the label herdr shows it by.
 #
-# A rename to a name a supervisor or another repository already stands under is refused on every pass, so the
-# umbrella's rename below waits until supervisors and repositories no longer share one name space.
+# A repository's rename to a name another repository or a checkout already stands under is refused on every pass;
+# a supervisor of the same name is no clash, since the two are name spaces of their own.
 
 # The umbrella over the platform's checkouts: a repository is a place, never an agent, so it is named for what
 # it holds. Its path stays.
 [[renames]]
+kind = "repository"
 from = "worker"
 to = "bmo"
 label = { seeded = "bmo", now = "bmo" }

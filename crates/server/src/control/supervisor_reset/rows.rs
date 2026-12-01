@@ -104,17 +104,26 @@ fn of_agent(table: &'static str, scope: &Scope) -> Pick {
 /// Every pick of the ranges asked, in the order they are deleted: a pick reading another table comes
 /// before that table's own.
 pub fn picks(scope: &Scope, ranges: &[Range]) -> Vec<Pick> {
-  let mine = || Condition::default().say("agent = ").agent(scope).say(" OR ").in_rooms("chat_id", scope);
+  // A checkout's records of the supervisor's name are another place's (docs/agents.md, 「Two axes」).
+  let mine = |own: &str| {
+    Condition::default()
+      .say("(agent = ")
+      .agent(scope)
+      .say(" AND ")
+      .say(own)
+      .say(") OR ")
+      .in_rooms("chat_id", scope)
+  };
   let mut all = vec![
     Pick {
       table: "agent_log",
       range: Range::Conversation,
-      condition: mine(),
+      condition: mine(crate::run_log::SUPERVISORS_OWN_LINE),
     },
     Pick {
       table: "runs",
       range: Range::Conversation,
-      condition: mine(),
+      condition: mine(crate::run_log::NOT_A_CHECKOUT),
     },
     of_agent("room_session_turns", scope),
     of_agent("room_sessions", scope),
@@ -129,7 +138,10 @@ pub fn picks(scope: &Scope, ranges: &[Range]) -> Vec<Pick> {
 pub async fn runs_of(db: &DatabaseConnection, agent: &str) -> Result<Vec<String>, Refused> {
   let rows = all(
     db,
-    r#"SELECT DISTINCT "run" FROM "agent_log" WHERE "agent" = $1 ORDER BY "run""#,
+    &format!(
+      r#"SELECT DISTINCT "run" FROM "agent_log" WHERE "agent" = $1 AND {} ORDER BY "run""#,
+      crate::run_log::SUPERVISORS_OWN_LINE
+    ),
     vec![agent.into()],
   )
   .await?;

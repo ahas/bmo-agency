@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::process::Stdio;
 
-use policy::agent_renames::AGENT_RENAMES;
+use policy::agent_renames::{AGENT_RENAMES, RenamedKind};
 use store::run;
 
 use super::{AgentRow, Ground, locks};
@@ -21,7 +21,8 @@ pub const WORKTREE_SETUP_SCRIPT: &str = "worktree:setup";
 /// does not hold — and left as it stands otherwise. A base worker, a worker of its own and one on a node are
 /// left as they are.
 pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<(), String> {
-  let Some(row) = AgentRow::named(&ground.db, worker).await.map_err(|refused| refused.detail)? else {
+  let Some(row) = AgentRow::checkout_named(&ground.db, worker).await.map_err(|refused| refused.detail)?
+  else {
     return Ok(());
   };
   let Some(base) = row.support_of.as_deref().map(str::trim).filter(|base| !base.is_empty()) else {
@@ -33,7 +34,9 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
     return Ok(());
   }
 
-  let Some(base_row) = AgentRow::named(&ground.db, base).await.map_err(|refused| refused.detail)? else {
+  let Some(base_row) =
+    AgentRow::checkout_named(&ground.db, base).await.map_err(|refused| refused.detail)?
+  else {
     return Ok(());
   };
   let Some(base_cwd) = base_row.cwd.as_deref().filter(|cwd| !cwd.is_empty()) else {
@@ -407,7 +410,7 @@ async fn move_worktree(ground: &Ground, from: &str, to: &str) -> bool {
 /// One worker's checkout moved from the directory its row still names to the one its rename names, and
 /// the row pointed there once it stands there; whether it moved.
 pub async fn move_checkout(ground: &Ground, worker: &str, from: &str, to: &str) -> bool {
-  match AgentRow::named(&ground.db, worker).await {
+  match AgentRow::checkout_named(&ground.db, worker).await {
     Ok(Some(row)) if row.node.is_none() && row.cwd.as_deref() == Some(from) => {}
     Ok(_) => return false,
     Err(refusal) => {
@@ -443,7 +446,7 @@ pub async fn move_checkout(ground: &Ground, worker: &str, from: &str, to: &str) 
 
 /// Every renamed worker whose row still names its old directory, moved.
 pub async fn move_renamed(ground: &Ground) {
-  for rename in &AGENT_RENAMES.renames {
+  for rename in AGENT_RENAMES.renames.iter().filter(|rename| rename.kind == RenamedKind::Repository) {
     if let Some(cwd) = &rename.cwd {
       move_checkout(ground, &rename.to, &cwd.from, &cwd.to).await;
     }

@@ -2,10 +2,10 @@
 //! renamed repository」): its row and every record naming its checkouts in one write, then its checkouts'
 //! workbenches, and then the job service's items still assigned under its earlier name.
 
-use policy::agent_renames::AGENT_RENAMES;
+use policy::agent_renames::{AGENT_RENAMES, RenamedKind};
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde_json::json;
-use store::{Fault, one, run};
+use store::{Fault, run};
 
 use super::locks::{lock_path, pane_lock_path, try_hold};
 use super::{Ground, dev};
@@ -37,7 +37,7 @@ pub enum Renamed {
 /// Every repository rename the policy declares carried out as far as it can be now: the row where no job holds
 /// its checkouts, and the job service's items once the row stands under its new name.
 pub async fn rename_all(ground: &Ground) {
-  for rename in &AGENT_RENAMES.renames {
+  for rename in AGENT_RENAMES.renames.iter().filter(|rename| rename.kind == RenamedKind::Repository) {
     match rename_repository(ground, &rename.from, &rename.to).await {
       Ok(Renamed::Now) => println!("repository {}: renamed to {}", rename.from, rename.to),
       Ok(Renamed::PutOff) => {
@@ -54,8 +54,8 @@ pub async fn rename_all(ground: &Ground) {
 }
 
 /// One repository's row renamed with every record naming its checkouts, under each checkout's job lock and pane
-/// lock taken without waiting, and its checkouts' workbenches moved after; refused where another repository or a
-/// supervisor already stands under the new name.
+/// lock taken without waiting, and its checkouts' workbenches moved after; refused where another repository or one
+/// of its checkouts already stands under the new name, whatever supervisor shares it.
 pub async fn rename_repository(ground: &Ground, from: &str, to: &str) -> Result<Renamed, String> {
   let db = &ground.db;
 
@@ -67,8 +67,8 @@ pub async fn rename_repository(ground: &Ground, from: &str, to: &str) -> Result<
     return Ok(Renamed::Nothing);
   }
 
-  if taken(db, to).await.map_err(|fault| fault.to_string())? {
-    return Err(format!("a repository or a supervisor already stands under {to}"));
+  if taken(db, to).await? {
+    return Err(format!("a repository or a checkout already stands under {to}"));
   }
 
   let checkouts: Vec<_> = crate::queue::workers::workers(db)
@@ -159,17 +159,12 @@ pub async fn rename_rows(db: &DatabaseConnection, from: &str, to: &str) -> Resul
   Ok(())
 }
 
-// Whether a repository or a supervisor stands under the name: agents and checkouts share one name space.
-async fn taken(db: &DatabaseConnection, name: &str) -> Result<bool, Fault> {
-  if repositories::exactly_named(db, name).await?.is_some() {
-    return Ok(true);
-  }
+// Whether another repository or one of its checkouts stands under the name: a supervisor's name is another name
+// space and takes none of a repository's (docs/agents.md, 「Two axes」).
+async fn taken(db: &DatabaseConnection, name: &str) -> Result<bool, String> {
+  let taken = crate::queue::workers::taken_names(db).await.map_err(|refusal| refusal.detail)?;
 
-  Ok(
-    one(db, r#"SELECT 1 AS "taken" FROM "supervisors" WHERE "name" = $1"#, vec![name.into()])
-      .await?
-      .is_some(),
-  )
+  Ok(taken.iter().any(|held| held == name))
 }
 
 // A checkout's workbench moved to its new name, where it stands and nothing stands there yet.

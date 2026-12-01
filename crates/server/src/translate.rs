@@ -27,7 +27,7 @@ use crate::road::{self, Ask};
 use crate::role_agents::RoleAgent;
 use crate::run_ledger;
 use crate::run_log::lines::Line;
-use crate::run_log::{RunLog, Target};
+use crate::run_log::{AgentKind, RunLog, Target};
 
 /// The work key a translation goes out on.
 pub const KEY: &str = "translate";
@@ -417,6 +417,7 @@ async fn recorded(
     db,
     &run_ledger::Opening {
       agent: work.role().to_owned(),
+      kind: AgentKind::Role,
       chat_id: None,
       work_unit: unit.clone(),
       depth: 0,
@@ -435,6 +436,7 @@ async fn recorded(
   .ok();
   let mut log = RunLog::new(Target {
     agent: work.role().to_owned(),
+    kind: AgentKind::Role,
     run: unit.clone(),
     chat_id: None,
     job_id: None,

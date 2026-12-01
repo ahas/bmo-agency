@@ -46,10 +46,47 @@ const PRUNE_EVERY_LINES: u64 = 200;
 // The name a run's system prompt line goes under.
 const SYSTEM_PROMPT_LINE: &str = "system";
 
-/// Whose lines these are: the agent, the run they belong to, its room and its job.
+/// The kind of place a record's agent names. A supervisor's name and a repository's are two name spaces, so a
+/// record says which its agent is (docs/agents.md, 「Two axes」; docs/run-records.md).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AgentKind {
+  Supervisor,
+  Checkout,
+  Role,
+  /// A name the writer does not know the kind of: a gate's work key, a thrown-away run's own name.
+  #[default]
+  Unnamed,
+}
+
+impl AgentKind {
+  /// What the record's `agent_kind` column holds of it.
+  pub fn column(self) -> Option<&'static str> {
+    match self {
+      Self::Supervisor => Some("supervisor"),
+      Self::Checkout => Some("checkout"),
+      Self::Role => Some("role"),
+      Self::Unnamed => None,
+    }
+  }
+
+  /// A job's lines are opened under the checkout it runs in; any other writer's are of the kind it names.
+  pub fn of_job_or(job: Option<i64>, otherwise: Self) -> Self {
+    if job.is_some() { Self::Checkout } else { otherwise }
+  }
+}
+
+/// The condition a supervisor's own runs are read by beside their name: no checkout's run of the same name.
+pub const NOT_A_CHECKOUT: &str = r#""agent_kind" IS DISTINCT FROM 'checkout'"#;
+
+/// The condition a supervisor's own log lines are read by beside their name: no job's line, which is never a
+/// supervisor's, and no checkout's line of the same name.
+pub const SUPERVISORS_OWN_LINE: &str = r#""job_id" IS NULL AND "agent_kind" IS DISTINCT FROM 'checkout'"#;
+
+/// Whose lines these are: the agent and the kind of place it is, the run they belong to, its room and its job.
 #[derive(Clone, Debug)]
 pub struct Target {
   pub agent: String,
+  pub kind: AgentKind,
   pub run: String,
   pub chat_id: Option<i64>,
   pub job_id: Option<i64>,
@@ -165,6 +202,7 @@ impl RunLog {
 
       if let Some(agent) = named {
         self.target.agent = agent;
+        self.target.kind = AgentKind::Role;
       }
 
       self.agent_named = true;
@@ -209,8 +247,10 @@ impl RunLog {
       r#"INSERT INTO "agent_log"
            ("agent", "run", "chat_id", "at", "kind", "name", "parent", "ref", "truncated", "text",
             "job_id", "sequence", "source", "source_event", "source_block", "source_id", "state",
-            "upstream_truncated", "detail_complete", "detail_length", "metadata_length", "detail", "metadata")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+            "upstream_truncated", "detail_complete", "detail_length", "metadata_length", "detail", "metadata",
+            "agent_kind")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+           $24)
          RETURNING "id""#,
       vec![
         self.target.agent.clone().into(),
@@ -236,6 +276,7 @@ impl RunLog {
         metadata_length.into(),
         detail.into(),
         metadata.into(),
+        self.target.kind.column().into(),
       ],
     )
     .await?;

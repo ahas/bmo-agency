@@ -247,7 +247,8 @@ async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_no_account_or_
     .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
     .await;
 
-  let node = |name: &'static str| async move { AgentRow::named(db, name).await.unwrap().unwrap().node };
+  let node =
+    |name: &'static str| async move { AgentRow::supervisor_named(db, name).await.unwrap().unwrap().node };
 
   assert_eq!(node("u7").await.as_deref(), Some("pc-7"));
   assert_eq!(

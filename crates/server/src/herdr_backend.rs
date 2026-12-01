@@ -55,7 +55,7 @@ use crate::places::gate_places;
 use crate::places::{AgentRow, Ground, Places};
 use crate::run_ledger;
 use crate::run_log::lines::Line;
-use crate::run_log::{RunLog, Target};
+use crate::run_log::{AgentKind, RunLog, Target};
 use crate::session_output::{OutputWatch, Outputs};
 use crate::session_questions::Questions;
 use crate::supervisor_turn::guard::{Spent, spent_out, turn_bound};
@@ -959,6 +959,7 @@ impl HerdrSessions {
       if let Some(held_session) = held {
         let mut log = RunLog::new(Target {
           agent: agent.to_owned(),
+          kind: AgentKind::Unnamed,
           run: format!("replacement-{}", now_ms()),
           chat_id: None,
           job_id: None,
@@ -1685,17 +1686,32 @@ impl HerdrSessions {
     }
   }
 
+  // The row of the kind a session's scope stands on: a worker's a checkout's, every other a supervisor's, so two
+  // rows of one name are two places. A name only the other kind holds is refused, and one no row holds unknown.
+  async fn of_kind(&self, agent: &str, checkout: bool) -> Result<AgentRow, Fault> {
+    let db = &self.ground().db;
+    let (wanted, other) = if checkout {
+      (AgentRow::checkout_named(db, agent).await, AgentRow::supervisor_named(db, agent).await)
+    } else {
+      (AgentRow::supervisor_named(db, agent).await, AgentRow::checkout_named(db, agent).await)
+    };
+
+    match (wanted.map_err(store_fault)?, other.map_err(store_fault)?) {
+      (Some(row), _) => Ok(row),
+      (None, Some(_)) if checkout => Err(fault(FaultKind::Refused, format!("{agent} is not a worker"))),
+      (None, Some(_)) => Err(fault(FaultKind::Refused, format!("{agent} is not a conversational agent"))),
+      (None, None) => Err(fault(FaultKind::Unknown, format!("no agent is named {agent}"))),
+    }
+  }
+
   // The agent a session is asked for, where it can hold a session at that scope.
   async fn checked(&self, agent: &str, scope: &Scope) -> Result<AgentRow, Fault> {
     let ground = self.ground();
-    let Some(row) = AgentRow::named(&ground.db, agent).await.map_err(store_fault)? else {
-      return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
-    };
+    let row = self.of_kind(agent, matches!(scope, Scope::Worker)).await?;
     let conversational = crate::conversational::settings(&ground.db, agent).await.map_err(store_fault)?;
 
     match scope {
-      Scope::Worker if row.kind == "worker" => Ok(row),
-      Scope::Worker => Err(fault(FaultKind::Refused, format!("{agent} is not a worker"))),
+      Scope::Worker => Ok(row),
       Scope::Room(room) if conversational.is_some() => room_number(room).map(|_| row),
       Scope::Room(_) => Err(fault(FaultKind::Refused, format!("{agent} is not a conversational agent"))),
       Scope::Agent
@@ -1729,9 +1745,7 @@ impl HerdrSessions {
       Scope::Conversation(conversation) => {
         self.provider_ready(&conversation.provider).await?;
 
-        let Some(row) = AgentRow::named(&self.ground().db, agent).await.map_err(store_fault)? else {
-          return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
-        };
+        let row = self.of_kind(agent, false).await?;
 
         if crate::conversational::settings(&self.ground().db, agent)
           .await
@@ -1933,6 +1947,7 @@ impl HerdrSessions {
     };
     let mut log = RunLog::new(Target {
       agent: agent.to_owned(),
+      kind: AgentKind::Supervisor,
       run: run.to_owned(),
       chat_id: Some(chat_id),
       job_id: None,
@@ -2333,6 +2348,7 @@ impl HerdrSessions {
     let began = context.began.unwrap_or_else(now_ms);
     let mut log = RunLog::new(Target {
       agent: agent.to_owned(),
+      kind: AgentKind::Supervisor,
       run: run.to_owned(),
       chat_id: Some(room.chat_id),
       job_id: None,
@@ -2615,6 +2631,7 @@ impl HerdrSessions {
     );
     let mut log = RunLog::new(Target {
       agent: agent.to_owned(),
+      kind: AgentKind::Supervisor,
       run: run.to_owned(),
       chat_id: Some(room.chat_id),
       job_id: None,
@@ -2716,6 +2733,7 @@ impl HerdrSessions {
     let chat_id = turn.context.room.as_ref().map_or(0, |room| room.chat_id);
     let mut log = RunLog::new(Target {
       agent: agent.to_owned(),
+      kind: AgentKind::Unnamed,
       run: run.to_owned(),
       chat_id: turn.context.room.as_ref().map(|room| room.chat_id),
       job_id: None,
@@ -3069,11 +3087,13 @@ impl HerdrSessions {
     // lines are written under (docs/run-records.md, 「The run ledger」).
     let carried = match (&room, work, &turn.context.gate, &turn.context.job) {
       (Some(room), None, None, _) => Some(CarriedRun {
+        kind: AgentKind::Supervisor,
         unit: run.clone(),
         room: room.parse().ok(),
         title: None,
       }),
       (None, Some(work), None, None) => Some(CarriedRun {
+        kind: AgentKind::Unnamed,
         unit: work.unit.clone().unwrap_or_else(|| work.name.clone()),
         room: (work.chat != 0).then_some(work.chat),
         title: Some(work.title.clone()),
@@ -3608,6 +3628,7 @@ impl HerdrSessions {
     });
     let mut log = RunLog::new(Target {
       agent: agent.to_owned(),
+      kind: AgentKind::of_job_or(job.map(|job| job.job), AgentKind::Unnamed),
       run: work.name.clone(),
       chat_id: (work.chat != 0).then_some(work.chat),
       job_id: job.map(|job| job.job),
@@ -3811,6 +3832,7 @@ impl HerdrSessions {
     };
     let mut log = RunLog::new(Target {
       agent: agent.to_owned(),
+      kind: AgentKind::Unnamed,
       run: format!("bmo-fold-{agent}-{began}"),
       chat_id: None,
       job_id: None,
@@ -4487,6 +4509,7 @@ fn worker_session_id(worker: &str) -> Result<SessionId, Fault> {
 // The run of a turn agency carries, as the ledger opens it: the name its log lines are written under, and the
 // room it runs for and its title, each where the turn names one.
 struct CarriedRun {
+  kind: AgentKind,
   unit: String,
   room: Option<i64>,
   title: Option<String>,
@@ -4504,6 +4527,7 @@ impl CarriedRun {
   ) -> Option<i64> {
     let opening = run_ledger::Opening {
       agent: agent.to_owned(),
+      kind: self.kind,
       chat_id: self.room,
       work_unit: self.unit.clone(),
       depth: 0,

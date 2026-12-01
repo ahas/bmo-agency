@@ -1,7 +1,7 @@
 //! A repository renamed as the policy's renames declare (docs/policy.md, 「The renames」; docs/worker-slots.md, 「A
 //! renamed repository」): its row, every record naming one of its checkouts and its workbench move to the new
-//! name, a checkout of another repository whose name only begins alike stays, a name a supervisor holds is
-//! refused, and a checkout a job holds puts the rename off.
+//! name, a checkout of another repository whose name only begins alike stays, a name another repository holds is
+//! refused while one only a supervisor holds is no clash, and a checkout a job holds puts the rename off.
 
 use agency_server::places::dev::workbench;
 use agency_server::places::renames::{Renamed, rename_repository};
@@ -82,17 +82,22 @@ async fn a_rename_moves_the_row_every_record_of_its_checkouts_and_its_workbench(
 }
 
 #[tokio::test]
-async fn a_rename_to_a_name_a_supervisor_holds_is_refused() {
+async fn a_rename_to_another_repositorys_name_is_refused_and_to_a_supervisors_is_no_clash() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(db.clone(), home.path());
 
   repository(db, "infra", "/repos/infra", &[]).await;
+  repository(db, "taken", "/repos/taken", &[]).await;
   supervisor(db, "core", &[]).await;
 
-  assert!(rename_repository(&ground, "infra", "core").await.is_err());
+  assert!(rename_repository(&ground, "infra", "taken").await.is_err());
   assert!(exactly_named(db, "infra").await.unwrap().is_some());
+
+  // A supervisor's name and a repository's are two name spaces (docs/agents.md, 「Two axes」).
+  assert_eq!(rename_repository(&ground, "infra", "core").await.unwrap(), Renamed::Now);
+  assert!(exactly_named(db, "core").await.unwrap().is_some());
 }
 
 #[tokio::test]

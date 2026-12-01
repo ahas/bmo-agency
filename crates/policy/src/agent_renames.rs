@@ -8,10 +8,13 @@ pub struct AgentRenames {
   pub renames: Vec<AgentRename>,
 }
 
-/// One agent's earlier name and the one it has now, with what moved beside the name.
+/// One supervisor's or repository's earlier name and the one it has now, with what moved beside the name.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgentRename {
+  /// Which name space the rename is in: a supervisor's name and a repository's are two (docs/agents.md, 「Two
+  /// axes」).
+  pub kind: RenamedKind,
   pub from: String,
   pub to: String,
   pub label: Moved,
@@ -20,6 +23,14 @@ pub struct AgentRename {
   /// The checkout's directory before the rename and after it.
   pub cwd: Option<Changed>,
   pub herdr_label: Option<String>,
+}
+
+/// What a rename renames.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum RenamedKind {
+  Supervisor,
+  Repository,
 }
 
 /// A text as the row was seeded and as it reads now.

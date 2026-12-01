@@ -136,7 +136,7 @@ pub async fn stand(ground: &Ground, turns: &FollowTurns, row: &AgentRow) -> Resu
 /// One agent's follow panes stood as a session of its opens; nothing here throws, since a herdr that cannot
 /// be reached costs the panes and never the turn that asked for them.
 pub async fn stand_agent(ground: &Ground, turns: &FollowTurns, agent: &str) {
-  match AgentRow::named(&ground.db, agent).await {
+  match AgentRow::supervisor_named(&ground.db, agent).await {
     Ok(Some(row)) => {
       if let Err(why) = stand(ground, turns, &row).await {
         eprintln!("session panes of {agent}: {why}");

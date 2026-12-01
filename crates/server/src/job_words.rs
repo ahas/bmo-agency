@@ -20,7 +20,7 @@ use crate::door::turn::AsideOutcome;
 use crate::now_ms;
 use crate::peers::gate::Gate;
 use crate::run_log::lines::Line;
-use crate::run_log::{RunLog, Target};
+use crate::run_log::{AgentKind, RunLog, Target};
 use crate::turn_pickup::{self, InFlight};
 
 /// The states a job takes words in: from its launch to its end.
@@ -527,6 +527,7 @@ async fn line(db: &DatabaseConnection, job: &Job, run: &str, kind: &'static str,
 
   let mut log = RunLog::new(Target {
     agent: job.worker.clone(),
+    kind: AgentKind::Checkout,
     run: run.to_owned(),
     chat_id: job.room,
     job_id: Some(job.id),

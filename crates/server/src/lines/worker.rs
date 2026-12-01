@@ -354,7 +354,9 @@ pub async fn worker_system_prompt(
       }
       None => {
         let Some(named) = named else { return Ok(None) };
-        let Some(base) = chosen_base_prompt(ground, named, cwd, model).await? else {
+        // A repository's choice stands under its checkout's key, apart from a supervisor of the same name.
+        let key = crate::places::checkout_key(named);
+        let Some(base) = chosen_base_prompt(ground, &key, cwd, model).await? else {
           return Ok(None);
         };
 

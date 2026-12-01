@@ -394,7 +394,7 @@ fn failed(ending: &Ending) -> String {
 /// of a run that works for no job by their own names, and a thrown-away place where a job's run works by that
 /// job. A thrown-away session's place of an account is placed by that account's present record.
 pub async fn placed(ground: &Ground, agent: &str) -> Result<Option<(String, Option<String>)>, Refusal> {
-  if let Some(row) = AgentRow::named(&ground.db, agent).await? {
+  if let Some(row) = AgentRow::supervisor_named(&ground.db, agent).await? {
     return Ok(Some((row.shown().to_owned(), row.node)));
   }
 

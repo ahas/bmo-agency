@@ -114,8 +114,9 @@ async fn note(ground: &Ground, worker: &str, text: &str) -> Result<(), Refusal> 
     &ground.db,
     r#"INSERT INTO "agent_log" ("agent", "run", "chat_id", "at", "kind", "name", "parent", "ref", "truncated", "text",
          "job_id", "sequence", "source", "source_event", "source_block", "source_id", "state", "upstream_truncated",
-         "detail_complete", "detail_length", "metadata_length", "detail", "metadata")
-       VALUES ($1, $2, NULL, $3, 'note', NULL, NULL, NULL, 0, $4, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, $5, 0, NULL, NULL)"#,
+         "detail_complete", "detail_length", "metadata_length", "detail", "metadata", "agent_kind")
+       VALUES ($1, $2, NULL, $3, 'note', NULL, NULL, NULL, 0, $4, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, $5, 0, NULL, NULL,
+         'checkout')"#,
     vec![
       worker.into(),
       format!("bmo-standby-{worker}-{}", now_ms()).into(),
@@ -195,7 +196,7 @@ async fn tokened(
 /// in; a session a person opened in it is taken as the worker's kept session first, and a place that
 /// already holds a program is checked against the worker's pin instead.
 pub async fn stand_idle(ground: &Ground, row: &AgentRow) -> Result<(), Refusal> {
-  if row.kind != "worker" || ground.copy().is_some() {
+  if !row.is_checkout() || ground.copy().is_some() {
     return Ok(());
   }
 
@@ -332,7 +333,7 @@ async fn pinned_road(ground: &Ground, worker: &str) -> Result<Option<(String, Op
 /// host. A worker with no pin, a place holding its pin's own program, and a checkout that is not there
 /// are left as they are; so is a place whose locks are held or whose pane is at work on a person's turn.
 pub async fn restand_pinned(ground: &Ground, row: &AgentRow, wait: bool) -> Result<(), Refusal> {
-  if row.kind != "worker" || ground.copy().is_some() {
+  if !row.is_checkout() || ground.copy().is_some() {
     return Ok(());
   }
 
@@ -438,7 +439,9 @@ pub async fn restand_pinned(ground: &Ground, row: &AgentRow, wait: bool) -> Resu
 /// pinned to a provider other than Claude Code whose surface stands one, Claude Code's otherwise. None
 /// for a name with no worker's row.
 pub async fn compose(ground: &Ground, worker: &str) -> Result<Option<Standing>, Refusal> {
-  let Some(row) = AgentRow::named(&ground.db, worker).await? else { return Ok(None) };
+  let Some(row) = AgentRow::checkout_named(&ground.db, worker).await? else {
+    return Ok(None);
+  };
   let cwd = ground.checkout_of(&row);
   let machine = ground.machine();
   let pin = pinned_road(ground, worker).await?;

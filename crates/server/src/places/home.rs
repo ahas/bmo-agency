@@ -117,11 +117,14 @@ impl Launch {
 }
 
 /// An agent's home: which agent, the label its workspace shows, the label it goes back to once the run
-/// its label names ends, the data root it is of where that is not the machine's own, its head, and the
-/// herdr it stands in.
+/// its label names ends, the data root it is of where that is not the machine's own, the token of a workspace
+/// it takes over where it has none of its own, its head, and the herdr it stands in.
 #[derive(Clone, Debug)]
 pub struct Home {
   pub agent: String,
+  /// A checkout's bare name, where no supervisor holds it: a workspace still carrying it as its agent's token
+  /// is the checkout's and is taken over under the checkout's key (docs/agent-control.md, 「A place's key」).
+  pub adopts: Option<String>,
   pub label: String,
   pub resting: Option<String>,
   pub data: Option<String>,
@@ -190,14 +193,27 @@ impl Home {
       && workspace.token(DATA_TOKEN) == self.data.as_deref()
   }
 
-  /// The workspaces that are this agent's, the one to use first: one carrying its token, or one
-  /// carrying no agent's token under its label or the label it rests on.
+  // The checkout a dev pane of this home is started for, which its command line names by its bare name.
+  fn dev_worker(&self) -> &str {
+    super::checkout_of_key(&self.agent).unwrap_or(&self.agent)
+  }
+
+  // Whether a workspace carries the token this home takes over.
+  fn adopted(&self, workspace: &herdr::Workspace) -> bool {
+    self.adopts.is_some()
+      && workspace.token(AGENT_TOKEN) == self.adopts.as_deref()
+      && workspace.token(DATA_TOKEN) == self.data.as_deref()
+  }
+
+  /// The workspaces that are this agent's, the one to use first: one carrying its token or the one it takes
+  /// over, or one carrying no agent's token under its label or the label it rests on.
   pub fn candidates(&self, snapshot: &Snapshot) -> Vec<String> {
     let mut found: Vec<&herdr::Workspace> = snapshot
       .workspaces
       .iter()
       .filter(|workspace| {
         self.marks(workspace)
+          || self.adopted(workspace)
           || (workspace.token(AGENT_TOKEN).is_none()
             && (workspace.label.as_deref() == Some(self.label.as_str())
               || (self.resting.is_some() && workspace.label == self.resting)))
@@ -439,8 +455,13 @@ impl Home {
       let command = self.herdr.command_of(pane_id).await;
 
       // A head started in another folder than its launch names — a release an earlier deployment
-      // started it in — is of the other kind too, so the release goes once nothing runs on the head.
-      if is_head(&command) && (runs_pane_head(&command) != wanted || !self.head.stands_in(pane)) {
+      // started it in — is of the other kind too, so the release goes once nothing runs on the head; and so is
+      // a head standing for another name, the one a workspace taken over was headed by.
+      if is_head(&command)
+        && (runs_pane_head(&command) != wanted
+          || !self.head.stands_in(pane)
+          || head_agent(&command) != Some(self.agent.as_str()))
+      {
         other.push(pane_id.to_owned());
       }
     }
@@ -553,7 +574,7 @@ impl Home {
         };
 
         if places.contains(pane.workspace_id.as_deref().unwrap_or_default())
-          && dev_worker(&self.herdr.command_of(pane_id).await) == Some(self.agent.as_str())
+          && dev_worker(&self.herdr.command_of(pane_id).await) == Some(self.dev_worker())
         {
           let _ = self.call("pane.close", json!({ "pane_id": pane_id })).await;
         }
@@ -576,7 +597,7 @@ impl Home {
       };
       let command = self.herdr.command_of(pane_id).await;
 
-      if dev_worker(&command) != Some(self.agent.as_str()) {
+      if dev_worker(&command) != Some(self.dev_worker()) {
         continue;
       }
 

@@ -134,6 +134,7 @@ async fn the_routes_answer_a_chat_run_by_its_room_and_round_and_its_lines_by_its
     scratch.db(),
     &run_ledger::Opening {
       agent: "chat-agent".into(),
+      kind: agency_server::run_log::AgentKind::Unnamed,
       chat_id: Some(-5),
       work_unit: "chat:-5:1000".into(),
       depth: 0,
@@ -154,6 +155,7 @@ async fn the_routes_answer_a_chat_run_by_its_room_and_round_and_its_lines_by_its
     scratch.db(),
     &run_ledger::Opening {
       agent: "chat-agent".into(),
+      kind: agency_server::run_log::AgentKind::Unnamed,
       chat_id: Some(-6),
       work_unit: "chat:-6:1000".into(),
       depth: 0,
@@ -247,6 +249,7 @@ async fn spent_turn(
     scratch.db(),
     &run_ledger::Opening {
       agent: "chat-agent".into(),
+      kind: agency_server::run_log::AgentKind::Unnamed,
       chat_id: Some(-5),
       work_unit: unit.into(),
       depth: 0,

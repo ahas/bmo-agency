@@ -83,7 +83,8 @@ async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<boo
   let Some(_job) = locks::try_hold(&locks::lock_path(data, &checkout.cwd)) else {
     return Ok(false);
   };
-  let Some(_agent) = locks::try_hold(&locks::agent_lock_path(data, &checkout.name)) else {
+  let Some(_agent) = locks::try_hold(&locks::agent_lock_path(data, &super::checkout_key(&checkout.name)))
+  else {
     return Ok(false);
   };
   let cwd = PathBuf::from(&checkout.cwd);

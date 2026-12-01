@@ -95,7 +95,8 @@ async fn bring_up(ground: &Ground, repository: &Repository, remote: Remote) -> R
   let Some(_checkout) = locks::try_hold(&locks::lock_path(data, &cwd)) else {
     return Ok(Outcome::Left);
   };
-  let Some(_agent) = locks::try_hold(&locks::agent_lock_path(data, &repository.name)) else {
+  let Some(_agent) = locks::try_hold(&locks::agent_lock_path(data, &super::checkout_key(&repository.name)))
+  else {
     return Ok(Outcome::Left);
   };
   let bun = ground

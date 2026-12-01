@@ -27,11 +27,21 @@ fn placeholders_are_numbered_as_written_and_no_room_is_a_list_nothing_is_in() {
   let picks = picks(&scope(vec![-7, 12]), &[Range::Conversation]);
   let of = |table: &str| picks.iter().find(|one| one.table == table).unwrap().condition.text.clone();
 
-  assert_eq!(of("agent_log"), "agent = $1 OR chat_id IN ($2, $3)");
-  assert_eq!(of("runs"), "agent = $1 OR chat_id IN ($2, $3)");
+  // A checkout's records of the supervisor's name stay (docs/run-records.md).
+  assert_eq!(
+    of("agent_log"),
+    r#"(agent = $1 AND "job_id" IS NULL AND "agent_kind" IS DISTINCT FROM 'checkout') OR chat_id IN ($2, $3)"#
+  );
+  assert_eq!(
+    of("runs"),
+    r#"(agent = $1 AND "agent_kind" IS DISTINCT FROM 'checkout') OR chat_id IN ($2, $3)"#
+  );
   assert_eq!(of("room_sessions"), "agent = $1");
 
   let none = super::supervisor_reset_picks(&scope(vec![]));
 
-  assert_eq!(none, "agent = $1 OR chat_id IN (NULL)");
+  assert_eq!(
+    none,
+    r#"(agent = $1 AND "job_id" IS NULL AND "agent_kind" IS DISTINCT FROM 'checkout') OR chat_id IN (NULL)"#
+  );
 }

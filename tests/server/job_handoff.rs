@@ -70,6 +70,7 @@ async fn a_session_that_cannot_be_asked_leaves_its_run_log_s_last_lines_oldest_f
   let scratch = Scratch::new().await;
   let mut log = RunLog::new(Target {
     agent: "helper".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "job-7".to_owned(),
     chat_id: None,
     job_id: Some(7),
@@ -497,6 +498,7 @@ async fn a_review_turn_whose_session_record_is_gone_opens_on_the_run_log_and_not
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let mut log = RunLog::new(Target {
     agent: "helper".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "job-13".to_owned(),
     chat_id: None,
     job_id: Some(13),

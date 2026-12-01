@@ -882,7 +882,8 @@ async fn by_runs(
                 SUM("r"."cache_write_tokens")::bigint AS "cache_write",
                 SUM("r"."cost_micros")::bigint AS "cost"
          FROM "runs" AS "r"
-         LEFT JOIN "supervisors" AS "s" ON "s"."name" = "r"."agent"
+         LEFT JOIN "supervisors" AS "s"
+           ON "s"."name" = "r"."agent" AND "r"."agent_kind" IS DISTINCT FROM 'checkout'
          LEFT JOIN "role_agents" AS "a" ON "a"."name" = "r"."agent"
          LEFT JOIN "jobs" AS "j" ON "j"."run_id" = "r"."id"
          LEFT JOIN "supervisors" AS "h" ON "h"."name" = "j"."holder_name"

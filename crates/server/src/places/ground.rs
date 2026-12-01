@@ -144,6 +144,21 @@ const SUPERVISOR_SELECT: &str = r#"SELECT s."name", s."label", s."herdr_label", 
 const SUPERVISOR: &str = "chat";
 const CHECKOUT: &str = "worker";
 
+// What a checkout's key begins with: a mark no supervisor's name can hold, which keeps the key a plain name a
+// place's folder takes as it is (docs/agent-control.md, 「A place's key」).
+const CHECKOUT_KEY: &str = "checkout_";
+
+/// The key a checkout's places stand under — its workspace and head, its place's folder, its locks — apart from
+/// a supervisor of the same name, whose places stand under its name alone.
+pub fn checkout_key(name: &str) -> String {
+  format!("{CHECKOUT_KEY}{name}")
+}
+
+/// The checkout a key names, where it is a checkout's key.
+pub fn checkout_of_key(key: &str) -> Option<&str> {
+  key.strip_prefix(CHECKOUT_KEY)
+}
+
 impl AgentRow {
   fn supervisor(row: &QueryResult) -> Result<Self, sea_orm::DbErr> {
     Ok(Self {
@@ -212,16 +227,27 @@ impl AgentRow {
     Self::checkouts(db).await
   }
 
-  /// One supervisor's row, or one checkout's.
-  pub async fn named(db: &DatabaseConnection, name: &str) -> Result<Option<Self>, Refusal> {
-    let supervisor =
-      one(db, &format!(r#"{SUPERVISOR_SELECT} WHERE s."name" = $1"#), vec![name.into()]).await?;
-
-    if let Some(row) = supervisor {
-      return Ok(Some(Self::placed(db, &row).await?));
+  /// One supervisor's row: a checkout of the same name is another place and never answers here.
+  pub async fn supervisor_named(db: &DatabaseConnection, name: &str) -> Result<Option<Self>, Refusal> {
+    match one(db, &format!(r#"{SUPERVISOR_SELECT} WHERE s."name" = $1"#), vec![name.into()]).await? {
+      Some(row) => Ok(Some(Self::placed(db, &row).await?)),
+      None => Ok(None),
     }
+  }
 
+  /// One checkout's row: a supervisor of the same name is another place and never answers here.
+  pub async fn checkout_named(db: &DatabaseConnection, name: &str) -> Result<Option<Self>, Refusal> {
     Ok(Self::checkouts(db).await?.into_iter().find(|row| row.name == name))
+  }
+
+  /// Whether this row is a repository's checkout rather than a supervisor.
+  pub fn is_checkout(&self) -> bool {
+    self.kind == CHECKOUT
+  }
+
+  /// The key its places stand under: a supervisor's name, or a checkout's key.
+  pub fn key(&self) -> String {
+    if self.is_checkout() { checkout_key(&self.name) } else { self.name.clone() }
   }
 
   /// The line the row's work goes out on: the chat line for a supervisor, the worker line for a checkout.
@@ -503,6 +529,7 @@ impl Ground {
 
     Some(Home {
       agent: agent.to_owned(),
+      adopts: None,
       resting: None,
       label: match &copy {
         None => label.to_owned(),
@@ -518,10 +545,31 @@ impl Ground {
     })
   }
 
-  /// An agent's home by its row: under the label herdr shows it by; on a work node, in that node's herdr,
-  /// its head the node's own `pane-head` on the node's roots.
+  /// An agent's home by its row: under its key and the label herdr shows it by; on a work node, in that node's
+  /// herdr, its head the node's own `pane-head` on the node's roots.
   pub async fn home_of_row(&self, row: &AgentRow) -> Result<Option<Home>, Refusal> {
-    self.home_on(&row.name, row.shown(), row.node.as_deref()).await
+    let mut home = self.home_on(&row.key(), row.shown(), row.node.as_deref()).await?;
+
+    if let Some(home) = home.as_mut().filter(|_| row.is_checkout()) {
+      home.adopts = self.adoptable(&row.name).await?;
+    }
+
+    Ok(home)
+  }
+
+  /// A checkout's home by its name alone, where its row is gone: under its key, taking over what its bare name
+  /// still marks.
+  pub async fn checkout_home(&self, name: &str) -> Result<Option<Home>, Refusal> {
+    let Some(mut home) = self.home_of(&checkout_key(name), name) else { return Ok(None) };
+
+    home.adopts = self.adoptable(name).await?;
+    Ok(Some(home))
+  }
+
+  // A checkout's bare name, as the token of a workspace its home takes over, where no supervisor holds the name:
+  // a supervisor's workspace carries its name as its token and is never a checkout's.
+  async fn adoptable(&self, name: &str) -> Result<Option<String>, Refusal> {
+    Ok(AgentRow::supervisor_named(&self.db, name).await?.is_none().then(|| name.to_owned()))
   }
 
   /// An agent's home under the label given, on this machine where the node is none; on a node, in that node's

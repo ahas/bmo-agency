@@ -31,7 +31,7 @@ use crate::road::{self, Closed, Road};
 use crate::role_agents::ItemSeats;
 use crate::run_ledger::{self, Closing, NotClosed, Opening, Spent};
 use crate::run_log::lines::Line;
-use crate::run_log::{RunLog, Target};
+use crate::run_log::{AgentKind, RunLog, Target};
 use store::{all, one, run};
 
 fn bad(error: impl Into<String>) -> Refused {
@@ -1245,7 +1245,7 @@ pub(crate) async fn role_work_parts(
   let effort = entry.effort.clone();
   let answer_tokens = entry.answer_tokens;
   let model = entry.model.clone();
-  let row = AgentRow::named(&ground.db, worker_name)
+  let row = AgentRow::checkout_named(&ground.db, worker_name)
     .await
     .map_err(|why| why.detail)?
     .ok_or_else(|| format!("no worker is named {worker_name}"))?;
@@ -1828,6 +1828,7 @@ async fn noted(ground: &Ground, id: i64, outcome: &str, why: Option<&str>) {
   };
   let mut log = RunLog::new(Target {
     agent: member["workerName"].as_str().unwrap_or_default().to_owned(),
+    kind: AgentKind::Checkout,
     run: member["runName"].as_str().map_or_else(|| format!("job-{id}"), str::to_owned),
     chat_id: member["roomId"].as_i64(),
     job_id: Some(id),
@@ -3035,6 +3036,7 @@ pub(crate) async fn noted_line(ground: &Ground, id: i64, text: &str) {
   };
   let mut log = RunLog::new(Target {
     agent: member["workerName"].as_str().unwrap_or_default().to_owned(),
+    kind: AgentKind::Checkout,
     run: member["runName"].as_str().map_or_else(|| format!("job-{id}"), str::to_owned),
     chat_id: member["roomId"].as_i64(),
     job_id: Some(id),
@@ -3534,6 +3536,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
       &ground.db,
       &Opening {
         agent: self.worker.to_owned(),
+        kind: AgentKind::Checkout,
         chat_id: member["roomId"].as_i64(),
         work_unit: self.name.to_owned(),
         depth: 0,
@@ -4231,7 +4234,7 @@ impl Route for PaneDeath {
   const PATH: &'static str = "/pane-deaths";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let worker = call.query("agent").unwrap_or_default();
+    let key = call.query("agent").unwrap_or_default();
     let code: i32 = call
       .query("code")
       .unwrap_or_default()
@@ -4239,11 +4242,16 @@ impl Route for PaneDeath {
       .map_err(|_| bad("code is a whole number"))?;
     let last = call.query("last").unwrap_or_default();
 
-    if worker.trim().is_empty() {
+    if key.trim().is_empty() {
       return Err(bad("agent is required"));
     }
 
-    match pane_died(call.ground(), &worker, code, &last).await {
+    // Only a checkout's head stands where a job runs; a supervisor's head of the same name ends no job of it.
+    let Some(worker) = crate::places::checkout_of_key(&key) else {
+      return Ok(answer(StatusCode::ACCEPTED, json!({ "jobs": [] })));
+    };
+
+    match pane_died(call.ground(), worker, code, &last).await {
       Ok(jobs) => Ok(answer(StatusCode::ACCEPTED, json!({ "jobs": jobs }))),
       Err(why) => Err(Refused::failed(why)),
     }

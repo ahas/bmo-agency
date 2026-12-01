@@ -790,6 +790,7 @@ impl Route for WriteNote {
     let text = note.text.clone();
     let mut log = RunLog::new(Target {
       agent: agent.clone(),
+      kind: crate::run_log::AgentKind::of_job_or(note.job, crate::run_log::AgentKind::Unnamed),
       run: run.clone(),
       chat_id: note.chat,
       job_id: note.job,

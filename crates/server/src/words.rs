@@ -26,10 +26,10 @@ use crate::door::aside;
 use crate::door::turn::{AsideOutcome, Overrun, Overtime, Watch};
 use crate::herdr_backend::Shared;
 use crate::job_words;
-use crate::places::{AgentRow, Ground};
+use crate::places::{AgentRow, Ground, checkout_key};
 use crate::run_log::RunLog;
-use crate::run_log::Target;
 use crate::run_log::lines::Line;
+use crate::run_log::{AgentKind, Target};
 use crate::worker_session::{self, Missed, PROVIDER, Side, Turned};
 use crate::{Refusal, now_ms};
 
@@ -185,7 +185,9 @@ pub async fn to_session(
       .with_code("no-turn"),
     );
   };
-  let prompt = with_files(&ground, &agent, &ask)?;
+  // A job's session runs under its checkout, whose files stand under its key; any other under its agent's name.
+  let key = if job.is_some() { checkout_key(&agent) } else { agent.clone() };
+  let prompt = with_files(&ground, &key, &ask)?;
 
   // The words stand in the run's record as they are said, and what became of them once the turn answers.
   let at = Where::at(&agent, &run, job.as_ref());
@@ -273,7 +275,7 @@ pub async fn to_repository(
     (None, Some(worker)) => worker.to_owned(),
     (None, None) => held.name.clone(),
   };
-  let row = AgentRow::named(&ground.db, &worker)
+  let row = AgentRow::checkout_named(&ground.db, &worker)
     .await
     .map_err(|why| Refused::failed(why.detail))?
     .ok_or_else(|| {
@@ -291,7 +293,7 @@ pub async fn to_repository(
     );
   }
 
-  let prompt = with_files(&ground, &worker, &ask)?;
+  let prompt = with_files(&ground, &checkout_key(&worker), &ask)?;
 
   // A turn of the worker's own already running takes the words at its next look.
   let running = { handing().get(&worker).cloned() };
@@ -418,7 +420,7 @@ async fn to_job(ground: &Ground, job: job_words::Job, ask: WordsAsk) -> Result<W
     );
   }
 
-  let prompt = with_files(ground, &job.worker, &ask)?;
+  let prompt = with_files(ground, &checkout_key(&job.worker), &ask)?;
   let said = job_words::say(&ground.db, ground.peers.gate.as_ref(), &job, &prompt, &by, None)
     .await?
     .ok_or_else(|| Refused::failed(format!("the words for job {} were not kept", job.id)))?;
@@ -660,16 +662,16 @@ async fn may_say(ground: &Ground, session: &str, by: &str) -> Result<bool, Refus
   Ok(asked.is_some_and(|asked| asked == by))
 }
 
-/// The words the run is told: every file said with them written where its program can read it, and named
-/// before the words as said.
-fn with_files(ground: &Ground, worker: &str, ask: &WordsAsk) -> Result<String, Refused> {
+/// The words the run is told: every file said with them written where its program can read it, under the key
+/// of the place it runs for, and named before the words as said.
+fn with_files(ground: &Ground, key: &str, ask: &WordsAsk) -> Result<String, Refused> {
   let words = ask.words.trim().to_owned();
 
   if ask.files.is_empty() {
     return Ok(words);
   }
 
-  let folder = ground.roots.data.join("word-files").join(slug(worker)).join(now_ms().to_string());
+  let folder = ground.roots.data.join("word-files").join(slug(key)).join(now_ms().to_string());
 
   std::fs::create_dir_all(&folder)
     .map_err(|why| Refused::failed(format!("{} could not be made: {why}", folder.display())))?;
@@ -718,6 +720,7 @@ fn slug(text: &str) -> String {
 #[derive(Clone, Debug)]
 struct Where {
   agent: String,
+  kind: AgentKind,
   run: String,
   chat: Option<i64>,
   job: Option<i64>,
@@ -727,6 +730,7 @@ impl Where {
   fn at(agent: &str, run: &str, job: Option<&JobAt>) -> Self {
     Self {
       agent: agent.to_owned(),
+      kind: AgentKind::of_job_or(job.map(|job| job.id), AgentKind::Unnamed),
       run: run.to_owned(),
       chat: job.and_then(|job| job.room),
       job: job.map(|job| job.id),
@@ -736,6 +740,7 @@ impl Where {
   fn of_worker(worker: &str, run: &str) -> Self {
     Self {
       agent: worker.to_owned(),
+      kind: AgentKind::Checkout,
       run: run.to_owned(),
       chat: None,
       job: None,
@@ -756,6 +761,7 @@ async fn write_line(
 
   let mut log = RunLog::new(Target {
     agent: at.agent.clone(),
+    kind: at.kind,
     run: at.run.clone(),
     chat_id: at.chat,
     job_id: at.job,

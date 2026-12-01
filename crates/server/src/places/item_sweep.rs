@@ -100,14 +100,14 @@ impl Sweep {
   }
 }
 
-// Every workbench no agent's row names that holds nothing; one that still holds anything stays, since what is
+// Every workbench no checkout's row names that holds nothing; one that still holds anything stays, since what is
 // inside is not agency's to judge.
 async fn empty_benches(ground: &Ground, benches: &Path) -> Result<Vec<String>, Refusal> {
-  let agents: BTreeSet<String> =
+  let checkouts: BTreeSet<String> =
     crate::queue::workers::taken_names(&ground.db).await?.into_iter().collect();
   let mut removed = vec![];
 
-  for bench in names(benches).into_iter().filter(|bench| !agents.contains(bench)) {
+  for bench in names(benches).into_iter().filter(|bench| !checkouts.contains(bench)) {
     let dir = benches.join(&bench);
 
     if dir.is_dir() && names(&dir).is_empty() && std::fs::remove_dir(&dir).is_ok() {

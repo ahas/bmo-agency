@@ -19,7 +19,7 @@ use crate::door::record::UsageSpent;
 use crate::lines::pieces::{SupervisorTurn, compose};
 use crate::places::Ground;
 use crate::run_log::lines::Line;
-use crate::run_log::{RunLog, Target};
+use crate::run_log::{AgentKind, RunLog, Target};
 use crate::text::{length, trim};
 use crate::worker_session::records::{note_answer, slot_account};
 
@@ -159,6 +159,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
   let now = crate::now_ms() / 1000;
   let mut log = RunLog::new(Target {
     agent: supervisor.name.clone(),
+    kind: AgentKind::Supervisor,
     run: fill_marks(
       &SUPERVISOR_RUNNER.runs.handoff,
       &[("chat", &chat_id.to_string()), ("at", &now.to_string())],

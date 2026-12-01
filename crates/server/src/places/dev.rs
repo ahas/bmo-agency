@@ -62,14 +62,14 @@ pub async fn workbenches(ground: &Ground) {
 
 /// The dev command a worker's pane runs: its own row's, or its base's for a support worker.
 pub async fn dev_command(ground: &Ground, row: &AgentRow) -> Result<Option<String>, String> {
-  if row.kind != "worker" {
+  if !row.is_checkout() {
     return Ok(None);
   }
 
   let Some(base) = &row.support_of else { return Ok(row.dev_command.clone()) };
 
-  match AgentRow::named(&ground.db, base).await.map_err(|refusal| refusal.detail)? {
-    Some(base) if base.kind == "worker" => Ok(base.dev_command),
+  match AgentRow::checkout_named(&ground.db, base).await.map_err(|refusal| refusal.detail)? {
+    Some(base) => Ok(base.dev_command),
     _ => Ok(row.dev_command.clone()),
   }
 }
@@ -97,7 +97,7 @@ fn dev_launch(ground: &Ground, worker: &str) -> Launch {
 }
 
 async fn bring(ground: &Ground, worker: &str) -> Result<Option<bool>, String> {
-  let row = AgentRow::named(&ground.db, worker).await.map_err(|refusal| refusal.detail)?;
+  let row = AgentRow::checkout_named(&ground.db, worker).await.map_err(|refusal| refusal.detail)?;
   // A resting worker's dev server is closed like a removed one's, and a worker on a work node runs
   // none: its dev server would be this machine's, over a checkout that is the node's. Nor does one
   // stand that no job has asked for.
@@ -115,9 +115,10 @@ async fn bring(ground: &Ground, worker: &str) -> Result<Option<bool>, String> {
   // A worker whose row is gone has no home to make any more; its workspace is still found by the
   // token it was reported under, which is all closing its dev server needs.
   let home = match &row {
-    Some(row) => ground.home_of_row(row).await.map_err(|refusal| refusal.detail)?,
-    None => ground.home_of(worker, worker),
-  };
+    Some(row) => ground.home_of_row(row).await,
+    None => ground.checkout_home(worker).await,
+  }
+  .map_err(|refusal| refusal.detail)?;
   let Some(home) = home else { return Ok(None) };
 
   if wanted.is_some() {
@@ -172,7 +173,7 @@ pub async fn dev_panes(ground: &Ground) {
 /// trusted under every login, and its dev server brought to the row either way — started, replaced, or
 /// closed.
 pub async fn settle(ground: &Ground, worker: &str) {
-  let row = match AgentRow::named(&ground.db, worker).await {
+  let row = match AgentRow::checkout_named(&ground.db, worker).await {
     Ok(row) => row,
     Err(refusal) => return eprintln!("worker {worker}: settling its workbench failed: {}", refusal.detail),
   };
@@ -181,7 +182,7 @@ pub async fn settle(ground: &Ground, worker: &str) {
     make_workbench(ground, worker);
   }
 
-  if let Some(row) = row.as_ref().filter(|row| row.kind == "worker") {
+  if let Some(row) = &row {
     trust::trust_worker_folder(ground, &ground.checkout_of(row), worker).await;
   }
 

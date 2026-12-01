@@ -6,10 +6,11 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
-  AGENT_FALLBACKS, AGENT_LABEL, AGENT_NAMED_ONLY, BASELINE, BEFORE, CARD_WINDOW, CUSTOM_PROVIDERS,
-  FRONT_TABLES_GONE, JOB_END_CAUSE, JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES,
-  OWNERSHIP, POST_BASELINE, QUEUE_NOTICES, REPOSITORY_HOST, ROAD_ACCOUNTS, ROLE_DECLARER, SEAT_UNITS,
-  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
+  AGENT_FALLBACKS, AGENT_KIND, AGENT_LABEL, AGENT_NAMED_ONLY, BASELINE, BEFORE, CARD_WINDOW,
+  CUSTOM_PROVIDERS, FRONT_TABLES_GONE, JOB_END_CAUSE, JOB_START_TOLD, MIGRATIONS_TABLE, Migrator,
+  NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES, REPOSITORY_HOST, ROAD_ACCOUNTS,
+  ROLE_DECLARER, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG,
+  TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -36,6 +37,7 @@ const CUSTOM_PROVIDERS_SQL: &str = include_str!("../../crates/store/src/migratio
 const ROLE_DECLARER_SQL: &str = include_str!("../../crates/store/src/migration/role_declarer.sql");
 const AGENT_NAMED_ONLY_SQL: &str = include_str!("../../crates/store/src/migration/agent_named_only.sql");
 const REPOSITORY_HOST_SQL: &str = include_str!("../../crates/store/src/migration/repository_host.sql");
+const AGENT_KIND_SQL: &str = include_str!("../../crates/store/src/migration/agent_kind.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -255,6 +257,7 @@ fn every_run() -> Vec<String> {
       ROLE_DECLARER.to_owned(),
       AGENT_NAMED_ONLY.to_owned(),
       REPOSITORY_HOST.to_owned(),
+      AGENT_KIND.to_owned(),
     ])
     .collect()
 }
@@ -310,6 +313,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(ROLE_DECLARER_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_NAMED_ONLY_SQL).await.unwrap();
   laid.db().execute_unprepared(REPOSITORY_HOST_SQL).await.unwrap();
+  laid.db().execute_unprepared(AGENT_KIND_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -469,4 +473,66 @@ INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled", "keep
 
   // A person's row is left to their supply.
   assert_eq!(row("mine").await.try_get::<Option<String>>("", "account").unwrap(), None);
+}
+
+// "a supervisor and a checkout of one name keep their records apart by the kind each record names"
+#[tokio::test]
+async fn the_agent_kind_migration_marks_each_standing_record_by_what_it_already_says_of_its_writer() {
+  let laid = Scratch::blank().await;
+  let db = laid.db();
+
+  for sql in [
+    SCHEMA,
+    OWNERSHIP_SQL,
+    SEAT_UNITS_SQL,
+    UNIT_REACH_SQL,
+    SUBJECT_SETTINGS_SQL,
+    FRONT_TABLES_GONE_SQL,
+    SUPERVISOR_NAME_TAG_SQL,
+    SUPERVISOR_ACCOUNTS_SQL,
+    JOB_START_TOLD_SQL,
+    JOB_END_CAUSE_SQL,
+    AGENT_FALLBACKS_SQL,
+    AGENT_LABEL_SQL,
+    QUEUE_NOTICES_SQL,
+    CARD_WINDOW_SQL,
+    NODE_OWNERS_SQL,
+    ROAD_ACCOUNTS_SQL,
+    CUSTOM_PROVIDERS_SQL,
+    ROLE_DECLARER_SQL,
+    AGENT_NAMED_ONLY_SQL,
+    REPOSITORY_HOST_SQL,
+  ] {
+    db.execute_unprepared(sql).await.unwrap();
+  }
+  db.execute_unprepared(
+    r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at")
+         VALUES ('sup', 'agent', 'window', 0, 0);
+       INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "started_at", "prompt", "item_agent")
+         VALUES (1, 1, 1, 'sup', 1, 'repo', 'done', 0, '', NULL), (2, 2, 2, 'sup', 2, 'repo-w2', 'done', 0, '', 'seat-1');
+       INSERT INTO "agent_log" ("id", "agent", "run", "at", "kind", "text", "job_id") VALUES
+         (1, 'repo', 'r', 1, 'note', 'a job under its checkout', 1),
+         (2, 'seat-1', 'r', 1, 'note', 'a job under its item''s agent', 2),
+         (3, 'sup', 'r', 1, 'note', 'a supervisor''s own', NULL),
+         (4, 'repo', 'r', 1, 'note', 'a checkout''s own', NULL),
+         (5, 'gate', 'r', 1, 'note', 'a name of no row', NULL);
+       INSERT INTO "runs" ("id", "agent", "work_unit", "depth", "started_at") VALUES
+         (1, 'sup', 'u', 0, 0), (2, 'repo', 'u', 0, 0), (3, 'seat-1', 'u', 0, 0)"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(AGENT_KIND_SQL).await.unwrap();
+
+  let kinds = |table: &str| {
+    format!(
+      r#"SELECT "agent" || ' ' || COALESCE("agent_kind", 'none') AS "text" FROM "{table}" ORDER BY "id""#
+    )
+  };
+
+  assert_eq!(
+    texts(db, &kinds("agent_log")).await,
+    ["repo none", "seat-1 none", "sup supervisor", "repo checkout", "gate none"]
+  );
+  assert_eq!(texts(db, &kinds("runs")).await, ["sup supervisor", "repo checkout", "seat-1 none"]);
 }

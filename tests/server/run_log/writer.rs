@@ -14,6 +14,7 @@ use crate::support::scratch::Scratch;
 fn target(agent: &str, run: &str, job_id: Option<i64>) -> Target {
   Target {
     agent: agent.into(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: run.into(),
     chat_id: Some(-7),
     job_id,

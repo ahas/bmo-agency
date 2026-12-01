@@ -144,10 +144,9 @@ pub async fn dev_server(data_root: &Path, action: DevAction, worker: &str) -> Re
   let ground = super::ground(data_root).await?;
   let words = &VERB_WORDS.dev_servers.server;
   let refused = |template: &str, marks: &[(&str, &str)]| VerbError::Refused(fill_marks(template, marks));
-  let row = AgentRow::named(&ground.db, worker)
+  let row = AgentRow::checkout_named(&ground.db, worker)
     .await
     .map_err(|refusal| VerbError::Refused(refusal.detail))?
-    .filter(|row| row.kind == "worker")
     .ok_or_else(|| refused(&words.no_worker, &[("worker", worker)]))?;
   let bench = Bench::of(&ground, worker);
   let log = bench.log().to_string_lossy().into_owned();
@@ -653,7 +652,7 @@ impl Pane {
   async fn look(&mut self) -> Result<Option<Answer>, VerbError> {
     let words = &VERB_WORDS.dev_servers.pane;
     let fault = |refusal: crate::Refusal| VerbError::Refused(refusal.detail);
-    let row = AgentRow::named(&self.ground.db, &self.worker).await.map_err(fault)?;
+    let row = AgentRow::checkout_named(&self.ground.db, &self.worker).await.map_err(fault)?;
     let cwd = row.as_ref().map_or_else(
       || self.ground.source.to_string_lossy().into_owned(),
       |row| self.ground.checkout_of(row),
@@ -663,7 +662,7 @@ impl Pane {
     let job_over = !job_at_work(&self.ground, &self.worker).await?;
     let asked = self.bench.asked();
     let command = match &row {
-      Some(row) if row.kind == "worker" && !job_over && asked && !row.resting => {
+      Some(row) if !job_over && asked && !row.resting => {
         dev::dev_command(&self.ground, row).await.map_err(VerbError::Refused)?
       }
       _ => None,

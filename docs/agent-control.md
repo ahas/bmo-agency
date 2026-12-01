@@ -309,6 +309,26 @@ The owner's words:
   once no run holds its lock. The queue reads that state, so a second launch is never written into a
   checkout a run already holds.
 
+### A place's key
+
+- **A supervisor and a repository's checkout are two name spaces** (`docs/agents.md`, 「Two axes」), so
+  what a place keeps under a name is kept under its key, which tells the two apart. A supervisor's key is its
+  name. A checkout's is its name behind the checkout mark, `checkout_`, which no supervisor's name can hold and
+  which keeps the key a plain name a folder takes as it is.
+- **The key stands wherever a place is keyed:** its workspace's agent token and its head's mark and
+  argument, its place's folder under the data root, its agent lock, the folder the files said with words are
+  written under, and the head's death told back (`docs/api.md`, 「assignments and jobs」). A head
+  that dies under a checkout's key ends that checkout's jobs; a supervisor's head ends none.
+- **A lookup takes the kind the work names.** A room's turn, a session of the agent or room scope and a
+  conversation stand on a supervisor's row; a session of the worker scope, a job and a dev server on a
+  checkout's. Neither ever answers for the other, whatever name they share.
+- **A checkout's workspace still carrying its bare name is taken over** where no supervisor holds that
+  name: its home finds it by that token, gives it the checkout's key, and the head that stood for the bare
+  name is replaced once nothing runs on it, as a head of another kind is. A workspace a supervisor's name
+  marks is never a checkout's.
+- **The workbench is a checkout's alone** (`docs/worker-bench.md`) and stands under its name: no supervisor
+  keeps one.
+
 ### What an agent provider is made of
 
 - **An `AgentProvider` is one road the owner chooses** — Claude Code, Codex, OpenRouter, the registry's — and it

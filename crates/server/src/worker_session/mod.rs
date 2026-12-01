@@ -160,7 +160,7 @@ pub async fn compose(
     .await?
     .ok_or_else(|| fault("this machine names no herdr for the worker's place"))?;
 
-  compose_at(ground, &row.name, home, line, account, resume, turn).await
+  compose_at(ground, &row.key(), home, line, account, resume, turn).await
 }
 
 /// The turn on the worker's line put into the resident program of the agent named, standing in the home

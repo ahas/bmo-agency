@@ -10,7 +10,7 @@ use store::all;
 use crate::places::Ground;
 use crate::run_ledger::{self, Closing, NotClosed};
 use crate::run_log::lines::Line;
-use crate::run_log::{RunLog, Target};
+use crate::run_log::{AgentKind, RunLog, Target};
 use crate::{Refusal, now_ms};
 
 /// How long the run of a turn agency carries stands before a pass may read it as left behind: past the moment
@@ -92,6 +92,7 @@ pub async fn pass(ground: &Ground) -> Result<usize, Refusal> {
 
     RunLog::new(Target {
       agent,
+      kind: AgentKind::of_job_or(job, AgentKind::Unnamed),
       run: unit,
       chat_id,
       job_id: job,

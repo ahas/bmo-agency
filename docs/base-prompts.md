@@ -29,7 +29,9 @@
   for which the platform's opening is the wrong one, so the account names the prompt its endpoint's own
   harness runs on. Any account may name one.
 - **An agent may choose one:** a repository's checkout, whose support checkouts run on its choice, and a
-  supervisor whose turns are of the pieces shape. A chosen base stands in the harness opening's place for
+  supervisor whose turns are of the pieces shape. A supervisor's choice is kept under its name and a
+  repository's under its checkout's key (`docs/agent-control.md`, 「A place's key」), so neither reaches the
+  other's runs where the two share a name. A chosen base stands in the harness opening's place for
   that agent's runs; where neither the agent nor the account a run goes out on names one, the run opens on
   the platform's harness opening.
 

@@ -280,11 +280,14 @@ impl Route for SupervisorRooms {
 
     let rows = store::all(
       call.store(),
-      r#"SELECT "r"."chat_id", "counted"."runs", "r"."id", "r"."work_unit", "r"."started_at", "r"."finished_at"
-         FROM (SELECT "chat_id", COUNT(*) AS "runs", MAX("id") AS "last" FROM "runs"
-               WHERE "agent" = $1 AND "chat_id" IS NOT NULL GROUP BY "chat_id") AS "counted"
-         JOIN "runs" AS "r" ON "r"."id" = "counted"."last"
-         ORDER BY "r"."started_at" DESC, "r"."id" DESC"#,
+      &format!(
+        r#"SELECT "r"."chat_id", "counted"."runs", "r"."id", "r"."work_unit", "r"."started_at", "r"."finished_at"
+           FROM (SELECT "chat_id", COUNT(*) AS "runs", MAX("id") AS "last" FROM "runs"
+                 WHERE "agent" = $1 AND {} AND "chat_id" IS NOT NULL GROUP BY "chat_id") AS "counted"
+           JOIN "runs" AS "r" ON "r"."id" = "counted"."last"
+           ORDER BY "r"."started_at" DESC, "r"."id" DESC"#,
+        crate::run_log::NOT_A_CHECKOUT
+      ),
       vec![name.into()],
     )
     .await?;

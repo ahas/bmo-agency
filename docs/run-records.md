@@ -13,6 +13,13 @@ about a message is not agency's: the judgement records belong to the units that 
   launch took for its item's model, the one that did the work (`docs/repositories.md`, 「An agent an item names」), never under the checkout it ran in, and a role's
   log is read with its agents': the lines under the role's name and the lines of every agent of that role, so a
   role's screen shows the job its agent is running.
+- **A line says what kind of place its name is,** in `agent_kind`: `supervisor` for a supervisor's turn,
+  `checkout` for a job's line under the checkout it was opened in and for a checkout's own line outside a job,
+  `role` once a job's line stands under the agent its item names, and none where its writer named none — a
+  gate's work key, a thrown-away run's own name, a line written across the boundary, a job's line filed before
+  its writer named one. A supervisor and a checkout may share a name (`docs/agents.md`, 「Two axes」), so what
+  reads a supervisor's own lines — its reset, the runs its lines went under — takes the lines of its name that
+  belong to no job, since a job's line is never a supervisor's, and leaves every `checkout` line out.
 - What the stream carries is what is kept: the run's text and thinking, every tool call with its
   arguments and what came back, MCP tools among them under their own names, and the branches a run
   fanned out, each line tied to the `Task` or `research` call it came from so a branch reads
@@ -106,9 +113,13 @@ about a message is not agency's: the judgement records belong to the units that 
   milliseconds, its outcome, the tokens its context carried as it ended, how many tool calls its log lines
   held under its unit as it closed, every `tool` line under that name, a branch's among them, and whether it
   is the run of a turn agency carries. A run keeps the first closing it was given (`docs/api.md`, 「runs」).
+- **A run says what kind of place its agent is,** in `agent_kind`, as a log line does: `supervisor` for a chat
+  turn into a room, `checkout` for a job's run, `role` for a translation, none for a run opened across the
+  boundary or a role session's. What reads a supervisor's runs — its rooms, the room's own supervisor, the
+  owners a usage figure is put under — leaves every `checkout` run of its name out.
 - **A run stands under its agent's owners:** the account or the organisation unit the supervisor's or the
   seat's row is filed under, written into the run's `owner_account` and `owner_unit` as it opens, neither for
-  a run of the platform's own agents. The reads of the ledger narrow by these (`docs/api.md`, 「Who a caller
+  a run of the platform's own agents nor for a checkout's, whatever name it shares. The reads of the ledger narrow by these (`docs/api.md`, 「Who a caller
   acts for」); a run opened before the columns stood names neither and stands with the platform's.
 - **A run's cost and its source are kept beside its tokens:** what it cost in millionths of a US dollar, summed
   over the models that answered — a Claude Code turn's the status line's `total_cost_usd` the turn added, a

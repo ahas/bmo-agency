@@ -26,6 +26,12 @@ program is spoken to is `docs/agent-control.md`.
 - **A repository is a place a run works in,** never an agent (`docs/repositories.md`). It keeps what is
   the repository's own — its prefix documents, the prompt that stands before a job's, its rules and the
   model it may pin — and any role may run in any repository's path.
+- **A supervisor's name and a repository's are two name spaces.** A supervisor and a repository, or one of its
+  checkouts, may stand under the same name and are two places all the same: every reader takes the kind the
+  work names — a room's turn a supervisor, a job a checkout — and looks that kind up alone, and everything a
+  place keeps under its name carries its kind (`docs/agent-control.md`, 「A place's key」). A supervisor's name
+  is refused only where another supervisor holds it, a repository's only where another repository or a
+  checkout does.
 
 ## A run
 

@@ -45,7 +45,7 @@ use crate::queue::settings;
 use crate::queue::stops::Stops;
 use crate::run_clock::{CallAsks, PickedUpQuestion};
 use crate::run_log::lines::Line;
-use crate::run_log::{RunLog, Target};
+use crate::run_log::{AgentKind, RunLog, Target};
 use crate::worker_session::records::{note_answer, slot_account};
 use crate::{Refusal, now_ms};
 
@@ -637,6 +637,7 @@ impl Following {
     let mut following = Self {
       log: RunLog::new(Target {
         agent: turn.agent.clone(),
+        kind: AgentKind::of_job_or(turn.job, AgentKind::Unnamed),
         run: turn.run.clone(),
         chat_id: turn.chat_id,
         job_id: turn.job,
@@ -1080,16 +1081,20 @@ pub async fn unresumable(ground: &Ground) -> Result<Vec<InFlight>, Refusal> {
 }
 
 // Whether the agent a kept turn is carried for still stands: a thrown-away session's turn stands with its
-// session, any other with its agent's row, so the turns of a supervisor removed are no work a restart would cut
+// session, any other with the row of its agent's kind, so the turns of a supervisor removed are no work a restart would cut
 // (docs/supervisors.md, 「Adding and removing a supervisor」). A row that cannot be read counts the turn.
 async fn agent_stands(ground: &Ground, turn: &InFlight) -> bool {
   if crate::herdr_backend::is_apart(&SessionId(turn.session.clone())) {
     return true;
   }
 
-  crate::places::AgentRow::named(&ground.db, &turn.agent)
-    .await
-    .map_or(true, |row| row.is_some())
+  // A checkout's session is scoped to the worker; every other a session keeps is a supervisor's.
+  let row = match crate::herdr_backend::scope_of(&SessionId(turn.session.clone())).1 {
+    agent_session::Scope::Worker => crate::places::AgentRow::checkout_named(&ground.db, &turn.agent).await,
+    _ => crate::places::AgentRow::supervisor_named(&ground.db, &turn.agent).await,
+  };
+
+  row.map_or(true, |row| row.is_some())
 }
 
 // A turn the program goes on with, waited on with its place's program held, so no turn of this process
@@ -1738,6 +1743,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
     .unwrap_or_default();
   let mut log = RunLog::new(Target {
     agent: turn.agent.clone(),
+    kind: AgentKind::of_job_or(turn.job, AgentKind::Unnamed),
     run: turn.run.clone(),
     chat_id: turn.chat_id,
     job_id: turn.job,

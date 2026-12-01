@@ -24,6 +24,7 @@ async fn the_lines_a_turn_leaves_are_labelled_with_its_own_provider() {
   let ground = Ground::new(&service, &machine, None);
   let mut log = RunLog::new(Target {
     agent: "sample-agent".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "chat:1:1".to_owned(),
     chat_id: Some(1),
     job_id: None,
@@ -59,6 +60,7 @@ async fn the_text_a_turn_writes_is_read_from_its_session_while_it_runs() {
   let ground = Ground::new(&service, &machine, None);
   let mut log = RunLog::new(Target {
     agent: "sample-agent".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "chat:1:1".to_owned(),
     chat_id: Some(1),
     job_id: None,
@@ -108,6 +110,7 @@ async fn a_pane_program_s_progress_and_answer_are_filed_as_their_lines() {
   let ground = Ground::new(&service, &machine, None);
   let mut log = RunLog::new(Target {
     agent: "sample-agent".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "chat:1:1".to_owned(),
     chat_id: Some(1),
     job_id: None,
@@ -156,6 +159,7 @@ async fn a_run_past_its_turns_bound_is_told_to_stop() {
   let ground = Ground::new(&service, &machine, None);
   let mut log = RunLog::new(Target {
     agent: "sample-agent".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "chat:1:1".to_owned(),
     chat_id: Some(1),
     job_id: None,

@@ -308,6 +308,7 @@ async fn a_role_s_log_reads_its_agents_lines_and_a_job_s_lines_stand_under_its_i
   // A job's line is written under the agent its item named, not the checkout it runs in.
   let mut log = agency_server::run_log::RunLog::new(agency_server::run_log::Target {
     agent: "checkout-a".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "job-40".to_owned(),
     chat_id: None,
     job_id: Some(40),
@@ -404,6 +405,7 @@ async fn a_clock_note_reads_with_its_fields_and_one_filed_before_them_reads_them
 
   let mut log = agency_server::run_log::RunLog::new(agency_server::run_log::Target {
     agent: "checkout-a".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
     run: "job-41".to_owned(),
     chat_id: None,
     job_id: Some(41),
