@@ -10,9 +10,9 @@ look_seconds = 5
 # output file the wake names.
 result_chars = 4000
 
-# On a stop of a supervisor's turn: how long the background work it ends is given to go after the polite end
-# before what still stands is killed, and how long the whole ending may take before the stop goes on and says
-# what it could not end.
+# On a stop of a supervisor's turn, or of one task of its work: how long the background work it ends is given to
+# go after the polite end before what still stands is killed, and how long the whole ending may take before the
+# stop goes on and says what it could not end.
 stop_grace_ms = 2000
 stop_bound_seconds = 10
 
@@ -20,6 +20,15 @@ stop_bound_seconds = 10
 # program, where no notice of it came: a notice can follow that stop by a moment, and work the program killed on
 # its own word ends with none.
 gone_seconds = 60
+
+# What one task's output is read as: how many of its last lines where the call names no count, the most a call may
+# name, the whole of it cut to its last lines, and the bytes read back from the end of its file at most.
+output_lines = 40
+output_most_lines = 5000
+output_all_lines = 20000
+output_bytes = 2097152
+# How much of what a subagent's call names its line of the output keeps, in characters.
+output_call_chars = 200
 
 [words]
 # What the room's wake tells the supervisor, as an order, once background work it launched in the room ended.
@@ -45,7 +54,7 @@ Nothing more of it is coming. Tell the room once that it did not finish; where i
 
 # Why it was lost: the program it ran in ended or was stood afresh, or a stop of the supervisor's turn ended it.
 program_gone = "Your program was ended or stood afresh, and its background work went with it."
-stopped = "A stop of your turn ended it."
+stopped = "A stop ended it."
 
 # What each kind of background work is called in the words above.
 shell = "the shell command"

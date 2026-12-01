@@ -144,7 +144,7 @@ async fn work_lost_or_stopped_is_told_once_and_work_with_no_room_or_still_runnin
     "{}",
     order(&told[0])
   );
-  assert!(order(&told[1]).contains("A stop of your turn ended it."), "{}", order(&told[1]));
+  assert!(order(&told[1]).contains("A stop ended it."), "{}", order(&told[1]));
   assert_eq!(told[1]["room"], -600);
 }
 

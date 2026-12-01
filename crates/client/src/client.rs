@@ -254,6 +254,15 @@ pub struct ListBackgroundWorkQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReadBackgroundWorkOutputQuery {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub lines: Option<i64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub all: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListReservationsQuery {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub owner: Option<String>,
@@ -582,12 +591,30 @@ impl AgencyClient {
     Self::answered(self.request(Method::PATCH, &["executions", &execution_id.to_string()]).json(body)).await
   }
 
-  /// `GET /overtime-requests`: Runs asking for more time.
   /// `GET /background-work`: The background work supervisors' programs still run.
   pub async fn list_background_work(&self, query: &ListBackgroundWorkQuery) -> Answer<BackgroundWorkPage> {
     Self::answered(self.request(Method::GET, &["background-work"]).query(query)).await
   }
 
+  /// `POST /background-work/{task}/stop`: Stop one task of a supervisor's background work.
+  pub async fn stop_background_work(
+    &self,
+    task: &str,
+    body: &BackgroundWorkStopAsk,
+  ) -> Answer<BackgroundWorkStopped> {
+    Self::answered(self.request(Method::POST, &["background-work", task, "stop"]).json(body)).await
+  }
+
+  /// `GET /background-work/{task}/output`: What one task of a supervisor's background work has written.
+  pub async fn read_background_work_output(
+    &self,
+    task: &str,
+    query: &ReadBackgroundWorkOutputQuery,
+  ) -> Answer<BackgroundWorkOutput> {
+    Self::answered(self.request(Method::GET, &["background-work", task, "output"]).query(query)).await
+  }
+
+  /// `GET /overtime-requests`: Runs asking for more time.
   pub async fn list_overtime_requests(
     &self,
     query: &ListOvertimeRequestsQuery,

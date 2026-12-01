@@ -1247,6 +1247,16 @@ turn reads」 says, the job's turn among them, unchanged.
   SIGTERM and then SIGKILL past `stop_grace_ms`. The stop's note names each task it ended, and each with a
   room is told to its room once as lost, a stop's reason given. On a place standing on a node, the program's
   end through the node's link is what reaches the work.
+- **One task is stopped from outside a turn, and its output read.** A screen of the room stops one task of the
+  list on its own (`docs/api.md`, 「background-work」) through the same ending a turn's stop uses: the task is
+  written down as stopped first, so its room is told of the stop once. A shell on a place standing on this
+  machine is ended alone, its own processes and those they began, and the program stays. Any other task, and any
+  task on a place standing on a node, is reached only by ending the program, which takes every task of the place
+  with it: each of them is written down as stopped, the program is ended and the processes of its tree still
+  standing after it are ended, and its loop stands it again on the same session. Such a stop is refused while
+  agency carries a turn in the program, so it never cuts a round. What a task wrote is read from the end of its
+  own file: a shell's output file, under the program's temporary folder and the task's session, or a subagent's
+  own record beside the session's, rendered as the text its model wrote and a line for each call.
 - **Its calls are held to the call clock.** A background shell of the program, and a shell call or a
   background shell of a background subagent, read off the subagent's own record beside the session's, is a
   call as 「A run's tool calls are held to a clock」 reads one: its processes are those of the program's tree

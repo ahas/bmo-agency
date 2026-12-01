@@ -1,5 +1,5 @@
 //! A supervisor's background work (docs/supervisors.md, 「A supervisor's long work」): how often its places are
-//! read, how a stop ends it, and the words the room's wake carries.
+//! read, how a stop ends it, how its output is read, and the words the room's wake carries.
 
 use serde::Deserialize;
 
@@ -17,6 +17,16 @@ pub struct BackgroundWork {
   /// How long after the first stop of its session that leaves a running task out it is taken as dropped, where no
   /// notice of it came.
   pub gone_seconds: u64,
+  /// How many of a task's last output lines are read where the call names no count.
+  pub output_lines: usize,
+  /// The most last lines of a task's output a call may name.
+  pub output_most_lines: usize,
+  /// How many last lines a read of a task's whole output keeps.
+  pub output_all_lines: usize,
+  /// How many bytes back from the end of its file a read of a task's output goes at most.
+  pub output_bytes: u64,
+  /// How much of what a subagent's call names its output line keeps, in characters.
+  pub output_call_chars: usize,
   pub words: BackgroundWords,
 }
 
@@ -32,7 +42,7 @@ pub struct BackgroundWords {
   pub lost: String,
   /// Why it was lost where its program ended or was stood afresh.
   pub program_gone: String,
-  /// Why it was lost where a stop ended it.
+  /// Why it was lost where a stop ended it: a stop of the turn, or of the task alone.
   pub stopped: String,
   /// What a background shell command is called.
   pub shell: String,

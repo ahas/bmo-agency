@@ -2443,6 +2443,131 @@
         ]
       }
     },
+    "/background-work/{task}/stop": {
+      "post": {
+        "operationId": "stopBackgroundWork",
+        "tags": [
+          "background-work"
+        ],
+        "summary": "Stop one task of a supervisor's background work outside any turn: a shell on this machine alone, any other task by ending its program, which takes every task of the program with it.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundWorkStopped"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/TurnWorking"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "turn-working"
+        ],
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackgroundWorkStopAsk"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/background-work/{task}/output": {
+      "get": {
+        "operationId": "readBackgroundWorkOutput",
+        "tags": [
+          "background-work"
+        ],
+        "summary": "What one task of a supervisor's background work has written: its last lines, or the whole of it within a bound.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundWorkOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "no-output"
+        ],
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "lines",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "how many of the last lines"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "the whole output, within a bound"
+            }
+          }
+        ]
+      }
+    },
     "/overtime-requests": {
       "get": {
         "operationId": "listOvertimeRequests",
@@ -14901,6 +15026,76 @@
         ],
         "description": "BackgroundWork: one task a supervisor's program still runs in its own background after the turn that launched it."
       },
+      "BackgroundWorkStopped": {
+        "type": "object",
+        "properties": {
+          "ended": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackgroundWork"
+            }
+          },
+          "programEnded": {
+            "type": "boolean"
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "required": [
+          "ended",
+          "programEnded",
+          "left"
+        ],
+        "description": "BackgroundWorkStopped: what a stop of one task took: every task it ended, whether it ended the place's program\nto reach them, and the processes still standing once its bound passed."
+      },
+      "BackgroundWorkStopAsk": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "BackgroundWorkStopAsk: a stop of one task of a supervisor's background work, and why, for the server's log."
+      },
+      "BackgroundWorkOutput": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "task",
+          "kind",
+          "lines",
+          "more",
+          "running"
+        ],
+        "description": "BackgroundWorkOutput: what one task of a supervisor's background work has written, as lines, oldest first."
+      },
       "OvertimeRequestPage": {
         "type": "object",
         "properties": {
@@ -26491,6 +26686,16 @@
           }
         }
       },
+      "NoOutput": {
+        "description": "no-output",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "NoPc": {
         "description": "no-pc",
         "content": {
@@ -26973,6 +27178,16 @@
       },
       "TooManyAgents": {
         "description": "too-many-agents",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TurnWorking": {
+        "description": "turn-working",
         "content": {
           "application/json": {
             "schema": {

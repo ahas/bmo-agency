@@ -43,7 +43,6 @@ use super::node_take::{NodeTake, Take};
 use super::place_run::{
   HookRecord, ProgramLogin, begin_run, end_run, foreground_rests, hand_run, hooks_file, last_stop_tasks,
   latest_failure, program_drawn, read_hooks, read_run, run_variables, status_after_turn, status_file,
-  write_stopped,
 };
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Reply, ReplyWindow, RoundState, Tail, answered_since,
@@ -1174,15 +1173,12 @@ impl<W: Watch> Door<'_, W> {
   }
 
   // On a stop of a turn on a line that carries its background apart, the background work the place's last stop
-  // named running ended within the policy's bound: written down as stopped first, then, where a subagent is
-  // among it, the program itself ended, which takes its subagents and shells with it, and otherwise the shells'
-  // own processes; every process of the work still standing is then ended, a polite end and a kill past the
-  // grace. The note names what was ended and what could not be. A place on a node is reached through the
-  // program's end alone.
-  async fn end_background(&mut self, pane: &str) {
-    use policy::background_work::BACKGROUND_WORK;
-
-    let Some((place, home)) = self.standing.as_ref() else { return };
+  // named running ended as one stop of background work ends it (`background_end`): where a subagent is among it,
+  // the program itself, which takes its subagents and shells with it, and otherwise the shells' own processes.
+  // The note names what was ended and what could not be. A place on a node is reached through the program's end
+  // alone.
+  async fn end_background(&mut self) {
+    let Some((place, _)) = self.standing.as_ref() else { return };
     let tasks = last_stop_tasks(&place.path);
 
     if tasks.is_empty() {
@@ -1195,39 +1191,20 @@ impl<W: Watch> Door<'_, W> {
       .map(|task| format!("{} ({} {})", task.id, task.kind, task.description))
       .collect::<Vec<_>>()
       .join("; ");
-    let bound = Duration::from_secs(BACKGROUND_WORK.stop_bound_seconds);
-    let grace = Duration::from_millis(BACKGROUND_WORK.stop_grace_ms);
     let subagent = tasks.iter().any(|task| task.kind != "shell");
-    let local = place.node().is_none();
-    let program = place.program_alive().map(|running| running.pid);
-
-    if let Err(why) = write_stopped(&place.path, &ids, now_ms()) {
-      eprintln!("{}: the background record: {why}", self.turn.name);
-    }
-
+    let ended = super::background_end::end_tasks(place, &ids, subagent).await;
     let words = &DOOR_WORDS.background_stop;
-    let (pids, said) = if subagent {
-      let pids = program.filter(|_| local).map(super::tool_clock::tree_processes).unwrap_or_default();
-      let _ =
-        tokio::time::timeout(bound, interrupt_program(place, home, pane, &Interrupt::EndProgram)).await;
-
-      (pids, fill_marks(&words.ended_program, &[("tasks", &named)]))
+    let said = if subagent {
+      fill_marks(&words.ended_program, &[("tasks", &named)])
     } else {
-      let pids = program
-        .filter(|_| local)
-        .map(|program| super::tool_clock::task_processes(program, &ids));
-
-      (pids.unwrap_or_default(), fill_marks(&words.ended_shells, &[("tasks", &named)]))
+      fill_marks(&words.ended_shells, &[("tasks", &named)])
     };
-    let left = tokio::time::timeout(bound, super::tool_clock::end_processes(&pids, grace))
-      .await
-      .unwrap_or(pids);
 
     println!("{}: {said}", self.turn.name);
     self.watch.note(&said).await;
 
-    if !left.is_empty() {
-      let pids = left.iter().map(i32::to_string).collect::<Vec<_>>().join(", ");
+    if !ended.left.is_empty() {
+      let pids = ended.left.iter().map(i32::to_string).collect::<Vec<_>>().join(", ");
       let said = fill_marks(&words.left, &[("pids", &pids)]);
 
       println!("{}: {said}", self.turn.name);
@@ -2302,7 +2279,7 @@ async fn watch_turn<W: Watch>(
       // What the program left running in its own background ends with the stop on a line that carries it
       // apart.
       if door.notices == Notices::Apart {
-        door.end_background(pane).await;
+        door.end_background().await;
       }
 
       return Ok(Ending::Stopped { screen });

@@ -2308,6 +2308,35 @@ pub struct BackgroundWorkPage {
   pub more: bool,
 }
 
+/// BackgroundWorkStopAsk: a stop of one task of a supervisor's background work, and why, for the server's log.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundWorkStopAsk {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub reason: Option<String>,
+}
+
+/// BackgroundWorkStopped: what a stop of one task took: every task it ended, whether it ended the place's program
+/// to reach them, and the processes still standing once its bound passed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundWorkStopped {
+  pub ended: Vec<BackgroundWork>,
+  pub program_ended: bool,
+  pub left: Vec<i32>,
+}
+
+/// BackgroundWorkOutput: what one task of a supervisor's background work has written, as lines, oldest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundWorkOutput {
+  pub task: String,
+  pub kind: String,
+  pub lines: Vec<String>,
+  pub more: bool,
+  pub running: bool,
+}
+
 /// OvertimeRequestPage:
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

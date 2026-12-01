@@ -320,12 +320,19 @@ pub async fn interrupt_program(place: &Place, home: &Home, pane: &str, interrupt
       let _ = send_keys(&home.herdr, pane, &keys).await;
     }
     Interrupt::EndProgram => {
-      if let Some(running) = place.program_alive() {
-        place.end(running.pid).await;
-        gone(place, &running).await;
-      }
+      end_program(place).await;
     }
   }
+}
+
+/// The place's program ended, here or through its node's link, and waited on until its process is gone; its
+/// loop stands it again on the same session. Answers whether a program stood to be ended.
+pub async fn end_program(place: &Place) -> bool {
+  let Some(running) = place.program_alive() else { return false };
+
+  place.end(running.pid).await;
+  gone(place, &running).await;
+  true
 }
 
 // A program just ended, waited on until its process is gone: until then the place still names it and

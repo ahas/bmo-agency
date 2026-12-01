@@ -164,8 +164,8 @@ pub fn member(task: &Task, status: &str) -> BackgroundWork {
 /// The word a task still running stands by.
 pub const RUNNING: &str = "running";
 
-// The places under the data root that hold a background record, each by its agent.
-fn recorded_places(data_root: &Path) -> Vec<Place> {
+// The places under the data root that hold a background record, each with its agent.
+fn recorded_places(data_root: &Path) -> Vec<(String, Place)> {
   let Ok(entries) = std::fs::read_dir(places_dir(data_root)) else { return vec![] };
 
   entries
@@ -173,23 +173,56 @@ fn recorded_places(data_root: &Path) -> Vec<Place> {
     .map(|entry| entry.path())
     .filter(|path| background_file(path).exists())
     .filter_map(|path| path.file_name().and_then(|name| name.to_str()).map(str::to_owned))
-    .map(|agent| Place::of(data_root, &agent))
+    .map(|agent| {
+      let place = Place::of(data_root, &agent);
+
+      (agent, place)
+    })
     .collect()
+}
+
+/// The tasks of a place's background record its program still runs: none of them ended under the program
+/// standing, and none the watch settled.
+pub fn running_tasks(place: &Place) -> Vec<Task> {
+  let started_at = place.program_alive().map(|running| running.started_at as i64);
+  let settled = read_kept(&place.path).told;
+
+  tasks_of(&read_background(&place.path))
+    .into_values()
+    .filter(|task| task.came(started_at).is_none() && !settled.contains(&task.launch.task))
+    .collect()
+}
+
+/// A task a place's background record launched, found by its id: the place it stands in, the agent whose place
+/// it is, and whether its program still runs it.
+pub struct Found {
+  pub place: Place,
+  pub agent: String,
+  pub task: Task,
+  pub running: bool,
+}
+
+/// The task some place's background record launched under `id`, running or ended; none where no record did.
+pub fn find_task(data_root: &Path, id: &str) -> Option<Found> {
+  recorded_places(data_root).into_iter().find_map(|(agent, place)| {
+    let task = tasks_of(&read_background(&place.path)).remove(id)?;
+    let running = running_tasks(&place).iter().any(|running| running.launch.task == id);
+
+    Some(Found {
+      place,
+      agent,
+      task,
+      running,
+    })
+  })
 }
 
 /// The background work every place's program still runs, oldest first, of `room` alone where one is named.
 pub fn running_work(data_root: &Path, room: Option<i64>) -> Vec<BackgroundWork> {
   let mut work: Vec<BackgroundWork> = recorded_places(data_root)
     .iter()
-    .flat_map(|place| {
-      let started_at = place.program_alive().map(|running| running.started_at as i64);
-      let settled = read_kept(&place.path).told;
-
-      tasks_of(&read_background(&place.path))
-        .into_values()
-        .filter(move |task| task.came(started_at).is_none() && !settled.contains(&task.launch.task))
-        .map(|task| member(&task, RUNNING))
-    })
+    .flat_map(|(_, place)| running_tasks(place))
+    .map(|task| member(&task, RUNNING))
     .filter(|work| room.is_none() || work.room_id == room)
     .collect();
 
@@ -495,7 +528,7 @@ pub async fn pass(
   data_root: &Path,
   watch: &mut Watch,
 ) {
-  for place in recorded_places(data_root) {
+  for (_, place) in recorded_places(data_root) {
     look_at(db, vars, events, &place, watch).await;
   }
 }

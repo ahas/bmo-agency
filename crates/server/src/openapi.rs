@@ -968,6 +968,56 @@ pub const OPERATIONS: &[Operation] = &[
     codes: &["bad-request"],
   },
   Operation {
+    method: "POST",
+    path: "/background-work/{task}/stop",
+    id: "stopBackgroundWork",
+    tag: "background-work",
+    summary: "Stop one task of a supervisor's background work outside any turn: a shell on this machine alone, any other task by ending its program, which takes every task of the program with it.",
+    params: &[Param {
+      name: "task",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "",
+    }],
+    body: Some("BackgroundWorkStopAsk"),
+    answers: &[(200, Some("BackgroundWorkStopped"), false)],
+    codes: &["bad-request", "not-found", "turn-working"],
+  },
+  Operation {
+    method: "GET",
+    path: "/background-work/{task}/output",
+    id: "readBackgroundWorkOutput",
+    tag: "background-work",
+    summary: "What one task of a supervisor's background work has written: its last lines, or the whole of it within a bound.",
+    params: &[
+      Param {
+        name: "task",
+        place: "path",
+        required: true,
+        kind: "string",
+        description: "",
+      },
+      Param {
+        name: "lines",
+        place: "query",
+        required: false,
+        kind: "integer",
+        description: "how many of the last lines",
+      },
+      Param {
+        name: "all",
+        place: "query",
+        required: false,
+        kind: "boolean",
+        description: "the whole output, within a bound",
+      },
+    ],
+    body: None,
+    answers: &[(200, Some("BackgroundWorkOutput"), false)],
+    codes: &["bad-request", "not-found", "no-output"],
+  },
+  Operation {
     method: "GET",
     path: "/overtime-requests",
     id: "listOvertimeRequests",
@@ -5158,6 +5208,9 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "OvertimeRequestPage" => g.subschema_for::<OvertimeRequestPage>(),
     "BackgroundWork" => g.subschema_for::<BackgroundWork>(),
     "BackgroundWorkPage" => g.subschema_for::<BackgroundWorkPage>(),
+    "BackgroundWorkStopAsk" => g.subschema_for::<BackgroundWorkStopAsk>(),
+    "BackgroundWorkStopped" => g.subschema_for::<BackgroundWorkStopped>(),
+    "BackgroundWorkOutput" => g.subschema_for::<BackgroundWorkOutput>(),
     "SeatRequestPage" => g.subschema_for::<SeatRequestPage>(),
     "ReservationPage" => g.subschema_for::<ReservationPage>(),
     "PlacePage" => g.subschema_for::<PlacePage>(),
@@ -5371,7 +5424,7 @@ fn status_of(code: &str) -> u16 {
     "forbidden" => 403,
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"
     | "unknown-account" | "unknown-supply" | "unknown-member" | "not-supplied" | "unknown-model"
-    | "no-recommendation" => 404,
+    | "no-recommendation" | "no-output" => 404,
     "not-the-sender"
     | "personal-apps-withheld"
     | "permission-withheld"
@@ -5395,6 +5448,7 @@ fn status_of(code: &str) -> u16 {
     | "seeded"
     | "running"
     | "no-turn"
+    | "turn-working"
     | "not-owner"
     | "worker-on-node"
     | "agent-busy"
