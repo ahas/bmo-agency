@@ -484,6 +484,13 @@ async fn a_member_adds_under_their_own_account_and_never_under_another_s() {
 
   assert_eq!((status, &agent["ownerAccount"]), (201, &json!(7)), "{agent}");
 
+  // An agent added with no label stands by its role's, numbered past the owner's others of that name.
+  let (_, second) = as_member("/role-agents", json!({ "role": "worker", "name": "worker-mine-two" })).await;
+  let shown = |agent: &Value| agent["label"].as_str().unwrap_or_default().to_lowercase();
+
+  assert!(!shown(&agent).is_empty(), "{agent}");
+  assert_eq!(shown(&second), format!("{} 2", shown(&agent)), "{second}");
+
   let path = home.path().join("mine").to_string_lossy().into_owned();
   let (status, repository) = as_member("/repositories", json!({ "name": "mine", "path": path })).await;
 

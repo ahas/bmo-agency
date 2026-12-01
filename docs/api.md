@@ -2464,8 +2464,9 @@ service.
     whose `agent` and `model` labels are both missing, empty or `auto` is refused 409 `agent-unnamed`, nothing
     filed, its sentence listing the agents of the role it would run as — its `role` label's, else the role a
     job runs as —, each with its road and whether it is free or carries a run, and asking the supervisor to
-    name one from what it has learned; an agent the agency does not register is refused 422 `unknown-agent`,
-    and one on a seat the filing supervisor's launch may not take 422 `seat-refused`;
+    name one from what it has learned; an agent the agency does not register, by its key or by a label among the
+    seats the filing supervisor's launch may take, is refused 422 `unknown-agent`, one on a seat that launch may
+    not take 422 `seat-refused`, and a label two of those seats read alike 422 `agent-ambiguous`;
     a call naming a model and no agent is filed only where that role holds an agent switched on, of the
     filing supervisor's account, whose road runs the model, and is otherwise refused 422 `no-candidate`,
     nothing filed, its sentence naming the role, the model and the role's agents with their roads, and the
@@ -2684,8 +2685,10 @@ service.
   (`item-no-candidate`). An item that names neither an agent nor a model, or names `auto`, refuses the launch
   422 `agent-unnamed`, the sentence
   naming the role it would run as and listing that role's agents, each with its road and whether it is free,
-  so the supervisor names one and launches again; an agent the agency does not register refuses it 422
-  `unknown-agent`, one that names no road 422 `agent-names-no-road`, and one on a seat the launch may not take
+  so the supervisor names one and launches again; the `agent` label names the agent by its key, or by its label
+  among the seats the launch may take; an agent the agency does not register so refuses it 422
+  `unknown-agent`, a label two of those seats read alike 422 `agent-ambiguous`, naming each by its key, one that
+  names no road 422 `agent-names-no-road`, and one on a seat the launch may not take
   422 `seat-refused`, its sentence naming the agent and whose seat it is: the seats a launch may take are the
   same whether the item names its agent or a model (`docs/role-agents.md`, 「Which agent a run takes」). A refusal writes nothing and leaves
   the assignment held; the item's orderer is told once for that label (`item-unlaunchable`,

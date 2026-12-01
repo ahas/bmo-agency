@@ -53,13 +53,16 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   - **its name,** its key, kebab-case and fixed once the agent is added, which every reference names it by: an
     item's `agent=` label, a run's record, a session, a log; an agent added with no name is named after its role
     and a number, `coder-01`;
-  - **its label,** the name a screen, a listing and a person show it by, or none where its key stands for it.
-    A label holds any characters a person reads, a slash among them, up to 64, and is changed like any other
-    field (`role-agent set <key> --set label=…`, null giving the key back), so renaming an agent breaks no
-    reference. No two agents of one owner are shown alike: a label another agent of the same owner is shown
-    by, or that is another's key, and a key another agent is shown by, is refused, case aside, naming that
-    agent and the step past it. The label is
-    a check for a person's eyes and never a reference: nothing finds an agent by it;
+  - **its label,** the name a screen, a listing and a person show it by and call it by. A label holds any
+    characters a person reads, a slash among them, up to 64, and is changed like any other field
+    (`role-agent set <key> --set label=…`), so renaming an agent breaks no reference. An agent written with no
+    label — added with none, or set to null — is given its role's label, numbered from 2 where another agent of
+    the same owner already reads so (`Coder`, `Coder 2`), so every agent stands by a name a person gave or its
+    role gave, never by its key alone. No two agents of one owner are shown alike: a label another agent of the
+    same owner is shown by, or that is another's key, and a key another agent is shown by, is refused, case
+    aside, naming that agent and the step past it. A run names an agent by its key or by its label: an item's
+    `agent=` label naming no key is read as a label among the agents whose seats its launch may take, case aside
+    (「Which agent a run takes」); a label two of them read alike names neither and is refused;
   - **its role,** one the store holds;
   - **its roads,** `roads`, an ordered list, each a road: `provider`, `account` where the provider holds logins,
     `model`, `effort`, `thinking` (`on`, `off` or the provider's own), `answerTokens` and `advisor` (the model
@@ -194,7 +197,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   item names neither is refused at its launch (`docs/repositories.md`, 「An agent an item names」). Where the
   item names an agent, nothing in the agency picks one; an `agent` label stands over a `model` label.
 - **Every run that takes an agent passes one seat judgement.** Whatever names the agent — an item's `agent`
-  label, a candidate taken for its `model` label, the agent a filing is checked against, the agent a checkout
+  label, by the agent's key or by its label among the seats the launch may take, a candidate taken for its `model` label, the agent a filing is checked against, the agent a checkout
   is grown for — the agency seats it only through one judgement of the launch's seats, so no way of naming an
   agent reaches a seat the launch may not take. A launch may take the seats of the account of the supervisor
   that launches it and of the units of that account's path (「A unit's seats run their people's work」 below); a
@@ -202,7 +205,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   the administrator's account, which are the platform's own as the administrator's logins are; a person's
   supervisor takes neither. An agent an item names whose seat the launch may not take is refused 422
   `seat-refused`, its sentence naming the agent and whose seat it is; the naming never widens the launch's
-  seats. The judgement asks nothing of whether the named agent is switched on or held for named runs alone:
+  seats. A label two agents of those seats read alike is refused 422 `agent-ambiguous`, naming each by its key. The judgement asks nothing of whether the named agent is switched on or held for named runs alone:
   naming such an agent is what lets a run take it, and one switched off is waited for (「The cap」 in
   `docs/role-slots.md`).
 - **The supervisor a launch is for is the one its tools were started for.** A supervisor's own `agency`

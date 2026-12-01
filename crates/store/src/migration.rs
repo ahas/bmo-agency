@@ -27,6 +27,7 @@ mod m20271130_000003_role_declarer;
 mod m20271201_000001_agent_named_only;
 mod m20271201_000002_repository_host;
 mod m20271201_000003_agent_kind;
+mod m20271201_000004_agent_labels;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -109,6 +110,8 @@ pub const REPOSITORY_HOST: &str = m20271201_000002_repository_host::NAME;
 
 /// The migration that names the kind of place a record's agent is: a supervisor, a checkout or a role.
 pub const AGENT_KIND: &str = m20271201_000003_agent_kind::NAME;
+/// The migration that gives every agent shown by its key alone its role's label.
+pub const AGENT_LABELS: &str = m20271201_000004_agent_labels::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -331,6 +334,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271201_000001_agent_named_only::Migration),
       Box::new(m20271201_000002_repository_host::Migration),
       Box::new(m20271201_000003_agent_kind::Migration),
+      Box::new(m20271201_000004_agent_labels::Migration),
     ]
   }
 

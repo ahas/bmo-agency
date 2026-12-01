@@ -35,7 +35,17 @@ pub fn values(roles: &[String], agents: &[RoleAgent]) -> BTreeMap<&'static str, 
 
   BTreeMap::from([
     (ROLE_LABEL, with_auto(roles.iter().cloned().collect())),
-    (AGENT_LABEL, with_auto(agents.iter().map(|agent| agent.name.clone()).collect())),
+    // An agent is named by its key or by its label (docs/role-agents.md, 「What an agent row holds」).
+    (
+      AGENT_LABEL,
+      with_auto(
+        agents
+          .iter()
+          .flat_map(|agent| [Some(agent.name.clone()), agent.label.clone()])
+          .flatten()
+          .collect(),
+      ),
+    ),
     (MODEL_LABEL, with_auto(models)),
   ])
 }

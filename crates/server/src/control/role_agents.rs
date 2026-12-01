@@ -171,6 +171,11 @@ async fn written_alone(ground: &Ground, agent: &RoleAgent, fresh: bool) -> Resul
   }
 }
 
+// The agent as its row now stands, the label its write gave it among it; the one handed where the read finds none.
+async fn as_written<C: sea_orm::ConnectionTrait>(db: &C, agent: RoleAgent) -> Result<RoleAgent, Refused> {
+  Ok(role_agents::named(db, &agent.name).await?.unwrap_or(agent))
+}
+
 // An add refused for a key another agent holds.
 fn name_taken(name: &str) -> Refused {
   Refused::new(
@@ -608,6 +613,7 @@ impl Route for RoleAgentCreate {
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), &mut agent).await?;
     written_alone(call.ground(), &agent, true).await?;
+    let agent = as_written(db, agent).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 
@@ -638,6 +644,7 @@ impl Route for RoleAgentChange {
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), &mut agent).await?;
     written_alone(call.ground(), &agent, false).await?;
+    let agent = as_written(db, agent).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 

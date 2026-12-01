@@ -1429,6 +1429,37 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   let (status, launched) = run_job(port, token, fifth, 75, on_model("bong-q38fn")).await;
 
   assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-09")), "{launched}");
+
+  // An agent is named by its label too, case aside, among the seats the launch may take; a label two of those
+  // seats read alike names neither.
+  scratch
+    .run(r#"UPDATE "role_agents" SET "label" = 'Night Shift' WHERE "name" = 'worker-02'"#, vec![])
+    .await;
+  // Every job so far stands in the machine's turn, so each agent is free for the launches below.
+  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = true"#, vec![]).await;
+  crate::support::rows::settled(db).await;
+
+  let sixth = assigned_in(port, token, home.path(), db, 76).await;
+  let (status, launched) =
+    run_job(port, token, sixth, 76, item_labelled(json!({ "agent": "night shift" }))).await;
+
+  assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-02")), "{launched}");
+
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "label" = 'Twin' WHERE "name" IN ('worker-01', 'worker-09')"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::settled(db).await;
+
+  let seventh = assigned_in(port, token, home.path(), db, 77).await;
+  let (status, refused) =
+    run_job(port, token, seventh, 77, item_labelled(json!({ "agent": "Twin" }))).await;
+  let why = refused["error"].as_str().unwrap_or_default();
+
+  assert_eq!((status, refused["code"].as_str()), (422, Some("agent-ambiguous")), "{refused}");
+  assert!(why.contains("worker-01") && why.contains("worker-09"), "{why}");
 }
 
 // The queue's standing, the idle agent's notice and the launch read an agent's room by one rule from the same

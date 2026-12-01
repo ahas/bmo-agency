@@ -270,7 +270,15 @@ pub enum ItemSeats {
 pub enum Unseated {
   Unnamed,
   Unknown(String),
-  Refused { agent: String, why: String },
+  Refused {
+    agent: String,
+    why: String,
+  },
+  /// A label two or more agents the launch may take read alike, each by its key.
+  Ambiguous {
+    label: String,
+    keys: Vec<String>,
+  },
 }
 
 impl Unseated {
@@ -286,6 +294,14 @@ impl Unseated {
       Self::Refused { agent, why } => {
         Some(("seat-refused", format!("{item} names agent={agent}, whose seat is {why}")))
       }
+      Self::Ambiguous { label, keys } => Some((
+        "agent-ambiguous",
+        format!(
+          "{item} names agent={label}, which {} agents it may take read alike: {}; name one by its key",
+          keys.len(),
+          keys.join(", ")
+        ),
+      )),
     }
   }
 }
@@ -302,12 +318,30 @@ pub async fn item_seats(
   account: Option<i64>,
 ) -> Result<Result<ItemSeats, Unseated>, Fault> {
   if let Some(name) = agent {
-    let Some(held) = named(&ground.db, name).await? else {
-      return Ok(Err(Unseated::Unknown(name.to_owned())));
-    };
-    let launcher = Launcher::of(ground, std::slice::from_ref(&held), account).await?;
+    if let Some(held) = named(&ground.db, name).await? {
+      let launcher = Launcher::of(ground, std::slice::from_ref(&held), account).await?;
 
-    return Ok(launcher.seat(held).map(|seated| ItemSeats::Named(Box::new(seated))));
+      return Ok(launcher.seat(held).map(|seated| ItemSeats::Named(Box::new(seated))));
+    }
+
+    // No key: a label, read among the agents whose seats this launch may take, case aside.
+    let held = every(&ground.db).await?;
+    let launcher = Launcher::of(ground, &held, account).await?;
+    let wanted = name.to_lowercase();
+    let mut alike: Vec<RoleAgent> = held
+      .into_iter()
+      .filter(|agent| agent.label.as_deref().is_some_and(|label| label.to_lowercase() == wanted))
+      .filter(|agent| launcher.may_seat(agent))
+      .collect();
+
+    return Ok(match alike.len() {
+      0 => Err(Unseated::Unknown(name.to_owned())),
+      1 => launcher.seat(alike.remove(0)).map(|seated| ItemSeats::Named(Box::new(seated))),
+      _ => Err(Unseated::Ambiguous {
+        label: name.to_owned(),
+        keys: alike.into_iter().map(|agent| agent.name).collect(),
+      }),
+    });
   }
 
   let Some(model) = model else {
@@ -571,9 +605,42 @@ pub async fn write_alone<C: ConnectionTrait + TransactionTrait>(
   Ok(Ok(()))
 }
 
+/// The label an agent written with none is given (docs/role-agents.md, 「What an agent row holds」): its role's label,
+/// numbered from 2 past every name another agent of the same owner is shown or keyed by, case aside.
+pub async fn given_label<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<String, Fault> {
+  let role = crate::agent_roles::named(db, &agent.role)
+    .await?
+    .map(|role| role.label)
+    .filter(|label| !label.trim().is_empty())
+    .unwrap_or_else(|| agent.role.clone());
+  let taken: Vec<String> = every(db)
+    .await?
+    .into_iter()
+    .filter(|other| {
+      other.name != agent.name
+        && other.owner_account == agent.owner_account
+        && other.owner_unit == agent.owner_unit
+    })
+    .flat_map(|other| [other.shown().to_lowercase(), other.name.to_lowercase()])
+    .collect();
+
+  Ok(
+    (1..)
+      .map(|number| if number == 1 { role.clone() } else { format!("{role} {number}") })
+      .find(|label| {
+        !taken.contains(&label.to_lowercase()) && label.to_lowercase() != agent.name.to_lowercase()
+      })
+      .unwrap_or(role),
+  )
+}
+
 /// The agent written whole: added where the store holds none of its name, and every field replaced where it
-/// holds one.
+/// holds one; one with no label is given its role's (`given_label`).
 pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), Fault> {
+  let label = match &agent.label {
+    Some(label) => label.clone(),
+    None => given_label(db, agent).await?,
+  };
   run(
     db,
     r#"INSERT INTO "role_agents"
@@ -616,7 +683,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.advisor.clone().into(),
       agent.follows_asker.map(i64::from).into(),
       serde_json::to_string(&agent.fallbacks).unwrap_or_else(|_| "[]".to_owned()).into(),
-      agent.label.clone().into(),
+      Some(label).into(),
       agent.account.clone().into(),
       i64::from(agent.named_only).into(),
     ],

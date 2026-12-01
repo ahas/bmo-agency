@@ -4090,6 +4090,7 @@
           "agent-unnamed",
           "unknown-agent",
           "seat-refused",
+          "agent-ambiguous",
           "no-candidate",
           "steps-unchecked",
           "upstream-failed"
@@ -6576,6 +6577,7 @@
           "unknown-agent",
           "agent-names-no-road",
           "seat-refused",
+          "agent-ambiguous",
           "agent-busy",
           "no-candidate",
           "unknown-role"
@@ -26278,6 +26280,16 @@
       },
       "AgentAddedMeanwhile": {
         "description": "agent-added-meanwhile",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AgentAmbiguous": {
+        "description": "agent-ambiguous",
         "content": {
           "application/json": {
             "schema": {
