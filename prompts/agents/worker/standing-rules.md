@@ -26,7 +26,9 @@ says, and every subagent a job's program opens and every line the owner types in
 
 - **The item is the whole of the job's time.** Spend it on what the brief asks and on the checks the change owes:
   gather no facts for the report beyond what the job changed and checked, and read into no repository, service or
-  topic the brief does not name. What the work shows beside it is a row raised for later, never a detour now.
+  topic the brief does not name. What the work shows beside it is never a detour now: a thing found broken beside it
+  is raised as a row, and a next step, a feature still missing or an improvement beside it is said once in the report
+  as a fact and raised by nobody but the supervisor.
 - **An environment a check needs that is itself broken is raised, not repaired inside the job.** Where a harness, a
   scratch console or a dev server the check stands on refuses for a reason of its own, past a minute's look, raise an
   item for it with what it said, name the check as not run in the report, and go on with the item's own work.
