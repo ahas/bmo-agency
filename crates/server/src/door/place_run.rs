@@ -570,7 +570,8 @@ pub enum BackgroundLine {
     #[serde(flatten)]
     notice: crate::door::record::TaskNotice,
   },
-  /// A task a stop of the supervisor's turn ended, written before the stop ends it.
+  /// A task a stop ended — a stop of the supervisor's turn, or a stop of the task itself — written before the
+  /// stop ends it.
   Stopped { at: i64, task: String },
 }
 

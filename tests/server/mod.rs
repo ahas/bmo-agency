@@ -13,6 +13,7 @@ mod apart_places;
 mod apart_session;
 mod apps;
 mod attachments;
+mod background_tasks;
 mod cards;
 mod chat_runs;
 mod chat_stand_in;

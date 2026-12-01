@@ -1019,6 +1019,8 @@ lines held as it closed; an open run's `counts` is empty.
 | Method | Path | Does |
 |---|---|---|
 | GET | `/background-work` | The background work every supervisor's program still runs after the turn that launched it, oldest first; by room. |
+| POST | `/background-work/{task}/stop` | Stop one task still running, and with it whatever its stop cannot leave running. |
+| GET | `/background-work/{task}/output` | What one task has written: its last lines, or the whole of it within a bound. |
 
 A supervisor's background work is a shell command or a subagent its program put in its own background and that
 outlived the turn that launched it (`docs/agent-control.md`, 「Background work on a line that carries it apart」).
@@ -1031,6 +1033,37 @@ lost with its program or was dropped by it, and nothing the background watch alr
 400. It is read from every supervisor's background record as it stands at the call, so it answers a launch within a
 moment of its being written, ahead of the watch's own look; an end the record does not hold — a notice the
 program took up without a submit, or work it dropped — leaves the list on the watch's look that settles it.
+
+`POST /background-work/{task}/stop` stops one task the list answers, in any room, outside any turn
+(`docs/agent-control.md`, 「Background work on a line that carries it apart」); a task the list does not answer is
+404 `not-found`. Its body is a JSON object, `{}` at the least, whose `reason`, a string, is optional and written to
+the server's log. A shell on a place standing on this machine is written down as stopped in its place's background
+record and its own processes are ended, the program and its other work left standing. Any other task — a
+subagent, a kind the program names otherwise, or any task on a place standing on a node — is reached only by
+ending the place's program, which ends every task of that place with it: every task of the place still running
+is written down as stopped first, the program is ended, and every process of its tree still standing after it is
+ended; the program's loop stands it again on the same session. While agency carries a turn in that agent's
+program — a room turn it marked, or a run of its own the place names still open — such a stop is refused 409
+`turn-working`, so no round is cut; a shell's stop is never refused for it. Every ending is a polite end and a
+kill past `stop_grace_ms`, within `stop_bound_seconds` (`policy/background-work.toml`). The answer is 200 with
+`ended`, every task the stop took, each as the list answers one under the status `stopped`, so a screen can say
+what went with it; `programEnded`, whether the place's program was ended; and `left`, the process ids still
+standing once the bound passed, empty where every process went. Each task taken is told to its room once as
+stopped, as a turn's stop tells it.
+
+`GET /background-work/{task}/output` reads what any task a background record launched has written, running or
+ended, by its id; 404 `not-found` for an id no record launched. A shell's output is the text of the output file the
+program writes it to, line by line. A subagent's is its own record rendered as lines: each line of each text its
+model wrote, and each call it made as one line, the tool's name and what the call names first of its
+description, command, prompt (its first line), file path, path, pattern, URL and query. `lines` is how many of the
+last lines are answered, a whole number, 40 where left out, from 1 to 5000 and a number beyond either answered
+as that end; a value that is no whole number is refused 400. `all=true` answers the whole of it instead, cut to
+the last 20000 lines. Either way the file is read back from its end and no further than its last 2 MiB; these
+numbers are `output_lines`, `output_most_lines`, `output_all_lines` and `output_bytes` in
+`policy/background-work.toml`, and a call's line keeps `output_call_chars` of what it names. The answer
+is `task`; `kind`; `lines`, oldest first; `more`, whether earlier lines were left out; and `running`, whether the
+list still answers the task. Output that cannot be reached — a task on a place standing on a node, or a file no
+longer there — is 404 `no-output`.
 
 ### log-lines
 

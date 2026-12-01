@@ -560,6 +560,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/background-work/{task}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop one task of a supervisor's background work outside any turn: a shell on this machine alone, any other task by ending its program, which takes every task of the program with it. */
+        post: operations["stopBackgroundWork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/background-work/{task}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one task of a supervisor's background work has written: its last lines, or the whole of it within a bound. */
+        get: operations["readBackgroundWorkOutput"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/overtime-requests": {
         parameters: {
             query?: never;
@@ -3775,6 +3809,27 @@ export interface components {
             /** Format: int64 */
             launchedAt: number;
             status: string;
+        };
+        /**
+         * @description BackgroundWorkStopped: what a stop of one task took: every task it ended, whether it ended the place's program
+         *     to reach them, and the processes still standing once its bound passed.
+         */
+        BackgroundWorkStopped: {
+            ended: components["schemas"]["BackgroundWork"][];
+            programEnded: boolean;
+            left: number[];
+        };
+        /** @description BackgroundWorkStopAsk: a stop of one task of a supervisor's background work, and why, for the server's log. */
+        BackgroundWorkStopAsk: {
+            reason?: string | null;
+        };
+        /** @description BackgroundWorkOutput: what one task of a supervisor's background work has written, as lines, oldest first. */
+        BackgroundWorkOutput: {
+            task: string;
+            kind: string;
+            lines: string[];
+            more: boolean;
+            running: boolean;
         };
         /** @description OvertimeRequestPage: */
         OvertimeRequestPage: {
@@ -8326,6 +8381,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-output */
+        NoOutput: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-pc */
         NoPc: {
             headers: {
@@ -8751,6 +8815,15 @@ export interface components {
         };
         /** @description too-many-agents */
         TooManyAgents: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description turn-working */
+        TurnWorking: {
             headers: {
                 [name: string]: unknown;
             };
@@ -10044,6 +10117,64 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    stopBackgroundWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackgroundWorkStopAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundWorkStopped"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TurnWorking"];
+        };
+    };
+    readBackgroundWorkOutput: {
+        parameters: {
+            query?: {
+                lines?: number;
+                all?: boolean;
+            };
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundWorkOutput"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listOvertimeRequests: {
