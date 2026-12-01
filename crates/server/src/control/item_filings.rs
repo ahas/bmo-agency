@@ -356,7 +356,7 @@ impl Route for FileItem {
       return Err(Refused::failed("no job service is named").with_code("upstream-failed"));
     };
     let upstream = |why: String| Refused::new(StatusCode::BAD_GATEWAY, why).with_code("upstream-failed");
-    let answered = reqwest::Client::new()
+    let answered = crate::transport_road::client(&url)
       .post(format!("{url}/items"))
       .bearer_auth(&bearer)
       .json(&item)
@@ -397,7 +397,7 @@ impl Route for FileItem {
         "steps": steps,
         "state": "saved",
       });
-      let saved = reqwest::Client::new()
+      let saved = crate::transport_road::client(&url)
         .put(format!("{url}/items/{id}/work-order"))
         .bearer_auth(&bearer)
         .json(&order)

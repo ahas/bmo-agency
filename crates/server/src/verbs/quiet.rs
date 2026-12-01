@@ -86,8 +86,9 @@ pub async fn run(data_root: &Path) -> (u8, Vec<String>) {
   let Some(token) = token else {
     return judged(Asked::Failed(format!("{} is not set here or in env/agency.env", super::CONTROL_TOKEN)));
   };
-  let asked = match reqwest::Client::new()
-    .get(format!("http://127.0.0.1:{port}/quiet"))
+  let own = format!("http://127.0.0.1:{port}");
+  let asked = match crate::transport_road::client(&own)
+    .get(format!("{own}/quiet"))
     .bearer_auth(token)
     .send()
     .await

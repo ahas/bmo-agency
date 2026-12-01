@@ -183,7 +183,7 @@ pub(crate) async fn call(
   path: &str,
   body: Option<&Value>,
 ) -> Result<Value, String> {
-  let mut request = reqwest::Client::new()
+  let mut request = crate::transport_road::client(&service.url)
     .request(method, format!("{}{path}", service.url))
     .bearer_auth(&service.token);
 

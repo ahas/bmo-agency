@@ -271,8 +271,10 @@ pub struct Master {
 impl Master {
   pub fn new(address: MasterAddress) -> Self {
     Self {
+      http: bmo_app_transport::apply(reqwest::Client::builder(), address.url.as_str())
+        .build()
+        .expect("a client with no TLS always builds"),
       address,
-      http: reqwest::Client::new(),
     }
   }
 

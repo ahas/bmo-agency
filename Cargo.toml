@@ -47,6 +47,8 @@ bmo-cache-warmer-schedule = { path = "../cache-warmer/schedule" }
 bmo-chat = { path = "../../base/chat/provider" }
 bmo-secret-shapes = { path = "../../base/chat/secret-shapes" }
 bmo-chain = { path = "../../base/chat/chain" }
+# The road between units of one machine: the socket beside a port.
+bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 bmo-app-service = { path = "../../base/app-sdk/crates/service" }
 bmo-gate-client = { path = "../gate/crates/client" }
 bmo-node-client = { path = "../node/crates/client" }
@@ -134,6 +136,7 @@ test-binaries = [
   "dep:libc",
   "dep:axum",
   "dep:bmo-agency-client",
+  "dep:bmo-app-transport",
   "dep:clap",
   "dep:harness-machine",
   "dep:harness-providers",
@@ -204,6 +207,7 @@ agency-server = { path = "crates/server", optional = true }
 agent-host = { path = "crates/agent-host", optional = true }
 axum = { workspace = true, optional = true }
 bmo-agency-client = { path = "crates/client", optional = true }
+bmo-app-transport = { workspace = true, features = ["serve"], optional = true }
 clap = { workspace = true, optional = true }
 harness-machine = { path = "crates/harness-machine", optional = true }
 harness-providers = { path = "crates/harness-providers", optional = true }
@@ -220,6 +224,8 @@ tokio = { workspace = true, optional = true }
 tool-call = { path = "crates/tool-call", optional = true }
 
 [dev-dependencies]
+# The road the test stands of the gateway answer on too, and the road the client's road test checks.
+bmo-app-transport = { workspace = true, features = ["serve"] }
 agency-checks = { path = ".", features = ["test-binaries"] }
 agency-server = { path = "crates/server" }
 bmo-agency-client = { path = "crates/client" }

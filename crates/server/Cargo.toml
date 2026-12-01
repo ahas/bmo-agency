@@ -23,6 +23,7 @@ path = "src/bin/bmo-agency.rs"
 test = false
 
 [dependencies]
+bmo-app-transport = { workspace = true, features = ["serve"] }
 agent-host = { path = "../agent-host" }
 agent-session = { path = "../agent-session" }
 axum.workspace = true

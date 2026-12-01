@@ -10,7 +10,7 @@ use serde_json::Value;
 pub async fn open_block(machine: &Machine, program_session: &str) -> Option<Value> {
   let url = harness_machine::gateway::url(machine.var("BMO_LLM_GATEWAY_URL"));
   let key = std::fs::read_to_string(Registered::key_file(machine)).ok()?;
-  let answer = reqwest::Client::new()
+  let answer = crate::transport_road::client(&url)
     .get(format!("{url}/gateway/streams/{program_session}"))
     .bearer_auth(key.trim())
     .send()

@@ -240,7 +240,7 @@ pub async fn resolve(service: &AccountService, person: &str) -> Result<BTreeSet<
     return Err("no account service is named (WEB_ADDRESS)".to_owned());
   }
 
-  let client = reqwest::Client::new();
+  let client = crate::transport_road::client(&service.address);
   let listed = get(&client, service, &format!("{}/chain/kinds", service.address), &[]).await?;
   let apps: Vec<String> = listed["kinds"]
     .as_array()

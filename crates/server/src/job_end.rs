@@ -139,7 +139,7 @@ async fn return_lease(vars: &BTreeMap<String, String>, member: &Value) {
     return;
   };
 
-  let answer = reqwest::Client::new()
+  let answer = crate::transport_road::client(&url)
     .delete(format!("{url}/leases/{lease}"))
     .bearer_auth(token)
     .send()

@@ -15,6 +15,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bmo-agency-client",
+ "bmo-app-transport",
  "bmo-gate-client",
  "cache-siren",
  "chrono",
@@ -71,6 +72,7 @@ dependencies = [
  "base64 0.22.1",
  "bmo-agency-client",
  "bmo-app-service",
+ "bmo-app-transport",
  "bmo-brain-client",
  "bmo-cache-warmer-schedule",
  "bmo-chain",
@@ -456,6 +458,7 @@ dependencies = [
 name = "bmo-agency-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-transport",
  "reqwest",
  "schemars",
  "serde",
@@ -498,6 +501,7 @@ dependencies = [
 name = "bmo-brain-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-transport",
  "reqwest",
  "schemars",
  "serde",
@@ -537,6 +541,7 @@ dependencies = [
 name = "bmo-gate-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-transport",
  "futures-util",
  "gate-codes",
  "reqwest",
@@ -552,6 +557,7 @@ dependencies = [
 name = "bmo-node-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-transport",
  "futures-util",
  "reqwest",
  "schemars",
@@ -1488,6 +1494,7 @@ dependencies = [
 name = "harness-machine"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-transport",
  "clap",
  "dotenvy",
  "libc",
@@ -2093,6 +2100,7 @@ name = "llm-gateway"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "bmo-app-transport",
  "futures-util",
  "harness-machine",
  "http-body-util",

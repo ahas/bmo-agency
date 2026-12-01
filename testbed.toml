@@ -41,6 +41,7 @@ dir = "tools"
 [check]
 quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data"]
 base_libraries = [
+  "bmo-app-transport",
   "bmo-chat",
   "bmo-chat-client",
   "bmo-secret-shapes",

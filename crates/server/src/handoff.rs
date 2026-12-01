@@ -122,7 +122,7 @@ pub async fn tell(vars: &BTreeMap<String, String>, agent: &str, asking: Asking<'
   ) else {
     return;
   };
-  let told = reqwest::Client::new()
+  let told = crate::transport_road::client(&url)
     .post(format!("{url}/handoffs/{agent}"))
     .bearer_auth(&token)
     .json(&asking.body(false))
@@ -157,7 +157,7 @@ pub async fn ask(
   let body = asking.body(true);
 
   loop {
-    let answer = reqwest::Client::new()
+    let answer = crate::transport_road::client(&url)
       .post(format!("{url}/handoffs/{agent}"))
       .bearer_auth(&token)
       .json(&body)

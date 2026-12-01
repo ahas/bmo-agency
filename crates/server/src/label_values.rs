@@ -75,7 +75,7 @@ pub async fn publish(db: &DatabaseConnection, service: &JobService) -> Result<()
 
 // One key's values put to the job service's `PUT /label-values/{key}`.
 async fn put(service: &JobService, key: &str, values: &[String]) -> Result<(), String> {
-  let answer = reqwest::Client::new()
+  let answer = crate::transport_road::client(&service.url)
     .put(format!("{}/label-values/{key}", service.url))
     .bearer_auth(&service.token)
     .json(&json!({ "values": values }))

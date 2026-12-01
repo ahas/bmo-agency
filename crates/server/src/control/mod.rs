@@ -770,7 +770,8 @@ pub async fn bind(port: u16) -> io::Result<TcpListener> {
 pub async fn serve(listener: TcpListener, front: Front) -> io::Result<()> {
   let drain = front.ground.drain.clone();
   let events = front.ground.events.clone();
-  let served = axum::serve(listener, router(front)).with_graceful_shutdown({
+  // Both roads answer this router: the address bound, and the machine's socket beside its port.
+  let served = bmo_app_transport::serving(listener, router(front)).with_graceful_shutdown({
     let drain = drain.clone();
 
     async move { drain.begun().await }

@@ -30,8 +30,9 @@ them.
 - **The role slots are a module of the server, not a crate.** Their dispatch shares the request, the roles,
   the provider orders and the routes with the control routes, so a crate boundary between them would be a
   cycle.
-- **No other service's code.** Among other repositories only the base libraries `bmo-chat`,
-  `bmo-chat-client`, `bmo-secret-shapes`, `bmo-chain`, `bmo-app-service` and `bmo-ui` may be depended on or imported, and the Rust side may
+- **No other service's code.** Among other repositories only the base libraries `bmo-app-transport`,
+  `bmo-chat`, `bmo-chat-client`, `bmo-secret-shapes`, `bmo-chain`, `bmo-app-service` and `bmo-ui` may be
+  depended on or imported, and the Rust side may
   also build on the published clients and libraries of the upstreams it reaches (`docs/api.md`, 「Calls
   agency makes」);
   the testbed's `dependencies` check and `tests/packages/dependencies.test.ts` fail on any other. Another service is

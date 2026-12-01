@@ -19,6 +19,7 @@ test = false
 doctest = false
 
 [dependencies]
+bmo-app-transport = { workspace = true, features = ["serve"] }
 axum.workspace = true
 futures-util.workspace = true
 harness-machine = { path = "../harness-machine" }

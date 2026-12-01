@@ -324,8 +324,9 @@ async fn main() -> ExitCode {
     println!("llm-gateway: {named}: draining the requests in hand");
   };
 
-  if let Err(fault) =
-    axum::serve(listener, router(Arc::clone(&front))).with_graceful_shutdown(stopped).await
+  if let Err(fault) = bmo_app_transport::serving(listener, router(Arc::clone(&front)))
+    .with_graceful_shutdown(stopped)
+    .await
   {
     eprintln!("llm-gateway: {fault}");
   }

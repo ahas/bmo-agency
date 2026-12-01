@@ -371,8 +371,9 @@ pub async fn control_call(
   path: &str,
   body: Option<&serde_json::Value>,
 ) -> Result<(u16, Option<serde_json::Value>), reqwest::Error> {
-  let mut call = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{}{path}", control_port()))
+  let own = format!("http://127.0.0.1:{}", control_port());
+  let mut call = crate::transport_road::client(&own)
+    .request(method, format!("{own}{path}"))
     .bearer_auth(token);
 
   if let Some(body) = body {

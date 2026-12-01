@@ -105,7 +105,7 @@ impl JobService {
 
   /// One read of the service at `path` with `query`, its answer's body.
   pub async fn read(&self, path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
-    let answer = reqwest::Client::new()
+    let answer = crate::transport_road::client(&self.url)
       .get(format!("{}{path}", self.url))
       .query(query)
       .bearer_auth(&self.token)
@@ -130,7 +130,7 @@ impl JobService {
   /// /items/{itemId}`).
   pub async fn change_item(&self, id: i64, change: &Value) -> Result<(), String> {
     let path = format!("/items/{id}");
-    let answer = reqwest::Client::new()
+    let answer = crate::transport_road::client(&self.url)
       .patch(format!("{}{path}", self.url))
       .bearer_auth(&self.token)
       .json(change)
@@ -173,7 +173,7 @@ impl JobService {
 
   // One member at `path`; none where the service answers that it holds no such member.
   async fn member(&self, path: &str) -> Result<Option<Value>, String> {
-    let answer = reqwest::Client::new()
+    let answer = crate::transport_road::client(&self.url)
       .get(format!("{}{path}", self.url))
       .bearer_auth(&self.token)
       .send()
@@ -203,7 +203,7 @@ impl JobService {
 
   /// A question put to the job service (its docs/api.md, `POST /questions`): the number it was given.
   pub async fn ask(&self, question: &Value) -> Result<i64, String> {
-    let answer = reqwest::Client::new()
+    let answer = crate::transport_road::client(&self.url)
       .post(format!("{}/questions", self.url))
       .bearer_auth(&self.token)
       .json(question)

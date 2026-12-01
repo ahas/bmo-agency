@@ -22,6 +22,7 @@ pub fn of(service: &AccountService) -> Chain {
     &PROMPT_LAYERS.declared_by,
     Duration::from_secs(PROMPT_LAYERS.ask_seconds),
   )
+  .with_road(bmo_app_transport::apply)
 }
 
 /// Every kind agency declares: the prompt layers' and the organisation's.

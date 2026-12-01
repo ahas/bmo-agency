@@ -54,7 +54,7 @@ pub async fn hold_launch(vars: &BTreeMap<String, String>, job: i64, lease: i64, 
   else {
     return;
   };
-  let client = reqwest::Client::new();
+  let client = crate::transport_road::client(&url);
   let service = Service {
     url: &url,
     token: &token,
@@ -109,7 +109,7 @@ pub async fn pass(
     vec![],
   )
   .await?;
-  let client = reqwest::Client::new();
+  let client = crate::transport_road::client(&url);
   let service = Service {
     url: &url,
     token: &token,

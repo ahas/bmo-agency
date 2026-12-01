@@ -164,7 +164,7 @@ async fn asked(machine: &Machine, key: &str, model: &str, wait: Duration) -> Out
     "messages": [{ "role": "user", "content": SUPPLY.test.asked }],
     "max_tokens": 1,
   });
-  let sent = reqwest::Client::new()
+  let sent = crate::transport_road::client(&url)
     .post(format!("{url}/v1/chat/completions"))
     .bearer_auth(key)
     .timeout(wait)

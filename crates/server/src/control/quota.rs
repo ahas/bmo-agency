@@ -122,5 +122,5 @@ pub async fn stand(port: u16, ground: Arc<Ground>) -> io::Result<()> {
   };
 
   println!("agency: quota source on http://{}{QUOTA_PATH} (localhost only)", listener.local_addr()?);
-  axum::serve(listener, router(ground)).await
+  bmo_app_transport::serving(listener, router(ground)).await
 }

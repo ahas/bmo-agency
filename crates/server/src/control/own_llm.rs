@@ -140,7 +140,7 @@ pub fn offers(service: &OwnLlmService, models: &[String], model: &str) -> Result
 // One GET waited on until it answers or its connection is refused or broken, asked again once where its
 // failure may pass.
 async fn request(url: &str, key: &str) -> Result<String, OwnLlmError> {
-  let client = reqwest::Client::new();
+  let client = crate::transport_road::client(url);
   let mut last = OwnLlmError::passing("network");
 
   for attempt in 0..ATTEMPTS {

@@ -530,7 +530,7 @@ async fn on_gateway(
   let machine = ground.machine();
   let url = harness_machine::gateway::url(machine.var("BMO_LLM_GATEWAY_URL"));
   let key = std::fs::read_to_string(Registered::key_file(&machine)).unwrap_or_default();
-  let answer = reqwest::Client::new()
+  let answer = crate::transport_road::client(&url)
     .post(format!("{url}/v1/chat/completions"))
     .bearer_auth(key.trim())
     .json(&gateway_request(registration, system, input))

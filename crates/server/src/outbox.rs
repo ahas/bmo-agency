@@ -39,10 +39,12 @@ impl Receiver {
   /// A line the receiver keeps in the agent's owner's private room, in its record alone (the receiver's
   /// `docs/api.md`, 「Kept lines」): one try, and why it was not kept where it was not.
   pub async fn keep_line(&self, agent: &str, line: &Value) -> Result<(), String> {
-    let client = reqwest::Client::builder()
-      .timeout(Duration::from_secs(JOB_NOTICES.answer_seconds))
-      .build()
-      .map_err(|why| why.to_string())?;
+    let client = bmo_app_transport::apply(
+      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
+      &self.url,
+    )
+    .build()
+    .map_err(|why| why.to_string())?;
     let answer = client
       .post(format!("{}/lines/{agent}", self.url))
       .bearer_auth(&self.token)
@@ -62,10 +64,12 @@ impl Receiver {
   // Where the receiver's instruction of `id` stands: `pending`, `handed` or `delivered`, none where it let the
   // instruction go, and why where the receiver could not be asked.
   async fn instruction_state(&self, id: i64) -> Result<Option<String>, String> {
-    let client = reqwest::Client::builder()
-      .timeout(Duration::from_secs(JOB_NOTICES.answer_seconds))
-      .build()
-      .map_err(|why| why.to_string())?;
+    let client = bmo_app_transport::apply(
+      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
+      &self.url,
+    )
+    .build()
+    .map_err(|why| why.to_string())?;
     let answer = client
       .get(format!("{}/instructions/{id}", self.url))
       .bearer_auth(&self.token)
@@ -89,9 +93,11 @@ impl Receiver {
 
   // One try at handing the receiver a notice by its route.
   async fn hand(&self, route: Route, body: &Value) -> Answer {
-    let client = match reqwest::Client::builder()
-      .timeout(Duration::from_secs(JOB_NOTICES.answer_seconds))
-      .build()
+    let client = match bmo_app_transport::apply(
+      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
+      &self.url,
+    )
+    .build()
     {
       Ok(client) => client,
       Err(why) => return Answer::Failed(why.to_string()),
