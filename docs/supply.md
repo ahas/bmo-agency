@@ -85,10 +85,14 @@ platform pays for takes it.
 ### Signing a person's login in
 
 - **The sign-in runs on the person's node,** in the node's herdr session as the node's own user: the CLI's
-  subscription sign-in with a configuration directory under the node's data root, named after the account. The
+  subscription sign-in with a configuration directory named after the account in the data root's `node-logins`
+  folder, apart from `env`, whose names are the platform's own logins and secrets. The
   address it prints and the code the person pastes travel as they do for the owner's (`docs/cache-fallback.md`,
   「Signing an account in from the console」), and the login it writes stays on the node.
-- **The account names that directory and its node.** A run of the person on that node is handed the directory
+- **The account names that directory and its node.** It names the directory as this machine's data root reads it,
+  and the node holds it at the path the link reads that as there (`docs/work-nodes.md`, 「The link」), as every
+  path of a run on a node is: the program on the node is handed the node's path, and its transcripts come back to
+  the directory named here, where the turn reads them. A run of the person on that node is handed the directory
   as its configuration home and no token; the account goes out nowhere else, and its usage windows are read off
   its turns' answers as every account's are.
 - **The pane is read as herdr joins its soft-wrapped lines,** so an address wider than the pane reads whole, and

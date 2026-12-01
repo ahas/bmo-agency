@@ -87,7 +87,8 @@ struct NodeSignIn {
   /// The person's own account signed in again, by its identifier, or none for a new one added once the login took.
   again: Option<String>,
   name: String,
-  /// The configuration directory on the node the CLI writes the login into.
+  /// The configuration directory the account names, as this machine's data root reads it; the node holds it at
+  /// the path the link reads that as there.
   home: String,
   started: Instant,
 }
@@ -186,13 +187,40 @@ pub fn last_words(said: &str, code: Option<&str>) -> String {
 /// A new account's directory under the data root's env directory, named by the account's name: its letters
 /// and digits, dots, underscores and hyphens, every other character a hyphen.
 pub fn new_home(data_root: &Path, name: &str) -> PathBuf {
+  data_root.join("env").join(login_folder(name))
+}
+
+// A login's folder named by the account's name: its letters and digits, dots, underscores and hyphens, every other
+// character a hyphen, with none of the three at either end.
+fn login_folder(name: &str) -> String {
   let named: String = name
     .trim()
     .to_lowercase()
     .chars()
     .map(|letter| if letter.is_ascii_alphanumeric() || ".-_".contains(letter) { letter } else { '-' })
     .collect();
-  data_root.join("env").join(named.trim_matches(|letter| ".-_".contains(letter)))
+
+  named.trim_matches(|letter| ".-_".contains(letter)).to_owned()
+}
+
+/// A person's new login's directory, as this machine's data root reads it: under the data root's own folder for
+/// the logins signed in on a node, named as `new_home` names one, apart from `env`, whose names are the platform's
+/// own logins and secrets. The node holds it at the path the link reads that as there (docs/supply.md, 「Signing a
+/// person's login in」).
+pub fn new_node_home(data_root: &Path, name: &str) -> PathBuf {
+  data_root.join(NODE_LOGINS).join(login_folder(name))
+}
+
+/// The folder under the data root a person's logins signed in on a node are named in.
+pub const NODE_LOGINS: &str = "node-logins";
+
+/// A login's directory as the node holds it: one under this machine's data root read under the node's, and any other
+/// as it stands, which a login signed in before its directory was named from here names already as the node's.
+pub fn home_on_node(home: &str, data_root: &Path, node_root: &str) -> String {
+  match Path::new(home).strip_prefix(data_root) {
+    Ok(rest) => Path::new(node_root).join("data").join(rest).to_string_lossy().into_owned(),
+    Err(_) => home.to_owned(),
+  }
 }
 
 // Every sign-in that has stood longer than the policy allows, ended.
@@ -790,8 +818,8 @@ async fn person_workplace(
 }
 
 // A person's sign-in started on their node: their own login there signed in again in its own directory, or a new
-// account by the name the start gives or the next free one agency names, its directory under the node's data root;
-// the address read off the pane the CLI runs in.
+// account by the name the start gives or the next free one agency names, its directory named under this machine's
+// data root and held under the node's; the address read off the pane the CLI runs in.
 async fn start_on_node(
   ground: &crate::places::Ground,
   user: i64,
@@ -842,17 +870,15 @@ async fn start_on_node(
         .with_code("login-elsewhere"),
       );
     }
-    None => (
-      None,
-      new_home(&Path::new(&node_root).join("data"), &name).to_string_lossy().into_owned(),
-    ),
+    None => (None, new_node_home(&ground.roots.data, &name).to_string_lossy().into_owned()),
   };
   if !crate::watches::links::holds_own_claude(&ground.roots, &node) {
     return Err(no_cli(ground, &node).await);
   }
 
   let lang = ground.vars().get("LANG").cloned().unwrap_or_else(|| "C.UTF-8".to_owned());
-  let launch = node_launch(&node_root, &node_home, &home, &lang, again.is_none());
+  let there = home_on_node(&home, &ground.roots.data, &node_root);
+  let launch = node_launch(&node_root, &node_home, &there, &lang, again.is_none());
   let herdr = herdr::Herdr::there(ground.roots.data.join("nodes").join(&node).join("herdr.sock"))
     .within(crate::places::node_herdr_ceiling());
   let pane = NodePane::open(herdr, &format!("sign-in · {name}"), &launch).await?;

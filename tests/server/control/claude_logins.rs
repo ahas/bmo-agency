@@ -10,8 +10,8 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 
 use agency_server::control::claude_logins::{
-  NodeOutcome, last_words, name_refusal, new_home, new_login_name, next_login_name, node_launch,
-  node_outcome, said_since, says_missing, sign_in_address,
+  NodeOutcome, home_on_node, last_words, name_refusal, new_home, new_login_name, new_node_home,
+  next_login_name, node_launch, node_outcome, said_since, says_missing, sign_in_address,
 };
 use policy::control_words::CONTROL_WORDS;
 
@@ -48,6 +48,24 @@ fn a_new_account_s_directory_is_named_by_its_name_under_the_env_directory() {
   assert_eq!(new_home(root, "claude-03"), Path::new("/data/env/claude-03"));
   assert_eq!(new_home(root, " Work Login! "), Path::new("/data/env/work-login"));
   assert_eq!(new_home(root, "../.."), Path::new("/data/env/"));
+}
+
+// A person's login signed in on a node is named under this machine's data root, apart from `env`, and the node
+// holds it under its own data root, so its transcripts land here where the turn reads them.
+#[test]
+fn a_person_s_node_login_is_named_here_and_held_under_the_node_s_data_root() {
+  let here = Path::new("/data");
+
+  assert_eq!(new_node_home(here, " Work Login! "), Path::new("/data/node-logins/work-login"));
+  assert_eq!(
+    home_on_node("/data/node-logins/work-login", here, "/home/someone/bmo-node"),
+    "/home/someone/bmo-node/data/node-logins/work-login"
+  );
+  // A login named before its directory was named from here names the node's path already, and stays so.
+  assert_eq!(
+    home_on_node("/home/someone/bmo-node/data/env/theirs", here, "/home/someone/bmo-node"),
+    "/home/someone/bmo-node/data/env/theirs"
+  );
 }
 
 #[test]
