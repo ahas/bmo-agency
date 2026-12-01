@@ -2498,11 +2498,15 @@ An interactive run has no print-mode `result` frame, yet there is no scraping of
     subagent `Async agent launched successfully.`, a shell command `Command running in background with
     ID: …`, a long-running tool pushed back `moved to the background`. So whether a call has an answer does
     not tell whether it finished.
-  - **The launch is the program's own line, opening a line of the answer.** The launch wording opens the
-    answer, or, for a shell pushed back after its timeout, the line after the output it had written so far.
-    The same words met anywhere else in an answer are a command's output quoting them, a record or a test
-    read back, and launch nothing: read as a launch, they would leave the round waiting on a notice no work
-    of its is coming to write, its run never closed.
+  - **The launch is the program's own line, standing where the program writes it.** A call sent to the
+    background is answered with the launch line alone, so that wording counts only as the answer's first
+    line. A shell pushed back after its timeout is the one launch written after output: its line follows
+    whatever the command wrote so far and closes the answer, with nothing after it but the program's own
+    notes (a blank line, the line saying where the shell's working directory stands, a system reminder).
+    The same words met anywhere else in an answer are a command's output quoting them, a transcript, a log
+    or a test read back, and launch nothing: read as a launch, they would mark the job as holding
+    background work no notice ever ends, leaving the round waiting on it and the agent counted idle while
+    it still holds work.
   - When it finishes, a **`<task-notification>` block** enters the record. It comes in a queue line
     (`queue-operation`), an attachment (`queued_command`) or a user line that took it, pointing at the
     launched call with `<tool-use-id>` and saying the finished shape with `<status>` (`completed`, etc.).

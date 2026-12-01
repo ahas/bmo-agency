@@ -436,7 +436,34 @@ async function wordWrittenDown(path: string, from: number, timing: { over: () =>
 // end. A call that never got an answer at all was cut off in the middle, which is the same state. Only this
 // turn's own launches are counted: a session carries every earlier turn too, and a launch some earlier run
 // abandoned is that run's to have been judged by.
-const launchedWording = /running in background with ID|moved to the background|launched in background|Async agent launched/i;
+//
+// The launch line stands where the program writes it: a call sent to the background is answered with it
+// alone, so it counts only as the answer's first line, and a shell pushed back after its timeout has it after
+// the output so far, closing the answer with nothing after it but the program's own notes. The same words
+// anywhere else are a command's output quoting them and launch nothing.
+const openingLaunch = /^(?:(?:Command )?running in background with ID|\w+ launched in background|Async agent launched)/i;
+const movedLaunch = /^Command [^\n]*moved to the background[^\n]*$/gim;
+const programReminder = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
+const programNote = /^(?:Session|Shell) cwd /;
+
+function isLaunch(answer: string): boolean {
+  if (openingLaunch.test(answer)) {
+    return true;
+  }
+
+  const moved = [...answer.matchAll(movedLaunch)].at(-1);
+
+  if (moved === undefined) {
+    return false;
+  }
+
+  return answer
+    .slice(moved.index + moved[0].length)
+    .replace(programReminder, "")
+    .split("\n")
+    .map((line) => line.trim())
+    .every((line) => line === "" || programNote.test(line));
+}
 const notification = /<task-notification>([\s\S]*?)<\/task-notification>/g;
 
 function leftGoing(records: TranscriptRecord[], from: number): { liveTasks: LiveTask[]; workflows: RunWorkflow[] } {
@@ -474,7 +501,7 @@ function leftGoing(records: TranscriptRecord[], from: number): { liveTasks: Live
 
   for (const [id, block] of asked) {
     const answer = answers.get(id);
-    const launched = answer !== undefined && launchedWording.test(answer);
+    const launched = answer !== undefined && isLaunch(answer);
 
     if (block.name === "Workflow") {
       if (answer === undefined || launched) {

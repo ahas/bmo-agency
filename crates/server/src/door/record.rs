@@ -938,20 +938,56 @@ fn whitespace() -> &'static Regex {
   &PATTERN
 }
 
-// The words Claude Code answers a background launch with, and the notice it writes when that work ends.
-// Both are the program's own wording, read here as this repository's reading of that program. The launch line
-// opens a line of the answer — the answer itself, or the line after the output a shell pushed back after its
-// timeout had written — so the same words quoted inside a command's output launch nothing
-// (docs/agent-control.md, 「The session record and usage are not squeezed out of the screen」).
-fn launched_wording() -> &'static Regex {
-  static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
+// A background launch a call's answer announces, and the task it now runs as where the answer names one.
+struct Launch<'a> {
+  task: Option<&'a str>,
+}
+
+// The launch a call's answer announces, read in the words and at the place Claude Code writes it, as this
+// repository's reading of that program. A call sent to the background is answered with the launch line alone,
+// so that wording counts only as the answer's first line; a shell pushed back after its timeout has its line
+// written after the output so far, closing the answer with nothing after it but the program's own notes. The
+// same words anywhere else are a command's output quoting them and launch nothing (docs/agent-control.md,
+// 「The session record and usage are not squeezed out of the screen」).
+fn launch_in(answer: &str) -> Option<Launch<'_>> {
+  static OPENING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-      r"(?im)^(?:(?:Command )?running in background with ID|Command [^\n]*moved to the background|\w+ launched in background|Async agent launched)",
+      r"(?i)\A(?:(?:Command )?running in background with ID:?\s*([A-Za-z0-9_-]+)|\w+ launched in background|Async agent launched)",
     )
     .expect("a fixed pattern")
   });
+  static MOVED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?im)^Command [^\n]*moved to the background(?: \(ID:\s*([A-Za-z0-9_-]+)\))?[^\n]*$")
+      .expect("a fixed pattern")
+  });
 
-  &PATTERN
+  if let Some(found) = OPENING.captures(answer) {
+    return Some(Launch {
+      task: found.get(1).map(|task| task.as_str()),
+    });
+  }
+
+  let found = MOVED.captures_iter(answer).last()?;
+  let after = &answer[found.get(0).map_or(answer.len(), |line| line.end())..];
+
+  only_program_notes(after).then(|| Launch {
+    task: found.get(1).map(|task| task.as_str()),
+  })
+}
+
+// Whether what follows a launch line holds nothing but what Claude Code itself closes an answer with: blank
+// lines, the line saying where the shell's working directory stands, and system reminders.
+fn only_program_notes(text: &str) -> bool {
+  static REMINDER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<system-reminder>.*?</system-reminder>").expect("a fixed pattern"));
+  static NOTE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\A(?:Session|Shell) cwd ").expect("a fixed pattern"));
+
+  REMINDER
+    .replace_all(text, "")
+    .lines()
+    .map(str::trim)
+    .all(|line| line.is_empty() || NOTE.is_match(line))
 }
 
 fn notification() -> &'static Regex {
@@ -1120,7 +1156,7 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
 
   for (id, block) in asked {
     let answer = answers.get(&id);
-    let launched = answer.is_some_and(|answer| launched_wording().is_match(answer));
+    let launched = answer.is_some_and(|answer| launch_in(answer).is_some());
     let name = text_of(block, "name");
 
     if name == Some("Workflow") {
@@ -1170,7 +1206,7 @@ pub fn branches_going(records: &[Value]) -> bool {
       if text_of(block, "type") == Some("tool_result")
         && let Some(id) = text_of(block, "tool_use_id")
         && branches.contains(id)
-        && launched_wording().is_match(&result_text(block))
+        && launch_in(&result_text(block)).is_some()
       {
         launched.push(id.to_owned());
       }
@@ -1206,12 +1242,6 @@ pub struct ShellLeft {
 /// them: a shell call answered at once with the task it now runs as, and a notice naming that task with the
 /// status it ended on, or the program's own stop of that task, which may end it with no notice.
 pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
-  static LAUNCHED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-      r"(?im)^(?:(?:Command )?running in background with ID:?\s*([A-Za-z0-9_-]+)|Command [^\n]*moved to the background \(ID:\s*([A-Za-z0-9_-]+)\))",
-    )
-    .expect("a fixed pattern")
-  });
   static TASK: LazyLock<Regex> = LazyLock::new(|| tag("task-id"));
   let mut called: HashMap<String, (String, i64)> = HashMap::new();
   let mut launched: IndexMap<String, ShellLeft> = IndexMap::new();
@@ -1244,11 +1274,10 @@ pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
 
       if text_of(block, "type") == Some("tool_result")
         && let Some((command, at)) = text_of(block, "tool_use_id").and_then(|id| called.get(id))
-        && let Some(task) = LAUNCHED
-          .captures(&result_text(block))
-          .and_then(|found| found.get(1).or_else(|| found.get(2)))
+        && let answer = result_text(block)
+        && let Some(task) = launch_in(&answer).and_then(|launch| launch.task)
       {
-        let task = task.as_str().to_owned();
+        let task = task.to_owned();
 
         launched.insert(
           task.clone(),

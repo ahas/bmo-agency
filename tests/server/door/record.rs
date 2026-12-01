@@ -1091,6 +1091,54 @@ fn a_launch_line_quoted_in_a_command_s_output_is_no_background_work() {
   );
 }
 
+// A coder printing a transcript, a log or a table gets back another call's launch line opening a line of the
+// output, with output after it; only the program's own answer, at the place it writes it, launches anything.
+#[test]
+fn a_launch_line_a_printed_transcript_holds_is_no_background_work() {
+  let call = |id: &str, name: &str, command: &str| {
+    json!({ "type": "assistant", "timestamp": "2026-11-30T15:24:07Z", "message": { "content": [
+      { "type": "tool_use", "id": id, "name": name, "input": { "command": command } }
+    ] } })
+  };
+  let answered = |id: &str, text: &str| {
+    json!({ "type": "user", "message": { "content": [
+      { "type": "tool_result", "tool_use_id": id, "content": text }
+    ] } })
+  };
+  let printed = [
+    call("t1", "Bash", "cat session.log"),
+    answered(
+      "t1",
+      "[15:23:29] TOOL: bmo check\nCommand running in background with ID: bs3ft7hh8. Output is being written \
+       to: /tmp/x.output.\n[15:25:02] ASSISTANT: the check passed",
+    ),
+    call("t2", "Bash", "rg -n background agent_log.tsv"),
+    answered(
+      "t2",
+      "12\ttool_result\nCommand did not complete within its 120s timeout and was moved to the background \
+       (ID: bx438bm0y).\n13\tassistant\tdone",
+    ),
+    call("t3", "Agent", "jq -r .content transcript.jsonl"),
+    answered("t3", "the scout reported\nAsync agent launched successfully.\nagentId: a1"),
+  ];
+
+  assert!(shells_left(&printed).is_empty());
+  assert!(!branches_going(&printed));
+  assert!(!background_going(&printed));
+
+  // A shell pushed back after its timeout still launches with the program's own notes after its line.
+  let noted = [
+    call("t4", "Bash", "bmo check"),
+    answered(
+      "t4",
+      "142\nCommand was moved to the background (ID: bq1). Output is being written to: /tmp/q.output\n\
+       Session cwd remains $HOME/repo\n<system-reminder>\nA hook ran.\n</system-reminder>",
+    ),
+  ];
+
+  assert_eq!(shells_left(&noted).iter().map(|shell| shell.task.as_str()).collect::<Vec<_>>(), ["bq1"]);
+}
+
 // What a reader holds of a record's lines before `from`, written out: the marks it keeps there.
 fn held_before(lines: &[Value], from: usize) -> usize {
   lines[..from]

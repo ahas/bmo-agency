@@ -348,6 +348,32 @@ describe("the work a run walked away from", () => {
     expect(readTurn([...launch, endedAs("c1", "completed")], 0).liveTasks).toEqual([]);
   });
 
+  test("a launch line a printed transcript holds launches nothing", () => {
+    const turn = readTurn(
+      [
+        assistant({ tool: { id: "c1", name: "Bash", input: { command: "cat session.log" } } }),
+        launchedAs("c1", "[15:23:29] TOOL: bmo check\nCommand running in background with ID: bs3ft7hh8.\n[15:25:02] done"),
+        assistant({ tool: { id: "c2", name: "Bash", input: { command: "rg -n moved agent_log.tsv" } } }),
+        launchedAs("c2", "12\ttool\nCommand was moved to the background (ID: bx438bm0y).\n13\tassistant\tdone"),
+      ],
+      0,
+    );
+
+    expect(turn.liveTasks).toEqual([]);
+  });
+
+  test("a shell pushed back after its timeout is going after the output it wrote", () => {
+    const turn = readTurn(
+      [
+        assistant({ tool: { id: "c1", name: "Bash", input: { command: "bmo check", description: "check" } } }),
+        launchedAs("c1", "142\nCommand was moved to the background (ID: bq1).\nSession cwd remains $HOME/repo"),
+      ],
+      0,
+    );
+
+    expect(turn.liveTasks).toEqual([{ id: "c1", description: "check" }]);
+  });
+
   // A session carries every turn it ever had, and a launch some earlier run abandoned was that
   // run's to be judged by.
   test("a launch an earlier turn left open is not this turn's", () => {
