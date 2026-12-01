@@ -244,7 +244,9 @@
   and the owner's documents there are read as files of that folder, and its cached prefix is the one row's.
   Its work is done in the checkouts lent to it, which stand below the folder.
 - **Nothing is made, cleared or taken away for its support checkouts** but their records, since the folder is the
-  umbrella's own. Each has its own name, so its turns, its workbench and its dev server are its own.
+  umbrella's own. Each has its own name, so its turns and its workbench are its own.
+- **Its jobs share one dev server, the umbrella's own,** since they share one tree, its build output and the
+  ports its command binds (「Dev servers」).
 - **It takes no node checkouts,** refused at the add and the change, and one umbrella row stands at a path,
   never two.
 - **Its own tree is guarded, against every job:** the job guard refuses a write to a file the umbrella's git
@@ -399,6 +401,12 @@
   repository's dev command in the support checkout, from its own workbench, and stops once the job is
   no longer at work in the checkout or leaves it unused; a fold holding the checkout's job lock does not
   stand it.
+- **An umbrella's support checkouts share the umbrella's one dev server.** Their jobs work in the one folder,
+  so the server is the umbrella's own: its pane stands in the umbrella's workspace, it runs from the umbrella's
+  workbench with no number, and its log, its process and a restart are the umbrella's. Each job's request stays
+  in its own workbench, so a job starting or stopping touches only its own: the server stands while any of the
+  umbrella's jobs is at work and asks for it, a stop leaves it up while another still does, and a restart
+  reaches every job on it.
 - **It is told its number:** the pane runs it with `BMO_WORKER_SLOT=<n>` in its environment, and a
   dev server that binds ports moves them by that number. The operations repository's bench does
   (`docs/worker-bench.md`); a base's dev server, on a node, runs with none and keeps its ports.
@@ -406,7 +414,9 @@
   title, the repository's preamble under a header saying it is support checkout `n` of the repository, in
   its own worktree, with its own workbench, that its dev server stands only once the job starts it, the
   lines that start, restart and stop that dev server, and that where the owner's text names the base's
-  workbench, console or ports, it means the support checkout's own. A job whose checkout stands on its item's
+  workbench, console or ports, it means the support checkout's own. An umbrella's support checkout is told
+  instead that it stands in the umbrella's folder beside the umbrella's other jobs, and that the dev server, its
+  console, its ports and its log are the umbrella's one, shared with them. A job whose checkout stands on its item's
   branch is told the branch, and that the close lands it rather than a
   push (`docs/worker-bench.md`, 「The bundle is agency's header plus the owner's text」).
 

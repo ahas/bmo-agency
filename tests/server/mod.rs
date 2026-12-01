@@ -206,6 +206,7 @@ mod places {
   mod branch;
   mod checkouts;
   mod claims;
+  mod dev_shares;
   mod follow;
   mod gate_places;
   mod ground;

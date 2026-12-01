@@ -38,6 +38,7 @@ fn plain() -> Bench {
     tree: on("main"),
     here: Some(Here {
       workbench: PathBuf::from("/data/workbench/shop"),
+      dev_workbench: PathBuf::from("/data/workbench/shop"),
       dev: None,
     }),
     preamble: None,
@@ -58,6 +59,7 @@ fn a_support_checkout_on_the_item_s_branch_is_told_each_line_in_order_and_the_ow
     tree: on("work/42"),
     here: Some(Here {
       workbench: PathBuf::from("/data/workbench/shop-w2"),
+      dev_workbench: PathBuf::from("/data/workbench/shop-w2"),
       dev: Some(PathBuf::from("/deploy/bin/bmo-agency")),
     }),
     preamble: Some("The console stands on port 3000.\n".to_owned()),

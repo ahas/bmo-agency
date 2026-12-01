@@ -454,10 +454,11 @@ pub async fn standing(ground: &Ground) -> Result<Standing, Refusal> {
   }
 
   // A checkout a job asked a dev server of is the dev server's setup to tidy, which may be making its
-  // workspace now.
-  for checkout in crate::queue::workers::workers_in(db).await? {
-    if crate::places::dev::asked(ground, &checkout) {
-      homes.insert(checkout);
+  // workspace now: the workspace of the checkout whose server it is, the umbrella's for an umbrella's support
+  // checkout.
+  for checkout in crate::queue::workers::workers(db).await? {
+    if crate::places::dev::asked(ground, &checkout.name) {
+      homes.insert(checkout.dev_checkout().to_owned());
     }
   }
 

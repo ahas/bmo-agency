@@ -70,6 +70,13 @@ impl Worker {
     self.node.is_some() && self.support_slot.is_none()
   }
 
+  /// The checkout whose dev server this one's jobs stand on: an umbrella's support checkout works in the
+  /// umbrella's own folder, so its jobs share the umbrella's one server, its workbench and its ports; every other
+  /// checkout runs its own (docs/worker-slots.md, 「Dev servers」).
+  pub fn dev_checkout(&self) -> &str {
+    if self.umbrella && self.is_support() { self.repository() } else { &self.name }
+  }
+
   /// A repository's base checkout.
   pub fn base(repository: &Repository) -> Self {
     Self {

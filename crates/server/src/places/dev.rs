@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::home::{DEV_VERB, Launch};
 use super::{AgentRow, Ground, VERBS_BINARY, locks, trust};
+use crate::Refusal;
 
 /// Where a worker's workbench stands.
 pub fn workbench(ground: &Ground, worker: &str) -> PathBuf {
@@ -31,6 +32,71 @@ const DEV_SERVER_WANTED: &str = "dev-server.wanted";
 /// Whether a job's request for the worker's dev server stands.
 pub fn asked(ground: &Ground, worker: &str) -> bool {
   workbench(ground, worker).join(DEV_SERVER_WANTED).exists()
+}
+
+/// The checkout whose dev server a checkout's jobs stand on: its own, or the umbrella's for an umbrella's support
+/// checkout (docs/worker-slots.md, 「Dev servers」); the checkout itself where no row names it.
+pub async fn server_of(ground: &Ground, worker: &str) -> Result<String, Refusal> {
+  Ok(
+    crate::queue::workers::worker_row(&ground.db, worker)
+      .await?
+      .map_or_else(|| worker.to_owned(), |checkout| checkout.dev_checkout().to_owned()),
+  )
+}
+
+// The checkouts whose jobs stand on one dev server: the server's own checkout and every one sharing it.
+async fn users(ground: &Ground, server: &str) -> Result<Vec<String>, Refusal> {
+  let mut users: Vec<String> = crate::queue::workers::workers(&ground.db)
+    .await?
+    .into_iter()
+    .filter(|checkout| checkout.dev_checkout() == server)
+    .map(|checkout| checkout.name)
+    .collect();
+
+  if !users.iter().any(|user| user == server) {
+    users.push(server.to_owned());
+  }
+
+  Ok(users)
+}
+
+/// Who stands on one dev server now: whether a job of a checkout on it is at work, and whether one at work asks
+/// for it, each job's request standing in its own checkout's workbench.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DevUse {
+  pub at_work: bool,
+  pub asked: bool,
+}
+
+/// How one dev server is used now, by the name of the checkout it is.
+pub async fn dev_use(ground: &Ground, server: &str) -> Result<DevUse, Refusal> {
+  let at_work = crate::queue::holds::checkouts_at_work(&ground.db).await?;
+  let working: Vec<String> =
+    users(ground, server).await?.into_iter().filter(|user| at_work.contains(user)).collect();
+
+  Ok(DevUse {
+    at_work: !working.is_empty(),
+    asked: working.iter().any(|user| asked(ground, user)),
+  })
+}
+
+/// Whether a request stands on one dev server, in its own checkout's workbench or a sharing one's, whatever their
+/// jobs are doing: the pane it brings asks after the jobs itself.
+pub async fn requested(ground: &Ground, server: &str) -> Result<bool, Refusal> {
+  Ok(users(ground, server).await?.iter().any(|user| asked(ground, user)))
+}
+
+/// Every request standing on one dev server taken back, as the pane does once it takes the server down for good.
+pub async fn drop_requests(ground: &Ground, server: &str) -> Result<(), Refusal> {
+  for user in users(ground, server).await? {
+    if let Err(why) = std::fs::remove_file(workbench(ground, &user).join(DEV_SERVER_WANTED))
+      && why.kind() != std::io::ErrorKind::NotFound
+    {
+      eprintln!("workbench of {user}: {why}");
+    }
+  }
+
+  Ok(())
 }
 
 fn make_workbench(ground: &Ground, worker: &str) {
@@ -105,7 +171,7 @@ async fn bring(ground: &Ground, worker: &str) -> Result<Option<bool>, String> {
     Some(row)
       if row.node.is_none()
         && !row.resting
-        && asked(ground, worker)
+        && requested(ground, worker).await.map_err(|refusal| refusal.detail)?
         && dev_command(ground, row).await?.is_some() =>
     {
       Some(dev_launch(ground, worker))
@@ -161,8 +227,17 @@ pub async fn dev_panes(ground: &Ground) {
     Ok(at_work) => at_work,
     Err(refusal) => return eprintln!("dev servers: {}", refusal.detail),
   };
+  // A server shared by an umbrella's support checkouts is its umbrella's, brought once for all of them.
+  let servers: std::collections::HashSet<String> = match crate::queue::workers::workers(&ground.db).await {
+    Ok(checkouts) => checkouts
+      .iter()
+      .filter(|checkout| at_work.contains(&checkout.name))
+      .map(|checkout| checkout.dev_checkout().to_owned())
+      .collect(),
+    Err(refusal) => return eprintln!("dev servers: {}", refusal.detail),
+  };
 
-  for worker in workers.iter().filter(|worker| at_work.contains(&worker.name)) {
+  for worker in workers.iter().filter(|worker| servers.contains(&worker.name)) {
     if matches!(dev_command(ground, worker).await, Ok(Some(_))) {
       dev_pane(ground, &worker.name).await;
     }

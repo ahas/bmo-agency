@@ -108,6 +108,9 @@ fn without_credentials(address: &str) -> String {
 #[derive(Debug, Clone)]
 pub struct Here {
   pub workbench: PathBuf,
+  /// The workbench of the checkout whose dev server the job stands on, where its log is: the checkout's own, or
+  /// the umbrella's for an umbrella's support checkout (docs/worker-slots.md, 「Dev servers」).
+  pub dev_workbench: PathBuf,
   /// The verbs' binary, where the repository has a dev-server command.
   pub dev: Option<PathBuf>,
 }
@@ -147,6 +150,7 @@ impl Bench {
     };
     let here = (!on_node).then(|| Here {
       workbench: crate::places::dev::workbench(ground, &worker.name),
+      dev_workbench: crate::places::dev::workbench(ground, worker.dev_checkout()),
       dev: has_dev.then(|| ground.code_root().join("bin").join(VERBS_BINARY)),
     });
 
@@ -217,7 +221,7 @@ impl Bench {
     if let Some(here) = &self.here
       && let Some(binary) = &here.dev
     {
-      lines.push(self.dev_line(&here.workbench, binary));
+      lines.push(self.dev_line(&here.dev_workbench, binary));
     }
 
     let mut text = format!("{}\n\n{}\n", words.heading, lines.join("\n\n"));

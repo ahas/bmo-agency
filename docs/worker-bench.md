@@ -254,7 +254,9 @@ Each repository holds three things beside the work of its jobs:
 ### It stands only while a job runs
 
 - **Every checkout alike:** a repository's base checkout, a support checkout and a checkout of any other
-  repository, each its own dev server in its own tree.
+  repository, each its own dev server in its own tree. An umbrella's support checkouts, which share the
+  umbrella's one folder, share its one dev server too, standing while any of them asks for it
+  (`docs/worker-slots.md`, 「Dev servers」).
 - **And only once that job has asked for it.** A job's start stands no server; a job that is about to
   look at what the server serves starts it (「A job starts, restarts and stops it」), and a job that
   never does holds none.

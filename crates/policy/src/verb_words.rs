@@ -182,6 +182,7 @@ pub struct DevServersServerWords {
   pub no_worker: String,
   pub not_up: String,
   pub down: String,
+  pub shared: String,
   pub no_command: String,
   pub no_job: String,
   pub already_up: String,

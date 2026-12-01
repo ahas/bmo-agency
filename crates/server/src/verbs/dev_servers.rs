@@ -3,7 +3,9 @@
 //! `bmo-agency dev-server pane <worker>` in the worker's herdr workspace.
 //!
 //! The server belongs to the dev-server pane, and stands only while a job of the worker has asked for it,
-//! so each verb is asked of that pane through the workbench. Start leaves the job's request, brings the
+//! so each verb is asked of that pane through the workbench. An umbrella's support checkouts share the
+//! umbrella's one server: each job's request stands in its own workbench, and the server, its pane, its log and
+//! a restart are the umbrella's (docs/worker-slots.md, 「Dev servers」). Start leaves the job's request, brings the
 //! pane to the worker's row (started where it is missing) and waits until a server stands, or until the
 //! request or the job is gone; restart leaves a restart request beside it and waits for a new one; stop
 //! takes the request back and waits until the pane has taken the server down. No wait here ends on a clock.
@@ -130,6 +132,11 @@ async fn job_at_work(ground: &Ground, worker: &str) -> Result<bool, VerbError> {
     .map_err(|refusal| VerbError::Refused(refusal.detail))
 }
 
+// How the dev server of a checkout is used now, by every job standing on it.
+async fn dev_use(ground: &Ground, server: &str) -> Result<dev::DevUse, VerbError> {
+  dev::dev_use(ground, server).await.map_err(|refusal| VerbError::Refused(refusal.detail))
+}
+
 /// What `bmo-agency dev-server` is asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum DevAction {
@@ -148,23 +155,33 @@ pub async fn dev_server(data_root: &Path, action: DevAction, worker: &str) -> Re
     .await
     .map_err(|refusal| VerbError::Refused(refusal.detail))?
     .ok_or_else(|| refused(&words.no_worker, &[("worker", worker)]))?;
-  let bench = Bench::of(&ground, worker);
+  // The job's request stands in its own checkout's workbench; the server, its log and a restart in the
+  // workbench of the checkout whose server it is, the umbrella's for an umbrella's support checkout.
+  let request = Bench::of(&ground, worker);
+  let server = dev::server_of(&ground, worker)
+    .await
+    .map_err(|refusal| VerbError::Refused(refusal.detail))?;
+  let bench = Bench::of(&ground, &server);
   let log = bench.log().to_string_lossy().into_owned();
 
   // Stopping asks nothing of the job: the request is taken back, and the pane, on its next look, stops
-  // the server and closes itself.
+  // the server and closes itself, unless another job on a shared server still asks for it.
   if action == DevAction::Stop {
-    bench.drop_request();
+    request.drop_request();
 
     let Some(before) = bench.standing() else {
-      return Ok(Answer::from(vec![fill_marks(&words.not_up, &[("worker", worker)])]));
+      return Ok(Answer::from(vec![fill_marks(&words.not_up, &[("worker", &server)])]));
     };
+
+    if dev_use(&ground, &server).await?.asked {
+      return Ok(Answer::from(vec![fill_marks(&words.shared, &[("worker", &server)])]));
+    }
 
     while group_alive(before) {
       tokio::time::sleep(POLL).await;
     }
 
-    return Ok(Answer::from(vec![fill_marks(&words.down, &[("worker", worker)])]));
+    return Ok(Answer::from(vec![fill_marks(&words.down, &[("worker", &server)])]));
   }
 
   if dev::dev_command(&ground, &row).await.map_err(VerbError::Refused)?.is_none() {
@@ -178,14 +195,14 @@ pub async fn dev_server(data_root: &Path, action: DevAction, worker: &str) -> Re
 
   let before = bench.standing();
 
-  bench.stamp(DEV_SERVER_WANTED);
+  request.stamp(DEV_SERVER_WANTED);
 
   if action == DevAction::Start
     && let Some(before) = before
   {
     return Ok(Answer::from(vec![fill_marks(
       &words.already_up,
-      &[("worker", worker), ("group", &before.to_string()), ("log", &log)],
+      &[("worker", &server), ("group", &before.to_string()), ("log", &log)],
     )]));
   }
 
@@ -193,7 +210,7 @@ pub async fn dev_server(data_root: &Path, action: DevAction, worker: &str) -> Re
     bench.stamp(DEV_SERVER_RESTART);
   }
 
-  dev::dev_pane(&ground, worker).await;
+  dev::dev_pane(&ground, &server).await;
 
   // The wait is for the new server's group, and ends without one only where the pane took the request
   // away or the job let its hold go: the pane closed, or the job ended.
@@ -202,7 +219,7 @@ pub async fn dev_server(data_root: &Path, action: DevAction, worker: &str) -> Re
       break Some(now);
     }
 
-    if !bench.asked() || !job_at_work(&ground, worker).await? {
+    if !request.asked() || !job_at_work(&ground, worker).await? {
       break None;
     }
 
@@ -225,7 +242,7 @@ pub async fn dev_server(data_root: &Path, action: DevAction, worker: &str) -> Re
 
   Ok(Answer::from(vec![fill_marks(
     &words.up,
-    &[("worker", worker), ("done", done), ("group", &now.to_string()), ("log", &log)],
+    &[("worker", &server), ("done", done), ("group", &now.to_string()), ("log", &log)],
   )]))
 }
 
@@ -259,7 +276,11 @@ pub async fn dev_servers(data_root: &Path, sweep: bool) -> Result<Answer, VerbEr
       .iter()
       .find(|one| one.pid == leader)
       .map_or_else(|| members.iter().map(|one| one.age_seconds).max().unwrap_or(0), |one| one.age_seconds);
-    let job = if job_at_work(&ground, &row.name).await? { &words.job_running } else { &words.no_job };
+    let job = if dev_use(&ground, &row.name).await?.at_work {
+      &words.job_running
+    } else {
+      &words.no_job
+    };
 
     count += 1;
     kilobytes += held;
@@ -640,12 +661,19 @@ impl Pane {
     ));
   }
 
-  // The server ended for good, with the job's request for it, and the pane with it.
+  // The server ended for good, with every job's request for it, and the pane with it.
   async fn close(&mut self, reason: &str) -> Answer {
     self.stop(reason).await;
-    self.bench.drop_request();
+    self.drop_requests().await;
 
     Answer::default()
+  }
+
+  // Every request standing on the server taken back: its own checkout's, and those of the checkouts sharing it.
+  async fn drop_requests(&self) {
+    if let Err(refusal) = dev::drop_requests(&self.ground, &self.worker).await {
+      eprintln!("dev server of {}: {}", self.worker, refusal.detail);
+    }
   }
 
   // One look; an answer where the pane is done.
@@ -658,9 +686,11 @@ impl Pane {
       |row| self.ground.checkout_of(row),
     );
     // Every worker's server runs only while a job is at work in its checkout and has asked for it, since a
-    // dev console nobody looks at would hold gigabytes for nothing. A support worker runs its base's command.
-    let job_over = !job_at_work(&self.ground, &self.worker).await?;
-    let asked = self.bench.asked();
+    // dev console nobody looks at would hold gigabytes for nothing; an umbrella's, while one of its support
+    // checkouts' jobs is. A support worker runs its base's command.
+    let using = dev_use(&self.ground, &self.worker).await?;
+    let job_over = !using.at_work;
+    let asked = using.asked;
     let command = match &row {
       Some(row) if !job_over && asked && !row.resting => {
         dev::dev_command(&self.ground, row).await.map_err(VerbError::Refused)?
@@ -692,7 +722,7 @@ impl Pane {
     match dev_step(&state, now) {
       DevStep::Exit => {
         self.out.say(&fill_marks(&words.closing, &[("why", why)]));
-        self.bench.drop_request();
+        self.drop_requests().await;
 
         return Ok(Some(Answer::default()));
       }

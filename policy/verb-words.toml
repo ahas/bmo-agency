@@ -188,6 +188,8 @@ path = "Placing it on a node, give that node's path too, starting with / or ~/."
 no_worker = "There is no worker named {worker}."
 not_up = "{worker}'s dev server is not up."
 down = "{worker}'s dev server is down."
+# A stop that leaves a shared server up, since another job on it still asks for it.
+shared = "{worker}'s dev server stays up for another job on it that still asks for it; this job no longer does."
 no_command = "The worker {worker} has no dev-server command."
 no_job = "No job is running on the worker {worker}, so its dev server is not started. A dev server stands only while a job runs."
 already_up = "{worker}'s dev server is already up (process group {group}). Read its output in {log}."
