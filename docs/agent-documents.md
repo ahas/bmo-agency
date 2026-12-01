@@ -36,6 +36,11 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   follows, which the worker ask hands it with its words (`docs/tools.md`, 「The worker ask」).
   The search and browse lines' instructions are not here: whoever starts a session on either hands them in
   whole (`docs/api.md`, 「sessions」), and the research unit keeps its own, with the search rulebooks.
+- **Two of them are read outside this repository:** the chat line's `owner.md` and `capabilities.md` stand for
+  the receiver at the data root's `prompts/chat`, which the install links to this release's
+  `prompts/agents/chat` (the `chat-documents` after-step), so the documents a room's private chat is built with
+  are the ones the live agency release carries, and a later release moves them. A folder of the person's own
+  that already holds both is left standing; one that holds neither is named rather than written over.
 - **`prompts/harness.md` is the platform's harness opening,** agency's own and no program's: what the
   harness around the agent is, how words reach it, where its memory is and how a hosted tool is found, naming
   nothing of the platform's own (`docs/prompt-layers.md`, 「What every agent is told」). Every line on Claude Code opens its whole system prompt with it — every supervisor's
