@@ -96,8 +96,13 @@ The owner's words:
     itself with the program** (`exec`). Nothing of ours stays in the pane beside the program: the
     program is the pane's process, and the loop is its parent.
   - **Where no program is written, or a live head already holds it,** the agent host answers the view:
-    the head replaces itself with a follower of the agent's view file, which the host writes
-    (「The host」).
+    the head follows the agent's view file, which the host writes (「The host」), showing it through a
+    follower it starts and ends with itself.
+  - **A follower lets go once it is no longer the host's.** Every two seconds the head looks that its view
+    file and the host's record of its pane still stand; where either is gone — the host's files taken from
+    under it, a record dropped — it ends its follower and itself, and the loop starts the head again, which
+    asks the host afresh. So no pane follows a view nobody writes, and a program written meanwhile is never
+    left waiting on a follower the host cannot see to end.
   - **A program whose files are gone is not started.** The agent host starts a program only while every
     file it needs is there. With one gone — a configuration taken from under it, a file a node's link has
     not brought yet — every head is answered the view, the place does not read as unheld, so no view
@@ -1190,6 +1195,11 @@ turn reads」 says, the job's turn among them, unchanged.
   only what that round asks, since the notice reaches its own room as below.
 - **A notice's submit is no person's line.** A submit whose prompt opens on `<task-notification>` opens no
   person's turn in the place, and on a line that composes typed lines it is handed no composition.
+- **A notice's submit is marked as the program's own,** on every line: the submit hook answers it with added
+  context saying it is the harness's word that background work the agent started has ended, not a new
+  instruction nor a person's line, so the agent reads its result and goes on with the work already in hand
+  (`policy/background-work.toml`, `notice_mark`). A notice taken up inside a working turn comes with no
+  submit, so it carries no mark.
 - **The launch is written down with its room.** On a line that carries its background apart, the stop hook
   appends to the place's background record, `background.jsonl`, each task its stop names running that the
   record does not hold yet, under the run standing in the place: the task's id, kind and description, its

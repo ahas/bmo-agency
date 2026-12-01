@@ -14,3 +14,4 @@ test = false
 
 [dependencies]
 agent-host = { path = "../agent-host" }
+libc.workspace = true

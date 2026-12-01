@@ -1,7 +1,7 @@
 //! `pane-head <agent>`: what a head pane's loop starts (docs/agent-control.md, 「One standing pane per
 //! agent」). It asks the agent host of its data root what the pane is to become, and replaces itself
-//! with that: the agent's program, or a follower of the agent's view. It installs no signal handler,
-//! so whatever ends it before its `exec` is an end like any other, and the loop asks again.
+//! with the agent's program, or follows the agent's view for as long as the host still writes it. It
+//! installs no signal handler, so whatever ends it is an end like any other, and the loop asks again.
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
@@ -14,7 +14,7 @@ use std::thread;
 use std::time::Duration;
 
 use agent_host::ask::{Answer, Request, ask};
-use agent_host::layout::Layout;
+use agent_host::layout::{Layout, name_component};
 use agent_host::place::STDERR_VARIABLE;
 
 /// The one exit the pane's loop does not start the head again on.
@@ -34,6 +34,9 @@ const HERDR_PREFIX: &str = "HERDR_";
 
 // How much of the view a follower shows as it starts.
 const VIEW_LINES: &str = "200";
+
+// How often a following head looks that its view and the host's record of its pane still stand.
+const FOLLOW_LOOK: Duration = Duration::from_secs(2);
 
 fn data_root() -> Option<PathBuf> {
   std::env::var_os("BMO_DATA_DIR")
@@ -101,6 +104,59 @@ fn note_answer(root: &Path, agent: &str, answer: &Answer) {
   let path = root.join("agent-places").join(agent).join("head-answer.txt");
 
   let _ = std::fs::write(path, format!("{} {note}\n", std::process::id()));
+}
+
+// The pane a head asked for, where it named one.
+fn request_pane(request: &Request) -> Option<&str> {
+  match request {
+    Request::Ask { pane, .. } => pane.as_deref(),
+    _ => None,
+  }
+}
+
+/// The agent's view followed for as long as it is the host's (docs/agent-control.md, 「A follower lets go once
+/// it is no longer the host's」): the follower is a child ended with this head, and both end once the view file
+/// or the host's record of this pane is gone, so the loop asks the host again.
+fn follow(agent: &str, view: &Path, record: Option<&Path>) -> ExitCode {
+  let mut command = Command::new("tail");
+
+  command.args(["-n", VIEW_LINES, "-F"]).arg(view);
+
+  // SAFETY: the closure runs in the forked child before its exec and only asks the kernel to end it with its
+  // parent, which is async-signal-safe.
+  unsafe {
+    command.pre_exec(|| {
+      if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == 0 {
+        Ok(())
+      } else {
+        Err(io::Error::last_os_error())
+      }
+    });
+  }
+
+  let mut follower = match command.spawn() {
+    Ok(follower) => follower,
+    Err(why) => {
+      println!("{agent}: its view could not be followed: {why}");
+      return ExitCode::SUCCESS;
+    }
+  };
+
+  loop {
+    thread::sleep(FOLLOW_LOOK);
+
+    if !matches!(follower.try_wait(), Ok(None)) {
+      return ExitCode::SUCCESS;
+    }
+
+    if !view.exists() || record.is_some_and(|record| !record.exists()) {
+      let _ = follower.kill();
+      let _ = follower.wait();
+
+      println!("{agent}: its view is no longer the host's; asking again");
+      return ExitCode::SUCCESS;
+    }
+  }
 }
 
 fn main() -> ExitCode {
@@ -178,10 +234,10 @@ fn main() -> ExitCode {
       ExitCode::SUCCESS
     }
     Answer::View { path } => {
-      let why = Command::new("tail").args(["-n", VIEW_LINES, "-F"]).arg(&path).exec();
+      let record = request_pane(&request)
+        .map(|pane| Layout::new(&root).agent_heads(&agent).join(format!("{}.json", name_component(pane))));
 
-      println!("{agent}: its view could not be followed: {why}");
-      ExitCode::SUCCESS
+      follow(&agent, &path, record.as_deref())
     }
     Answer::LetGo { reason } => {
       println!("{agent}: letting go of this pane: {reason}");

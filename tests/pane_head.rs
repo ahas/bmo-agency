@@ -285,6 +285,22 @@ fn run_to_end(mut head: Command) -> Output {
   }
 }
 
+// The command line of the view follower a head started, empty where it follows none.
+fn follower_of(pid: i32) -> String {
+  fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))
+    .unwrap_or_default()
+    .split_whitespace()
+    .filter_map(|child| child.parse::<i32>().ok())
+    .map(cmdline)
+    .find(|line| line.starts_with("tail -n 200 -F "))
+    .unwrap_or_default()
+}
+
+// Whether a head follows the agent's view.
+fn follows(pid: i32) -> bool {
+  !follower_of(pid).is_empty()
+}
+
 fn cmdline(pid: i32) -> String {
   fs::read(format!("/proc/{pid}/cmdline"))
     .map(|bytes| String::from_utf8_lossy(&bytes).replace('\0', " "))
@@ -500,16 +516,13 @@ fn a_program_in_a_loop_rests_with_the_view_until_its_place_changes() {
   // The seventh start is not made: the head follows the view, and the place records the rest.
   let follower = root.spawn("chat", "p1", &[]);
 
-  assert!(within(3_000, || cmdline(follower.pid()).starts_with("tail -n 200 -F ")));
+  assert!(within(3_000, || follows(follower.pid())));
   assert!(root.read("chat", "running.json")["restingSince"].is_u64());
   assert_eq!(root.read("chat", "running.json")["starts"], 6);
 
   // Resting, the program stands unheld and no view gives way to it, and a second head is shown the view too.
   thread::sleep(Duration::from_millis(4_000));
-  assert!(
-    cmdline(follower.pid()).starts_with("tail -n 200 -F "),
-    "the view gave way to a resting program"
-  );
+  assert!(follows(follower.pid()), "the view gave way to a resting program");
   assert!(matches!(root.ask("chat", std::process::id() as i32), Answer::View { .. }));
   assert!(!said.exists());
 
@@ -542,7 +555,7 @@ fn a_program_whose_needed_file_is_gone_starts_nothing_says_why_and_starts_once_t
   // failure is said yet, since a node's link may still be bringing the file.
   let follower = root.spawn("chat", "p1", &[]);
 
-  assert!(within(3_000, || cmdline(follower.pid()).starts_with("tail -n 200 -F ")));
+  assert!(within(3_000, || follows(follower.pid())));
   assert!(root.read("chat", "running.json").is_null());
   assert!(root.read("chat", "start-failed.json").is_null());
 
@@ -562,10 +575,7 @@ fn a_program_whose_needed_file_is_gone_starts_nothing_says_why_and_starts_once_t
   assert_eq!(failed["identity"], "one");
   assert_eq!(failed["reason"], format!("{}: a file its command names is not there", config.display()));
   thread::sleep(Duration::from_millis(1_000));
-  assert!(
-    cmdline(follower.pid()).starts_with("tail -n 200 -F "),
-    "the view gave way to a program with no file"
-  );
+  assert!(follows(follower.pid()), "the view gave way to a program with no file");
   assert!(!said.exists());
 
   // The file back, the view gives way and a head starts the program.
@@ -593,8 +603,8 @@ fn a_program_held_elsewhere_gets_the_view_and_the_view_gives_way_once_it_is_not(
 
   let mut follower = root.spawn("chat", "p2", &[]);
 
-  assert!(within(3_000, || cmdline(follower.pid()).starts_with("tail -n 200 -F ")));
-  assert!(cmdline(follower.pid()).ends_with("agent-host/views/chat "));
+  assert!(within(3_000, || follows(follower.pid())));
+  assert!(follower_of(follower.pid()).ends_with("agent-host/views/chat "));
   assert_eq!(root.head_record("chat", "p2").unwrap()["holds"], "view");
 
   drop(holder);
@@ -619,7 +629,7 @@ fn a_head_opened_for_a_host_beside_the_program_lets_go_and_no_host_is_a_line_and
   let host = Root::new();
   let view = host.spawn("gate", "p4", &[("BMO_HOST_HEAD", "1")]);
 
-  assert!(within(3_000, || cmdline(view.pid()).starts_with("tail ")));
+  assert!(within(3_000, || follows(view.pid())));
 
   let nowhere = tempfile::tempdir().unwrap();
   let mut unanswered = Command::new(head_binary());
@@ -683,4 +693,34 @@ fn the_loop_starts_the_head_again_after_a_signal_and_stops_only_on_head_stopped(
 
   assert!(beside.ended(3_000).is_some_and(|status| status.success()));
   assert!(pane.ended(0).is_none());
+}
+
+// A follower lets go once it is no longer the host's (docs/agent-control.md): its view file taken from under
+// it, or the host's record of its pane dropped, the head ends its follower and itself, so the loop asks again.
+#[test]
+fn a_follower_whose_view_or_record_is_gone_ends_with_its_follower_for_the_loop_to_ask_again() {
+  let root = Root::new();
+
+  for (pane, gone) in [("p5", "view"), ("p6", "record")] {
+    let mut head = root.spawn("idle", pane, &[]);
+
+    assert!(within(3_000, || follows(head.pid())), "{gone}: the head follows no view");
+
+    let follower: i32 = fs::read_to_string(format!("/proc/{0}/task/{0}/children", head.pid()))
+      .unwrap()
+      .split_whitespace()
+      .next()
+      .unwrap()
+      .parse()
+      .unwrap();
+    let layout = Layout::new(root.data.path());
+
+    match gone {
+      "view" => fs::remove_file(layout.view("idle")).unwrap(),
+      _ => fs::remove_dir_all(layout.agent_heads("idle")).unwrap(),
+    }
+
+    assert!(head.ended(6_000).is_some(), "{gone}: the head kept following");
+    assert!(within(2_000, || !alive(follower)), "{gone}: the follower outlived its head");
+  }
 }
