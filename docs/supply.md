@@ -116,9 +116,11 @@ platform pays for takes it.
   404 `unknown-account`; an `api-key` account, which keeps no login, 422 `not-a-directory`; and a login that stands on
   another node than the person's now, 409 `login-elsewhere`, since its directory is there and not on the PC the
   sign-in runs on: the person signs a new login in instead.
-- **A person's new login is named by agency** where the start names none: `claude-NN`, one past the highest
-  number among every account's names, the platform's and other people's among them, which the person cannot see.
-  A name the person gives that another account holds is refused 409 `name-taken`.
+- **A person's new login is named by agency** where the start names none: `u<account>-claude-NN`, the person's own
+  account in front and `NN` one past the highest number among that person's own logins so named, so a person's
+  first login is their `-claude-01` whoever else holds logins. Account names are one namespace across every owner,
+  and the person's account in front keeps theirs apart from the platform's `claude-NN` and from other people's. A
+  name the person gives that another account holds is refused 409 `name-taken`.
 - **A sign-in runs on the person's isolation node on this machine,** never on their PC (`docs/person-nodes.md`,
   「A person's PC」): the start is refused 409 `node-not-attached` where that node's link is not heard now, and 409
   `node-not-ready` where it has no ready workplace yet, as while it is first stood up (`docs/account-isolation.md`,

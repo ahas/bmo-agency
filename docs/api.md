@@ -1760,9 +1760,10 @@ one whose workplace holds no Claude Code of its own yet 409 `no-cli`, the node's
   mark of a login waiting for its person (`docs/supply.md`, 「Signing a person's login in」). An account that is not
   the person's own, or not there, is 404 `unknown-account`; an `api-key` account 422 `not-a-directory`; and a login
   that stands on another node than the person's now 409 `login-elsewhere`.
-- `name` names a new login, and may be left out: agency then names the account `claude-NN`, one past the highest
-  number any account's name holds, since account names are one namespace across every owner and a person sees only
-  their own. A name another account already holds is refused 409 `name-taken`, and one that cannot be a name 400,
+- `name` names a new login, and may be left out: agency then names the account `u<account>-claude-NN`, the
+  person's account in front and `NN` one past the highest number among that person's own logins so named
+  (`docs/supply.md`, 「Signing a person's login in」), since account names are one namespace across every owner and
+  a person sees only their own. A name another account already holds is refused 409 `name-taken`, and one that cannot be a name 400,
   each with `field` `name`.
 
 A person's login that stands on a node is signed in again there alone: the owner's sign-in naming it by `account`

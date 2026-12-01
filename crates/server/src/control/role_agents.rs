@@ -554,18 +554,21 @@ impl Route for RoleAgentCreate {
     let Some(held) = agent_roles::named(db, &role).await? else {
       return Err(unprocessable(agent_roles::unknown(&role)).with_code("unknown-role"));
     };
-    let name = match body.get("name").map(|name| text(name, "name")).transpose()?.flatten() {
-      Some(name) => name,
-      None => role_agents::next_name(db, &role).await?,
-    };
+    // A name the add gives is judged now; one it leaves out is given once the agent's owner is known, numbered
+    // among that owner's own agents of the role (docs/role-agents.md, 「What an agent is」).
+    let given = body.get("name").map(|name| text(name, "name")).transpose()?.flatten();
 
-    if !NAME.is_match(&name) {
-      return Err(unprocessable("name: lower-case letters, digits and hyphens, as a role's name is."));
+    if let Some(name) = &given {
+      if !NAME.is_match(name) {
+        return Err(unprocessable("name: lower-case letters, digits and hyphens, as a role's name is."));
+      }
+
+      if role_agents::named(db, name).await?.is_some() {
+        return Err(name_taken(name));
+      }
     }
 
-    if role_agents::named(db, &name).await?.is_some() {
-      return Err(name_taken(&name));
-    }
+    let name = given.clone().unwrap_or_else(|| role.clone());
 
     let fresh = RoleAgent {
       name,
@@ -611,6 +614,11 @@ impl Route for RoleAgentCreate {
     }
 
     filed(call.ground(), acting, &mut agent).await?;
+
+    if given.is_none() {
+      agent.name = role_agents::next_name(db, &agent.role, agent.owner_account, agent.owner_unit).await?;
+    }
+
     home_judged(call.ground(), &mut agent).await?;
     written_alone(call.ground(), &agent, true).await?;
     let agent = as_written(db, agent).await?;

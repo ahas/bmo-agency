@@ -277,6 +277,19 @@ pub fn next_login_name(names: &[&str]) -> String {
   format!("claude-{:02}", highest + 1)
 }
 
+/// The name a person's new login takes where its start names none: `u<account>-claude-NN`, one past the highest
+/// number among the names given that carry the person's own account in front, so their first login is their
+/// `-claude-01` whatever the platform's and other people's logins are numbered (docs/supply.md, 「Signing a person's
+/// login in」).
+pub fn next_person_login_name(account: i64, names: &[&str]) -> String {
+  let own = format!("u{account}-");
+
+  format!(
+    "{own}{}",
+    next_login_name(&names.iter().filter_map(|name| name.trim().strip_prefix(&own)).collect::<Vec<_>>())
+  )
+}
+
 /// Why a new login cannot take `name` beside the names every account holds, said under the `name` field: 409
 /// `name-taken` for a name another account holds, 400 for one that is no name.
 pub fn name_refusal(name: &str, names: &[&str]) -> Option<Refused> {
@@ -852,7 +865,10 @@ async fn start_on_node(
     None => {
       let names: Vec<&str> = held.iter().map(|one| one.name.as_str()).collect();
 
-      new_login_name(text(body, "name"), &names, None)?
+      match text(body, "name") {
+        Some(given) => new_login_name(Some(given), &names, None)?,
+        None => next_person_login_name(user, &names),
+      }
     }
   };
 

@@ -152,3 +152,19 @@ async fn the_supplied_set_is_the_composition_with_each_seat_s_origin_and_the_per
 
   serving.abort();
 }
+
+// An agent added with no name is numbered among its owner's own agents of the role alone (docs/role-agents.md,
+// 「Changing the agents」): a person's as their seat is named, a unit's by the unit's mark, and the platform's by the
+// first number no agent of the role holds.
+#[test]
+fn an_agent_added_with_no_name_is_numbered_among_its_owner_s_own() {
+  let held: Vec<String> = ["worker-01", "worker-02", "worker-u60", "worker-u67", "worker-g3"]
+    .map(str::to_owned)
+    .to_vec();
+
+  assert_eq!(role_agents::free_name("worker", Some(65), None, &held), "worker-u65");
+  assert_eq!(role_agents::free_name("worker", Some(67), None, &held), "worker-u67-2");
+  assert_eq!(role_agents::free_name("worker", None, Some(3), &held), "worker-g3-2");
+  assert_eq!(role_agents::free_name("worker", None, Some(4), &held), "worker-g4");
+  assert_eq!(role_agents::free_name("worker", None, None, &held), "worker-03");
+}

@@ -11,7 +11,8 @@ use std::path::Path;
 
 use agency_server::control::claude_logins::{
   NodeOutcome, home_on_node, last_words, name_refusal, new_home, new_login_name, new_node_home,
-  next_login_name, node_launch, node_outcome, said_since, says_missing, sign_in_address,
+  next_login_name, next_person_login_name, node_launch, node_outcome, said_since, says_missing,
+  sign_in_address,
 };
 use policy::control_words::CONTROL_WORDS;
 
@@ -254,4 +255,24 @@ fn a_new_login_named_by_agency_passes_every_name_and_every_directory_already_hol
   // A name given is taken as given where no account holds it, and refused where one does.
   assert_eq!(new_login_name(Some("mine"), &names, Some(data.path())).unwrap(), "mine");
   assert_eq!(new_login_name(Some("claude-03"), &names, None).unwrap_err().code(), "name-taken");
+}
+
+// A person's new login is numbered among their own logins alone, their account in front, whatever the platform's and
+// other people's logins are numbered (docs/supply.md, 「Signing a person's login in」).
+#[test]
+fn a_person_s_new_login_is_numbered_among_their_own_logins_alone() {
+  let held = [
+    "claude-01",
+    "claude-02",
+    "claude-03",
+    "u65-claude-01",
+    "u67-claude-01",
+    "u67-claude-04",
+    "u67-work",
+  ];
+
+  assert_eq!(next_person_login_name(68, &held), "u68-claude-01");
+  assert_eq!(next_person_login_name(65, &held), "u65-claude-02");
+  assert_eq!(next_person_login_name(67, &held), "u67-claude-05");
+  assert_eq!(next_person_login_name(6, &held), "u6-claude-01", "u65's and u67's are not u6's");
 }

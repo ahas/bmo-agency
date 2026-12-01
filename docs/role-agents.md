@@ -357,6 +357,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   carry, a model its provider does not hold, a provider without a model or a model without a provider, a
   bundle the policy does not declare, a skill no plugin of the release carries, and an advisor its provider
   does not take or its model is not paired with (`docs/provider-order.md`, 「The advisor」).
+  An add that names no agent is given a name once its owner is known, numbered among that owner's own agents of
+  the role alone: a person's as a seat of theirs is named, `<role>-u<account>`, then `-2` and on; a unit's
+  `<role>-g<unit>`, then `-2` and on; and an agent of no owner `<role>-NN`, the first number no agent of the role
+  holds. So a person's first agent of a role is named after them alone, whatever other owners hold.
 - **`PATCH /role-agents/{agentName}`** changes any field of the row but its key, each judged as the add
   judges it; a field set to null is cleared, which for an override gives the role's own back. Renaming an
   agent is changing its `label`. A label taken is refused 409 `label-taken` on the add and the change alike.

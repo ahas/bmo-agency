@@ -570,16 +570,42 @@ pub async fn shown_twin<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result
   }))
 }
 
-/// The name an agent added with none is given: its role and the first number no agent of the role holds.
-pub async fn next_name<C: ConnectionTrait>(db: &C, role: &str) -> Result<String, Fault> {
+/// The name an agent added with none is given, numbered among its owner's own agents of the role alone: a person's
+/// as a seat of theirs is named, their role and their mark (docs/role-agents.md, 「What an agent is」), a unit's the
+/// same with the unit's mark, and the platform's its role and the first number no agent of the role holds.
+pub async fn next_name<C: ConnectionTrait>(
+  db: &C,
+  role: &str,
+  owner_account: Option<i64>,
+  owner_unit: Option<i64>,
+) -> Result<String, Fault> {
   let held: Vec<String> = every(db).await?.into_iter().map(|agent| agent.name).collect();
 
-  Ok(
-    (1..)
-      .map(|number| format!("{role}-{number:02}"))
-      .find(|name| !held.contains(name))
-      .unwrap_or_else(|| format!("{role}-01")),
-  )
+  Ok(free_name(role, owner_account, owner_unit, &held))
+}
+
+/// The first name `next_name` gives that none of `held` holds.
+pub fn free_name(
+  role: &str,
+  owner_account: Option<i64>,
+  owner_unit: Option<i64>,
+  held: &[String],
+) -> String {
+  let named = |index: usize| match (owner_account, owner_unit) {
+    (Some(account), _) => crate::organisation::composition::seat_name(role, account, index),
+    (None, Some(unit)) => {
+      let name = if index == 0 {
+        format!("{role}-g{unit}")
+      } else {
+        format!("{role}-g{unit}-{}", index + 1)
+      };
+
+      name.chars().take(32).collect()
+    }
+    (None, None) => format!("{role}-{:02}", index + 1),
+  };
+
+  (0..).map(named).find(|name| !held.contains(name)).unwrap_or_else(|| named(0))
 }
 
 // A list as a row keeps it, none where the agent sets none.
