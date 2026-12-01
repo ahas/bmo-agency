@@ -988,7 +988,7 @@ async fn the_withheld_models_are_read_with_the_link_naming_each_and_a_list_is_ju
 
   let (status, body) = judge(json!({ "provider": "registered", "value": { "withheld": ["delta"] } })).await;
 
-  assert_eq!((status, &body["code"]), (422, &json!("unknown-model")), "{body}");
+  assert_eq!((status, &body["code"]), (404, &json!("unknown-model")), "{body}");
 
   let (status, body) = judge(json!({ "provider": "nobody", "value": null })).await;
 
@@ -996,7 +996,7 @@ async fn the_withheld_models_are_read_with_the_link_naming_each_and_a_list_is_ju
 
   let (status, body) = judge(json!({ "provider": "registered", "value": ["alpha"] })).await;
 
-  assert_eq!((status, &body["code"]), (400, &json!("bad-value")), "{body}");
+  assert_eq!((status, &body["code"]), (422, &json!("bad-value")), "{body}");
 }
 
 #[tokio::test]

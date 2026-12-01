@@ -1711,7 +1711,7 @@ now answers no models; a chain that does not answer reads every model open. Nami
 `POST /withheld-models/judge` takes `provider` and `value`, `{ "withheld": [<model id>, …] }` or null to follow
 the links above, and answers `value` as it would stand: each model once, in the provider's own order, null for
 null. A provider the build does not carry is refused 422 `unknown-provider`, a model the provider does not list
-422 `unknown-model` naming it, and any other value 400 `bad-value`. Agency writes nothing on the chain itself.
+404 `unknown-model` naming it, and any other value 422 `bad-value`. Agency writes nothing on the chain itself.
 
 **A person's local AI** (`docs/supply.md`, 「A person's local AI」) is a registration they own, served on their own
 PC, through the person's own headers alone; a call naming no person is refused 403 `forbidden`. `GET

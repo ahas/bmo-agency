@@ -101,14 +101,14 @@ impl Route for WithheldModelsJudge {
       Some(value) => {
         let asked: Withheld = serde_json::from_value(value.clone()).map_err(|_| {
           Refused::new(
-            StatusCode::BAD_REQUEST,
+            StatusCode::UNPROCESSABLE_ENTITY,
             "A list of withheld models is { \"withheld\": [<model id>, …] }",
           )
           .with_code("bad-value")
         })?;
         let judged = withheld::judged(asked, &listed(call.ground(), call.machine(), &provider).await?)
           .map_err(|unknown| {
-            Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("{provider} lists no model {unknown:?}"))
+            Refused::new(StatusCode::NOT_FOUND, format!("{provider} lists no model {unknown:?}"))
               .with_code("unknown-model")
           })?;
 
