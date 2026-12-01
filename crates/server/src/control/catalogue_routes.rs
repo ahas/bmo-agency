@@ -5,8 +5,8 @@
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{
-  CatalogueApprove, CataloguePromote, CataloguePromotions, CatalogueRecall, CatalogueSeen, CatalogueShare,
-  CatalogueText, CatalogueUnitSwitch,
+  CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CataloguePromote, CataloguePromotions,
+  CatalogueRecall, CatalogueSeen, CatalogueShare, CatalogueText, CatalogueUnitSwitch,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -14,6 +14,7 @@ use serde_json::Value;
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::catalogue;
+use crate::catalogue_github;
 
 // The account the path names, refused where a caller naming a person names another.
 fn account_of(call: &Call) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
@@ -141,6 +142,68 @@ impl Route for ShareCatalogueApp {
 }
 
 crate::moved!(ShareCatalogueApp);
+
+/// `POST /catalogue/{ownerAccount}/github/preview`: an item read off a GitHub repository, nothing kept.
+pub struct PreviewCatalogueGithub;
+
+impl Route for PreviewCatalogueGithub {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/github/preview";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let asked: CatalogueGithub = body_of(&mut call).await?;
+    // The reader is judged though the preview reads none of them: what is shown of a repository is asked only in the
+    // name the caller may act in, of a company they belong to.
+    let _reader = catalogue::reader(&ground, &account, company).await?;
+    let shown = catalogue_github::preview(&ground, &asked.url).await?;
+
+    Ok(answer(StatusCode::OK, json(&shown)))
+  }
+}
+
+crate::moved!(PreviewCatalogueGithub);
+
+/// `POST /catalogue/{ownerAccount}/github/install`: an item of a GitHub repository installed for the account.
+pub struct InstallCatalogueGithub;
+
+impl Route for InstallCatalogueGithub {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/github/install";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let asked: CatalogueGithub = body_of(&mut call).await?;
+    let reader = catalogue::reader(&ground, &account, company).await?;
+    let installed =
+      catalogue_github::install(&ground, &reader, &asked.url, asked.language.as_deref()).await?;
+
+    Ok(answer(StatusCode::OK, json(&installed)))
+  }
+}
+
+crate::moved!(InstallCatalogueGithub);
+
+/// `POST /catalogue/{ownerAccount}/builtins/{name}`: a built-in extension switched off or on, for the account or a
+/// unit they head.
+pub struct SwitchCatalogueBuiltin;
+
+impl Route for SwitchCatalogueBuiltin {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/builtins/{name}";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let asked: CatalogueBuiltin = body_of(&mut call).await?;
+    let name = call.param("name").unwrap_or_default().trim().to_owned();
+    let reader = catalogue::reader(&ground, &account, company).await?;
+    let switched = catalogue::switch_builtin(&ground, &reader, &name, asked.unit, asked.on).await?;
+
+    Ok(answer(StatusCode::OK, json(&switched)))
+  }
+}
+
+crate::moved!(SwitchCatalogueBuiltin);
 
 // One change of an app named by the path, answered with the app as it then stands.
 macro_rules! app_route {

@@ -2695,6 +2695,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue/{ownerAccount}/github/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An item of a GitHub repository read whole and shown before anything is kept: its manifest, what it contributes and asks for, the commit it would be pinned to, and its README. */
+        post: operations["previewCatalogueGithub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{ownerAccount}/github/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An item of a GitHub repository installed for the account: shared into its company's catalogue aimed at it alone, offered at its home unit, and pinned to the commit it came from. */
+        post: operations["installCatalogueGithub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{ownerAccount}/builtins/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A built-in extension switched off or on for the account, or for a unit they head with `unit`. */
+        post: operations["switchCatalogueBuiltin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalogue/{ownerAccount}/apps/{appId}/install": {
         parameters: {
             query?: never;
@@ -7386,6 +7437,17 @@ export interface components {
              * @default null
              */
             extension: components["schemas"]["CatalogueExtension"] | null;
+            /**
+             * @description Whether the entry is one of the platform's own built-in extensions, which no one installs or uninstalls.
+             * @default false
+             */
+            builtIn: boolean;
+            /**
+             * @description For a built-in, whether its app stands on for the reader; null where the entry is no built-in's, since a
+             *     shared item's standing is told by its `installed` copy.
+             * @default null
+             */
+            on: boolean | null;
             maker: string;
             owner: string;
             targets: unknown[];
@@ -7410,6 +7472,11 @@ export interface components {
             promotion: unknown;
             /** @default null */
             installed: components["schemas"]["CatalogueCopy"] | null;
+            /**
+             * @description Where the store installed the item from outside the catalogue, null for one a person shared.
+             * @default null
+             */
+            origin: components["schemas"]["CatalogueOrigin"] | null;
             updateWaiting: boolean;
             permissionsGrown: boolean;
             may: components["schemas"]["CatalogueMay"];
@@ -7447,6 +7514,11 @@ export interface components {
              * @default null
              */
             iconSvg: string | null;
+            /**
+             * @description An icon the showing screen draws by name, where the item carries no icon file of its own.
+             * @default null
+             */
+            iconName: string | null;
             /** @default [] */
             categories: string[];
             /** @default null */
@@ -7520,6 +7592,20 @@ export interface components {
             how: string;
         };
         /**
+         * @description CatalogueOrigin: what the store installed of a company from a GitHub repository: the ref and commit the
+         *     installed version was pinned to, and the newest commit the store has seen upstream, with whether that makes an
+         *     update wait (`docs/person-nodes.md`, 「Installing from a repository」).
+         */
+        CatalogueOrigin: {
+            repository: string;
+            gitRef: string;
+            commit: string;
+            /** @default null */
+            upstream: string | null;
+            /** @default false */
+            waiting: boolean;
+        };
+        /**
          * @description CatalogueMay: what the reader may do with a shared app; `recall` and `turnOn` name the links they may do it at,
          *     `unit:<id>` for a unit they head and `platform` for the administrator.
          */
@@ -7544,6 +7630,11 @@ export interface components {
             translate: boolean;
             recall: string[];
             turnOn: string[];
+            /**
+             * @description Whether the reader switches an item off and on for themselves at their own link: a built-in's own switch.
+             * @default false
+             */
+            turnOnOwn: boolean;
         };
         /**
          * @description CatalogueNotice: what the reader is told of: an app shared with them since they last looked (`shared`), a copy
@@ -7582,6 +7673,50 @@ export interface components {
              * @default null
              */
             language: string | null;
+        };
+        /**
+         * @description CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest
+         *     gives it, what it contributes and asks for, the publisher and icon, the commit it would be pinned to, and its
+         *     README where the repository carries one.
+         */
+        CataloguePreview: {
+            repository: string;
+            /** @default null */
+            gitRef: string | null;
+            commit: string;
+            /** Format: int64 */
+            fileCount: number;
+            /** @default null */
+            readme: string | null;
+            kind: string;
+            name: string;
+            /** @description The texts as the item writes them: one string, or the text of each locale it is written in. */
+            title: unknown;
+            description: unknown;
+            language: unknown;
+            permissions: components["schemas"]["PersonalAppPermissions"];
+            memories: components["schemas"]["CatalogueLesson"][];
+            /** @default null */
+            extension: components["schemas"]["CatalogueExtension"] | null;
+        };
+        /**
+         * @description CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to
+         *     pin where the address names none, and the language its plain text is written in where the item names none.
+         */
+        CatalogueGithub: {
+            /** @description `https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`. */
+            url: string;
+            /** @default null */
+            language: string | null;
+        };
+        /** @description CatalogueBuiltin: a built-in extension switched off or on: for the reader themselves where `unit` is left out. */
+        CatalogueBuiltin: {
+            on: boolean;
+            /**
+             * Format: int64
+             * @default null
+             */
+            unit: number | null;
         };
         /** @description CatalogueUnitSwitch: a shared app turned on or off for a unit, locked for those under it where `lock` says so. */
         CatalogueUnitSwitch: {
@@ -15151,6 +15286,103 @@ export interface operations {
             409: components["responses"]["NoRunner"];
             422: components["responses"]["AppRefused"];
             502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    previewCatalogueGithub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueGithub"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CataloguePreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AppRefused"];
+        };
+    };
+    installCatalogueGithub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueGithub"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueApp"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoRunner"];
+            422: components["responses"]["AppRefused"];
+            502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    switchCatalogueBuiltin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueBuiltin"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueApp"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Locked"];
+            422: components["responses"]["AppRefused"];
         };
     };
     installCatalogueApp: {

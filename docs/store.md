@@ -213,6 +213,13 @@ seeds. The other crates and the server reach the store only through it.
     whole by each pass; and `queue_recommendations`, one row an item an idle agent's notice recommended for an
     agent — the room told, when it was told and when its decision falls due, and its outcome once it has one
     (`start`, `defer`, `other`, `ignored` or `lapsed`), when, the agent decided on, who decided and why;
+  - what the store of extensions holds beside the tool host's catalogue: `catalogue_pieces`, one row an instruction
+    piece an installed content item left with an account — the item's key, whether it is that item's persona or its
+    system prompt, the text, the version it came with and when it was stood (`docs/person-nodes.md`, 「Shared
+    apps」); and `catalogue_github`, one row an item a company's store installed from a GitHub repository — its
+    catalogue id, where it came from, the ref and commit it is pinned to, who installed it, when the repository was
+    last looked at, what stands there now and whether that makes an update wait (`docs/person-nodes.md`,
+    「Installing from a repository」);
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a turn wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer

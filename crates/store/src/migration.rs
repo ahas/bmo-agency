@@ -33,6 +33,8 @@ mod m20271201_000006_support_per_launch;
 mod m20271202_000001_account_names_per_owner;
 mod m20271202_000002_agent_declarations;
 mod m20271202_000003_declaration_editable;
+mod m20271203_000001_catalogue_pieces;
+mod m20271203_000002_catalogue_github;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -127,10 +129,14 @@ pub const ACCOUNT_NAMES_PER_OWNER: &str = m20271202_000001_account_names_per_own
 pub const AGENT_DECLARATIONS: &str = m20271202_000002_agent_declarations::NAME;
 /// The migration that gives a declaration its editable switch and an agent the declaration it was given of.
 pub const DECLARATION_EDITABLE: &str = m20271202_000003_declaration_editable::NAME;
+/// The migration that holds the instruction pieces installed content items leave with an account.
+pub const CATALOGUE_PIECES: &str = m20271203_000001_catalogue_pieces::NAME;
+/// The migration that records what the store installed of a company from a GitHub repository.
+pub const CATALOGUE_GITHUB: &str = m20271203_000002_catalogue_github::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 72] = [
+pub const OWN_TABLES: [&str; 74] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -203,6 +209,8 @@ pub const OWN_TABLES: [&str; 72] = [
   "supply_settlements",
   "queue_reasons",
   "queue_recommendations",
+  "catalogue_pieces",
+  "catalogue_github",
 ];
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema is
@@ -355,6 +363,8 @@ impl MigratorTrait for Migrator {
       Box::new(m20271202_000001_account_names_per_owner::Migration),
       Box::new(m20271202_000002_agent_declarations::Migration),
       Box::new(m20271202_000003_declaration_editable::Migration),
+      Box::new(m20271203_000001_catalogue_pieces::Migration),
+      Box::new(m20271203_000002_catalogue_github::Migration),
     ]
   }
 

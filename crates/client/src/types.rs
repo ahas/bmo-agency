@@ -4795,6 +4795,9 @@ pub struct CatalogueExtension {
   /// The icon's SVG text, where the manifest names one.
   #[serde(default)]
   pub icon_svg: Option<String>,
+  /// An icon the showing screen draws by name, where the item carries no icon file of its own.
+  #[serde(default)]
+  pub icon_name: Option<String>,
   #[serde(default)]
   pub categories: Vec<String>,
   #[serde(default)]
@@ -4820,6 +4823,21 @@ pub struct CatalogueVersion {
   #[serde(default)]
   pub memories: Vec<CatalogueLesson>,
   pub review: CatalogueReview,
+}
+
+/// CatalogueOrigin: what the store installed of a company from a GitHub repository: the ref and commit the
+/// installed version was pinned to, and the newest commit the store has seen upstream, with whether that makes an
+/// update wait (`docs/person-nodes.md`, 「Installing from a repository」).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueOrigin {
+  pub repository: String,
+  pub git_ref: String,
+  pub commit: String,
+  #[serde(default)]
+  pub upstream: Option<String>,
+  #[serde(default)]
+  pub waiting: bool,
 }
 
 /// CatalogueLesson: one lesson of a version's memory pack as its maker wrote it, which stands in the brain of every
@@ -4888,6 +4906,9 @@ pub struct CatalogueMay {
   pub translate: bool,
   pub recall: Vec<String>,
   pub turn_on: Vec<String>,
+  /// Whether the reader switches an item off and on for themselves at their own link: a built-in's own switch.
+  #[serde(default)]
+  pub turn_on_own: bool,
 }
 
 /// CatalogueServer: how a shared MCP server is reached, read off its newest version's `mcp.toml`: `local`, its
@@ -4938,6 +4959,13 @@ pub struct CatalogueApp {
   /// The newest version's extension manifest, null where it carries none.
   #[serde(default)]
   pub extension: Option<CatalogueExtension>,
+  /// Whether the entry is one of the platform's own built-in extensions, which no one installs or uninstalls.
+  #[serde(default)]
+  pub built_in: bool,
+  /// For a built-in, whether its app stands on for the reader; null where the entry is no built-in's, since a
+  /// shared item's standing is told by its `installed` copy.
+  #[serde(default)]
+  pub on: Option<bool>,
   pub maker: String,
   pub owner: String,
   pub targets: Vec<Value>,
@@ -4956,6 +4984,9 @@ pub struct CatalogueApp {
   pub promotion: Option<Value>,
   #[serde(default)]
   pub installed: Option<CatalogueCopy>,
+  /// Where the store installed the item from outside the catalogue, null for one a person shared.
+  #[serde(default)]
+  pub origin: Option<CatalogueOrigin>,
   pub update_waiting: bool,
   pub permissions_grown: bool,
   pub may: CatalogueMay,
@@ -5008,6 +5039,51 @@ pub struct CatalogueShare {
   /// The language its plain text is written in, one of `ko`, `en`, `ja` and `zh-CN`; `en` where left out.
   #[serde(default)]
   pub language: Option<String>,
+}
+
+/// CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to
+/// pin where the address names none, and the language its plain text is written in where the item names none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueGithub {
+  /// `https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`.
+  pub url: String,
+  #[serde(default)]
+  pub language: Option<String>,
+}
+
+/// CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest
+/// gives it, what it contributes and asks for, the publisher and icon, the commit it would be pinned to, and its
+/// README where the repository carries one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePreview {
+  pub repository: String,
+  #[serde(default)]
+  pub git_ref: Option<String>,
+  pub commit: String,
+  pub file_count: i64,
+  #[serde(default)]
+  pub readme: Option<String>,
+  pub kind: String,
+  pub name: String,
+  /// The texts as the item writes them: one string, or the text of each locale it is written in.
+  pub title: Value,
+  pub description: Value,
+  pub language: Value,
+  pub permissions: PersonalAppPermissions,
+  pub memories: Vec<CatalogueLesson>,
+  #[serde(default)]
+  pub extension: Option<CatalogueExtension>,
+}
+
+/// CatalogueBuiltin: a built-in extension switched off or on: for the reader themselves where `unit` is left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueBuiltin {
+  pub on: bool,
+  #[serde(default)]
+  pub unit: Option<i64>,
 }
 
 /// CatalogueText: one locale's title and description set on a shared item, or the locale cleared where both are

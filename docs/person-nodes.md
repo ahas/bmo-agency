@@ -463,14 +463,25 @@ A person shares an item they made with people of their own company: its source i
 catalogue at home (the tool host's `docs/catalogue.md`), and each receiver holds a copy of their own. Nothing of it
 reaches another company.
 
-- **An item is one of three kinds,** which the catalogue reads off its source as it is shared (the tool host's
+- **An item is one of six kinds,** which the catalogue reads off its source as it is shared (the tool host's
   `docs/catalogue.md`, 「Kinds」), and every rule of this section holds for each unless it says otherwise:
   - **an app**, a personal app (「Personal apps」): each receiver's PC builds and runs a copy of its own, whose data
     stays on that PC;
   - **a skill** (「Skills at home」): instructions an agent's program reads, kept at home, so no PC is involved in
     sharing, installing, moving, dropping or adopting one;
   - **an MCP server** (「MCP servers」): a personal app of its own shape, shared, received, placed and put as an
-    app is.
+    app is;
+  - **a persona**: a piece of an agent's character, which nothing builds or runs. An installed one is stood in the
+    brains of the account's agents as one row of their persona, under the same holder as its memory pack, and taken
+    away when the copy goes;
+  - **a system prompt**: an instruction an agent is given, which nothing builds or runs. An installed one is held for
+    the account as a piece of their prompt and composed into their instruction layer while the copy stands
+    (`docs/prompt-layers.md`, 「The installed pieces」);
+  - **a memory pack**: the lessons alone, an item of `memory.toml` with nothing beside it. Installing it places
+    nothing anywhere; its lessons stand in the brains of whoever holds a copy, as any item's pack does.
+- **Nothing of a content item is placed on a PC or in a folder:** it asks for no network and no secret, needs no
+  runner, and is kept whatever their PC is. What stands of it stands in a brain or in a prompt, and only while the
+  copy stands.
 - **An item's text is in the maker's language, and in others where somebody wrote them** (the tool host's
   `docs/catalogue.md`, 「Text in several languages」): a share names the maker's language as the share request
   names it, else `en`, and nothing translates at share and nothing fills an item shared before. The maker, the
@@ -560,6 +571,47 @@ reaches another company.
   the account, since no session of it starts again.
 - **A promotion** — a request to make the app a platform app — is asked by its owner, its maker or a head of the
   maker's unit, and listed for the administrator.
+
+### Installing from a repository
+
+- **The store installs what a person names by its GitHub address,** the way the marketplace's "install from a VSIX"
+  works: `https://github.com/<owner>/<name>`, that address with a `/tree/<ref>` part, or the short
+  `<owner>/<name>@<ref>`. Only `github.com` is read; an address carrying a user, a port, a query or another host is
+  refused. The repository is cloned shallowly at the ref it names — its default branch where none is named, a commit
+  fetched directly where the ref is one — and its files are read as the item's source: text files only, no `.git`,
+  within the bounds one bundle holds.
+- **What it is is shown before anything is kept:** the tool host reads the bundle as a share would, and the store
+  answers the kind, the name, the texts, the publisher, the icon, the categories, what it contributes and what it
+  asks for, with the commit it stands on and the repository's README where it carries one. The person confirms that
+  list — nothing is installed on a name alone.
+- **An install is a share aimed at the installer alone:** the bundle is shared into their company's catalogue with
+  them as its maker and its only target, offered to their company by the platform's own rule as every share is so
+  their own copy may stand, installed for them
+  as any copy is, and reviewed by the reviewer as any shared version is. It reaches no other person of the company
+  unless they share it further, and its install counts as theirs.
+- **The copy is pinned to the commit it came from,** kept beside the store's own rows: the address, the ref, the
+  commit, who installed it, when the repository was last looked at and what stands there now. Where the ref has moved
+  past the pinned commit the store says so — the item's row and its notices tell of an update — and nothing moves by
+  itself.
+- **An update is asked for:** reading the store's `update` of such an item looks at the repository again, shares what
+  its ref stands on now as a new version of the same item, aimed at the installer as ever, and moves the copy onto it.
+  A repository that stands where the copy does changes nothing.
+
+### Built-in extensions
+
+- **The platform's own services stand in the store as built-in extensions,** as VS Code lists its built-ins: each
+  service's repository holds its own `bmo-extension.toml` and its deployment declares it once the service answers
+  ready, the way the same deployment declares its brain holder line (「A fresh brain's starting lessons」 in
+  `docs/supervisors.md`). The tool host keeps the records and the store reads them; nothing of a built-in is ever
+  shared, copied or placed.
+- **A built-in is installed by nobody and uninstalled by nobody.** Its switch is its app's own setting on the
+  delegation chain — the same setting that gates the service's console screen and withholds its tools — held at the
+  person's own link or at a unit's. Reading the store answers each built-in with whether it stands on for the reader,
+  and the store answers its `builtins` route with the entry as it then stands. A lock above a person's link is refused
+  as `locked`, the same way a shared app's switch is.
+- **What a built-in contributes is named, not carried:** its record lists the screen its app is, the tools' entries,
+  the skills, the servers, the lessons it leaves in every brain and any persona or prompt piece it speaks with, so the
+  store can show where a service reaches without anybody reading its repository.
 
 ### Keeping the copies
 

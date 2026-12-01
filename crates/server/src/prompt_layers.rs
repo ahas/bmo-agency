@@ -1,8 +1,9 @@
 //! The layers of a supervisor's system prompt that stand between its harness and its role, and the persona's
 //! choice (docs/prompt-layers.md): the platform's rules, attached to the platform administrator's supervisors
 //! alone; the organisation's instructions, the persona's choice and the person's own instructions, read off the
-//! account service's delegation chain for the person a supervisor serves. Agency declares its settings on the chain as its server stands, and
-//! again where a resolution finds one undeclared (`crate::chain`).
+//! account service's delegation chain for the person a supervisor serves, and the instruction pieces installed
+//! items left with them, which stand after the person's own while their copies stand. Agency declares its settings
+//! on the chain as its server stands, and again where a resolution finds one undeclared (`crate::chain`).
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -73,6 +74,25 @@ pub async fn read_chain(service: &AccountService, person: i64) -> Result<Read, S
   })
 }
 
+// The system-prompt pieces installed items left with the account, stood after the person's own instructions while
+// their copies stand (docs/person-nodes.md, 「Shared apps」). An item that names no text of its own leaves the layer
+// as the person wrote it.
+async fn installed<C: ConnectionTrait>(mut personal: Personal, db: &C, account: i64) -> Personal {
+  let pieces = crate::catalogue::prompt_pieces(db, &account.to_string()).await;
+
+  if pieces.is_empty() {
+    return personal;
+  }
+
+  let said = match personal.all.take() {
+    Some(one) if !one.trim().is_empty() => format!("{}\n\n{}", one.trim(), pieces.join("\n\n")),
+    _ => pieces.join("\n\n"),
+  };
+
+  personal.all = Some(said);
+  personal
+}
+
 /// The layers a supervisor owned by `owner` is composed with, or none for one of no account. The platform's
 /// rules are attached to a supervisor of no account or of the platform administrator's account, a role's run of
 /// no account among the former; a supervisor
@@ -108,7 +128,7 @@ pub async fn of<C: ConnectionTrait>(
         platform,
         organisation: read.organisation,
         persona_none: read.persona_none,
-        personal: read.personal,
+        personal: installed(read.personal, db, account).await,
       };
 
       if let Ok(mut kept) = LAST_READ.lock() {

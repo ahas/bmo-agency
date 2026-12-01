@@ -1,0 +1,735 @@
+//! The store's road to a GitHub repository (docs/person-nodes.md, 「Installing from a repository」): what a person
+//! names by its address is read at a ref, shown whole before anything is kept — its manifest, its icon, its
+//! publisher and what it contributes — and then shared into the company's catalogue as the installer's own item,
+//! aimed at the installer alone, and installed for them. What it came from is kept pinned to its commit, so the
+//! store can tell the person the repository has moved on and move the copy onto the new version when they say so.
+
+use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::Stdio;
+
+use bmo_agency_client::{CatalogueApp, CatalogueOrigin, CataloguePreview};
+use serde_json::{Value, json};
+
+use crate::catalogue::{self, Fault, Reader};
+use crate::personal_apps;
+use crate::places::Ground;
+
+/// The only host the store reads a repository from.
+const GITHUB: &str = "github.com";
+
+// The bounds of what one repository may bring.
+const WORD_MOST: usize = 100;
+const FILE_MOST: usize = 512 * 1024;
+const FILES_MOST: usize = 500;
+
+// How long a row's look upstream stands before the store looks again.
+const LOOK_AFTER: i64 = 6 * 60 * 60 * 1000;
+
+// The most bytes one bundle may hold, which is what the tool host keeps of a shared item's source.
+const BUNDLE_MOST: usize = 8 * 1024 * 1024;
+
+// What a row names the ref of an install that followed the repository's own default branch.
+const DEFAULT_REF: &str = "HEAD";
+
+/// The setting naming a mirror of GitHub the store clones from, where one stands on the machine.
+const BASE: &str = "BMO_CATALOGUE_GITHUB_BASE";
+
+// The mirror this deployment reads, where it names one.
+fn mirror(ground: &Ground) -> Option<String> {
+  ground.vars().get(BASE).cloned()
+}
+
+/// A repository the store is asked for: `owner/name` and the ref it names, where the address gives one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Source {
+  pub owner: String,
+  pub name: String,
+  pub git_ref: Option<String>,
+}
+
+impl Source {
+  /// Where the repository is cloned from. A deployment that mirrors GitHub — air-gapped, or behind its own
+  /// proxy — names the folder the mirrors stand in with `BMO_CATALOGUE_GITHUB_BASE`, and each repository is cloned
+  /// from `<base>/<owner>/<name>.git` there; the address a person names is still read as a `github.com` address, and
+  /// what is shown of the item is unchanged.
+  fn address(&self, base: Option<&str>) -> String {
+    match base {
+      Some(base) => {
+        let base = base.strip_suffix('/').unwrap_or(base).trim();
+
+        // A mirror base is a folder, never a word git would read as an option.
+        if base.is_empty() || base.starts_with('-') {
+          return String::new();
+        }
+
+        format!("{}/{}/{}.git", base, self.owner, self.name)
+      }
+      None => format!("https://{GITHUB}/{}/{}.git", self.owner, self.name),
+    }
+  }
+
+  /// What the store names an installed version by: the commit it stands on. The ref it followed stands beside
+  /// the row, so an update reads as a version of its own even where the ref never changed its name.
+  fn version(&self, commit: &str) -> String {
+    commit.chars().take(12).collect()
+  }
+}
+
+// One path part of an address: letters, digits, `.`, `_` and `-`, never leading with the last.
+fn word(one: &str) -> bool {
+  !one.is_empty()
+    && one.len() <= WORD_MOST
+    && !one.starts_with('-')
+    && !matches!(one, "." | "..")
+    && one.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+// A ref: a tag, a branch or a commit. git allows almost any printable name; the store keeps to what reads as one
+// path of a ref, so no address can carry an option or a credential.
+fn git_ref_ok(one: &str) -> bool {
+  !one.is_empty()
+    && one.len() <= WORD_MOST
+    && !one.starts_with(['-', '.', '/'])
+    && !one.ends_with(['/', '.'])
+    && !one.contains("..")
+    && !one.contains("//")
+    && one.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+}
+
+/// The address read: `https://github.com/<owner>/<name>`, its `/tree/<ref>` part, the short `<owner>/<name>` and
+/// its `<owner>/<name>@<ref>` form, each with or without `.git`. Anything of another host, or carrying a user, a
+/// port, a query or a fragment, is refused.
+pub fn parse(text: &str) -> Result<Source, String> {
+  let said = text.trim();
+  let (rest, named) = match said.split_once("@") {
+    Some((rest, git_ref)) if !rest.contains("//") => (rest, Some(git_ref)),
+    _ => (said, None),
+  };
+
+  let rest = rest
+    .trim()
+    .trim_start_matches("https://")
+    .trim_start_matches("http://")
+    .trim_start_matches(format!("{GITHUB}/").as_str())
+    .trim_start_matches("github.com/");
+
+  if rest.starts_with('@') || rest.contains('@') || rest.contains("://") || rest.contains('?') {
+    return Err(format!("{said:?} is no GitHub repository address"));
+  }
+
+  // A copied address may end in a slash or in `.git`; each comes off once, so a repository named for its own
+  // `.git` is never cut short. Nothing else stands between the two path parts but a `/tree/<ref>` part.
+  let rest = rest.strip_suffix('/').unwrap_or(rest);
+  let rest = rest.strip_suffix(".git").unwrap_or(rest);
+  let (owner, name, tree) = match rest.split('/').collect::<Vec<_>>().as_slice() {
+    [owner, name] => (*owner, *name, None),
+    [owner, name, "tree", git_ref] => (*owner, *name, Some(*git_ref)),
+    _ => return Err(format!("{said:?} names no <owner>/<name> repository of {GITHUB}")),
+  };
+
+  // A `/tree/<ref>` address keeps its ref; the `@<ref>` form already gave theirs up.
+  let git_ref = match (tree.filter(|one| !one.is_empty()), named) {
+    (tree, None) => tree,
+    (_, git_ref) => git_ref,
+  };
+
+  if !word(owner) || !word(name) {
+    return Err(format!("{said:?} names no repository of {GITHUB}"));
+  }
+
+  if let Some(git_ref) = git_ref.filter(|one| !git_ref_ok(one)) {
+    return Err(format!("{git_ref:?} is no ref of {GITHUB}"));
+  }
+
+  Ok(Source {
+    owner: owner.to_owned(),
+    name: name.to_owned(),
+    git_ref: git_ref.map(str::to_owned),
+  })
+}
+
+// One git word of the store's own, run where it stages a repository.
+async fn git(folder: Option<&Path>, words: &[&str]) -> Result<String, Fault> {
+  let mut run = tokio::process::Command::new("git");
+
+  if let Some(folder) = folder {
+    run.current_dir(folder);
+  }
+
+  let ran = run
+    .args(words)
+    .env("GIT_TERMINAL_PROMPT", "0")
+    .stdin(Stdio::null())
+    .output()
+    .await
+    .map_err(|why| Fault::BadRequest(format!("git: {why}")))?;
+
+  if !ran.status.success() {
+    return Err(Fault::BadRequest(format!(
+      "git {}: {}",
+      words.first().copied().unwrap_or_default(),
+      String::from_utf8_lossy(&ran.stderr).trim()
+    )));
+  }
+
+  Ok(String::from_utf8_lossy(&ran.stdout).trim().to_owned())
+}
+
+// The repository's files, as the source bundle the catalogue keeps: every text file of the working tree by its path,
+// its `.git` and every binary left out, the whole held to the bundle's bounds.
+fn tree(folder: &Path) -> Result<BTreeMap<String, String>, Fault> {
+  let mut files: BTreeMap<String, String> = BTreeMap::new();
+  let mut next = vec![folder.to_path_buf()];
+  let mut bytes = 0;
+
+  while let Some(dir) = next.pop() {
+    for entry in
+      std::fs::read_dir(&dir).map_err(|why| Fault::BadRequest(format!("{}: {why}", dir.display())))?
+    {
+      let entry = entry.map_err(|why| Fault::BadRequest(why.to_string()))?;
+      let path = entry.path();
+      let name = entry.file_name().to_string_lossy().into_owned();
+
+      if name == ".git" {
+        continue;
+      }
+
+      // A repository may hold a link, and a link is nothing of the item: followed, it reads a file of the
+      // machine into a bundle shared with a company, or walks the store round a circle of its own making.
+      let kind = entry
+        .file_type()
+        .map_err(|why| Fault::BadRequest(format!("{}: {why}", path.display())))?;
+
+      if kind.is_symlink() {
+        continue;
+      }
+
+      if kind.is_dir() {
+        next.push(path);
+        continue;
+      }
+
+      if files.len() >= FILES_MOST {
+        return Err(Fault::BadRequest(format!("the repository holds more than {FILES_MOST} files")));
+      }
+
+      let inside = path
+        .strip_prefix(folder)
+        .map_err(|_| Fault::BadRequest("a file stands outside the repository".to_owned()))?
+        .to_string_lossy()
+        .replace('\\', "/");
+
+      if inside.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return Err(Fault::BadRequest(format!("{inside} is no path of a bundle")));
+      }
+
+      // What a repository holds is bounded before any of it is taken in, kept file or not: a binary the bundle
+      // leaves out still stands in the clone, and an over-large file is no item.
+      let held = std::fs::metadata(&path)
+        .map(|held| held.is_file() && held.len() as usize <= FILE_MOST)
+        .unwrap_or(false);
+
+      if !held {
+        return Err(Fault::BadRequest(format!(
+          "{} is no file of an item, or past the {FILE_MOST} bytes one may hold",
+          path.display()
+        )));
+      }
+
+      let text =
+        std::fs::read(&path).map_err(|why| Fault::BadRequest(format!("{}: {why}", path.display())))?;
+
+      bytes += text.len();
+
+      if bytes > BUNDLE_MOST {
+        return Err(Fault::BadRequest(format!("the repository holds more than {BUNDLE_MOST} bytes")));
+      }
+
+      let Ok(text) = String::from_utf8(text) else {
+        // An item's files are text; a binary the catalogue could not keep is left out rather than mangled.
+        continue;
+      };
+
+      files.insert(inside, text);
+    }
+  }
+
+  let _ = bytes;
+
+  Ok(files)
+}
+
+// A staged repository, taken away again however the read ended.
+struct Staged(std::path::PathBuf);
+
+impl Drop for Staged {
+  fn drop(&mut self) {
+    let _ = std::fs::remove_dir_all(&self.0);
+  }
+}
+
+// Whether a ref names a commit rather than a tag or a branch.
+fn is_commit(one: &str) -> bool {
+  (7..=40).contains(&one.len()) && one.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+// A read of a repository is named for the moment, the process and the count of the reads it is in, so two
+// installs of one repository never share a folder or take away one another's staged bundle.
+static READING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn reading(word: &str) -> String {
+  let said = READING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
+  format!("{word}-{}-{said}.json", crate::now_ms())
+}
+
+// The repository brought to a folder of the store's own, shallow and at the ref it names: its files as a bundle, and
+// the commit they stand on.
+async fn checkout(ground: &Ground, source: &Source) -> Result<(BTreeMap<String, String>, String), Fault> {
+  let base = mirror(ground);
+  let root = ground.roots.data.join(catalogue::STAGING).join("github");
+  let said = READING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let folder = root.join(format!("{}-{said}", crate::now_ms()));
+
+  std::fs::create_dir_all(&root).map_err(|why| Fault::BadRequest(format!("{}: {why}", root.display())))?;
+
+  if let Err(why) = std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)) {
+    eprintln!("catalogue: the store's staging folder is not held private: {why}");
+  }
+
+  // A clone needs its folder to stand, and the road that fetches one commit needs an empty one to init in.
+  std::fs::create_dir(&folder).map_err(|why| Fault::BadRequest(format!("{}: {why}", folder.display())))?;
+
+  let staged = Staged(folder.clone());
+  let address = source.address(base.as_deref());
+  let said = match source.git_ref.as_deref() {
+    None => {
+      git(
+        None,
+        &[
+          "clone",
+          "-q",
+          "--depth",
+          "1",
+          "--no-tags",
+          "--single-branch",
+          &address,
+          &folder.to_string_lossy(),
+        ],
+      )
+      .await
+    }
+    Some(git_ref) if is_commit(git_ref) => {
+      git(Some(&folder), &["init", "-q"]).await?;
+      git(Some(&folder), &["remote", "add", "origin", &address]).await?;
+      git(Some(&folder), &["fetch", "-q", "--depth", "1", "origin", git_ref]).await?;
+      git(Some(&folder), &["checkout", "-q", "--detach", "FETCH_HEAD"]).await
+    }
+    Some(git_ref) => {
+      git(
+        None,
+        &[
+          "clone",
+          "-q",
+          "--depth",
+          "1",
+          "--no-tags",
+          "--single-branch",
+          "--branch",
+          git_ref,
+          &address,
+          &folder.to_string_lossy(),
+        ],
+      )
+      .await
+    }
+  };
+
+  said?;
+
+  let commit = git(Some(&folder), &["rev-parse", "HEAD"]).await?;
+  let files = tree(&folder)?;
+
+  drop(staged);
+  Ok((files, commit))
+}
+
+// The bundle handed to the tool host to read as an item, which keeps nothing of it (the tool host's
+// `docs/catalogue.md`, 「A source bundle」).
+async fn previewed(ground: &Ground, files: &BTreeMap<String, String>) -> Result<Value, Fault> {
+  let root = ground.roots.data.join(catalogue::STAGING);
+  let file = root.join(reading("preview"));
+
+  std::fs::create_dir_all(&root).map_err(|why| Fault::BadRequest(format!("{}: {why}", root.display())))?;
+  std::fs::write(&file, json!({ "files": files }).to_string())
+    .map_err(|why| Fault::BadRequest(format!("{}: {why}", file.display())))?;
+
+  let read =
+    personal_apps::pocket(ground, &["catalogue", "preview", "--bundle", &file.to_string_lossy()]).await;
+
+  std::fs::remove_file(&file).ok();
+
+  let said = read.map_err(Fault::App)?;
+
+  serde_json::from_str(&said).map_err(|why| Fault::BadRequest(format!("the preview does not read: {why}")))
+}
+
+// The repository read whole: its files, the commit they stand on and what the tool host says the item is.
+async fn read_of(
+  ground: &Ground,
+  source: &Source,
+) -> Result<(BTreeMap<String, String>, String, Value), Fault> {
+  let (files, commit) = checkout(ground, source).await?;
+  let read = previewed(ground, &files).await?;
+
+  Ok((files, commit, read))
+}
+
+/// What the store shows before it installs anything: the item as its own manifest gives it, what it contributes and
+/// asks for, the publisher and icon, the commit it is pinned to, and its README where the repository carries one
+/// (docs/api.md, 「catalogue」).
+pub async fn preview(ground: &Ground, asked: &str) -> Result<CataloguePreview, Fault> {
+  let source = parse(asked).map_err(Fault::BadRequest)?;
+  let (files, commit, read) = read_of(ground, &source).await?;
+
+  let one = json!({
+    "repository": format!("https://{GITHUB}/{}/{}", source.owner, source.name),
+    "gitRef": source.git_ref,
+    "commit": commit,
+    "fileCount": files.len(),
+    "readme": files.get("README.md").cloned(),
+    "kind": read["kind"],
+    "name": read["name"],
+    "title": read["title"],
+    "description": read["description"],
+    "language": read["language"],
+    "permissions": read["permissions"],
+    "memories": read["memories"],
+    "extension": read["extension"],
+  });
+
+  serde_json::from_value(one).map_err(|why| Fault::BadRequest(format!("the preview does not hold: {why}")))
+}
+
+// The bundle shared into the company's catalogue as the installer's own item, aimed at them alone, and the version
+// named for what it was pinned to.
+async fn shared(
+  ground: &Ground,
+  reader: &Reader,
+  source: &Source,
+  files: &BTreeMap<String, String>,
+  commit: &str,
+  language: &str,
+) -> Result<(String, String), Fault> {
+  let place = reader
+    .member()
+    .ok_or_else(|| Fault::Forbidden("the administrator installs no item of a company".to_owned()))?;
+  let root = ground.roots.data.join(catalogue::STAGING);
+  let file = root.join(reading("github"));
+
+  std::fs::create_dir_all(&root).map_err(|why| Fault::BadRequest(format!("{}: {why}", root.display())))?;
+  std::fs::write(&file, json!({ "files": files }).to_string())
+    .map_err(|why| Fault::BadRequest(format!("{}: {why}", file.display())))?;
+
+  let account = reader.account();
+  let company = reader.company().to_string();
+  let unit = place.home().to_string();
+  let version = source.version(commit);
+  let targets = json!([{ "person": place.person }]).to_string();
+  let bundle = file.to_string_lossy().into_owned();
+  // The organisation's own word on whether a head must approve what its people share is asked here too: an item
+  // read off a repository is no road past it (docs/person-nodes.md, 「Shared apps」).
+  let reviewed = catalogue::share_reviewed(ground, place.person).await;
+  let mut words = vec![
+    "catalogue",
+    "share",
+    "--company",
+    &company,
+    "--maker",
+    &account,
+    "--unit",
+    &unit,
+    "--version",
+    &version,
+    "--targets",
+    &targets,
+    "--bundle",
+    &bundle,
+    "--language",
+    language,
+  ];
+
+  if reviewed {
+    words.push("--review-required");
+  }
+
+  let said = personal_apps::pocket(ground, &words).await;
+
+  std::fs::remove_file(&file).ok();
+
+  let out = said.map_err(Fault::App)?;
+  let kept: Value = serde_json::from_str(&out)
+    .map_err(|why| Fault::BadRequest(format!("the share does not read: {why}")))?;
+  let id = kept["id"].as_str().unwrap_or_default();
+  let key = kept["key"].as_str().unwrap_or_default();
+
+  if id.is_empty() {
+    return Err(Fault::BadRequest("the share answered no item".to_owned()));
+  }
+
+  Ok((id.to_owned(), key.to_owned()))
+}
+
+/// The item of a repository installed for the reader: read, shared into their company's catalogue aimed at them
+/// alone and offered to that company by the platform's own rule as every share is, then installed, with what it came
+/// from pinned to its commit (docs/person-nodes.md, 「Installing from a repository」).
+pub async fn install(
+  ground: &std::sync::Arc<Ground>,
+  reader: &Reader,
+  asked: &str,
+  language: Option<&str>,
+) -> Result<CatalogueApp, Fault> {
+  let source = parse(asked).map_err(Fault::BadRequest)?;
+  let (files, commit, read) = read_of(ground, &source).await?;
+  let language = language
+    .map(str::trim)
+    .filter(|one| !one.is_empty())
+    .unwrap_or(catalogue::DEFAULT_LANGUAGE);
+
+  if !catalogue::LOCALES.iter().any(|(locale, _)| *locale == language) {
+    return Err(Fault::BadRequest(format!(
+      "{language} is no language: {}",
+      catalogue::LOCALES.map(|(locale, _)| locale).join(", ")
+    )));
+  }
+  let (id, key) = shared(ground, reader, &source, &files, &commit, language).await?;
+  let kind = read["kind"].as_str().unwrap_or("app").to_owned();
+
+  stand(&ground.db, reader.company(), &id, &source, &commit, &reader.account()).await?;
+  catalogue::offer_to_company(ground, &key, reader.company()).await?;
+
+  let installed = catalogue::install(ground, reader, &id).await;
+
+  if installed.is_ok() {
+    catalogue::spawn_review(
+      ground,
+      reader.company(),
+      Some(reader.person()),
+      &id,
+      &source.version(&commit),
+      &kind,
+    );
+    catalogue::spawn_keep(ground, vec![reader.account()]);
+  }
+
+  installed
+}
+
+/// The repository a copy came from has moved on: its ref is read again, and where it stands past the pinned commit
+/// its newest files are shared as a new version of the same item, aimed at the installer as ever. Whether a new
+/// version came is what the caller acts on — the copy then moves onto it as any copy does (docs/api.md,
+/// 「catalogue」).
+pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<bool, Fault> {
+  let Some(held) = row(&ground.db, reader.company(), id).await? else {
+    return Ok(false);
+  };
+
+  let source = parse(&held.repository).map_err(Fault::BadRequest)?;
+  let source = Source {
+    git_ref: (held.git_ref != DEFAULT_REF).then(|| held.git_ref.clone()),
+    ..source
+  };
+  let (files, commit) = checkout(ground, &source).await?;
+  let newest = looked(&held.repository, &held.git_ref, mirror(ground).as_deref())
+    .await
+    .unwrap_or_else(|_| commit.clone());
+
+  settle(&ground.db, reader.company(), id, &held.git_ref, &newest, newest != held.commit).await?;
+
+  if commit == held.commit {
+    return Ok(false);
+  }
+
+  if held.installed_by != reader.account() {
+    return Err(Fault::Forbidden(
+      "only the account an item was installed for asks for its update".to_owned(),
+    ));
+  }
+
+  shared(ground, reader, &source, &files, &commit, "en").await?;
+
+  // The copy now stands on what was just shared, so the store stops telling of an update it has already made.
+  stand(&ground.db, reader.company(), id, &source, &commit, &held.installed_by).await?;
+  Ok(true)
+}
+
+/// What the store pinned of an item to which repository, or none for an item a person shared. The row is answered as
+/// it last stood, and a look upstream that has fallen behind is read again in the background, so no read of the
+/// store waits on a repository.
+pub async fn origin_of(ground: &Ground, company: i64, id: &str) -> Option<CatalogueOrigin> {
+  let held = row(&ground.db, company, id).await.ok()??;
+
+  // A copy pinned to a commit is pinned: no ref of the repository is what its owner asked to follow.
+  if crate::now_ms() - held.checked_at > LOOK_AFTER && !is_commit(&held.git_ref) {
+    let db = ground.db.clone();
+    let (item, repository, git_ref, pinned, waiting) = (
+      held.item.clone(),
+      held.repository.clone(),
+      held.git_ref.clone(),
+      held.commit.clone(),
+      held.waiting,
+    );
+    let base = mirror(ground);
+
+    tokio::spawn(async move {
+      let looked = looked(&repository, &git_ref, base.as_deref()).await;
+      let (db, company) = (&db, held.company);
+
+      match looked {
+        Ok(upstream) => {
+          let waiting = upstream != pinned;
+
+          if let Err(why) = settle(db, company, &item, &git_ref, &upstream, waiting).await {
+            eprintln!("catalogue: the upstream of {item} was not kept: {why:?}");
+          }
+        }
+        Err(why) => {
+          // The look happened and answered nothing: the row's own word stands and its moment is taken, so the
+          // next read is not asked to make the same call again before the span has passed.
+          if let Err(why) = settle(db, company, &item, &git_ref, &pinned, waiting).await {
+            eprintln!("catalogue: the look of {item} was not rested: {why:?}");
+          }
+
+          eprintln!("catalogue: the upstream of {item} was not read: {why:?}");
+        }
+      }
+    });
+  }
+
+  Some(CatalogueOrigin {
+    waiting: held.waiting,
+    repository: held.repository,
+    git_ref: held.git_ref,
+    commit: held.commit,
+    upstream: (!held.upstream.is_empty()).then_some(held.upstream),
+  })
+}
+
+// What the repository's ref stands on now, without its files.
+async fn looked(repository: &str, git_ref: &str, base: Option<&str>) -> Result<String, Fault> {
+  let source = parse(repository).map_err(Fault::BadRequest)?;
+  let address = source.address(base);
+  let wanted = if git_ref == DEFAULT_REF { "HEAD" } else { git_ref };
+  let said = git(None, &["ls-remote", &address, wanted]).await?;
+
+  said
+    .split_whitespace()
+    .next()
+    .filter(|commit| is_commit(commit))
+    .map(str::to_owned)
+    .ok_or_else(|| Fault::BadRequest(format!("{repository} answers no commit of {git_ref}")))
+}
+
+// One row of the store's pinned installs.
+struct Held {
+  company: i64,
+  item: String,
+  repository: String,
+  git_ref: String,
+  commit: String,
+  checked_at: i64,
+  upstream: String,
+  waiting: bool,
+  installed_by: String,
+}
+
+// The row of one item of one company, where the store installed it from a repository.
+async fn row(db: &sea_orm::DatabaseConnection, company: i64, item: &str) -> Result<Option<Held>, Fault> {
+  let rows = store::all(
+    db,
+    r#"SELECT "company", "item", "repository", "git_ref", "commit", "checked_at", "upstream", "waiting", "account"
+       FROM "catalogue_github" WHERE "company" = $1 AND "item" = $2"#,
+    vec![company.into(), item.into()],
+  )
+  .await
+  .map_err(|why| Fault::BadRequest(why.detail))?;
+
+  Ok(rows.first().map(|one| Held {
+    company: one.try_get::<i64>("", "company").unwrap_or(company),
+    item: one.try_get::<String>("", "item").unwrap_or_default(),
+    repository: one.try_get::<String>("", "repository").unwrap_or_default(),
+    git_ref: one.try_get::<String>("", "git_ref").unwrap_or_default(),
+    commit: one.try_get::<String>("", "commit").unwrap_or_default(),
+    checked_at: one.try_get::<i64>("", "checked_at").unwrap_or(0),
+    upstream: one.try_get::<String>("", "upstream").unwrap_or_default(),
+    waiting: one.try_get::<i64>("", "waiting").unwrap_or(0) != 0,
+    installed_by: one.try_get::<String>("", "account").unwrap_or_default(),
+  }))
+}
+
+// The install pinned: where it came from, what it is pinned to, and the account that asked for it.
+async fn stand(
+  db: &sea_orm::DatabaseConnection,
+  company: i64,
+  item: &str,
+  source: &Source,
+  commit: &str,
+  account: &str,
+) -> Result<(), Fault> {
+  store::run(
+    db,
+    r#"INSERT INTO "catalogue_github"
+         ("company", "item", "repository", "git_ref", "commit", "account", "checked_at", "upstream", "waiting")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT ("company", "item")
+       DO UPDATE SET "repository" = EXCLUDED."repository", "git_ref" = EXCLUDED."git_ref",
+                     "commit" = EXCLUDED."commit", "account" = EXCLUDED."account",
+                     "checked_at" = EXCLUDED."checked_at", "upstream" = EXCLUDED."upstream",
+                     "waiting" = EXCLUDED."waiting" "#,
+    vec![
+      company.into(),
+      item.into(),
+      format!("https://{GITHUB}/{}/{}", source.owner, source.name).into(),
+      source.git_ref.clone().unwrap_or_else(|| DEFAULT_REF.to_owned()).into(),
+      commit.into(),
+      account.into(),
+      crate::now_ms().into(),
+      commit.into(),
+      0_i64.into(),
+    ],
+  )
+  .await
+  .map_err(|why| Fault::BadRequest(why.detail))?;
+
+  Ok(())
+}
+
+// What the store last saw upstream of one install, and whether that makes an update wait.
+async fn settle(
+  db: &sea_orm::DatabaseConnection,
+  company: i64,
+  item: &str,
+  git_ref: &str,
+  upstream: &str,
+  waiting: bool,
+) -> Result<(), Fault> {
+  store::run(
+    db,
+    r#"UPDATE "catalogue_github" SET "git_ref" = $3, "checked_at" = $4, "upstream" = $5, "waiting" = $6
+       WHERE "company" = $1 AND "item" = $2"#,
+    vec![
+      company.into(),
+      item.into(),
+      git_ref.into(),
+      crate::now_ms().into(),
+      upstream.into(),
+      i64::from(waiting).into(),
+    ],
+  )
+  .await
+  .map_err(|why| Fault::BadRequest(why.detail))?;
+
+  Ok(())
+}

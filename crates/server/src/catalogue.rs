@@ -18,6 +18,9 @@ use policy::organisation::ORGANISATION;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use sea_orm::ConnectionTrait;
+use store::{all, run};
+
 use crate::access::Acting;
 use crate::chain::{self, Subject};
 use crate::control::Refused;
@@ -25,7 +28,7 @@ use crate::personal_apps::{self, Fault as AppFault};
 use crate::places::Ground;
 
 /// Where a share stages the bundle it hands the catalogue, under the data root.
-const STAGING: &str = "agency/catalogue";
+pub(crate) const STAGING: &str = "agency/catalogue";
 
 /// The targets a share names where it names none.
 const DEFAULT_TARGETS: [&str; 2] = ["team", "heads"];
@@ -34,13 +37,24 @@ const DEFAULT_TARGETS: [&str; 2] = ["team", "heads"];
 pub const APP: &str = "app";
 pub const SKILL: &str = "skill";
 pub const MCP: &str = "mcp";
+pub const PERSONA: &str = "persona";
+pub const SYSTEM_PROMPT: &str = "system-prompt";
+pub const MEMORY_PACK: &str = "memory-pack";
+
+/// The kinds whose whole is a text an agent is given: nothing of theirs is placed on a PC or written into a folder,
+/// and what stands of them stands in a brain or in a prompt while the copy stands.
+pub const CONTENT: [&str; 3] = [PERSONA, SYSTEM_PROMPT, MEMORY_PACK];
+
+/// The file a content item's piece is read off, by kind.
+const PERSONA_FILE: &str = "persona.md";
+const PROMPT_FILE: &str = "prompt.md";
 
 /// The locales an item's text is written in, each with the language's name a translation is asked in.
 pub const LOCALES: [(&str, &str); 4] =
   [("ko", "Korean"), ("en", "English"), ("ja", "Japanese"), ("zh-CN", "Simplified Chinese")];
 
 /// The maker's language where a share names none.
-const DEFAULT_LANGUAGE: &str = "en";
+pub(crate) const DEFAULT_LANGUAGE: &str = "en";
 
 /// Why a catalogue's ask was not done.
 #[derive(Debug)]
@@ -281,7 +295,7 @@ pub struct Place {
 }
 
 impl Place {
-  fn home(&self) -> i64 {
+  pub(crate) fn home(&self) -> i64 {
     self.units.last().copied().unwrap_or(self.company)
   }
 }
@@ -308,21 +322,22 @@ impl Reader {
     }
   }
 
-  fn company(&self) -> i64 {
+  pub(crate) fn company(&self) -> i64 {
     match self {
       Self::Person(place) => place.company,
       Self::Administrator { company, .. } => *company,
     }
   }
 
-  fn person(&self) -> i64 {
+  pub(crate) fn person(&self) -> i64 {
     match self {
       Self::Person(place) => place.person,
       Self::Administrator { account, .. } => *account,
     }
   }
 
-  fn account(&self) -> String {
+  /// The account key the reader's copies, pieces and switches are recorded under.
+  pub fn account(&self) -> String {
     self.person().to_string()
   }
 }
@@ -680,6 +695,9 @@ async fn view(
       version: copy.version.clone(),
       how: copy.how.clone(),
     }),
+    built_in: false,
+    on: None,
+    origin: crate::catalogue_github::origin_of(ground, reader.company(), &app.id).await,
     update_waiting,
     permissions_grown: grown,
     may,
@@ -840,6 +858,9 @@ pub async fn list(ground: &Ground, reader: &Reader) -> Result<CatalogueList, Fau
     }
   }
 
+  // The platform's own services stand in the store beside what the company shares.
+  seen.extend(builtins(ground, &mut asked, reader, &headed).await);
+
   let since = seen_at.unwrap_or(0);
   let mut notices = Vec::new();
 
@@ -859,6 +880,16 @@ pub async fn list(ground: &Ground, reader: &Reader) -> Result<CatalogueList, Fau
         kind: "update".to_owned(),
         app: app.id.clone(),
         at,
+      });
+    }
+
+    // An item installed from a repository tells of its own: the store has seen the repository move past the commit
+    // the copy is pinned to.
+    if app.origin.as_ref().is_some_and(|origin| origin.waiting) {
+      notices.push(CatalogueNotice {
+        kind: "update".to_owned(),
+        app: app.id.clone(),
+        at: app.installed.as_ref().map_or(at, |_| at),
       });
     }
 
@@ -883,6 +914,183 @@ pub async fn list(ground: &Ground, reader: &Reader) -> Result<CatalogueList, Fau
     notices,
     seen_at,
   })
+}
+
+/// One built-in extension as the tool host's record gives it (the tool host's `docs/catalogue.md`,
+/// 「Built-in extensions」).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Built {
+  name: String,
+  publisher: String,
+  title: String,
+  description: String,
+  language: String,
+  #[serde(default)]
+  titles: BTreeMap<String, String>,
+  #[serde(default)]
+  descriptions: BTreeMap<String, String>,
+  #[serde(default)]
+  icon_svg: Option<String>,
+  #[serde(default)]
+  icon_name: Option<String>,
+  #[serde(default)]
+  categories: Vec<String>,
+  #[serde(default)]
+  repository: Option<String>,
+  #[serde(default)]
+  version: Option<String>,
+  #[serde(default)]
+  engines: BTreeMap<String, String>,
+  #[serde(default)]
+  dependencies: Vec<String>,
+  #[serde(default)]
+  contributes: BTreeMap<String, Vec<String>>,
+  service: String,
+}
+
+// The point a kind is listed under, and what a service names there.
+const BUILT_POINTS: [(&str, &str); 6] = [
+  ("apps", APP),
+  ("skills", SKILL),
+  ("mcp_servers", MCP),
+  ("personas", PERSONA),
+  ("system_prompts", SYSTEM_PROMPT),
+  ("memory_packs", MEMORY_PACK),
+];
+
+// The platform's own services as the store lists them: what the tool host holds of each built-in, with the switch
+// standing where the chain says it does for the reader (docs/person-nodes.md, 「Built-in extensions」).
+async fn builtins(
+  ground: &Ground,
+  asked: &mut Asked,
+  reader: &Reader,
+  headed: &[String],
+) -> Vec<CatalogueApp> {
+  let Ok(said) = personal_apps::pocket(ground, &["extension", "list"]).await else {
+    return Vec::new();
+  };
+  let Ok(standing) = serde_json::from_str::<Vec<Built>>(&said) else {
+    return Vec::new();
+  };
+  let person = reader.person();
+  let administrator = matches!(reader, Reader::Administrator { .. });
+  let mut seen = Vec::new();
+
+  for one in standing {
+    let on = asked.flag(ground, person, &format!("app.{}.on", one.name), true).await;
+    let kind = BUILT_POINTS
+      .iter()
+      .find(|(point, _)| one.contributes.get(*point).is_some_and(|ones| !ones.is_empty()))
+      .map_or(APP, |(_, kind)| *kind);
+    let mut may = CatalogueMay::default();
+
+    if !administrator {
+      may.turn_on_own = true;
+      may.turn_on = headed.to_vec();
+    }
+
+    seen.push(CatalogueApp {
+      id: format!("{}-{}", one.publisher, one.name),
+      kind: kind.to_owned(),
+      key: one.name.clone(),
+      name: one.name.clone(),
+      title: one.title.clone(),
+      description: one.description.clone(),
+      language: Some(one.language.clone()),
+      titles: one.titles.clone(),
+      descriptions: one.descriptions.clone(),
+      machine: Vec::new(),
+      server: None,
+      extension: Some(bmo_agency_client::CatalogueExtension {
+        publisher: Some(one.publisher.clone()),
+        version: one.version.clone(),
+        icon_svg: one.icon_svg.clone(),
+        icon_name: one.icon_name.clone(),
+        categories: if one.categories.is_empty() { vec![kind.to_owned()] } else { one.categories.clone() },
+        repository: one.repository.clone(),
+        engines: one.engines.clone(),
+        dependencies: one.dependencies.clone(),
+        contributes: one.contributes.clone(),
+      }),
+      maker: one.service.clone(),
+      owner: one.service.clone(),
+      targets: Vec::new(),
+      version: one.version.clone().unwrap_or_default(),
+      versions: Vec::new(),
+      permissions: PersonalAppPermissions {
+        network: Vec::new(),
+        secrets: Vec::new(),
+      },
+      memories: Vec::new(),
+      review: CatalogueReview {
+        state: "written".to_owned(),
+        report: None,
+        at: None,
+      },
+      approval: CatalogueApproval {
+        required: false,
+        approved: true,
+      },
+      installs: 0,
+      withdrawn: None,
+      promotion: None,
+      installed: None,
+      built_in: true,
+      on: Some(on),
+      origin: None,
+      update_waiting: false,
+      permissions_grown: false,
+      may,
+    });
+  }
+
+  seen
+}
+
+/// The built-in of that name as the reader sees it, or not found where no service declared it.
+pub async fn builtin(ground: &Ground, reader: &Reader, name: &str) -> Result<CatalogueApp, Fault> {
+  let mut asked = Asked::default();
+  let headed = headed_links(ground, &mut asked, reader).await;
+
+  builtins(ground, &mut asked, reader, &headed)
+    .await
+    .into_iter()
+    .find(|one| one.name == name)
+    .ok_or_else(|| Fault::NotFound(format!("the store holds no built-in extension {name}")))
+}
+
+/// A built-in switched off or on for the reader themselves, or for a unit they head: the app's own setting on the
+/// chain, which gates its screens and the tools that stand under its key (docs/person-nodes.md,
+/// 「Built-in extensions」).
+pub async fn switch_builtin(
+  ground: &Ground,
+  reader: &Reader,
+  name: &str,
+  unit: Option<i64>,
+  on: bool,
+) -> Result<CatalogueApp, Fault> {
+  let Some(place) = reader.member() else {
+    return Err(Fault::Forbidden(
+      "the administrator switches no built-in extension of a company".to_owned(),
+    ));
+  };
+  let link = match unit {
+    Some(unit) => link_of(ground, reader, Some(unit)).await?,
+    None => format!("person:{}", place.person),
+  };
+
+  write_link(
+    ground,
+    reader,
+    &format!("app.{name}.on"),
+    &link,
+    Value::Bool(on),
+    if unit.is_some() { "inherit" } else { "raise" },
+  )
+  .await?;
+
+  builtin(ground, reader, name).await
 }
 
 // The app as the reader sees it, or not found where they do not.
@@ -1064,9 +1272,7 @@ pub async fn share(
     pc_source(ground, &account, name).await?
   };
 
-  let review_required = asked
-    .flag(ground, maker.person, ORGANISATION.personal_apps.share_review.key.as_str(), false)
-    .await;
+  let review_required = share_reviewed(ground, maker.person).await;
   let folder = ground.roots.data.join(STAGING);
   let file = folder.join(format!("{account}-{name}-{}.json", crate::now_ms()));
 
@@ -1144,7 +1350,7 @@ async fn pc_source(ground: &Ground, account: &str, name: &str) -> Result<(String
 
 // The app offered to its maker's company alone: the platform's rule naming the company, written as the platform's
 // administrator, the one writer of the platform's link, so no other company's people are offered it.
-async fn offer_to_company(ground: &Ground, key: &str, company: i64) -> Result<(), Fault> {
+pub(crate) async fn offer_to_company(ground: &Ground, key: &str, company: i64) -> Result<(), Fault> {
   let administrator = crate::account_isolation::administrator(&ground.db)
     .await
     .map_err(|_| Fault::Unchecked)?
@@ -1165,7 +1371,7 @@ async fn offer_to_company(ground: &Ground, key: &str, company: i64) -> Result<()
 }
 
 // The review asked once a version is kept, in the background, its report written onto the version.
-fn spawn_review(
+pub(crate) fn spawn_review(
   ground: &Arc<Ground>,
   company: i64,
   maker: Option<i64>,
@@ -1300,6 +1506,25 @@ async fn install_version(
     how,
   ];
 
+  // A content item places nothing: its piece stands for the account while its copy does, and its lessons are settled
+  // from the version the catalogue keeps (docs/person-nodes.md, 「Shared apps」).
+  if CONTENT.contains(&app.kind.as_str()) {
+    if app.kind != MEMORY_PACK {
+      let source =
+        kept_json(ground, &["source", "--company", &company, &app.id, "--version", version]).await?;
+      let files: BTreeMap<String, String> = serde_json::from_value(source["files"].clone())
+        .map_err(|why| Fault::App(AppFault::Refused(format!("the source does not read: {why}"))))?;
+      let file = if app.kind == PERSONA { PERSONA_FILE } else { PROMPT_FILE };
+      let text = files
+        .get(file)
+        .ok_or_else(|| Fault::App(AppFault::Refused(format!("the item {} carries no {file}", app.id))))?;
+
+      stand_piece(ground, account, &app.key, &app.kind, text, version).await?;
+    }
+
+    return kept_json(ground, &installed).await.map(|_| ());
+  }
+
   if app.kind == SKILL {
     let held = personal_apps::hold(account, &format!("skill:{}", app.name));
     let _held = held.lock().await;
@@ -1345,7 +1570,9 @@ async fn install_version(
 
 // A copy taken off the account's PC and let go in the catalogue.
 async fn drop_copy(ground: &Ground, account: &str, app: &Kept, company: i64) -> Result<(), Fault> {
-  if app.kind == SKILL {
+  if CONTENT.contains(&app.kind.as_str()) {
+    forget_piece(ground, account, &app.key).await;
+  } else if app.kind == SKILL {
     crate::skills::drop_copy(ground, account, &app.name).await?;
   } else {
     personal_apps::remove(ground, account, &app.name).await?;
@@ -1443,6 +1670,9 @@ pub async fn update(ground: &Ground, reader: &Reader, id: &str) -> Result<Catalo
       "the administrator holds no copy in a company they are no member of".to_owned(),
     ));
   };
+  // An item installed from a repository is read from it again first: what its ref stands on now is shared as a new
+  // version, and the copy then moves onto it as any copy does.
+  crate::catalogue_github::share_newest(ground, reader, id).await?;
   let (app, _) = seen_app(ground, reader, id).await?;
   let account = reader.account();
   let copy = app
@@ -1536,6 +1766,16 @@ async fn link_of(ground: &Ground, reader: &Reader, unit: Option<i64>) -> Result<
   } else {
     Err(Fault::Forbidden(format!("the person heads no {link} of theirs")))
   }
+}
+
+/// Whether the organisation asks a head to approve what its people share, read for the person sharing: an item
+/// reaching the shelf by any road stands under the same word (docs/person-nodes.md, 「Shared apps」).
+pub(crate) async fn share_reviewed(ground: &Ground, person: i64) -> bool {
+  let mut asked = Asked::default();
+
+  asked
+    .flag(ground, person, ORGANISATION.personal_apps.share_review.key.as_str(), false)
+    .await
 }
 
 async fn write_link(
@@ -1921,7 +2161,7 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
   for app in &apps {
     let Some(latest) = app.latest() else { continue };
 
-    if app.kind != SKILL && !pc {
+    if app.kind != SKILL && !CONTENT.contains(&app.kind.as_str()) && !pc {
       continue;
     }
 
@@ -1993,6 +2233,96 @@ pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<Decl
     .collect()
 }
 
+// A content item's text, without the front matter its kind file opens on: the piece an agent is given.
+fn piece_body(text: &str) -> &str {
+  let Some(after) = text.strip_prefix("---") else {
+    return text.trim();
+  };
+
+  // Front matter closes on a line of its own; a body merely opening on three dashes is no marked-up piece, and
+  // a piece read whole is better than a body cut at whatever the text happens to quote.
+  match after.split_once("\n---") {
+    Some((_, body)) if body.starts_with(['\n', '\r', ' ']) => {
+      body.trim_start_matches(['\n', '\r', ' ']).trim()
+    }
+    _ => text.trim(),
+  }
+}
+
+// The piece an installed content item left stood for the account, over any piece of the same item that stood.
+async fn stand_piece(
+  ground: &Ground,
+  account: &str,
+  item: &str,
+  kind: &str,
+  text: &str,
+  version: &str,
+) -> Result<(), Fault> {
+  run(
+    &ground.db,
+    r#"INSERT INTO "catalogue_pieces" ("account", "item", "kind", "text", "version", "at")
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT ("account", "item")
+       DO UPDATE SET "kind" = EXCLUDED."kind", "text" = EXCLUDED."text",
+                     "version" = EXCLUDED."version", "at" = EXCLUDED."at" "#,
+    vec![
+      account.into(),
+      item.into(),
+      kind.into(),
+      piece_body(text).into(),
+      version.into(),
+      crate::now_ms().into(),
+    ],
+  )
+  .await
+  .map_err(|why| Fault::App(AppFault::Refused(format!("the piece could not be stood: {why}"))))?;
+
+  Ok(())
+}
+
+// The pieces of one item taken away, as its copy went.
+async fn forget_piece(ground: &Ground, account: &str, item: &str) {
+  if let Err(why) = run(
+    &ground.db,
+    r#"DELETE FROM "catalogue_pieces" WHERE "account" = $1 AND "item" = $2"#,
+    vec![account.into(), item.into()],
+  )
+  .await
+  {
+    eprintln!("catalogue: the pieces of {item} for {account} were not taken away: {why}");
+  }
+}
+
+/// The system-prompt pieces an account holds, each item's on its own, in the order of the items' keys: composed
+/// into the person's instruction layer while the copies stand (`docs/prompt-layers.md`, 「The installed pieces」).
+pub async fn prompt_pieces<C: ConnectionTrait>(db: &C, account: &str) -> Vec<String> {
+  all(
+    db,
+    r#"SELECT "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" = $2 ORDER BY "item""#,
+    vec![account.into(), SYSTEM_PROMPT.into()],
+  )
+  .await
+  .unwrap_or_default()
+  .iter()
+  .filter_map(|row| row.try_get::<String>("", "text").ok())
+  .filter(|text| !text.trim().is_empty())
+  .collect()
+}
+
+// The persona piece of one item that stands for an account, where its copy stands.
+async fn persona_piece<C: ConnectionTrait>(db: &C, account: &str, item: &str) -> Option<String> {
+  all(
+    db,
+    r#"SELECT "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "item" = $2 AND "kind" = $3"#,
+    vec![account.into(), item.into(), PERSONA.into()],
+  )
+  .await
+  .unwrap_or_default()
+  .first()
+  .and_then(|row| row.try_get::<String>("", "text").ok())
+  .filter(|text| !text.trim().is_empty())
+}
+
 // One item's memory pack settled for an account as its copy now stands, after a change the person asked for.
 async fn settle_one(ground: &Ground, account: &str, company: i64, id: &str) {
   if let Ok(app) = one(ground, company, id).await {
@@ -2012,17 +2342,36 @@ fn lessons_holder(app: &Kept, account: &str) -> String {
 /// another holder's, and only tips and checks stand, as the catalogue checked them.
 async fn settle_lessons(ground: &Ground, account: &str, apps: &[Kept]) {
   for app in apps {
-    if !app.versions.iter().any(|version| !version.memories.is_empty()) {
+    let content = app.kind == PERSONA;
+
+    if !content && !app.versions.iter().any(|version| !version.memories.is_empty()) {
       continue;
     }
 
     let holder = lessons_holder(app, account);
-    let lessons = app
+    let mut lessons = app
       .installs
       .get(account)
       .and_then(|copy| app.version(&copy.version))
       .map(|version| pack_lessons(&app.key, &holder, &version.memories))
       .unwrap_or_default();
+
+    // An installed persona stands as one row of the brain's persona, which the holder takes away with the copy.
+    if content && let Some(text) = persona_piece(&ground.db, account, &app.key).await {
+      lessons.push(DeclaredMemory {
+        key: format!("{}.persona", app.key),
+        kind: "persona".to_owned(),
+        text,
+        actor_name: Some(holder.clone()),
+        subjects: vec![],
+        importance: None,
+        valid_from: None,
+        recall_condition: None,
+        release_condition: None,
+        labels: Default::default(),
+      });
+    }
+
     let done = if lessons.is_empty() {
       ground.peers.brain.let_go_holder(&holder).await
     } else {

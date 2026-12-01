@@ -2247,6 +2247,9 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/promote` | Ask for the app to be made a platform app, with a `note`. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/text` | Set one locale's text, `locale`, `title` and `description`, or clear it with both null, for the maker or the owner. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/translate` | Fill each locale holding no text by the translator role, for the maker, the owner or a head of the maker's home unit. |
+| POST | `/catalogue/{ownerAccount}/github/preview` | Read an item of a GitHub repository and show it, keeping nothing: its kind, name, texts, publisher, icon, categories, what it contributes and asks for, the commit it would pin to, its README. |
+| POST | `/catalogue/{ownerAccount}/github/install` | Install an item of a GitHub repository: shared into the company's catalogue aimed at the account alone, offered at its home unit, installed, pinned to its commit and reviewed. |
+| POST | `/catalogue/{ownerAccount}/builtins/{name}` | Switch a built-in extension off or on: for the account itself, or for a unit it heads with `unit`. |
 | POST | `/catalogue/{ownerAccount}/seen` | Keep that the account has looked at what was shared with it. |
 | GET | `/catalogue-promotions` | Every company's requests to make an app a platform app, for the administrator. |
 
@@ -2259,24 +2262,40 @@ where the shell stands in an agent's program, else the owner.
   adopting a copy there as any member does, and in any other company it holds no copy, 403 `forbidden`;
   `GET /catalogue-promotions` answers the administrator's account and the deployment's own callers
   alone, 403 otherwise.
-- **The listing** answers `company`; `ceiling`, the targets the account may share with; `apps`, each `id`, `kind`
-  (`app`, `skill` or `mcp`), `key`, `name`, `title` and `description` (the maker's language's), `language` (the
+- **The listing** answers `company`; `ceiling`, the targets the account may share with; `apps`, the items of the
+  company's catalogue the reader sees with the platform's built-in extensions after them, each `id`, `kind` (`app`,
+  `skill`, `mcp`, `persona`, `system-prompt` or `memory-pack`), `key`, `name`, `title` and `description` (the maker's language's), `language` (the
   maker's, or null), `titles` and `descriptions` (by locale, each locale written), `machine` (the locales a
   translation wrote), `server` (for an MCP server, how it is reached, read off its newest version's `mcp.toml`:
   `transport`, `local` or `remote`, and `url`, `auth`, `header`, `secret` for a remote one or `command` for a local
   one, each null where it names none; null for any other kind), `extension` (the newest version's extension manifest as
-  the tool host read it, its texts standing as the entry's own: `publisher`, `version`, `iconSvg`, `categories`,
-  `repository`, `engines`, `dependencies` and `contributes`, by contribution point; null where it carries none),
+  the tool host read it, its texts standing as the entry's own: `publisher`, `version`, `iconSvg`, `iconName`,
+  `categories`, `repository`, `engines`, `dependencies` and `contributes`, by contribution point; null where it
+  carries none), `builtIn` (whether the entry is one of the platform's own built-in extensions), `on` (for a built-in,
+  whether its app stands on for the reader; null for any other entry, whose standing is told by its `installed`
+  copy),
   `maker`, `owner`, `targets`, `version` (the newest), `versions` (each `version`,
   `sharedAt`, `sourceHash`, `permissions`, `memories` and `review`), `permissions`, `memories` and `review` of the
   newest, `memories` being the version's memory pack as the tool host kept it, each lesson `key`, `type` (`tip` or
   `check`), `text`, `recallCondition` and `importance` (null where the maker gave none), empty where it carries none
   (the tool host's `docs/catalogue.md`, 「Kinds」), `approval`
   (`required`, `approved`), `installs` (how many), `withdrawn`, `promotion`, `installed` (the account's copy,
-  `version` and `how`, or null), `updateWaiting` (a newer version stands), `permissionsGrown` (it asks for more than
-  the copy's), and `may`, what the account may do with it — `install`, `update`, `uninstall`, `clone`, `withdraw`,
+  `version` and `how`, or null), `origin` (where the store installed the entry from a GitHub repository: `repository`,
+  `gitRef`, the `commit` it is pinned to, the `upstream` commit the store last saw, and whether that makes an update
+  `waiting`; null for an item a person shared), `updateWaiting` (a newer version stands), `permissionsGrown` (it asks
+  for more than the copy's), and `may`, what the account may do with it — `install`, `update`, `uninstall`, `clone`, `withdraw`,
   `approve`, `promote`, `text` (set a locale's text), `translate` (fill the other languages), `recall` and `turnOn`, the last two the units it heads on the account's path, or `platform`
-  for the administrator; `notices`, each `kind` (`shared`, `update` or `approval`), `app` and `at`; and `seenAt`.
+  for the administrator, and `turnOnOwn` (whether the account switches it off and on for itself, which a built-in
+  answers true and a shared item false); `notices`, each `kind` (`shared`, `update` or `approval`), `app` and `at`, an
+  update told both for a shared version whose asks grew and for an installed repository the store has seen move past
+  its pinned commit; and `seenAt`.
+- **A GitHub install** names the `url` and, where the item gives none, the `language` its plain text is written in.
+  The preview answers `repository`, `gitRef`, `commit`, `fileCount`, `readme`, `kind`, `name`, `title`, `description`,
+  `language`, `permissions`, `memories` and `extension`, the texts standing as the item writes them — one string, or
+  the text of each locale. The install answers the entry as the listing answers it. Every later read of the store
+  looks at the repository again in the background when the look has fallen behind, never on the reader's wait.
+- **A built-in switch** names `on` and, for a unit, `unit`; it answers the entry as it then stands. A reader who heads
+  no such unit is refused `forbidden`, and a lock above the link is refused `locked`.
 - **A share** names the item by `name`, and `kind`: `app` where left out, and for an app or an MCP server the
   folder of 'my apps' its PC places, the kind read off its source; `skill` for one of the account's own skills at
   home. `language`, one of `ko`, `en`, `ja` and `zh-CN`, names the language its plain text is written in, `en` where

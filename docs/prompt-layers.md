@@ -138,6 +138,18 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 - **Resolved for the person the supervisor serves,** as the organisation's instructions are; a supervisor of
   no account keeps its own.
 
+## The installed pieces
+
+- **An item installed from the store can leave an instruction with a person.** Its piece stands in this store while
+  their copy of the item stands, and is composed after the person's own words in their instruction layer, in the
+  order of the items' keys. A head's turning such an item on for a unit installs it for the members under that link,
+  so their pieces stand in each of their own layers.
+- **Nothing of a person's own writing is changed by it.** The text they set for themselves is composed as it stands,
+  and the pieces follow it; taking the copy away takes its piece with it, and the layer reads as it did before.
+- **The pieces are read with the layer,** afresh each turn, so a copy installed or dropped reaches the next turn
+  without a session being made again. Where the chain's answer is not read at all, the last read stands, pieces
+  included.
+
 ## The settings agency declares
 
 - **Agency declares the kinds of its layers on the account service** (`PUT /chain/kinds/{key}`, under the unit

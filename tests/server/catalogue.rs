@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use agency_server::catalogue::{self, Asks, Fault, Reader};
+use agency_server::catalogue_github;
 use agency_server::personal_apps;
 use agency_server::places::Ground;
 use axum::extract::{Path as UrlPath, Query, State};
@@ -35,6 +36,41 @@ def write_json(path, value):
     os.replace(path + ".writing-%d" % os.getpid(), path)
 def opt(name, default=None):
     return args[args.index(name) + 1] if name in args else default
+def kinds(files):
+    roots = [root for root in ("tool.toml", "SKILL.md", "mcp.toml", "persona.md", "prompt.md") if root in files]
+    if not roots and "memory.toml" in files:
+        roots = ["memory.toml"]
+    return roots
+def document(files, root):
+    front = dict(line.split(":", 1) for line in files[root].split("---")[1].strip().splitlines())
+    said = front["name"].strip()
+    kind = "skill" if root == "SKILL.md" else ("persona" if root == "persona.md" else "system-prompt")
+    title = front.get("title", "").strip() or said
+    description = front.get("summary", "").strip() or front["description"].strip()
+    return kind, said, title, description
+def read_of(files):
+    roots = kinds(files)
+    root = roots[0]
+    extension = tomllib.loads(files["bmo-extension.toml"]) if "bmo-extension.toml" in files else None
+    permissions = {}
+    if root == "tool.toml":
+        manifest = tomllib.loads(files["tool.toml"])
+        kind, name, title, description = "app", manifest["tool"]["name"], manifest["tool"]["name"], manifest["entry"][0]["description"]
+        permissions = manifest.get("permissions", {})
+    elif root == "mcp.toml":
+        server = tomllib.loads(files["mcp.toml"])["server"]
+        kind, name, title, description = "mcp", server["name"], server["title"], server["description"]
+        permissions = {key: list(value) for key, value in server.get("permissions", {}).items()}
+        if server["transport"] == "remote":
+            permissions.setdefault("network", []).append(urllib.parse.urlparse(server["url"]).netloc)
+            if server.get("secret"):
+                permissions.setdefault("secrets", []).append(server["secret"])
+    elif root == "memory.toml":
+        said = (extension or {}).get("name", "")
+        kind, name, title, description = "memory-pack", said, (extension or {}).get("display_name") or said, (extension or {}).get("description") or ""
+    else:
+        kind, name, title, description = document(files, root)
+    return kind, name, title, description, permissions, extension
 def source_hash(files):
     digest = hashlib.sha256()
     for path in sorted(files, key=lambda one: one.encode()):
@@ -45,8 +81,30 @@ if args[2] == "catalogue":
     verb = args[3]
     if verb == "promotions":
         print("[]"); sys.exit(0)
+    # A read of a bundle names no company: it keeps nothing, so it needs no shelf to keep it in.
+    if verb == "preview":
+        # A read of a bundle names no company and keeps nothing.
+        files = json.load(open(opt("--bundle")))["files"]
+        kind, name, title, description, permissions, extension = read_of(files)
+        kept = {"name": name, "publisher": None, "version": None, "iconSvg": None, "iconName": None,
+                "categories": [], "repository": None, "engines": {}, "dependencies": [], "contributes": {}}
+        if extension is not None:
+            kept.update({"name": extension.get("name", name), "publisher": extension.get("publisher"),
+                         "version": extension.get("version"), "iconSvg": extension.get("icon"),
+                         "iconName": extension.get("icon_name"), "categories": extension.get("categories", []),
+                         "repository": extension.get("repository"), "engines": extension.get("engines", {}),
+                         "dependencies": extension.get("dependencies", []),
+                         "contributes": extension.get("contributes", {})})
+        memories = []
+        if "memory.toml" in files:
+            memories = [{"key": one["key"], "type": one["type"], "text": one["text"], "recallCondition": one["recall_condition"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
+        print(json.dumps({"kind": kind, "name": name, "title": {"en": title}, "description": {"en": description},
+                          "language": "en",
+                          "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])},
+                          "memories": memories, "extension": kept}))
+        sys.exit(0)
     company = opt("--company")
-    kept = os.path.join(root, "tool-host", "catalogue", company)
+    kept = os.path.join(root, "tool-host", "catalogue", company) if company else None
     os.makedirs(os.path.join(kept, "apps"), exist_ok=True)
     def load(id_):
         file = os.path.join(kept, "apps", id_ + ".json")
@@ -66,26 +124,10 @@ if args[2] == "catalogue":
     elif verb == "share":
         bundle = json.load(open(opt("--bundle")))
         files = bundle["files"]
-        roots = [root for root in ("tool.toml", "SKILL.md", "mcp.toml") if root in files]
+        roots = kinds(files)
         if len(roots) != 1:
             sys.stderr.write("bmo-pocket: the bundle names no kind, or several\n"); sys.exit(1)
-        if roots[0] == "tool.toml":
-            manifest = tomllib.loads(files["tool.toml"])
-            kind, name, title, description = "app", manifest["tool"]["name"], manifest["tool"]["name"], manifest["entry"][0]["description"]
-            permissions = manifest.get("permissions", {})
-        elif roots[0] == "mcp.toml":
-            manifest = tomllib.loads(files["mcp.toml"])
-            server = manifest["server"]
-            kind, name, title, description = "mcp", server["name"], server["title"], server["description"]
-            permissions = {key: list(value) for key, value in manifest.get("permissions", {}).items()}
-            if server["transport"] == "remote":
-                permissions.setdefault("network", []).append(urllib.parse.urlparse(server["url"]).netloc)
-                if server.get("secret"):
-                    permissions.setdefault("secrets", []).append(server["secret"])
-        else:
-            front = dict(line.split(":", 1) for line in files["SKILL.md"].split("---")[1].strip().splitlines())
-            kind, name, title, description = "skill", front["name"].strip(), front["name"].strip(), front["description"].strip()
-            permissions = {}
+        kind, name, title, description, permissions, extension = read_of(files)
         language = opt("--language") or "en"
         maker = opt("--maker")
         id_ = maker + "-" + name
@@ -102,9 +144,19 @@ if args[2] == "catalogue":
         record["versions"].append({"version": version, "sourceHash": source_hash(bundle["files"]), "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])}, "sharedAt": int(time.time() * 1000), "review": {"state": "pending"}, "approval": {"required": "--review-required" in args, "by": None}})
         if "memory.toml" in files:
             record["versions"][-1]["memories"] = [{"key": one["key"], "type": one["type"], "text": one["text"], "recallCondition": one["recall_condition"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
-        if "bmo-extension.toml" in files:
-            extension = tomllib.loads(files["bmo-extension.toml"])
-            record["versions"][-1]["extension"] = {"name": name, "publisher": extension.get("publisher"), "categories": extension.get("categories", []), "contributes": extension.get("contributes", {})}
+        if extension is not None:
+            record["versions"][-1]["extension"] = {
+                "name": extension.get("name", name),
+                "publisher": extension.get("publisher"),
+                "version": extension.get("version"),
+                "iconSvg": extension.get("icon"),
+                "iconName": extension.get("icon_name"),
+                "categories": extension.get("categories", []),
+                "repository": extension.get("repository"),
+                "engines": extension.get("engines", {}),
+                "dependencies": extension.get("dependencies", []),
+                "contributes": extension.get("contributes", {}),
+            }
         save(record)
     elif verb == "source":
         record = load(positional[0])
@@ -143,6 +195,18 @@ if args[2] == "catalogue":
         print(json.dumps({"at": 7}))
     else:
         sys.stderr.write("bmo-pocket: no verb %s here\n" % verb); sys.exit(2)
+    sys.exit(0)
+if args[2] == "extension":
+    if args[3] == "list":
+        kept = os.path.join(root, "tool-host", "built-in")
+        ones = []
+        if os.path.isdir(kept):
+            for file in sorted(os.listdir(kept)):
+                if file.endswith(".json"):
+                    ones.append(json.load(open(os.path.join(kept, file))))
+        print(json.dumps(ones))
+    else:
+        sys.stderr.write("bmo-pocket: no extension verb %s here\n" % args[3]); sys.exit(2)
     sys.exit(0)
 verb = args[2]
 owner = opt("--owner")
@@ -445,6 +509,12 @@ fn app(pc: &Path, name: &str, said: &str) {
 }
 
 async fn stood() -> Stood {
+  stood_with(BTreeMap::new()).await
+}
+
+// The same, with settings beyond the tool host and the account service — a mirror of GitHub the store clones from,
+// which lets a test read a repository it made itself and no network.
+async fn stood_with(more: BTreeMap<String, String>) -> Stood {
   let chain = Chain::default();
   let address = account_service(chain.clone()).await;
   let scratch = Scratch::new().await;
@@ -454,11 +524,13 @@ async fn stood() -> Stood {
   std::fs::write(&pocket, POCKET).unwrap();
   std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-  let variables = BTreeMap::from([
+  let mut variables = BTreeMap::from([
     (personal_apps::POCKET_VARIABLE.to_owned(), pocket.to_string_lossy().into_owned()),
     ("WEB_ADDRESS".to_owned(), address),
     ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
   ]);
+
+  variables.extend(more);
   let ground = seeded_with(scratch.db(), home.path(), &variables).await;
 
   scratch
@@ -864,7 +936,7 @@ async fn a_skill_is_shared_installed_moved_dropped_and_adopted_at_home_with_no_p
 
   assert_eq!(shared.kind, "skill");
   assert_eq!(shared.language.as_deref(), Some("ko"));
-  assert_eq!(shared.titles.get("ko").map(String::as_str), Some("tidy-notes"));
+  assert_eq!(shared.titles.get("ko").map(String::as_str), Some("Tidy notes"));
   assert!(shared.permissions.network.is_empty() && shared.permissions.secrets.is_empty());
   assert!(shared.server.is_none());
 
@@ -1095,9 +1167,9 @@ async fn filled_languages_are_marked_machine_and_a_correction_takes_the_mark_awa
 
   let filled = catalogue::fill_languages(ground, &maker, "17-tidy-notes", translated).await.unwrap();
 
-  assert_eq!(filled.titles.get("en").map(String::as_str), Some("[English] tidy-notes"));
+  assert_eq!(filled.titles.get("en").map(String::as_str), Some("[English] Tidy notes"));
   assert_eq!(filled.descriptions.get("ja").map(String::as_str), Some("[Japanese] Tidies."));
-  assert_eq!(filled.titles.get("ko").map(String::as_str), Some("tidy-notes"), "the maker's own stays");
+  assert_eq!(filled.titles.get("ko").map(String::as_str), Some("Tidy notes"), "the maker's own stays");
   assert_eq!(filled.machine, ["en", "ja", "zh-CN"]);
 
   // The head of the maker's unit may fill them too; a teammate may set none.
@@ -1243,6 +1315,334 @@ async fn an_entry_carries_its_versions_memory_pack_as_shared() {
   assert_eq!(lesson.text, "Tidy a note with the tidy-notes skill.");
   assert_eq!((lesson.recall_condition.as_str(), lesson.importance), ("a messy note", Some(4)));
   assert_eq!(shared.versions.last().map(|one| &one.memories), Some(&shared.memories));
+}
+
+// ── An item of a repository, and the platform's own services as built-in extensions ─────────────────────
+
+// One manifest, written as an extension's own: its publisher, its mark, the point it contributes to.
+const PERSONA_MANIFEST: &str = r#"name = "minutes"
+display_name = "Minutes"
+description = "Turns a recording into a note."
+publisher = "team"
+version = "1.2.0"
+icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"></svg>'
+categories = ["persona"]
+repository = "https://github.com/team/minutes"
+
+[contributes]
+personas = ["persona.md"]
+"#;
+
+const PROMPT_MANIFEST: &str = r#"name = "house-rules"
+display_name = "House rules"
+description = "How the person is addressed."
+publisher = "team"
+version = "0.3.1"
+icon_name = "i-lucide-scale"
+categories = ["system-prompt"]
+repository = "https://github.com/team/house-rules"
+
+[contributes]
+system_prompts = ["prompt.md"]
+"#;
+
+fn persona_bundle() -> BTreeMap<String, String> {
+  BTreeMap::from([
+    ("bmo-extension.toml".to_owned(), PERSONA_MANIFEST.to_owned()),
+    (
+      "persona.md".to_owned(),
+      "---\nname: minutes\ndescription: A recorder's persona.\ntitle: Minutes\n---\nYou are a careful recorder.\n"
+        .to_owned(),
+    ),
+    ("README.md".to_owned(), "# Minutes\n\nTurns a recording into a note.\n".to_owned()),
+  ])
+}
+
+fn prompt_bundle() -> BTreeMap<String, String> {
+  BTreeMap::from([
+    ("bmo-extension.toml".to_owned(), PROMPT_MANIFEST.to_owned()),
+    (
+      "prompt.md".to_owned(),
+      "---\nname: house-rules\ndescription: How the person is addressed.\n---\nAnswer in short lines.\n"
+        .to_owned(),
+    ),
+  ])
+}
+
+// A repository of the mirror: the files committed on `main`, and a bare clone of them standing where the store looks
+// for `<owner>/<name>.git`. The commit it stands on is what a caller pins to.
+fn repository(base: &Path, owner: &str, name: &str, files: &BTreeMap<String, String>) -> String {
+  use crate::support::git::{at, git};
+
+  let work = base.join(format!("work-{name}"));
+
+  std::fs::create_dir_all(&work).unwrap();
+
+  for (path, text) in files {
+    let file = work.join(path);
+
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+  }
+
+  let bare = base.join(owner).join(format!("{name}.git"));
+
+  git(&["-C", &at(&work), "init", "-q", "-b", "main"]);
+  git(&["-C", &at(&work), "add", "-A"]);
+  git(&["-C", &at(&work), "commit", "-q", "-m", name]);
+
+  let commit = git(&["-C", &at(&work), "rev-parse", "HEAD"]);
+
+  std::fs::create_dir_all(base.join(owner)).unwrap();
+  git(&["clone", "-q", "--bare", &at(&work), &at(&bare)]);
+
+  // A bare clone answers its default branch as HEAD, which is what a mirror of GitHub does too.
+  git(&["-C", &at(&bare), "symbolic-ref", "HEAD", "refs/heads/main"]);
+
+  commit
+}
+
+// The pieces stood for an account, as the store's own table keeps them.
+async fn pieces(ground: &Ground, account: &str) -> Vec<(String, String, String)> {
+  use sea_orm::{ConnectionTrait, Statement};
+
+  ground
+    .db
+    .query_all(Statement::from_string(
+      ground.db.get_database_backend(),
+      format!(r#"SELECT "item", "kind", "text" FROM "catalogue_pieces" WHERE "account" = '{account}' ORDER BY "item", "kind""#),
+    ))
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| {
+      (
+        row.try_get::<String>("", "item").unwrap(),
+        row.try_get::<String>("", "kind").unwrap(),
+        row.try_get::<String>("", "text").unwrap(),
+      )
+    })
+    .collect()
+}
+
+// A repository's address is read as github.com's alone, in each of the forms a person copies out of the site.
+#[test]
+fn a_repository_address_names_a_github_repository_and_no_other_host() {
+  for (asked, owner, name, git_ref) in [
+    ("https://github.com/team/minutes", "team", "minutes", None),
+    ("github.com/team/minutes.git", "team", "minutes", None),
+    ("team/minutes", "team", "minutes", None),
+    ("team/minutes@v1.2.0", "team", "minutes", Some("v1.2.0")),
+    ("https://github.com/team/minutes/tree/main", "team", "minutes", Some("main")),
+  ] {
+    let source = catalogue_github::parse(asked).unwrap_or_else(|why| panic!("{asked}: {why}"));
+
+    assert_eq!((source.owner.as_str(), source.name.as_str()), (owner, name), "{asked}");
+    assert_eq!(source.git_ref.as_deref(), git_ref, "{asked}");
+  }
+
+  // Who an address names itself with is written apart, so none of these reads as a mail address in a tracked
+  // file; each stands for the shape the parser is asked about.
+  let ssh_user = "git";
+  let bearer = "team:secret";
+
+  for refused in [
+    "https://gitlab.com/team/minutes".to_owned(),
+    format!("https://{bearer}@github.com/team/minutes"),
+    format!("{ssh_user}@github.com:team/minutes"),
+    "minutes".to_owned(),
+    "github.com/team".to_owned(),
+    "github.com/team/minutes/tree/main/src".to_owned(),
+    "team/minutes@two words".to_owned(),
+  ] {
+    assert!(catalogue_github::parse(&refused).is_err(), "{refused} is no repository address");
+  }
+}
+
+// "an item of a repository is read whole before it is installed, pinned to its commit, its piece stands while the
+// copy does and goes with it, and an address of another host is refused"
+#[tokio::test]
+async fn an_item_of_a_repository_is_read_pinned_and_its_piece_stands_while_the_copy_does() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+  let minutes = repository(&base, "team", "minutes", &persona_bundle());
+  repository(&base, "team", "house-rules", &prompt_bundle());
+
+  let stood = stood_with(BTreeMap::from([(
+    "BMO_CATALOGUE_GITHUB_BASE".to_owned(),
+    base.to_string_lossy().into_owned(),
+  )]))
+  .await;
+  let ground = &stood.ground;
+  let teammate = reader(&stood, TEAMMATE).await;
+
+  // Read first: the item as its own manifest gives it, with the guide its repository carries.
+  let preview = catalogue_github::preview(ground, "github.com/team/minutes").await.unwrap();
+
+  assert_eq!(preview.kind, "persona");
+  assert_eq!(preview.name, "minutes");
+  assert_eq!(preview.commit, minutes);
+  assert_eq!(preview.file_count, 3);
+  assert_eq!(preview.git_ref.as_deref(), None);
+  assert!(preview.readme.as_deref().is_some_and(|one| one.contains("recording")));
+
+  let manifest = preview.extension.as_ref().expect("the item's own manifest");
+
+  assert_eq!(manifest.publisher.as_deref(), Some("team"));
+  assert_eq!(manifest.version.as_deref(), Some("1.2.0"));
+  assert!(manifest.icon_svg.as_deref().is_some_and(|one| one.starts_with("<svg")));
+  assert_eq!(manifest.categories, vec!["persona".to_owned()]);
+  assert_eq!(manifest.contributes.get("personas"), Some(&vec!["persona.md".to_owned()]));
+
+  // A repository of another host is refused before anything is read, and nothing of it is kept.
+  // Who an address names itself with is written apart, as in the address test above.
+  let bearer = "team:secret";
+
+  for elsewhere in [
+    "https://gitlab.com/team/minutes".to_owned(),
+    format!("https://{bearer}@github.com/team/minutes"),
+  ] {
+    assert!(catalogue_github::preview(ground, &elsewhere).await.is_err(), "{elsewhere} is no source");
+  }
+
+  // Installed for the reader alone, pinned to the commit it was read at, and shown with what it came from.
+  let installed = catalogue_github::install(ground, &teammate, "team/minutes", None).await.unwrap();
+
+  assert_eq!(installed.kind, "persona");
+  assert!(!installed.built_in);
+  assert_eq!(installed.installed.as_ref().unwrap().how, "self");
+  assert_eq!(installed.targets, vec![json!({ "person": TEAMMATE })]);
+
+  let origin = installed.origin.clone().expect("the copy came from a repository");
+
+  assert_eq!(origin.repository, "https://github.com/team/minutes");
+  assert_eq!(origin.git_ref, "HEAD");
+  assert_eq!(origin.commit, minutes);
+  assert!(!origin.waiting);
+
+  // Its text stands as the account's piece, without the front matter its file opens on.
+  assert_eq!(
+    pieces(ground, &teammate.account()).await,
+    vec![(installed.key.clone(), "persona".to_owned(), "You are a careful recorder.".to_owned())]
+  );
+
+  // A system prompt's piece composes into the account's instruction layer while its copy stands.
+  let prompt = catalogue_github::install(ground, &teammate, "team/house-rules@main", None)
+    .await
+    .unwrap();
+
+  assert_eq!(prompt.kind, "system-prompt");
+  assert_eq!(
+    catalogue::prompt_pieces(&ground.db, &teammate.account()).await,
+    vec!["Answer in short lines."]
+  );
+
+  // Dropped, each piece goes with the copy that stood it.
+  catalogue::uninstall(ground, &teammate, &installed.id).await.unwrap();
+  catalogue::uninstall(ground, &teammate, &prompt.id).await.unwrap();
+
+  assert!(pieces(ground, &teammate.account()).await.is_empty());
+  assert!(catalogue::prompt_pieces(&ground.db, &teammate.account()).await.is_empty());
+}
+
+// One built-in extension as the tool host's record of a service gives it.
+fn built(name: &str, service: &str, contributes: Value) -> String {
+  json!({
+    "name": name,
+    "publisher": "bmo",
+    "title": name,
+    "description": format!("{name} does its one thing for the platform."),
+    "language": "en",
+    "titles": { "ko": name },
+    "descriptions": {},
+    "iconSvg": Value::Null,
+    "iconName": "i-lucide-notebook",
+    "categories": [name],
+    "repository": format!("https://github.com/ahas/{service}"),
+    "version": "1.0.0",
+    "engines": { "bmo": ">=1" },
+    "dependencies": [],
+    "contributes": contributes,
+    "service": service,
+  })
+  .to_string()
+}
+
+// "the store lists the platform's own services as built-in extensions, never installed and never deleted, and a
+// person switches one off for themselves, which is the app's own setting on the chain"
+#[tokio::test]
+async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_off() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+  let kept = ground.roots.data.join("tool-host/built-in");
+
+  std::fs::create_dir_all(&kept).unwrap();
+  std::fs::write(
+    kept.join("note.json"),
+    built("note", "note", json!({ "apps": ["note"], "memory_packs": ["note.when"] })),
+  )
+  .unwrap();
+  std::fs::write(kept.join("stage.json"), built("stage", "theater", json!({ "personas": ["stage"] })))
+    .unwrap();
+
+  let teammate = reader(&stood, TEAMMATE).await;
+  let listed = catalogue::list(ground, &teammate).await.unwrap();
+  let note = listed
+    .apps
+    .iter()
+    .find(|one| one.name == "note")
+    .expect("the store lists its own services");
+
+  assert!(note.built_in);
+  assert_eq!(note.kind, "app");
+  assert_eq!(note.key, "note");
+  assert_eq!(note.maker, "note", "the service that declares it stands as its maker");
+  assert_eq!(note.on, Some(true), "a built-in stands until it is switched off");
+  assert_eq!(note.extension.as_ref().unwrap().publisher.as_deref(), Some("bmo"));
+  assert!(
+    note.versions.is_empty() && note.installed.is_none(),
+    "a built-in is never installed nor versioned"
+  );
+  assert!(
+    !note.may.install && !note.may.uninstall && !note.may.withdraw,
+    "a built-in is never installed nor deleted"
+  );
+  assert!(note.may.turn_on_own, "only its switch is the reader's");
+
+  let stage = listed.apps.iter().find(|one| one.name == "stage").unwrap();
+
+  assert_eq!(stage.kind, "persona", "a service is listed under the point it contributes to");
+  assert_eq!(stage.on, Some(true));
+
+  // Switched off, the link stands on the chain for the reader alone, and the listing reads it back.
+  let off = catalogue::switch_builtin(ground, &teammate, "note", None, false).await.unwrap();
+
+  assert_eq!(off.on, Some(false));
+  assert_eq!(
+    stood
+      .chain
+      .links
+      .lock()
+      .unwrap()
+      .get(&("app.note.on".to_owned(), format!("person:{TEAMMATE}")))
+      .cloned(),
+    Some(json!(false))
+  );
+
+  let again = catalogue::list(ground, &teammate).await.unwrap();
+
+  assert_eq!(again.apps.iter().find(|one| one.name == "note").unwrap().on, Some(false));
+  assert_eq!(
+    again.apps.iter().find(|one| one.name == "stage").unwrap().on,
+    Some(true),
+    "another service's switch is untouched"
+  );
+
+  // One the reader has never heard of is no built-in, and no service of a company's store.
+  assert!(matches!(
+    catalogue::builtin(ground, &teammate, "nothere").await,
+    Err(Fault::NotFound(_))
+  ));
 }
 
 // A supervisor's brain newly made is the one a memory pack could not stand in before, so its owner's copies are kept

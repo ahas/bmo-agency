@@ -11616,6 +11616,229 @@
         }
       }
     },
+    "/catalogue/{ownerAccount}/github/preview": {
+      "post": {
+        "operationId": "previewCatalogueGithub",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "An item of a GitHub repository read whole and shown before anything is kept: its manifest, what it contributes and asks for, the commit it would be pinned to, and its README.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CataloguePreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "app-refused",
+          "access-unchecked",
+          "other-company"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueGithub"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalogue/{ownerAccount}/github/install": {
+      "post": {
+        "operationId": "installCatalogueGithub",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "An item of a GitHub repository installed for the account: shared into its company's catalogue aimed at it alone, offered at its home unit, and pinned to the commit it came from.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueApp"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoRunner"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "no-runner",
+          "runner-unreached",
+          "app-refused",
+          "access-unchecked",
+          "scope-withheld",
+          "other-company",
+          "personal-apps-withheld",
+          "install-withheld",
+          "name-taken",
+          "locked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueGithub"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalogue/{ownerAccount}/builtins/{name}": {
+      "post": {
+        "operationId": "switchCatalogueBuiltin",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "A built-in extension switched off or on for the account, or for a unit they head with `unit`.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueApp"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          },
+          "409": {
+            "$ref": "#/components/responses/Locked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "app-refused",
+          "access-unchecked",
+          "locked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the built-in extension's name, which is its app's key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueBuiltin"
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalogue/{ownerAccount}/apps/{appId}/install": {
       "post": {
         "operationId": "installCatalogueApp",
@@ -24771,6 +24994,19 @@
             "description": "The newest version's extension manifest, null where it carries none.",
             "default": null
           },
+          "builtIn": {
+            "type": "boolean",
+            "description": "Whether the entry is one of the platform's own built-in extensions, which no one installs or uninstalls.",
+            "default": false
+          },
+          "on": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For a built-in, whether its app stands on for the reader; null where the entry is no built-in's, since a\nshared item's standing is told by its `installed` copy.",
+            "default": null
+          },
           "maker": {
             "type": "string"
           },
@@ -24833,6 +25069,18 @@
             ],
             "default": null
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the store installed the item from outside the catalogue, null for one a person shared.",
+            "default": null
+          },
           "updateWaiting": {
             "type": "boolean"
           },
@@ -24856,6 +25104,8 @@
           "machine",
           "server",
           "extension",
+          "builtIn",
+          "on",
           "maker",
           "owner",
           "targets",
@@ -24869,6 +25119,7 @@
           "withdrawn",
           "promotion",
           "installed",
+          "origin",
           "updateWaiting",
           "permissionsGrown",
           "may"
@@ -24955,6 +25206,14 @@
             "description": "The icon's SVG text, where the manifest names one.",
             "default": null
           },
+          "iconName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An icon the showing screen draws by name, where the item carries no icon file of its own.",
+            "default": null
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -24999,6 +25258,7 @@
           "publisher",
           "version",
           "iconSvg",
+          "iconName",
           "categories",
           "repository",
           "engines",
@@ -25143,6 +25403,39 @@
         ],
         "description": "CatalogueCopy: the reader's copy of a shared app: the version it stands on, and how it came (`self` or `unit`)."
       },
+      "CatalogueOrigin": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "gitRef": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "upstream": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "waiting": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "repository",
+          "gitRef",
+          "commit",
+          "upstream",
+          "waiting"
+        ],
+        "description": "CatalogueOrigin: what the store installed of a company from a GitHub repository: the ref and commit the\ninstalled version was pinned to, and the newest commit the store has seen upstream, with whether that makes an\nupdate wait (`docs/person-nodes.md`, 「Installing from a repository」)."
+      },
       "CatalogueMay": {
         "type": "object",
         "properties": {
@@ -25188,6 +25481,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "turnOnOwn": {
+            "type": "boolean",
+            "description": "Whether the reader switches an item off and on for themselves at their own link: a built-in's own switch.",
+            "default": false
           }
         },
         "required": [
@@ -25201,7 +25499,8 @@
           "text",
           "translate",
           "recall",
-          "turnOn"
+          "turnOn",
+          "turnOnOwn"
         ],
         "description": "CatalogueMay: what the reader may do with a shared app; `recall` and `turnOn` name the links they may do it at,\n`unit:<id>` for a unit they head and `platform` for the administrator."
       },
@@ -25284,6 +25583,124 @@
           "language"
         ],
         "description": "CatalogueShare: one of the reader's personal apps shared by its name, with whom: each target `{\"team\": true}`,\n`{\"heads\": true}`, `{\"company\": true}`, `{\"person\": <user>}`, `{\"group\": <id>}` or `{\"unit\": <id>}`; none shares\nwith the team and the heads."
+      },
+      "CataloguePreview": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "gitRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "commit": {
+            "type": "string"
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "readme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "description": "The texts as the item writes them: one string, or the text of each locale it is written in."
+          },
+          "description": true,
+          "language": true,
+          "permissions": {
+            "$ref": "#/components/schemas/PersonalAppPermissions"
+          },
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLesson"
+            }
+          },
+          "extension": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueExtension"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "repository",
+          "gitRef",
+          "commit",
+          "fileCount",
+          "readme",
+          "kind",
+          "name",
+          "title",
+          "description",
+          "language",
+          "permissions",
+          "memories",
+          "extension"
+        ],
+        "description": "CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest\ngives it, what it contributes and asks for, the publisher and icon, the commit it would be pinned to, and its\nREADME where the repository carries one."
+      },
+      "CatalogueGithub": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "`https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "url",
+          "language"
+        ],
+        "description": "CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to\npin where the address names none, and the language its plain text is written in where the item names none."
+      },
+      "CatalogueBuiltin": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "unit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          }
+        },
+        "required": [
+          "on",
+          "unit"
+        ],
+        "description": "CatalogueBuiltin: a built-in extension switched off or on: for the reader themselves where `unit` is left out."
       },
       "CatalogueUnitSwitch": {
         "type": "object",

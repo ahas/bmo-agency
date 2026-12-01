@@ -16,6 +16,7 @@ pub mod background_tasks;
 pub mod call_keys;
 pub mod cards;
 pub mod catalogue;
+pub mod catalogue_github;
 pub mod chain;
 pub mod chain_settings;
 pub mod chat_stand_in;
