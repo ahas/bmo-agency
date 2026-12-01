@@ -114,3 +114,92 @@ fn a_registration_whose_addresses_all_name_a_most_holds_their_sum_its_own_most_t
     "an address with no limit of its own leaves the whole with none"
   );
 }
+
+/// a registration's most runs met holds back an agent on it by the turns on the model: a job whose turn waits on a
+/// shell command counts for none, and one whose item's close merged its commit frees its agent's seat while its
+/// turn on the model still counts
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_on_a_registration_is_held_back_by_the_turns_on_the_model_and_not_by_the_jobs_that_stand()
+{
+  use agency_server::order_run::dispatch::{self, Asked, Wanted};
+
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+  let db = &ground.db;
+  let data = home.path().join("data");
+  let save = serde_json::json!({
+    "action": "save", "name": "a-registration", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+    "mostRuns": 1,
+  });
+  let address = serde_json::json!({
+    "action": "set-address", "name": "a-registration", "node": "alpha",
+    "url": "http://[::1]:9/v1/chat/completions", "key": null,
+  });
+
+  agency_server::control::registry::change(db, &data, &save).await.unwrap().unwrap();
+  agency_server::control::registry::change(db, &data, &address).await.unwrap().unwrap();
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"registered","model":"a-registration"}]',
+           "max_concurrent" = 2, "active_provider" = NULL, "active_model" = NULL WHERE "name" = 'worker'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(db).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'registered', "model" = 'a-registration' WHERE "role" = 'worker'"#,
+      vec![],
+    )
+    .await;
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+  let (first, second) = (agents[0].name.as_str(), agents[1].name.as_str());
+  let asked = Asked {
+    request_key: "job-77-1-1".to_owned(),
+    owner: format!("{}77", dispatch::JOB_OWNER),
+    wanted: Wanted {
+      role: "worker",
+      path: Some("/checkouts/one"),
+      fixed: None,
+      agent: Some(first),
+    },
+    ..Asked::default()
+  };
+  let held = dispatch::enqueue(&ground, &asked, dispatch::JOB, async |_, _| Ok(())).await.unwrap();
+  let let_in = dispatch::acquire(&ground, &held).await.unwrap().unwrap();
+
+  assert_eq!(let_in.seat.as_deref(), Some(first));
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent", "run_name")
+         VALUES (77, 7, 0, 'harness', 0, 'one', 'running', 0, 'work', $1, 'job-77')"#,
+      vec![first.into()],
+    )
+    .await;
+
+  let unusable = async || {
+    let carrying = agency_server::agent_capacity::carried(db, None).await.unwrap().full();
+    let reading = agency_server::watches::availability::read(db, &data, &agents, &carrying).await;
+
+    reading.unusable.into_keys().collect::<Vec<String>>()
+  };
+
+  // The job's turn is on the model: its agent is busy and the other is held back by the most of one.
+  assert_eq!(unusable().await, vec![second.to_owned()]);
+
+  // Its item's close merged its commit while its turn is on the model: its agent's seat is free, and the turn
+  // still holds the registration's most, so neither agent can be used.
+  scratch.run(r#"UPDATE "jobs" SET "close_merged" = TRUE WHERE "id" = 77"#, vec![]).await;
+
+  let mut both = vec![first.to_owned(), second.to_owned()];
+
+  both.sort();
+  assert_eq!(unusable().await, both);
+
+  // Its turn waits on a shell command: nothing goes out on the model, and both agents can be used.
+  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = TRUE WHERE "id" = 77"#, vec![]).await;
+  assert!(unusable().await.is_empty());
+}

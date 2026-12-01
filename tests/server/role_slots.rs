@@ -1625,7 +1625,8 @@ async fn a_run_past_its_registrations_most_runs_waits_in_its_line_and_goes_once_
 
 // A registration's most runs at once count turns on the model: a job whose turn waits on a shell command, its
 // check or its close, holds its lease and counts for none, so the next run is let in beside it; once the job's
-// turn is on the model again both go on and a third waits (docs/own-llm.md, 「What a registration holds」).
+// turn is on the model again both go on and a third waits, the job's merged commit counting it all the same
+// (docs/own-llm.md, 「What a registration holds」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_registrations_most_runs_count_the_turns_on_the_model_and_not_the_jobs_that_stand() {
   let scratch = Scratch::new().await;
@@ -1683,6 +1684,12 @@ async fn a_registrations_most_runs_count_the_turns_on_the_model_and_not_the_jobs
   let third = ask(&ground, "worker", "third").await;
 
   assert!(!admitted(&ground, &third).await, "two turns on the model meet the most of one");
+
+  scratch.run(r#"UPDATE "jobs" SET "close_merged" = TRUE WHERE "id" = 77"#, vec![]).await;
+  assert!(
+    !admitted(&ground, &third).await,
+    "a job whose commit is merged frees its seat, and its turn on the model still counts"
+  );
 
   for (held, whose) in [(&job, "the job"), (&second, "the second")] {
     let now = dispatch::request(&ground.db, &held.token).await.unwrap().unwrap();

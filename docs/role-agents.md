@@ -279,15 +279,16 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
 ## When an agent is busy
 
-- **An agent is busy while a turn of one of its jobs goes out on the model, and takes no new job then.** That
-  is the whole rule, and one reading of it answers every place that asks: the queue's standing and the idle
-  agent's notice (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」),
-  a job's launch and a support checkout's growth (`docs/repositories.md`, 「An agent an item names」;
-  `docs/worker-slots.md`), each reading the jobs' rows and the slot requests as they stand at that moment. What
-  an agent carries at work is its jobs whose turn is on the model and the slot requests let in on it that no job
-  owns, each counted once, and any run but a job's is at work for as long as its request stands active; with
-  one carried it takes nothing more, and a launch onto it is refused 409 `agent-busy` with a sentence naming
-  the rule, the limit of one and what it carries.
+- **An agent is busy while a turn of one of its jobs goes out on the model, and takes no new job then,**
+  unless that job's item already carries a close that merged its commit (below). That is the whole rule, and
+  one reading of it answers every place that asks: the queue's standing and the idle agent's notice
+  (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」), a job's
+  launch and a support checkout's growth (`docs/repositories.md`, 「An agent an item names」;
+  `docs/worker-slots.md`), each reading the jobs' rows and the slot requests as they stand at that moment.
+  What an agent carries at work is its jobs whose turn is on the model and the slot requests let in on it that
+  no job owns, each counted once, and any run but a job's is at work for as long as its request stands active;
+  with one carried it takes nothing more, and a launch onto it is refused 409 `agent-busy` with a sentence
+  naming the rule, the limit of one and what it carries.
 - **A job's turn is on the model while it starts, and while its program asks the model or waits on work that
   asks it:** writing, reading, choosing its next call, a subagent it waits on in the foreground, and any tool
   call open beside a shell command. A question to its supervisor asked through a shell command is a shell
@@ -309,6 +310,12 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
     own calls are not the turn's.
 
   The second and third are the job standing in the machine's turn.
+- **A job whose code is merged leaves its agent free whatever its turn does:** its item carries a close that
+  merged its commit and waits for its repository's deployment (`waiting-batch` or `waiting-live`, below), and no
+  close of it is testing. What such a job's turns still do, verifying, checking the commit live or reworking
+  after a rejection until its next close starts testing, holds no seat: the agent takes a new job beside it, and
+  the job counts against no role's cap. Its turns on the model still count against its registration's most runs
+  at once, which counts the turns that go out (`docs/own-llm.md`, 「What a registration holds」).
 - **One agent may carry several jobs.** An agent whose every job waits is free: the queue's notice offers it
   its next awaiting item, one whose checkout is free (`docs/agent-control.md`, 「An item's change is told to its
   orderer」), and a launch onto it goes through. The new job is a session of its own in its own checkout, on the
@@ -322,17 +329,20 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **Which jobs wait is read, never assumed.** A job under review is read by its state. The machine's turn is
   read every few seconds (`policy/machine-turn.toml`): the runs resting on their own background work, as each
   round's watch names them, and the runs whose every open call is a shell command, as the turn's watch reads
-  its open calls off the turn's record, a picked-up turn's included. Each job's mark is kept on its row until
-  the next reading, and every turn of a mark is told in one line of the service's log, naming the job, its item,
-  its run and the part of the reading that holds it, so the journal alone answers why an agent stood free or
-  busy at a moment. A job no reading names is at work, and a job that is not running is never marked.
+  its open calls off the turn's record, a picked-up turn's included. A merged close is read at the same beat
+  off the job service's items carrying the label `close-phase`, under a close in any repository, and a reading
+  of them that fails marks no job merged. Each job's mark is kept on its row until the next reading, and every
+  turn of a mark is told in one line of the service's log, naming the job, its item, its run and the part of
+  the reading that holds it, so the journal alone answers why an agent stood free or busy at a moment. A job
+  no reading names is at work, and a job that is not running is never marked.
 - **An item carries a pair of labels for each repository its work was closed in** (the job service's
   `docs/cli.md`, 「`bmo-job job close`」): `close-phase:<repository>`, which the close writes `testing` while it
   checks and `waiting-batch` once its commit is merged and waits for that repository's batch deployment, and
   `close-commit:<repository>`, that commit. The repository is the name its testbed declaration gives. The pair
   `close-phase` and `close-commit` with no repository sums them up, and is read alone only on an item that
-  carries no repository's pair, where `waiting-live` stands for a commit an older close left. The labels mark no
-  job: a close is a shell command of the job's turn and is read as one.
+  carries no repository's pair, where `waiting-live` stands for a commit an older close left. A pair reading
+  `waiting-batch` or `waiting-live` marks its job merged, and one reading `testing` keeps it unmarked whatever
+  the others read; the close itself, while it runs, is a shell command of the job's turn and is read as one.
 
 ## Changing the agents
 

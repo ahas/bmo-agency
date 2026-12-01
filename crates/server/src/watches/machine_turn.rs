@@ -3,7 +3,9 @@
 //! named by each round's watch and the shell command by the turn's watch as it reads the turn's open calls, read
 //! every few seconds; each running job's mark is kept on its row, where every reading of a busy agent leaves the
 //! seat of a marked job out. A job whose turn is on the model marks nothing, and a job not running is never
-//! marked.
+//! marked. Beside it each standing job is marked by whether its item carries a close that merged its commit, read
+//! off the job service's items under a close: such a job holds no seat of its agent, while its turns on the model
+//! still count against its registration's most runs at once.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -15,11 +17,20 @@ use serde_json::Value;
 use store::{Fault, all, run};
 
 use crate::door::tool_clock::tool_uses;
+use crate::queue::orderer::JobService;
+use crate::watches::closes::{self, Close};
 
-/// The condition a slot request answers where it carries a run at work: no job that waits owns it, standing in
-/// the machine's turn or under review, a job's request being owned by `JOB_OWNER` and the job's id. Laid into
-/// every reading of the requests that tells a busy agent.
+/// The condition a slot request answers where it holds its agent's seat at work: no job owns it that stands in
+/// the machine's turn, under review or with its item's commit merged, a job's request being owned by `JOB_OWNER`
+/// and the job's id. Laid into every reading of the requests that tells a busy agent or a role's cap.
 pub const AT_WORK: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "in_turn"
+       WHERE ("in_turn"."machine_turn" OR "in_turn"."state" = 'reviewing' OR "in_turn"."close_merged")
+         AND "role_slot_requests"."owner" = 'job-' || "in_turn"."id")"#;
+
+/// The condition a slot request answers where its run's turn is on the model: no job owns it that stands in the
+/// machine's turn or under review, whether its item's commit merged or not. Laid into every reading of the
+/// requests that counts a registration's most runs at once.
+pub const ON_MODEL: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "in_turn"
        WHERE ("in_turn"."machine_turn" OR "in_turn"."state" = 'reviewing')
          AND "role_slot_requests"."owner" = 'job-' || "in_turn"."id")"#;
 
@@ -84,9 +95,22 @@ pub struct Reading {
   pub parked: BTreeSet<String>,
   /// The runs whose turn waits on shell commands alone.
   pub in_command: BTreeSet<String>,
+  /// The items whose closes merged a commit that waits for its deployment, none of them testing.
+  pub merged: BTreeSet<i64>,
 }
 
 impl Reading {
+  /// The items among `closes` whose closes merged a commit that waits for its deployment, none of them testing.
+  pub fn merged_of(closes: &BTreeMap<i64, Vec<Close>>) -> BTreeSet<i64> {
+    closes
+      .iter()
+      .filter(|(_, closes)| {
+        !closes.iter().any(Close::testing) && closes.iter().any(|close| close.waiting().is_some())
+      })
+      .map(|(item, _)| *item)
+      .collect()
+  }
+
   /// Whether a running job of run `run` stands in the machine's turn: resting on its own background work, or in a
   /// shell command of its turn.
   pub fn holds(&self, run: &str) -> bool {
@@ -207,13 +231,14 @@ struct Standing {
   run: Option<String>,
   state: String,
   marked: bool,
+  merged: bool,
 }
 
 async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
   all(
     db,
-    r#"SELECT "id", "item_id", "run_name", "state", "machine_turn" FROM "jobs"
-        WHERE "state" IN ('starting', 'running', 'reviewing') OR "machine_turn""#,
+    r#"SELECT "id", "item_id", "run_name", "state", "machine_turn", "close_merged" FROM "jobs"
+        WHERE "state" IN ('starting', 'running', 'reviewing') OR "machine_turn" OR "close_merged""#,
     vec![],
   )
   .await?
@@ -225,20 +250,42 @@ async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
       run: row.try_get("", "run_name")?,
       state: row.try_get("", "state")?,
       marked: row.try_get("", "machine_turn")?,
+      merged: row.try_get("", "close_merged")?,
     })
   })
   .collect()
 }
 
-/// One pass: the machine's turn read and each standing job marked by it. A test's ground reads nothing.
+/// The items the job service holds under a close, each with where its closes stand.
+async fn closing(service: &JobService) -> Result<BTreeMap<i64, Vec<Close>>, String> {
+  Ok(
+    closes::items(service)
+      .await?
+      .iter()
+      .filter_map(|item| Some((item["id"].as_i64()?, closes::of(&item["labels"]))))
+      .collect(),
+  )
+}
+
+/// One pass: the machine's turn and the merged closes read, and each standing job marked by them. A test's ground
+/// reads nothing; a reading of the closes that fails marks no job merged.
 pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
   if crate::job_end::test_ground(vars) {
     return;
   }
 
+  let closes = match JobService::of(vars) {
+    Some(service) => closing(&service).await.unwrap_or_else(|why| {
+      eprintln!("machine turn: the items under a close were not read: {why}");
+
+      BTreeMap::new()
+    }),
+    None => BTreeMap::new(),
+  };
   let reading = Reading {
     parked: parked(),
     in_command: in_command(),
+    merged: Reading::merged_of(&closes),
   };
 
   if let Err(why) = mark(db, &reading).await {
@@ -246,8 +293,9 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
   }
 }
 
-/// Each running job marked by the reading, and every other job unmarked; answers the jobs whose mark changed,
-/// each turn of a mark told in one line of the log.
+/// Each running job marked by the reading, and every other job unmarked; each standing job marked merged where its
+/// item's close merged its commit. Answers the jobs whose marks changed, each turn of a mark told in one line of
+/// the log.
 pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>, Fault> {
   let mut changed = vec![];
 
@@ -274,6 +322,33 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
         job.id,
         if in_turn { "marked" } else { "unmarked" },
         job.item,
+      );
+    }
+
+    let merged = reading.merged.contains(&job.item) && job.state != "ended";
+
+    if merged != job.merged {
+      run(
+        db,
+        r#"UPDATE "jobs" SET "close_merged" = $2 WHERE "id" = $1"#,
+        vec![job.id.into(), merged.into()],
+      )
+      .await?;
+
+      if !changed.contains(&job.id) {
+        changed.push(job.id);
+      }
+
+      eprintln!(
+        "machine turn: job {} {} its agent's seat (item {}, run {run_name}): {}",
+        job.id,
+        if merged { "frees" } else { "holds" },
+        job.item,
+        if merged {
+          "its item's close merged its commit"
+        } else {
+          "its item's close no longer stands merged"
+        },
       );
     }
   }

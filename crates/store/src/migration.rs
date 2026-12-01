@@ -28,6 +28,7 @@ mod m20271201_000001_agent_named_only;
 mod m20271201_000002_repository_host;
 mod m20271201_000003_agent_kind;
 mod m20271201_000004_agent_labels;
+mod m20271201_000005_job_close_merged;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -112,6 +113,8 @@ pub const REPOSITORY_HOST: &str = m20271201_000002_repository_host::NAME;
 pub const AGENT_KIND: &str = m20271201_000003_agent_kind::NAME;
 /// The migration that gives every agent shown by its key alone its role's label.
 pub const AGENT_LABELS: &str = m20271201_000004_agent_labels::NAME;
+/// The migration that marks each job whose item carries a close that merged its commit.
+pub const JOB_CLOSE_MERGED: &str = m20271201_000005_job_close_merged::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -335,6 +338,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271201_000002_repository_host::Migration),
       Box::new(m20271201_000003_agent_kind::Migration),
       Box::new(m20271201_000004_agent_labels::Migration),
+      Box::new(m20271201_000005_job_close_merged::Migration),
     ]
   }
 

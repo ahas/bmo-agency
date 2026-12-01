@@ -3068,7 +3068,9 @@ or for a standing notice whose condition ended, is withdrawn with `DELETE /instr
 kind, event and code); the question a reply settled on its recommendation is read with `GET
 /questions/{questionId}` for its item; the items a held item waits on are read with `GET /items/{itemId}`; a job's shell hook reads the job's own item with `GET /items/{itemId}` where the job would write `STRUCTURE.md`, at the address and with the token the job's environment names (`docs/live-claude-guard.md`, 「The same hook keeps STRUCTURE.md the owner's」); the orderer is found by reading the item and the items it was raised from with `GET
 /items/{itemId}`, by their `raisedBy` field, else their `raised-by` label, up the chain; and for pull request reviews the job service's `GET /items` by the `pr` label,
-`POST /items`, `POST /items/{itemId}/notes` and `PATCH /items/{itemId}`; every few seconds, for a deployment that did not go live
+`POST /items`, `POST /items/{itemId}/notes` and `PATCH /items/{itemId}`; every few seconds, for the jobs whose
+item's close merged its commit (`docs/role-agents.md`, 「When an agent is busy」), the job service's `GET /items`
+with `label` `close-phase`; every few seconds, for a deployment that did not go live
 (`docs/agent-control.md`, 「A deployment's start and its end are told」), the progress record under the deploy
 root of every repository agency holds on this machine, the user manager's `systemctl --user is-active` for a
 run's unit, and that unit's journal through `journalctl --user`, its last lines and the testbed's event line

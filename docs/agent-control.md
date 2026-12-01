@@ -3576,7 +3576,7 @@ them run a browser, and whose a place is.
   - it can be used now (「An agent that cannot be used now」 below): nothing the system knows of keeps a run of
     it from going out;
   - it is free: no job naming it stands `starting` or `running` and no slot request is let in on it, a job
-    standing in the machine's turn aside, read as the launch reads it
+    standing in the machine's turn or with its item's commit merged aside, read as the launch reads it
     (`docs/role-agents.md`, 「When an agent is busy」);
     a role's cap is the number of its agents switched on, so a free agent always finds a slot of its role;
   - one open item at least could go on it: its queue is open and holds nothing, a checkout it may go to is free

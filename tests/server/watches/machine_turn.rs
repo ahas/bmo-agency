@@ -5,6 +5,7 @@
 //! the agents' route read it alike.
 
 use agency_server::order_run::dispatch::{self, Asked, Wanted};
+use agency_server::watches::closes;
 use agency_server::watches::machine_turn::{
   Reading, checkouts_by_name, in_command, mark, read_calls, released,
 };
@@ -277,6 +278,63 @@ async fn a_launch_is_refused_while_a_turn_is_on_the_model_and_goes_through_while
   let held = agency_server::queue::holds::held_checkouts(db).await.unwrap();
 
   assert!(held.contains(&"first".to_owned()), "{held:?}");
+}
+
+#[test]
+fn an_item_stands_merged_only_while_no_close_of_it_tests() {
+  let close =
+    |phase: &str| closes::of(&json!({ "close-phase:first": phase, "close-commit:first": "0123abcd" }));
+  let closes = [
+    (1, close("waiting-batch")),
+    (2, close("testing")),
+    (
+      3,
+      closes::of(&json!({
+        "close-phase:first": "waiting-batch", "close-commit:first": "0123abcd",
+        "close-phase:second": "testing", "close-commit:second": "4567cdef",
+      })),
+    ),
+  ]
+  .into();
+
+  assert_eq!(Reading::merged_of(&closes), [1].into());
+}
+
+/// a job whose item's close merged its commit frees its agent's seat while its verify turn is on the model, so a
+/// launch onto the agent goes through; a rework whose new close starts testing holds the seat again
+#[tokio::test]
+async fn a_job_whose_commit_is_merged_frees_its_agent_while_its_verify_turn_is_on_the_model() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let db = &ground.db;
+
+  deepseek_balance(&ground, 5.0).await;
+  repository(db, "first", "/checkouts/first", &[]).await;
+  repository(db, "second", "/checkouts/second", &[]).await;
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+  let agent = agents[0].name.as_str();
+
+  job(&scratch, 91, 101, "first", "running", agent).await;
+  agency_server::control::work::job_seat(&ground, 91, &ask(91, "/checkouts/first", agent))
+    .await
+    .unwrap()
+    .unwrap();
+  assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, BUSY);
+
+  // Its close merged its commit, and its verify turn is on the model: the agent is free.
+  let merged = Reading {
+    merged: [101].into(),
+    ..Reading::default()
+  };
+
+  assert_eq!(mark(db, &merged).await.unwrap(), vec![91]);
+  assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, FREE);
+
+  // A rework's close starts testing: the item stands merged no longer, and the job holds its seat again.
+  assert_eq!(mark(db, &Reading::default()).await.unwrap(), vec![91]);
+  assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, BUSY);
 }
 
 #[test]

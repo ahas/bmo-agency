@@ -45,8 +45,8 @@ Answer: `{"items": [...]}`, each agent with every field of its row, its `fallbac
 `carries` (whether a run stands let in on it now) and `busy` (whether it takes no other run now). An agent whose
 `busy` is false is free for an item even while it `carries` a job, so an item waits on an agent only while its
 `busy` is true. An agent is busy only while a turn of one of its jobs is on the model: a job under review, resting
-on its own background work, or running a shell command of its turn (its check, its tests, its close) leaves it
-free, and the new job takes a checkout of its own.
+on its own background work, running a shell command of its turn (its check, its tests, its close), or whose
+item's close merged its commit leaves it free, and the new job takes a checkout of its own.
 
 ## agency/role_agent_show
 

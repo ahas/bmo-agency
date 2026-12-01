@@ -161,7 +161,8 @@ never the model's name.
 - **Its most runs at once:** `mostRuns`, a whole number from 1, or none, which means no number of its own. It is
   how many turns its engine serves at once, and it holds work back in three places, none of which ends a run.
   Each counts turns going out on the model, never jobs that merely stand: a job under review, resting on its
-  own background work or in a shell command of its turn counts for none (`docs/role-agents.md`, 「When an agent
+  own background work or in a shell command of its turn counts for none, and a job whose item's close merged its
+  commit counts while its turn is on the model, though it holds no seat of its agent (`docs/role-agents.md`, 「When an agent
   is busy」).
   Where it names none and every address names a most, the addresses' mosts added up stand as its most here,
   and where both stand, the fewer (`docs/providers.md`, 「One model at several addresses」).

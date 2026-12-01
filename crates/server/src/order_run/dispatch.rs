@@ -903,9 +903,10 @@ pub async fn runs_let_in_on<C: ConnectionTrait>(db: &C, registration: &str) -> R
 }
 
 /// How many runs let in on a registration are at work now, each a turn on the model: a job standing in the
-/// machine's turn or under review counts for none (docs/own-llm.md, 「What a registration holds」).
+/// machine's turn or under review counts for none, and one whose item's close merged its commit counts while its
+/// turn is on the model (docs/own-llm.md, 「What a registration holds」).
 pub async fn runs_at_work_on<C: ConnectionTrait>(db: &C, registration: &str) -> Result<i64, Fault> {
-  count_on(db, registration, crate::watches::machine_turn::AT_WORK).await
+  count_on(db, registration, crate::watches::machine_turn::ON_MODEL).await
 }
 
 async fn count_on<C: ConnectionTrait>(db: &C, registration: &str, condition: &str) -> Result<i64, Fault> {
