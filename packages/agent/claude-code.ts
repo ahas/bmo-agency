@@ -285,8 +285,9 @@ function workerLine(run: HarnessRun): string[] {
 // server. Its system prompt replaces the CLI's own, nothing of this machine rides along but the one
 // MCP configuration it is handed, and a supervisor's program holds every tool of its own but the
 // line's denied list in bypass-permissions mode, the same in every run of every supervisor on every
-// road because the tools are the front of the cached prefix: owner-only work is the session's
-// judgement, not a lock (docs/launch-lines.md, 「What a line's program is allowed, by road」).
+// road because the tools are the front of the cached prefix: whose words a session answers is settled
+// before the turn, and what is the owner's alone is judged by the unit that owns the act, not by a
+// permission list in the line (docs/launch-lines.md, 「What a line's program is allowed, by road」).
 //
 // Standing in its pane the line is started as a person starts it and takes its rounds as they are
 // spoken to it; it keeps its slash commands, which it folds and clears with, and is handed the

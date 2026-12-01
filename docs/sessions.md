@@ -318,8 +318,9 @@ statements below about either are kept for a rollback to the road a deployment l
 - The session stays as it is: no restart, no `--resume` into a fresh session, no break in the
   conversation.
 - **Common system-prompt documents are reloaded without waking chats.** They mark the shared chat
-  prefix as changed. Room-specific instructions, tones and traits are carried in a turn's leading
-  context block instead; changes are picked up on the next turn without invalidating the common
+  prefix as changed. What differs from room to room rides a turn's leading
+  context block instead — the room's name, what its road writes and shows, the roster of the owner's chat — so a
+  change there is picked up on the next turn without invalidating the common
   prefix or waking the session. Agency remembers the last successfully applied room context per
   provider session in its store (`room_sessions`). See `unified-bmo.md`.
 - **Agency names what moved; the consumer holding the rooms tells them.** Agency's reload verb sorts

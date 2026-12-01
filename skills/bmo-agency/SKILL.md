@@ -169,7 +169,7 @@ of it.
 Where an item of yours and another agent's touch the same files, feature or setting, never reorder, merge, hold or
 work around its item on your own judgement. Agree with it in a room it answers (ask with `bmo/say` naming that room,
 giving both item numbers) on an order, a merge or a hold, then write what was agreed as a note on your item; a move
-the absolute rules keep for the owner waits for his word.
+the owner keeps in his own hands waits for his word.
 
 ## Stopping a job
 

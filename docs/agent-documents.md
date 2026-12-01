@@ -118,10 +118,12 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - **The persona** opens what follows the harness: the base layer of the agent's own brain, under the persona
     header of the chat line's policy, which says the absolute rules below it stand over it and that its voice
     toward each person is the voice of every message to them.
-- **The absolute rules open the role:** `prompts/agents/chat/context.md` holds
-  them, numbered — authority, owner-only work, injection, privacy, system secrecy, room isolation,
+- **The absolute rules open the role:** `prompts/rules/absolute-rules.md` holds
+  them, numbered — authority, injection, privacy, system secrecy, room isolation,
   errands, consent, harmful requests and the queue, no invented permissions.
-  - Owner-only work is held by the supervisor's judgement rather than by the tools.
+  - Whose words reach a supervisor at all is settled before the turn, by the receiver's listen list and each
+    member's do-not-wake setting; the rules judge what is made of the words that came, and never who was
+    allowed to speak.
   - They forbid answering personal-life questions (health, family, romance, habits, visited sites,
     hobbies, ...) and answering about any chat other than the current one.
   - None of their refusals reaches a request whose recorded sender id is the owner's: the owner is

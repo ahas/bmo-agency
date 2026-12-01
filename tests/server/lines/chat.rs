@@ -365,12 +365,12 @@ fn no_member_holds_the_owners_authority_in_a_room_and_no_block_carries_room_rule
   assert!(absolute.contains("settled before the turn by whether they wake you"), "{absolute}");
   assert!(!absolute.contains("CAPABILITIES do not reserve"), "{absolute}");
 
-  for gone in ["ROOM RULES", "GRANTS IN FORCE", "room_grant"] {
+  for gone in ["ROOM RULES", "GRANTS IN FORCE", "room_grant", "OWNER-ONLY WORK", "Under RESTRICTED"] {
     assert!(!absolute.contains(gone), "{gone}");
   }
 
   // The system's secrets open to the owner alone.
-  let secrecy = absolute.lines().find(|line| line.starts_with("5. SYSTEM SECRECY.")).unwrap();
+  let secrecy = absolute.lines().find(|line| line.starts_with("4. SYSTEM SECRECY.")).unwrap();
 
   assert!(
     secrecy.contains("The owner's own question is the exception and is answered."),
