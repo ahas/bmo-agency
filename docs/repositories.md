@@ -87,11 +87,11 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **The first call removes nothing.** It answers what the removal would take, the repository and every checkout
   of it, base, support and node, each with its path, node and the job holding it, together with a confirmation
   token and when the token lapses, ten minutes on (`policy/workers.toml`).
-- **The second call names the token** and removes the repository, its node checkouts' rows and its support
-  checkouts' with it. The token is used once and stands for one repository, one caller and the checkouts the
-  first call listed: a token that is unknown, lapsed, another repository's or another caller's, or one whose
-  checkouts have changed since, is refused 409 `confirmation-mismatch`, and the caller starts again with a first
-  call.
+- **The second call names the token** and removes the repository, its node checkouts' rows, its support
+  checkouts' with it and the base prompt it chooses under its checkout key. The token is used once and
+  stands for one repository, one caller and the checkouts the first call listed: a token that is unknown,
+  lapsed, another repository's or another caller's, or one whose checkouts have changed since, is refused
+  409 `confirmation-mismatch`, and the caller starts again with a first call.
 - **A job holding one of its checkouts refuses either call** 409 `conflict`, naming the checkout.
 - **An account or an organisation unit removed for good** takes its repositories without this step, since that
   removal is the administrator's alone and its count answers first what it takes (「An organisation's

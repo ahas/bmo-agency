@@ -16,9 +16,10 @@ use sea_orm::{ConnectionTrait, DatabaseTransaction, TransactionTrait};
 use serde_json::{Map, Value, json};
 
 use super::fault::{Fault, refused};
-use super::sessions::{agent_row, ask_agent_resets, asked_by, awake_agents, carry_out_waiting};
+use super::sessions::{agent_row, ask_agent_resets, asked_by, carry_out_waiting};
 use super::{Call, Refused, Route, answer};
 use crate::now_ms;
+use crate::places::checkout_of_key;
 use crate::text::{grouped, length};
 use store::{all, one, run};
 
@@ -86,10 +87,16 @@ async fn namers<C: ConnectionTrait>(db: &C, prompt: &str) -> Result<Vec<(String,
   .collect()
 }
 
+// The name a stored chooser is read under: a repository's choice stands under its checkout's key, while a
+// person reads it by the repository's name.
+fn shown(agent: &str) -> &str {
+  checkout_of_key(agent).unwrap_or(agent)
+}
+
 // Why a prompt cannot be removed, naming every agent that chooses it and every account that names it.
 fn in_use(choosing: &[String], naming: &[String]) -> String {
   let words = &CONTROL_WORDS.base_prompts;
-  let listed = |names: &[String]| names.join(", ");
+  let listed = |names: &[String]| names.iter().map(|one| shown(one)).collect::<Vec<_>>().join(", ");
 
   match (choosing.is_empty(), naming.is_empty()) {
     (false, true) => fill_marks(&words.in_use, &[("agents", &listed(choosing))]),
@@ -111,8 +118,18 @@ async fn chosen<C: ConnectionTrait>(db: &C, agent: &str) -> Result<Option<String
   )
 }
 
-/// The name an agent is shown under, or the name itself.
+/// The name an agent is shown under, or the name itself: a repository by its row's label, a supervisor by
+/// its own.
 async fn label_of<C: ConnectionTrait>(db: &C, agent: &str) -> Result<String, Refused> {
+  if let Some(repository) = checkout_of_key(agent) {
+    let label = crate::repositories::named(db, repository)
+      .await?
+      .and_then(|repository| repository.label)
+      .filter(|label| !label.trim().is_empty());
+
+    return Ok(label.unwrap_or_else(|| repository.to_owned()));
+  }
+
   let row = agent_row(db, agent).await?;
   let label: Option<String> = row.as_ref().map(|row| row.try_get("", "label")).transpose()?.flatten();
 
@@ -315,31 +332,32 @@ impl Change<'_> {
     Ok(())
   }
 
-  // Which agents may choose a prompt: a worker of its own and an agent whose turns its settings' pieces
-  // make. A support worker takes its base's choice.
+  // Which agents may choose a prompt, each named by the key its choice stands under: a supervisor whose
+  // turns its settings' pieces make, by its name, and a repository, by its checkout's key. A support
+  // checkout is chosen for by its repository; a repository's bare name chooses nothing, so a supervisor's
+  // choice of the same name never reaches a repository's runs.
   async fn may_choose(&self, agent: &str) -> Result<bool, Refused> {
+    if let Some(repository) = checkout_of_key(agent) {
+      return Ok(crate::repositories::exactly_named(self.db, repository).await?.is_some());
+    }
+
     let Some(row) = agent_row(self.db, agent).await? else {
       return Ok(false);
     };
-    let kind: String = row.try_get("", "kind")?;
-    let support_of: Option<String> = row.try_get("", "support_of")?;
     let pieces = crate::conversational::Settings::of(&row)
       .map_err(Refused::from)?
       .is_some_and(|settings| settings.shape == crate::conversational::Shape::Pieces);
 
-    Ok((kind == "worker" && support_of.is_none()) || pieces)
+    Ok(pieces)
   }
 
-  // Every session a choice reaches: the agent's own, and a worker's support workers', which run on its
-  // choice.
+  // Every session a choice reaches: a supervisor's own, and a repository's base checkout and its support
+  // checkouts', which run on the repository's choice.
   async fn reset_reached(&mut self, agent: &str) -> Result<(), Refused> {
-    let mut reached = vec![agent.to_owned()];
-
-    for row in awake_agents(self.db).await? {
-      if row.try_get::<Option<String>>("", "support_of")?.as_deref() == Some(agent) {
-        reached.push(row.try_get("", "name")?);
-      }
-    }
+    let reached = match checkout_of_key(agent) {
+      Some(repository) => crate::queue::workers::checkouts_of(self.db, repository).await?,
+      None => vec![agent.to_owned()],
+    };
 
     for one in reached {
       self.tell |=

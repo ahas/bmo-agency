@@ -7,6 +7,7 @@ use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde_json::json;
 use store::{Fault, run};
 
+use super::checkout_key;
 use super::locks::{lock_path, pane_lock_path, try_hold};
 use super::{Ground, dev};
 use crate::queue::orderer::JobService;
@@ -146,6 +147,15 @@ pub async fn rename_rows(db: &DatabaseConnection, from: &str, to: &str) -> Resul
     )
     .await?;
   }
+
+  // The repository's base prompt choice stands under its checkout's key, which names the repository
+  // alone, not a support worktree or a node checkout of it.
+  run(
+    &writing,
+    r#"UPDATE "agent_base_prompts" SET "agent" = $2 WHERE "agent" = $1"#,
+    vec![checkout_key(from).into(), checkout_key(to).into()],
+  )
+  .await?;
 
   run(
     &writing,

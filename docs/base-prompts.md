@@ -128,8 +128,11 @@ flowchart TD
 
 ## Where it is kept
 
-- **In agency's store** (`base_prompts`, `claude_accounts`):
+- **In agency's store** (`base_prompts`, `agent_base_prompts`, `claude_accounts`):
   - the base prompts: name, label, text, and when and by whom each was last saved;
+  - the choices, one prompt to a chooser, each kept under the chooser's key: a supervisor's own name, or
+    a repository's checkout key `checkout_<name>`; no name holds an underscore, so no supervisor's or
+    repository's name is ever read as a key;
   - each account's base, a field of the account's own row, empty where it names none.
 - **A save overwrites:** a prompt saved replaces its label and text, a prompt removed is gone, and an
   account's base changed replaces the one it named. No earlier value is kept anywhere, so nothing can be
@@ -140,6 +143,12 @@ flowchart TD
 
 - **Who may change them:** the owner, through the prompt-document routes (`docs/api.md`,
   「prompt-documents」).
+- **A choice names its chooser by the key its choice stands under:** a pieces-shape supervisor by its
+  name, and a repository by its checkout key; a support checkout, a role agent and any other name choose
+  nothing of their own. The routes answer every chooser under the key it is named by, with its label
+  beside it, so the key read from one is the key a change gives back. A repository's rename moves its
+  choice with its row (`docs/worker-slots.md`, 「A renamed repository」), and its removal takes the choice
+  away with the row (`docs/repositories.md`, 「Removing a repository」).
 - **What a save is held to,** each refusal a status code with one English sentence and nothing of that save
   written; the name's pattern and the bounds are the policy's:
   - a name of lowercase letters, digits and hyphens beginning with a letter, at most 40 characters,

@@ -58,6 +58,12 @@ async fn count(scratch: &Scratch, name: &str) -> i64 {
     .await
 }
 
+async fn choice(scratch: &Scratch, key: &str) -> i64 {
+  scratch
+    .count(r#"SELECT COUNT(*) FROM "agent_base_prompts" WHERE "agent" = $1"#, vec![key.into()])
+    .await
+}
+
 // A tool host on the socket given answering session records to the issuer token alone: one of the owner's
 // supervisors, holding the capability, a job's, holding none, and two supervisors' issued without it.
 fn session_host(socket: &Path) {
@@ -108,6 +114,14 @@ async fn a_removal_answers_what_goes_and_removes_only_at_the_call_naming_its_tok
   repository(scratch.db(), "free", "/checkouts/free", &[]).await;
   repository(scratch.db(), "other", "/checkouts/other", &[]).await;
   repository(scratch.db(), "held", "/checkouts/held", &[]).await;
+  // Each repository chose a base prompt under its checkout key; the removal takes its own choice with it.
+  scratch
+    .run(
+      r#"INSERT INTO "agent_base_prompts" ("agent", "prompt")
+         VALUES ('checkout_free', 'p'), ('checkout_other', 'p')"#,
+      vec![],
+    )
+    .await;
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
@@ -157,6 +171,8 @@ async fn a_removal_answers_what_goes_and_removes_only_at_the_call_naming_its_tok
   assert!(removed.status.success(), "{}", said(&removed));
   assert!(said(&removed).contains("removed free"), "{}", said(&removed));
   assert_eq!(count(&scratch, "free").await, 0);
+  assert_eq!(choice(&scratch, "checkout_free").await, 0, "its base prompt choice went with the row");
+  assert_eq!(choice(&scratch, "checkout_other").await, 1, "another repository's choice stands");
 
   let gone = remove(port, home, data, None, &["free", "--confirm", &token]);
 

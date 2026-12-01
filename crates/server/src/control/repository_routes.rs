@@ -16,7 +16,7 @@ use super::claude_accounts::Judging;
 use super::{Call, Refused, Route, agent_sampling, answer};
 use crate::access::Acting;
 use crate::now_ms;
-use crate::places::Ground;
+use crate::places::{Ground, checkout_key};
 use crate::queue::settings;
 use crate::queue::workers::{self, Worker, WorkerRemoved};
 use crate::repositories::{self, Repository};
@@ -759,9 +759,15 @@ pub(super) async fn held_checkout(ground: &Ground, name: &str) -> Result<Option<
   Ok(None)
 }
 
-/// A repository taken away with its node checkouts' rows, its support checkouts' going with its row, and its
-/// removal published.
+/// A repository taken away with its node checkouts' rows, its support checkouts' going with its row, its base
+/// prompt choice going with it, and its removal published.
 pub(super) async fn take_away(ground: &Ground, name: &str) -> Result<(), Refused> {
+  run(
+    &ground.db,
+    r#"DELETE FROM "agent_base_prompts" WHERE "agent" = $1"#,
+    vec![checkout_key(name).into()],
+  )
+  .await?;
   run(
     &ground.db,
     r#"DELETE FROM "repository_node_checkouts" WHERE "repository" = $1"#,

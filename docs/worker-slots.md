@@ -274,10 +274,11 @@
   holds its job lock or its pane lock, it is put off to the next pass, so a job running at the switch ends under
   the name it began with.
 - **Its row and every record of its checkouts move in one write:** the row, its support and node checkouts,
-  the supervisors working in it, and the assignments, jobs, lent repositories, runs, run clocks, logs and slot
-  requests naming one of its checkouts, a support worktree or a node checkout by its new repository name with its
-  own mark kept. A name another repository or one of its checkouts stands under is refused, and nothing moves;
-  a supervisor of the same name is no clash (`docs/agents.md`, 「Two axes」).
+  the supervisors working in it, the base prompt it chooses under its checkout key, and the assignments,
+  jobs, lent repositories, runs, run clocks, logs and slot requests naming one of its checkouts, a support
+  worktree or a node checkout by its new repository name with its own mark kept. A name another repository or
+  one of its checkouts stands under is refused, and nothing moves; a supervisor of the same name is no clash
+  (`docs/agents.md`, 「Two axes」).
 - **Then its checkouts' workbenches move** to their new names, where nothing stands there yet; its herdr
   workspace under the earlier name is closed on the heads' pass, and its head stands under the new one. The
   checkout's path stays where it is.

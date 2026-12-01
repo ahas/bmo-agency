@@ -1,12 +1,14 @@
-//! The base prompts an account names (docs/base-prompts.md, 「Saving」): a prompt an account names is
-//! listed with the account, cannot be removed while it does, and an account names a prompt that is kept
-//! or none. Saving the text of a base an account names asks no reset for the account.
+//! The base prompts an account names and the agents choose (docs/base-prompts.md, 「Saving」): a prompt
+//! an account names is listed with the account, cannot be removed while it does, and an account names a
+//! prompt that is kept or none. Saving the text of a base an account names asks no reset for the
+//! account. A repository chooses under its checkout key alone, beside a supervisor's own choice of the
+//! same name, and a save of the text reaches every checkout of the repository that chose.
 
 use agency_server::control::claude_account_changes::{self as changes, BasePromptGiven, CredentialGiven};
 use agency_server::control::claude_accounts::accounts;
 use serde_json::{Value, json};
 
-use crate::support::rows::repository;
+use crate::support::rows::{repository, supervisor};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -31,6 +33,17 @@ async fn patch(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) 
     .unwrap();
 
   (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+}
+
+/// One chooser's change to a document, `prompt` named or null to clear the choice.
+async fn choose(port: u16, token: &str, document: &str, agent: &str, prompt: Value) -> (u16, Value) {
+  patch(
+    port,
+    token,
+    &format!("/prompt-documents/{document}"),
+    json!({ "action": "choose", "agent": agent, "prompt": prompt }),
+  )
+  .await
 }
 
 fn directory(home: &std::path::Path) -> CredentialGiven {
@@ -270,4 +283,163 @@ async fn saving_the_text_of_a_base_an_account_names_asks_no_reset_for_the_accoun
 
   assert!(asked > 0);
   assert_eq!(for_account, 0);
+}
+
+// A repository chooses under its checkout key alone: the bare name of a repository no supervisor holds
+// chooses nothing, a key no repository holds chooses nothing, and a pieces-shape supervisor of the same
+// name keeps its own choice beside the repository's, each row under its own key.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repository_chooses_under_its_checkout_key_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+
+  create(port, token, "harness-base").await;
+  create(port, token, "other-base").await;
+  repository(
+    scratch.db(),
+    "w",
+    &home.path().join("w").to_string_lossy(),
+    &[("label", "W repo".into())],
+  )
+  .await;
+
+  // The repository's bare name is no chooser while it is no supervisor; its checkout key is.
+  let (status, refused) = choose(port, token, "harness-base", "w", json!("harness-base")).await;
+
+  assert_eq!(status, 400);
+  assert_eq!(refused["error"], "This agent does not choose a base prompt: w");
+
+  let (status, answer) = choose(port, token, "harness-base", "checkout_w", json!("harness-base")).await;
+
+  assert_eq!(status, 200, "{answer}");
+  assert_eq!(answer["choices"]["checkout_w"], "harness-base");
+
+  let prompt = answer["prompts"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|item| item["name"] == "harness-base")
+    .unwrap();
+
+  assert_eq!(prompt["choosers"], json!([{ "agent": "checkout_w", "label": "W repo" }]));
+
+  // A key no repository holds chooses nothing.
+  let (status, refused) =
+    choose(port, token, "harness-base", "checkout_nowhere", json!("harness-base")).await;
+
+  assert_eq!(status, 400);
+  assert_eq!(refused["error"], "This agent does not choose a base prompt: checkout_nowhere");
+
+  // A pieces-shape supervisor of the one name chooses under its bare name, beside the repository's row.
+  supervisor(scratch.db(), "w", &[("session_scope", "room".into()), ("turn_shape", "pieces".into())]).await;
+
+  let (status, answer) = choose(port, token, "other-base", "w", json!("other-base")).await;
+
+  assert_eq!(status, 200, "{answer}");
+  assert_eq!(answer["choices"]["w"], "other-base");
+  assert_eq!(
+    answer["choices"]["checkout_w"], "harness-base",
+    "the repository's choice stands untouched"
+  );
+
+  // While the repository chooses it, the prompt cannot be removed, and the refusal names the repository.
+  let (status, refused) =
+    patch(port, token, "/prompt-documents/harness-base", json!({ "action": "remove" })).await;
+
+  assert_eq!(status, 400);
+  assert_eq!(refused["error"], "It cannot be removed while agents choose it: w");
+
+  // Clearing the choice by its key takes the row, and the freed prompt goes.
+  let (status, answer) = choose(port, token, "harness-base", "checkout_w", Value::Null).await;
+
+  assert_eq!(status, 200, "{answer}");
+  assert!(answer["choices"].get("checkout_w").is_none());
+
+  let (status, _) =
+    patch(port, token, "/prompt-documents/harness-base", json!({ "action": "remove" })).await;
+
+  assert_eq!(status, 200);
+}
+
+// A save of the text a repository chose asks afresh of its base checkout and of its support checkouts,
+// which all run on the repository's choice.
+#[tokio::test(flavor = "multi_thread")]
+async fn saving_a_base_a_repository_chose_reaches_every_checkout_of_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+
+  create(port, token, "harness-base").await;
+  repository(
+    scratch.db(),
+    "w",
+    &home.path().join("w").to_string_lossy(),
+    &[("support_count", 3i64.into())],
+  )
+  .await;
+
+  let (status, answer) = patch(
+    port,
+    token,
+    "/prompt-documents/harness-base",
+    json!({ "action": "choose", "agent": "checkout_w", "prompt": "harness-base" }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{answer}");
+
+  // The base and one support checkout keep a session each; a node checkout of the same repository keeps none.
+  agency_server::worker_session::records::record(
+    scratch.db(),
+    "w",
+    "claude-opus-5-5",
+    "",
+    "session-base",
+    None,
+    None,
+  )
+  .await
+  .unwrap();
+  agency_server::worker_session::records::record(
+    scratch.db(),
+    "w-w2",
+    "claude-opus-5-5",
+    "",
+    "session-support",
+    None,
+    None,
+  )
+  .await
+  .unwrap();
+
+  let (status, answer) = patch(
+    port,
+    token,
+    "/prompt-documents/harness-base",
+    json!({ "action": "save", "text": "You are {{model}}, revised." }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{answer}");
+
+  for agent in ["w", "w-w2"] {
+    let asked = scratch
+      .count(r#"SELECT COUNT(*) FROM "session_resets" WHERE "agent" = $1"#, vec![agent.into()])
+      .await;
+
+    assert!(asked > 0, "{agent} keeps a session on the chose base");
+  }
 }

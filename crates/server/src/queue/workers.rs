@@ -6,7 +6,7 @@
 use policy::workers::WORKERS;
 use sea_orm::{DatabaseConnection, QueryResult};
 use serde::Serialize;
-use store::all;
+use store::{all, one};
 
 use crate::Refusal;
 use crate::events::Event;
@@ -306,6 +306,29 @@ pub async fn workers_in<C: sea_orm::ConnectionTrait>(db: &C) -> Result<Vec<Strin
     names.push(base.name.clone());
     names.extend(supports(&repository, &base, &recorded, &nodes).into_iter().map(|worker| worker.name));
   }
+
+  Ok(names)
+}
+
+/// One repository's checkouts, by name: the base under the repository's own name, then its support worktrees
+/// by slot, then its node checkouts; nothing for a name no repository row holds.
+pub async fn checkouts_of<C: sea_orm::ConnectionTrait>(
+  db: &C,
+  repository: &str,
+) -> Result<Vec<String>, Refusal> {
+  let Some(row) =
+    one(db, r#"SELECT * FROM "repositories" WHERE "name" = $1"#, vec![repository.into()]).await?
+  else {
+    return Ok(vec![]);
+  };
+  let repository = Repository::of(&row)?;
+  let base = Worker::base(&repository);
+  let recorded = all(db, RECORDED, vec![]).await?;
+  let nodes =
+    all(db, r#"SELECT * FROM "repository_node_checkouts" ORDER BY "repository", "node""#, vec![]).await?;
+  let mut names = vec![base.name.clone()];
+
+  names.extend(supports(&repository, &base, &recorded, &nodes).into_iter().map(|worker| worker.name));
 
   Ok(names)
 }

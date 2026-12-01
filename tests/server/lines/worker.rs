@@ -1,5 +1,6 @@
 //! The job worker's line: an account naming a base prompt hands the worker a whole system prompt of its
-//! own with the worker's rules after it, and an account naming none hands the platform's harness opening
+//! own with the worker's rules after it, a repository's choice read under its checkout key hands over the
+//! base it chose, and an account naming none with no choice made hands the platform's harness opening
 //! with the same rules after it (docs/base-prompts.md, 「What each agent is sent」).
 
 use std::collections::{BTreeMap, HashMap};
@@ -18,7 +19,7 @@ use agency_server::places::Ground;
 use harness_providers::Machine;
 use sea_orm::Value;
 
-use crate::support::rows::repository;
+use crate::support::rows::{repository, supervisor};
 use crate::support::scratch::Scratch;
 
 // No line sets the share of its model's window a session compacts at: a chat, an editor, a gate and a
@@ -504,5 +505,59 @@ async fn a_run_on_a_registration_naming_its_languages_is_told_them_after_the_sta
 
     assert!(!rules.contains("The languages this run writes its results in"), "{rules}");
     assert_ne!(other.rules, narrow.rules);
+  }
+}
+
+// A run of a repository opens on the base its repository chose, kept under the repository's checkout
+// key, its base checkout and a support checkout alike; a pieces supervisor of the same name keeps its
+// own choice under its bare name and never leaks into the repository's runs (docs/base-prompts.md,
+// 「What a base prompt is」).
+#[tokio::test]
+async fn a_repository_run_opens_on_the_base_chosen_under_its_checkout_key() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  scratch
+    .run(
+      r#"INSERT INTO "base_prompts" ("name", "label", "text")
+         VALUES ('repo-base', 'Repository base', 'You are the repository base.'),
+                ('sup-base', 'Supervisor base', 'You are the supervisor base.')"#,
+      vec![],
+    )
+    .await;
+  repository(scratch.db(), "apart", "/work", &[("support_count", 3i64.into())]).await;
+  supervisor(
+    scratch.db(),
+    "apart",
+    &[("session_scope", "room".into()), ("turn_shape", "pieces".into())],
+  )
+  .await;
+  scratch
+    .run(
+      r#"INSERT INTO "agent_base_prompts" ("agent", "prompt")
+         VALUES ('checkout_apart', 'repo-base'), ('apart', 'sup-base')"#,
+      vec![],
+    )
+    .await;
+
+  let ground = ground(&scratch, &home).await;
+  let trees = Trees::of(&ground);
+  let directory = account(
+    "main",
+    Credential::Directory {
+      home: home.path().join("main"),
+    },
+    None,
+  );
+
+  for checkout in ["apart", "apart-w2"] {
+    let run = worker_run(&ground, &trees, Some(checkout), Some(&directory), "claude-opus-5", "/work")
+      .await
+      .unwrap();
+    let whole = run.system_prompt.expect("the repository's choice stands where the program's would");
+    let text = std::fs::read_to_string(&whole).unwrap();
+    let rules = std::fs::read_to_string(&run.rules).unwrap();
+
+    assert_eq!(text, format!("You are the repository base.\n\n{rules}"), "{checkout} runs on the base");
   }
 }

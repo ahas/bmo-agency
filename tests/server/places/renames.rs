@@ -51,6 +51,15 @@ async fn a_rename_moves_the_row_every_record_of_its_checkouts_and_its_workbench(
       vec![],
     )
     .await;
+  // The repository's base prompt choice stands under its checkout key; a supervisor's choice of the old
+  // name and another repository's choice stand under their own keys and stay.
+  scratch
+    .run(
+      r#"INSERT INTO "agent_base_prompts" ("agent", "prompt")
+         VALUES ('checkout_infra', 'p'), ('infra', 'p'), ('infra2', 'p')"#,
+      vec![],
+    )
+    .await;
   std::fs::create_dir_all(workbench(&ground, "infra")).unwrap();
   std::fs::write(workbench(&ground, "infra").join("kept"), "kept").unwrap();
 
@@ -75,6 +84,20 @@ async fn a_rename_moves_the_row_every_record_of_its_checkouts_and_its_workbench(
   let logged = store::one(db, r#"SELECT "agent" FROM "agent_log""#, vec![]).await.unwrap().unwrap();
 
   assert_eq!(logged.try_get::<String>("", "agent").unwrap(), "core");
+
+  let choices: Vec<String> =
+    store::all(db, r#"SELECT "agent" FROM "agent_base_prompts" ORDER BY "agent""#, vec![])
+      .await
+      .unwrap()
+      .iter()
+      .map(|row| row.try_get::<String>("", "agent").unwrap())
+      .collect();
+
+  assert_eq!(
+    choices,
+    ["checkout_core", "infra", "infra2"],
+    "the choice follows its repository, the rest stay"
+  );
   assert_eq!(std::fs::read_to_string(workbench(&ground, "core").join("kept")).unwrap(), "kept");
   assert!(!workbench(&ground, "infra").exists());
 
