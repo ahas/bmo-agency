@@ -32,6 +32,7 @@ mod m20271201_000005_job_close_merged;
 mod m20271201_000006_support_per_launch;
 mod m20271202_000001_account_names_per_owner;
 mod m20271202_000002_agent_declarations;
+mod m20271202_000003_declaration_editable;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -124,6 +125,8 @@ pub const SUPPORT_PER_LAUNCH: &str = m20271201_000006_support_per_launch::NAME;
 pub const ACCOUNT_NAMES_PER_OWNER: &str = m20271202_000001_account_names_per_owner::NAME;
 /// The migration that marks an agent row as a declaration rather than a seat.
 pub const AGENT_DECLARATIONS: &str = m20271202_000002_agent_declarations::NAME;
+/// The migration that gives a declaration its editable switch and an agent the declaration it was given of.
+pub const DECLARATION_EDITABLE: &str = m20271202_000003_declaration_editable::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -351,6 +354,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271201_000006_support_per_launch::Migration),
       Box::new(m20271202_000001_account_names_per_owner::Migration),
       Box::new(m20271202_000002_agent_declarations::Migration),
+      Box::new(m20271202_000003_declaration_editable::Migration),
     ]
   }
 

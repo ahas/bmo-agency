@@ -46,15 +46,11 @@ pub struct AgentRole {
 }
 
 impl AgentRole {
-  /// The most of an account's runs of this role that go at once: the agents it may take — its own, and the
-  /// seats of `units`, the units of its path — that are switched on (docs/role-slots.md, 「Accounts」).
-  /// `account` is the account id as the slot's line holds it, in digits.
-  pub fn cap_for(&self, account: Option<&str>, units: &[i64]) -> i64 {
-    self
-      .agents
-      .iter()
-      .filter(|agent| agent.enabled && agent.may_take(account, units))
-      .count() as i64
+  /// The most of an account's runs of this role that go at once: the agents it may take, its own, that are
+  /// switched on (docs/role-slots.md, 「Accounts」). `account` is the account id as the slot's line holds it, in
+  /// digits.
+  pub fn cap_for(&self, account: Option<&str>) -> i64 {
+    self.agents.iter().filter(|agent| agent.enabled && agent.may_take(account)).count() as i64
   }
 
   /// Whether its switched-on agents all name no road, so a run of it follows the supervisor that asks it

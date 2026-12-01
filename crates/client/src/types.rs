@@ -1146,50 +1146,27 @@ pub struct SupplyProvider {
   pub from: Option<String>,
 }
 
-/// One agent's road in a sign-up composition.
+/// The declarations of one link, the platform's or a unit's (docs/role-agents.md, 「The agents an account is given」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct CompositionRoad {
-  /// None, with no model, for the road of the role's own agent of no account.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub provider: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub model: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub effort: Option<String>,
+pub struct Declarations {
+  /// `platform` or `unit:<id>`.
+  pub link: String,
+  /// Whether the caller writes this link's declarations.
+  pub writable: bool,
+  /// Each declaration, the oldest first, in the order people's seats are numbered by.
+  pub items: Vec<RoleAgent>,
 }
 
-/// What stands of one role in a sign-up composition for a subject.
+/// A declaration made: the unit declaring it, none for the platform's, its role, and the fields an agent's add takes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct CompositionRole {
+pub struct DeclarationAsk {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub unit: Option<i64>,
   pub role: String,
-  /// Whether the role is off for the people under the subject.
-  pub off: bool,
-  /// The roads of the agents a person is given of it, none for the platform's rule.
-  pub agents: Option<Vec<CompositionRoad>>,
-  /// The link that said the agents, where one did.
-  pub from: Option<String>,
-}
-
-/// A sign-up composition as it stands for a unit or a person, with the subject's own link where the caller reads
-/// it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SignupComposition {
-  /// `unit:<id>` or `person:<user>`.
-  pub subject: String,
-  pub roles: Vec<CompositionRole>,
-  /// The subject's own link as the delegation chain answers it to the caller: its `value`, `delegation`,
-  /// `lockedBy` and `writable`.
-  pub own: Option<Value>,
-}
-
-/// A link's sign-up composition written: `{ roles: { <role>: { off, agents } } }`, or null to follow above.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SignupCompositionAsk {
-  pub value: Option<Value>,
+  #[serde(flatten)]
+  pub fields: RoleAgentChange,
 }
 
 /// One model of a provider as the chain stands for a subject: whether a link withholds it, and the outermost
@@ -4382,6 +4359,12 @@ pub struct RoleAgent {
   /// a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch
   #[serde(default)]
   pub declared: bool,
+  /// for a declaration, whether the people given an agent of it may change that agent
+  #[serde(default = "editable_by_default")]
+  pub editable: bool,
+  /// the declaration an agent was given of, null for one given of none
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub declared_from: Option<String>,
   /// whether its runs keep their sessions
   pub sessions: RoleSessions,
   /// its compaction threshold, or null where the ratio its provider declares stands
@@ -4522,6 +4505,8 @@ pub struct RoleAgentChange {
   pub named_only: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub declared: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub editable: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub sessions: Option<RoleSessions>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
@@ -5910,4 +5895,9 @@ pub struct RemoveSupervisorAccount {
   pub supervisor: String,
   /// the chat service's key
   pub service: String,
+}
+
+// A declaration lets its people change the agents given of it unless it says otherwise.
+fn editable_by_default() -> bool {
+  true
 }

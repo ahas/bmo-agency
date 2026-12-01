@@ -97,7 +97,9 @@ seeds. The other crates and the server reach the store only through it.
     is or none, its roads in order (`roads`, a JSON list, each a provider, the account where the provider holds
     logins, a model, and the effort, thinking, answer ceiling and advisor there; empty where it holds none),
     whether it is switched on, whether it is held for the runs that name it alone (`named_only`), whether it is a
-    declaration rather than a seat (`declared`),
+    declaration rather than a seat (`declared`), filed then under the unit declaring it or none for the platform's,
+    whether the people given an agent of it may change that agent (`editable`), the declaration a seat was given of
+    or none (`declared_from`),
     whether its kept session is kept warm, whether its runs keep their sessions, its compaction threshold or none,
     whether it follows the supervisor that asks its run or none for its role's setting, and the prompt, bundles
     and skills it lays over
@@ -115,8 +117,7 @@ seeds. The other crates and the server reach the store only through it.
   - the units' nodes: `unit_nodes`, one row a unit and a node it holds, with when it was given
     (`docs/person-nodes.md`, 「An organisation's nodes」);
   - the role slots: `role_slot_requests`, one row a slot request with its lease — the account it belongs to or
-    none, the `units` of that account's path as the chain answered them when the ask was made, which say the
-    seats it may take and the cap it counts (the deployment's own ask keeps none), the one agent it asks to be
+    none, which says the seats it may take and the cap it counts, the one agent it asks to be
     let in on, `agent_wanted`, where its asker named one, its title and the supervisor that asked it where its
     asker named them, the agent it was let in on, its `seat`, what it is
     bound to, the role session among it, whether the line has seen its bound run standing, and who gave it

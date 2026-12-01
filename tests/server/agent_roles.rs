@@ -66,6 +66,8 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     keeps_cache: false,
     named_only: false,
     declared: false,
+    editable: true,
+    declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,
     prompt: None,
@@ -155,7 +157,6 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
   };
   let deployment = |administrator: Option<i64>| Launcher {
     account: None,
-    units: Vec::new(),
     administrator,
   };
   let owners = filed("owners", Some(1), None);
@@ -174,7 +175,6 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
   // A person's launch takes neither the administrator's seat nor the deployment's own.
   let persons = Launcher {
     account: Some(60),
-    units: Vec::new(),
     administrator: Some(1),
   };
 
@@ -214,16 +214,16 @@ fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration()
     name: "platform-coder".to_owned(),
     owner_account: None,
     declared: true,
+    editable: true,
+    declared_from: None,
     ..seat.clone()
   };
   let administrators = Launcher {
     account: Some(1),
-    units: Vec::new(),
     administrator: Some(1),
   };
   let deployment = Launcher {
     account: None,
-    units: Vec::new(),
     administrator: Some(1),
   };
 
@@ -253,11 +253,12 @@ fn an_agent_held_for_named_runs_is_no_candidate_for_a_model_launch() {
   let free = agency_server::role_agents::RoleAgent {
     named_only: false,
     declared: false,
+    editable: true,
+    declared_from: None,
     ..held.clone()
   };
   let person = Launcher {
     account: Some(60),
-    units: Vec::new(),
     administrator: Some(1),
   };
 

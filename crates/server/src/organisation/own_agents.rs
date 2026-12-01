@@ -1,6 +1,5 @@
-//! A person's own agents (docs/role-agents.md, 「A person's own agents」): the set their organisation supplies — the
-//! sign-up composition resolved for them, each seat on the road it names or on the road of its role's agent of no
-//! account — and the person's own changes laid over it: agents of their own added, a road chosen, a supplied agent
+//! A person's own agents (docs/role-agents.md, 「A person's own agents」): the set the declarations of their path
+//! supply, each seat on its declaration's road and carrying its settings, and the person's own changes laid over it: agents of their own added, a road chosen, a supplied agent
 //! switched off. Each change a person may make is a setting of the delegation chain, allowed or locked by their
 //! organisation; a supplied agent is put back as it was supplied whatever the chain says.
 
@@ -68,10 +67,20 @@ pub async fn may_choose_road(ground: &Ground, person: i64) -> Result<Permission,
 pub struct Supplied {
   pub role: String,
   pub name: String,
-  /// Its road: the composition's, else the role's agent of no account's; none where the seat follows its asker.
+  /// Its road: its declaration's; none where the seat follows its asker.
   pub road: Option<Road>,
-  /// The link whose composition supplied it, none for the platform's own rule.
+  /// The link that declared it.
   pub from: Option<String>,
+  /// The declaration it is given of, whose settings a seat made of it carries.
+  pub declaration: RoleAgent,
+}
+
+impl Supplied {
+  /// Whether the person may change the seat: its declaration lets them (docs/role-agents.md, 「The agents an
+  /// account is given」).
+  pub fn editable(&self) -> bool {
+    self.declaration.editable
+  }
 }
 
 /// The road an agent stands on, none where it names none.
@@ -89,49 +98,43 @@ pub struct RoleSupply {
   pub off: bool,
   pub off_from: Option<String>,
   pub supplied: Vec<Supplied>,
-  /// The role's agent of no account that is on, whose settings a seat made of the role carries.
+  /// The declaration whose settings an agent the person adds of the role carries: the first that stands for them,
+  /// else the platform's.
   pub template: Option<RoleAgent>,
 }
 
-/// Every role as it stands for the person, with the seats supplied of it, as the composition resolved for them says.
+/// Every role as it stands for the person, with the seats supplied of it, as the declarations standing for them give.
 pub async fn supply(ground: &Ground, person: i64) -> Result<Vec<RoleSupply>, Refused> {
-  let answer = composition::resolved(ground, Subject::Person(person)).await?;
-  let standing = composition::standing(answer.as_ref());
-  let declared = role_agents::declarations(&ground.db).await?;
+  let declarations = role_agents::declarations(&ground.db).await?;
+  let path = crate::supply::sources::path_for(ground, person).await;
+  let standing = super::declared::standing(&declarations, &path);
   let mut out = Vec::new();
 
   for role in agent_roles::every(&ground.db).await? {
     let said = standing.get(&role.name);
-    let off = said.is_some_and(|said| said.off);
-    let template = role_agents::declaration_of(&declared, &role.name).cloned();
-    let template_road = template.as_ref().and_then(road_of);
-    let roads: Vec<(Option<Road>, Option<String>)> = match said.and_then(|said| said.agents.clone()) {
-      _ if off => Vec::new(),
-      Some(agents) => agents
-        .into_iter()
-        .map(|road| {
-          let road = if road.provider.is_some() { Some(road) } else { template_road.clone() };
-
-          (road, said.and_then(|said| said.from.clone()))
+    let off = said.is_some_and(super::declared::Declared::off);
+    let supplied: Vec<Supplied> = match said {
+      Some(said) if !off => said
+        .giving()
+        .enumerate()
+        .map(|(index, declaration)| Supplied {
+          role: role.name.clone(),
+          name: composition::seat_name(&role.name, person, index),
+          road: road_of(declaration),
+          from: Some(said.from.clone()),
+          declaration: declaration.clone(),
         })
         .collect(),
-      None if template.is_some() => vec![(template_road.clone(), None)],
-      None => Vec::new(),
+      _ => Vec::new(),
     };
-    let supplied = roads
-      .into_iter()
-      .enumerate()
-      .map(|(index, (road, from))| Supplied {
-        role: role.name.clone(),
-        name: composition::seat_name(&role.name, person, index),
-        road,
-        from,
-      })
-      .collect();
+    let template = supplied
+      .first()
+      .map(|seat| seat.declaration.clone())
+      .or_else(|| role_agents::declaration_of(&declarations, &role.name).cloned());
 
     out.push(RoleSupply {
       off,
-      off_from: said.and_then(|said| said.off_from.clone()),
+      off_from: said.filter(|_| off).map(|said| said.from.clone()),
       supplied,
       template,
       role,
@@ -171,8 +174,39 @@ pub async fn seat(
   agent.owner_account = Some(person);
   agent.enabled = true;
   agent.added_at = crate::now_ms();
+  agent.declared_from = None;
 
-  laid(ground, agent, road).await
+  laid(ground, given(agent), road).await
+}
+
+/// A supplied seat made for the person of its declaration: the declaration's settings, on `road` where one is
+/// named, naming the declaration it was given of.
+pub async fn seat_of(
+  ground: &Ground,
+  supplied: &Supplied,
+  person: i64,
+  road: Option<&Road>,
+) -> Result<RoleAgent, Refused> {
+  let mut agent = supplied.declaration.clone();
+
+  agent.name = supplied.name.clone();
+  agent.owner_account = Some(person);
+  agent.enabled = true;
+  agent.added_at = crate::now_ms();
+  agent.declared_from = Some(supplied.declaration.name.clone());
+
+  laid(ground, given(agent), road).await
+}
+
+// A declaration's settings made into a person's seat: no longer a declaration, filed under no unit, holding the
+// switch a seat holds.
+fn given(mut agent: RoleAgent) -> RoleAgent {
+  agent.declared = false;
+  agent.owner_unit = None;
+  agent.editable = true;
+  agent.label = None;
+  agent.named_only = false;
+  agent
 }
 
 /// An agent laid on `road` — none clearing its road so it follows its asker — judged, the effort, thinking, answer

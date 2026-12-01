@@ -2,7 +2,7 @@
 //! acts for」, 「settings」 and 「runs」): each list answers a member the rows of their own account and those
 //! of the units they head, heading read off the chain's `agency.unit-resources.manage` link asked in the
 //! caller's name; the owner parameters narrow a list; a single row and a run stand as their agent stands; a
-//! head files rows under the unit and a stranger is refused; agency's own settings read and write the chain's
+//! head files rows under the unit, never a seat, and a stranger is refused; agency's own settings read and write the chain's
 //! platform link; and a provider the chain turns off below a person closes a run's supply walk before any
 //! source of it is walked.
 
@@ -577,7 +577,7 @@ async fn a_single_row_of_a_unit_the_reader_does_not_head_is_answered_as_none_sta
 }
 
 #[tokio::test]
-async fn a_head_files_a_supervisor_a_seat_and_a_model_under_their_unit_and_a_stranger_is_refused() {
+async fn a_head_files_a_supervisor_and_a_model_under_their_unit_no_seat_and_a_stranger_is_refused() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (port, stub, _ground) = stand(&scratch, home.path()).await;
@@ -610,9 +610,14 @@ async fn a_head_files_a_supervisor_a_seat_and_a_model_under_their_unit_and_a_str
   )
   .await;
 
-  assert_eq!(status, 201, "a head files a seat: {body}");
-  assert_eq!(as_id(&body["ownerUnit"]), Some(5), "{body}");
-  assert!(filed_under(&scratch, "role_agents", "worker-made", None, Some(5)).await);
+  // A unit holds no seat, its head's included: its agents are declarations (docs/role-agents.md, 「The agents an
+  // account is given」).
+  assert_eq!(
+    (status, body["code"].as_str()),
+    (422, Some("unit-holds-no-seat")),
+    "a head files no seat: {body}"
+  );
+  assert!(!filed_under(&scratch, "role_agents", "worker-made", None, Some(5)).await);
 
   let (status, body) = send(
     port,
@@ -650,11 +655,6 @@ async fn a_head_files_a_supervisor_a_seat_and_a_model_under_their_unit_and_a_str
       "/supervisors",
       json!({ "name": "sup-stranger", "label": "Stranger", "provider": "deepseek",
               "model": "deepseek-flash", "ownerUnit": 5 }),
-    ),
-    (
-      reqwest::Method::POST,
-      "/role-agents",
-      json!({ "role": "worker", "name": "worker-stranger", "ownerUnit": 5 }),
     ),
     (
       reqwest::Method::POST,

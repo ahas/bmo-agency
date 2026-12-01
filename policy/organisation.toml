@@ -18,21 +18,6 @@ no_organisation = "no credential of the person's organisations answers {provider
 # person's path, whether a unit's supply stands open and who heads a unit.
 organisation_kind = "supply.organisation"
 
-# The agents an account is given as it is made ready: which roles its people may use, and how many agents of each
-# role, on which road, are made for a person at once. A JSON object agency judges and writes on the chain itself;
-# none set anywhere gives one agent for every role that has an agent of no account, on that agent's road.
-[composition]
-key = "signup.composition"
-description = "Which roles the people here may use, and the agents each is given as their account is made ready: for each role named, whether it is off, and the agents made of it, each on its road. A role named nowhere gives one agent on the road of the role's own agent."
-shape = "json"
-mode = "nearest"
-rules = false
-levels = ["platform", "unit", "person"]
-unit_permission = "manage"
-person_writer = "heads"
-# The most agents of one role a composition makes for one person.
-most_agents = 8
-
 # Who may add and change repositories: a person here, for their own account; and a head of a unit, for the unit's.
 [repositories]
 key = "repositories.manage"
@@ -130,12 +115,14 @@ unit_permission = "manage"
 person_writer = "heads"
 default = true
 
-# A person's own agents (docs/role-agents.md, 「A person's own agents」): the organisation supplies the agents its
-# people are given — the sign-up composition above — and each person lays their own changes over that set. Each change
+# A person's own agents (docs/role-agents.md, 「A person's own agents」): the declarations of the platform and of the
+# person's units supply the agents they are given, and each person lays their own changes over that set. Each change
 # a person may make is a setting of its own, allowed or locked by their organisation.
 [own_agents]
 # The most characters one of a person's instructions holds.
 most_characters = 20000
+# The most agents of one role a person holds.
+most_agents = 8
 
 [own_agents.add]
 key = "agency.own-agents"

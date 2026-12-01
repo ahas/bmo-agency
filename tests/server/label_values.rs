@@ -30,6 +30,8 @@ fn agent(name: &str, role: &str, road: Option<(&str, &str)>, enabled: bool) -> R
     keeps_cache: false,
     named_only: false,
     declared: false,
+    editable: true,
+    declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,
     prompt: None,

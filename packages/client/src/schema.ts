@@ -2113,7 +2113,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make a person's agents as the sign-up composition resolved for them says. */
+        /** Make a person's agents as the declarations standing for them give. */
         post: operations["composeAgents"];
         delete?: never;
         options?: never;
@@ -2225,24 +2225,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/signup-composition": {
+    "/declarations": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The sign-up composition standing for a unit or a person, as the authority resolves it. */
-        get: operations["signupComposition"];
+        /** The declarations of a unit, or of the platform where none is named. */
+        get: operations["declarations"];
         put?: never;
-        post?: never;
+        /** Declare an agent for a unit's people or the platform's. */
+        post: operations["createDeclaration"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/signup-composition/judge": {
+    "/declarations/{declarationName}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2251,12 +2252,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Judge a sign-up composition's value and answer it as the front writes it on its chain. */
-        post: operations["judgeSignupComposition"];
-        delete?: never;
+        post?: never;
+        /** Remove a declaration; the agents given of it stand on as their people's own. */
+        delete: operations["deleteDeclaration"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change any field of a declaration, laid on the agents given of it where it is fixed. */
+        patch: operations["changeDeclaration"];
         trace?: never;
     };
     "/withheld-models": {
@@ -6497,6 +6499,13 @@ export interface components {
              * @default false
              */
             declared: boolean;
+            /**
+             * @description for a declaration, whether the people given an agent of it may change that agent
+             * @default true
+             */
+            editable: boolean;
+            /** @description the declaration an agent was given of, null for one given of none */
+            declaredFrom?: string | null;
             /** @description whether its runs keep their sessions */
             sessions: components["schemas"]["RoleSessions"];
             /**
@@ -6776,40 +6785,88 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
-        /**
-         * @description A sign-up composition as it stands for a unit or a person, with the subject's own link where the caller reads
-         *     it.
-         */
-        SignupComposition: {
-            /** @description `unit:<id>` or `person:<user>`. */
-            subject: string;
-            roles: components["schemas"]["CompositionRole"][];
-            /**
-             * @description The subject's own link as the delegation chain answers it to the caller: its `value`, `delegation`,
-             *     `lockedBy` and `writable`.
-             */
-            own: unknown;
+        /** @description The declarations of one link, the platform's or a unit's (docs/role-agents.md, 「The agents an account is given」). */
+        Declarations: {
+            /** @description `platform` or `unit:<id>`. */
+            link: string;
+            /** @description Whether the caller writes this link's declarations. */
+            writable: boolean;
+            /** @description Each declaration, the oldest first, in the order people's seats are numbered by. */
+            items: components["schemas"]["RoleAgent"][];
         };
-        /** @description What stands of one role in a sign-up composition for a subject. */
-        CompositionRole: {
+        /** @description A declaration made: the unit declaring it, none for the platform's, its role, and the fields an agent's add takes. */
+        DeclarationAsk: {
+            /** Format: int64 */
+            unit?: number | null;
             role: string;
-            /** @description Whether the role is off for the people under the subject. */
-            off: boolean;
-            /** @description The roads of the agents a person is given of it, none for the platform's rule. */
-            agents: components["schemas"]["CompositionRoad"][] | null;
-            /** @description The link that said the agents, where one did. */
-            from: string | null;
-        };
-        /** @description One agent's road in a sign-up composition. */
-        CompositionRoad: {
-            /** @description None, with no model, for the road of the role's own agent of no account. */
+            /**
+             * @description the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its
+             *     key. Renaming an agent is changing this; its key never changes.
+             */
+            label?: string | null;
             provider?: string | null;
+            /** @description the first road's account, where its provider holds logins */
+            account?: string | null;
             model?: string | null;
             effort?: string | null;
+            thinking?: string | null;
+            /** Format: int64 */
+            answerTokens?: number | null;
+            /** @description the model its program may consult, a model of the provider or a family word; null for none */
+            advisor?: string | null;
+            enabled?: boolean | null;
+            keepsCache?: boolean | null;
+            namedOnly?: boolean | null;
+            declared?: boolean | null;
+            editable?: boolean | null;
+            sessions?: components["schemas"]["RoleSessions"] | null;
+            /** Format: double */
+            foldRatio?: number | null;
+            prompt?: string | null;
+            bundles?: string[] | null;
+            skills?: string[] | null;
+            /**
+             * @description whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer
+             *     now; null gives its role's setting back
+             */
+            followsAsker?: boolean | null;
         };
-        /** @description A link's sign-up composition written: `{ roles: { <role>: { off, agents } } }`, or null to follow above. */
-        SignupCompositionAsk: {
-            value: unknown;
+        /**
+         * @description RoleAgentChange: the fields a change of an agent names; a field given as null is cleared, which for an
+         *     override gives the role's own back.
+         */
+        RoleAgentChange: {
+            /**
+             * @description the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its
+             *     key. Renaming an agent is changing this; its key never changes.
+             */
+            label?: string | null;
+            provider?: string | null;
+            /** @description the first road's account, where its provider holds logins */
+            account?: string | null;
+            model?: string | null;
+            effort?: string | null;
+            thinking?: string | null;
+            /** Format: int64 */
+            answerTokens?: number | null;
+            /** @description the model its program may consult, a model of the provider or a family word; null for none */
+            advisor?: string | null;
+            enabled?: boolean | null;
+            keepsCache?: boolean | null;
+            namedOnly?: boolean | null;
+            declared?: boolean | null;
+            editable?: boolean | null;
+            sessions?: components["schemas"]["RoleSessions"] | null;
+            /** Format: double */
+            foldRatio?: number | null;
+            prompt?: string | null;
+            bundles?: string[] | null;
+            skills?: string[] | null;
+            /**
+             * @description whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer
+             *     now; null gives its role's setting back
+             */
+            followsAsker?: boolean | null;
         };
         /** @description The models the chain withholds for a unit or a person, every provider the build carries. */
         WithheldModels: {
@@ -6865,42 +6922,7 @@ export interface components {
             keepsCache?: boolean | null;
             namedOnly?: boolean | null;
             declared?: boolean | null;
-            sessions?: components["schemas"]["RoleSessions"] | null;
-            /** Format: double */
-            foldRatio?: number | null;
-            prompt?: string | null;
-            bundles?: string[] | null;
-            skills?: string[] | null;
-            /**
-             * @description whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer
-             *     now; null gives its role's setting back
-             */
-            followsAsker?: boolean | null;
-        };
-        /**
-         * @description RoleAgentChange: the fields a change of an agent names; a field given as null is cleared, which for an
-         *     override gives the role's own back.
-         */
-        RoleAgentChange: {
-            /**
-             * @description the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its
-             *     key. Renaming an agent is changing this; its key never changes.
-             */
-            label?: string | null;
-            provider?: string | null;
-            /** @description the first road's account, where its provider holds logins */
-            account?: string | null;
-            model?: string | null;
-            effort?: string | null;
-            thinking?: string | null;
-            /** Format: int64 */
-            answerTokens?: number | null;
-            /** @description the model its program may consult, a model of the provider or a family word; null for none */
-            advisor?: string | null;
-            enabled?: boolean | null;
-            keepsCache?: boolean | null;
-            namedOnly?: boolean | null;
-            declared?: boolean | null;
+            editable?: boolean | null;
             sessions?: components["schemas"]["RoleSessions"] | null;
             /** Format: double */
             foldRatio?: number | null;
@@ -8173,15 +8195,6 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description bad-composition */
-        BadComposition: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
         /** @description bad-instructions */
         BadInstructions: {
             headers: {
@@ -8256,6 +8269,15 @@ export interface components {
         };
         /** @description conflict */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description declared-fixed */
+        DeclaredFixed: {
             headers: {
                 [name: string]: unknown;
             };
@@ -8949,6 +8971,15 @@ export interface components {
         };
         /** @description unauthorized */
         Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description unit-holds-no-seat */
+        UnitHoldsNoSeat: {
             headers: {
                 [name: string]: unknown;
             };
@@ -13983,7 +14014,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["RoadNotSupplied"];
-            422: components["responses"]["AccessUnchecked"];
+            422: components["responses"]["DeclaredFixed"];
         };
     };
     ownAgentBack: {
@@ -14068,11 +14099,10 @@ export interface operations {
             422: components["responses"]["BadInstructions"];
         };
     };
-    signupComposition: {
+    declarations: {
         parameters: {
             query?: {
                 unit?: number;
-                person?: number;
             };
             header?: never;
             path?: never;
@@ -14086,15 +14116,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SignupComposition"];
+                    "application/json": components["schemas"]["Declarations"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["AccessUnchecked"];
         };
     };
-    judgeSignupComposition: {
+    createDeclaration: {
         parameters: {
             query?: never;
             header?: never;
@@ -14103,7 +14134,60 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SignupCompositionAsk"];
+                "application/json": components["schemas"]["DeclarationAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAgent"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    deleteDeclaration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                declarationName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    changeDeclaration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                declarationName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAgentChange"];
             };
         };
         responses: {
@@ -14112,10 +14196,14 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RoleAgent"];
+                };
             };
             401: components["responses"]["Unauthorized"];
-            422: components["responses"]["BadComposition"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     withheldModels: {

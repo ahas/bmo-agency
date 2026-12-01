@@ -1,8 +1,8 @@
 //! The sources a run walks (docs/supply.md, 「The sources a run walks」): the order the supply hook answers, which
 //! names them — the person's own, their organisation's and the platform's — and which agency walks as it stands. What
 //! agency reads here is the units of the person's path, the nearest first, read off the delegation chain's answer
-//! for the person, read afresh for every run: organisation supply goes out on them, and so a run is read for the
-//! seats of those units it may take (docs/role-agents.md, 「A unit's seats run their people's work」).
+//! for the person, read afresh for every run: organisation supply goes out on them, and the declarations standing
+//! for the person are read along them (docs/role-agents.md, 「The agents an account is given」).
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -57,7 +57,7 @@ pub async fn units_for(ground: &Ground, account: i64, order: &[String]) -> Vec<i
 
 /// The units of a person's path, the nearest first, as the delegation chain answers them for them now; where the
 /// account service does not answer, the path this process last read for the person stands, else none. The supply
-/// walk takes its units from this reading, and so does the line of the seats a run may take, which asks for the
+/// walk takes its units from this reading, and so do the declarations standing for the person, which ask for the
 /// path itself and not for the supply flag's value.
 pub async fn path_for(ground: &Ground, account: i64) -> Vec<i64> {
   let service = crate::apps::service(ground);

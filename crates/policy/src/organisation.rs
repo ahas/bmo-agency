@@ -19,40 +19,6 @@ pub struct Sources {
   pub organisation_kind: String,
 }
 
-/// The sign-up composition's setting.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Composition {
-  pub key: String,
-  pub description: String,
-  pub shape: String,
-  pub mode: String,
-  pub rules: bool,
-  pub levels: Vec<String>,
-  pub unit_permission: String,
-  pub person_writer: String,
-  /// The most agents of one role a composition makes for one person.
-  pub most_agents: usize,
-}
-
-impl Composition {
-  /// The composition as a kind the account service takes, with no default: none set gives the platform's own.
-  pub fn kind(&self) -> Kind {
-    Kind {
-      key: self.key.clone(),
-      description: self.description.clone(),
-      shape: self.shape.clone(),
-      choices: Vec::new(),
-      mode: self.mode.clone(),
-      rules: self.rules,
-      levels: self.levels.clone(),
-      unit_permission: self.unit_permission.clone(),
-      person_writer: self.person_writer.clone(),
-      default: None,
-    }
-  }
-}
-
 /// The personal apps' settings: who may put one, and the ceiling of what one may ask for.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -71,6 +37,8 @@ pub struct PersonalApps {
 #[serde(deny_unknown_fields)]
 pub struct OwnAgents {
   pub most_characters: usize,
+  /// The most agents of one role a person holds.
+  pub most_agents: usize,
   pub add: Kind,
   pub road: Kind,
 }
@@ -89,7 +57,6 @@ pub struct Settings {
 #[serde(deny_unknown_fields)]
 pub struct Organisation {
   pub sources: Sources,
-  pub composition: Composition,
   pub repositories: Kind,
   pub personal_apps: PersonalApps,
   /// Whether a person may add a local AI of their own (docs/supply.md, 「A person's local AI」).

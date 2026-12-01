@@ -399,16 +399,29 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
 }
 
 // The owner an agent a member adds or changes is filed under (docs/api.md, 「Who a caller acts for」): their own
-// account, a body naming another refused, or a unit they head (docs/api.md, 「Who a caller acts for」) — heading the unit is
-// the whole of who may file there and keep the filing. The platform's call keeps the owner the body gives, files a
-// seat that names none under the administrator's account, since every seat is a person's, and leaves a declaration
-// with no owner; a declaration is the platform's alone (docs/role-agents.md, 「What an agent is」).
+// account, a body naming another refused. A unit holds no seat, only declarations, which the declarations' routes
+// keep (docs/role-agents.md, 「The agents an account is given」). The platform's call keeps the account the body
+// gives, files a seat that names none under the administrator's account, since every seat is a person's, and leaves
+// a declaration it writes here the platform's own.
 async fn filed(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result<(), Refused> {
+  if agent.owner_unit.is_some() && !agent.declared {
+    return Err(
+      Refused::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        format!(
+          "The role agent {} names a unit, which holds no seat: a unit declares agents instead",
+          agent.name
+        ),
+      )
+      .with_code("unit-holds-no-seat")
+      .with_field("ownerUnit"),
+    );
+  }
+
   if acting == Acting::Platform {
     if agent.declared {
       agent.owner_account = None;
-      agent.owner_unit = None;
-    } else if agent.owner_account.is_none() && agent.owner_unit.is_none() {
+    } else if agent.owner_account.is_none() {
       agent.owner_account = crate::control::claude_accounts::administrator(&ground.db).await?;
     }
 
@@ -419,25 +432,10 @@ async fn filed(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result
     return Err(
       Refused::new(
         StatusCode::FORBIDDEN,
-        format!("The role agent {} is a declaration, which the platform alone writes", agent.name),
+        format!("The role agent {} is a declaration, which the declarations' routes keep", agent.name),
       )
       .with_code("forbidden"),
     );
-  }
-
-  if let Some(unit) = agent.owner_unit {
-    if !crate::organisation::resources::heads(ground, acting, unit).await? {
-      return Err(Refused::new(
-        StatusCode::FORBIDDEN,
-        format!(
-          "The signed-in person may not file the role agent {} under the unit {unit}: they do not head it",
-          agent.name
-        ),
-      )
-      .with_code("forbidden"));
-    }
-
-    return Ok(());
   }
 
   let owner = acting.files_under(agent.owner_account, &format!("the role agent {}", agent.name))?;
@@ -514,9 +512,8 @@ pub(crate) async fn seats_changed(
 }
 
 /// `GET /role-agents`: every agent the caller reaches, by role and name, narrowed to one role's by `role`. The
-/// platform's call, every one; a member's, the seats filed under their own account and those filed under the
-/// units they head, a head above heading the units below as the chain answers the unit's link
-/// (docs/api.md, 「Who a caller acts for」).
+/// platform's call, every one; a member's, the seats filed under their own account (docs/api.md, 「Who a caller acts
+/// for」). A declaration is listed by the declarations' route.
 pub struct RoleAgentList;
 
 impl Route for RoleAgentList {
@@ -608,6 +605,8 @@ impl Route for RoleAgentCreate {
       keeps_cache: false,
       named_only: false,
       declared: false,
+      editable: true,
+      declared_from: None,
       sessions: policy::roles::Sessions::default(),
       fold_ratio: None,
       prompt: None,
@@ -626,7 +625,7 @@ impl Route for RoleAgentCreate {
     // A role the person's composition turns off takes no agent of theirs (docs/role-agents.md, 「The agents an
     // account is given」).
     if let Acting::Person(person) = acting
-      && crate::organisation::composition::role_off(call.ground(), person, &agent.role).await
+      && crate::organisation::declared::role_off(call.ground(), person, &agent.role).await
     {
       return Err(
         Refused::new(
@@ -640,7 +639,7 @@ impl Route for RoleAgentCreate {
     filed(call.ground(), acting, &mut agent).await?;
 
     if given.is_none() {
-      agent.name = role_agents::next_name(db, &agent.role, agent.owner_account, agent.owner_unit).await?;
+      agent.name = role_agents::next_name(db, &agent.role, agent.owner_account).await?;
     }
 
     home_judged(call.ground(), &mut agent).await?;
@@ -670,13 +669,23 @@ impl Route for RoleAgentChange {
     let role = agent_roles::named(db, &held.role)
       .await?
       .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
-    let mut agent = judged(call.ground(), held, &body).await?;
     let acting = Acting::of(&call).await?;
+
+    if acting != Acting::Platform {
+      crate::organisation::declared::fixed_guard(call.ground(), &held).await?;
+    }
+
+    let mut agent = judged(call.ground(), held, &body).await?;
 
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), &mut agent).await?;
     written_alone(call.ground(), &agent, false).await?;
     let agent = as_written(db, agent).await?;
+
+    if agent.declared {
+      super::declarations::laid_on_given(call.ground(), &agent).await?;
+    }
+
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 

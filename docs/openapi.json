@@ -8951,7 +8951,8 @@
           "unprocessable-entity",
           "unknown-role",
           "conflict",
-          "label-taken"
+          "label-taken",
+          "unit-holds-no-seat"
         ],
         "requestBody": {
           "required": true,
@@ -8971,7 +8972,7 @@
         "tags": [
           "roles"
         ],
-        "summary": "Make a person's agents as the sign-up composition resolved for them says.",
+        "summary": "Make a person's agents as the declarations standing for them give.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9222,7 +9223,7 @@
             "$ref": "#/components/responses/RoadNotSupplied"
           },
           "422": {
-            "$ref": "#/components/responses/AccessUnchecked"
+            "$ref": "#/components/responses/DeclaredFixed"
           }
         },
         "x-codes": [
@@ -9233,6 +9234,7 @@
           "own-agents-withheld",
           "road-choice-withheld",
           "road-not-supplied",
+          "declared-fixed",
           "access-unchecked"
         ],
         "parameters": [
@@ -9495,20 +9497,20 @@
         }
       }
     },
-    "/signup-composition": {
+    "/declarations": {
       "get": {
-        "operationId": "signupComposition",
+        "operationId": "declarations",
         "tags": [
           "roles"
         ],
-        "summary": "The sign-up composition standing for a unit or a person, as the authority resolves it.",
+        "summary": "The declarations of a unit, or of the platform where none is named.",
         "responses": {
           "200": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SignupComposition"
+                  "$ref": "#/components/schemas/Declarations"
                 }
               }
             }
@@ -9519,6 +9521,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "422": {
             "$ref": "#/components/responses/AccessUnchecked"
           }
@@ -9526,6 +9531,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "access-unchecked"
         ],
         "parameters": [
@@ -9535,53 +9541,157 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "description": ""
-            }
-          },
-          {
-            "name": "person",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "description": ""
+              "description": "the unit whose declarations are read; none for the platform's"
             }
           }
         ]
-      }
-    },
-    "/signup-composition/judge": {
+      },
       "post": {
-        "operationId": "judgeSignupComposition",
+        "operationId": "createDeclaration",
         "tags": [
           "roles"
         ],
-        "summary": "Judge a sign-up composition's value and answer it as the front writes it on its chain.",
+        "summary": "Declare an agent for a unit's people or the platform's.",
         "responses": {
-          "200": {
-            "description": "Answered."
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAgent"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "422": {
-            "$ref": "#/components/responses/BadComposition"
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-codes": [
           "unauthorized",
-          "bad-composition"
+          "unprocessable-entity",
+          "unknown-role",
+          "forbidden",
+          "access-unchecked"
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SignupCompositionAsk"
+                "$ref": "#/components/schemas/DeclarationAsk"
               }
             }
           }
         }
+      }
+    },
+    "/declarations/{declarationName}": {
+      "patch": {
+        "operationId": "changeDeclaration",
+        "tags": [
+          "roles"
+        ],
+        "summary": "Change any field of a declaration, laid on the agents given of it where it is fixed.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAgent"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "unprocessable-entity",
+          "forbidden",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "declarationName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAgentChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDeclaration",
+        "tags": [
+          "roles"
+        ],
+        "summary": "Remove a declaration; the agents given of it stand on as their people's own.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "forbidden",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "declarationName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
       }
     },
     "/withheld-models": {
@@ -9716,7 +9826,9 @@
           "unauthorized",
           "not-found",
           "unprocessable-entity",
-          "label-taken"
+          "label-taken",
+          "unit-holds-no-seat",
+          "declared-fixed"
         ],
         "parameters": [
           {
@@ -21975,6 +22087,18 @@
             "description": "a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch",
             "default": false
           },
+          "editable": {
+            "type": "boolean",
+            "description": "for a declaration, whether the people given an agent of it may change that agent",
+            "default": true
+          },
+          "declaredFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the declaration an agent was given of, null for one given of none"
+          },
           "sessions": {
             "$ref": "#/components/schemas/RoleSessions",
             "description": "whether its runs keep their sessions"
@@ -22068,6 +22192,7 @@
           "keepsCache",
           "namedOnly",
           "declared",
+          "editable",
           "sessions",
           "foldRatio",
           "prompt",
@@ -22776,75 +22901,64 @@
         ],
         "description": "A person's own instructions written whole."
       },
-      "SignupComposition": {
+      "Declarations": {
         "type": "object",
         "properties": {
-          "subject": {
+          "link": {
             "type": "string",
-            "description": "`unit:<id>` or `person:<user>`."
+            "description": "`platform` or `unit:<id>`."
           },
-          "roles": {
+          "writable": {
+            "type": "boolean",
+            "description": "Whether the caller writes this link's declarations."
+          },
+          "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CompositionRole"
-            }
-          },
-          "own": {
-            "description": "The subject's own link as the delegation chain answers it to the caller: its `value`, `delegation`,\n`lockedBy` and `writable`."
+              "$ref": "#/components/schemas/RoleAgent"
+            },
+            "description": "Each declaration, the oldest first, in the order people's seats are numbered by."
           }
         },
         "required": [
-          "subject",
-          "roles",
-          "own"
+          "link",
+          "writable",
+          "items"
         ],
-        "description": "A sign-up composition as it stands for a unit or a person, with the subject's own link where the caller reads\nit."
+        "description": "The declarations of one link, the platform's or a unit's (docs/role-agents.md, 「The agents an account is given」)."
       },
-      "CompositionRole": {
+      "DeclarationAsk": {
         "type": "object",
         "properties": {
+          "unit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
           "role": {
             "type": "string"
           },
-          "off": {
-            "type": "boolean",
-            "description": "Whether the role is off for the people under the subject."
-          },
-          "agents": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/CompositionRoad"
-            },
-            "description": "The roads of the agents a person is given of it, none for the platform's rule."
-          },
-          "from": {
+          "label": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The link that said the agents, where one did."
-          }
-        },
-        "required": [
-          "role",
-          "off",
-          "agents",
-          "from"
-        ],
-        "description": "What stands of one role in a sign-up composition for a subject."
-      },
-      "CompositionRoad": {
-        "type": "object",
-        "properties": {
+            "description": "the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its\nkey. Renaming an agent is changing this; its key never changes."
+          },
           "provider": {
             "type": [
               "string",
               "null"
+            ]
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
             ],
-            "description": "None, with no model, for the road of the role's own agent of no account."
+            "description": "the first road's account, where its provider holds logins"
           },
           "model": {
             "type": [
@@ -22857,19 +22971,246 @@
               "string",
               "null"
             ]
+          },
+          "thinking": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answerTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model its program may consult, a model of the provider or a family word; null for none"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "keepsCache": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "namedOnly": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "declared": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "editable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoleSessions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "foldRatio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bundles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "followsAsker": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer\nnow; null gives its role's setting back"
           }
         },
-        "description": "One agent's road in a sign-up composition."
+        "required": [
+          "role"
+        ],
+        "description": "A declaration made: the unit declaring it, none for the platform's, its role, and the fields an agent's add takes."
       },
-      "SignupCompositionAsk": {
+      "RoleAgentChange": {
         "type": "object",
         "properties": {
-          "value": true
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its\nkey. Renaming an agent is changing this; its key never changes."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the first road's account, where its provider holds logins"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thinking": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answerTokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model its program may consult, a model of the provider or a family word; null for none"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "keepsCache": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "namedOnly": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "declared": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "editable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoleSessions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "foldRatio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bundles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "followsAsker": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer\nnow; null gives its role's setting back"
+          }
         },
-        "required": [
-          "value"
-        ],
-        "description": "A link's sign-up composition written: `{ roles: { <role>: { off, agents } } }`, or null to follow above."
+        "description": "RoleAgentChange: the fields a change of an agent names; a field given as null is cleared, which for an\noverride gives the role's own back."
       },
       "WithheldModels": {
         "type": "object",
@@ -23050,6 +23391,12 @@
               "null"
             ]
           },
+          "editable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "sessions": {
             "anyOf": [
               {
@@ -23103,136 +23450,6 @@
           "role"
         ],
         "description": "RoleAgentAsk: the body that adds an agent to a role; every field but the role is optional."
-      },
-      "RoleAgentChange": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its\nkey. Renaming an agent is changing this; its key never changes."
-          },
-          "provider": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "account": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "the first road's account, where its provider holds logins"
-          },
-          "model": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "effort": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "thinking": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "answerTokens": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "advisor": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "the model its program may consult, a model of the provider or a family word; null for none"
-          },
-          "enabled": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "keepsCache": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "namedOnly": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "declared": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "sessions": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RoleSessions"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "foldRatio": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
-          "prompt": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "bundles": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "skills": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "followsAsker": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer\nnow; null gives its role's setting back"
-          }
-        },
-        "description": "RoleAgentChange: the fields a change of an agent names; a field given as null is cleared, which for an\noverride gives the role's own back."
       },
       "RepositoryList": {
         "type": "object",
@@ -26536,16 +26753,6 @@
           }
         }
       },
-      "BadComposition": {
-        "description": "bad-composition",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
       "BadInstructions": {
         "description": "bad-instructions",
         "content": {
@@ -26628,6 +26835,16 @@
       },
       "Conflict": {
         "description": "conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "DeclaredFixed": {
+        "description": "declared-fixed",
         "content": {
           "application/json": {
             "schema": {
@@ -27398,6 +27615,16 @@
       },
       "Unauthorized": {
         "description": "unauthorized",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnitHoldsNoSeat": {
+        "description": "unit-holds-no-seat",
         "content": {
           "application/json": {
             "schema": {

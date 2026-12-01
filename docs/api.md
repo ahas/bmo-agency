@@ -156,9 +156,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   or one of the platform's, is refused 403 `forbidden`, the sentence naming the row and whose it is, before
   the route reads the body — or, where the row is filed under a unit, where the member heads it. A row a
   member adds — `POST /supervisors`, `POST /repositories`, `POST /role-agents`, `POST /models` — is filed
-  under their own account, or, where the body names `ownerUnit` (`unit` for a model), under a unit they head;
-  a body naming another account as `ownerAccount` is refused 403 `forbidden`; a member's change of a role
-  agent keeps its filing the same way. A change naming `ownerAccount` or `ownerUnit` files a repository anew, as an add
+  under their own account, or, where the body names `ownerUnit` (`unit` for a model), under a unit they head —
+  a role agent excepted, which a unit never holds (「role agents」); a body naming another account as
+  `ownerAccount` is refused 403 `forbidden`; a member's change of a role agent keeps its filing the same way. A change naming `ownerAccount` or `ownerUnit` files a repository anew, as an add
   would file it: under an account the caller reaches, under a unit they head, or under the platform where
   `ownerAccount` is null, the platform's and the administrator's call alone; naming both is refused 400. A role is no account's: the roles are the platform's presets, and a
   member's `POST`, `PATCH` or `DELETE` under `/roles` is refused 403 `forbidden` whatever the section grants. A
@@ -489,14 +489,32 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 | PATCH | `/role-agents/{agentName}/roads/{position}` | Change one road of an agent's list. |
 | DELETE | `/role-agents/{agentName}/roads/{position}` | Remove one road of an agent's list. |
 | POST | `/role-agents/{agentName}/roads/{position}/move` | Move one road of an agent's list to another position. |
-| POST | `/composed-agents/{ownerAccount}` | Make a person's agents as the sign-up composition resolved for them says. |
-| GET | `/signup-composition` | The sign-up composition standing for a unit or a person, and the subject's own link. |
-| POST | `/signup-composition/judge` | Judge a sign-up composition's value, which the console then writes on its chain. |
+| POST | `/composed-agents/{ownerAccount}` | Make a person's agents as the declarations standing for them give. |
+| GET | `/declarations` | The declarations of a unit (`unit`) or of the platform (no `unit`). |
+| POST | `/declarations` | Declare an agent for a unit's people or the platform's. |
+| PATCH | `/declarations/{declarationName}` | Change any field of a declaration, laid on the agents given of it where it is fixed. |
+| DELETE | `/declarations/{declarationName}` | Remove a declaration; the agents given of it stand on as their people's own. |
 
-- **The agents an account is given** are `docs/role-agents.md`, 「The agents an account is given」: the
-  composition is a setting of the delegation chain agency judges and the console writes, the agents made by the
-  deployment's own call alone, and a role off for a member refused their `POST /role-agents` with 403
+- **The agents an account is given** are `docs/role-agents.md`, 「The agents an account is given」: the agents
+  made by the deployment's own call alone, and a role off for a member refused their `POST /role-agents` with 403
   `role-off`.
+
+### declarations
+
+- **`GET /declarations`** answers `link` (`platform` or `unit:<id>`), `writable`, whether the caller writes this
+  link's declarations, and `items`, each declaration as `GET /role-agents` answers an agent with `declared` true,
+  `editable` and `ownerUnit`, in the order people's seats are numbered by, the oldest first. The platform's are read
+  by any caller; a unit's by anyone its chain lets read the unit.
+- **`POST /declarations`** takes `unit` (absent for the platform's), `role`, and any field `POST /role-agents`
+  takes but its owners and `declared`, with `editable` (true where absent); it judges them as an add judges an
+  agent's, names the row `<role>-p` for the platform's and `<role>-n<unit>` for a unit's, then numbered, and answers
+  201 with the row. The platform's own call and the administrator's write the platform's and any unit's; a head of a
+  unit writes that unit's; anyone else is refused 403 `forbidden`.
+- **`PATCH /declarations/{declarationName}`** changes any field but its name, its role and its link, judged the same
+  way. Where the declaration is not editable after the change, every agent given of it (`declaredFrom`) is given its
+  road, its switch, its prompt, its bundles and its skills. A name that is no declaration is 404.
+- **`DELETE /declarations/{declarationName}`** removes it, answering 204. The agents given of it stay their people's,
+  naming it no more.
 
 - **The roles are the store's rows** (`docs/agent-roles.md`, 「What a role row holds」), and these routes are
   the one way to change them.
@@ -565,9 +583,11 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   already taken. `DELETE /role-agents/{agentName}` answers 204, 404 for an agent the store does not hold and
   409 while it carries a run. An agent added, switched or removed holds from the next admission, and one
   more seat lets in at once the reserved slots it frees. A member named on the call adds agents under their
-  own account or, naming `ownerUnit`, under a unit they head, and changes and removes those and the seats
-  filed under the units they head alone; a body naming both owners is refused 422 (「Who a caller acts
-  for」).
+  own account and changes and removes those alone; a body naming both owners is refused 422 (「Who a caller acts
+  for」). A unit holds no seat: an agent naming `ownerUnit` is refused 422 `unit-holds-no-seat`, a unit's agents
+  being declarations (「declarations」). A member's change of an agent given of a fixed declaration is refused 403
+  `declared-fixed`; a change of a declaration the platform makes here is laid on every agent given of it where it
+  is fixed.
 - **An agent's roads are changed one at a time** (`docs/role-agents.md`, 「An agent's roads」), never written whole
   by `PATCH /role-agents/{agentName}`, which refuses `roads` 422. `POST /role-agents/{agentName}/roads` takes a
   road — `provider`, `account` where the provider holds logins and `model`, and `effort`, `thinking`,
@@ -612,8 +632,8 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   `off` and `offFrom`, `most`, the most agents of one role a person holds, and `agents`, the seats supplied in their
   order and then the person's own, each `name`, `agent` (the row as `GET /role-agents` answers it, null for a seat
   supplied that no longer stands), `supplied` (`road`, its `provider`, `model` and `effort` or null to follow the
-  asker, and `from`, the link whose composition supplied it or null for the platform's own rule; null for an agent
-  of the person's own) and `changed`; and `providers`, every provider the build carries with its `name`, `label`
+  asker, `from`, the link that declared it, `declaration`, its name, and `editable`, whether the person may change
+  it; null for an agent of the person's own) and `changed`; and `providers`, every provider the build carries with its `name`, `label`
   and `lines`, every line agency runs and the same on each, each with `off` — `owner` where the owner's switch stands it off, `chain` where the person's chain
   closes it, `from` naming the link that said so, and null where its sources stand open for the person
   (`docs/supply.md`, 「A closed provider is read as closed, not as absent」).
@@ -627,7 +647,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 - **`PATCH /own-agents/{ownerAccount}/{agentName}`** takes a road — `provider` with `model` and `effort`, or both
   null to follow the asker — and `enabled`; 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent
-  switched off.
+  switched off, and 403 `declared-fixed` for an agent given of a fixed declaration.
 - **`POST /own-agents/{ownerAccount}/{agentName}/back`** answers the agent standing as supplied; 404 `not-supplied`
   for a name no seat supplied to the person holds. **`DELETE`** answers 204; 409 `supplied-agent` for a seat
   supplied and 409 `agent-busy` while it carries a run.
@@ -1861,7 +1881,8 @@ new login the same way where it names neither, a name another of the platform's 
 - **An organisation unit's kinds:**
   - `supervisors`: the supervisors filed under the unit, each removed as the account's removal above takes one,
     its conversation reset first and its brain kept for the brain's own removal;
-  - `role-agents`: the seats filed under the unit, with their own plugins of attached skills;
+  - `role-agents`: the declarations filed under the unit, with their own plugins of attached skills; the agents
+    given of them stay their people's;
   - `registered-models`: the registrations filed under the unit, as the registry removes one;
   - `repositories` and `repository-checkouts`: the repositories the unit owns, as above;
   - `organisation-supply`: the unit's own keys for the gateway's roads;

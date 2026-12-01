@@ -49,6 +49,11 @@ pub struct RoleAgent {
   /// A declaration the agents people are given are made from, which takes no run and no launch seats
   /// (docs/role-agents.md, 「What an agent is」).
   pub declared: bool,
+  /// For a declaration, whether the people given an agent of it may change that agent (docs/role-agents.md, 「The
+  /// agents an account is given」).
+  pub editable: bool,
+  /// The declaration an agent was given of, where it was given of one.
+  pub declared_from: Option<String>,
   /// Whether its runs keep their sessions (docs/agent-roles.md, 「A role's sessions」).
   #[serde(serialize_with = "sessions_word")]
   pub sessions: Sessions,
@@ -106,6 +111,8 @@ impl RoleAgent {
       keeps_cache: row.try_get::<i64>("", "keeps_cache")? != 0,
       named_only: row.try_get::<i64>("", "named_only")? != 0,
       declared: row.try_get::<i64>("", "declared")? != 0,
+      editable: row.try_get::<i64>("", "editable")? != 0,
+      declared_from: text("declared_from")?,
       sessions: Sessions::of(&row.try_get::<String>("", "sessions")?).unwrap_or_default(),
       fold_ratio: row.try_get("", "fold_ratio")?,
       prompt: text("prompt")?,
@@ -172,14 +179,13 @@ impl RoleAgent {
     model == named || named.split_once('/') == Some((provider, model))
   }
 
-  /// Whether the account may take this seat at all: filed under it, or filed under one of `units`, the units
-  /// of the account's path, the way a unit's supply is taken by its people (`docs/supply.md`, 「Organisation
-  /// supply」; docs/role-agents.md, 「A unit's seats run their people's work」). The account is its id in
-  /// digits as the slot's line holds it, none for the deployment's own, which takes the platform's seats alone.
-  pub fn may_take(&self, account: Option<&str>, units: &[i64]) -> bool {
+  /// Whether the account may take this seat at all: filed under it. A row filed under a unit is a declaration,
+  /// which no run takes (docs/role-agents.md, 「The agents an account is given」). The account is its id in digits
+  /// as the slot's line holds it, none for the deployment's own, which takes the platform's seats alone.
+  pub fn may_take(&self, account: Option<&str>) -> bool {
     match (self.owner_account, self.owner_unit) {
       (Some(owner), _) => Some(owner.to_string().as_str()) == account,
-      (None, Some(unit)) => units.contains(&unit),
+      (None, Some(_)) => false,
       (None, None) => account.is_none(),
     }
   }
@@ -193,7 +199,7 @@ impl RoleAgent {
 
   // Whether the seat is one the launcher's account may take, a declaration aside.
   fn may_take_seat(&self, launcher: &Launcher) -> bool {
-    self.may_take(launcher.account.map(|owner| owner.to_string()).as_deref(), &launcher.units)
+    self.may_take(launcher.account.map(|owner| owner.to_string()).as_deref())
       || (launcher.account.is_none()
         && self.owner_unit.is_none()
         && self.owner_account.is_some()
@@ -352,14 +358,14 @@ pub async fn item_seats(
 ) -> Result<Result<ItemSeats, Unseated>, Fault> {
   if let Some(name) = agent {
     if let Some(held) = named(&ground.db, name).await? {
-      let launcher = Launcher::of(ground, std::slice::from_ref(&held), account).await?;
+      let launcher = Launcher::of(ground, account).await?;
 
       return Ok(launcher.seat(held).map(|seated| ItemSeats::Named(Box::new(seated))));
     }
 
     // No key: a label, read among the agents whose seats this launch may take, case aside.
     let held = every(&ground.db).await?;
-    let launcher = Launcher::of(ground, &held, account).await?;
+    let launcher = Launcher::of(ground, account).await?;
     let wanted = name.to_lowercase();
     let mut alike: Vec<RoleAgent> = held
       .into_iter()
@@ -381,7 +387,7 @@ pub async fn item_seats(
     return Ok(Err(Unseated::Unnamed));
   };
   let held = of_role(&ground.db, role).await?;
-  let launcher = Launcher::of(ground, &held, account).await?;
+  let launcher = Launcher::of(ground, account).await?;
 
   Ok(Ok(ItemSeats::Model {
     model: model.to_owned(),
@@ -390,28 +396,20 @@ pub async fn item_seats(
 }
 
 /// Who launches a job, as the seats its launch may take are judged (docs/role-agents.md, 「Which agent a run
-/// takes」): the launching supervisor's account, none for the deployment's own; the units of that account's path;
-/// and the administrator's account, whose seats the deployment's own launch takes as the platform's own.
+/// takes」): the launching supervisor's account, none for the deployment's own; and the administrator's account, whose seats the deployment's own launch takes as the platform's own.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Launcher {
   pub account: Option<i64>,
-  pub units: Vec<i64>,
   pub administrator: Option<i64>,
 }
 
 impl Launcher {
-  /// The launcher of this account among a role's agents, its path and the administrator read from the store.
-  pub async fn of(
-    ground: &crate::places::Ground,
-    agents: &[RoleAgent],
-    account: Option<i64>,
-  ) -> Result<Self, Fault> {
-    let units = seat_units(ground, agents, account).await;
+  /// The launcher of this account, the administrator read from the store.
+  pub async fn of(ground: &crate::places::Ground, account: Option<i64>) -> Result<Self, Fault> {
     let administrator = administrator(&ground.db).await?;
 
     Ok(Self {
       account,
-      units,
       administrator,
     })
   }
@@ -504,7 +502,7 @@ pub async fn untaken(
   account: Option<i64>,
 ) -> Result<String, Fault> {
   let held = of_role(&ground.db, role).await?;
-  let launcher = Launcher::of(ground, &held, account).await?;
+  let launcher = Launcher::of(ground, account).await?;
   let lines: Vec<String> = held
     .iter()
     .filter_map(|agent| {
@@ -519,21 +517,6 @@ pub async fn untaken(
     .collect();
 
   Ok(lines.join("\n"))
-}
-
-/// The units a run of this account may take seats under: its path, when its role actually files seats under
-/// units; none where it files none, so no common ask pays for a chain read the deployment never uses, and none
-/// for an account that is no person's (docs/role-agents.md, 「A unit's seats run their people's work」).
-pub async fn seat_units(
-  ground: &crate::places::Ground,
-  agents: &[RoleAgent],
-  account: Option<i64>,
-) -> Vec<i64> {
-  let Some(account) = account.filter(|_| agents.iter().any(|agent| agent.owner_unit.is_some())) else {
-    return Vec::new();
-  };
-
-  crate::supply::sources::path_for(ground, account).await
 }
 
 /// Every agent the store holds, by role and then by name: its seats, never a declaration, which no run takes.
@@ -601,45 +584,33 @@ pub async fn shown_twin<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result
   }))
 }
 
-/// The role's declaration that is on, whose settings and road the agents people are given of it start from
-/// (docs/role-agents.md, 「What an agent is」); none where the role holds no such declaration.
+/// The platform's declaration of the role that is on, whose settings an agent of the role starts from where no
+/// declaration of the person's own links stands (docs/role-agents.md, 「The agents an account is given」); none where
+/// the platform declares no such agent.
 pub fn declaration_of<'a>(held: &'a [RoleAgent], role: &str) -> Option<&'a RoleAgent> {
-  held.iter().find(|agent| agent.role == role && agent.declared && agent.enabled)
+  held
+    .iter()
+    .find(|agent| agent.role == role && agent.declared && agent.enabled && agent.owner_unit.is_none())
 }
 
 /// The name an agent added with none is given, numbered among its owner's own agents of the role alone: a person's
-/// as a seat of theirs is named, their role and their mark (docs/role-agents.md, 「What an agent is」), a unit's the
-/// same with the unit's mark, and the platform's its role and the first number no agent of the role holds.
+/// as a seat of theirs is named, their role and their mark (docs/role-agents.md, 「What an agent is」), and the
+/// platform's its role and the first number no agent of the role holds.
 pub async fn next_name<C: ConnectionTrait>(
   db: &C,
   role: &str,
   owner_account: Option<i64>,
-  owner_unit: Option<i64>,
 ) -> Result<String, Fault> {
   let held: Vec<String> = every(db).await?.into_iter().map(|agent| agent.name).collect();
 
-  Ok(free_name(role, owner_account, owner_unit, &held))
+  Ok(free_name(role, owner_account, &held))
 }
 
 /// The first name `next_name` gives that none of `held` holds.
-pub fn free_name(
-  role: &str,
-  owner_account: Option<i64>,
-  owner_unit: Option<i64>,
-  held: &[String],
-) -> String {
-  let named = |index: usize| match (owner_account, owner_unit) {
-    (Some(account), _) => crate::organisation::composition::seat_name(role, account, index),
-    (None, Some(unit)) => {
-      let name = if index == 0 {
-        format!("{role}-g{unit}")
-      } else {
-        format!("{role}-g{unit}-{}", index + 1)
-      };
-
-      name.chars().take(32).collect()
-    }
-    (None, None) => format!("{role}-{:02}", index + 1),
+pub fn free_name(role: &str, owner_account: Option<i64>, held: &[String]) -> String {
+  let named = |index: usize| match owner_account {
+    Some(account) => crate::organisation::composition::seat_name(role, account, index),
+    None => format!("{role}-{:02}", index + 1),
   };
 
   (0..).map(named).find(|name| !held.contains(name)).unwrap_or_else(|| named(0))
@@ -730,9 +701,9 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
-          "named_only", "declared")
+          "named_only", "declared", "editable", "declared_from")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25)
+         $22, $23, $24, $25, $26, $27)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -744,7 +715,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "home_node" = excluded."home_node", "advisor" = excluded."advisor",
          "follows_asker" = excluded."follows_asker", "fallbacks" = excluded."fallbacks",
          "label" = excluded."label", "account" = excluded."account", "named_only" = excluded."named_only",
-         "declared" = excluded."declared""#,
+         "declared" = excluded."declared", "editable" = excluded."editable",
+         "declared_from" = excluded."declared_from""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -771,6 +743,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.account.clone().into(),
       i64::from(agent.named_only).into(),
       i64::from(agent.declared).into(),
+      i64::from(agent.editable).into(),
+      agent.declared_from.clone().into(),
     ],
   )
   .await?;

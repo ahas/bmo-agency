@@ -6,7 +6,7 @@
 use agency_server::order_run::dispatch::{self, Asked, Wanted, acquire, enqueue, finish, used};
 use agency_server::places::Ground;
 
-use crate::support::grounds::{deepseek_balance, openrouter_road, provider_balance, seeded, seeded_with};
+use crate::support::grounds::{deepseek_balance, openrouter_road, provider_balance, seeded};
 use crate::support::scratch::Scratch;
 
 fn asked<'a>(role: &'a str, key: &str) -> Asked<'a> {
@@ -1096,120 +1096,6 @@ async fn an_accounts_runs_take_its_own_agents_and_count_against_its_own_cap() {
     admitted(&ground, &second).await,
     "the account's own seat given back lets its next run in"
   );
-}
-
-// The chain as the stand-in answers it for the seats test: account 7 stands in unit 4 under unit 3, and no
-// other account stands under any unit.
-async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
-  let app = axum::Router::new().route(
-    "/chain/kinds/{key}/resolve",
-    axum::routing::get(
-      |axum::extract::Query(asked): axum::extract::Query<std::collections::HashMap<String, String>>| async move {
-        let path: Vec<&str> = match asked.get("person").map(String::as_str) {
-          Some("7") => vec!["platform", "unit:3", "unit:4", "person:7"],
-          _ => vec!["platform"],
-        };
-
-        axum::Json(serde_json::json!({ "value": true, "layers": [], "path": path }))
-      },
-    ),
-  );
-  let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-  let serving = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-
-  (address, serving)
-}
-
-// A unit's seat runs its people's work (docs/role-agents.md, 「A unit's seats run their people's work」): the
-// ask of an account whose path names the unit takes the unit's seat and counts against that account's cap, an
-// account whose path names no unit is left with none of it, and the seat given back lets the next of its
-// people in.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_person_on_a_unit_s_path_takes_the_unit_s_seat_and_counts_against_their_own_cap() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let (address, serving) = chain_service().await;
-  let vars = std::collections::BTreeMap::from([
-    ("WEB_ADDRESS".to_owned(), address),
-    ("WEB_TOKEN".to_owned(), "chain".to_owned()),
-  ]);
-  let ground = seeded_with(scratch.db(), home.path(), &vars).await;
-
-  deepseek_balance(&ground, 5.0).await;
-
-  // Two secretaries: one of the person whose path names unit 4, one of an account standing under no unit.
-  scratch
-    .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "provider", "model", "effort",
-           "created_at", "updated_at", "owner_account")
-         VALUES ('secretary-path', 'agent', 'window', 'deepseek', 'deepseek-flash', 'high', 0, 0, 7),
-                ('secretary-other', 'agent', 'window', 'deepseek', 'deepseek-flash', 'high', 0, 0, 9)"#,
-      vec![],
-    )
-    .await;
-
-  // One seat of the role filed under unit 4.
-  let mut seat = agency_server::role_agents::of_role(&ground.db, "worker").await.unwrap().remove(0);
-
-  seat.name = "worker-unit-4".into();
-  seat.owner_unit = Some(4);
-  agency_server::role_agents::write(&ground.db, &seat).await.unwrap();
-
-  let of = |asked_by: &'static str, key: &'static str| Asked {
-    asked_by: Some(asked_by),
-    ..asked("worker", key)
-  };
-  let first = enqueue(&ground, &of("secretary-path", "unit-seat-one"), "job", async |_, _| Ok(()))
-    .await
-    .unwrap();
-
-  assert_eq!(first.account.as_deref(), Some("7"));
-  assert!(
-    admitted(&ground, &first).await,
-    "the unit's seat stands in the pool of a person whose path names the unit"
-  );
-
-  let let_in = dispatch::request(&ground.db, &first.token).await.unwrap().unwrap();
-
-  assert_eq!(
-    let_in.seat.as_deref(),
-    Some("worker-unit-4"),
-    "the run stands under the seat it was let in on"
-  );
-  assert_eq!(used(&ground.db, "worker", Some("7")).await.unwrap(), 1);
-  assert_eq!(
-    used(&ground.db, "worker", None).await.unwrap(),
-    0,
-    "the unit's seat counts against no deployment"
-  );
-
-  // The seat holds one run: the person's next ask waits on a cap of one seat.
-  let second = enqueue(&ground, &of("secretary-path", "unit-seat-two"), "job", async |_, _| Ok(()))
-    .await
-    .unwrap();
-
-  assert!(!admitted(&ground, &second).await, "the cap counts the unit's seat the account may take");
-
-  // An account whose path names no unit takes none of the unit's seats.
-  let other = enqueue(&ground, &of("secretary-other", "off-path"), "job", async |_, _| Ok(()))
-    .await
-    .unwrap();
-
-  assert!(
-    !admitted(&ground, &other).await,
-    "a unit's seat runs no account whose path does not name the unit"
-  );
-
-  // The seat given back lets the waiting run of its people in, and still no other account's.
-  assert!(finish(&ground.db, &ground.events, &first.token, "done", false).await.unwrap());
-  assert!(
-    admitted(&ground, &second).await,
-    "the unit's seat given back lets its people's next run in"
-  );
-  assert!(!admitted(&ground, &other).await);
-
-  serving.abort();
 }
 
 // One role's asks are judged one at a time (docs/role-slots.md, 「The line」): two asks woken at once by the one

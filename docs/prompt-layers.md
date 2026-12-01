@@ -144,8 +144,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   name `agency`) as its server stands, from the declarations `policy/prompt-layers.toml` holds — the organisation's
   instructions, the persona's choice, and the person's instructions with whether they may give them — and again wherever a
   resolution finds a kind undeclared. A process on a copy of the data root declares nothing as it stands. Its
-  other kinds are declared with them, from `policy/organisation.toml`: the sign-up composition (`docs/role-agents.md`, 「The agents an
-  account is given」), repository management (`docs/repositories.md`, 「Who may add and change a
+  other kinds are declared with them, from `policy/organisation.toml`: repository management (`docs/repositories.md`, 「Who may add and change a
   repository」), a person's own changes over the agents supplied to them (`docs/role-agents.md`, 「A person's own
   agents」), personal apps (`docs/person-nodes.md`, 「Personal apps」), the sharing of them (`docs/person-nodes.md`, 「Shared apps」), a
   person's own local AI (`docs/supply.md`, 「A person's local AI」) and the head check for the resources filed

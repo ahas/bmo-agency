@@ -5,6 +5,7 @@
 //! agents their organisation supplies (docs/role-agents.md, 「A person's own agents」).
 
 pub mod composition;
+pub mod declared;
 pub mod own_agents;
 pub mod repositories;
 pub mod resources;

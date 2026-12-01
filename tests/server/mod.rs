@@ -65,6 +65,7 @@ mod control {
   mod consumer_calls;
   mod conversation_routes;
   mod custom_providers;
+  mod declarations;
   mod drain;
   mod endpoint_accounts;
   mod events_publish;

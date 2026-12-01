@@ -1,5 +1,5 @@
-//! A person's own agents (docs/role-agents.md, 「A person's own agents」): the set their organisation supplies read
-//! off the composition, each seat with the link that supplied it and its road; whether the person may change the set
+//! A person's own agents (docs/role-agents.md, 「A person's own agents」): the set the declarations of their path
+//! supply, each seat with the link that declared it and its road; whether the person may change the set
 //! and choose roads, the link that withheld it named; and a seat laid on another road no longer standing as supplied
 //! until it is put back.
 
@@ -15,9 +15,9 @@ use crate::support::scratch::Scratch;
 
 const PERSON: i64 = 7;
 
-// The account service standing in: the composition's layers as given, the own-agents permission withheld by unit 3,
-// and every other kind saying nothing, so its default stands.
-async fn account_service(composition: Value) -> (String, tokio::task::JoinHandle<()>) {
+// The account service standing in: the person's path through units 3 and 4, the own-agents permission withheld by
+// unit 3, and every other kind saying nothing, so its default stands.
+async fn account_service() -> (String, tokio::task::JoinHandle<()>) {
   let app = axum::Router::new()
     .route(
       "/chain/kinds/{key}",
@@ -25,19 +25,19 @@ async fn account_service(composition: Value) -> (String, tokio::task::JoinHandle
     )
     .route(
       "/chain/kinds/{key}/resolve",
-      axum::routing::get(move |Route(key): Route<String>, Query(_asked): Query<HashMap<String, String>>| {
-        let composition = composition.clone();
-
-        async move {
+      axum::routing::get(
+        move |Route(key): Route<String>, Query(_asked): Query<HashMap<String, String>>| async move {
           axum::Json(match key.as_str() {
-            "signup.composition" => json!({ "layers": composition }),
+            "supply.organisation" => {
+              json!({ "layers": [], "path": ["platform", "unit:3", "unit:4", "person:7"] })
+            }
             "agency.own-agents" => {
               json!({ "value": false, "from": "unit:3", "layers": [{ "link": "unit:3", "value": false }] })
             }
             _ => json!({ "layers": [] }),
           })
-        }
-      }),
+        },
+      ),
     );
   let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
@@ -61,6 +61,8 @@ fn template(role: &str) -> RoleAgent {
     keeps_cache: false,
     named_only: false,
     declared: true,
+    editable: true,
+    declared_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: Some(format!("The {role} template's own words.")),
@@ -76,15 +78,11 @@ fn template(role: &str) -> RoleAgent {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_supplied_set_is_the_composition_with_each_seat_s_origin_and_the_person_s_change_stands_over_it()
+async fn the_supplied_set_is_the_declarations_with_each_seat_s_origin_and_the_person_s_change_stands_over_it()
  {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (address, serving) = account_service(json!([
-    { "link": "unit:3", "value": { "roles": { "reading": { "off": true } } } },
-    { "link": "unit:4", "value": { "roles": { "checking": { "agents": [{}, {}] } } } },
-  ]))
-  .await;
+  let (address, serving) = account_service().await;
   let vars =
     BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
   let ground = ground_with(scratch.db().clone(), home.path(), &vars);
@@ -104,6 +102,22 @@ async fn the_supplied_set_is_the_composition_with_each_seat_s_origin_and_the_per
     role_agents::write(scratch.db(), &template(role)).await.unwrap();
   }
 
+  let unit = |name: &str, role: &str, unit: i64, enabled: bool, at: i64| RoleAgent {
+    name: name.to_owned(),
+    owner_unit: Some(unit),
+    enabled,
+    added_at: at,
+    ..template(role)
+  };
+
+  for row in [
+    unit("reading-n3", "reading", 3, false, 2),
+    unit("checking-n4", "checking", 4, true, 2),
+    unit("checking-n4-2", "checking", 4, true, 3),
+  ] {
+    role_agents::write(scratch.db(), &row).await.unwrap();
+  }
+
   let supply = own_agents::supply(&ground, PERSON).await.unwrap();
   let seats: Vec<(&str, &str, Option<&str>)> = supply
     .iter()
@@ -114,11 +128,11 @@ async fn the_supplied_set_is_the_composition_with_each_seat_s_origin_and_the_per
   assert_eq!(
     seats,
     [
-      ("making", "making-u7", None),
+      ("making", "making-u7", Some("platform")),
       ("checking", "checking-u7", Some("unit:4")),
       ("checking", "checking-u7-2", Some("unit:4"))
     ],
-    "the platform's own rule supplies one seat of a role nobody named, a unit's composition its own, and a role off none"
+    "the platform's declaration supplies a role no unit declares, a unit's declarations their own, and a role off none"
   );
 
   let reading = supply.iter().find(|role| role.role.name == "reading").unwrap();
@@ -139,11 +153,11 @@ async fn the_supplied_set_is_the_composition_with_each_seat_s_origin_and_the_per
 
   let making = supply.iter().find(|role| role.role.name == "making").unwrap();
   let seat = &making.supplied[0];
-  let mut agent = own_agents::seat(&ground, making, seat.name.clone(), PERSON, seat.road.as_ref())
-    .await
-    .unwrap();
+  let mut agent = own_agents::seat_of(&ground, seat, PERSON, seat.road.as_ref()).await.unwrap();
 
   assert_eq!(agent.owner_account, Some(7));
+  assert_eq!(agent.declared_from.as_deref(), Some("making-01"));
+  assert!(!agent.declared);
   assert_eq!(agent.prompt.as_deref(), Some("The making template's own words."));
   assert!(own_agents::as_supplied(&agent, seat));
 
@@ -155,17 +169,15 @@ async fn the_supplied_set_is_the_composition_with_each_seat_s_origin_and_the_per
 }
 
 // An agent added with no name is numbered among its owner's own agents of the role alone (docs/role-agents.md,
-// 「Changing the agents」): a person's as their seat is named, a unit's by the unit's mark, and the platform's by the
-// first number no agent of the role holds.
+// 「Changing the agents」): a person's as their seat is named, and the platform's by the first number no agent of the
+// role holds.
 #[test]
 fn an_agent_added_with_no_name_is_numbered_among_its_owner_s_own() {
   let held: Vec<String> = ["worker-01", "worker-02", "worker-u60", "worker-u67", "worker-g3"]
     .map(str::to_owned)
     .to_vec();
 
-  assert_eq!(role_agents::free_name("worker", Some(65), None, &held), "worker-u65");
-  assert_eq!(role_agents::free_name("worker", Some(67), None, &held), "worker-u67-2");
-  assert_eq!(role_agents::free_name("worker", None, Some(3), &held), "worker-g3-2");
-  assert_eq!(role_agents::free_name("worker", None, Some(4), &held), "worker-g4");
-  assert_eq!(role_agents::free_name("worker", None, None, &held), "worker-03");
+  assert_eq!(role_agents::free_name("worker", Some(65), &held), "worker-u65");
+  assert_eq!(role_agents::free_name("worker", Some(67), &held), "worker-u67-2");
+  assert_eq!(role_agents::free_name("worker", None, &held), "worker-03");
 }

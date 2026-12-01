@@ -95,6 +95,8 @@ fn agent(name: &str, role: &str, model: &str) -> RoleAgent {
     keeps_cache: false,
     named_only: false,
     declared: false,
+    editable: true,
+    declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,
     prompt: None,

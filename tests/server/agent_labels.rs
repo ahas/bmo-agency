@@ -25,6 +25,8 @@ fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAge
     keeps_cache: false,
     named_only: false,
     declared: false,
+    editable: true,
+    declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,
     prompt: None,

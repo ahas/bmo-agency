@@ -69,7 +69,12 @@ fn agent_view(
   json!({
     "name": name,
     "agent": agent.map(|agent| view(agent, follows, standing)),
-    "supplied": supplied.map(|seat| json!({ "road": road_view(seat.road.as_ref()), "from": seat.from })),
+    "supplied": supplied.map(|seat| json!({
+      "road": road_view(seat.road.as_ref()),
+      "from": seat.from,
+      "declaration": seat.declaration.name,
+      "editable": seat.editable(),
+    })),
     "changed": match (agent, supplied) {
       (Some(agent), Some(seat)) => !own_agents::as_supplied(agent, seat),
       _ => false,
@@ -112,7 +117,7 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
       "line": role.role.line,
       "off": role.off,
       "offFrom": role.off_from,
-      "most": ORGANISATION.composition.most_agents,
+      "most": ORGANISATION.own_agents.most_agents,
       "agents": agents,
     }));
   }
@@ -272,12 +277,12 @@ impl Route for OwnAgentCreate {
     let held = own_agents::held(ground, person).await?;
 
     if held.iter().filter(|agent| agent.role == role.role.name).count()
-      >= ORGANISATION.composition.most_agents
+      >= ORGANISATION.own_agents.most_agents
     {
       return Err(
         Refused::new(
           StatusCode::CONFLICT,
-          format!("A person holds at most {} agents of one role.", ORGANISATION.composition.most_agents),
+          format!("A person holds at most {} agents of one role.", ORGANISATION.own_agents.most_agents),
         )
         .with_code("too-many-agents"),
       );
@@ -358,6 +363,8 @@ impl Route for OwnAgentChange {
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (mut agent, role, seat) = theirs(ground, &name, person).await?;
 
+    crate::organisation::declared::fixed_guard(ground, &agent).await?;
+
     if let Some(road) = own_agents::road_asked(&body)? {
       own_agents::may_choose_road(ground, person)
         .await?
@@ -422,10 +429,11 @@ impl Route for OwnAgentBack {
         let mut agent = own_agents::laid(ground, agent, seat.road.as_ref()).await?;
 
         agent.enabled = true;
+        agent.declared_from = Some(seat.declaration.name.clone());
         agent
       }
       Some(_) => return Err(not_theirs(&name)),
-      None => own_agents::seat(ground, role, name, person, seat.road.as_ref()).await?,
+      None => own_agents::seat_of(ground, &seat, person, seat.road.as_ref()).await?,
     };
 
     role_agents::write(call.store(), &agent).await?;

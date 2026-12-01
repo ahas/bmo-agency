@@ -52,6 +52,7 @@ pub mod relay_routes;
 mod repository_removal;
 mod repository_routes;
 pub(crate) use repository_removal::Confirmations as Removals;
+pub mod declarations;
 pub mod road_verbs;
 pub mod role_agents;
 mod rooms;
@@ -60,7 +61,7 @@ mod run_ledger;
 mod run_log;
 pub mod session_ops;
 pub mod sessions;
-pub mod signup_composition;
+
 pub mod supervisor_accounts;
 mod supervisor_removal;
 pub mod supervisor_reset;
