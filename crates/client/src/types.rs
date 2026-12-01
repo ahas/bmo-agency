@@ -5287,12 +5287,9 @@ pub struct NodeAccess {
   pub agent: String,
   /// The account the caller acts for; null for the deployment's own.
   pub account: Option<String>,
-  /// Whether the caller holds the administrator's grant, which reaches the shared nodes and the nodes the
-  /// administrator's account owns.
+  /// Whether the caller holds the administrator's grant, which a supervisor of the administrator's own account
+  /// holds: where it is true, `account` names that account.
   pub administrator: bool,
-  /// The administrator's account where the caller holds the grant, the same as `account`; null otherwise.
-  #[serde(default)]
-  pub administrator_account: Option<String>,
   pub reaches: bool,
   /// The node path of the caller's account's workplace root where its record names the node co-owned; null
   /// otherwise.

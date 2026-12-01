@@ -7617,15 +7617,10 @@ export interface components {
             /** @description The account the caller acts for; null for the deployment's own. */
             account: string | null;
             /**
-             * @description Whether the caller holds the administrator's grant, which reaches the shared nodes and the nodes the
-             *     administrator's account owns.
+             * @description Whether the caller holds the administrator's grant, which a supervisor of the administrator's own account
+             *     holds: where it is true, `account` names that account.
              */
             administrator: boolean;
-            /**
-             * @description The administrator's account where the caller holds the grant, the same as `account`; null otherwise.
-             * @default null
-             */
-            administratorAccount: string | null;
             reaches: boolean;
             /**
              * @description The node path of the caller's account's workplace root where its record names the node co-owned; null

@@ -540,20 +540,20 @@ pub struct Access {
   pub agent: String,
   /// The account the caller acts for; none for the deployment's own.
   pub account: Option<String>,
-  /// Whether it holds the administrator's grant, which reaches the shared nodes and the nodes the administrator's
-  /// account owns.
+  /// Whether it holds the administrator's grant, which a supervisor of the administrator's own account holds:
+  /// where it is true, `account` names that account.
   pub administrator: bool,
-  /// The administrator's account where the caller holds the grant, the same as `account`; none otherwise.
-  pub administrator_account: Option<String>,
   pub reaches: bool,
   /// The node path of the workplace root of the caller's account, where its record names the node co-owned and the
   /// node's workplace is set up; the node tool runs the caller's command inside it.
   pub root: Option<String>,
 }
 
-/// Whether `caller` reaches `node` (docs/person-nodes.md, 「Who reaches a node」): where its account owns the node;
-/// or where it holds the administrator's grant and the node is shared or the administrator's account owns it. The
-/// grant reaches no other owned node: the super-administrator holds nothing on a node by being one.
+/// Whether `caller` reaches `node` (docs/person-nodes.md, 「Who reaches a node」): where its account owns the node,
+/// or where it holds the administrator's grant and the node is shared. The grant stands on an account: it is
+/// answered true only of a caller standing under the administrator's own, which `acting_for` then answers as the
+/// caller's `account`, so the grant names no account beside the read's own. It reaches no other owned node: the
+/// super-administrator holds nothing on a node by being one.
 pub async fn access<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
@@ -569,10 +569,7 @@ pub async fn access<C: ConnectionTrait>(
     ..
   } = acting_for(db, data_root, caller).await?;
   let owns = |account: &str| owners.iter().any(|owner| owner == account);
-  let administrators =
-    if administrator { crate::account_isolation::administrator(db).await? } else { None };
-  let reaches = account.as_deref().is_some_and(owns)
-    || administrator && (shared || administrators.as_deref().is_some_and(owns));
+  let reaches = account.as_deref().is_some_and(owns) || administrator && shared;
   let root = match &account {
     Some(account) if co_owns(db, account, node).await? => crate::watches::links::node_root(db, node)
       .await?
@@ -588,7 +585,6 @@ pub async fn access<C: ConnectionTrait>(
     agent: caller.agent.to_owned(),
     account,
     administrator,
-    administrator_account: administrators,
     reaches,
     root,
   })

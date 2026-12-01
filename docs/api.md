@@ -2100,14 +2100,12 @@ where the shell stands in an agent's program, else the owner.
   them. The answer is `node`; `owners`, the accounts whose record names the node or whose isolation node it is;
   `shared`, true where no account's record and no unit's names the node; `units`, the units holding it, by id;
   `agent`; `account`, the account the caller acts for, null for the deployment's own, read off the seat at its
-  role and folder as well; `administrator`, whether it holds the administrator's grant, which a supervisor of the administrator's account
-  holds, and no other caller does; `administratorAccount`, the administrator's account where the caller holds the
-  grant, the same as `account`, null otherwise;
-  `reaches`, true where the caller's
-  account is among the owners, where it holds the grant and the administrator's account is among them, or where
-  it holds the grant and the node is shared, false on every other node, the administrator's included; and `root`,
-  the node path of the workplace root of the caller's account where that account's record names the node
-  co-owned and the node's workplace is set up, null otherwise, which the node service's tool runs that caller's
+  role and folder as well; `administrator`, whether it holds the administrator's grant, which a supervisor of the
+  administrator's own account holds and no other caller does, so where it is true `account` names that account;
+  `reaches`, true where the caller's account is among the owners or where it holds the grant and the node is
+  shared, false on every other node, the administrator's included; and `root`, the node path of the workplace
+  root of the caller's account where that account's record names the node co-owned and the node's workplace is
+  set up, null otherwise, which the node service's tool runs that caller's
   command inside. The node is not asked of the node service: a node it does not keep is answered as one no record
   names. `agent` may stand out, and the node service's owners' read leaves it out: the answer then holds no
   caller — `account` and `agent` null, `administrator` and `reaches` false — and the `owners` alone say whose the

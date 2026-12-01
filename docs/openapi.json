@@ -25238,15 +25238,7 @@
           },
           "administrator": {
             "type": "boolean",
-            "description": "Whether the caller holds the administrator's grant, which reaches the shared nodes and the nodes the\nadministrator's account owns."
-          },
-          "administratorAccount": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The administrator's account where the caller holds the grant, the same as `account`; null otherwise.",
-            "default": null
+            "description": "Whether the caller holds the administrator's grant, which a supervisor of the administrator's own account\nholds: where it is true, `account` names that account."
           },
           "reaches": {
             "type": "boolean"
@@ -25267,7 +25259,6 @@
           "agent",
           "account",
           "administrator",
-          "administratorAccount",
           "reaches",
           "root"
         ],
