@@ -42,6 +42,11 @@ every screen answers to and the sweep.
   3. Every item moves at once and for the same length: no item waits for the one before it.
   4. Its items are keyed by their own lasting id, never by their position, or the wrong item moves.
   5. This is one shared list component, not a transition written per list.
+  6. The first page read into a list and the next page put at its end — an endless scroll, a load-more
+     button — are a list that stands, not items added to it: they stand where they land from their
+     first frame, with no unfolding, no sliding and no fade, filling the place the skeleton held so
+     the layout does not move. Unfolding and folding are for items a person or an event adds to or
+     takes from the list while it is read: a filter, a search, a new arrival, a deletion.
 - Switching tabs that show one list in different ways moves the list as one panel sideways.
   1. The new panel comes in from the side its tab stands on in the tab order, and the old one leaves
      to the other side, both together: a tab to the right comes in from the right.
