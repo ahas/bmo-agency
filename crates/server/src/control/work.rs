@@ -129,20 +129,33 @@ async fn name_repositories(db: &sea_orm::DatabaseConnection, members: &mut [Valu
 }
 
 /// The checkouts of the repository a list is narrowed to, as the list's query parameter, or none where it is
-/// narrowed to none.
+/// narrowed to none; a name the repository stood under before a rename narrows to it as well.
 async fn checkouts_named(
   db: &sea_orm::DatabaseConnection,
   repository: Option<&str>,
 ) -> Result<Option<String>, Refused> {
   let Some(repository) = repository else { return Ok(None) };
-  let checkouts: Vec<String> = crate::queue::workers::repositories_by_checkout(db)
-    .await?
+  let standing = crate::queue::workers::workers(db).await?;
+  let repository = crate::queue::workers::standing_name(&standing, repository);
+  let checkouts: Vec<String> = standing
     .into_iter()
-    .filter(|(_, of)| of == repository)
-    .map(|(checkout, _)| checkout)
+    .filter(|checkout| checkout.repository() == repository)
+    .map(|checkout| checkout.name)
     .collect();
 
   Ok(Some(serde_json::to_string(&checkouts).unwrap_or_else(|_| "[]".to_owned())))
+}
+
+/// The checkout a list is narrowed to, as the list's query parameter, by the name it stands under now where it
+/// was given one it stood under before a rename; empty where it is narrowed to none.
+async fn standing_checkout(db: &sea_orm::DatabaseConnection, checkout: String) -> Result<String, Refused> {
+  if checkout.is_empty() {
+    return Ok(checkout);
+  }
+
+  let standing = crate::queue::workers::workers(db).await?;
+
+  Ok(crate::queue::workers::standing_name(&standing, &checkout))
 }
 
 /// That an assignment's job has ended: the worker it held is free, whichever state the hold stood in and
@@ -318,6 +331,8 @@ impl Route for CreateAssignment {
     // A checkout no assignment or job holds now, of the repository or the checkout the item goes to.
     let mut picked = None;
     let checkouts = crate::queue::workers::workers(db).await?;
+    let assignee = crate::queue::workers::standing_name(&checkouts, assignee);
+    let assignee = assignee.as_str();
 
     if !checkouts.iter().any(|checkout| checkout.name == assignee) {
       return Err(unknown_repository(db, assignee).await?);
@@ -461,7 +476,7 @@ impl Route for ListAssignments {
     let after = call.query("after").and_then(|after| after.parse::<i64>().ok()).unwrap_or(0);
     let limit = limit(&call);
     let holder = call.query("holderName").unwrap_or_default();
-    let worker = call.query("workerName").unwrap_or_default();
+    let worker = standing_checkout(db, call.query("workerName").unwrap_or_default()).await?;
     let state = call.query("state").unwrap_or_default();
     let repository = call
       .query("repositoryName")
@@ -3995,7 +4010,11 @@ impl Route for ListJobs {
       vec![
         asked.after.into(),
         asked.before.into(),
-        asked.worker.into(),
+        match asked.worker {
+          Some(worker) => Some(standing_checkout(db, worker).await?),
+          None => None,
+        }
+        .into(),
         asked.holder.into(),
         states.into(),
         asked.running.into(),

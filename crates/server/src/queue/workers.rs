@@ -88,6 +88,32 @@ pub fn answers_to(checkout: &str, repository: &str, assignee: &str) -> bool {
   answers(assignee) || repositories::now_named(assignee).is_some_and(|now| answers(&now))
 }
 
+/// The name a caller gave for a checkout or a repository, as the store holds it now: the name itself where a
+/// checkout stands under it or is of a repository by it, else the name a declared rename moved it to where that
+/// one stands, else the name as given (docs/policy.md, 「The renames」).
+pub fn standing_name(checkouts: &[Worker], name: &str) -> String {
+  standing_name_by(checkouts, name, repositories::now_named)
+}
+
+/// The name a caller gave, as the store holds it now, by the renames `now_named` reads.
+pub fn standing_name_by(
+  checkouts: &[Worker],
+  name: &str,
+  now_named: impl Fn(&str) -> Option<String>,
+) -> String {
+  let stands = |wanted: &str| {
+    checkouts
+      .iter()
+      .any(|checkout| checkout.name == wanted || checkout.repository() == wanted)
+  };
+
+  if stands(name) {
+    return name.to_owned();
+  }
+
+  now_named(name).filter(|now| stands(now)).unwrap_or_else(|| name.to_owned())
+}
+
 /// A support worktree's name.
 pub fn support_name(base: &str, slot: i64) -> String {
   format!("{base}-w{slot}")

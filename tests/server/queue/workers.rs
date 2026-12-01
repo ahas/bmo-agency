@@ -1,9 +1,11 @@
 //! The checkouts jobs work in, as the repositories hold them (docs/worker-slots.md): each repository's base
 //! followed by the support worktrees its count asks for and the checkouts it keeps on the nodes, none beside
-//! them, and a checkout read back to its repository.
+//! them, a checkout read back to its repository, and a name a caller gives read as it stands now, an earlier one
+//! by its rename (docs/api.md, 「assignments and jobs」).
 
 use agency_server::control::loans::candidates;
-use agency_server::queue::workers::{Worker, repository_of, support_name, workers};
+use agency_server::queue::workers::{Worker, repository_of, standing_name_by, support_name, workers};
+use agency_server::repositories::renamed;
 
 use crate::support::scratch::Scratch;
 
@@ -69,4 +71,30 @@ fn a_borrow_takes_a_support_worktree_first_the_base_last_and_only_on_its_own_mac
   assert_eq!(names(None), ["other-w2", "other"]);
   assert_eq!(names(Some("n1")), ["other-n1"]);
   assert!(candidates(&known, "nobody", None).is_empty());
+}
+
+#[test]
+fn a_name_given_is_taken_as_it_stands_now_and_an_earlier_one_as_its_rename() {
+  let known = [checkout("core", None, None), checkout("core-w2", Some("core"), None)];
+  let core_was_infra = |name: &str| renamed("infra", "core", name);
+  let standing = |name: &str| standing_name_by(&known, name, core_was_infra);
+
+  assert_eq!(standing("core"), "core");
+  assert_eq!(standing("core-w2"), "core-w2");
+  assert_eq!(standing("infra"), "core");
+  assert_eq!(standing("infra-w2"), "core-w2");
+  assert_eq!(
+    standing("infra-w9"),
+    "infra-w9",
+    "a rename to no standing checkout leaves the name as given"
+  );
+  assert_eq!(standing("nobody"), "nobody");
+
+  let infra_back = [checkout("infra", None, None), checkout("core", None, None)];
+
+  assert_eq!(
+    standing_name_by(&infra_back, "infra", core_was_infra),
+    "infra",
+    "a name that stands again is taken as itself"
+  );
 }

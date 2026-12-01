@@ -2341,8 +2341,10 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   where no repository is marked `host` is refused 422 `no-host-repository`, its sentence naming the change
   that marks one.
 - **A repository's earlier name answers as its name** (`docs/policy.md`, 「The renames」): an assignee, an item's
-  `assigneeName` or a `{repositoryName}` naming the name a repository stood under before a rename is taken as
-  the name it has now, so an item, a job or a call made before the rename still reaches it.
+  `assigneeName`, a `{repositoryName}` or the `repositoryName` or `workerName` a list of assignments or jobs is
+  narrowed by, naming the name a repository or its checkout stood under before a rename, is taken as the name
+  it has now, so an item, a job or a call made before the rename still reaches it. A name a repository or a
+  checkout stands under now is always taken as itself.
 - **An ask for the same item by the same holder answers its standing hold,** 200 with that assignment
   instead of `no-worker-free`, so a lost answer asked again is no busy worker. An ask naming another worker
   or role releases the standing hold first. A hold the harness will not run is released by
