@@ -91,9 +91,18 @@ async fn a_job_s_end_on_a_derived_item_is_told_to_the_orderer_of_its_parent_s_pa
   {
     let mut held = peers.lock().unwrap();
 
-    held
-      .items
-      .insert(50, item(50, "done", json!({ "scope": "-500", "requesterName": "agent-a" })));
+    held.items.insert(
+      50,
+      item(
+        50,
+        "done",
+        json!({
+          "scope": "-500",
+          "requesterName": "agent-a",
+          "labels": { "ordered-by": "supervisor-a" },
+        }),
+      ),
+    );
     held.items.insert(51, item(51, "done", json!({ "labels": { "raised-by": "50" } })));
     held.items.insert(52, item(52, "leased", json!({ "raisedBy": 51 })));
   }
@@ -106,7 +115,7 @@ async fn a_job_s_end_on_a_derived_item_is_told_to_the_orderer_of_its_parent_s_pa
   assert_eq!(told.len(), 1, "{told:?}");
   assert_eq!(
     (&told[0]["kind"], &told[0]["room"], &told[0]["agentName"]),
-    (&json!("job-ended:52"), &json!(-500), &json!("agent-a"))
+    (&json!("job-ended:52"), &json!(-500), &json!("supervisor-a"))
   );
 }
 
@@ -144,6 +153,7 @@ fn a_failure_is_the_owner_s_only_for_failed_or_blocked_in_another_room() {
   let room = Orderer {
     room: Some(-1),
     requester: None,
+    ordered_by: None,
   };
 
   assert!(owner_hears_failure(&member(1, Some("failed"), None), &room));
@@ -175,6 +185,7 @@ fn every_queue_order_carries_its_data_and_its_kinds_next_step() {
   let orderer = Orderer {
     room: Some(-1),
     requester: None,
+    ordered_by: None,
   };
   let item = json!({ "id": 12, "title": "Fix it", "state": "held" });
 
@@ -228,6 +239,7 @@ fn a_question_past_its_due_time_is_an_instruction_in_its_orderer_s_room_carrying
   let orderer = Orderer {
     room: Some(-3),
     requester: None,
+    ordered_by: None,
   };
   let told = question_due(
     &json!({
@@ -254,6 +266,7 @@ fn a_question_settled_on_its_recommendation_is_an_instruction_naming_the_answer_
   let orderer = Orderer {
     room: Some(-4),
     requester: None,
+    ordered_by: None,
   };
   let reply = json!({ "questionId": 40, "choice": "b", "text": "b", "why": "b keeps the contract" });
   let told = question_settled(&reply, Some(&json!({ "id": 40, "itemId": 95 })), &orderer);
@@ -358,22 +371,41 @@ async fn a_job_standing_starting_past_its_span_is_told_once_with_what_it_waits_f
 }
 
 #[tokio::test]
-async fn a_queue_notice_names_the_requester_of_the_item_its_room_was_found_on() {
+async fn a_queue_notice_is_spoken_by_the_supervisor_that_ordered_the_item_its_room_was_found_on() {
   let scratch = Scratch::new().await;
   let (peers, vars) = stand().await;
 
-  peers
-    .lock()
-    .unwrap()
-    .items
-    .insert(60, item(60, "leased", json!({ "scope": "-600", "requesterName": "kakia-chat" })));
+  {
+    let mut held = peers.lock().unwrap();
+
+    // 60 was filed under a supervisor that ordered it; 61 carries no such label, so its room speaks for it.
+    held.items.insert(
+      60,
+      item(
+        60,
+        "leased",
+        json!({
+          "scope": "-600",
+          "requesterName": "member",
+          "labels": { "ordered-by": "supervisor-a" },
+        }),
+      ),
+    );
+    held
+      .items
+      .insert(61, item(61, "leased", json!({ "scope": "-601", "requesterName": "member" })));
+  }
+
   tell_waiting(scratch.db(), &vars, &waiter(60, None), "it waits for a slot of the worker role").await;
+  tell_waiting(scratch.db(), &vars, &waiter(61, None), "it waits for a slot of the worker role").await;
 
   let told = peers.lock().unwrap().instructed();
+  let spoken: Vec<(Value, Value)> =
+    told.iter().map(|one| (one["room"].clone(), one["agentName"].clone())).collect();
 
   assert_eq!(
-    (&told[0]["room"], &told[0]["agentName"]),
-    (&json!(-600), &json!("kakia-chat")),
-    "{told:?}"
+    spoken,
+    [(json!(-600), json!("supervisor-a")), (json!(-601), Value::Null)],
+    "the supervisor that ordered the item speaks its notice, and an item naming none the room's own voice"
   );
 }

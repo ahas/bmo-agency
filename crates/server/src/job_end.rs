@@ -229,9 +229,9 @@ pub async fn unowed_ends(
   Ok(owed)
 }
 
-/// The orderer a job's end is told to: the item's, up the chain it was raised from, read from the job service;
-/// where the service cannot be read or the chain finds no room, the room the job was launched for, with the
-/// item's requester where it was read.
+/// The orderer a job's end is told to: the item's, up the chain it was raised from, read from the job service,
+/// with the supervisor that ordered the item it was found on; where the service cannot be read or the chain
+/// finds no room, the room the job was launched for, which names no supervisor to speak it.
 pub async fn orderer(vars: &BTreeMap<String, String>, member: &Value) -> crate::queue::orderer::Orderer {
   let launched = member["roomId"].as_i64().filter(|room| *room != 0);
   let found = match (crate::queue::orderer::JobService::of(vars), member["itemId"].as_i64()) {
@@ -248,6 +248,7 @@ pub async fn orderer(vars: &BTreeMap<String, String>, member: &Value) -> crate::
   crate::queue::orderer::Orderer {
     room: found.room.or(launched),
     requester: found.requester,
+    ordered_by: found.ordered_by,
   }
 }
 
@@ -302,15 +303,15 @@ pub fn order(member: &Value) -> String {
 }
 
 /// The instruction queued for the orderer: the order, the item it names as news of the queue, the orderer's
-/// room, the owner's private room where it names none, the requester of the item that room was found on, and
-/// the run it was. It is a job's status notice, an order under the sort `job`.
+/// room, the owner's private room where it names none, the supervisor that ordered the item that room was found
+/// on, and the run it was. It is a job's status notice, an order under the sort `job`.
 pub fn instruction_body(member: &Value, orderer: &crate::queue::orderer::Orderer) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();
   let run = member["runId"].as_i64().filter(|run| *run != 0);
   json!({
     "room": orderer.room,
     "said": { "order": crate::job_notices::told("job-ended", order(member)) },
-    "agentName": orderer.requester,
+    "agentName": orderer.ordered_by,
     "sort": "job",
     "kind": format!("job-ended:{item}"),
     "summary": format!("The job of item #{item} ended"),

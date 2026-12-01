@@ -95,13 +95,17 @@ fn the_instruction_names_the_item_as_queue_news_and_the_room_the_job_answers() {
     &member(Some("done"), None),
     &Orderer {
       room: Some(90000001),
-      requester: Some("agent-a".to_owned()),
+      requester: Some("member".to_owned()),
+      ordered_by: Some("supervisor-a".to_owned()),
     },
   );
 
   assert_eq!(body["room"], 90000001);
   assert_eq!(body["sort"], "job");
-  assert_eq!(body["agentName"], "agent-a");
+  assert_eq!(
+    body["agentName"], "supervisor-a",
+    "the supervisor that ordered the work speaks its end, not its requester"
+  );
   assert_eq!(body["kind"], "job-ended:2224");
   assert_eq!(body["events"], json!(["job-ended:#2224"]));
   assert_eq!(body["run"], 5938);
@@ -156,9 +160,15 @@ async fn stand_in(
   let leased = heard.item.last().map(String::as_str) == Some("leased");
 
   match (method.as_str(), uri.path()) {
-    // The item the job is a run of, which names the agent that filed it.
+    // The item the job is a run of, which names the person it was asked for and the supervisor that filed it.
     ("GET", "/items/2224") => {
-      (StatusCode::OK, axum::Json(json!({ "id": 2224, "requesterName": "agent-a" }))).into_response()
+      let item = json!({
+        "id": 2224,
+        "requesterName": "member",
+        "labels": { "ordered-by": "supervisor-a" },
+      });
+
+      (StatusCode::OK, axum::Json(item)).into_response()
     }
     // The lease given back opens the item; renewed, it stands while the item is leased, and is gone after.
     ("DELETE", "/leases/64") => {
@@ -243,7 +253,7 @@ async fn an_ended_job_keeps_its_lease_through_the_close_and_its_item_never_passe
     assert_eq!(told.authorization.as_deref(), Some("Bearer receiver-token"));
     assert_eq!(told.body["room"], 90000001);
     assert_eq!(told.body["sort"], "job");
-    assert_eq!(told.body["agentName"], "agent-a");
+    assert_eq!(told.body["agentName"], "supervisor-a");
     assert_eq!(told.body["events"], json!(["job-ended:#2224"]));
 
     let order = told.body["said"]["order"].as_str().unwrap();

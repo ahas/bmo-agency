@@ -18,10 +18,11 @@ use serde_json::{Value, json};
 use store::all;
 
 use crate::Refusal;
+use crate::control::item_filings::ORDERED_BY;
 use crate::job_notices;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::peers::gate::Gate;
-use crate::queue::orderer::{JobService, Orderer};
+use crate::queue::orderer::{JobService, Orderer, ordered_by_of};
 use crate::queue::settings;
 use crate::repositories::{AGENT_LABEL, MODEL_LABEL, ROLE_LABEL, named_by};
 use crate::role_agents::RoleAgent;
@@ -83,6 +84,8 @@ pub struct Open {
   pub room: Option<i64>,
   /// The item it was raised from, where it names one.
   pub parent: Option<i64>,
+  /// The supervisor its `ordered-by` label names, where it names one: the voice a notice of the item takes.
+  pub ordered_by: Option<String>,
   /// The queue it waits in.
   pub queue: String,
   /// Whether its queue is paused or under a hold, and so gives no lease.
@@ -92,9 +95,15 @@ pub struct Open {
 }
 
 impl Open {
-  /// The item as the orderer's resolver reads it.
+  /// The item as the orderer's resolver reads it, its ordering supervisor kept under the label it reads.
   pub fn as_item(&self) -> Value {
-    json!({ "id": self.id, "title": self.title, "roomId": self.room, "raisedBy": self.parent })
+    json!({
+      "id": self.id,
+      "title": self.title,
+      "roomId": self.room,
+      "raisedBy": self.parent,
+      "labels": { (ORDERED_BY): self.ordered_by },
+    })
   }
 
   /// The role its job runs as: its `role` label's, else the role a job runs as.
@@ -340,7 +349,7 @@ pub fn idle_instruction(agent: &RoleAgent, items: &[&Open], orderer: &Orderer) -
   json!({
     "room": orderer.room,
     "said": { "order": job_notices::told("agent-idle", order) },
-    "agentName": Value::Null,
+    "agentName": orderer.ordered_by,
     "sort": "job",
     "kind": format!("{IDLE_OWED}{}@{room}", agent.name),
     "summary": format!("The agent {} is idle", agent.name),
@@ -368,12 +377,19 @@ pub struct Draft {
   pub brief: String,
   /// The room it was asked in, where it names one itself.
   pub room: Option<i64>,
+  /// The supervisor its `ordered-by` label names, where it names one: the voice its notice takes.
+  pub ordered_by: Option<String>,
 }
 
 impl Draft {
-  /// The draft as the orderer's resolver reads it.
+  /// The draft as the orderer's resolver reads it, its ordering supervisor kept under the label it reads.
   pub fn as_item(&self) -> Value {
-    json!({ "id": self.id, "roomId": self.room, "raisedBy": self.parent })
+    json!({
+      "id": self.id,
+      "roomId": self.room,
+      "raisedBy": self.parent,
+      "labels": { (ORDERED_BY): self.ordered_by },
+    })
   }
 }
 
@@ -390,6 +406,7 @@ pub fn draft_of(item: &Value) -> Option<Draft> {
     repository: item["assigneeName"].as_str().map(str::to_owned),
     brief: item["brief"].as_str().unwrap_or_default().to_owned(),
     room: room_of(item),
+    ordered_by: ordered_by_of(item),
   })
 }
 
@@ -455,12 +472,19 @@ pub struct Follower {
   pub room: Option<i64>,
   /// The item it was raised from, where it names one.
   pub parent: Option<i64>,
+  /// The supervisor its `ordered-by` label names, where it names one: the voice its notice takes.
+  pub ordered_by: Option<String>,
 }
 
 impl Follower {
-  /// The item as the orderer's resolver reads it.
+  /// The item as the orderer's resolver reads it, its ordering supervisor kept under the label it reads.
   pub fn as_item(&self) -> Value {
-    json!({ "id": self.id, "roomId": self.room, "raisedBy": self.parent })
+    json!({
+      "id": self.id,
+      "roomId": self.room,
+      "raisedBy": self.parent,
+      "labels": { (ORDERED_BY): self.ordered_by },
+    })
   }
 }
 
@@ -496,6 +520,7 @@ pub fn follower_of(item: &Value) -> Option<Follower> {
     waits_on,
     room: room_of(item),
     parent: parent_of(item),
+    ordered_by: ordered_by_of(item),
   })
 }
 
@@ -543,6 +568,7 @@ async fn orderer(service: Option<&JobService>, item: &Value) -> Result<Orderer, 
     None => Ok(Orderer {
       room: room_of(item),
       requester: None,
+      ordered_by: ordered_by_of(item),
     }),
   }
 }
@@ -1234,6 +1260,7 @@ async fn open_items(service: &JobService) -> Result<Vec<Open>, String> {
           position: item["position"].as_i64().unwrap_or_default(),
           room: room_of(item),
           parent: parent_of(item),
+          ordered_by: ordered_by_of(item),
           paused: !taking.contains(&queue.as_str()),
           waiting_why: named_by(&item["labels"], WAITING_WHY_LABEL).map(str::to_owned),
           queue,

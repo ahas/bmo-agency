@@ -432,6 +432,7 @@ async fn question_orderer(service: &JobService, question: &Value) -> Result<Orde
     None => Orderer {
       room: crate::queue::orderer::room_of(question),
       requester: None,
+      ordered_by: None,
     },
   };
 

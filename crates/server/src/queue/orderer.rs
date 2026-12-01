@@ -1,13 +1,15 @@
 //! The orderer of an item (docs/agent-control.md, 「An item's change is told to its orderer」): the supervisor
 //! of the room the item was asked in — its own room, else the room of the item it was raised from, followed up
-//! the chain — or the owner's private room where none is found. Every notice of a change in the queue finds
-//! the room it is told in here.
+//! the chain — or the owner's private room where none is found, with the supervisor whose voice a notice of
+//! that item takes. Every notice of a change in the queue finds the room it is told in, and who speaks it,
+//! here.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use policy::job_notices::JOB_NOTICES;
 use serde_json::Value;
 
+use crate::control::item_filings::ORDERED_BY;
 use crate::job_end::{address, token};
 
 /// The label naming the item whose job raised an item, by its number.
@@ -18,8 +20,12 @@ pub const RAISED_BY: &str = "raised-by";
 pub struct Orderer {
   /// The room the orderer answers; none for the owner's private room.
   pub room: Option<i64>,
-  /// The requester of the item the room was found on, where it names one.
+  /// The requester of the item the room was found on, where it names one: the person the work was asked for,
+  /// which is whose own move tells nothing and never who speaks of it.
   pub requester: Option<String>,
+  /// The supervisor that ordered the item the room was found on, its `ordered-by` label, where it names one:
+  /// the voice a notice of that item takes, the room's own where none is named.
+  pub ordered_by: Option<String>,
 }
 
 /// The room an item was asked in: its `roomId`, else the room its `scope` names; none for an item that names
@@ -47,6 +53,16 @@ pub fn parent_of(item: &Value) -> Option<i64> {
 
 fn requester_of(item: &Value) -> Option<String> {
   item["requesterName"]
+    .as_str()
+    .map(str::trim)
+    .filter(|name| !name.is_empty())
+    .map(str::to_owned)
+}
+
+/// The supervisor that ordered an item, named by the `ordered-by` label agency files it with and a follow-up
+/// raised from its job inherits; none for an item that carries no such label.
+pub fn ordered_by_of(item: &Value) -> Option<String> {
+  item["labels"][ORDERED_BY]
     .as_str()
     .map(str::trim)
     .filter(|name| !name.is_empty())
@@ -211,6 +227,7 @@ impl JobService {
       return Ok(Orderer {
         room: Some(room),
         requester: requester_of(item),
+        ordered_by: ordered_by_of(item),
       });
     }
 
@@ -231,6 +248,7 @@ impl JobService {
         return Ok(Orderer {
           room: Some(room),
           requester: requester_of(&parent),
+          ordered_by: ordered_by_of(&parent),
         });
       }
 
@@ -240,6 +258,7 @@ impl JobService {
     Ok(Orderer {
       room: None,
       requester: requester_of(item),
+      ordered_by: ordered_by_of(item),
     })
   }
 

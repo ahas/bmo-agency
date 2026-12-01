@@ -61,6 +61,7 @@ fn room(room: Option<i64>) -> Orderer {
   Orderer {
     room,
     requester: None,
+    ordered_by: None,
   }
 }
 
@@ -341,15 +342,22 @@ fn an_idle_agent_s_items_stand_in_the_queue_s_order_and_an_item_naming_no_agent_
 fn an_idle_agent_is_told_in_its_orderer_s_room_with_its_road_and_the_room_s_items() {
   let coder_a = coder("coder-a", "opus");
   let (first, second) = (for_coder(2265), for_coder(2268));
-  let told = idle_instruction(&coder_a, &[&first, &second], &room(Some(-9_000_000_000_003)));
+  // The room's items were ordered by a supervisor, whose voice the notice takes.
+  let ordered = Orderer {
+    room: Some(-9_000_000_000_003),
+    ordered_by: Some("supervisor-a".to_owned()),
+    ..room(None)
+  };
+  let told = idle_instruction(&coder_a, &[&first, &second], &ordered);
   let order = told["said"]["order"].as_str().unwrap();
 
   assert_eq!(
-    (&told["sort"], &told["kind"], &told["room"]),
+    (&told["sort"], &told["kind"], &told["room"], &told["agentName"]),
     (
       &json!("job"),
       &json!("agent-idle:coder-a@-9000000000003"),
-      &json!(-9_000_000_000_003_i64)
+      &json!(-9_000_000_000_003_i64),
+      &json!("supervisor-a")
     )
   );
 
@@ -363,7 +371,11 @@ fn an_idle_agent_is_told_in_its_orderer_s_room_with_its_road_and_the_room_s_item
   // and a room naming the owner's to one chat, never lets one replace the other.
   let owner = idle_instruction(&coder_a, &[&first], &room(None));
 
-  assert_eq!((&owner["room"], &owner["kind"]), (&Value::Null, &json!("agent-idle:coder-a@owner")));
+  assert_eq!(
+    (&owner["room"], &owner["kind"], &owner["agentName"]),
+    (&Value::Null, &json!("agent-idle:coder-a@owner"), &Value::Null),
+    "an orderer naming no supervisor leaves the room's own voice"
+  );
 
   for word in ["coder-a", "coder", "claude-code/opus", "#2265 (item 2265)", "#2268 (item 2268)"] {
     assert!(order.contains(word), "{word} in {order}");
@@ -393,7 +405,8 @@ fn an_item_whose_assignee_is_no_checkout_is_unlaunchable_and_no_agent_could_take
 fn a_draft_names_who_raised_it_its_parent_and_its_own_room() {
   let derived = draft_of(&json!({
     "id": 2433, "title": "a follow-up", "state": "draft", "brief": "do it",
-    "labels": { "raised-by": "2432" }, "requesterName": "chat", "assigneeName": "w1",
+    "labels": { "raised-by": "2432", "ordered-by": "supervisor-a" },
+    "requesterName": "chat", "assigneeName": "w1",
   }))
   .unwrap();
 
@@ -402,15 +415,20 @@ fn a_draft_names_who_raised_it_its_parent_and_its_own_room() {
       derived.parent,
       derived.raised_by.as_deref(),
       derived.room,
-      derived.repository.as_deref()
+      derived.repository.as_deref(),
+      derived.ordered_by.as_deref()
     ),
-    (Some(2432), Some("item #2432"), None, Some("w1"))
+    (Some(2432), Some("item #2432"), None, Some("w1"), Some("supervisor-a"))
   );
 
   let asked =
     draft_of(&json!({ "id": 7, "title": "asked", "requesterName": "member", "roomId": 5 })).unwrap();
 
-  assert_eq!((asked.parent, asked.raised_by.as_deref(), asked.room), (None, Some("member"), Some(5)));
+  assert_eq!(
+    (asked.parent, asked.raised_by.as_deref(), asked.room, asked.ordered_by.as_deref()),
+    (None, Some("member"), Some(5), None),
+    "an item carrying no `ordered-by` label names no supervisor to speak it"
+  );
   assert_eq!(draft_of(&json!({ "labels": { "raised-by": 12 } })), None, "a member with no number");
   assert_eq!(
     drafts_due(&[derived.clone(), asked], &BTreeSet::from([7])),
@@ -430,6 +448,7 @@ fn a_draft_is_told_as_a_job_order_with_its_kind_event_and_the_start_of_its_brief
     repository: Some("w1".to_owned()),
     brief,
     room: None,
+    ordered_by: Some("supervisor-a".to_owned()),
   };
   let told = approval_instruction(&draft, &room(Some(-9_000_000_000_003)));
   let order = told["said"]["order"].as_str().unwrap();

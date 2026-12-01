@@ -279,9 +279,11 @@ async fn owe_by_room(
   let several = rooms.len() > 1;
 
   for (room, items) in rooms {
+    // One room told of a run that carries several orderers' items names no supervisor to speak it.
     let orderer = Orderer {
       room,
       requester: None,
+      ordered_by: None,
     };
     let notice = Notice::instruction(body(&items, &orderer), Keep::Once);
     let notice = match several {

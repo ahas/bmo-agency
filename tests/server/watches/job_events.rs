@@ -88,9 +88,20 @@ async fn an_item_closed_by_somebody_else_is_told_once_to_its_orderer_and_its_own
   {
     let mut held = peers.lock().unwrap();
 
-    held
-      .items
-      .insert(70, item(70, "done", json!({ "scope": "-700", "requesterName": "agent-a" })));
+    // 70 holds the room: its requester is the person the work was asked for, its `ordered-by` label the
+    // supervisor that speaks a notice of it.
+    held.items.insert(
+      70,
+      item(
+        70,
+        "done",
+        json!({
+          "scope": "-700",
+          "requesterName": "agent-a",
+          "labels": { "ordered-by": "supervisor-a" },
+        }),
+      ),
+    );
     held.events = vec![
       closed(11, 71, Some("someone")),
       closed(12, 72, Some("agent-a")),
@@ -111,8 +122,21 @@ async fn an_item_closed_by_somebody_else_is_told_once_to_its_orderer_and_its_own
 
   assert_eq!(told.len(), 1, "only the close by somebody else, once: {told:?}");
   assert_eq!(
-    (&told[0]["kind"], &told[0]["events"], &told[0]["room"], &told[0]["sort"]),
-    (&json!("item-closed:71"), &json!(["item-closed:#71"]), &json!(-700), &json!("job"))
+    (
+      &told[0]["kind"],
+      &told[0]["events"],
+      &told[0]["room"],
+      &told[0]["sort"],
+      &told[0]["agentName"]
+    ),
+    (
+      &json!("item-closed:71"),
+      &json!(["item-closed:#71"]),
+      &json!(-700),
+      &json!("job"),
+      &json!("supervisor-a")
+    ),
+    "the notice of the parent's room is spoken by the supervisor that ordered that item"
   );
   assert!(told[0]["said"]["order"].as_str().unwrap().contains("someone"));
   assert_eq!(settings::get(db, CURSOR_KEY).await.unwrap().as_deref(), Some("15"));

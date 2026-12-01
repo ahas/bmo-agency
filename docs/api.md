@@ -2610,10 +2610,11 @@ service.
 - **A job's end reaches the room.** A job's answered turn ends it only once its review has taken the work
   (`docs/job-review.md`, 「The job's end」); however a job ends, agency queues the job's report for the item's
   orderer through the receiver's `POST /instructions`: an order under the sort `job` in the orderer's room,
-  naming the requester of the item the orderer was found on, and carrying the item, the repository, the role,
-  the outcome and the report, under the kind `job-ended:<item>` and the event `job-ended:#<item>`; an
-  ended job's order names the lease that still stands on the item, which the close ends. The report goes
-  whole only where no review examined it — a job stopped, failed or blocked; a job that ended `ended`, whose
+  naming the supervisor that ordered the item the orderer was found on, and carrying the item, the repository,
+  the role, the outcome and the report, under the kind `job-ended:<item>` and the event
+  `job-ended:#<item>`; an ended job's order names the lease that still stands on the item, which the close
+  ends. The report goes whole only where no review examined it — a job stopped, failed or blocked; a job that
+  ended `ended`, whose
   report its review passed and so told the orderer already, has its order name that report and the item it
   stands on instead (`docs/job-review.md`, 「The job's end」). Agency owes it in its
   outbox until the receiver takes it, and owes the end of a job whose notice a restart of agency cut off once the
