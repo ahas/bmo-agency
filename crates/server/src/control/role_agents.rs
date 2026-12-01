@@ -285,6 +285,9 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
   if let Some(keeps) = body.get("keepsCache") {
     agent.keeps_cache = keeps.as_bool().ok_or_else(|| unprocessable("keepsCache: true or false."))?;
   }
+  if let Some(named_only) = body.get("namedOnly") {
+    agent.named_only = named_only.as_bool().ok_or_else(|| unprocessable("namedOnly: true or false."))?;
+  }
 
   // Whether a run a supervisor asks of it goes out on that supervisor's road, its own road standing where none
   // does; null gives its role's setting back (docs/role-agents.md, 「An agent that follows its asker」).
@@ -572,6 +575,7 @@ impl Route for RoleAgentCreate {
       advisor: None,
       enabled: true,
       keeps_cache: false,
+      named_only: false,
       sessions: policy::roles::Sessions::default(),
       fold_ratio: None,
       prompt: None,

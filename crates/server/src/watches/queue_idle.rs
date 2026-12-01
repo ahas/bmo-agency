@@ -166,7 +166,7 @@ impl Standing {
     self
       .agents
       .iter()
-      .filter(move |agent| agent.enabled && agent.role == role && agent.runs(model))
+      .filter(move |agent| agent.enabled && !agent.named_only && agent.role == role && agent.runs(model))
   }
 
   /// Whether `agent` could be given `item` now, as an idle agent is read (docs/agent-control.md, 「An idle agent
@@ -176,7 +176,11 @@ impl Standing {
   pub fn could_take(&self, agent: &RoleAgent, item: &Open) -> bool {
     let named = match &item.agent {
       Some(name) => name == &agent.name,
-      None => item.role() == agent.role && item.model.as_deref().is_none_or(|model| agent.runs(model)),
+      None => {
+        !agent.named_only
+          && item.role() == agent.role
+          && item.model.as_deref().is_none_or(|model| agent.runs(model))
+      }
     };
 
     named && self.free_for(item.assignee.as_deref())
@@ -1468,7 +1472,11 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     .filter(|agent| agent.enabled)
     .filter(|agent| match &item.agent {
       Some(name) => &agent.name == name,
-      None => agent.role == item.role() && item.model.as_deref().is_none_or(|model| agent.runs(model)),
+      None => {
+        !agent.named_only
+          && agent.role == item.role()
+          && item.model.as_deref().is_none_or(|model| agent.runs(model))
+      }
     })
     .collect();
   let unusable: Vec<String> = able

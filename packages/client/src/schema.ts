@@ -6388,6 +6388,11 @@ export interface components {
             enabled: boolean;
             /** @description whether the session its last answered run kept is pinged before its cache cools */
             keepsCache: boolean;
+            /**
+             * @description held for the runs that name it: no launch naming a model and no run naming no agent takes it
+             * @default false
+             */
+            namedOnly: boolean;
             /** @description whether its runs keep their sessions */
             sessions: components["schemas"]["RoleSessions"];
             /**
@@ -6724,6 +6729,7 @@ export interface components {
             advisor?: string | null;
             enabled?: boolean | null;
             keepsCache?: boolean | null;
+            namedOnly?: boolean | null;
             sessions?: components["schemas"]["RoleSessions"] | null;
             /** Format: double */
             foldRatio?: number | null;
@@ -6758,6 +6764,7 @@ export interface components {
             advisor?: string | null;
             enabled?: boolean | null;
             keepsCache?: boolean | null;
+            namedOnly?: boolean | null;
             sessions?: components["schemas"]["RoleSessions"] | null;
             /** Format: double */
             foldRatio?: number | null;

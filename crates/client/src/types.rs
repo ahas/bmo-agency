@@ -4298,6 +4298,9 @@ pub struct RoleAgent {
   pub enabled: bool,
   /// whether the session its last answered run kept is pinged before its cache cools
   pub keeps_cache: bool,
+  /// held for the runs that name it: no launch naming a model and no run naming no agent takes it
+  #[serde(default)]
+  pub named_only: bool,
   /// whether its runs keep their sessions
   pub sessions: RoleSessions,
   /// its compaction threshold, or null where the ratio its provider declares stands
@@ -4434,6 +4437,8 @@ pub struct RoleAgentChange {
   pub enabled: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub keeps_cache: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub named_only: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub sessions: Option<RoleSessions>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]

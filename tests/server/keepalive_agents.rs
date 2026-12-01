@@ -31,6 +31,7 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     advisor: None,
     enabled,
     keeps_cache,
+    named_only: false,
     sessions: policy::roles::Sessions::Keep,
     fold_ratio: None,
     prompt: None,

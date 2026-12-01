@@ -541,7 +541,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   narrowed to one role's by `role` and to one owner's by `ownerAccount`, `unit` and `unitSubtree` (「Who a
   caller acts for」); each is its row (`docs/role-agents.md`, 「What an agent row holds」):
   `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
-  `keepsCache`, `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `addedAt`, `followsAsker`, true or false
+  `keepsCache`, `namedOnly` (held for the runs that name it alone, `docs/role-agents.md`), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now, `busy`, whether it takes no other run now as a launch reads it, a

@@ -43,6 +43,9 @@ pub struct RoleAgent {
   pub enabled: bool,
   /// Whether its session's cache is kept warm between runs.
   pub keeps_cache: bool,
+  /// Held for the runs that name it: let in on a run naming it by its key alone, never a candidate for a launch
+  /// naming a model and a role nor for a run naming no agent (docs/role-agents.md, 「Which agent a run takes」).
+  pub named_only: bool,
   /// Whether its runs keep their sessions (docs/agent-roles.md, 「A role's sessions」).
   #[serde(serialize_with = "sessions_word")]
   pub sessions: Sessions,
@@ -98,6 +101,7 @@ impl RoleAgent {
       advisor: text("advisor")?,
       enabled: row.try_get::<i64>("", "enabled")? != 0,
       keeps_cache: row.try_get::<i64>("", "keeps_cache")? != 0,
+      named_only: row.try_get::<i64>("", "named_only")? != 0,
       sessions: Sessions::of(&row.try_get::<String>("", "sessions")?).unwrap_or_default(),
       fold_ratio: row.try_get("", "fold_ratio")?,
       prompt: text("prompt")?,
@@ -202,6 +206,9 @@ impl RoleAgent {
     }
     if !self.enabled {
       return Some("switched off".to_owned());
+    }
+    if self.named_only {
+      return Some("held for the runs that name it".to_owned());
     }
     if self.launch_may_take(launcher) {
       return None;
@@ -449,9 +456,10 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
     r#"INSERT INTO "role_agents"
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
-          "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account")
+          "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
+          "named_only")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23)
+         $22, $23, $24)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -462,7 +470,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "owner_account" = excluded."owner_account", "owner_unit" = excluded."owner_unit",
          "home_node" = excluded."home_node", "advisor" = excluded."advisor",
          "follows_asker" = excluded."follows_asker", "fallbacks" = excluded."fallbacks",
-         "label" = excluded."label", "account" = excluded."account""#,
+         "label" = excluded."label", "account" = excluded."account", "named_only" = excluded."named_only""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -487,6 +495,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       serde_json::to_string(&agent.fallbacks).unwrap_or_else(|_| "[]".to_owned()).into(),
       agent.label.clone().into(),
       agent.account.clone().into(),
+      i64::from(agent.named_only).into(),
     ],
   )
   .await?;

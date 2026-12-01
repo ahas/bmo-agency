@@ -64,6 +64,7 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     advisor: Some(advisor.to_owned()),
     enabled: true,
     keeps_cache: false,
+    named_only: false,
     sessions: Default::default(),
     fold_ratio: None,
     prompt: None,
@@ -169,4 +170,33 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
   );
   assert_eq!(platform.untaken_for("coder", "claude-opus-5", &persons), None);
   assert_eq!(platform.untaken_for("worker", "bong-q38fn", &persons), None);
+}
+
+#[test]
+fn an_agent_held_for_named_runs_is_no_candidate_for_a_model_launch() {
+  use agency_server::role_agents::Launcher;
+
+  let held = agency_server::role_agents::RoleAgent {
+    role: "coder".to_owned(),
+    provider: Some("registered".to_owned()),
+    owner_account: Some(60),
+    named_only: true,
+    ..advised("project-coder", "bong-q38fn", "none")
+  };
+  let free = agency_server::role_agents::RoleAgent {
+    named_only: false,
+    ..held.clone()
+  };
+  let person = Launcher {
+    account: Some(60),
+    units: Vec::new(),
+    administrator: Some(1),
+  };
+
+  assert!(free.candidate_for("coder", "bong-q38fn", &person));
+  assert!(!held.candidate_for("coder", "bong-q38fn", &person));
+  assert_eq!(
+    held.untaken_for("coder", "bong-q38fn", &person).as_deref(),
+    Some("held for the runs that name it")
+  );
 }

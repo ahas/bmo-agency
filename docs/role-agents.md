@@ -70,6 +70,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   - **whether it follows its asker,** `followsAsker`: true or false, or none where its role's setting stands
     (「An agent that follows its asker」 below);
   - **whether it is switched on,** `enabled`; an agent switched off takes no run and counts for nothing;
+  - **whether it is held for the runs that name it,** `namedOnly`, false where none is set: an agent held so is let
+    in on a run that names it by its key and on no other, and is never a candidate for a launch naming a model
+    and a role, nor for a run naming no agent (「Which agent a run takes」); a caller that keeps an agent for work
+    of its own — a project's worker — holds it so, and nothing else in agency treats it apart;
   - **whether its kept session is kept warm** between runs, `keepsCache`: the session its last answered run
     kept is pinged before its cache cools, so its next run there resumes it warm
     (`docs/keepalive-schedule.md`, 「An agent's kept session」);
@@ -190,7 +194,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   item names neither is refused at its launch (`docs/repositories.md`, 「An agent an item names」). Where the
   item names an agent, nothing in the agency picks one; an `agent` label stands over a `model` label.
 - **A job whose item names a model takes a free agent of its role on that model.** Its candidates are the
-  agents of its role that are switched on, of the account of the supervisor that launches it or of a unit of
+  agents of its role that are switched on and held for no named runs alone (`namedOnly`), of the account of the
+  supervisor that launches it or of a unit of
   that account's path (「A unit's seats run their people's work」 below), and whose road
   runs that model. A supervisor of no account launches for the deployment's own, whose seats are those of no
   account and those of the administrator's account, which are the platform's own as the administrator's
@@ -219,8 +224,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   start later, and no turn of work goes out unless a supervisor's launch or review move asks for it now. When
   the agent, or one of the candidates, comes free its supervisor is told, and the supervisor launches
   (`docs/agent-control.md`, 「An item's change is told to its orderer」).
-- **A run that names no agent is let in on any agent of its role that is switched on, that its account may
-  take, is free, and whose road can answer now,** taken by name where several are free; the agents hold no
+- **A run that names no agent is let in on any agent of its role that is switched on, held for no named runs
+  alone, that its account may take, is free, and whose road can answer now,** taken by name where several are free; the agents hold no
   order of priority, and a unit's seat stands in the pool beside the account's own. A run a
   supervisor asks may take an agent that names no road, or one that follows its asker, on that supervisor's
   road, and a run no supervisor asks passes the agents that hold no road over and takes one that follows its

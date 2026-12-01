@@ -21663,6 +21663,11 @@
             "type": "boolean",
             "description": "whether the session its last answered run kept is pinged before its cache cools"
           },
+          "namedOnly": {
+            "type": "boolean",
+            "description": "held for the runs that name it: no launch naming a model and no run naming no agent takes it",
+            "default": false
+          },
           "sessions": {
             "$ref": "#/components/schemas/RoleSessions",
             "description": "whether its runs keep their sessions"
@@ -21754,6 +21759,7 @@
           "advisor",
           "enabled",
           "keepsCache",
+          "namedOnly",
           "sessions",
           "foldRatio",
           "prompt",
@@ -22634,6 +22640,12 @@
               "null"
             ]
           },
+          "namedOnly": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "sessions": {
             "anyOf": [
               {
@@ -22750,6 +22762,12 @@
             ]
           },
           "keepsCache": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "namedOnly": {
             "type": [
               "boolean",
               "null"

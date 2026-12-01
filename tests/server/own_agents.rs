@@ -59,6 +59,7 @@ fn template(role: &str) -> RoleAgent {
     advisor: None,
     enabled: true,
     keeps_cache: false,
+    named_only: false,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: Some(format!("The {role} template's own words.")),

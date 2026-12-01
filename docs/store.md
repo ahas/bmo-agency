@@ -96,7 +96,7 @@ seeds. The other crates and the server reach the store only through it.
   - the roles' agents: `role_agents`, one row a seat of a role — its name (its key), its label or none, its role, the account whose seat it
     is or none, its roads in order (`roads`, a JSON list, each a provider, the account where the provider holds
     logins, a model, and the effort, thinking, answer ceiling and advisor there; empty where it holds none),
-    whether it is switched on,
+    whether it is switched on, whether it is held for the runs that name it alone (`named_only`),
     whether its kept session is kept warm, whether its runs keep their sessions, its compaction threshold or none,
     whether it follows the supervisor that asks its run or none for its role's setting, and the prompt, bundles
     and skills it lays over
