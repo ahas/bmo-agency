@@ -219,3 +219,75 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
   assert_eq!(closed["state"], "closed", "{closed}");
   assert!(closed["outcome"].is_string(), "{closed}");
 }
+
+// A role run seated on an agent of a unit that nothing places on a node of its own is refused before it starts,
+// `foreign-machine`, naming the agent and its unit: this machine's own space is the administrator's
+// (docs/role-agents.md, 「What an agent is」; docs/account-isolation.md, 「The scope」).
+#[tokio::test]
+async fn a_turn_seated_on_a_unit_s_agent_with_no_node_of_its_own_is_refused_as_foreign() {
+  use agency_server::order_run::dispatch::{self, Asked, Wanted};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let places = Places::new(seeded(scratch.db(), home.path()).await, Arc::default());
+  let ground = places.ground.clone();
+  let sessions = HerdrSessions::new(places);
+
+  crate::support::grounds::deepseek_balance(&ground, 5.0).await;
+
+  let asked_slot = Asked {
+    request_key: "test:foreign".into(),
+    owner: "owner:foreign".into(),
+    wanted: Wanted {
+      role: "worker",
+      path: None,
+      fixed: None,
+      agent: None,
+    },
+    ..Asked::default()
+  };
+  let held = dispatch::enqueue(&ground, &asked_slot, "job", async |_, _| Ok(())).await.unwrap();
+  let active = dispatch::acquire(&ground, &held).await.unwrap().expect("let in");
+  let seat = active.seat.clone().expect("seated");
+
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "owner_account" = NULL, "owner_unit" = 4, "home_node" = NULL WHERE "name" = $1"#,
+      vec![seat.clone().into()],
+    )
+    .await;
+
+  let session = sessions
+    .start(Start {
+      agent: "worker".into(),
+      scope: Scope::Apart(Apart {
+        provider: "claude-code".into(),
+        model: "claude-sonnet-5".into(),
+        cwd: home.path().to_string_lossy().into_owned(),
+        role: Some("worker".into()),
+        ..Apart::default()
+      }),
+    })
+    .await
+    .unwrap()
+    .id;
+
+  dispatch::bind_session(&ground.db, &ground.events, &active.token, &session.0)
+    .await
+    .unwrap();
+
+  let ended = sessions
+    .send_turn(Turn {
+      session: session.clone(),
+      prompt: "Draw the figures.".into(),
+      context: TurnContext {
+        work: Some(asked("foreign-probe-1", None)),
+        ..TurnContext::default()
+      },
+    })
+    .await;
+  let said = format!("{ended:?}");
+
+  assert!(said.contains("foreign-machine"), "{said}");
+  assert!(said.contains(&seat) && said.contains("unit 4"), "{said}");
+}
