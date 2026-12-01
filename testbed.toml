@@ -115,14 +115,23 @@ ln -sfn "$HOME/.local/share/bmo-agency/deploy/bin/bmo-agency" "$HOME/.local/bin/
 
 # The worker plugin is the skills repository's worker bundle, placed over the copy the release carries by
 # that repository's own placer (docs/launch-lines.md, the skills handed over as a plugin directory): from
-# the skills checkout beside agency's in the workspace the checkout stands in, or the one BMO_SKILLS_DIR
-# names, built into the shared Cargo target.
+# the skills repository's main as the skills checkout beside agency's fetches it, a clean tree of it and never
+# the branch that checkout stands on, or from the folder BMO_SKILLS_DIR names as it stands, built into the
+# shared Cargo target.
 [[build.step]]
 id = "place-worker-skills"
 command = '''
 set -eu
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
-skills="${BMO_SKILLS_DIR:-$(dirname "$common")/../../resources/skills}"
+checkout="$(dirname "$common")/../../resources/skills"
+if [ -n "${BMO_SKILLS_DIR:-}" ]; then
+  skills="$BMO_SKILLS_DIR"
+else
+  skills="$(mktemp -d)"
+  trap 'rm -rf "$skills"' EXIT
+  git -C "$checkout" fetch -q origin main
+  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
+fi
 target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
 release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
 cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
@@ -138,7 +147,15 @@ id = "place-coder-skills"
 command = '''
 set -eu
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
-skills="${BMO_SKILLS_DIR:-$(dirname "$common")/../../resources/skills}"
+checkout="$(dirname "$common")/../../resources/skills"
+if [ -n "${BMO_SKILLS_DIR:-}" ]; then
+  skills="$BMO_SKILLS_DIR"
+else
+  skills="$(mktemp -d)"
+  trap 'rm -rf "$skills"' EXIT
+  git -C "$checkout" fetch -q origin main
+  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
+fi
 target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
 release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
 cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
@@ -153,7 +170,15 @@ id = "place-producer-skills"
 command = '''
 set -eu
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
-skills="${BMO_SKILLS_DIR:-$(dirname "$common")/../../resources/skills}"
+checkout="$(dirname "$common")/../../resources/skills"
+if [ -n "${BMO_SKILLS_DIR:-}" ]; then
+  skills="$BMO_SKILLS_DIR"
+else
+  skills="$(mktemp -d)"
+  trap 'rm -rf "$skills"' EXIT
+  git -C "$checkout" fetch -q origin main
+  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
+fi
 target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
 release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
 cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
