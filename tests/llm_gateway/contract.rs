@@ -433,6 +433,16 @@ impl World {
       .collect()
   }
 
+  /// How many child starts the gateway says it gave up: a port another process held, or a child that ended
+  /// before it answered.
+  fn starts_given_up(&self) -> usize {
+    self
+      .said()
+      .lines()
+      .filter(|line| line.contains("LiteLLM starts again on another") || line.contains("did not start"))
+      .count()
+  }
+
   fn events(&self, event: &str) -> Vec<Value> {
     self.children().into_iter().filter(|entry| entry["event"] == event).collect()
   }
@@ -807,9 +817,18 @@ async fn the_table_is_written_private_beside_its_hooks_and_the_keys_reach_the_ch
     assert!(world.folder().join(hook).exists(), "{hook} was not copied beside the table");
   }
 
+  // A start the launcher gave up, its port taken by another process of a suite running beside it, is
+  // started again; every start but the serving child's is one the launcher says it gave up.
   let started = world.events("started");
-  assert_eq!(started.len(), 1);
-  let child = &started[0];
+  let given_up = world.starts_given_up();
+  assert!(
+    started.iter().all(|entry| entry["table"] == table.as_str()) && started.len() == 1 + given_up,
+    "{} children started for {given_up} starts given up; the gateway said {}; the children wrote {:?}",
+    started.len(),
+    world.said(),
+    world.children()
+  );
+  let child = started.last().unwrap();
   let port = world.status().unwrap();
   assert_eq!(port["starting"], Value::Null);
   assert_eq!(port["draining"], 0);
@@ -834,7 +853,7 @@ async fn the_table_is_written_private_beside_its_hooks_and_the_keys_reach_the_ch
   while read.elapsed() < Duration::from_secs(1) {
     tokio::time::sleep(Duration::from_millis(100)).await;
   }
-  assert_eq!(world.events("started").len(), 1);
+  assert_eq!(world.events("started").len(), started.len());
 }
 
 #[tokio::test]
