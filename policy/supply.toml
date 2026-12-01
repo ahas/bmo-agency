@@ -35,6 +35,9 @@ ran_out = "{source} ran out"
 withheld = "the supply hook's order names no source for the person"
 # Why a run has no source on the road's provider: a chain link turns that provider's sources off below it. With {provider}.
 provider_off = "the chain turns the provider {provider} off below the run's link"
+# Why a run has no source for its model: a chain link withholds that model of the provider below it. With {model}
+# and {provider}.
+model_withheld = "the chain withholds the model {model} of {provider} below the run's link"
 # Where the hook named a moment the source reopens. With {at}.
 reopens = ", and it reopens at {at}"
 # A person's key or login the provider refused, told to their own supervisor room once. With {source} and {why}.
@@ -66,6 +69,8 @@ no_lendable = "No supply is left for this run: no Claude account is marked lenda
 shared_node = "No supply is left for this run: your PC is shared with other accounts, and the platform's Claude logins are not lent to a shared PC. Add your own Claude login in your settings ({settings}), or ask the platform's administrator for a PC of your own."
 # The run's model is another person's own, which no platform source carries.
 owned = "No supply is left for this run: its model is another person's own, which no platform supply carries. Choose another model for the agent."
+# The person's chain withholds the run's model, whatever source would carry it.
+model_withheld = "No supply is left for this run: your organisation's settings withhold its model. Choose another model for the agent, or ask your organisation's administrator."
 # The hook refused a reservation of a platform source: the person's credits are spent.
 refused = "No supply is left for this run: {source} ran out{reopens}. Top up or change the supply order in your settings ({settings})."
 # The source the run went out on ran out while it went on, and no other took it.

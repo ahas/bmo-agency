@@ -414,7 +414,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A road a person chooses is one their supply carries now:** a source of the order their run would walk (the
   hook's order, `docs/supply.md`, 「Choosing a source as a run starts」) that
   holds a credential for the road, judged as a run's start judges it but reserving nothing. A model another person
-  owns is offered to nobody else, and a road is judged against its role's line as every agent's is. A road naming
+  owns is offered to nobody else, a model the person's chain withholds is carried by no source (`docs/supply.md`,
+  「The sources a run walks」), and a road is judged against its role's line as every agent's is. A road naming
   none is always open, since the agent's runs then go out on the road of the supervisor that asks them.
 - **Putting a seat back takes the person's own change away:** the seat stands on, on the road supplied now, made
   again where it no longer stands. It is open whatever the chain withholds, since it only returns to the set the

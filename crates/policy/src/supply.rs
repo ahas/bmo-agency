@@ -118,6 +118,8 @@ pub struct Words {
   pub withheld: String,
   /// With `{provider}`.
   pub provider_off: String,
+  /// With `{model}` and `{provider}`.
+  pub model_withheld: String,
   /// One sentence to each reason no source is left, each with `{source}`, `{reopens}` and `{settings}`.
   pub closed: ClosedWords,
   /// With `{at}`.
@@ -142,6 +144,7 @@ pub struct ClosedWords {
   pub no_lendable: String,
   pub shared_node: String,
   pub owned: String,
+  pub model_withheld: String,
   pub refused: String,
   pub ran_out: String,
 }

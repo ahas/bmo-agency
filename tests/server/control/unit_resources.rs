@@ -49,6 +49,7 @@ struct Stub {
   heads: Arc<Mutex<Vec<(i64, i64)>>>,
   subtree: Arc<Mutex<Vec<i64>>>,
   resolved: Arc<Mutex<Vec<(String, Value)>>>,
+  layered: Arc<Mutex<Vec<(String, Value)>>>,
   values: Arc<Mutex<Vec<(String, String, Value)>>>,
   writes: Arc<Mutex<Vec<Recorded>>>,
 }
@@ -72,6 +73,13 @@ impl Stub {
     let mut held = self.resolved.lock().unwrap();
     held.retain(|(key, _)| key != kind);
     held.push((kind.to_owned(), value));
+  }
+
+  /// The layers a `layered` kind resolves to, every link's word top first.
+  fn layer_to(&self, kind: &str, layers: Value) {
+    let mut held = self.layered.lock().unwrap();
+    held.retain(|(key, _)| key != kind);
+    held.push((kind.to_owned(), layers));
   }
 
   fn writes(&self) -> Vec<Recorded> {
@@ -179,6 +187,10 @@ async fn resolve(
 ) -> Json<Value> {
   if let Some((_, value)) = stub.resolved.lock().unwrap().iter().find(|(key, _)| *key == kind) {
     return Json(json!({ "value": value.clone() }));
+  }
+
+  if let Some((_, layers)) = stub.layered.lock().unwrap().iter().find(|(key, _)| *key == kind) {
+    return Json(json!({ "layers": layers.clone() }));
   }
 
   Json(json!({ "layers": [] }))
@@ -846,6 +858,145 @@ async fn a_provider_turned_off_below_the_person_closes_the_walk() {
   let closed = walk(&ground).await.expect("the person holds no personal source here");
 
   assert_ne!(closed.why, Shortfall::Withheld, "the walk itself said: {}", closed.sentence);
+}
+
+#[tokio::test]
+async fn a_model_the_chain_withholds_closes_the_walk_the_road_judgement_and_the_road_choice() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let stub = Stub::default();
+
+  stub.layer_to(
+    "provider.deepseek.withheld-models",
+    json!([{ "link": "unit:5", "value": { "withheld": ["deepseek-flash"] } }]),
+  );
+
+  let address = account_service(stub.clone()).await;
+  let ground = ground(&scratch, home.path(), &address).await;
+
+  let closed = walk(&ground).await.expect("a withheld model leaves no source");
+
+  assert_eq!(closed.why, Shortfall::ModelWithheld);
+  assert_eq!(closed.why.word(), "model-withheld");
+  assert!(closed.reason.contains("deepseek-flash"), "{}", closed.reason);
+
+  // A supervisor's road is judged by the same reading, so its turn passes to its next road.
+  let asked = supply::Asked {
+    kind: supply::Kind::Turn,
+    id: 1,
+    agent: "agent-a",
+    account: Some(MEMBER),
+    provider: "deepseek",
+    model: "deepseek-flash",
+    job: None,
+    supervisor: Some("agent-a"),
+    room: None,
+  };
+  let Err(judged) = supply::judged(&ground, &asked).await.unwrap() else {
+    panic!("a withheld model leaves the road closed");
+  };
+
+  assert_eq!(judged.why, Shortfall::ModelWithheld);
+  assert_eq!(
+    supply::carries(&ground, MEMBER, "deepseek", &["deepseek-flash".to_owned()])
+      .await
+      .unwrap(),
+    vec![false],
+    "a road choice of a withheld model is carried by nothing"
+  );
+
+  // A list naming another model leaves this one's walk to its sources.
+  stub.layer_to(
+    "provider.deepseek.withheld-models",
+    json!([{ "link": "unit:5", "value": { "withheld": ["deepseek-pro"] } }]),
+  );
+
+  let closed = walk(&ground).await.expect("the person holds no personal source here");
+
+  assert_ne!(closed.why, Shortfall::ModelWithheld, "the walk itself said: {}", closed.sentence);
+}
+
+// A registration the registry offers, served by a card service.
+async fn offered_registration(scratch: &Scratch, name: &str) {
+  scratch
+    .run(
+      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
+           "thinking", "walked", "added_at", "card_service")
+         VALUES ($1, $1, $1, 4096, 512, 0, 0, 0, 'gguf')"#,
+      vec![name.into()],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn the_withheld_models_are_read_with_the_link_naming_each_and_a_list_is_judged() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let stub = Stub::default();
+
+  for name in ["alpha", "beta", "gamma"] {
+    offered_registration(&scratch, name).await;
+  }
+
+  stub.layer_to(
+    "provider.registered.withheld-models",
+    json!([
+      { "link": "platform", "value": { "withheld": ["beta"] } },
+      { "link": "unit:5", "value": { "withheld": ["gamma", "beta"] } },
+    ]),
+  );
+
+  let address = account_service(stub.clone()).await;
+  let port = front(ground(&scratch, home.path(), &address).await).await;
+
+  let (status, body) =
+    send(port, reqwest::Method::GET, "/withheld-models?unit=5", None, None, Value::Null).await;
+
+  assert_eq!(status, 200, "{body}");
+  assert_eq!(body["subject"], "unit:5");
+
+  let registered = body["providers"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|provider| provider["provider"] == "registered")
+    .expect("every provider the build carries is read");
+
+  assert_eq!(
+    registered["models"],
+    json!([
+      { "id": "alpha", "withheld": false, "from": null },
+      { "id": "beta", "withheld": true, "from": "platform" },
+      { "id": "gamma", "withheld": true, "from": "unit:5" },
+    ])
+  );
+
+  let (status, _) = send(port, reqwest::Method::GET, "/withheld-models", None, None, Value::Null).await;
+
+  assert_eq!(status, 400, "a subject is named");
+
+  let judge = |body: Value| send(port, reqwest::Method::POST, "/withheld-models/judge", None, None, body);
+
+  let (status, body) =
+    judge(json!({ "provider": "registered", "value": { "withheld": ["gamma", "alpha", "gamma"] } })).await;
+
+  assert_eq!((status, &body["value"]), (200, &json!({ "withheld": ["alpha", "gamma"] })), "{body}");
+
+  let (status, body) = judge(json!({ "provider": "registered", "value": null })).await;
+
+  assert_eq!((status, &body["value"]), (200, &Value::Null), "null follows the links above");
+
+  let (status, body) = judge(json!({ "provider": "registered", "value": { "withheld": ["delta"] } })).await;
+
+  assert_eq!((status, &body["code"]), (422, &json!("unknown-model")), "{body}");
+
+  let (status, body) = judge(json!({ "provider": "nobody", "value": null })).await;
+
+  assert_eq!((status, &body["code"]), (422, &json!("unknown-provider")), "{body}");
+
+  let (status, body) = judge(json!({ "provider": "registered", "value": ["alpha"] })).await;
+
+  assert_eq!((status, &body["code"]), (400, &json!("bad-value")), "{body}");
 }
 
 #[tokio::test]

@@ -9582,6 +9582,103 @@
         }
       }
     },
+    "/withheld-models": {
+      "get": {
+        "operationId": "withheldModels",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The models of every provider the chain withholds for a unit or a person.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithheldModels"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
+    "/withheld-models/judge": {
+      "post": {
+        "operationId": "judgeWithheldModels",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Judge one provider's list of withheld models and answer it as the front writes it on its chain.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithheldModelsJudged"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnknownProvider"
+          },
+          "404": {
+            "$ref": "#/components/responses/UnknownModel"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "unknown-provider",
+          "unknown-model",
+          "bad-value"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithheldModelsAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/role-agents/{agentName}": {
       "patch": {
         "operationId": "changeRoleAgent",
@@ -22763,6 +22860,96 @@
         ],
         "description": "A link's sign-up composition written: `{ roles: { <role>: { off, agents } } }`, or null to follow above."
       },
+      "WithheldModels": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "`unit:<id>` or `person:<user>`."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WithheldProvider"
+            }
+          }
+        },
+        "required": [
+          "subject",
+          "providers"
+        ],
+        "description": "The models the chain withholds for a unit or a person, every provider the build carries."
+      },
+      "WithheldProvider": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WithheldModel"
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "label",
+          "models"
+        ],
+        "description": "A provider's models as the chain stands for a subject."
+      },
+      "WithheldModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "withheld": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "withheld",
+          "from"
+        ],
+        "description": "One model of a provider as the chain stands for a subject: whether a link withholds it, and the outermost\nlink naming it."
+      },
+      "WithheldModelsJudged": {
+        "type": "object",
+        "properties": {
+          "value": true
+        },
+        "required": [
+          "value"
+        ],
+        "description": "A judged list of withheld models, as the console writes it on its chain."
+      },
+      "WithheldModelsAsk": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "value": true
+        },
+        "required": [
+          "provider",
+          "value"
+        ],
+        "description": "One provider's list of withheld models to judge: `{ withheld: [<model id>, …] }`, or null to follow above."
+      },
       "RoleAgentAsk": {
         "type": "object",
         "properties": {
@@ -26408,6 +26595,16 @@
           }
         }
       },
+      "BadValue": {
+        "description": "bad-value",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "BuiltIn": {
         "description": "built-in",
         "content": {
@@ -27250,6 +27447,16 @@
       },
       "UnknownModel": {
         "description": "unknown-model",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnknownProvider": {
+        "description": "unknown-provider",
         "content": {
           "application/json": {
             "schema": {

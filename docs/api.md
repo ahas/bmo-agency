@@ -1568,6 +1568,8 @@ notice that holds nothing is withdrawn.
 | PATCH | `/organisation-supply/{unit}/{supplyId}` | Turn one of the unit's keys or accounts on or off. |
 | DELETE | `/organisation-supply/{unit}/{supplyId}` | Remove one of the unit's keys or accounts. |
 | GET | `/supply-sources` | The supply sources the order the signed-in person's runs walk holds. |
+| GET | `/withheld-models` | The models of every provider the chain withholds for a unit or a person. |
+| POST | `/withheld-models/judge` | Judge one provider's list of withheld models, which the console then writes on its chain. |
 | POST | `/supply-test` | Test whether a supply source of a road answers now: the person's own, or the platform's. |
 | POST | `/people/{user}/off-boarding` | Switch a person's supply off and revoke their call key. |
 
@@ -1698,6 +1700,18 @@ page; turning a refused key on clears `refusedAt`. `DELETE` answers 204. An item
 closed it (「A closed provider is
 read as closed, not as absent」 in `docs/supply.md`); a
 call naming no person is refused 403.
+
+**Withheld models** (`docs/supply.md`, 「The sources a run walks」) are the chain's
+`provider.<code>.withheld-models`, a value agency judges and the console writes. `GET /withheld-models` names a
+unit with `unit` or a person with `person`, one of them, and answers `subject`, the link read (`unit:<n>` or
+`person:<n>`), and `providers`, every provider the build carries in the build's order, each `provider`, `label`
+and `models`: every model the provider lists now, each `id`, `withheld`, whether a link of the subject's chain
+names it, and `from`, the outermost link naming it, null where none does. A provider whose list cannot be read
+now answers no models; a chain that does not answer reads every model open. Naming neither or both is refused 400.
+`POST /withheld-models/judge` takes `provider` and `value`, `{ "withheld": [<model id>, …] }` or null to follow
+the links above, and answers `value` as it would stand: each model once, in the provider's own order, null for
+null. A provider the build does not carry is refused 422 `unknown-provider`, a model the provider does not list
+422 `unknown-model` naming it, and any other value 400 `bad-value`. Agency writes nothing on the chain itself.
 
 **A person's local AI** (`docs/supply.md`, 「A person's local AI」) is a registration they own, served on their own
 PC, through the person's own headers alone; a call naming no person is refused 403 `forbidden`. `GET

@@ -1192,6 +1192,49 @@ pub struct SignupCompositionAsk {
   pub value: Option<Value>,
 }
 
+/// One model of a provider as the chain stands for a subject: whether a link withholds it, and the outermost
+/// link naming it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WithheldModel {
+  pub id: String,
+  pub withheld: bool,
+  pub from: Option<String>,
+}
+
+/// A provider's models as the chain stands for a subject.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WithheldProvider {
+  pub provider: String,
+  pub label: String,
+  pub models: Vec<WithheldModel>,
+}
+
+/// The models the chain withholds for a unit or a person, every provider the build carries.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WithheldModels {
+  /// `unit:<id>` or `person:<user>`.
+  pub subject: String,
+  pub providers: Vec<WithheldProvider>,
+}
+
+/// One provider's list of withheld models to judge: `{ withheld: [<model id>, …] }`, or null to follow above.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WithheldModelsAsk {
+  pub provider: String,
+  pub value: Option<Value>,
+}
+
+/// A judged list of withheld models, as the console writes it on its chain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WithheldModelsJudged {
+  pub value: Option<Value>,
+}
+
 /// The agents made for a person by their composition.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

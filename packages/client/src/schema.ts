@@ -2259,6 +2259,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/withheld-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The models of every provider the chain withholds for a unit or a person. */
+        get: operations["withheldModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/withheld-models/judge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Judge one provider's list of withheld models and answer it as the front writes it on its chain. */
+        post: operations["judgeWithheldModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/role-agents/{agentName}": {
         parameters: {
             query?: never;
@@ -6762,6 +6796,36 @@ export interface components {
         SignupCompositionAsk: {
             value: unknown;
         };
+        /** @description The models the chain withholds for a unit or a person, every provider the build carries. */
+        WithheldModels: {
+            /** @description `unit:<id>` or `person:<user>`. */
+            subject: string;
+            providers: components["schemas"]["WithheldProvider"][];
+        };
+        /** @description A provider's models as the chain stands for a subject. */
+        WithheldProvider: {
+            provider: string;
+            label: string;
+            models: components["schemas"]["WithheldModel"][];
+        };
+        /**
+         * @description One model of a provider as the chain stands for a subject: whether a link withholds it, and the outermost
+         *     link naming it.
+         */
+        WithheldModel: {
+            id: string;
+            withheld: boolean;
+            from: string | null;
+        };
+        /** @description A judged list of withheld models, as the console writes it on its chain. */
+        WithheldModelsJudged: {
+            value: unknown;
+        };
+        /** @description One provider's list of withheld models to judge: `{ withheld: [<model id>, …] }`, or null to follow above. */
+        WithheldModelsAsk: {
+            provider: string;
+            value: unknown;
+        };
         /** @description RoleAgentAsk: the body that adds an agent to a role; every field but the role is optional. */
         RoleAgentAsk: {
             role: string;
@@ -8145,6 +8209,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description bad-value */
+        BadValue: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description built-in */
         BuiltIn: {
             headers: {
@@ -8903,6 +8976,15 @@ export interface components {
         };
         /** @description unknown-model */
         UnknownModel: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description unknown-provider */
+        UnknownProvider: {
             headers: {
                 [name: string]: unknown;
             };
@@ -14025,6 +14107,58 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["BadComposition"];
+        };
+    };
+    withheldModels: {
+        parameters: {
+            query?: {
+                unit?: number;
+                person?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithheldModels"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    judgeWithheldModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithheldModelsAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithheldModelsJudged"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["UnknownModel"];
+            422: components["responses"]["UnknownProvider"];
         };
     };
     deleteRoleAgent: {

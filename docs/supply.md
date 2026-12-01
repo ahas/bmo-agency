@@ -147,12 +147,29 @@ platform pays for takes it.
   walks under, none of that provider's sources is open — the person's own, a unit's and the platform's alike —
   and the walk ends with the provider named as what closed it; no link below turns it back on. Whether the
   provider answers now — its switches and its balance — stays platform data beside the chain.
+- **A provider's models may be withheld along the chain, one by one.** Agency declares one
+  `provider.<code>.withheld-models` kind for every provider the build carries (`docs/prompt-layers.md`, 「The
+  settings agency declares」): a JSON value, `{ "withheld": [<model id>, …] }`, layered, held at the platform, at
+  units and at a person's link, a head writing a unit's and a person's. A model is withheld for a person where any
+  link still read on their chain names it: the links' lists add up, and none takes back a model a link above
+  named. A withheld model is closed as a provider `offered` off is closed, for every source of it alike, and a run
+  of it ends its walk before any source with `model-withheld`, naming the model. Where no link names a model, the
+  model stands open, so nothing changes until a link names one; a model the provider lists later stands open
+  until a link names it.
+- **The value is agency's to judge.** The console reads what stands with `GET /withheld-models` and judges a
+  link's list with `POST /withheld-models/judge` before it writes it on its chain in the signed-in person's name
+  (`docs/api.md`, 「withheld models」): a list names models the provider lists now, each once.
+- **An organisation the platform supplies no model to** stands on these kinds and the consumer's together: its
+  people's runs go out on their own logins and keys alone where the consumer's supply policy names personal supply
+  alone for its unit, a provider none of them is to use has its `offered` off at the unit, and a model none of them
+  is to use is withheld at the unit.
 - **A closed provider is read as closed, not as absent.** A person's supply reads — `GET /supply-sources` and
   the own-agent read's providers and model lists (`docs/api.md`, 「accounts, rest and usage」 and 「own-agents」) —
   name every provider the build carries and say of each whether its sources stand open for the reader, closed
   by the owner's switch, or closed by the reader's chain, naming the link that closed it. A road the chain
   closes carries nothing: the same reading that ends a walk names it in the reads, and a road choice of it is
-  refused as uncarried (`docs/role-agents.md`, 「A person's own agents」).
+  refused as uncarried (`docs/role-agents.md`, 「A person's own agents」). A model the chain withholds is read the
+  same way: its provider's model list marks it not supplied, and a road choice of it is refused as uncarried.
 - **`GET /supply-sources`** answers the signed-in person what the order their runs walk holds — `personal`,
   `platform` (any platform source), `organisation` — whether a unit of their path holds supply of its own that is
   on, `personalOnly`, whether their own login or key is all that can carry their runs, `ownSupply`, whether they
@@ -408,6 +425,8 @@ platform pays for takes it.
     accounts」) — add their own Claude login, or ask the platform's administrator for a PC of their own;
   - `owned`: the run's model is another person's own, or a unit's that is not on the run's path — choose
     another model;
+  - `model-withheld`: the person's chain withholds the run's model (「The sources a run walks」) — choose another
+    model, or ask their organisation's administrator;
   - `refused`: the hook refused a reservation of a platform source — the source ran out, with when it reopens where
     the hook names a moment, and to top up or change the supply order;
   - `ran-out`: the source the run went out on ran out mid-run and no other took it.

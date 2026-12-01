@@ -72,6 +72,7 @@ pub(crate) mod support_growth;
 pub mod translation_runs;
 pub mod typed_line;
 pub(crate) mod walk_reads;
+pub mod withheld_models;
 pub mod words;
 pub mod work;
 mod worker_runtime;

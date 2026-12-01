@@ -81,6 +81,25 @@ pub fn kinds() -> Vec<Kind> {
     default: Some(toml::Value::Boolean(true)),
   }));
 
+  // One list per provider of the models withheld under a link (docs/supply.md, 「The sources a run walks」): a
+  // value agency judges, every link's list read together, so a link withholds below it what it names and none
+  // takes it back. A model no link names stands open.
+  kinds.extend(harness_providers::ARCHIVE_PROVIDERS.map(|code| Kind {
+    key: crate::supply::withheld::key(code),
+    description: format!(
+      "The models of {code} withheld under this link: no run of anyone below it goes out on a model named here, \
+       on any source. The lists of every link add up; none takes back a model a link above named."
+    ),
+    shape: "json".to_owned(),
+    choices: Vec::new(),
+    mode: "layered".to_owned(),
+    rules: false,
+    levels: vec!["platform".to_owned(), "unit".to_owned(), "person".to_owned()],
+    unit_permission: "manage".to_owned(),
+    person_writer: "heads".to_owned(),
+    default: None,
+  }));
+
   kinds
 }
 

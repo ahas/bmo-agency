@@ -9,6 +9,7 @@ pub mod meter;
 pub mod reservations;
 pub mod sources;
 pub mod told;
+pub mod withheld;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -139,6 +140,8 @@ pub enum Shortfall {
   SharedNode,
   /// The run's model is another person's own.
   Owned,
+  /// The person's chain withholds the run's model.
+  ModelWithheld,
   /// The hook refused a reservation of a platform source.
   Refused,
   /// The source the run went out on ran out mid-run and no other took it.
@@ -158,6 +161,7 @@ impl Shortfall {
       Self::NoLendable => "no-lendable",
       Self::SharedNode => "shared-node",
       Self::Owned => "owned",
+      Self::ModelWithheld => "model-withheld",
       Self::Refused => "refused",
       Self::RanOut => "ran-out",
     }
@@ -177,6 +181,7 @@ impl Shortfall {
       Self::NoLendable => &words.no_lendable,
       Self::SharedNode => &words.shared_node,
       Self::Owned => &words.owned,
+      Self::ModelWithheld => &words.model_withheld,
       Self::Refused => &words.refused,
       Self::RanOut => &words.ran_out,
     }
@@ -576,11 +581,25 @@ pub async fn carries(
     return Ok(vec![false; models.len()]);
   }
 
+  // A model the chain withholds carries nothing either; a chain that does not answer is read as saying nothing,
+  // as every read of it is (docs/supply.md, 「A closed provider is read as closed, not as absent」).
+  let withheld = withheld::resolved(ground, provider, crate::chain::Subject::Person(account))
+    .await
+    .unwrap_or_else(|why| {
+      eprintln!("agency: the models of {provider} withheld for account {account} were not read: {why}");
+      Default::default()
+    });
+
   let order = hook::order(&ground.hooks, ask).await.unwrap_or_else(|| vec![PERSONAL.to_owned()]);
   let units = sources::units_for(ground, account, &order).await;
   let mut carried = Vec::with_capacity(models.len());
 
   for model in models {
+    if withheld.contains_key(model) {
+      carried.push(false);
+      continue;
+    }
+
     let mut any = false;
 
     for source in &order {
@@ -754,31 +773,44 @@ pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusa
   }
 }
 
-// Whether the walk may go out on the provider's sources at all: the chain kind `provider.<code>.offered`
-// (docs/supply.md, 「The sources a run walks」). A link of it saying false turns every source of that provider
-// off below it — the person's own, the units' and the platform's alike; none turns it back on. A road the
-// build carries no kind for, and a chain that says nothing, stand open.
-async fn provider_offered(ground: &Ground, provider: &str, account: Option<i64>) -> Result<bool, Refusal> {
+// Why the walk may not go out on the road at all, none where it may (docs/supply.md, 「The sources a run walks」):
+// the chain kind `provider.<code>.offered` off below a link turns every source of that provider off — the
+// person's own, the units' and the platform's alike — and `provider.<code>.withheld-models` naming the road's
+// model below a link turns that model's off; none turns either back on. A road the build carries no kind for,
+// and a chain that says nothing, stand open.
+async fn road_closed(
+  ground: &Ground,
+  provider: &str,
+  model: &str,
+  account: Option<i64>,
+) -> Result<Option<Closed>, Refusal> {
   if !harness_providers::ARCHIVE_PROVIDERS.contains(&provider) {
-    return Ok(true);
+    return Ok(None);
   }
 
   let key = format!("provider.{provider}.offered");
 
-  if let Some(account) = account {
-    let answer =
-      crate::chain::resolve(&crate::apps::service(ground), &key, crate::chain::Subject::Person(account))
-        .await
-        .map_err(Refusal::failed)?;
+  let Some(account) = account else {
+    // A run of no account stands on the platform alone, so the platform link's own word closes it.
+    return Ok(match crate::chain_settings::platform(ground, &key).await {
+      Ok(Some(serde_json::Value::Bool(false))) => Some(provider_off(provider)),
+      _ => None,
+    });
+  };
+  let service = crate::apps::service(ground);
+  let offered = crate::chain::resolve(&service, &key, crate::chain::Subject::Person(account))
+    .await
+    .map_err(Refusal::failed)?;
 
-    return Ok(crate::chain::flag(answer.as_ref(), true));
+  if !crate::chain::flag(offered.as_ref(), true) {
+    return Ok(Some(provider_off(provider)));
   }
 
-  // A run of no account stands on the platform alone, so the platform link's own word closes it.
-  match crate::chain_settings::platform(ground, &key).await {
-    Ok(Some(serde_json::Value::Bool(on))) => Ok(on),
-    _ => Ok(true),
-  }
+  let withheld = withheld::resolved(ground, provider, crate::chain::Subject::Person(account))
+    .await
+    .map_err(Refusal::failed)?;
+
+  Ok(withheld.contains_key(model).then(|| model_withheld(provider, model)))
 }
 
 /// The first source of `sources` that can take the run, written on it; where none can, why the last one tried
@@ -788,8 +820,8 @@ pub async fn next_source(
   chosen: &mut Chosen,
   sources: &[String],
 ) -> Result<Result<(), Closed>, Refusal> {
-  if !provider_offered(ground, &chosen.provider, chosen.account).await? {
-    return Ok(Err(provider_off(&chosen.provider)));
+  if let Some(closed) = road_closed(ground, &chosen.provider, &chosen.model, chosen.account).await? {
+    return Ok(Err(closed));
   }
 
   next_walked_source(ground, chosen, sources).await
@@ -861,6 +893,13 @@ fn provider_off(provider: &str) -> Closed {
   let reason = fill_marks(&SUPPLY.words.provider_off, &[("provider", provider)]);
 
   Closed::of(Shortfall::Withheld, PLATFORM, reason, None)
+}
+
+// The road's model stands withheld below the run's links.
+fn model_withheld(provider: &str, model: &str) -> Closed {
+  let reason = fill_marks(&SUPPLY.words.model_withheld, &[("model", model), ("provider", provider)]);
+
+  Closed::of(Shortfall::ModelWithheld, PLATFORM, reason, None)
 }
 
 /// What one source of a person's order offers a run before anything is reserved on it.
@@ -961,8 +1000,8 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
     return Ok(Err(order_withheld()));
   }
 
-  if !provider_offered(ground, asked.provider, Some(account)).await? {
-    return Ok(Err(provider_off(asked.provider)));
+  if let Some(closed) = road_closed(ground, asked.provider, asked.model, Some(account)).await? {
+    return Ok(Err(closed));
   }
 
   let chosen = Chosen {
