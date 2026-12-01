@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { claudeCode, claudeCodeProvider } from "@agency/agent/claude-code";
+import { claudeCode } from "@agency/agent/claude-code";
 import { registeredRoad } from "@agency/agent/claude-road";
 import { gatewayUrl } from "@agency/agent/gateway/address";
 import { dataPath, sourceRoot } from "@agency/support/roots";
@@ -142,10 +142,4 @@ describe("the registered models' road", () => {
     expect(registeredRoad({})).toBe(false);
   });
 
-  test("leaves an endpoint account's program on the Claude Code road", () => {
-    const program = (env: Record<string, string | undefined>) => claudeCodeProvider.resident?.owns({ args: ["claude"], env });
-
-    expect(program({ CLAUDE_CONFIG_DIR: home, ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic" })).toBe(true);
-    expect(program({ CLAUDE_CONFIG_DIR: join(homes, "a-registration"), ANTHROPIC_BASE_URL: gateway })).toBe(false);
-  });
 });

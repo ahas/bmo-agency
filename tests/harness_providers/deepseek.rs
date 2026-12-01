@@ -1,12 +1,11 @@
-//! DeepSeek: present while the gateway's key file and its member's key file are private and hold keys; its
-//! models and the words a run of one may go out with; and Claude Code under its road's home as its own.
+//! DeepSeek: present while the gateway's key file and its member's key file are private and hold keys; and
+//! its models and the words a run of one may go out with.
 
-use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use harness_providers::deepseek::*;
-use harness_providers::{Machine, Provider, standing_provider};
+use harness_providers::{Machine, Provider};
 use serde_json::{Value, json};
 
 fn private(path: &Path, text: &str) {
@@ -119,22 +118,4 @@ fn a_run_without_thinking_names_its_own_off_word_and_a_level_stands_where_the_mo
   assert_eq!(DeepSeek.run_effort(Some("low"), None, None, &levels), Some("low".into()));
   assert_eq!(DeepSeek.claude_effort("high"), Some("high"));
   assert_eq!(DeepSeek.claude_effort("none"), Some("low"));
-}
-
-#[test]
-fn claude_code_under_its_road_s_home_is_this_provider_s_and_another_road_s_is_not() {
-  let dir = tempfile::tempdir().unwrap();
-  let machine = Machine::with_env([], dir.path());
-  let owner = |home: &str| {
-    let env = BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), home.to_owned())]);
-
-    standing_provider(&machine, &["claude".to_owned()], &env).map(|provider| provider.name())
-  };
-  let homes = dir.path().join("claude-roads");
-  let deepseek = homes.join("deepseek").join("deepseek-flash");
-  let openrouter = homes.join("openrouter").join("vendor-model");
-
-  assert_eq!(owner(&deepseek.to_string_lossy()), Some("deepseek"));
-  assert_eq!(owner(&openrouter.to_string_lossy()), Some("openrouter"));
-  assert_eq!(owner("/somewhere/else"), Some("claude-code"));
 }

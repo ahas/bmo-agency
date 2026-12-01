@@ -1,6 +1,5 @@
-//! OpenRouter: its listing, its presence by the key, and its pane program told by its name and model choice.
+//! OpenRouter: its listing and its presence by the key.
 
-use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -144,21 +143,4 @@ fn the_gateway_and_member_key_files_are_the_whole_of_its_presence() {
   )
   .unwrap();
   assert!(OpenRouter.missing(&machine).is_some());
-}
-
-#[test]
-fn claude_code_under_its_road_s_home_is_its_own_and_another_road_s_is_not() {
-  let dir = tempfile::tempdir().unwrap();
-  let machine = Machine::with_env([], dir.path());
-  let owns = |home: &str| {
-    let env = BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), home.to_owned())]);
-
-    OpenRouter.owns_program(&machine, &["claude".to_owned()], &env)
-  };
-  let homes = dir.path().join("claude-roads");
-
-  assert!(owns(&homes.join("openrouter").join("vendor-model").to_string_lossy()));
-  assert!(!owns(&homes.join("deepseek").join("deepseek-flash").to_string_lossy()));
-  assert!(!owns("/somewhere/else"));
-  assert!(!OpenRouter.owns_program(&machine, &["term-client".to_owned()], &BTreeMap::new()));
 }

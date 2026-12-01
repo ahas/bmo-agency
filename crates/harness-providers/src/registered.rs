@@ -93,12 +93,6 @@ impl Provider for Registered {
     Some(&REGISTERED.presence.not_registered)
   }
 
-  // Claude Code on a registration's road: its configuration under one of the road's homes, or its base URL
-  // at the gateway.
-  fn owns_program(&self, machine: &Machine, args: &[String], env: &BTreeMap<String, String>) -> bool {
-    args.first().is_some_and(|program| program == ClaudeCode::PROGRAM) && registered_road(machine, env)
-  }
-
   // A registration takes no level; whether it thinks is the agent's switch, where it names one.
   fn run_effort(
     &self,

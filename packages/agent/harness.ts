@@ -266,12 +266,6 @@ export interface ResidentSurface {
   // What the standing program is compared by before every turn: a program started on a different
   // command is a different program, and is started again between turns.
   identity(command: HarnessCommand): string;
-  // Whether a program standing in a pane was started by this surface, read off its command — its
-  // words, and the environment it was handed where that is what tells two surfaces' programs apart —
-  // on any model or session: a pinned worker's place holding a program its pin's surface does not
-  // own has it replaced by the standing pass (docs/agent-control.md, 「A worker standing with nothing
-  // to do」).
-  owns(command: { args: readonly string[]; env?: Record<string, string | undefined> }): boolean;
   // One turn of the program from start to end, for a surface that carries its own turns: the program
   // stood up by its command in the agent's pane, the turn put in through its door, and read back until
   // it has ended. A surface whose turns its lines run themselves declares none.

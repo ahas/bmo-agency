@@ -421,15 +421,6 @@ pub trait Provider: Sync {
 
     Ok(0)
   }
-
-  /// Whether a program standing in an agent's pane is its own, read off the command the program was
-  /// started on; a provider that stands no program owns none (docs/agent-control.md, 「The interactive
-  /// surface a provider declares」).
-  fn owns_program(&self, machine: &Machine, args: &[String], env: &BTreeMap<String, String>) -> bool {
-    let _ = (machine, args, env);
-
-    false
-  }
 }
 
 /// Whether a standing command is the pane program a provider declares standing a dsh session of its own:
@@ -452,15 +443,6 @@ pub fn stands_dsh_session(provider: &dyn Provider, args: &[String]) -> bool {
     .is_some_and(|name| Some(name) == Path::new(program).file_name())
     && args.get(1).is_some_and(|arg| arg == "dsh")
     && choice.and_then(|choice| choice.first().cloned()).as_deref() == Some(provider.name())
-}
-
-/// The provider whose program a standing command is, where one owns it.
-pub fn standing_provider(
-  machine: &Machine,
-  args: &[String],
-  env: &BTreeMap<String, String>,
-) -> Option<&'static dyn Provider> {
-  providers().into_iter().find(|one| one.owns_program(machine, args, env))
 }
 
 /// The providers the archive stores rows under, in the order its lists name them: the tier store's

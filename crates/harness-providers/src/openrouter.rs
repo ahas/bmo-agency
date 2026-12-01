@@ -2,7 +2,6 @@
 //! root, and its models the members of its road (docs/provider-presence.md). Its program is Claude Code on
 //! agency's gateway. The public listing is still read for the chooser that declares a member.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use policy::providers::Declared;
@@ -85,11 +84,6 @@ impl Provider for OpenRouter {
       "OpenRouter's members publish no cache lifetime, so there is no clock to keep one warm by."
         .to_owned(),
     )
-  }
-
-  // Its program is Claude Code under one of its road's homes.
-  fn owns_program(&self, machine: &Machine, args: &[String], env: &BTreeMap<String, String>) -> bool {
-    member::owns(machine, args, env, self.name())
   }
 
   fn missing(&self, machine: &Machine) -> Option<Reason> {

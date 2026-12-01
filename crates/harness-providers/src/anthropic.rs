@@ -2,7 +2,6 @@
 //! data root, and its models the members of its road (docs/provider-presence.md). Its program is Claude Code on
 //! agency's gateway, so a run spends the member's API key rather than a subscription's windows.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use policy::providers::Declared;
@@ -31,11 +30,6 @@ impl Provider for Anthropic {
   // The gateway publishes no cache lifetime of its members, so nothing keeps a place warm.
   fn place_cache(&self, _model: &str, _upstream: Option<&str>) -> Result<PlaceCache, String> {
     Err("The Anthropic API's members publish no cache lifetime here, so there is no clock to keep one warm by.".to_owned())
-  }
-
-  // Its program is Claude Code under one of its road's homes.
-  fn owns_program(&self, machine: &Machine, args: &[String], env: &BTreeMap<String, String>) -> bool {
-    member::owns(machine, args, env, self.name())
   }
 
   fn missing(&self, machine: &Machine) -> Option<Reason> {

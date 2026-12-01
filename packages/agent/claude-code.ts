@@ -13,7 +13,6 @@ import { providerSettingsArchive } from "./provider-order";
 import { cliProjectsRoot, readLastRequestTokens, transcriptPath } from "./cli-transcripts";
 import { claudeConfigFile, markOnboarded, trustFolder } from "./claude-trust";
 import { writePlaceSettings } from "./agent-place";
-import { registeredRoad } from "./claude-road";
 import { readClaudeOutput } from "./claude";
 import { handedPath } from "@agency/support/launch-paths";
 import { dataPath } from "@agency/support/roots";
@@ -792,10 +791,6 @@ export const claudeResident: ResidentSurface = {
   fold: foldPrompt,
   clear: "/clear",
   identity: commandDigest,
-  // The login's own program only: a Claude Code program on the registered models' road stands for
-  // that road (「A road to another's endpoint」 below). A program on an endpoint account's endpoint
-  // is this road's still, since the account is one of its logins.
-  owns: (command) => command.args[0] === "claude" && !registeredRoad(command.env ?? {}),
 };
 
 // ─── A road to another's endpoint ───────────────────────────────────────────────────────────────
@@ -1003,11 +998,6 @@ function withKeyedSettings(keyPath: string, home: string, args: readonly string[
   return [args[0] as string, "--settings", keyedSettings(keyPath, home, null), ...args.slice(1)];
 }
 
-// Whether a program's configuration folder is one of this road's homes.
-function underHomes(endpoint: Pick<ClaudeEndpoint, "homes">, folder: string | undefined): boolean {
-  return folder !== undefined && folder.startsWith(`${endpoint.homes}/`);
-}
-
 // A reply as the road's: filed under its provider, with no login, and costing nothing — the money the
 // program works out for a model it does not know is its guess, not a price.
 export function endpointReply(endpoint: Pick<ClaudeEndpoint, "provider">, reply: AgentReply): AgentReply {
@@ -1137,7 +1127,6 @@ export function claudeResidentAt(endpoint: ClaudeEndpoint, declared: { interrupt
     fold: foldPrompt,
     clear: "/clear",
     identity: commandDigest,
-    owns: (command) => command.args[0] === "claude" && underHomes(endpoint, command.env?.CLAUDE_CONFIG_DIR),
     turn: (request) => import("./claude-endpoint-turn").then(({ endpointTurn }) => endpointTurn({ ...request, surface, endpoint })),
   };
 

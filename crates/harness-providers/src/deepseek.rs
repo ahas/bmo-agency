@@ -2,7 +2,6 @@
 //! private under the data root, and its models the members of its road (docs/provider-presence.md). Its
 //! program is Claude Code on agency's gateway.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use policy::providers::Declared;
@@ -167,11 +166,6 @@ impl Provider for DeepSeek {
 
   fn claude_effort(&self, word: &str) -> Option<&'static str> {
     DEEPSEEK.claude.as_ref().and_then(|claude| claude.word(word))
-  }
-
-  // Its program is Claude Code under one of its road's homes.
-  fn owns_program(&self, machine: &Machine, args: &[String], env: &BTreeMap<String, String>) -> bool {
-    member::owns(machine, args, env, self.name())
   }
 
   fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {

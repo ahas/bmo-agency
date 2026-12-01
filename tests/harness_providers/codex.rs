@@ -1,6 +1,5 @@
 //! Codex: its member road, the CLI catalogue a chooser still reads, and its failures.
 
-use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -159,18 +158,4 @@ fn the_key_files_answer_only_while_they_are_private_and_hold_keys() {
   )
   .unwrap();
   assert!(Codex.missing(&machine).is_some());
-}
-
-#[test]
-fn claude_code_under_its_road_s_home_is_its_own() {
-  let dir = tempfile::tempdir().unwrap();
-  let machine = Machine::with_env([], dir.path());
-  let homes = dir.path().join("claude-roads");
-  let env = BTreeMap::from([(
-    "CLAUDE_CONFIG_DIR".to_owned(),
-    homes.join("codex").join("gpt-5.6-sol").to_string_lossy().into_owned(),
-  )]);
-
-  assert!(Codex.owns_program(&machine, &["claude".to_owned()], &env));
-  assert!(!Codex.owns_program(&machine, &["codex".to_owned()], &BTreeMap::new()));
 }

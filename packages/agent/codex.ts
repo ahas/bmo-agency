@@ -465,7 +465,6 @@ export const codexResident: ResidentSurface = {
   fold: null,
   clear: null,
   identity: commandDigest,
-  owns: (command) => command.args[0] === binary,
   // Its turns are read out of the thread's rollout, which is what this surface's own runner does.
   turn: (request) => import("./codex-resident").then(({ residentCodexTurn }) => residentCodexTurn({ ...request, surface: codexResident })),
 };

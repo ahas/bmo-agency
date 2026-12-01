@@ -3,7 +3,6 @@
 //! its own, and the records a reset takes (docs/own-llm.md, 「The gateway's members」, docs/harness-machine.md,
 //! 「The members」).
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use harness_machine::members::{self, Member};
@@ -91,14 +90,6 @@ pub fn homes(machine: &Machine, road: &str) -> PathBuf {
 /// The home Claude Code is handed for a run on one member of a road.
 pub fn home(machine: &Machine, road: &str, model: &str) -> PathBuf {
   homes(machine, road).join(model)
-}
-
-/// Whether a standing program is Claude Code on one road: its configuration home is under the road's homes.
-pub fn owns(machine: &Machine, args: &[String], env: &BTreeMap<String, String>, road: &str) -> bool {
-  let homes = format!("{}/", homes(machine, road).display());
-
-  args.first().is_some_and(|program| program == ClaudeCode::PROGRAM)
-    && env.get("CLAUDE_CONFIG_DIR").is_some_and(|dir| dir.starts_with(&homes))
 }
 
 /// The records one session of a member's road keeps in `cwd`, wherever they stand.

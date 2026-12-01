@@ -407,12 +407,6 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   first turn to reach it; Codex's surface is composed only with a turn. What a supervisor's turn composes
   is read from this declaration; no role's program stands before its run
   (「Nothing of a role stands between runs」).
-- **Whether a standing program is its own,** read off the command the program was started on: Claude
-  Code's and Codex's by the executable, the terminal client's by the program's file name and the provider its
-  model choice names, `[provider, model]`, so a program started from another tree, wherever that tree
-  keeps the binary, is still its own. A supervisor's place holding a program no surface of its current
-  provider owns is one the next turn stands again on its own provider's program.
-
 - **The command is the program's identity.** Before every turn the launcher compares the command the
   surface would build now with the one the standing program was started on.
   - Any difference — provider, model, effort, login, the system-prompt file, the working directory

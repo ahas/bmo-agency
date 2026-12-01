@@ -2,7 +2,6 @@
 //! root, and its models the members of its road (docs/provider-presence.md). Its program is Claude Code on
 //! agency's gateway. The installed CLI's catalogue is still read for the chooser that declares a member.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -34,11 +33,6 @@ impl Provider for Codex {
 
   fn declared(&self) -> &'static Declared {
     &CODEX.declared
-  }
-
-  // Its program is Claude Code under one of its road's homes.
-  fn owns_program(&self, machine: &Machine, args: &[String], env: &BTreeMap<String, String>) -> bool {
-    member::owns(machine, args, env, self.name())
   }
 
   // No member publishes a cache lifetime, so nothing keeps a place warm.
