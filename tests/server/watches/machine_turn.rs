@@ -139,6 +139,34 @@ fn an_item_awaits_its_deployment_only_while_no_close_of_it_tests() {
   assert_eq!(Reading::awaiting(&closes), [1].into());
 }
 
+#[test]
+fn the_line_telling_a_mark_s_turn_names_the_part_of_the_reading_that_holds_the_job() {
+  let resting = Reading {
+    parked: ["job-71".to_owned()].into(),
+    ..Reading::default()
+  };
+  assert_eq!(resting.source(81, "job-71"), Some("resting on its own background work"));
+
+  let waiting = Reading {
+    on_deployment: ["job-71".to_owned()].into(),
+    awaiting_deployment: [81].into(),
+    ..Reading::default()
+  };
+  assert_eq!(waiting.source(81, "job-71"), Some("waiting in the foreground on a deployment"));
+
+  let no_commit = Reading {
+    on_deployment: ["job-71".to_owned()].into(),
+    ..Reading::default()
+  };
+  assert_eq!(
+    no_commit.source(81, "job-71"),
+    None,
+    "a turn reading a deploy tree's record while its item awaits no commit is at work"
+  );
+
+  assert_eq!(Reading::default().source(81, "job-71"), None, "a job no part names is at work");
+}
+
 /// two jobs on one agent: the agent is busy while either works, free while both wait, and the waiting job's
 /// seat is kept while the second job is let in on the same agent
 #[tokio::test]

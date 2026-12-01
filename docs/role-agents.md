@@ -320,7 +320,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   round's watch names them; the runs whose turn waits in the foreground on a call reading a deploy tree's
   record, as the turn's watch reads its open calls off the turn's record, a picked-up turn's included; and the
   job service's items carrying the label `close-phase`, under a close in any repository. Each job's mark is
-  kept on its row until the next reading. A reading that fails marks nothing, so a job no reading names is at
+  kept on its row until the next reading, and every turn of a mark is told in one line of the service's log,
+  naming the job, its item, its run and the part of the reading that holds it, so the journal alone answers why
+  an agent stood free or busy at a moment. A reading that fails marks nothing, so a job no reading names is at
   work, and a job that is not running is never marked.
 - **An item carries a pair of labels for each repository its work was closed in** (the job service's
   `docs/cli.md`, 「`bmo-job job close`」): `close-phase:<repository>`, which the close writes `testing` while it

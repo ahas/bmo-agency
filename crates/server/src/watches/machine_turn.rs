@@ -111,8 +111,19 @@ impl Reading {
   /// Whether a running job of item `item` and run `run` stands in the machine's turn: resting on its own
   /// background work, or waiting in the foreground on a deploy tree's record while its item's commit waits.
   pub fn holds(&self, item: i64, run: &str) -> bool {
-    self.parked.contains(run)
-      || (self.on_deployment.contains(run) && self.awaiting_deployment.contains(&item))
+    self.source(item, run).is_some()
+  }
+
+  /// The part of the reading that holds a running job of item `item` and run `run`, named as the line telling a
+  /// mark's turn says it; none where the reading leaves the job at work.
+  pub fn source(&self, item: i64, run: &str) -> Option<&'static str> {
+    if self.parked.contains(run) {
+      Some("resting on its own background work")
+    } else if self.on_deployment.contains(run) && self.awaiting_deployment.contains(&item) {
+      Some("waiting in the foreground on a deployment")
+    } else {
+      None
+    }
   }
 }
 
@@ -277,13 +288,15 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
   }
 }
 
-/// Each running job marked by the reading, and every other job unmarked; answers the jobs whose mark changed.
+/// Each running job marked by the reading, and every other job unmarked; answers the jobs whose mark changed,
+/// each turn of a mark told in one line of the log.
 pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>, Fault> {
   let mut changed = vec![];
 
   for job in standing(db).await? {
-    let in_turn =
-      job.state == "running" && job.run.as_deref().is_some_and(|run| reading.holds(job.item, run));
+    let named = job.run.as_deref();
+    let in_turn = job.state == "running" && named.is_some_and(|run| reading.holds(job.item, run));
+    let run_name = named.unwrap_or("-");
 
     if in_turn != job.marked {
       run(
@@ -293,6 +306,17 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
       )
       .await?;
       changed.push(job.id);
+
+      let source = match in_turn {
+        true => reading.source(job.item, run_name).unwrap_or("named by no part of the reading"),
+        false => "the reading no longer names it",
+      };
+      eprintln!(
+        "machine turn: job {} is {} (item {}, run {run_name}): {source}",
+        job.id,
+        if in_turn { "marked" } else { "unmarked" },
+        job.item,
+      );
     }
   }
 
