@@ -193,7 +193,7 @@ impl Standing {
   /// administrator's, on a road naming a provider and a model, and carrying no run.
   pub fn free_now(&self, agent: &RoleAgent) -> bool {
     agent.enabled
-      && agent.launch_may_take(&self.launcher)
+      && self.launcher.may_seat(agent)
       && agent.provider.is_some()
       && agent.model.is_some()
       && !self.carrying.contains(&agent.name)
@@ -1477,7 +1477,7 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
       Some(name) => &agent.name == name,
       None => {
         !agent.named_only
-          && agent.launch_may_take(&standing.launcher)
+          && standing.launcher.may_seat(agent)
           && agent.role == item.role()
           && item.model.as_deref().is_none_or(|model| agent.runs(model))
       }

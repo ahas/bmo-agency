@@ -158,7 +158,7 @@ async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no
     let mut input = child.stdin.take().expect("its standard input");
     let mut output = BufReader::new(child.stdout.take().expect("its standard output"));
     let run = json!({
-      "assignmentId": 1, "itemId": 2, "leaseId": 3, "holderName": "chat-agent",
+      "assignmentId": 1, "itemId": 2, "leaseId": 3, "holderName": "another-supervisor",
       "item": { "title": "t", "brief": "b", "workOrder": null, "notes": [], "labels": {}, "scope": null },
     });
 
@@ -210,6 +210,8 @@ async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no
   assert!(text.contains("the stand-in took the job"), "{text}");
   assert!(!text.contains("not-permitted"), "{text}");
   assert_eq!(asked.lock().unwrap().len(), 1, "agency was asked the job once");
+  // A server started for an agent launches as that agent alone, whatever holder the call named.
+  assert_eq!(asked.lock().unwrap()[0]["holderName"], "chat-agent");
 }
 
 #[tokio::test(flavor = "multi_thread")]

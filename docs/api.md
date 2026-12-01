@@ -2419,7 +2419,8 @@ service.
     whose `agent` and `model` labels are both missing, empty or `auto` is refused 409 `agent-unnamed`, nothing
     filed, its sentence listing the agents of the role it would run as — its `role` label's, else the role a
     job runs as —, each with its road and whether it is free or carries a run, and asking the supervisor to
-    name one from what it has learned; an agent the agency does not register is refused 422 `unknown-agent`;
+    name one from what it has learned; an agent the agency does not register is refused 422 `unknown-agent`,
+    and one on a seat the filing supervisor's launch may not take 422 `seat-refused`;
     a call naming a model and no agent is filed only where that role holds an agent switched on, of the
     filing supervisor's account, whose road runs the model, and is otherwise refused 422 `no-candidate`,
     nothing filed, its sentence naming the role, the model and the role's agents with their roads, and the
@@ -2639,7 +2640,9 @@ service.
   422 `agent-unnamed`, the sentence
   naming the role it would run as and listing that role's agents, each with its road and whether it is free,
   so the supervisor names one and launches again; an agent the agency does not register refuses it 422
-  `unknown-agent`, and one that names no road 422 `agent-names-no-road`. A refusal writes nothing and leaves
+  `unknown-agent`, one that names no road 422 `agent-names-no-road`, and one on a seat the launch may not take
+  422 `seat-refused`, its sentence naming the agent and whose seat it is: the seats a launch may take are the
+  same whether the item names its agent or a model (`docs/role-agents.md`, 「Which agent a run takes」). A refusal writes nothing and leaves
   the assignment held; the item's orderer is told once for that label (`item-unlaunchable`,
   `docs/agent-control.md`, 「An item's change is told to its orderer」), and the mark is let go as a job of the
   item is launched. A launch naming an agent that is busy (`docs/role-agents.md`, 「When an agent is busy」) is
@@ -2942,6 +2945,9 @@ tool is a thin call of one route through the agency's own client.
 - `release_worker` calls `PATCH /assignments/{assignmentId}` with `state` `released`, giving back a hold the
   harness will not run.
 - `run_job` calls `POST /jobs`.
+- Where the server was started for an agent, `assign_worker` and `run_job` name that agent as `holderName`,
+  whatever the call names: a supervisor's tools hold and launch as that supervisor alone, so its launches
+  take only its own seats (`docs/role-agents.md`, 「Which agent a run takes」).
 - `queue_decide` calls `POST /queue/decisions`, naming the agent its server was started for as `agentName` where
   it was started for one: a decision on the recommendation an idle agent's notice made for an item
   (`docs/agent-control.md`, 「A notice's recommendation is answered with a decision」).

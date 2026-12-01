@@ -210,6 +210,26 @@ async fn a_filing_s_steps_are_checked_against_the_agent_it_runs_on_and_its_mark_
     unknown.error
   );
 
+  // An agent on another account's seat is refused by the seat judgement a launch passes, naming whose seat it is.
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "owner_account")
+         VALUES ('coder-02', 'coder', 'claude-code', 'claude-opus-5', 7)"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::settled(scratch.db()).await;
+
+  let foreign = steps_check(&ground, &ask(&[("agent", "coder-02")])).await.unwrap_err();
+
+  assert_eq!(
+    (foreign.status.as_u16(), foreign.code.as_deref()),
+    (422, Some("seat-refused")),
+    "{}",
+    foreign.error
+  );
+  assert!(foreign.error.contains("filed under account 7"), "{}", foreign.error);
+
   let filing = ItemFilingAsk {
     steps: vec!["Investigate the guard".to_owned()],
     ..ask(&[("agent", "coder-01")])

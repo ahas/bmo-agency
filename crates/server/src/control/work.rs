@@ -28,6 +28,7 @@ use crate::queue::holds::{is_free, release_ended};
 use crate::queue::routes::JOB_WORK_KEY;
 use crate::repositories::{AGENT_LABEL, MODEL_LABEL, Pin, ROLE_LABEL, named_by};
 use crate::road::{self, Closed, Road};
+use crate::role_agents::ItemSeats;
 use crate::run_ledger::{self, Closing, NotClosed, Opening, Spent};
 use crate::run_log::lines::Line;
 use crate::run_log::{RunLog, Target};
@@ -2776,7 +2777,7 @@ pub async fn item_model_of_job(ground: &Ground, id: i64) -> Option<Pin> {
 /// names」), before the launch takes one: the agent its `agent` label names alone, or the candidates of its role
 /// for the model its `model` label names, by name.
 struct Seat {
-  candidates: Vec<crate::role_agents::RoleAgent>,
+  candidates: Vec<crate::role_agents::Seated>,
   /// The role and the model asked, for an item naming a model.
   asked: Option<(String, String)>,
 }
@@ -2790,7 +2791,7 @@ impl Seat {
     self,
     db: &C,
     item_id: i64,
-  ) -> Result<crate::role_agents::RoleAgent, Refused> {
+  ) -> Result<crate::role_agents::Seated, Refused> {
     let Seat { candidates, asked } = self;
 
     for agent in &candidates {
@@ -2847,76 +2848,72 @@ async fn item_seat(
   let db = &ground.db;
   let labels = &item["labels"];
   let label = named_by(labels, AGENT_LABEL);
+  let called = format!("Item #{item_id}");
+  let seats =
+    crate::role_agents::item_seats(ground, label, named_by(labels, MODEL_LABEL), role, account).await?;
 
-  if label.is_none()
-    && let Some(model) = named_by(labels, MODEL_LABEL)
-  {
-    let candidates = crate::role_agents::candidates(ground, role, model, account).await?;
-
-    if !candidates.is_empty() {
+  let (sentence, code) = match seats {
+    Ok(ItemSeats::Model { model, candidates }) if !candidates.is_empty() => {
       return Ok(Seat {
         candidates,
-        asked: Some((role.to_owned(), model.to_owned())),
+        asked: Some((role.to_owned(), model)),
       });
     }
+    Ok(ItemSeats::Model { model, .. }) => {
+      let (sentence, untaken) =
+        super::item_filings::no_candidate(ground, &called, role, &model, account).await?;
 
-    let (sentence, untaken) =
-      super::item_filings::no_candidate(ground, &format!("Item #{item_id}"), role, model, account).await?;
+      if !ground.testing() {
+        let ground = ground.clone();
+        let item = item.clone();
+        let role = role.to_owned();
+        let roads = crate::role_agents::roads_held(&role, &crate::role_agents::of_role(db, &role).await?);
 
-    if !ground.testing() {
-      let ground = ground.clone();
-      let item = item.clone();
-      let (role, model) = (role.to_owned(), model.to_owned());
-      let roads = crate::role_agents::roads_held(&role, &crate::role_agents::of_role(db, &role).await?);
-
-      tokio::spawn(async move {
-        if let Err(fault) = crate::watches::queue_idle::tell_no_candidate(
-          &ground.db,
-          ground.vars(),
-          item_id,
-          &item,
-          &role,
-          &model,
-          &roads,
-          &untaken,
-        )
-        .await
-        {
-          eprintln!("job of item #{item_id}: its model with no candidate was not told: {fault}");
-        }
-      });
-    }
-
-    return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code("no-candidate"));
-  }
-
-  let (sentence, code) = match label {
-    None => {
-      let agents = crate::role_agents::listing(db, role).await?;
-      let sentence = policy::fill_marks(
-        &policy::job_review::JOB_REVIEW.agent_unnamed,
-        &[("item", &format!("Item #{item_id}")), ("role", role), ("agents", &agents)],
-      );
-
-      (sentence, "agent-unnamed")
-    }
-    Some(label) => match crate::role_agents::named(db, label).await? {
-      Some(agent) if agent.entry().is_some() => {
-        return Ok(Seat {
-          candidates: vec![agent],
-          asked: None,
+        tokio::spawn(async move {
+          if let Err(fault) = crate::watches::queue_idle::tell_no_candidate(
+            &ground.db,
+            ground.vars(),
+            item_id,
+            &item,
+            &role,
+            &model,
+            &roads,
+            &untaken,
+          )
+          .await
+          {
+            eprintln!("job of item #{item_id}: its model with no candidate was not told: {fault}");
+          }
         });
       }
-      Some(_) => (
-        format!(
-          "Item #{item_id} names {AGENT_LABEL}={label}, which follows a supervisor's road and no supervisor asks a job"
-        ),
-        "agent-names-no-road",
+
+      return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code("no-candidate"));
+    }
+    // A named agent with no road of its own follows a supervisor's, and no supervisor asks a job.
+    Ok(ItemSeats::Named(agent)) if agent.entry().is_some() => {
+      return Ok(Seat {
+        candidates: vec![*agent],
+        asked: None,
+      });
+    }
+    Ok(ItemSeats::Named(agent)) => (
+      format!(
+        "{called} names {AGENT_LABEL}={}, which follows a supervisor's road and no supervisor asks a job",
+        agent.name
       ),
-      None => (
-        format!("Item #{item_id} names {AGENT_LABEL}={label}, which is no agent the agency registers"),
-        "unknown-agent",
-      ),
+      "agent-names-no-road",
+    ),
+    Err(unseated) => match unseated.refusal(&called) {
+      Some((code, sentence)) => (sentence, code),
+      None => {
+        let agents = crate::role_agents::listing(db, role).await?;
+        let sentence = policy::fill_marks(
+          &policy::job_review::JOB_REVIEW.agent_unnamed,
+          &[("item", &called), ("role", role), ("agents", &agents)],
+        );
+
+        (sentence, "agent-unnamed")
+      }
     },
   };
 

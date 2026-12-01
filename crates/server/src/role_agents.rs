@@ -183,7 +183,7 @@ impl RoleAgent {
   /// Whether a job's launch may seat it (docs/role-agents.md, 「Which agent a run takes」): a seat its launcher's
   /// account may take, and for the deployment's own launcher, of no account, a seat of the administrator's
   /// account as well, which is the platform's own as the administrator's logins are.
-  pub fn launch_may_take(&self, launcher: &Launcher) -> bool {
+  fn launch_may_take(&self, launcher: &Launcher) -> bool {
     self.may_take(launcher.account.map(|owner| owner.to_string()).as_deref(), &launcher.units)
       || (launcher.account.is_none()
         && self.owner_unit.is_none()
@@ -214,19 +214,112 @@ impl RoleAgent {
       return None;
     }
 
+    Some(self.seat_closed_to(launcher))
+  }
+
+  // Why the launcher may not take this seat, said of whose seat it is.
+  fn seat_closed_to(&self, launcher: &Launcher) -> String {
     let launching = match launcher.account {
       Some(account) => format!("a launch of account {account}"),
       None => "the deployment's own launch, of no account,".to_owned(),
     };
 
-    Some(match (self.owner_account, self.owner_unit) {
+    match (self.owner_account, self.owner_unit) {
       (Some(account), _) => format!("filed under account {account}, which {launching} may not take"),
       (None, Some(unit)) => {
         format!("filed under unit {unit}, outside the path {launching} may take seats on")
       }
       (None, None) => format!("the deployment's own seat, which {launching} may not take"),
-    })
+    }
   }
+}
+
+/// An agent a launch may seat. Only its launcher's seat judgement makes one, `Launcher::seat` for an agent named
+/// and `Launcher::candidates` for a model, so every run that takes an agent has passed that one judgement
+/// (docs/role-agents.md, 「Which agent a run takes」).
+#[derive(Clone, Debug)]
+pub struct Seated(RoleAgent);
+
+impl Seated {
+  /// The agent seated.
+  pub fn into_agent(self) -> RoleAgent {
+    self.0
+  }
+}
+
+impl std::ops::Deref for Seated {
+  type Target = RoleAgent;
+
+  fn deref(&self) -> &RoleAgent {
+    &self.0
+  }
+}
+
+/// What an item's labels seat its job on, for one launcher: the agent its `agent` label names, which stands over
+/// a `model` label, or the candidates of its role for the model its `model` label names.
+pub enum ItemSeats {
+  Named(Box<Seated>),
+  Model {
+    model: String,
+    candidates: Vec<Seated>,
+  },
+}
+
+/// Why an item's labels seat nothing: they name neither an agent nor a model, the agent they name is none the
+/// agency registers, or it stands on a seat the launch may not take, said with whose seat it is.
+pub enum Unseated {
+  Unnamed,
+  Unknown(String),
+  Refused { agent: String, why: String },
+}
+
+impl Unseated {
+  /// The refusal's code and sentence, the item called `item` in it; none for an item naming nothing, whose
+  /// sentence each caller words.
+  pub fn refusal(&self, item: &str) -> Option<(&'static str, String)> {
+    match self {
+      Self::Unnamed => None,
+      Self::Unknown(name) => Some((
+        "unknown-agent",
+        format!("{item} names agent={name}, which is no agent the agency registers"),
+      )),
+      Self::Refused { agent, why } => {
+        Some(("seat-refused", format!("{item} names agent={agent}, whose seat is {why}")))
+      }
+    }
+  }
+}
+
+/// The one way a run takes an agent from what its item names (docs/role-agents.md, 「Which agent a run takes」):
+/// `agent` and `model` as the item's labels name them, `auto` and blank read as none, for the role it runs as and
+/// a launch of `account`. A named agent is seated only on a seat the launch may take; a model's candidates are
+/// those the launch may take, possibly none.
+pub async fn item_seats(
+  ground: &crate::places::Ground,
+  agent: Option<&str>,
+  model: Option<&str>,
+  role: &str,
+  account: Option<i64>,
+) -> Result<Result<ItemSeats, Unseated>, Fault> {
+  if let Some(name) = agent {
+    let Some(held) = named(&ground.db, name).await? else {
+      return Ok(Err(Unseated::Unknown(name.to_owned())));
+    };
+    let launcher = Launcher::of(ground, std::slice::from_ref(&held), account).await?;
+
+    return Ok(launcher.seat(held).map(|seated| ItemSeats::Named(Box::new(seated))));
+  }
+
+  let Some(model) = model else {
+    return Ok(Err(Unseated::Unnamed));
+  };
+  let held = of_role(&ground.db, role).await?;
+  let launcher = Launcher::of(ground, &held, account).await?;
+
+  Ok(Ok(ItemSeats::Model {
+    model: model.to_owned(),
+    candidates: launcher.candidates(held, role, model),
+  }))
 }
 
 /// Who launches a job, as the seats its launch may take are judged (docs/role-agents.md, 「Which agent a run
@@ -254,6 +347,34 @@ impl Launcher {
       units,
       administrator,
     })
+  }
+
+  /// The agent seated where this launch may take its seat, whatever else it is: one named runs alone may take,
+  /// or switched off, is seated all the same, a run naming it being what takes it; else why not.
+  pub fn seat(&self, agent: RoleAgent) -> Result<Seated, Unseated> {
+    if agent.launch_may_take(self) {
+      Ok(Seated(agent))
+    } else {
+      Err(Unseated::Refused {
+        why: agent.seat_closed_to(self),
+        agent: agent.name,
+      })
+    }
+  }
+
+  /// The candidates among `agents` for an item naming `model` in `role`, by name as they are handed.
+  pub fn candidates(&self, agents: Vec<RoleAgent>, role: &str, model: &str) -> Vec<Seated> {
+    agents
+      .into_iter()
+      .filter(|agent| agent.candidate_for(role, model, self))
+      .map(Seated)
+      .collect()
+  }
+
+  /// Whether this launch may take the agent's seat, as the queue's standing reads the agents a launch could
+  /// take without seating any.
+  pub fn may_seat(&self, agent: &RoleAgent) -> bool {
+    agent.launch_may_take(self)
   }
 
   /// The deployment's own launcher, of no account, as the queue's standing reads the seats a launch of its may
@@ -304,20 +425,6 @@ pub fn roads_held(role: &str, agents: &[RoleAgent]) -> String {
   } else {
     lines.join("\n")
   }
-}
-
-/// The candidates of a role for an item naming a model, for a launch of this account, by name: its own seats
-/// and those of the units of its path (docs/role-agents.md, 「Which agent a run takes」).
-pub async fn candidates(
-  ground: &crate::places::Ground,
-  role: &str,
-  model: &str,
-  account: Option<i64>,
-) -> Result<Vec<RoleAgent>, Fault> {
-  let held = of_role(&ground.db, role).await?;
-  let launcher = Launcher::of(ground, &held, account).await?;
-
-  Ok(held.into_iter().filter(|agent| agent.candidate_for(role, model, &launcher)).collect())
 }
 
 /// The agents of a role on a model that a launch of this account may not take, a line each with why, as a

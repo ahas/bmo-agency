@@ -1399,6 +1399,14 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
     "{why}"
   );
 
+  // Naming that agent widens no seat: the launch is refused on the same judgement, naming whose seat it is.
+  let named = item_labelled(json!({ "agent": "worker-09", "role": "worker" }));
+  let (status, refused) = run_job(port, token, fifth, 75, named).await;
+  let why = refused["error"].as_str().unwrap_or_default();
+
+  assert_eq!((status, refused["code"].as_str()), (422, Some("seat-refused")), "{refused}");
+  assert!(why.contains("agent=worker-09") && why.contains("filed under account 7"), "{why}");
+
   scratch
     .run(
       r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '7')

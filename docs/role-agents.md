@@ -193,13 +193,25 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   launches it from what it has learned of the work and of its agents, or by the owner's own word; a job whose
   item names neither is refused at its launch (`docs/repositories.md`, 「An agent an item names」). Where the
   item names an agent, nothing in the agency picks one; an `agent` label stands over a `model` label.
+- **Every run that takes an agent passes one seat judgement.** Whatever names the agent — an item's `agent`
+  label, a candidate taken for its `model` label, the agent a filing is checked against, the agent a checkout
+  is grown for — the agency seats it only through one judgement of the launch's seats, so no way of naming an
+  agent reaches a seat the launch may not take. A launch may take the seats of the account of the supervisor
+  that launches it and of the units of that account's path (「A unit's seats run their people's work」 below); a
+  supervisor of no account launches for the deployment's own, whose seats are those of no account and those of
+  the administrator's account, which are the platform's own as the administrator's logins are; a person's
+  supervisor takes neither. An agent an item names whose seat the launch may not take is refused 422
+  `seat-refused`, its sentence naming the agent and whose seat it is; the naming never widens the launch's
+  seats. The judgement asks nothing of whether the named agent is switched on or held for named runs alone:
+  naming such an agent is what lets a run take it, and one switched off is waited for (「The cap」 in
+  `docs/role-slots.md`).
+- **The supervisor a launch is for is the one its tools were started for.** A supervisor's own `agency`
+  server names that supervisor as the holder of every hold it takes and launches on, whatever the call
+  names, so a supervisor never launches as another and never on another's seats (`docs/api.md`, 「The harness
+  plugin」).
 - **A job whose item names a model takes a free agent of its role on that model.** Its candidates are the
-  agents of its role that are switched on and held for no named runs alone (`namedOnly`), of the account of the
-  supervisor that launches it or of a unit of
-  that account's path (「A unit's seats run their people's work」 below), and whose road
-  runs that model. A supervisor of no account launches for the deployment's own, whose seats are those of no
-  account and those of the administrator's account, which are the platform's own as the administrator's
-  logins are; a person's supervisor takes neither. At the launch the agency takes the first candidate by name that is free (「When an agent is
+  agents of its role that are switched on, held for no named runs alone (`namedOnly`), on seats the launch may
+  take (above), and whose road runs that model. At the launch the agency takes the first candidate by name that is free (「When an agent is
   busy」), in the same step as it writes the job: every candidate's row is held while they are read and the job
   written, so two launches at once never take one agent. Where every candidate is busy the launch is refused,
   and where the role holds no candidate at all it is refused with the agents and roads the role holds; the job

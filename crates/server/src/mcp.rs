@@ -212,27 +212,35 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       "agent_road_set",
       AGENT_ROAD_SET,
       "PATCH /role-agents/{agentName}/roads/{position}",
-      |client, set: SetRoad| async move { client.update_role_agent_road(&set.agent, set.position, &set.change).await },
+      |client, set: SetRoad| async move {
+        client.update_role_agent_road(&set.agent, set.position, &set.change).await
+      },
     ),
     tool::<RemoveRoad, RoleAgent, _, _>(
       "agent_road_remove",
       AGENT_ROAD_REMOVE,
       "DELETE /role-agents/{agentName}/roads/{position}",
-      |client, remove: RemoveRoad| async move { client.delete_role_agent_road(&remove.agent, remove.position).await },
+      |client, remove: RemoveRoad| async move {
+        client.delete_role_agent_road(&remove.agent, remove.position).await
+      },
     ),
     tool::<MoveRoad, RoleAgent, _, _>(
       "agent_road_move",
       AGENT_ROAD_MOVE,
       "POST /role-agents/{agentName}/roads/{position}/move",
       |client, moved: MoveRoad| async move {
-        client.create_role_agent_road_move(&moved.agent, moved.position, &FallbackMove { to: moved.to }).await
+        client
+          .create_role_agent_road_move(&moved.agent, moved.position, &FallbackMove { to: moved.to })
+          .await
       },
     ),
     tool::<ListSupervisorAccounts, SupervisorAccounts, _, _>(
       "supervisor_account_list",
       SUPERVISOR_ACCOUNT_LIST,
       "GET /supervisors/{supervisorName}/accounts",
-      |client, list: ListSupervisorAccounts| async move { client.list_supervisor_accounts(&list.supervisor).await },
+      |client, list: ListSupervisorAccounts| async move {
+        client.list_supervisor_accounts(&list.supervisor).await
+      },
     ),
     tool::<AddSupervisorAccount, SupervisorAccount, _, _>(
       "supervisor_account_add",
@@ -263,31 +271,49 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
         client.remove_supervisor_account(&remove.supervisor, &remove.service).await
       },
     ),
-    tool::<AssignWorker, Assignment, _, _>(
-      "assign_worker",
-      "Assign a worker to an item for the harness holding it: the agency picks the worker from the item's content and the assignee it names, and holds it until the job starts or the hold runs out.",
-      "POST /assignments",
-      |client, body| async move { client.create_assignments(&body).await },
-    ),
-    tool::<ReleaseWorker, Assignment, _, _>(
-      "release_worker",
-      "Release an assignment the harness will not run, by its id: the worker it held is free for the next item. A hold also ends when its job ends or when the session that took it ends.",
-      "PATCH /assignments/{assignmentId}",
-      |client, ask: ReleaseWorker| async move {
-        let change = AssignmentChange {
-          state: Some(AssignmentState::Released),
-        };
-
-        client.change_assignments_by_assignment_id(ask.assignment_id, &change).await
-      },
-    ),
-    tool::<RunJob, Job, _, _>(
-      "run_job",
-      "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room.",
-      "POST /jobs",
-      |client, body| async move { client.create_jobs(&body).await },
-    ),
   ]);
+
+  // A server started for an agent holds and launches as that agent alone, whatever holder a call names, so a
+  // supervisor's launch takes its own seats and never another's (docs/api.md, 「The harness plugin」).
+  let assigner = agent.map(str::to_owned);
+  let launcher = agent.map(str::to_owned);
+
+  tools.push(tool::<AssignWorker, Assignment, _, _>(
+    "assign_worker",
+    "Assign a worker to an item for the harness holding it: the agency picks the worker from the item's content and the assignee it names, and holds it until the job starts or the hold runs out.",
+    "POST /assignments",
+    move |client, mut body: AssignWorker| {
+      if let Some(agent) = &assigner {
+        body.holder_name = agent.clone();
+      }
+
+      async move { client.create_assignments(&body).await }
+    },
+  ));
+  tools.push(tool::<ReleaseWorker, Assignment, _, _>(
+    "release_worker",
+    "Release an assignment the harness will not run, by its id: the worker it held is free for the next item. A hold also ends when its job ends or when the session that took it ends.",
+    "PATCH /assignments/{assignmentId}",
+    |client, ask: ReleaseWorker| async move {
+      let change = AssignmentChange {
+        state: Some(AssignmentState::Released),
+      };
+
+      client.change_assignments_by_assignment_id(ask.assignment_id, &change).await
+    },
+  ));
+  tools.push(tool::<RunJob, Job, _, _>(
+    "run_job",
+    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room.",
+    "POST /jobs",
+    move |client, mut body: RunJob| {
+      if let Some(agent) = &launcher {
+        body.holder_name = agent.clone();
+      }
+
+      async move { client.create_jobs(&body).await }
+    },
+  ));
 
   let decider = agent.map(str::to_owned);
 

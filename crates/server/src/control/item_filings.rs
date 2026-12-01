@@ -17,6 +17,7 @@ use super::{Call, Refused, Route, answer};
 use crate::job_end::{address, token};
 use crate::lines::Trees;
 use crate::places::Ground;
+use crate::role_agents::ItemSeats;
 use crate::turn_marks;
 
 /// The label an item the owner asked for himself carries, which the job service's unattended labels open.
@@ -113,10 +114,11 @@ fn skill_line(skills: &std::path::Path, name: &str) -> String {
 /// The agent an item is filed for, and what the steps check calls it by (docs/repositories.md, 「An agent an item
 /// names」): the agent its `agent` label names, which stands over a `model` label; else, for the model its `model`
 /// label names, the first by name of the agents of the role it would run as — its `role` label's, else the role a
-/// job runs as — switched on, of the filing supervisor's account and running that model, called by the role, the
+/// job runs as — switched on, on a seat the filing supervisor's launch may take and running that model, called by the role, the
 /// model and every such agent. A filing naming neither, or `auto`, is refused 409 `agent-unnamed` with the agents
 /// of that role so the supervisor names one from what it has learned; an agent the agency does not register is
-/// refused 422 `unknown-agent`, and a model with no candidate 422 `no-candidate` (「no_candidate」).
+/// refused 422 `unknown-agent`, one on a seat the filing supervisor's launch may not take 422 `seat-refused`, and
+/// a model with no candidate 422 `no-candidate` (「no_candidate」).
 pub async fn filed_agent(
   ground: &Ground,
   ask: &ItemFilingAsk,
@@ -128,40 +130,43 @@ pub async fn filed_agent(
     .unwrap_or_else(|| crate::agent_roles::job_role())
     .to_owned();
 
-  if let Some(name) = label {
-    let agent = crate::role_agents::named(&ground.db, name).await?.ok_or_else(|| {
-      Refused::new(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        format!("The item names agent={name}, which is no agent the agency registers"),
-      )
-      .with_code("unknown-agent")
-    })?;
-    let called = agent.name.clone();
-
-    return Ok((agent, called));
-  }
-
-  let Some(model) = model else {
-    let agents = crate::role_agents::listing(&ground.db, &role).await?;
-    let sentence =
-      fill_marks(&JOB_REVIEW.agent_unnamed, &[("item", "The item"), ("role", &role), ("agents", &agents)]);
-
-    return Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("agent-unnamed"));
-  };
   let account = crate::supervisors::named(&ground.db, &ask.agent_name)
     .await?
     .and_then(|supervisor| supervisor.owner_account);
-  let candidates = crate::role_agents::candidates(ground, &role, model, account).await?;
-  let names: Vec<&str> = candidates.iter().map(|agent| agent.name.as_str()).collect();
-  let called = format!("a free agent of the {role} role on model={model} ({})", names.join(", "));
 
-  match candidates.into_iter().next() {
-    Some(first) => Ok((first, called)),
-    None => {
-      let (sentence, _) = no_candidate(ground, "The item", &role, model, account).await?;
+  match crate::role_agents::item_seats(ground, label, model, &role, account).await? {
+    Ok(ItemSeats::Named(agent)) => {
+      let called = agent.name.clone();
 
-      Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code("no-candidate"))
+      Ok((agent.into_agent(), called))
     }
+    Ok(ItemSeats::Model { model, candidates }) => {
+      let names: Vec<&str> = candidates.iter().map(|agent| agent.name.as_str()).collect();
+      let called = format!("a free agent of the {role} role on model={model} ({})", names.join(", "));
+
+      match candidates.into_iter().next() {
+        Some(first) => Ok((first.into_agent(), called)),
+        None => {
+          let (sentence, _) = no_candidate(ground, "The item", &role, &model, account).await?;
+
+          Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code("no-candidate"))
+        }
+      }
+    }
+    Err(unseated) => match unseated.refusal("The item") {
+      Some((code, sentence)) => {
+        Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code(code))
+      }
+      None => {
+        let agents = crate::role_agents::listing(&ground.db, &role).await?;
+        let sentence = fill_marks(
+          &JOB_REVIEW.agent_unnamed,
+          &[("item", "The item"), ("role", &role), ("agents", &agents)],
+        );
+
+        Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("agent-unnamed"))
+      }
+    },
   }
 }
 

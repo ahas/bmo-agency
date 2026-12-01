@@ -158,7 +158,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   `agent=<name>` names an agent of any role as the agency registers it (`docs/role-agents.md`); the labels
   `model=<model>` and `role=<role>` name a model and the role whose agents run it. The supervisor that files the
   item names them, and may change them before it launches it, choosing from what it has learned of the work and
-  of its agents, unless the owner named them himself. The job runs as its agent's role, goes out on that
+  of its agents, unless the owner named them himself. The agent it names is one the launch may take, as a
+  candidate for a model is, and an agent on another account's seat is refused 422 `seat-refused`
+  (`docs/role-agents.md`, 「Which agent a run takes」). The job runs as its agent's role, goes out on that
   agent's road — its provider, model and effort — and is let in on that agent alone, waiting for it however
   long none of its roads can answer, never on another agent of the role and never on a road the agent does not
   hold: the first of its roads that can take it, a later one only where those above cannot answer for a clear

@@ -15,7 +15,7 @@ use crate::places::Ground;
 use crate::queue::holds::{JOB_HOLDER, is_free};
 use crate::queue::workers::{Worker, support_name, support_worker};
 use crate::repositories::{AGENT_LABEL, MODEL_LABEL, Repository, named_by};
-use crate::role_agents::{self, RoleAgent};
+use crate::role_agents::{self, ItemSeats, Seated};
 
 /// The agents a launch of an item would seat its job on: the item, its role, and the account of the
 /// supervisor launching it.
@@ -41,24 +41,24 @@ pub(crate) struct Grown {
 // The agents an item's labels name for its job, as its launch would read them: the agent its `agent` label names
 // where that agent has a road of its own, else the candidates of its role for the model its `model` label names.
 // None where it names neither or nothing answers, since no launch would seat it.
-async fn candidates(ground: &Ground, seating: &Seating<'_>) -> Result<Vec<RoleAgent>, Refused> {
-  let db = &ground.db;
+async fn candidates(ground: &Ground, seating: &Seating<'_>) -> Result<Vec<Seated>, Refused> {
   let labels = &seating.item["labels"];
+  let seats = role_agents::item_seats(
+    ground,
+    named_by(labels, AGENT_LABEL),
+    named_by(labels, MODEL_LABEL),
+    seating.role,
+    seating.account,
+  )
+  .await?;
 
-  if let Some(agent) = named_by(labels, AGENT_LABEL) {
-    return Ok(
-      role_agents::named(db, agent)
-        .await?
-        .filter(|agent| agent.entry().is_some())
-        .into_iter()
-        .collect(),
-    );
-  }
-
-  match named_by(labels, MODEL_LABEL) {
-    Some(model) => Ok(role_agents::candidates(ground, seating.role, model, seating.account).await?),
-    None => Ok(vec![]),
-  }
+  Ok(match seats {
+    Ok(ItemSeats::Named(agent)) => {
+      Some(*agent).filter(|agent| agent.entry().is_some()).into_iter().collect()
+    }
+    Ok(ItemSeats::Model { candidates, .. }) => candidates,
+    Err(_) => vec![],
+  })
 }
 
 // The holds of a role that no job has started on yet: each a launch about to seat an agent of it.
