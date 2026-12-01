@@ -176,7 +176,7 @@ impl JobGround for StoreGround {
 
   async fn code_checkouts(&self) -> Checkouts {
     let Some(db) = self.db().await else { return Checkouts::default() };
-    let known = match workers(db, Path::new("")).await {
+    let known = match workers(db).await {
       Ok(known) => known,
       Err(why) => {
         eprintln!("supervisor-guard: {}", why.detail);
@@ -190,7 +190,7 @@ impl JobGround for StoreGround {
     Checkouts {
       foreign: known
         .iter()
-        .filter(|checkout| !checkout.builtin && !checkout.cwd.is_empty() && checkout.node.is_none())
+        .filter(|checkout| !checkout.cwd.is_empty() && checkout.node.is_none())
         .map(|checkout| ForeignCheckout {
           worker: checkout.name.clone(),
           repository: checkout.repository().to_owned(),
@@ -205,7 +205,7 @@ impl JobGround for StoreGround {
     let (Some(job), Some(db)) = (self.job().await, self.db().await) else {
       return Checkouts::default();
     };
-    let known = match workers(db, Path::new("")).await {
+    let known = match workers(db).await {
       Ok(known) => known,
       Err(why) => {
         eprintln!("job-guard: {}", why.detail);
@@ -231,7 +231,7 @@ impl JobGround for StoreGround {
     let path = |checkout: &Worker| resolve(&checkout.cwd).to_string_lossy().into_owned();
     let here: Vec<&Worker> = known
       .iter()
-      .filter(|checkout| !checkout.builtin && !checkout.cwd.is_empty() && checkout.node == own.node)
+      .filter(|checkout| !checkout.cwd.is_empty() && checkout.node == own.node)
       .collect();
     let (writes_in, others): (Vec<&Worker>, Vec<&Worker>) = here.into_iter().partition(|checkout| {
       checkout.name == own.name || borrowed.contains(&checkout.name) || path(checkout) == path(own)

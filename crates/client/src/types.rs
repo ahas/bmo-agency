@@ -5283,6 +5283,9 @@ pub struct Repository {
   /// a folder holding other repositories' checkouts below it, whose own tree its jobs never write
   #[serde(default)]
   pub umbrella: bool,
+  /// the one repository host work goes to, an item naming no repository
+  #[serde(default)]
+  pub host: bool,
   pub downgrade_heal: bool,
   /// each setting it holds by name: a number or a switch; a setting left out is the engine's own default
   pub sampling: Option<BTreeMap<String, Value>>,
@@ -5331,6 +5334,9 @@ pub struct RepositoryAsk {
   /// an umbrella, which takes no support checkouts and no node checkouts
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub umbrella: Option<bool>,
+  /// the one repository host work goes to; marking it takes the mark off the row that held it
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub host: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub downgrade_heal: Option<bool>,
   /// each setting by name, a number, a switch, or null to leave it to the engine

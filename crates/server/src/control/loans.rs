@@ -30,7 +30,6 @@ pub fn candidates<'a>(known: &'a [Worker], repository: &str, node: Option<&str>)
   let of = |checkout: &&Worker| {
     (checkout.name == repository || checkout.support_of.as_deref() == Some(repository))
       && checkout.node.as_deref() == node
-      && !checkout.builtin
   };
   let support = known.iter().filter(of).filter(|checkout| checkout.is_support());
   let base = known.iter().filter(of).filter(|checkout| !checkout.is_support());
@@ -76,7 +75,7 @@ impl Borrower {
       return Ok(None);
     };
     let own: String = row.try_get("", "worker_name")?;
-    let known = workers(&ground.db, &ground.source).await?;
+    let known = workers(&ground.db).await?;
     let node = known
       .iter()
       .find(|checkout| checkout.name == own)
@@ -383,7 +382,7 @@ pub async fn wanted(ground: &Ground, id: i64) -> Result<Vec<String>, Refused> {
     .filter(|name| !name.is_empty())
     .map(str::to_owned)
     .collect();
-  let known = workers(&ground.db, &ground.source).await?;
+  let known = workers(&ground.db).await?;
 
   for row in all(
     &ground.db,
@@ -428,7 +427,7 @@ pub async fn lend_job(ground: &Ground, id: i64) -> Result<Option<Vec<Lent>>, Str
   let taken = loop {
     release_ended(&ground.db).await.map_err(|why| why.detail)?;
 
-    let known = workers(&ground.db, &ground.source).await.map_err(|why| why.detail)?;
+    let known = workers(&ground.db).await.map_err(|why| why.detail)?;
     let mut taken: Vec<Lent> = vec![];
     let mut busy = None;
 

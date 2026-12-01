@@ -69,6 +69,7 @@ fn standing(open: Vec<Open>, free: &[&str]) -> Standing {
     open,
     free: free.iter().map(|name| (*name).to_owned()).collect(),
     known: ["w1", "w2", "worker"].map(str::to_owned).to_vec(),
+    host: Some("worker".to_owned()),
     ..Standing::default()
   }
 }
@@ -188,6 +189,12 @@ fn a_checkout_is_free_for_an_item_naming_it_its_repository_or_none_as_the_worker
     "naming none while the worker checkout is held"
   );
   assert!(standing(vec![], &["w1", "worker"]).free_for(None));
+
+  let no_host = Standing {
+    host: None,
+    ..standing(vec![], &["w1", "worker"])
+  };
+  assert!(!no_host.free_for(None), "naming none where no repository takes host work");
 }
 
 // A checkout is free as an assignment reads it: a hold stands on it as much as a job, the hold its item was
@@ -688,7 +695,7 @@ async fn open_items_that_cannot_go_are_told_once_to_their_orderer_and_a_merged_o
   let (peers, vars) = stand().await;
 
   repository(db, "w1", "/checkouts/w1", &[]).await;
-  repository(db, "worker", "/checkouts/worker", &[]).await;
+  repository(db, "worker", "/checkouts/worker", &[("host", 1i64.into())]).await;
   seats(db, job_role(), &[("claude-code", "opus")]).await;
 
   {
@@ -1119,7 +1126,7 @@ async fn an_idle_agent_is_told_to_each_room_after_its_launch_seconds_again_for_a
   let role = job_role();
   let agent = format!("{role}-01");
 
-  repository(db, "worker", "/checkouts/worker", &[]).await;
+  repository(db, "worker", "/checkouts/worker", &[("host", 1i64.into())]).await;
   seats(db, role, &[("claude-code", "opus")]).await;
 
   {
@@ -1279,7 +1286,7 @@ async fn an_item_whose_notices_are_switched_off_is_owed_no_notice_of_its_standin
   let (peers, vars) = stand().await;
   let role = job_role();
 
-  repository(db, "worker", "/checkouts/worker", &[]).await;
+  repository(db, "worker", "/checkouts/worker", &[("host", 1i64.into())]).await;
   seats(db, role, &[("claude-code", "opus")]).await;
 
   {
@@ -1344,7 +1351,7 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
   let role = job_role();
   let names = |at: usize| format!("{role}-{at:02}");
 
-  repository(db, "worker", "/checkouts/worker", &[]).await;
+  repository(db, "worker", "/checkouts/worker", &[("host", 1i64.into())]).await;
   scratch
     .run(
       r#"INSERT INTO "roles" ("name", "label", "max_concurrent", "prompt", "position", "created_at", "updated_at")

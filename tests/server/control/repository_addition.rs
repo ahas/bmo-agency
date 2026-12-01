@@ -1,6 +1,7 @@
 //! `bmo-agency repository add` (docs/repositories.md, 「What a repository row holds」): a registration
 //! written through the server's own route, the row printed as `bmo agents` prints one, and the route's
-//! refusals carried back to the caller; nothing on disk is touched.
+//! refusals carried back to the caller; nothing on disk is touched. One repository at most is marked to take
+//! host work.
 
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -137,4 +138,26 @@ async fn a_repository_is_added_through_the_route_and_its_refusals_are_carried_ba
     (400, Some("umbrella")),
     "{refused}"
   );
+
+  // Host work goes to one repository at most: marking another takes the mark off the first.
+  for name in ["repo", "tree"] {
+    let marked = reqwest::Client::new()
+      .patch(format!("http://127.0.0.1:{}/repositories/{name}", server.port))
+      .bearer_auth(TOKEN)
+      .json(&serde_json::json!({ "host": true }))
+      .send()
+      .await
+      .unwrap();
+
+    assert_eq!(marked.status().as_u16(), 200, "{}", marked.text().await.unwrap());
+  }
+
+  let hosts = store::all(scratch.db(), r#"SELECT "name" FROM "repositories" WHERE "host" = 1"#, vec![])
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| row.try_get::<String>("", "name").unwrap())
+    .collect::<Vec<_>>();
+
+  assert_eq!(hosts, ["tree"]);
 }

@@ -22,6 +22,7 @@ pub mod loan_branch;
 pub mod locks;
 pub mod nodes;
 pub mod process_table;
+pub mod renames;
 pub mod standby;
 pub mod trust;
 
@@ -81,7 +82,8 @@ impl Places {
   }
 
   /// Every head, room pane, dev pane, workbench, server and checkout on its moment, for as long as the
-  /// process runs: the workbenches made, the renamed checkouts moved and the grown support checkouts settled
+  /// process runs: the workbenches made, the renamed checkouts moved, the renamed repositories renamed and the
+  /// grown support checkouts settled
   /// as it starts and on the heads' clock; the dev panes of
   /// the workers a job holds, the heads and the room panes as it attaches to herdr and after every drop;
   /// the heads, the room panes and the checkouts again every ten minutes, with each pane a consumer
@@ -102,6 +104,7 @@ impl Places {
 
       if own {
         checkouts::move_renamed(&starting.ground).await;
+        renames::rename_all(&starting.ground).await;
         settle_supports(&starting.ground).await;
       }
     });
@@ -138,6 +141,7 @@ impl Places {
       async move {
         if own {
           checkouts::move_renamed(&places.ground).await;
+          renames::rename_all(&places.ground).await;
           settle_supports(&places.ground).await;
         }
 

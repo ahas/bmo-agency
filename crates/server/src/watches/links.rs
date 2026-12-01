@@ -503,10 +503,9 @@ async fn workers(
   db: &DatabaseConnection,
 ) -> Result<Vec<(String, Option<String>, Option<String>)>, Refusal> {
   Ok(
-    crate::queue::workers::workers(db, std::path::Path::new(""))
+    crate::queue::workers::workers(db)
       .await?
       .into_iter()
-      .filter(|worker| !worker.builtin)
       .map(|worker| (worker.name, worker.node, Some(worker.cwd)))
       .collect(),
   )

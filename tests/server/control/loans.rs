@@ -305,7 +305,7 @@ async fn a_job_is_lent_no_checkout_past_its_bound() {
   }
 
   let borrower = Borrower::of_job(&ground, 24).await.unwrap().unwrap();
-  let known = workers(scratch.db(), &ground.source).await.unwrap();
+  let known = workers(scratch.db()).await.unwrap();
   let refused = match borrower.lend(&ground, &known, "web").await {
     Err(refused) => refused,
     Ok(Lending::Lent(lent)) => panic!("lent {} past the bound", lent.checkout.name),
@@ -329,7 +329,7 @@ async fn a_checkout_standing_on_main_with_something_open_is_somebody_s_work_and_
   std::fs::write(web.join("draft.md"), "a person's edit\n").unwrap();
 
   let borrower = Borrower::of_job(&ground, 25).await.unwrap().unwrap();
-  let known = workers(scratch.db(), &ground.source).await.unwrap();
+  let known = workers(scratch.db()).await.unwrap();
 
   assert!(matches!(borrower.lend(&ground, &known, "web").await, Ok(Lending::Busy(_))));
   assert_eq!(standing_branch(&at(&web)).as_deref(), Some("main"));

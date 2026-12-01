@@ -180,7 +180,6 @@ not_removed = "{worker} could not be removed."
 no_node = "There is no node named {node}."
 # The node's own reason {why} it takes no job.
 no_jobs = "{node} cannot take jobs: {why}"
-builtin = "The built-in worker is the checkout the deploy tree is built from, so it cannot leave this machine."
 # A support worker of {base}.
 support = "{worker} is a support worker of {base}, placed only by its base worker's settings."
 has_support = "{worker} has support workers or node checkouts, so its base checkout stays on this machine."

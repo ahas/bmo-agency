@@ -140,7 +140,6 @@ pub struct AgentsNodeCheckoutWords {
 pub struct AgentsNodePlacingWords {
   pub no_node: String,
   pub no_jobs: String,
-  pub builtin: String,
   pub support: String,
   pub has_support: String,
   pub path: String,

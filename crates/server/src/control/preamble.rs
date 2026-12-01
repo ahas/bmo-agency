@@ -114,9 +114,9 @@ impl Bench {
   /// The bench of the checkout a job of the item runs in, read from its row and its directory now; none where
   /// the checkout is no repository's, or its row cannot be read.
   pub async fn of_job(ground: &Ground, checkout: &str, item: i64) -> Option<Self> {
-    let worker = match crate::queue::workers::worker_row(&ground.db, checkout, Path::new("")).await {
-      Ok(Some(worker)) if !worker.builtin => worker,
-      Ok(_) => return None,
+    let worker = match crate::queue::workers::worker_row(&ground.db, checkout).await {
+      Ok(Some(worker)) => worker,
+      Ok(None) => return None,
       Err(refusal) => {
         eprintln!("checkout {checkout}: its preamble was not read: {}", refusal.detail);
 

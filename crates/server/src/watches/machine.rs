@@ -95,7 +95,7 @@ pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
   )
   .await?;
   // A checkout standing on a work node is at work there, not on this machine.
-  let elsewhere: Vec<String> = crate::queue::workers::workers(db, std::path::Path::new(""))
+  let elsewhere: Vec<String> = crate::queue::workers::workers(db)
     .await?
     .into_iter()
     .filter(|worker| worker.node.is_some())

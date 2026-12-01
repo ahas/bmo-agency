@@ -129,8 +129,11 @@ pub struct Standing {
   /// The repository each checkout is of, by the checkout's name; a checkout it does not name is a base, its
   /// repository its own name.
   pub repositories: BTreeMap<String, String>,
-  /// Every checkout agency holds, free or not, the built-in worker among them.
+  /// Every checkout agency holds, free or not.
   pub known: Vec<String>,
+  /// The repository host work goes to, an item naming no repository, where one is marked (docs/worker-slots.md,
+  /// 「Host work」).
+  pub host: Option<String>,
   /// The agents that take no more now, as a launch reads them: they carry as many runs at work as an agent
   /// carries at once (docs/role-agents.md, 「When an agent is busy」).
   pub carrying: Vec<String>,
@@ -148,9 +151,12 @@ pub struct Standing {
 
 impl Standing {
   /// Whether a checkout the assignee names, or a checkout of the repository it names, is free, or the repository
-  /// it names grows one; for an item naming none, the checkout named `worker`.
+  /// it names grows one; for an item naming none, a checkout of the repository marked to take host work, and
+  /// none where no repository is.
   pub fn free_for(&self, assignee: Option<&str>) -> bool {
-    let assignee = assignee.unwrap_or(crate::queue::workers::BUILTIN_WORKER);
+    let Some(assignee) = assignee.or(self.host.as_deref()) else {
+      return false;
+    };
 
     if self.growing.iter().any(|repository| repository == assignee) {
       return true;
@@ -161,6 +167,14 @@ impl Standing {
 
       crate::queue::workers::answers_to(checkout, repository, assignee)
     })
+  }
+
+  /// Whether an item's assignee names a checkout agency holds, by its name or by a name its repository stood under
+  /// before a rename (docs/policy.md, 「The renames」).
+  pub fn knows(&self, assignee: &str) -> bool {
+    let held = |name: &str| self.known.iter().any(|known| known == name);
+
+    held(assignee) || crate::repositories::now_named(assignee).is_some_and(|now| held(&now))
   }
 
   /// The agents of a role, switched on, whose road runs a model, by name: the candidates of an item naming that
@@ -249,7 +263,7 @@ pub fn unlaunchable(standing: &Standing) -> Vec<&Open> {
   standing
     .open
     .iter()
-    .filter(|item| item.assignee.as_ref().is_some_and(|worker| !standing.known.contains(worker)))
+    .filter(|item| item.assignee.as_ref().is_some_and(|worker| !standing.knows(worker)))
     .collect()
 }
 
@@ -1135,8 +1149,9 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
   let agents = crate::role_agents::every(db).await?;
   let roles = crate::agent_roles::names(db).await?;
 
-  let workers = crate::queue::workers::workers(db, std::path::Path::new("")).await?;
+  let workers = crate::queue::workers::workers(db).await?;
   let known = workers.iter().map(|worker| worker.name.clone()).collect();
+  let host = crate::repositories::host(db).await?.map(|repository| repository.name);
   let repositories = workers
     .iter()
     .filter(|worker| worker.is_support())
@@ -1144,7 +1159,7 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
     .collect();
   let free = workers
     .into_iter()
-    .filter(|worker| !worker.builtin && !busy.contains(&worker.name))
+    .filter(|worker| !busy.contains(&worker.name))
     .map(|worker| worker.name)
     .collect();
   // A launch held for the machine grows nothing, so no repository counts as growing while it stands.
@@ -1164,6 +1179,7 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
     growing,
     repositories,
     known,
+    host,
     carrying,
     agents,
     roles,
@@ -1433,8 +1449,12 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     return Why::system("paused", fill_marks(&why.paused, &[("queue", &item.queue)]));
   }
 
-  if item.assignee.as_ref().is_some_and(|worker| !standing.known.contains(worker)) {
+  if item.assignee.as_ref().is_some_and(|worker| !standing.knows(worker)) {
     return Why::system("unlaunchable", fill_marks(&why.unlaunchable, &[("assignee", &assignee)]));
+  }
+
+  if item.assignee.is_none() && standing.host.is_none() {
+    return Why::system("no_host", why.no_host.clone());
   }
 
   if item.agent.is_none() && !standing.roles.iter().any(|role| role == item.role()) {

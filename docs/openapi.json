@@ -6024,7 +6024,7 @@
             "$ref": "#/components/responses/UnknownRepository"
           },
           "422": {
-            "$ref": "#/components/responses/NoWorkerFree"
+            "$ref": "#/components/responses/NoHostRepository"
           },
           "409": {
             "$ref": "#/components/responses/AgentBusy"
@@ -6037,6 +6037,7 @@
           "unauthorized",
           "bad-request",
           "unknown-repository",
+          "no-host-repository",
           "no-worker-free",
           "agent-busy",
           "upstream-failed"
@@ -22927,6 +22928,11 @@
             "description": "a folder holding other repositories' checkouts below it, whose own tree its jobs never write",
             "default": false
           },
+          "host": {
+            "type": "boolean",
+            "description": "the one repository host work goes to, an item naming no repository",
+            "default": false
+          },
           "downgradeHeal": {
             "type": "boolean"
           },
@@ -22966,6 +22972,7 @@
           "devCommand",
           "pin",
           "umbrella",
+          "host",
           "downgradeHeal",
           "sampling",
           "samplingSettings",
@@ -23231,6 +23238,13 @@
               "null"
             ],
             "description": "an umbrella, which takes no support checkouts and no node checkouts"
+          },
+          "host": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "the one repository host work goes to; marking it takes the mark off the row that held it"
           },
           "downgradeHeal": {
             "type": [
@@ -26417,6 +26431,16 @@
       },
       "NoCli": {
         "description": "no-cli",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoHostRepository": {
+        "description": "no-host-repository",
         "content": {
           "application/json": {
             "schema": {

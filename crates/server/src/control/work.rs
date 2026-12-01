@@ -227,9 +227,9 @@ async fn unknown_repository(db: &sea_orm::DatabaseConnection, assignee: &str) ->
 }
 
 /// Where an assignment's item goes (docs/api.md, 「assignments and jobs」): the `assigneeName` the ask names,
-/// else the one of the item it hands over, else the item's own as the job service answers it, and the checkout
-/// named `worker` for an item naming no repository, so an ask never takes a checkout of another repository than
-/// its item's.
+/// else the one of the item it hands over, else the item's own as the job service answers it, and the repository
+/// marked to take host work for an item naming no repository, so an ask never takes a checkout of another
+/// repository than its item's.
 async fn item_destination(ground: &Ground, asked: &Value, item_id: i64) -> Result<String, Refused> {
   let named = |value: &Value| {
     value["assigneeName"]
@@ -251,11 +251,29 @@ async fn item_destination(ground: &Ground, asked: &Value, item_id: i64) -> Resul
     None => None,
   };
 
-  Ok(
-    held
-      .as_ref()
-      .and_then(named)
-      .unwrap_or_else(|| crate::queue::workers::BUILTIN_WORKER.to_owned()),
+  if let Some(assignee) = held.as_ref().and_then(named) {
+    return Ok(assignee);
+  }
+
+  match crate::repositories::host(&ground.db).await? {
+    Some(host) => Ok(host.name),
+    None => Err(no_host(item_id)),
+  }
+}
+
+// Why an item naming no repository goes nowhere, and the change that gives it a place (docs/worker-slots.md,
+// 「Host work」).
+fn no_host(item_id: i64) -> Refused {
+  Refused::new(
+    StatusCode::UNPROCESSABLE_ENTITY,
+    format!("item #{item_id} names no repository, and no repository is marked to take host work"),
+  )
+  .with_code("no-host-repository")
+  .with_recourse(
+    None,
+    Some(
+      "name the item's repository, or mark one with bmo repository set <name> --set host=true".to_owned(),
+    ),
   )
 }
 
@@ -299,7 +317,7 @@ impl Route for CreateAssignment {
 
     // A checkout no assignment or job holds now, of the repository or the checkout the item goes to.
     let mut picked = None;
-    let checkouts = crate::queue::workers::workers(db, &call.ground().source).await?;
+    let checkouts = crate::queue::workers::workers(db).await?;
 
     if !checkouts.iter().any(|checkout| checkout.name == assignee) {
       return Err(unknown_repository(db, assignee).await?);
@@ -330,7 +348,7 @@ impl Route for CreateAssignment {
     }
 
     for checkout in checkouts {
-      if checkout.builtin || !checkout.answers_to(assignee) {
+      if !checkout.answers_to(assignee) {
         continue;
       }
 
@@ -1090,7 +1108,7 @@ async fn holder_works_on(
   lent: &[String],
 ) -> Result<(), Refused> {
   let account = crate::supply::account_of(ground, holder).await?;
-  let known = crate::queue::workers::workers(&ground.db, &ground.source).await?;
+  let known = crate::queue::workers::workers(&ground.db).await?;
   let own = known
     .iter()
     .find(|checkout| checkout.name == worker)
@@ -1113,21 +1131,27 @@ async fn to_lend(ground: &Ground, item: &Value, worker: &str) -> Result<Vec<Stri
     return Ok(named);
   }
 
-  let known = crate::queue::workers::workers(&ground.db, &ground.source).await?;
+  let known = crate::queue::workers::workers(&ground.db).await?;
   let own = known.iter().find(|checkout| checkout.name == worker);
   let own_repository = own.map_or(worker, |checkout| checkout.repository());
   let node = own.and_then(|checkout| checkout.node.as_deref());
-  let lent: Vec<String> = named.into_iter().filter(|name| name != own_repository).collect();
+  let mut lent: Vec<String> = vec![];
 
-  for name in &lent {
-    if crate::repositories::named(&ground.db, name).await?.is_none() {
+  // Each by the name its row holds now, so a name it stood under before a rename lends it as well.
+  for asked in named {
+    let Some(repository) = crate::repositories::named(&ground.db, &asked).await? else {
       return Err(
-        Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("no repository is named {name}"))
+        Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("no repository is named {asked}"))
           .with_code("unknown-repository"),
       );
+    };
+    let name = repository.name;
+
+    if name == own_repository || lent.contains(&name) {
+      continue;
     }
 
-    if super::loans::candidates(&known, name, node).is_empty() {
+    if super::loans::candidates(&known, &name, node).is_empty() {
       return Err(
         Refused::new(
           StatusCode::UNPROCESSABLE_ENTITY,
@@ -1136,6 +1160,8 @@ async fn to_lend(ground: &Ground, item: &Value, worker: &str) -> Result<Vec<Stri
         .with_code("no-checkout-here"),
       );
     }
+
+    lent.push(name);
   }
 
   if lent.len() + 1 > policy::workers::WORKERS.job_checkouts_most {
@@ -1452,7 +1478,7 @@ pub const RESUMED: &str =
 
 // Whether a job's checkout stands on another machine, whose runs are no record this machine keeps.
 async fn on_node(ground: &Ground, worker: &str) -> bool {
-  crate::queue::workers::worker_row(&ground.db, worker, &ground.source)
+  crate::queue::workers::worker_row(&ground.db, worker)
     .await
     .ok()
     .flatten()
@@ -1709,7 +1735,7 @@ pub async fn reap_stale(ground: &Ground) -> Result<usize, Refused> {
     }
 
     // A worker on a node runs elsewhere: its execution is no row this machine holds.
-    let node: Option<String> = crate::queue::workers::worker_row(&ground.db, &worker, &ground.source)
+    let node: Option<String> = crate::queue::workers::worker_row(&ground.db, &worker)
       .await?
       .and_then(|checkout| checkout.node)
       .filter(|node| !node.trim().is_empty());

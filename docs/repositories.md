@@ -34,6 +34,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   - **whether it is an umbrella,** off unless set: a folder that holds other repositories' checkouts below it,
     whose own tree its jobs never write and whose job does its work in the checkouts lent to it
     (`docs/worker-slots.md`, 「An umbrella repository」);
+  - **whether it takes host work,** off unless set: the one repository an item naming no repository goes to,
+    one row at most marked (`docs/worker-slots.md`, 「Host work」);
   - **its downgrade heal,** on unless the owner turns it off, whether a job that fell to a lower model is
     launched on its own model again (`docs/cache-fallback.md`, 「A repository the owner keeps on its fallen
     model」).

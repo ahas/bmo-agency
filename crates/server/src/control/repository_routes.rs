@@ -8,6 +8,7 @@ use axum::response::Response;
 use bmo_agency_client::SupportCount;
 use policy::roles::ROLES;
 use policy::workers::WORKERS;
+use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde_json::{Value, json};
 use store::{all, run};
 
@@ -53,7 +54,7 @@ pub async fn view(ground: &Ground, repository: &Repository) -> Result<Value, Ref
   let db = &ground.db;
   let mut checkouts = vec![];
 
-  for worker in workers::workers(db, &ground.source).await? {
+  for worker in workers::workers(db).await? {
     if worker.name != repository.name && worker.support_of.as_deref() != Some(repository.name.as_str()) {
       continue;
     }
@@ -93,6 +94,7 @@ pub async fn view(ground: &Ground, repository: &Repository) -> Result<Value, Ref
     "devCommand": repository.dev_command,
     "pin": repository.pin.as_ref().map(|pin| json!({ "provider": pin.provider, "model": pin.model })),
     "umbrella": repository.umbrella,
+    "host": repository.host,
     "downgradeHeal": repository.downgrade_heal,
     "sampling": sampling,
     "samplingSettings": sampling_settings,
@@ -340,6 +342,7 @@ struct Fields {
   dev_command: Option<Option<String>>,
   pin: Option<Option<(String, String)>>,
   umbrella: Option<bool>,
+  host: Option<bool>,
   downgrade_heal: Option<bool>,
 }
 
@@ -443,6 +446,11 @@ impl Fields {
       );
     }
 
+    if let Some(host) = body.get("host") {
+      fields.host =
+        Some(host.as_bool().ok_or_else(|| bad("host", "A repository takes host work or does not."))?);
+    }
+
     if let Some(heal) = body.get("downgradeHeal") {
       fields.downgrade_heal =
         Some(heal.as_bool().ok_or_else(|| bad("downgradeHeal", "The downgrade heal is on or off."))?);
@@ -528,6 +536,10 @@ impl Route for RepositoryCreate {
     )
     .await?;
 
+    if let Some(host) = fields.host {
+      mark_host(call.store(), &name, host).await?;
+    }
+
     let repository = repositories::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
 
     Ok(answer(StatusCode::CREATED, view(call.ground(), &repository).await?))
@@ -547,6 +559,8 @@ impl Route for RepositoryChange {
     let name = call.param("repositoryName").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let held = repositories::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    // The name the row holds now, where the call named one it stood under before a rename.
+    let name = held.name.clone();
     let mut fields = Fields::of(call.ground(), &body).await?;
     let node_checkouts = node_checkouts_of(&body)?;
     let pin = fields
@@ -684,6 +698,10 @@ impl Route for RepositoryChange {
     )
     .await?;
 
+    if let Some(host) = fields.host {
+      mark_host(call.store(), &name, host).await?;
+    }
+
     // The bench a job's runner readies as the job starts (docs/worker-bench.md, 「How it is kept」): the
     // workbench made, what a job before asked of the dev server taken back, and the dev pane brought up.
     if body.get("bench").and_then(Value::as_bool) == Some(true) {
@@ -699,9 +717,34 @@ impl Route for RepositoryChange {
 
 crate::moved!(RepositoryChange);
 
+// A repository marked to take host work or not (docs/worker-slots.md, 「Host work」): marking it takes the mark off
+// the row that held it, in the same write, so one row at most holds it.
+async fn mark_host(db: &DatabaseConnection, name: &str, host: bool) -> Result<(), Refused> {
+  let writing = db.begin().await.map_err(store::Fault::from)?;
+
+  if host {
+    run(
+      &writing,
+      r#"UPDATE "repositories" SET "host" = 0 WHERE "host" = 1 AND "name" <> $1"#,
+      vec![name.into()],
+    )
+    .await?;
+  }
+
+  run(
+    &writing,
+    r#"UPDATE "repositories" SET "host" = $2 WHERE "name" = $1"#,
+    vec![name.into(), i64::from(host).into()],
+  )
+  .await?;
+  writing.commit().await.map_err(store::Fault::from)?;
+
+  Ok(())
+}
+
 /// The checkout of a repository a job holds now, its base or one of its support checkouts, where one does.
 pub(super) async fn held_checkout(ground: &Ground, name: &str) -> Result<Option<String>, Refused> {
-  let checkouts: Vec<Worker> = workers::workers(&ground.db, &ground.source)
+  let checkouts: Vec<Worker> = workers::workers(&ground.db)
     .await?
     .into_iter()
     .filter(|worker| worker.name == name || worker.support_of.as_deref() == Some(name))

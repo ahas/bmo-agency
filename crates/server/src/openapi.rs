@@ -2332,7 +2332,14 @@ pub const OPERATIONS: &[Operation] = &[
     params: &[],
     body: Some("AssignWorker"),
     answers: &[(200, Some("Assignment"), false), (201, Some("Assignment"), false)],
-    codes: &["bad-request", "unknown-repository", "no-worker-free", "agent-busy", "upstream-failed"],
+    codes: &[
+      "bad-request",
+      "unknown-repository",
+      "no-host-repository",
+      "no-worker-free",
+      "agent-busy",
+      "upstream-failed",
+    ],
   },
   Operation {
     method: "POST",

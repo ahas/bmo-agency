@@ -129,6 +129,8 @@ impl Route for RepositoryDelete {
     let name = call.param("repositoryName").unwrap_or_default().to_owned();
     let ground = call.ground();
     let repository = repositories::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    // The name the row holds now, where the call named one it stood under before a rename.
+    let name = repository.name.clone();
 
     if let Some(checkout) = held_checkout(ground, &name).await? {
       return Err(

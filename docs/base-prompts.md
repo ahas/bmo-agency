@@ -28,7 +28,7 @@
   Claude Code road is a list of accounts」) runs Claude Code against a model that is not Anthropic's,
   for which the platform's opening is the wrong one, so the account names the prompt its endpoint's own
   harness runs on. Any account may name one.
-- **An agent may choose one:** a worker of its own, whose support workers run on its choice, and a
+- **An agent may choose one:** a repository's checkout, whose support checkouts run on its choice, and a
   supervisor whose turns are of the pieces shape. A chosen base stands in the harness opening's place for
   that agent's runs; where neither the agent nor the account a run goes out on names one, the run opens on
   the platform's harness opening.
@@ -149,7 +149,7 @@ flowchart TD
     (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」).
 - **A save reaches the agents that choose the prompt by a reset, and the accounts by nothing.**
   - The text of a base an agent chooses saved, and an agent's change of choice, ask a reset of every
-    session of that agent and of a worker's support workers (`docs/session-resets.md`, 「Where it is
+    session of that agent and of a checkout's support checkouts (`docs/session-resets.md`, 「Where it is
     asked」). Each is carried out as that holder clears a session: a supervisor's through its session's
     handoff, a role's at its next run.
   - Neither an account's base changed nor the text of a base an account names saved writes a reset. A

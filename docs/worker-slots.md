@@ -227,14 +227,44 @@
   is the one row's. Its work is done in the checkouts lent to it, which stand below the folder.
 - **It runs one job at a time.** An umbrella row takes no support checkouts and no node checkouts, refused at
   the add and the change, so its one checkout's lock lets one job in.
-- **Host work may run there.** An item naming no repository goes to the checkout named `worker` (`docs/api.md`,
-  「assignments and jobs」); a deployment whose `worker` row is its umbrella runs that host work in the umbrella
-  folder, one job at a time and under the same guard, and one umbrella row stands at a path, never two.
+- **Host work may run there.** A deployment whose umbrella row is the one marked to take host work (「Host
+  work」) runs it in the umbrella folder, one job at a time and under the same guard, and one umbrella row stands
+  at a path, never two.
 - **Its own tree is guarded, against every job:** the job guard refuses a write to a file the umbrella's git
   tracks and git changing the umbrella's own repository, its own job's as much as any other's, and lets a write
   in a checkout lent to the job through (「A job writes only in its own checkout」; `docs/live-claude-guard.md`).
   The umbrella is no other worker's checkout beyond its tracked files, so a place below its folder that no
   checkout names stays as unguarded as it was.
+
+## Host work
+
+- **Host work is an item naming no repository,** and it goes to the one repository marked `host` on its row
+  (`docs/repositories.md`, 「What a repository row holds」): its assignment, its launch and the queue's notices
+  all read the mark at each use, so the repository is found by its row and never by a name. At most one row
+  holds the mark; marking another takes it off the first.
+- **No checkout stands beside the repositories' own.** Where no row holds the mark, an item naming no
+  repository is refused, 422 `no-host-repository` with the change that marks one as its next step (`docs/api.md`,
+  「assignments and jobs」), and the queue's notices say it waits for that.
+
+## A renamed repository
+
+- **A repository renamed is declared in the renames** (`docs/policy.md`, 「The renames」), and agency carries it
+  out as its server starts and on the heads' clock, on the machine whose data root it owns.
+- **The rename waits for its checkouts to be free.** While an assignment or a job holds one of them, or another
+  holds its job lock or its pane lock, it is put off to the next pass, so a job running at the switch ends under
+  the name it began with.
+- **Its row and every record of its checkouts move in one write:** the row, its support and node checkouts,
+  the supervisors working in it, and the assignments, jobs, lent repositories, runs, run clocks, logs and slot
+  requests naming one of its checkouts, a support worktree or a node checkout by its new repository name with its
+  own mark kept. A name another repository or a supervisor stands under is refused, and nothing moves.
+- **Then its checkouts' workbenches move** to their new names, where nothing stands there yet; its herdr
+  workspace under the earlier name is closed on the heads' pass, and its head stands under the new one. The
+  checkout's path stays where it is.
+- **The job service's items follow:** once the row stands under its new name, every item assigned the earlier
+  name, in every state, is assigned the new one on each pass; an item under a lease keeps the assignee its lease
+  took and is moved on a pass after the lease ends.
+- **The earlier name still answers** until nothing names it: an assignee, an item, a route's repository or a
+  checkout named by it reaches the repository under its new name (`docs/api.md`, 「assignments and jobs」).
 
 ## A repository whose base is a worktree of another's
 

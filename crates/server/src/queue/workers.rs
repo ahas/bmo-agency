@@ -3,8 +3,6 @@
 //! has grown, and the checkouts it keeps on the work nodes. A checkout is a place, never an agent: it is read off
 //! its repository's row and the support checkouts it has recorded.
 
-use std::path::Path;
-
 use policy::workers::WORKERS;
 use sea_orm::{DatabaseConnection, QueryResult};
 use serde::Serialize;
@@ -26,9 +24,6 @@ impl Event for WorkerRemoved {
   const NAME: &'static str = "repository.deleted";
 }
 
-/// The checkout of the code tree agency itself runs from, which stands whether or not a repository names it.
-pub const BUILTIN_WORKER: &str = "worker";
-
 /// One checkout as the queue reads it: its name, the label a screen shows, its path, the repository it is a
 /// support worktree or a node checkout of, its slot among the support worktrees and the node it stands on.
 #[derive(Clone, Debug)]
@@ -36,7 +31,6 @@ pub struct Worker {
   pub name: String,
   pub label: String,
   pub cwd: String,
-  pub builtin: bool,
   pub support_of: Option<String>,
   pub support_slot: Option<i64>,
   /// The work node it stands on, none for this machine.
@@ -76,7 +70,6 @@ impl Worker {
       name: repository.name.clone(),
       label: repository.label.clone().unwrap_or_else(|| repository.name.clone()),
       cwd: repository.path.clone(),
-      builtin: false,
       support_of: None,
       support_slot: None,
       node: repository.node.clone().filter(|node| !node.is_empty()),
@@ -87,8 +80,12 @@ impl Worker {
 
 /// Whether a checkout, by its name and its repository's, answers an assignee: the checkout it names, or, where it
 /// names a repository, any checkout of that repository — its base, a support worktree or a node checkout.
+/// An assignee naming a name its repository stood under before a rename answers as the name it has now
+/// (docs/policy.md, 「The renames」).
 pub fn answers_to(checkout: &str, repository: &str, assignee: &str) -> bool {
-  checkout == assignee || repository == assignee
+  let answers = |name: &str| checkout == name || repository == name;
+
+  answers(assignee) || repositories::now_named(assignee).is_some_and(|now| answers(&now))
 }
 
 /// A support worktree's name.
@@ -137,7 +134,6 @@ pub fn support_worker(base: &Worker, slot: i64) -> Worker {
     name: support_name(&base.name, slot),
     label: support_label(&base.label, slot),
     cwd: support_path(&base.cwd, slot),
-    builtin: false,
     support_of: Some(base.name.clone()),
     support_slot: Some(slot),
     node: base.node.clone(),
@@ -188,7 +184,6 @@ fn supports(
         name: node_checkout_name(&base.name, &node),
         label: node_checkout_label(&base.label, &node),
         cwd: path,
-        builtin: false,
         support_of: Some(base.name.clone()),
         support_slot: None,
         node: Some(node),
@@ -200,9 +195,8 @@ fn supports(
   held
 }
 
-/// Every checkout, each repository's base followed by its support worktrees and node checkouts; the code tree
-/// agency runs from stands first, as the built-in checkout, where no repository's base is there.
-pub async fn workers(db: &DatabaseConnection, source: &Path) -> Result<Vec<Worker>, Refusal> {
+/// Every checkout, each repository's base followed by its support worktrees and node checkouts.
+pub async fn workers(db: &DatabaseConnection) -> Result<Vec<Worker>, Refusal> {
   let nodes =
     all(db, r#"SELECT * FROM "repository_node_checkouts" ORDER BY "repository", "node""#, vec![]).await?;
   let recorded = all(db, RECORDED, vec![]).await?;
@@ -216,37 +210,21 @@ pub async fn workers(db: &DatabaseConnection, source: &Path) -> Result<Vec<Worke
     workers.extend(beside);
   }
 
-  if !workers.iter().any(|worker| worker.name == BUILTIN_WORKER) {
-    workers.insert(
-      0,
-      Worker {
-        name: BUILTIN_WORKER.into(),
-        label: BUILTIN_WORKER.into(),
-        cwd: source.to_string_lossy().into_owned(),
-        builtin: true,
-        support_of: None,
-        support_slot: None,
-        node: None,
-        umbrella: false,
-      },
-    );
-  }
-
   Ok(workers)
 }
 
 /// Whether a checkout of that name stands.
 pub async fn is_worker(db: &DatabaseConnection, name: &str) -> Result<bool, Refusal> {
-  Ok(worker_row(db, name, Path::new("")).await?.is_some())
+  Ok(worker_row(db, name).await?.is_some())
 }
 
-/// One checkout as it stands, the built-in at the source tree.
-pub async fn worker_row(
-  db: &DatabaseConnection,
-  name: &str,
-  source: &Path,
-) -> Result<Option<Worker>, Refusal> {
-  Ok(workers(db, source).await?.into_iter().find(|worker| worker.name == name))
+/// One checkout as it stands, by its name or by a name it stood under before its repository's rename
+/// (docs/policy.md, 「The renames」).
+pub async fn worker_row(db: &DatabaseConnection, name: &str) -> Result<Option<Worker>, Refusal> {
+  let standing = workers(db).await?;
+  let named = |wanted: &str| standing.iter().find(|worker| worker.name == wanted).cloned();
+
+  Ok(named(name).or_else(|| repositories::now_named(name).and_then(|now| named(&now))))
 }
 
 /// The checkout standing at a path, by name, where a repository's checkout stands there: what a run working at
@@ -256,10 +234,10 @@ pub async fn checkout_at(db: &DatabaseConnection, path: &str) -> Result<Option<S
   let at = super::paths::resolve(path);
 
   Ok(
-    workers(db, Path::new(""))
+    workers(db)
       .await?
       .into_iter()
-      .find(|worker| !worker.builtin && super::paths::resolve(&worker.cwd) == at)
+      .find(|worker| super::paths::resolve(&worker.cwd) == at)
       .map(|worker| worker.name),
   )
 }
@@ -267,7 +245,7 @@ pub async fn checkout_at(db: &DatabaseConnection, path: &str) -> Result<Option<S
 /// The repository a checkout is of: the base's own name, or the repository a support worktree or a node
 /// checkout stands beside.
 pub async fn repository_of(db: &DatabaseConnection, checkout: &str) -> Result<Option<Repository>, Refusal> {
-  let Some(worker) = worker_row(db, checkout, Path::new("")).await? else {
+  let Some(worker) = worker_row(db, checkout).await? else {
     return Ok(None);
   };
   let base = worker.support_of.unwrap_or(worker.name);
@@ -281,10 +259,9 @@ pub async fn repositories_by_checkout(
   db: &DatabaseConnection,
 ) -> Result<std::collections::HashMap<String, String>, Refusal> {
   Ok(
-    workers(db, Path::new(""))
+    workers(db)
       .await?
       .into_iter()
-      .filter(|worker| !worker.builtin)
       .map(|worker| {
         let repository = worker.support_of.clone().unwrap_or_else(|| worker.name.clone());
 
@@ -297,8 +274,7 @@ pub async fn repositories_by_checkout(
 /// Every name a repository or a supervisor stands under, with every checkout's: the names a new one may not
 /// take.
 pub async fn taken_names(db: &DatabaseConnection) -> Result<Vec<String>, Refusal> {
-  let mut names: Vec<String> =
-    workers(db, Path::new("")).await?.into_iter().map(|worker| worker.name).collect();
+  let mut names: Vec<String> = workers(db).await?.into_iter().map(|worker| worker.name).collect();
 
   for row in all(db, r#"SELECT "name" FROM "supervisors""#, vec![]).await? {
     names.push(row.try_get("", "name")?);

@@ -3172,7 +3172,7 @@ impl HerdrSessions {
             if let Some(home) = home.clone() {
               placed.node = Some(home);
             } else if turn.context.job.is_some() {
-              placed = match crate::queue::workers::worker_row(db, &agent, &self.ground().source).await {
+              placed = match crate::queue::workers::worker_row(db, &agent).await {
                 Ok(worker) => crate::person_nodes::RunPlaced {
                   account: None,
                   node: worker.and_then(|worker| worker.node).filter(|node| !node.trim().is_empty()),

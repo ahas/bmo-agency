@@ -517,7 +517,7 @@ async fn checkout_contexts(
 
   let mut directories: HashMap<String, HashSet<PathBuf>> = HashMap::new();
 
-  for checkout in crate::queue::workers::workers(&ground.db, &ground.source).await? {
+  for checkout in crate::queue::workers::workers(&ground.db).await? {
     directories.entry(key_of(&checkout)).or_default().insert(resolve(&checkout.cwd));
   }
 

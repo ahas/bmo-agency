@@ -548,7 +548,7 @@ impl Pane {
   }
 
   async fn slot(&self) -> Option<i64> {
-    crate::queue::workers::worker_row(&self.ground.db, &self.worker, &self.ground.source)
+    crate::queue::workers::worker_row(&self.ground.db, &self.worker)
       .await
       .ok()
       .flatten()

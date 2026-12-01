@@ -967,7 +967,8 @@ async fn an_assign_naming_a_repository_takes_any_free_checkout_of_it() {
 }
 
 // An assignment naming no assignee goes where its item goes: the repository the item it hands over names, else the
-// checkout named `worker`, and never a checkout of another repository, even one standing first and free.
+// repository marked to take host work, and never a checkout of another repository, even one standing first and
+// free; with no repository marked, an item naming none is refused with the change that marks one.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
   let scratch = Scratch::new().await;
@@ -977,12 +978,12 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
 
   std::fs::create_dir_all(&data).unwrap();
 
-  for name in ["alpha", "helper", "worker"] {
+  for (name, host) in [("alpha", 0i64), ("helper", 0), ("tree", 1)] {
     repository(
       scratch.db(),
       name,
       &home.path().join(name).to_string_lossy(),
-      &[("support_count", 0i64.into())],
+      &[("support_count", 0i64.into()), ("host", host.into())],
     )
     .await;
   }
@@ -1008,7 +1009,7 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
 
   let (status, held) = post(port, token, "/assignments", going_to(82, None)).await;
 
-  assert_eq!((status, held["workerName"].as_str()), (201, Some("worker")), "{held}");
+  assert_eq!((status, held["workerName"].as_str()), (201, Some("tree")), "{held}");
 
   let (status, refused) = post(port, token, "/assignments", going_to(83, None)).await;
 
@@ -1019,6 +1020,16 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
       .await,
     0,
     "no ask took another repository's checkout"
+  );
+
+  scratch.run(r#"UPDATE "repositories" SET "host" = 0"#, vec![]).await;
+
+  let (status, refused) = post(port, token, "/assignments", going_to(84, None)).await;
+
+  assert_eq!(
+    (status, refused["code"].as_str(), refused["next"].as_str().is_some()),
+    (422, Some("no-host-repository"), true),
+    "{refused}"
   );
 }
 

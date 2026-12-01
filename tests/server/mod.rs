@@ -212,6 +212,7 @@ mod places {
   mod item_sweep;
   mod locks;
   mod nodes;
+  mod renames;
   mod workbench;
 }
 mod queue {

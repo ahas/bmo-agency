@@ -86,7 +86,7 @@ impl Route for Borrow {
     loop {
       release_ended(&ground.db).await?;
 
-      let known = workers(&ground.db, &ground.source).await?;
+      let known = workers(&ground.db).await?;
       let busy = match borrower.lend(ground, &known, repository).await? {
         Lending::Lent(lent) => {
           // One the job holds already stands where the job left it.

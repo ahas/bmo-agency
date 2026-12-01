@@ -385,9 +385,10 @@ async fn repository_of(db: &DatabaseConnection, body: &Value) -> Result<Option<O
   match body.get("repository") {
     None => Ok(None),
     Some(Value::Null) => Ok(Some(None)),
-    Some(Value::String(name)) if crate::repositories::named(db, name).await?.is_some() => {
-      Ok(Some(Some(name.clone())))
-    }
+    Some(Value::String(name)) => match crate::repositories::named(db, name).await? {
+      Some(held) => Ok(Some(Some(held.name))),
+      None => Err(bad("repository", "A supervisor's repository is one the store holds.")),
+    },
     Some(_) => Err(bad("repository", "A supervisor's repository is one the store holds.")),
   }
 }

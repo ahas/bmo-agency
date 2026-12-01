@@ -645,9 +645,7 @@ async fn stand(
     });
   }
 
-  let standing = crate::queue::workers::workers(db, std::path::Path::new(""))
-    .await
-    .map_err(|why| VerbError::Refused(why.detail))?;
+  let standing = crate::queue::workers::workers(db).await.map_err(|why| VerbError::Refused(why.detail))?;
   let mut checkouts = Vec::new();
 
   for worker in standing.iter().filter(|worker| worker.node.as_deref() == Some(node.as_str())) {

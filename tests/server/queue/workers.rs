@@ -1,22 +1,11 @@
-//! The checkouts jobs work in, as the repositories hold them (docs/worker-slots.md): the built-in standing
-//! first where no repository's base is there, each repository's base followed by the support worktrees its
-//! count asks for and the checkouts it keeps on the nodes, and a checkout read back to its repository.
-
-use std::path::Path;
+//! The checkouts jobs work in, as the repositories hold them (docs/worker-slots.md): each repository's base
+//! followed by the support worktrees its count asks for and the checkouts it keeps on the nodes, none beside
+//! them, and a checkout read back to its repository.
 
 use agency_server::control::loans::candidates;
-use agency_server::queue::workers::{BUILTIN_WORKER, Worker, repository_of, support_name, workers};
+use agency_server::queue::workers::{Worker, repository_of, support_name, workers};
 
 use crate::support::scratch::Scratch;
-
-#[tokio::test]
-async fn the_built_in_stands_first_where_no_repository_is_there() {
-  let scratch = Scratch::new().await;
-  let listed = workers(scratch.db(), Path::new("/source")).await.unwrap();
-
-  assert_eq!(listed[0].name, BUILTIN_WORKER);
-  assert_eq!(listed[0].cwd, "/source");
-}
 
 #[tokio::test]
 async fn a_repositorys_support_worktrees_follow_its_count_and_its_node_checkouts_follow_them() {
@@ -37,23 +26,14 @@ async fn a_repositorys_support_worktrees_follow_its_count_and_its_node_checkouts
     )
     .await;
 
-  let listed = workers(scratch.db(), Path::new("/source")).await.unwrap();
+  let listed = workers(scratch.db()).await.unwrap();
   let names: Vec<&str> = listed.iter().map(|worker| worker.name.as_str()).collect();
 
-  assert_eq!(
-    names,
-    [
-      BUILTIN_WORKER,
-      "infra",
-      &support_name("infra", 2),
-      &support_name("infra", 3),
-      "infra@n1"
-    ]
-  );
-  assert_eq!(listed[2].cwd, "/repos/infra-w2");
-  assert_eq!(listed[2].support_of.as_deref(), Some("infra"));
-  assert_eq!(listed[4].node.as_deref(), Some("n1"));
-  assert!(listed[4].is_node_checkout());
+  assert_eq!(names, ["infra", &support_name("infra", 2), &support_name("infra", 3), "infra@n1"]);
+  assert_eq!(listed[1].cwd, "/repos/infra-w2");
+  assert_eq!(listed[1].support_of.as_deref(), Some("infra"));
+  assert_eq!(listed[3].node.as_deref(), Some("n1"));
+  assert!(listed[3].is_node_checkout());
 
   for checkout in ["infra", "infra-w3", "infra@n1"] {
     let repository = repository_of(scratch.db(), checkout).await.unwrap().unwrap();
@@ -67,7 +47,6 @@ fn checkout(name: &str, support_of: Option<&str>, node: Option<&str>) -> Worker 
     name: name.to_owned(),
     label: name.to_owned(),
     cwd: format!("/work/{name}"),
-    builtin: false,
     support_of: support_of.map(str::to_owned),
     support_slot: support_of.map(|_| 2),
     node: node.map(str::to_owned),

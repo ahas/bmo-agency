@@ -42,7 +42,7 @@ seeds. The other crates and the server reach the store only through it.
   - the repositories: `repositories`, one row a repository — its name, label, owner account or owner unit,
     path, node,
     support count, null for `auto`, prefix documents, preamble, rules folder, dev command, pinned provider
-    and model or none, whether it is an umbrella, and the sampling a run on a pinned registration is sent (`docs/repositories.md`,
+    and model or none, whether it is an umbrella, whether it takes host work, one row at most, and the sampling a run on a pinned registration is sent (`docs/repositories.md`,
     「What a repository row holds」); `repository_node_checkouts`, its checkouts on the work nodes; and
     `support_checkouts`, the support checkouts a repository set to `auto` has made, each its repository,
     slot and when it was recorded (`docs/worker-slots.md`, 「Growing a checkout at a launch」);

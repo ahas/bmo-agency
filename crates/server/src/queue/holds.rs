@@ -111,7 +111,7 @@ async fn give_back_loans(db: &DatabaseConnection, now: i64) -> Result<(), Refusa
     let id: i64 = loan.try_get("", "id")?;
     let worker: String = loan.try_get("", "worker_name")?;
     let item: i64 = loan.try_get("", "item_id")?;
-    let checkout = crate::queue::workers::worker_row(db, &worker, std::path::Path::new("")).await?;
+    let checkout = crate::queue::workers::worker_row(db, &worker).await?;
 
     if let Some(checkout) = checkout.filter(|checkout| checkout.node.is_none() && !checkout.cwd.is_empty())
     {

@@ -1854,20 +1854,23 @@ new login the same way where it names neither, a name another account holds 409 
 | GET | `/repositories/{repositoryName}/definition` | The definitions a run there is handed: trailer and handoff. |
 | GET | `/repositories/{repositoryName}/workbench` | The repository's workbench and scratch folders. |
 | DELETE | `/repositories/{repositoryName}/servers` | Take down what the ended runs in the checkout left running (`docs/run-groups.md`). |
-| POST | `/repositories/{repositoryName}/words` | Say words to a repository's worker, into its job's turn or a turn of its own. |
+| POST | `/repositories/{repositoryName}/words` | Say words to the worker at a repository's checkout, into its job's turn or a turn of its own. |
 | POST | `/prefix-checks` | Which of these files are in the prefix of a run at a repository's path. |
 | GET | `/room-holdings/{roomId}` | What the agency holds of a room. |
 | DELETE | `/room-holdings/{roomId}` | Let a room's data go; `dryRun` says what would go. |
 
 - **Every repository is a row** (`docs/repositories.md`, 「What a repository row holds」): `name`, `label`,
   `ownerAccount`, `path`, `nodeName`, `supportCount`, `prefixDocuments`, `preamble`, `rules`, `devCommand`,
-  `pin` — `{provider, model}` or null — `umbrella`, `downgradeHeal`, and `sampling`, the sampling a run on a
-  pinned registration is sent: each setting it holds by name, a number or a switch.
+  `pin` — `{provider, model}` or null — `umbrella`, `host`, `downgradeHeal`, and `sampling`, the sampling a run
+  on a pinned registration is sent: each setting it holds by name, a number or a switch.
 - **`umbrella`** is true for a folder holding other repositories' checkouts below it, whose own tree its jobs
   never write (`docs/worker-slots.md`, 「An umbrella repository」), false where an add names none. An umbrella
   takes no support checkouts and no node checkouts: an add of one naming no `supportCount` takes `0`, and an
   add or a change that would leave an umbrella with a `supportCount` other than `0` or with node checkouts is
   refused 400 `umbrella`.
+- **`host`** is true for the one repository host work goes to, an item naming no repository
+  (`docs/worker-slots.md`, 「Host work」), false where an add names none. At most one row holds it: an add or a
+  change setting it true takes it off the row that held it, in the same write.
 - **A repository answers its sampling's settings,** `samplingSettings`, every setting its sampling may hold,
   each `name` and either `switch`, true for an on-or-off setting, or its bounds — `min`, `max`, `aboveMin`, true
   where the least value itself is refused, and `whole`, true where only whole numbers are taken. A setting
@@ -1937,7 +1940,7 @@ new login the same way where it names neither, a name another account holds 409 
   the store does not hold. The owner's and the unit's removal for good takes its repositories without the two
   calls (「owners and organisation units removed for good」).
 
-**Words said to a repository's worker.** `POST /repositories/{repositoryName}/words` hands a paragraph, and
+**Words said to the worker at a repository's checkout.** `POST /repositories/{repositoryName}/words` hands a paragraph, and
 any files with it, to the worker of a repository (`docs/agent-control.md`, 「Words said to a worker」). Its
 body is the sessions road's `WordsAsk`, and `worker` may name one of the repository's checkouts; the answer is
 the same `WordsSent`, its `said` `started` where a turn of the worker's own was begun rather than taken.
@@ -2296,8 +2299,13 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   reading (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」).
 - **An assignment naming no `assigneeName` goes where its item goes,** never to a checkout of another
   repository: the `assigneeName` of the `item` it hands over, else the item's `assigneeName` as the job
-  service answers it by `itemId`, and the checkout named `worker` for an item naming no repository. A job
-  service that cannot be read is 502 `upstream-failed`, and nothing is held.
+  service answers it by `itemId`, and the repository marked `host` for an item naming no repository. A job
+  service that cannot be read is 502 `upstream-failed`, and nothing is held; an item naming no repository
+  where no repository is marked `host` is refused 422 `no-host-repository`, its sentence naming the change
+  that marks one.
+- **A repository's earlier name answers as its name** (`docs/policy.md`, 「The renames」): an assignee, an item's
+  `assigneeName` or a `{repositoryName}` naming the name a repository stood under before a rename is taken as
+  the name it has now, so an item, a job or a call made before the rename still reaches it.
 - **An ask for the same item by the same holder answers its standing hold,** 200 with that assignment
   instead of `no-worker-free`, so a lost answer asked again is no busy worker. An ask naming another worker
   or role releases the standing hold first. A hold the harness will not run is released by

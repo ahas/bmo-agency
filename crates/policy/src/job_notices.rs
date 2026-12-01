@@ -254,6 +254,8 @@ pub struct CatalogueWhy {
   pub paused: String,
   /// No checkout agency holds is of its assignee: `{assignee}`.
   pub unlaunchable: String,
+  /// It names no repository, and no repository is marked to take host work.
+  pub no_host: String,
   /// Its `role` label names no role agency holds: `{role}`.
   pub role_unknown: String,
   /// Its `agent` label takes no launch: `{why}`.

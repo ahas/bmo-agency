@@ -52,9 +52,11 @@ once, on first use.
 
 A supervisor or a repository that stood under another name is declared in `policy/agent-renames.toml`:
 the name it had and the one it has now, its label and aliases as the row was seeded and as it reads now,
-and what its places moved by. The store's settling renames the rows by it, and the side that keeps the
-places closes the old name's workspace and moves a renamed repository's checkout by it
-(`docs/agent-control.md`, `docs/worker-slots.md`).
+and what its places moved by. The side that keeps the places renames a repository's row and every record of
+its checkouts by it, moves its workbenches, moves the job service's items assigned the earlier name, closes
+the old name's workspace and moves a renamed repository's checkout directory where one is named
+(`docs/agent-control.md`; `docs/worker-slots.md`, 「A renamed repository」). The earlier name answers as the new
+one wherever an assignee, an item or a route names a repository or a checkout.
 
 ## A line's shown entries
 

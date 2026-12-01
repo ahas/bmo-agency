@@ -599,12 +599,11 @@ struct Checkout {
 
 // Every checkout of a repository: its base, its support worktrees and its node checkouts.
 async fn checkouts_of(ground: &Ground, repository: &str) -> Result<Vec<Checkout>, Refused> {
-  let workers = crate::queue::workers::workers(&ground.db, &ground.source).await?;
+  let workers = crate::queue::workers::workers(&ground.db).await?;
 
   Ok(
     workers
       .into_iter()
-      .filter(|worker| !worker.builtin)
       .filter(|worker| worker.support_of.as_deref().unwrap_or(&worker.name) == repository)
       .map(|worker| Checkout { name: worker.name })
       .collect(),

@@ -66,7 +66,7 @@ impl Running {
 /// Which workers have a job running now: each a job is at work in, in any stage or round of it. A worker on a
 /// node is read as running, so a reset of it waits for its next job; none where the workers could not be read.
 pub async fn running_workers(ground: &Ground) -> Option<Vec<String>> {
-  let workers = workers::workers(&ground.db, &ground.source).await.ok()?;
+  let workers = workers::workers(&ground.db).await.ok()?;
   let at_work = holds::checkouts_at_work(&ground.db).await.ok()?;
 
   Some(

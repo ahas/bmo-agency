@@ -173,11 +173,7 @@ impl AgentRow {
   async fn checkouts(db: &DatabaseConnection) -> Result<Vec<Self>, Refusal> {
     let mut rows = vec![];
 
-    for worker in crate::queue::workers::workers(db, Path::new("")).await? {
-      if worker.builtin {
-        continue;
-      }
-
+    for worker in crate::queue::workers::workers(db).await? {
       let base = worker.support_of.clone().unwrap_or_else(|| worker.name.clone());
       let dev_command = crate::repositories::named(db, &base)
         .await?

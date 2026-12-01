@@ -107,11 +107,17 @@ impl JobService {
   /// One item's labels merged: a key given a value set to it, one given null taken off, every other standing
   /// (the job service's docs/api.md, `PATCH /items/{itemId}`).
   pub async fn merge_labels(&self, id: i64, labels: &Value) -> Result<(), String> {
+    self.change_item(id, &serde_json::json!({ "labels": labels })).await
+  }
+
+  /// One item changed as a merge patch, the fields `change` names (the job service's docs/api.md, `PATCH
+  /// /items/{itemId}`).
+  pub async fn change_item(&self, id: i64, change: &Value) -> Result<(), String> {
     let path = format!("/items/{id}");
     let answer = reqwest::Client::new()
       .patch(format!("{}{path}", self.url))
       .bearer_auth(&self.token)
-      .json(&serde_json::json!({ "labels": labels }))
+      .json(change)
       .send()
       .await
       .map_err(|why| why.to_string())?;

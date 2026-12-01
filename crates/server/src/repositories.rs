@@ -1,6 +1,7 @@
 //! The repositories as the store keeps them (docs/repositories.md, 「What a repository row holds」): a place
 //! runs work in, never an agent; every field is read off its row at every use.
 
+use policy::agent_renames::{AGENT_RENAMES, AgentRename};
 use sea_orm::{ConnectionTrait, QueryResult};
 use store::{Fault, all, one};
 
@@ -88,6 +89,9 @@ pub struct Repository {
   /// Whether it is an umbrella: a folder holding other repositories' checkouts, whose own tree its jobs never
   /// write (docs/worker-slots.md, 「An umbrella repository」).
   pub umbrella: bool,
+  /// Whether host work goes to it, an item naming no repository; one row at most holds it (docs/worker-slots.md,
+  /// 「Host work」).
+  pub host: bool,
   pub downgrade_heal: bool,
 }
 
@@ -119,6 +123,7 @@ impl Repository {
       dev_command: row.try_get("", "dev_command")?,
       pin: Pin::of_parts(provider, model),
       umbrella: row.try_get::<i64>("", "umbrella")? != 0,
+      host: row.try_get::<i64>("", "host")? != 0,
       downgrade_heal: row.try_get::<i64>("", "downgrade_heal")? != 0,
     })
   }
@@ -133,8 +138,21 @@ pub async fn every<C: ConnectionTrait>(db: &C) -> Result<Vec<Repository>, Fault>
     .collect()
 }
 
-/// The repository of this name, where the store holds one.
+/// The repository of this name, or of the name it has now where it stood under this one before a rename
+/// (docs/policy.md, 「The renames」), where the store holds one.
 pub async fn named<C: ConnectionTrait>(db: &C, name: &str) -> Result<Option<Repository>, Fault> {
+  if let Some(held) = exactly_named(db, name).await? {
+    return Ok(Some(held));
+  }
+
+  match now_named(name) {
+    Some(now) => exactly_named(db, &now).await,
+    None => Ok(None),
+  }
+}
+
+/// The repository whose row holds this very name, where the store holds one.
+pub async fn exactly_named<C: ConnectionTrait>(db: &C, name: &str) -> Result<Option<Repository>, Fault> {
   one(db, r#"SELECT * FROM "repositories" WHERE "name" = $1"#, vec![name.into()])
     .await?
     .as_ref()
@@ -142,11 +160,35 @@ pub async fn named<C: ConnectionTrait>(db: &C, name: &str) -> Result<Option<Repo
     .transpose()
 }
 
-/// The repository whose base checkout is this path, where one is.
-pub async fn at_path<C: ConnectionTrait>(db: &C, path: &str) -> Result<Option<Repository>, Fault> {
-  one(db, r#"SELECT * FROM "repositories" WHERE "path" = $1"#, vec![path.into()])
+/// The repository host work goes to, an item naming no repository, where one is marked (docs/worker-slots.md,
+/// 「Host work」).
+pub async fn host<C: ConnectionTrait>(db: &C) -> Result<Option<Repository>, Fault> {
+  one(db, r#"SELECT * FROM "repositories" WHERE "host" = 1"#, vec![])
     .await?
     .as_ref()
     .map(Repository::of)
     .transpose()
+}
+
+/// The name a checkout or a repository has now where this is a name it stood under before a rename the policy
+/// declares (docs/policy.md, 「The renames」); none for a name no rename moved.
+pub fn now_named(name: &str) -> Option<String> {
+  now_named_by(&AGENT_RENAMES.renames, name)
+}
+
+/// The name a checkout or a repository has now by these renames; none for a name none of them moved.
+pub fn now_named_by(renames: &[AgentRename], name: &str) -> Option<String> {
+  renames.iter().find_map(|rename| renamed(&rename.from, &rename.to, name))
+}
+
+/// The name a checkout has once its repository is renamed from `from` to `to`: the repository's own for its base,
+/// and a support worktree's or a node checkout's, whose names follow their repository's; none for a checkout of
+/// another repository.
+pub fn renamed(from: &str, to: &str, name: &str) -> Option<String> {
+  let rest = name.strip_prefix(from)?;
+  let follows = rest.is_empty()
+    || rest.strip_prefix("-w").is_some_and(|slot| slot.parse::<i64>().is_ok())
+    || rest.strip_prefix('@').is_some_and(|node| !node.is_empty());
+
+  follows.then(|| format!("{to}{rest}"))
 }

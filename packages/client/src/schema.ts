@@ -6807,6 +6807,11 @@ export interface components {
              * @default false
              */
             umbrella: boolean;
+            /**
+             * @description the one repository host work goes to, an item naming no repository
+             * @default false
+             */
+            host: boolean;
             downgradeHeal: boolean;
             /** @description each setting it holds by name: a number or a switch; a setting left out is the engine's own default */
             sampling: {
@@ -6891,6 +6896,8 @@ export interface components {
             pin?: components["schemas"]["RepositoryPin"] | null;
             /** @description an umbrella, which takes no support checkouts and no node checkouts */
             umbrella?: boolean | null;
+            /** @description the one repository host work goes to; marking it takes the mark off the row that held it */
+            host?: boolean | null;
             downgradeHeal?: boolean | null;
             /** @description each setting by name, a number, a switch, or null to leave it to the engine */
             sampling?: {
@@ -8283,6 +8290,15 @@ export interface components {
         };
         /** @description no-cli */
         NoCli: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description no-host-repository */
+        NoHostRepository: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12091,7 +12107,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["UnknownRepository"];
             409: components["responses"]["AgentBusy"];
-            422: components["responses"]["NoWorkerFree"];
+            422: components["responses"]["NoHostRepository"];
             502: components["responses"]["UpstreamFailed"];
         };
     };
