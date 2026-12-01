@@ -2594,21 +2594,29 @@ with no recorded trust, and the transcript did not even appear. On screen:
   scratch folder the bot made, and it is a line already decided to run without asking permission, so
   trusting that folder is the same decision. The trust is written as `hasTrustDialogAccepted: true` on
   that directory's entry:
-  - in the configuration file the run's own environment names, just before its program comes up,
-    whichever login it goes out on;
+  - in the configuration file the run's own environment names, just before its program comes up, by the
+    server, for a run in a pane of its own and for a standing program on the machine's own login;
   - in the configuration file a resident program's command names, by the agent host that starts the
-    program, on a node as here, with the login's first-run screens marked as passed in the same file
-    (`docs/work-nodes.md`, 「The logins on a node」);
+    program, as the user it runs as, on a node as here, with the login's first-run screens marked as passed
+    in the same file (`docs/work-nodes.md`, 「The logins on a node」). A standing program whose environment
+    names a configuration directory has that directory's file named in its command, so its login is readied
+    there and not by the server: on an account's isolation node the file stands in another user's home, which
+    the server cannot write in (`docs/account-isolation.md`), and the node's own host writes it before the
+    program comes up, so the program never stops on the question;
   - in the configuration file of every registered Claude login and the machine's own, when a repository
     is added or settled, so every repository's checkout that exists is trusted under every login before
     any run needs it.
   - The write takes the CLI's own lock beside the file, writes the whole file anew beside it and moves
     it into place, keeps every other entry as it stood, and writes nothing where the entry already says
     trusted. A configuration directory that does not exist is left alone.
-  - The lock is waited for until its holder lets it go, however long that takes. The CLI's lock is a
+  - The lock is waited for while its holder holds it, for half a minute at most. The CLI's lock is a
     directory whose holder touches it every few seconds while it holds it, so one left untouched for
-    ten seconds is a holder that has gone, and is taken over: that reading is the lock's own sign of
-    life, not a bound on how long a live holder may keep it.
+    ten seconds is a holder that has gone, and is taken over. A lock that cannot be made for any reason
+    but being held, such as a configuration directory the server has no right to write in (an isolated
+    account's own home), is given up at once. A lock given up writes nothing, the trust is reported
+    unwritten, and the check, should it stand, is answered from the screen below.
+  - The write is file work that may wait on that lock, so the server runs it apart from the threads
+    that carry its calls and turns: a wait on it holds up the one turn it is for and nothing else.
   - On a work node the setup writes the same trust, in the same way, through the node's own agent
     host: `agent-host trust <configuration file> <folder>` says whether the folder is trusted in that
     file and ends non-zero where the trust does not hold (`docs/work-nodes.md`, 「The workplace on a

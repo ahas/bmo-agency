@@ -51,3 +51,18 @@ pub async fn trust_worker_folder(ground: &Ground, folder: &str, worker: &str) {
     }
   }
 }
+
+/// A login's configuration readied before a run comes up in it: its first-run screens marked as passed and,
+/// where a folder is named, the folder trusted in it. The writes may wait on the CLI's lock, so they run apart
+/// from the threads that carry the server's calls (docs/agent-control.md, 「A first interactive run stops at
+/// the trust-this-folder check」).
+pub async fn ready_config(file: PathBuf, folder: Option<String>) {
+  let _ = tokio::task::spawn_blocking(move || {
+    mark_onboarded(&file);
+
+    if let Some(folder) = folder {
+      trust_folder(&file, &folder);
+    }
+  })
+  .await;
+}

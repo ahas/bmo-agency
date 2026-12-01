@@ -5,3 +5,10 @@
 # writing of the events published before the stop.
 short_calls_seconds = 20
 retry_after_seconds = 3
+# How long after a SIGTERM the stop's guard ends the process whatever its runtime is doing: above the drain's
+# span twice over, which a drain that finishes takes at most. The service unit's own stop timeout stands above
+# it.
+stop_deadline_seconds = 50
+# How long the runtime may go without its beat before the guard writes the stall and every thread's stack to
+# the log.
+stall_seconds = 30

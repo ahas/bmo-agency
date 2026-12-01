@@ -73,8 +73,11 @@ reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
 rmcp = { version = "3.5.0", default-features = false, features = ["server", "transport-io"] }
 schemars = "1.0.4"
 rev_lines = "0.3.0"
-# Reads Firefox's profiles.ini, the list of the owner's Firefox profiles (the DeepSeek top-up, docs/tools.md).
+# Reads Firefox's profiles.ini, the list of the owner's Firefox profiles (the DeepSeek top-up, docs/tools.md), and
+# the service units the tests check against the policy.
 rust-ini = "0.21.3"
+# Hears the stop's signal on the server's stop guard, a thread outside its async runtime (docs/sessions.md).
+signal-hook-registry = "1.4.8"
 sea-orm = { version = "1.1.17", default-features = false, features = ["macros", "runtime-tokio-rustls", "sqlx-postgres"] }
 sea-orm-migration = { version = "1.1.17", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres"] }
 serde = { version = "1.0.219", features = ["derive"] }
@@ -260,6 +263,7 @@ sea-orm-migration.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+rust-ini.workspace = true
 shlex.workspace = true
 sqlx.workspace = true
 sse-stream.workspace = true

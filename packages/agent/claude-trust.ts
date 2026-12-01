@@ -50,16 +50,24 @@ function entryTrusts(entry: unknown): boolean {
   return typeof entry === "object" && entry !== null && (entry as Record<string, unknown>)[trustKey] === true;
 }
 
+// How long a lock held by a live holder is waited for before the write is given up.
+const lockGiveUpMs = 30_000;
+
 // The CLI's lock on its configuration file is a directory beside it, and holding it is what keeps a
 // program saving its configuration from writing back a copy read before this one's entry. It is waited
-// for until its holder lets it go, however long that takes.
-function takeLock(lock: string): void {
+// for while its holder holds it, for the give-up span at most; a lock that cannot be made for any reason
+// but being held, such as a directory this process may not write in, is given up at once. Whether it was
+// taken.
+function takeLock(lock: string): boolean {
+  const began = Date.now();
+
   for (;;) {
     try {
       mkdirSync(lock);
-      return;
-    } catch {
-      // Held: by a writer at work, or by one that died holding it.
+      return true;
+    } catch (error) {
+      // Held: by a writer at work, or by one that died holding it. Anything else is no lock to wait for.
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return false;
     }
 
     try {
@@ -68,8 +76,10 @@ function takeLock(lock: string): void {
         continue;
       }
     } catch {
-      continue;
+      // Let go of between the two looks: made again on the next.
     }
+
+    if (Date.now() - began > lockGiveUpMs) return false;
 
     Bun.sleepSync(25);
   }
@@ -82,7 +92,8 @@ export type FolderTrust = "trusted" | "written" | "no-config-dir" | "unreadable"
  * The folder written as trusted in the file and the plugin recommendation declined there, every other
  * entry kept as it stood. Nothing is written where the folder is already trusted and the recommendation
  * already declined, where the configuration directory is not there — no login
- * lives in it — or where the file is there and is not the CLI's configuration.
+ * lives in it — where the file is there and is not the CLI's configuration, or where the CLI's lock beside
+ * it could not be taken.
  */
 export function trustFolder(file: string, folder: string): FolderTrust {
   if (!isAbsolute(folder)) throw new Error(`folder trust is kept by absolute path, not ${folder}`);
@@ -90,7 +101,7 @@ export function trustFolder(file: string, folder: string): FolderTrust {
 
   const lock = `${file}.lock`;
 
-  takeLock(lock);
+  if (!takeLock(lock)) return "unreadable";
 
   try {
     const present = existsSync(file);
@@ -131,7 +142,7 @@ export function markOnboarded(file: string): "onboarded" | "written" | "no-confi
 
   const lock = `${file}.lock`;
 
-  takeLock(lock);
+  if (!takeLock(lock)) return "unreadable";
 
   try {
     const present = existsSync(file);

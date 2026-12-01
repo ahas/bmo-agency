@@ -11,6 +11,9 @@ export interface ResidentCommand {
   args: string[];
   cwd: string;
   env: Record<string, string>;
+  // The configuration file the program's login keeps, readied by the agent host that starts the program, as the
+  // user it runs as (docs/agent-control.md, 「A first interactive run stops at the trust-this-folder check」).
+  login_file?: string;
 }
 
 export interface ResidentProgram {

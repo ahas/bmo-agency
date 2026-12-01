@@ -6,9 +6,10 @@
 //! The file is the CLI's own, so it is changed by that one entry and written back whole in its own key
 //! order, under the CLI's own lock — a directory beside it.
 
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -26,6 +27,8 @@ const DECLINED_KEY: &str = "lspRecommendationDisabled";
 const LOCK_STALE: Duration = Duration::from_secs(10);
 // How often a held lock is looked at again.
 const LOCK_LOOK: Duration = Duration::from_millis(25);
+// How long a lock held by a live holder is waited for before the write is given up.
+const LOCK_GIVE_UP: Duration = Duration::from_secs(30);
 
 /// How a folder stands in one configuration file once asked to be trusted there.
 #[derive(Debug, PartialEq, Eq)]
@@ -53,12 +56,17 @@ impl Trust {
   }
 }
 
-// The CLI's lock taken: made once nobody holds it, waited for until its holder lets it go, and a holder's
-// left behind — untouched past its age — taken away.
-fn take_lock(lock: &Path) {
+// The CLI's lock taken: made once nobody holds it, waited for while its holder holds it, and a holder's
+// left behind — untouched past its age — taken away. Whether it was taken: a lock that cannot be made for
+// any reason but being held, or held past the give-up span, is not.
+fn take_lock(lock: &Path) -> bool {
+  let began = Instant::now();
+
   loop {
-    if std::fs::create_dir(lock).is_ok() {
-      return;
+    match std::fs::create_dir(lock) {
+      Ok(()) => return true,
+      Err(why) if why.kind() != ErrorKind::AlreadyExists => return false,
+      Err(_) => {}
     }
 
     let stale = std::fs::metadata(lock)
@@ -70,8 +78,27 @@ fn take_lock(lock: &Path) {
       continue;
     }
 
+    if began.elapsed() > LOCK_GIVE_UP {
+      return false;
+    }
+
     std::thread::sleep(LOCK_LOOK);
   }
+}
+
+// The file changed under the CLI's lock, the lock let go of after; nothing changed where it was not taken.
+fn under_lock(file: &Path, change: impl FnOnce(&Path) -> Trust) -> Trust {
+  let lock = PathBuf::from(format!("{}.lock", file.display()));
+
+  if !take_lock(&lock) {
+    return Trust::Unreadable;
+  }
+
+  let changed = change(file);
+
+  let _ = std::fs::remove_dir(&lock);
+
+  changed
 }
 
 fn entry_trusts(entry: Option<&Value>) -> bool {
@@ -150,21 +177,15 @@ fn write_trusted(file: &Path, folder: &str) -> Trust {
 /// The folder written as trusted in the file and the plugin recommendation declined there, every other
 /// entry kept as it stood. Nothing is written where the folder is already trusted and the recommendation
 /// already declined, where the configuration directory is not there — no login
-/// lives in it — or where the file is there and is not the CLI's configuration.
+/// lives in it — where the file is there and is not the CLI's configuration, or where the CLI's lock beside
+/// it could not be taken (docs/agent-control.md, 「A first interactive run stops at the trust-this-folder
+/// check」).
 pub fn trust_folder(file: &Path, folder: &str) -> Trust {
   if !file.parent().is_some_and(Path::exists) {
     return Trust::NoConfigDir;
   }
 
-  let lock = PathBuf::from(format!("{}.lock", file.display()));
-
-  take_lock(&lock);
-
-  let trust = write_trusted(file, folder);
-
-  let _ = std::fs::remove_dir(&lock);
-
-  trust
+  under_lock(file, |file| write_trusted(file, folder))
 }
 
 fn write_onboarded(file: &Path) -> Trust {
@@ -223,15 +244,7 @@ pub fn mark_onboarded(file: &Path) -> Trust {
     return Trust::NoConfigDir;
   }
 
-  let lock = PathBuf::from(format!("{}.lock", file.display()));
-
-  take_lock(&lock);
-
-  let marked = write_onboarded(file);
-
-  let _ = std::fs::remove_dir(&lock);
-
-  marked
+  under_lock(file, write_onboarded)
 }
 
 /// A program's login readied just before the program starts (docs/work-nodes.md, 「The logins on a node」): the

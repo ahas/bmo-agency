@@ -24,7 +24,7 @@ use super::{Trees, fault};
 use crate::control::claude_accounts;
 use crate::control::registry;
 use crate::places::Ground;
-use crate::places::trust::{config_file, mark_onboarded, trust_folder};
+use crate::places::trust::{config_file, ready_config};
 use crate::worker_session::warmth;
 use crate::{Refusal, now_ms};
 use store::{all, run};
@@ -215,8 +215,7 @@ pub async fn gateway_command(
   });
 
   std::fs::create_dir_all(&home).map_err(|why| fault(format!("{}: {why}", home.display())))?;
-  mark_onboarded(&config_file(&home));
-  trust_folder(&config_file(&home), on.cwd);
+  ready_config(config_file(&home), Some(on.cwd.to_owned())).await;
 
   let place = Place::of(&trees.data, on.agent);
   // The model's row in the program's picker, whose label the program shows at the top of its screen in

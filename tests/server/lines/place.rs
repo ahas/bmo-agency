@@ -411,3 +411,21 @@ fn a_place_standing_on_a_node_has_its_status_line_and_hooks_answered_at_home() {
     format!("'node-link' 'home' 'bin/bmo' 'agent-status' 'start' '--place' '{}'", place.display())
   );
 }
+
+/// a standing program on an account's isolation node starts with its folder trusted in the login that node's program
+/// reads: the login's file is named in its command, for the node's own host to ready as the node's user
+/// (docs/agent-control.md, 「A first interactive run stops at the trust-this-folder check」)
+#[test]
+fn a_standing_program_names_the_login_its_environment_points_at_for_its_host_to_ready() {
+  let machine = Machine::with_env([("HOME".to_owned(), "/fixture/home".to_owned())], "/data");
+  let place = Path::new("/data/agent-places/chat-agent");
+  let opening = ["claude".to_owned(), "--session-id".to_owned(), "s1".to_owned()];
+  let node = BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), "/fixture/isolated-home".to_owned())]);
+  let own = BTreeMap::from([("PATH".to_owned(), "/bin".to_owned())]);
+  let on_node = resident_of(&machine, place, "/w", &opening, &node, "s1");
+  let login = Some(PathBuf::from("/fixture/isolated-home/.claude.json"));
+
+  assert_eq!(on_node.command.login_file, login);
+  assert_eq!(on_node.restart.unwrap().login_file, login);
+  assert_eq!(resident_of(&machine, place, "/w", &opening, &own, "s1").command.login_file, None);
+}

@@ -39,6 +39,7 @@ mod command_reading {
 mod setting_handovers;
 mod skills;
 mod sleep;
+mod stop_guard;
 mod supervisor_homes;
 mod supervisor_limits;
 mod supervisor_prompt_change;

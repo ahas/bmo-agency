@@ -30,7 +30,7 @@ use crate::lines::standing::status_root;
 use crate::lines::token;
 use crate::now_ms;
 use crate::places::Ground;
-use crate::places::trust::{config_file, mark_onboarded};
+use crate::places::trust::{config_file, ready_config};
 use crate::worker_session::fold::FOLD_WORD;
 use crate::worker_session::told::SessionFolded;
 
@@ -492,7 +492,7 @@ async fn run_on<W: Watch>(
     .filter(|dir| !dir.is_empty());
 
   if let Some(dir) = configured {
-    mark_onboarded(&config_file(Path::new(&dir)));
+    ready_config(config_file(Path::new(&dir)), None).await;
   }
 
   let own = own_unit(ground.env());

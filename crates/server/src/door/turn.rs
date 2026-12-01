@@ -978,10 +978,24 @@ impl<W: Watch> Door<'_, W> {
       return;
     }
 
+    // A standing program whose login is handed to the agent host that starts it is readied there, as the user it
+    // runs as: on an account's isolation node, another user whose home the server cannot write in.
+    if matches!(self.turn.seat, Seat::Standing(_))
+      && crate::lines::place::login_file_of(&self.turn.env).is_some()
+    {
+      return;
+    }
+
     let config = self.trust_config.display().to_string();
     let cwd = self.turn.cwd.clone();
+    // The write may wait on the CLI's lock, so it runs apart from the threads that carry the server's calls
+    // (docs/agent-control.md, 「A first interactive run stops at the trust-this-folder check」).
     let trust = if Path::new(&cwd).is_absolute() {
-      trust_folder(&self.trust_config, &cwd)
+      let (file, folder) = (self.trust_config.clone(), cwd.clone());
+
+      tokio::task::spawn_blocking(move || trust_folder(&file, &folder))
+        .await
+        .unwrap_or(Trust::Unreadable)
     } else {
       Trust::Unreadable
     };

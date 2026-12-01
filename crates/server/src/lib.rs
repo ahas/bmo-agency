@@ -22,6 +22,7 @@ pub mod chat_stand_in;
 pub mod clock;
 pub mod command_reading;
 pub mod role_agents;
+pub mod stop_guard;
 pub mod supply;
 
 /// A supervisor's runs (docs/supervisors.md): its guard, its handoff, the point its reset cuts it off at, its

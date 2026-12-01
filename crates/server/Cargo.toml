@@ -68,6 +68,7 @@ reqwest.workspace = true
 rev_lines.workspace = true
 rmcp.workspace = true
 schemars.workspace = true
+signal-hook-registry.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true

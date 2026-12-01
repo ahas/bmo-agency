@@ -117,6 +117,9 @@ async fn serve(args: Args) -> Result<(), String> {
 
   // A stop drains the server rather than ending it where it stands.
   agency_server::drain::on_stop(ground.drain.clone()).map_err(|why| format!("the stop signals: {why}"))?;
+  // The stop is bounded and a stalled runtime reported by a guard outside the runtime (docs/sessions.md, 「A
+  // restart hands the session over」).
+  stand_stop_guard().map_err(|why| format!("the stop's guard: {why}"))?;
 
   places.clone().stand(watch.clone());
   // The gate's kinds read before the routes stand, so an agent's switches list its gates from the
@@ -610,4 +613,17 @@ fn clocks(ground: &Arc<Ground>) {
     })
     .await
   });
+}
+
+fn stand_stop_guard() -> std::io::Result<()> {
+  use agency_server::stop_guard::{BEAT, Beat, Bell, Spans, act, start};
+
+  let beat = Beat::default();
+  let bell = Bell::new()?;
+
+  beat.keep(BEAT);
+  bell.on_stop_signals()?;
+  start(Spans::of_policy(), beat, bell, act)?;
+
+  Ok(())
 }

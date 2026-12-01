@@ -79,16 +79,28 @@ export function residentOf(home: AgentHome, turn: { cwd: string; command: readon
   // A command that opens its session is started again on the resume only once that session's record
   // exists (「A session is resumed only once it exists」).
   const opened = turn.command.includes("--session-id") ? transcriptPath(turn.cwd, turn.sessionId, cliProjectsRoot(recordsDirIn(env))) : null;
+  const login = loginFileOf(env);
+  const handed = login === null ? {} : { login_file: login };
 
   return {
     place,
     program: {
       identity: commandDigest({ args: restart, cwd: turn.cwd, env }),
-      command: { args: [...turn.command], cwd: turn.cwd, env },
-      restart: { args: restart, cwd: turn.cwd, env },
+      command: { args: [...turn.command], cwd: turn.cwd, env, ...handed },
+      restart: { args: restart, cwd: turn.cwd, env, ...handed },
       opened,
     },
   };
+}
+
+// The configuration file of the login a standing program's environment names, which the agent host that starts the
+// program readies as the user it runs as, a node's own among them; a program handed no configuration directory goes
+// out on the machine's own login, which the server readies itself (docs/agent-control.md, 「A first interactive run
+// stops at the trust-this-folder check」).
+export function loginFileOf(env: Record<string, string | undefined>): string | null {
+  const named = env.CLAUDE_CONFIG_DIR;
+
+  return named === undefined || named === "" ? null : claudeConfigFile(env);
 }
 
 // A person's turn working in the place's program, waited out: while the place names a person's turn
@@ -764,6 +776,9 @@ export async function runTurnInPane(options: {
   const trustConfig = claudeConfigFile(options.env);
   const trustHere = async (): Promise<void> => {
     if (options.trustsFolder !== true) return;
+    // A standing program whose login is handed to the agent host that starts it is readied there, as the user it
+    // runs as: on an account's isolation node, another user whose home the server cannot write in.
+    if (resident !== null && loginFileOf(options.env) !== null) return;
 
     let trust: FolderTrust | string;
 

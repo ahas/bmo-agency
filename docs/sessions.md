@@ -53,6 +53,17 @@ statements below about either are kept for a rollback to the road a deployment l
   re-attaches once the next server stands, lets every other call in hand finish for the drain's span
   (`policy/drain.toml`), and has every event it published written to the store before it exits, so a reader
   resuming on the next server misses none; the turns it carries stay kept in flight for the next server.
+- **The stop is bounded whatever the server's state.** A guard of its own, a thread outside the server's
+  async runtime, hears the same `SIGTERM` and ends the process once the stop's deadline has passed
+  (`policy/drain.toml`), above the drain's span twice over, so a drain that finishes is never cut and a
+  server whose runtime no longer turns still ends. Nothing is lost by it: the jobs and the turns in flight
+  are the next server's to pick up as above. The service manager's own stop timeout stands above that
+  deadline and kills the process only where even the guard could not end it.
+- **A runtime that stops turning is reported.** The same guard reads a beat the runtime gives every
+  second; where none has come for the stall span (`policy/drain.toml`), it writes a line saying so and the
+  stack of every thread of the process to the server's log, once for each stall, by having `gdb` attach to
+  the process for that one dump; where `gdb` is not installed the line says so instead. The beat coming
+  back is written too.
 - **A caller re-attaches to a turn by its key.** A send that names a key holds the turn under it: a repeat
   of the send with the same key on the same session, from the same caller or after a restart of either
   side, attaches to the turn standing under it instead of sending another, and once the turn has ended

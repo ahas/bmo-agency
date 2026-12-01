@@ -2,10 +2,11 @@
 //! (docs/agent-control.md, 「A turn's end stops at a plugin recommendation」), by the module and as a work
 //! node's setup runs it as `agent-host trust` (docs/work-nodes.md, 「The workplace on a node」).
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use agent_host::trust::{Trust, config_file, trust_folder};
+use agent_host::trust::{Trust, config_file, mark_onboarded, trust_folder};
 use serde_json::Value;
 
 #[test]
@@ -94,4 +95,27 @@ fn a_checkout_is_trusted_once_in_the_logins_configuration_and_a_login_that_is_no
 
   assert!(!refused.status.success());
   assert!(String::from_utf8_lossy(&refused.stdout).contains("no-config-dir"));
+}
+
+#[test]
+fn a_configuration_directory_the_writer_may_not_write_in_is_given_up_at_once_rather_than_waited_on() {
+  // SAFETY: geteuid reads the process's own user id and touches no memory.
+  if unsafe { libc::geteuid() } == 0 {
+    return;
+  }
+
+  let dir = tempfile::tempdir().unwrap();
+  let shut = dir.path().join("home");
+
+  std::fs::create_dir(&shut).unwrap();
+  std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+  let file = config_file(&shut);
+  let (trusted, onboarded) = (trust_folder(&file, "/a"), mark_onboarded(&file));
+
+  std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+  assert_eq!(trusted, Trust::Unreadable);
+  assert_eq!(onboarded, Trust::Unreadable);
+  assert!(!shut.join(".claude.json.lock").exists());
 }

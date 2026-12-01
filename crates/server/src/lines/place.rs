@@ -473,6 +473,17 @@ pub fn resumed_command(args: &[String], session: &str) -> Vec<String> {
   resumed
 }
 
+/// The configuration file of the login a standing program's environment names, which the agent host that starts the
+/// program readies as the user it runs as, a node's own among them (docs/agent-control.md, 「A first interactive run
+/// stops at the trust-this-folder check」). A program handed no configuration directory goes out on the machine's own
+/// login, which the server readies itself.
+pub fn login_file_of(env: &BTreeMap<String, String>) -> Option<PathBuf> {
+  env
+    .get("CLAUDE_CONFIG_DIR")
+    .filter(|dir| !dir.is_empty())
+    .map(|dir| crate::places::trust::config_file(Path::new(dir)))
+}
+
 /// The program a standing agent's command makes: its environment without the run's own variables and
 /// with the place it answers to, compared by the form that resumes its session, and the record whose
 /// existence says the session it opens is open.
@@ -501,11 +512,12 @@ pub fn resident_of(
 
     ClaudeCode::records_under(&config_dir, Path::new(cwd), session).swap_remove(0)
   });
+  let login_file = login_file_of(&env);
   let command = |args: Vec<String>| ResidentCommand {
     args,
     cwd: PathBuf::from(cwd),
     env: env.clone(),
-    login_file: None,
+    login_file: login_file.clone(),
   };
   let restart = command(restart);
 

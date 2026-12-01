@@ -13,7 +13,7 @@ use super::record::Reply;
 use super::surface::{SurfaceEnding, SurfaceTurn, interrupt_of};
 use super::turn::{Ending, Seat, Timings, Turn, Watch, pasted_lead, put};
 use crate::places::Ground;
-use crate::places::trust::{config_file, mark_onboarded, trust_folder};
+use crate::places::trust::{config_file, ready_config};
 
 const RUN_NAME: &str = "BMO_RUN_NAME";
 // The line whose turns are a room's rounds, which carry no typed lead.
@@ -63,8 +63,7 @@ pub async fn turn<W: Watch>(
     .ok_or_else(|| format!("{}: the command names no home of the road's own", asked.name))?;
 
   std::fs::create_dir_all(&home).map_err(|why| format!("{}: {why}", home.display()))?;
-  mark_onboarded(&config_file(&home));
-  trust_folder(&config_file(&home), &asked.run.cwd);
+  ready_config(config_file(&home), Some(asked.run.cwd.clone())).await;
 
   let mut env = command.env.clone();
 

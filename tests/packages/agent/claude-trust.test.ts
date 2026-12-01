@@ -1,12 +1,12 @@
 import "@agency/test-support/setup";
 
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 
 import { scratchDir } from "@agency/test-support/scratch";
 
-import { claudeConfigFile, trustFolder } from "@agency/agent/claude-trust";
+import { claudeConfigFile, markOnboarded, trustFolder } from "@agency/agent/claude-trust";
 
 // Claude Code's folder trust as its configuration file keeps it: which file a run reads, and the
 // folder written as trusted there without disturbing anything else the file holds.
@@ -75,3 +75,21 @@ describe("trusting a folder", () => {
   });
 });
 
+
+describe("a configuration directory this process may not write in", () => {
+  test.skipIf(process.getuid?.() === 0)("is given up at once rather than waited on", () => {
+    const dir = configDir();
+    const file = claudeConfigFile({ CLAUDE_CONFIG_DIR: dir });
+
+    chmodSync(dir, 0o500);
+
+    try {
+      expect(trustFolder(file, "/a")).toBe("unreadable");
+      expect(markOnboarded(file)).toBe("unreadable");
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+
+    expect(existsSync(`${file}.lock`)).toBe(false);
+  });
+});
