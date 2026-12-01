@@ -15,7 +15,7 @@ use agency_server::places::{Ground, Places, checkout_key, checkouts, dev, follow
 use common::Scratch;
 use common::herdr::HerdrModel;
 
-use crate::support::rows::{repository, supervisor};
+use crate::support::rows::{repository, supervisor, supports};
 use harness_providers::Machine;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -332,13 +332,10 @@ async fn a_worker_is_settled_its_dev_pane_follows_its_row_and_comes_back_only_fo
     bench.scratch.db(),
     "w",
     &checkout.to_string_lossy(),
-    &[
-      ("label", "Worker".into()),
-      ("dev_command", "nuxi dev".into()),
-      ("support_count", 1i64.into()),
-    ],
+    &[("label", "Worker".into()), ("dev_command", "nuxi dev".into())],
   )
   .await;
+  supports(bench.scratch.db(), "w", 1).await;
   repository(
     bench.scratch.db(),
     "quiet",

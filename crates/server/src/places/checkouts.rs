@@ -15,11 +15,12 @@ use super::{AgentRow, Ground, locks};
 /// `package.json`. The repository knows what it needs installed and linked; this side only runs it.
 pub const WORKTREE_SETUP_SCRIPT: &str = "worktree:setup";
 
-/// A support worker's worktree made where it is missing, before its program is stood: detached at its
-/// base checkout's main branch, the submodules first and the repository's own setup after them. A worktree
-/// already standing is brought up to main where nothing in it is open — no tracked change, and no commit main
-/// does not hold — and left as it stands otherwise. A base worker, a worker of its own and one on a node are
-/// left as they are.
+/// A support checkout made where it is missing, before its program is stood: a worktree detached at its base
+/// checkout's main branch, the submodules first and the repository's own setup after them, or an empty folder
+/// where the base is no git checkout. What an earlier job that has ended left in it is cleared first (「A support
+/// checkout after its job」), and a worktree standing is then brought up to main where nothing in it is open —
+/// no tracked change, and no commit main does not hold — and left as it stands otherwise. A base, an umbrella's
+/// support checkout, which is the umbrella's own folder, and one on a node are left as they are.
 pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<(), String> {
   let Some(row) = AgentRow::checkout_named(&ground.db, worker).await.map_err(|refused| refused.detail)?
   else {
@@ -43,10 +44,26 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
     return Ok(());
   };
 
+  if crate::queue::workers::worker_row(&ground.db, worker)
+    .await
+    .map_err(|refused| refused.detail)?
+    .is_some_and(|checkout| checkout.umbrella)
+  {
+    return Ok(());
+  }
+
   // Two launches never make one worktree at once; the one that waits, however long the other's making
   // takes, finds it standing when it looks.
   let lock = locks::lock_path(&ground.roots.data, cwd);
   let _held = locks::hold(lock).await.map_err(|why| format!("{worker}: the lock of {cwd}: {why}"))?;
+
+  if let Some((job, item)) = left_by_ended_job(ground, worker).await? {
+    cleared(ground, worker, cwd, base_cwd, job, item).await?;
+  }
+
+  if !Path::new(base_cwd).join(".git").exists() {
+    return std::fs::create_dir_all(cwd).map_err(|why| format!("{worker}: {cwd}: {why}"));
+  }
 
   let bun = ground
     .machine()
@@ -450,5 +467,131 @@ pub async fn move_renamed(ground: &Ground) {
     if let Some(cwd) = &rename.cwd {
       move_checkout(ground, &rename.to, &cwd.from, &cwd.to).await;
     }
+  }
+}
+
+// The last job of a support checkout that has ended since its leftovers were last cleared, by its id and its item;
+// none where none has.
+async fn left_by_ended_job(ground: &Ground, worker: &str) -> Result<Option<(i64, i64)>, String> {
+  let Some(checkout) = crate::queue::workers::worker_row(&ground.db, worker)
+    .await
+    .map_err(|refused| refused.detail)?
+  else {
+    return Ok(None);
+  };
+  let (Some(repository), Some(slot)) = (checkout.support_of.as_deref(), checkout.support_slot) else {
+    return Ok(None);
+  };
+  let row = store::one(
+    &ground.db,
+    r#"SELECT j."id", j."item_id" FROM "jobs" j
+       WHERE j."worker_name" = $1 AND j."state" NOT IN ('starting', 'running', 'reviewing')
+         AND j."id" > COALESCE((SELECT s."cleared_through" FROM "support_checkouts" s
+                                WHERE s."repository" = $2 AND s."slot" = $3), 0)
+       ORDER BY j."id" DESC LIMIT 1"#,
+    vec![worker.into(), repository.into(), slot.into()],
+  )
+  .await
+  .map_err(|why| why.to_string())?;
+
+  Ok(match row {
+    Some(row) => Some((
+      row.try_get("", "id").map_err(|why| why.to_string())?,
+      row.try_get("", "item_id").map_err(|why| why.to_string())?,
+    )),
+    None => None,
+  })
+}
+
+// What job `job` of `item` left in a support checkout cleared, under the checkout's lock the caller holds, and the
+// checkout marked cleared through that job; a worktree that cannot be cleared says why and stays as it stands.
+async fn cleared(
+  ground: &Ground,
+  worker: &str,
+  cwd: &str,
+  base_cwd: &str,
+  job: i64,
+  item: i64,
+) -> Result<(), String> {
+  let (cwd, base_cwd) = (cwd.to_owned(), base_cwd.to_owned());
+  // A worktree, whose `.git` is a file, is parked and cleared; the folder of a repository whose base is no git
+  // checkout is emptied; and anything else where a worktree belongs, a clone of its own among it, is somebody's
+  // and is left alone.
+  let done = tokio::task::spawn_blocking(move || {
+    if !Path::new(&base_cwd).join(".git").exists() {
+      super::loan_branch::empty(&cwd)
+    } else if Path::new(&cwd).join(".git").is_file() {
+      super::loan_branch::clear(&cwd, &base_cwd, item)
+    } else {
+      Ok(())
+    }
+  })
+  .await
+  .map_err(|why| format!("{worker}: {why}"))?;
+
+  if let Err(why) = done {
+    eprintln!("{worker}: what job {job} left was not cleared: {why}");
+
+    return Ok(());
+  }
+
+  run(
+    &ground.db,
+    r#"UPDATE "support_checkouts" SET "cleared_through" = $2
+       WHERE "repository" || '-w' || "slot"::text = $1 AND "cleared_through" < $2"#,
+    vec![worker.into(), job.into()],
+  )
+  .await
+  .map_err(|why| why.to_string())?;
+  println!("{worker}: what job {job} left was parked and cleared");
+
+  Ok(())
+}
+
+/// What an ended job left in a support checkout cleared now, where no job is at work in it (docs/worker-slots.md,
+/// 「A support checkout after its job」): the pass a job's end and the idle clock run, under the checkout's lock, so
+/// a launch waits for it before the next job is handed the checkout.
+pub async fn clear_after_job(ground: &Ground, worker: &str) -> Result<(), String> {
+  let Some(checkout) = crate::queue::workers::worker_row(&ground.db, worker)
+    .await
+    .map_err(|refused| refused.detail)?
+  else {
+    return Ok(());
+  };
+
+  if checkout.umbrella
+    || checkout.node.is_some()
+    || checkout.support_slot.is_none()
+    || checkout.cwd.is_empty()
+  {
+    return Ok(());
+  }
+
+  let Some(base) = crate::queue::workers::worker_row(&ground.db, checkout.repository())
+    .await
+    .map_err(|refused| refused.detail)?
+  else {
+    return Ok(());
+  };
+
+  if !Path::new(&checkout.cwd).exists() {
+    return Ok(());
+  }
+
+  let lock = locks::lock_path(&ground.roots.data, &checkout.cwd);
+  let _held = locks::hold(lock)
+    .await
+    .map_err(|why| format!("{worker}: the lock of {}: {why}", checkout.cwd))?;
+
+  if crate::queue::holds::job_at_work(&ground.db, worker)
+    .await
+    .map_err(|refused| refused.detail)?
+  {
+    return Ok(());
+  }
+
+  match left_by_ended_job(ground, worker).await? {
+    Some((job, item)) => cleared(ground, worker, &checkout.cwd, &base.cwd, job, item).await,
+    None => Ok(()),
   }
 }

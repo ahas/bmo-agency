@@ -1,6 +1,6 @@
 //! A job stopped (docs/api.md, 「assignments and jobs」): the supervisor's stop only on a turn that is the owner's,
 //! refused for an agent carrying no turn and for anyone else's turn; a stop cutting the job's turn short and
-//! answering once that turn has ended, the job stopped with the stop's reason; and the repository's checkout
+//! answering once that turn has ended, the job stopped with the stop's reason; and the job's checkout
 //! read as held by the job while its turn goes on, and free, taking the next item, once the stop has answered;
 //! and the job's slot given back with its stop, so the next job of its role is let in.
 
@@ -24,7 +24,7 @@ use tokio::net::TcpListener;
 
 use crate::support::grounds::{deepseek_balance, job_slot, seeded, slot_now};
 use crate::support::program;
-use crate::support::rows::repository;
+use crate::support::rows::{repository, supports};
 use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "secret";
@@ -93,11 +93,15 @@ async fn running(scratch: &Scratch, worker: &str, job: i64, item: i64, run: Opti
     .await;
 }
 
-// The job holding a repository's base checkout, as the repository's view answers it; null where none does.
-async fn holding(port: u16, repository: &str) -> Value {
+// The job holding a checkout of a repository, as the repository's view answers it; null where none does.
+async fn holding(port: u16, repository: &str, checkout: &str) -> Value {
   let (_, view) = call(port, reqwest::Method::GET, &format!("/repositories/{repository}"), None).await;
+  let checkouts = view["checkouts"].as_array().cloned().unwrap_or_default();
 
-  view["checkouts"][0]["job"].clone()
+  checkouts
+    .into_iter()
+    .find(|one| one["name"] == checkout)
+    .map_or(Value::Null, |one| one["job"].clone())
 }
 
 async fn job_stop(port: u16, body: Value) -> (u16, Value) {
@@ -176,7 +180,7 @@ async fn only_the_owner_s_turn_stops_a_job_and_the_stop_names_exactly_one_job() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_stopped_job_s_turn_is_cut_short_first_and_its_worker_takes_the_next_item() {
+async fn a_stopped_job_s_turn_is_cut_short_first_and_its_checkout_takes_the_next_item() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground(&scratch, home.path());
@@ -198,6 +202,14 @@ async fn a_stopped_job_s_turn_is_cut_short_first_and_its_worker_takes_the_next_i
   // The job's turn goes on in the worker's program across agency's restart, picked up and waited on.
   let _program = program::running(&place);
   running(&scratch, "worker-a", 8, 42, Some("job-8")).await;
+  // It works in the repository's support checkout, as every launch does.
+  supports(scratch.db(), "worker-a", 1).await;
+  scratch
+    .run(r#"UPDATE "assignments" SET "worker_name" = 'worker-a-w2' WHERE "id" = 8"#, vec![])
+    .await;
+  scratch
+    .run(r#"UPDATE "jobs" SET "worker_name" = 'worker-a-w2' WHERE "id" = 8"#, vec![])
+    .await;
   keep(
     scratch.db(),
     &InFlight {
@@ -218,7 +230,9 @@ async fn a_stopped_job_s_turn_is_cut_short_first_and_its_worker_takes_the_next_i
   );
   at_start(&ground).await.unwrap();
 
-  assert_eq!(holding(port, "worker-a").await["jobId"], json!(8));
+  let view = holding(port, "worker-a", "worker-a-w2").await;
+
+  assert_eq!(view["jobId"], json!(8), "{view}");
 
   // The program: its turn goes on until the stop's cancellation reaches it, and is then cut short.
   let db = scratch.db().clone();
@@ -264,7 +278,7 @@ async fn a_stopped_job_s_turn_is_cut_short_first_and_its_worker_takes_the_next_i
   );
 
   // Its checkout reads free and is held for the next item at once.
-  assert_eq!(holding(port, "worker-a").await, Value::Null);
+  assert_eq!(holding(port, "worker-a", "worker-a-w2").await, Value::Null);
 
   let (status, assignment) = call(
     port,
@@ -276,7 +290,7 @@ async fn a_stopped_job_s_turn_is_cut_short_first_and_its_worker_takes_the_next_i
   .await;
 
   assert_eq!(status, 201, "{assignment}");
-  assert_eq!(assignment["workerName"], "worker-a", "{assignment}");
+  assert_eq!(assignment["workerName"], "worker-a-w2", "{assignment}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

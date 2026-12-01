@@ -103,14 +103,15 @@ impl Route for Borrow {
 
           return Ok(answer(status, serde_json::to_value(borrowing).map_err(Refused::failed)?));
         }
-        Lending::Busy(why) => why,
+        Lending::Busy(code, why) => (code, why),
       };
+      let (code, busy) = busy;
 
       if !ask.wait {
         return Err(refused(
           StatusCode::UNPROCESSABLE_ENTITY,
-          "no-worker-free",
-          format!("{busy}; read which with bmo run list, and borrow once one is free, or wait with --wait"),
+          code,
+          format!("{busy}; borrow once it frees, or wait with --wait"),
         ));
       }
 

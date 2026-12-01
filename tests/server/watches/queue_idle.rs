@@ -29,7 +29,7 @@ use policy::queue_idle::QUEUE_IDLE;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::support::rows::{repository, seats};
+use crate::support::rows::{repository, seats, supports};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
 
@@ -204,7 +204,8 @@ async fn a_checkout_a_hold_stands_on_is_not_free() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
-  repository(db, "w1", "/checkouts/w1", &[("support_count", 1i64.into())]).await;
+  repository(db, "w1", "/checkouts/w1", &[]).await;
+  supports(db, "w1", 1).await;
   scratch
     .run(
       r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at", "changed_at")
@@ -220,26 +221,27 @@ async fn a_checkout_a_hold_stands_on_is_not_free() {
   assert!(standing.free_for(Some("w1")));
 }
 
-// A repository set to `auto` counts as free with every checkout held, until the launcher holds launches for the
-// machine's room; one set to a count waits for a checkout.
+// A repository whose base stands on this machine counts as free with every checkout held, until the launcher holds
+// launches for the machine's room; one whose base stands on a work node waits for its checkout there.
 #[tokio::test]
-async fn a_repository_that_grows_counts_as_free_until_launches_are_held_for_the_machine() {
+async fn a_repository_on_this_machine_counts_as_free_until_launches_are_held_for_the_machine() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
   repository(db, "grown", "/checkouts/grown", &[]).await;
-  repository(db, "fixed", "/checkouts/fixed", &[("support_count", 0i64.into())]).await;
+  supports(db, "grown", 1).await;
+  repository(db, "noded", "/checkouts/noded", &[("node", "n1".into())]).await;
   scratch
     .run(
       r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at", "changed_at")
-         VALUES (1, 30, 'left', 'grown', 'held', 0, 0), (2, 31, 'left', 'fixed', 'held', 0, 0)"#,
+         VALUES (1, 30, 'left', 'grown-w2', 'held', 0, 0), (2, 31, 'left', 'noded', 'held', 0, 0)"#,
       vec![],
     )
     .await;
 
   let standing = held(db, vec![]).await.unwrap();
 
-  assert!(standing.free_for(Some("grown")) && !standing.free_for(Some("fixed")));
+  assert!(standing.free_for(Some("grown")) && !standing.free_for(Some("noded")));
 
   tell_launch_held(
     db,

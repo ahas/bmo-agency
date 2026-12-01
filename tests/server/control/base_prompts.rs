@@ -8,7 +8,7 @@ use agency_server::control::claude_account_changes::{self as changes, BasePrompt
 use agency_server::control::claude_accounts::accounts;
 use serde_json::{Value, json};
 
-use crate::support::rows::{repository, supervisor};
+use crate::support::rows::{repository, supervisor, supports};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -383,13 +383,8 @@ async fn saving_a_base_a_repository_chose_reaches_every_checkout_of_it() {
   let port = server.port;
 
   create(port, token, "harness-base").await;
-  repository(
-    scratch.db(),
-    "w",
-    &home.path().join("w").to_string_lossy(),
-    &[("support_count", 3i64.into())],
-  )
-  .await;
+  repository(scratch.db(), "w", &home.path().join("w").to_string_lossy(), &[]).await;
+  supports(scratch.db(), "w", 3).await;
 
   let (status, answer) = patch(
     port,

@@ -41,11 +41,11 @@ seeds. The other crates and the server reach the store only through it.
     role row holds」);
   - the repositories: `repositories`, one row a repository — its name, label, owner account or owner unit,
     path, node,
-    support count, null for `auto`, prefix documents, preamble, rules folder, dev command, pinned provider
+    prefix documents, preamble, rules folder, dev command, pinned provider
     and model or none, whether it is an umbrella, whether it takes host work, one row at most, and the sampling a run on a pinned registration is sent (`docs/repositories.md`,
     「What a repository row holds」); `repository_node_checkouts`, its checkouts on the work nodes; and
-    `support_checkouts`, the support checkouts a repository set to `auto` has made, each its repository,
-    slot and when it was recorded (`docs/worker-slots.md`, 「Growing a checkout at a launch」);
+    `support_checkouts`, the support checkouts a repository's launches have made, each its repository,
+    slot and when it was recorded (`docs/worker-slots.md`, 「A checkout for every launch」);
   - what ran: `agent_log`, `agent_executions`, `execution_attempts`, `branch_agents` and `session_resets`,
     each naming the supervisor or the role and path a line, an execution or a reset is of;
   - the sessions roles keep: `role_sessions`, one row a session a role's run opened — the role, the path,

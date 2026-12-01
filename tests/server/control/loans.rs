@@ -1,8 +1,9 @@
 //! Checkouts lent to a job (docs/worker-slots.md, 「A checkout lent to a job」, 「Loans across a job's review」):
-//! a launch lending each repository its item names on the job's branch and naming them in its prompt, a launch
-//! waiting while one is busy and going on once it frees, the loans standing through a review round, a paused job
-//! parking them and taking them again, the bound of checkouts one job holds, and `bmo job borrow --wait` waiting
-//! for a checkout instead of being refused.
+//! a launch lending a support checkout of each repository its item names on the job's branch and naming them in
+//! its prompt, a launch waiting while a checkout standing on the job's branch is held and going on once it frees,
+//! the loans standing through a review round, a paused job parking them and taking them again, the bound of
+//! checkouts one job holds, a base never lent, and `bmo job borrow --wait` waiting for the checkout on the job's
+//! branch instead of being refused.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -19,7 +20,7 @@ use serde_json::json;
 
 use crate::support::git::{at, git};
 use crate::support::grounds::seeded_with;
-use crate::support::rows::repository;
+use crate::support::rows::{repository, supports};
 use crate::support::scratch::Scratch;
 use crate::support::stand_in::StandIn;
 use crate::support::{binary, standing};
@@ -43,6 +44,17 @@ fn made_repository(path: &Path) {
   std::fs::write(path.join("README.md"), "base\n").unwrap();
   git(&["-C", &here, "add", "."]);
   git(&["-C", &here, "commit", "--quiet", "--message", "base"]);
+}
+
+// The repository's support worktree at slot 2, made on the branch given and recorded, as an earlier loan of that
+// branch would have left it: the one checkout git lets take the branch.
+async fn on_branch(scratch: &Scratch, name: &str, base: &Path, branch: &str) -> String {
+  let support = format!("{}-w2", at(base));
+
+  git(&["-C", &at(base), "worktree", "add", "--quiet", "-b", branch, &support]);
+  supports(scratch.db(), name, 1).await;
+
+  support
 }
 
 // A job working in the checkout `helper`, of the item given, in the state given, its item naming the repositories
@@ -134,8 +146,9 @@ async fn a_launch_lends_each_repository_its_item_names_on_the_job_s_branch_and_n
   made_repository(&web);
   made_repository(&ui);
   repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
-  repository(scratch.db(), "web", &at(&web), &[("support_count", 0i64.into())]).await;
-  repository(scratch.db(), "ui", &at(&ui), &[("support_count", 1i64.into())]).await;
+  repository(scratch.db(), "web", &at(&web), &[]).await;
+  repository(scratch.db(), "ui", &at(&ui), &[]).await;
+  supports(scratch.db(), "ui", 1).await;
   job(&scratch, 21, 210, "starting", Some("web,ui")).await;
 
   let sessions = StandIn::answering(&[("Done.", "s-1")]);
@@ -145,11 +158,12 @@ async fn a_launch_lends_each_repository_its_item_names_on_the_job_s_branch_and_n
     .unwrap()
     .expect("the turn's end");
 
-  // The base checkout of the one, and the other's support worktree, made for the loan, each on the job's branch.
-  let support = format!("{}-w2", at(&ui));
+  // A support worktree of each, the one recorded already and the other's made for the loan, each on the job's
+  // branch.
+  let (web_support, support) = (format!("{}-w2", at(&web)), format!("{}-w2", at(&ui)));
 
-  assert_eq!(lent_to(&scratch, 21).await, vec!["ui-w2".to_owned(), "web".to_owned()]);
-  assert_eq!(standing_branch(&at(&web)).as_deref(), Some("work/210"));
+  assert_eq!(lent_to(&scratch, 21).await, vec!["ui-w2".to_owned(), "web-w2".to_owned()]);
+  assert_eq!(standing_branch(&web_support).as_deref(), Some("work/210"));
   assert_eq!(standing_branch(&support).as_deref(), Some("work/210"));
 
   // The turn's prompt opens, under its title, with each lent repository, its path and its branch, and the job
@@ -158,7 +172,7 @@ async fn a_launch_lends_each_repository_its_item_names_on_the_job_s_branch_and_n
   let prompt = &turns[0].2;
 
   assert!(prompt.starts_with("# item 210\n\n## Checkouts lent to this job\n"), "{prompt}");
-  assert!(prompt.contains(&format!("- `web`: `{}`, on `work/210`", at(&web))), "{prompt}");
+  assert!(prompt.contains(&format!("- `web`: `{web_support}`, on `work/210`")), "{prompt}");
   assert!(prompt.contains(&format!("- `ui`: `{support}`, on `work/210`")), "{prompt}");
 
   let kept: String = store::one(scratch.db(), r#"SELECT "prompt" FROM "jobs" WHERE "id" = 21"#, vec![])
@@ -171,8 +185,10 @@ async fn a_launch_lends_each_repository_its_item_names_on_the_job_s_branch_and_n
   assert!(kept.contains("## Checkouts lent to this job"), "{kept}");
 }
 
+// A checkout already standing on the job's branch is the only one git lets the loan take, so while another job
+// holds it the launch waits, taking none of its loans, and goes on once it frees.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_launch_waits_while_a_repository_it_names_is_busy_taking_none_and_goes_on_once_it_frees() {
+async fn a_launch_waits_while_its_branch_stands_in_a_held_checkout_taking_none_and_goes_on_once_it_frees() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = Arc::new(seeded_with(scratch.db(), home.path(), &Default::default()).await);
@@ -181,10 +197,11 @@ async fn a_launch_waits_while_a_repository_it_names_is_busy_taking_none_and_goes
   made_repository(&web);
   made_repository(&ui);
   repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
-  repository(scratch.db(), "web", &at(&web), &[("support_count", 0i64.into())]).await;
-  repository(scratch.db(), "ui", &at(&ui), &[("support_count", 0i64.into())]).await;
+  repository(scratch.db(), "web", &at(&web), &[]).await;
+  repository(scratch.db(), "ui", &at(&ui), &[]).await;
   job(&scratch, 22, 220, "starting", Some("ui,web")).await;
-  holding(&scratch, 30, "web").await;
+  on_branch(&scratch, "web", &web, "work/220").await;
+  holding(&scratch, 30, "web-w2").await;
 
   let lending = {
     let ground = ground.clone();
@@ -223,7 +240,7 @@ async fn a_launch_waits_while_a_repository_it_names_is_busy_taking_none_and_goes
     .expect("lent");
 
   assert_eq!(lent.len(), 2);
-  assert_eq!(lent_to(&scratch, 22).await, vec!["ui".to_owned(), "web".to_owned()]);
+  assert_eq!(lent_to(&scratch, 22).await, vec!["ui-w2".to_owned(), "web-w2".to_owned()]);
   assert_eq!(held_for(&scratch, 22).await, None);
 }
 
@@ -237,37 +254,38 @@ async fn loans_stand_through_a_review_round_and_a_paused_job_parks_them_and_take
   made_repository(&web);
   made_repository(&ui);
   repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
-  repository(scratch.db(), "web", &at(&web), &[("support_count", 0i64.into())]).await;
-  repository(scratch.db(), "ui", &at(&ui), &[("support_count", 1i64.into())]).await;
+  repository(scratch.db(), "web", &at(&web), &[]).await;
+  repository(scratch.db(), "ui", &at(&ui), &[]).await;
+  supports(scratch.db(), "ui", 1).await;
   job(&scratch, 23, 230, "running", Some("web,ui")).await;
 
   lend_job(&ground, 23).await.unwrap().expect("lent");
 
-  let support = format!("{}-w2", at(&ui));
+  let (web_support, support) = (format!("{}-w2", at(&web)), format!("{}-w2", at(&ui)));
 
-  std::fs::write(web.join("notes.md"), "the job's work\n").unwrap();
+  std::fs::write(Path::new(&web_support).join("notes.md"), "the job's work\n").unwrap();
   std::fs::write(Path::new(&support).join("README.md"), "changed\n").unwrap();
 
   // A review round keeps every loan.
   scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 23"#, vec![]).await;
   release_ended(scratch.db()).await.unwrap();
 
-  assert_eq!(lent_to(&scratch, 23).await, vec!["ui-w2".to_owned(), "web".to_owned()]);
+  assert_eq!(lent_to(&scratch, 23).await, vec!["ui-w2".to_owned(), "web-w2".to_owned()]);
 
-  // Paused, the job gives them back: each parked on its branch, the base put back on main, the worktree left on
-  // the branch.
+  // Paused, the job gives them back: what each held open parked on its branch, and each worktree left on the
+  // branch.
   scratch.run(r#"UPDATE "jobs" SET "review_parked" = true WHERE "id" = 23"#, vec![]).await;
   release_ended(scratch.db()).await.unwrap();
 
   assert!(lent_to(&scratch, 23).await.is_empty());
-  assert_eq!(standing_branch(&at(&web)).as_deref(), Some("main"));
-  assert!(!web.join("notes.md").exists(), "the work is parked off main");
-  assert!(git(&["-C", &at(&web), "log", "-1", "--format=%s", "work/230"]).starts_with("Park "));
-  assert_eq!(standing_branch(&support).as_deref(), Some("work/230"));
-  assert_eq!(git(&["-C", &support, "status", "--porcelain"]), "");
 
-  // Taken up again, it is lent the same worktree, which still stands on its branch, and the base again on the
-  // branch its work was parked on.
+  for worktree in [&web_support, &support] {
+    assert_eq!(standing_branch(worktree).as_deref(), Some("work/230"), "{worktree}");
+    assert_eq!(git(&["-C", worktree, "status", "--porcelain"]), "", "{worktree}");
+    assert!(git(&["-C", worktree, "log", "-1", "--format=%s"]).starts_with("Park "), "{worktree}");
+  }
+
+  // Taken up again, it is lent the same worktrees, which still stand on its branch with its work.
   scratch
     .run(
       r#"UPDATE "jobs" SET "review_parked" = false, "state" = 'running' WHERE "id" = 23"#,
@@ -278,9 +296,11 @@ async fn loans_stand_through_a_review_round_and_a_paused_job_parks_them_and_take
   let lent = lend_job(&ground, 23).await.unwrap().expect("lent again");
 
   assert!(lent.iter().all(|lent| lent.fresh));
-  assert_eq!(lent_to(&scratch, 23).await, vec!["ui-w2".to_owned(), "web".to_owned()]);
-  assert_eq!(standing_branch(&at(&web)).as_deref(), Some("work/230"));
-  assert_eq!(std::fs::read_to_string(web.join("notes.md")).unwrap(), "the job's work\n");
+  assert_eq!(lent_to(&scratch, 23).await, vec!["ui-w2".to_owned(), "web-w2".to_owned()]);
+  assert_eq!(
+    std::fs::read_to_string(Path::new(&web_support).join("notes.md")).unwrap(),
+    "the job's work\n"
+  );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -290,7 +310,7 @@ async fn a_job_is_lent_no_checkout_past_its_bound() {
   let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
 
   repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
-  repository(scratch.db(), "web", &at(&home.path().join("web")), &[("support_count", 0i64.into())]).await;
+  repository(scratch.db(), "web", &at(&home.path().join("web")), &[]).await;
   job(&scratch, 24, 240, "running", None).await;
 
   // Its own checkout and every loan but one already held.
@@ -309,14 +329,16 @@ async fn a_job_is_lent_no_checkout_past_its_bound() {
   let refused = match borrower.lend(&ground, &known, "web").await {
     Err(refused) => refused,
     Ok(Lending::Lent(lent)) => panic!("lent {} past the bound", lent.checkout.name),
-    Ok(Lending::Busy(why)) => panic!("busy rather than refused: {why}"),
+    Ok(Lending::Busy(_, why)) => panic!("busy rather than refused: {why}"),
   };
 
   assert_eq!(refused.code.as_deref(), Some("too-many-checkouts"), "{}", refused.error);
 }
 
+// A base on this machine is never lent, so a person's edit open in it is never taken: the loan is a support
+// checkout of its own, and the base stays on main with the edit as it stood.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_checkout_standing_on_main_with_something_open_is_somebody_s_work_and_is_not_lent() {
+async fn a_base_is_never_lent_and_a_loan_is_a_support_checkout_of_its_own() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
@@ -324,19 +346,21 @@ async fn a_checkout_standing_on_main_with_something_open_is_somebody_s_work_and_
 
   made_repository(&web);
   repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
-  repository(scratch.db(), "web", &at(&web), &[("support_count", 0i64.into())]).await;
+  repository(scratch.db(), "web", &at(&web), &[]).await;
   job(&scratch, 25, 250, "running", None).await;
   std::fs::write(web.join("draft.md"), "a person's edit\n").unwrap();
 
   let borrower = Borrower::of_job(&ground, 25).await.unwrap().unwrap();
   let known = workers(scratch.db()).await.unwrap();
+  let lent = match borrower.lend(&ground, &known, "web").await {
+    Ok(Lending::Lent(lent)) => lent,
+    Ok(Lending::Busy(_, why)) => panic!("busy: {why}"),
+    Err(refused) => panic!("refused: {}", refused.error),
+  };
 
-  assert!(matches!(borrower.lend(&ground, &known, "web").await, Ok(Lending::Busy(_))));
+  assert_eq!(lent.checkout.name, "web-w2");
   assert_eq!(standing_branch(&at(&web)).as_deref(), Some("main"));
-
-  std::fs::remove_file(web.join("draft.md")).unwrap();
-
-  assert!(matches!(borrower.lend(&ground, &known, "web").await, Ok(Lending::Lent(_))));
+  assert!(web.join("draft.md").exists());
 }
 
 // A process the test started, taken down where the test ends before it does.
@@ -349,6 +373,8 @@ impl Drop for Started {
   }
 }
 
+// A borrowing whose branch stands in a checkout another job holds waits for that checkout, saying so, and is lent
+// it once it frees.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_checkout_frees() {
   let scratch = Scratch::new().await;
@@ -360,7 +386,7 @@ async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_chec
   std::fs::create_dir_all(&data).unwrap();
   made_repository(&other);
   repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
-  repository(scratch.db(), "other", &at(&other), &[("support_count", 0i64.into())]).await;
+  repository(scratch.db(), "other", &at(&other), &[]).await;
 
   // The server answers a waiting borrowing within a tenth of a second, so the verb says it still waits at once.
   let server = standing::stand_server_with(
@@ -373,7 +399,10 @@ async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_chec
 
   // The jobs run from here on: one standing as the server starts, with no run behind it, is reaped.
   job(&scratch, 3, 41, "running", None).await;
-  holding(&scratch, 4, "other").await;
+
+  let support = on_branch(&scratch, "other", &other, "work/41").await;
+
+  holding(&scratch, 4, "other-w2").await;
 
   let mut borrowing = std::process::Command::new(binary::path("bmo-agency"));
 
@@ -420,7 +449,7 @@ async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_chec
     }
   }
 
-  assert!(lent.as_deref().is_some_and(|line| line.contains(&at(&other))), "{lent:?}");
+  assert!(lent.as_deref().is_some_and(|line| line.contains(&support)), "{lent:?}");
 
   let mut ended = None;
 
@@ -435,5 +464,5 @@ async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_chec
   }
 
   assert_eq!(ended.and_then(|status| status.code()), Some(0));
-  assert_eq!(standing_branch(&at(&other)).as_deref(), Some("work/41"));
+  assert_eq!(standing_branch(&support).as_deref(), Some("work/41"));
 }

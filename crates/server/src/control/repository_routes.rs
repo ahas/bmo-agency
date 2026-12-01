@@ -5,9 +5,7 @@
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use bmo_agency_client::SupportCount;
 use policy::roles::ROLES;
-use policy::workers::WORKERS;
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde_json::{Value, json};
 use store::{all, run};
@@ -87,7 +85,6 @@ pub async fn view(ground: &Ground, repository: &Repository) -> Result<Value, Ref
     "ownerUnit": repository.owner_unit,
     "path": repository.path,
     "nodeName": repository.node,
-    "supportCount": repository.support_count,
     "prefixDocuments": repository.prefix_documents,
     "preamble": repository.preamble,
     "rules": repository.rules,
@@ -335,7 +332,6 @@ struct Fields {
   label: Option<Option<String>>,
   path: Option<String>,
   node: Option<Option<String>>,
-  support_count: Option<SupportCount>,
   prefix_documents: Option<Vec<String>>,
   preamble: Option<Option<String>>,
   rules: Option<Option<String>>,
@@ -346,14 +342,11 @@ struct Fields {
   downgrade_heal: Option<bool>,
 }
 
-// Why an umbrella would hold checkouts beside its one, or nothing: it takes no support checkouts and no node
-// checkouts, so its one checkout's lock runs one job at a time (docs/worker-slots.md, 「An umbrella repository」).
-fn umbrella_refusal(umbrella: bool, support: SupportCount, node_checkouts: bool) -> Result<(), Refused> {
-  if umbrella && (support.stored() != Some(0) || node_checkouts) {
-    return Err(bad(
-      "umbrella",
-      "An umbrella takes no support checkouts and no node checkouts: its support count is 0.",
-    ));
+// Why an umbrella would hold node checkouts, or nothing: its jobs all stand in its one folder on this machine
+// (docs/worker-slots.md, 「An umbrella repository」).
+fn umbrella_refusal(umbrella: bool, node_checkouts: bool) -> Result<(), Refused> {
+  if umbrella && node_checkouts {
+    return Err(bad("umbrella", "An umbrella takes no node checkouts."));
   }
 
   Ok(())
@@ -384,25 +377,6 @@ impl Fields {
       match path.as_str().map(str::trim).filter(|path| !path.is_empty()) {
         Some(path) => fields.path = Some(path.to_owned()),
         None => return Err(bad("path", "A repository's path is its base checkout's directory.")),
-      }
-    }
-
-    if let Some(count) = body.get("supportCount") {
-      let most = WORKERS.support_most;
-      let judged = match serde_json::from_value::<SupportCount>(count.clone()) {
-        Ok(SupportCount::Count(count)) => (0..=most).contains(&count).then_some(SupportCount::Count(count)),
-        Ok(grown) => Some(grown),
-        Err(_) => None,
-      };
-
-      match judged {
-        Some(count) => fields.support_count = Some(count),
-        None => {
-          return Err(bad(
-            "supportCount",
-            format!("A support count is \"auto\" or a whole number from 0 to {most}."),
-          ));
-        }
       }
     }
 
@@ -499,29 +473,20 @@ impl Route for RepositoryCreate {
     let path = fields.path.clone().ok_or_else(|| bad("path", "A repository names its path."))?;
     let pin = fields.pin.clone().flatten();
     let umbrella = fields.umbrella.unwrap_or(false);
-    // An umbrella naming no support count takes none (docs/api.md, 「repositories, prefix-checks and
-    // room-holdings」).
-    let support =
-      fields
-        .support_count
-        .unwrap_or(if umbrella { SupportCount::Count(0) } else { SupportCount::AUTO });
     let now = now_ms();
-
-    umbrella_refusal(umbrella, support, false)?;
 
     run(
       call.store(),
-      r#"INSERT INTO "repositories" ("name", "label", "owner_account", "path", "node", "support_count",
+      r#"INSERT INTO "repositories" ("name", "label", "owner_account", "path", "node",
            "prefix_documents", "preamble", "prompts", "dev_command", "pinned_provider", "pinned_model", "downgrade_heal",
            "created_at", "updated_at", "umbrella", "owner_unit")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16)"#,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15)"#,
       vec![
         name.clone().into(),
         fields.label.clone().flatten().into(),
         owner.into(),
         path.into(),
         fields.node.clone().flatten().into(),
-        support.stored().into(),
         serde_json::to_string(&fields.prefix_documents.clone().unwrap_or_default()).map_err(Refused::failed)?.into(),
         fields.preamble.clone().flatten().into(),
         fields.rules.clone().flatten().into(),
@@ -610,7 +575,7 @@ impl Route for RepositoryChange {
       .is_some(),
     };
 
-    umbrella_refusal(umbrella, fields.support_count.unwrap_or(held.support_count), keeps_node_checkouts)?;
+    umbrella_refusal(umbrella, keeps_node_checkouts)?;
 
     let node_checkouts = match &node_checkouts {
       Some(asked) => {
@@ -673,16 +638,15 @@ impl Route for RepositoryChange {
 
     run(
       call.store(),
-      r#"UPDATE "repositories" SET "label" = $2, "path" = $3, "node" = $4, "support_count" = $5,
-           "prefix_documents" = $6, "preamble" = $7, "prompts" = $8, "dev_command" = $9, "pinned_provider" = $10,
-           "pinned_model" = $11, "downgrade_heal" = $12, "updated_at" = $13, "umbrella" = $14
+      r#"UPDATE "repositories" SET "label" = $2, "path" = $3, "node" = $4,
+           "prefix_documents" = $5, "preamble" = $6, "prompts" = $7, "dev_command" = $8, "pinned_provider" = $9,
+           "pinned_model" = $10, "downgrade_heal" = $11, "updated_at" = $12, "umbrella" = $13
          WHERE "name" = $1"#,
       vec![
         name.clone().into(),
         fields.label.clone().unwrap_or(held.label.clone()).into(),
         fields.path.clone().unwrap_or(held.path.clone()).into(),
         fields.node.clone().unwrap_or(held.node.clone()).into(),
-        fields.support_count.unwrap_or(held.support_count).stored().into(),
         serde_json::to_string(&fields.prefix_documents.clone().unwrap_or(held.prefix_documents.clone()))
           .map_err(Refused::failed)?
           .into(),

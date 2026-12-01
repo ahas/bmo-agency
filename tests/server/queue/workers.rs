@@ -1,5 +1,5 @@
 //! The checkouts jobs work in, as the repositories hold them (docs/worker-slots.md): each repository's base
-//! followed by the support worktrees its count asks for and the checkouts it keeps on the nodes, none beside
+//! followed by the support checkouts its launches recorded and the checkouts it keeps on the nodes, none beside
 //! them, a checkout read back to its repository, and a name a caller gives read as it stands now, an earlier one
 //! by its rename (docs/api.md, 「assignments and jobs」).
 
@@ -10,13 +10,19 @@ use agency_server::repositories::renamed;
 use crate::support::scratch::Scratch;
 
 #[tokio::test]
-async fn a_repositorys_support_worktrees_follow_its_count_and_its_node_checkouts_follow_them() {
+async fn a_repositorys_recorded_support_checkouts_follow_its_base_and_its_node_checkouts_follow_them() {
   let scratch = Scratch::new().await;
 
   scratch
     .run(
-      r#"INSERT INTO "repositories" ("name", "label", "path", "support_count", "created_at", "updated_at")
-         VALUES ('infra', 'Infra', '/repos/infra', 2, 0, 0)"#,
+      r#"INSERT INTO "repositories" ("name", "label", "path", "created_at", "updated_at")
+         VALUES ('infra', 'Infra', '/repos/infra', 0, 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "support_checkouts" ("repository", "slot", "made_at") VALUES ('infra', 2, 0), ('infra', 3, 0)"#,
       vec![],
     )
     .await;
@@ -57,7 +63,7 @@ fn checkout(name: &str, support_of: Option<&str>, node: Option<&str>) -> Worker 
 }
 
 #[test]
-fn a_borrow_takes_a_support_worktree_first_the_base_last_and_only_on_its_own_machine() {
+fn a_borrow_takes_a_support_checkout_never_a_base_here_and_only_on_its_own_machine() {
   let known = [
     checkout("other", None, None),
     checkout("other-w2", Some("other"), None),
@@ -68,7 +74,7 @@ fn a_borrow_takes_a_support_worktree_first_the_base_last_and_only_on_its_own_mac
     candidates(&known, "other", node).iter().map(|checkout| checkout.name.clone()).collect()
   };
 
-  assert_eq!(names(None), ["other-w2", "other"]);
+  assert_eq!(names(None), ["other-w2"]);
   assert_eq!(names(Some("n1")), ["other-n1"]);
   assert!(candidates(&known, "nobody", None).is_empty());
 }

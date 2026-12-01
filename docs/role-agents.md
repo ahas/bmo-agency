@@ -287,7 +287,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   unless that job's item already carries a close that merged its commit (below). That is the whole rule, and
   one reading of it answers every place that asks: the queue's standing and the idle agent's notice
   (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」), a job's
-  launch and a support checkout's growth (`docs/repositories.md`, 「An agent an item names」;
+  launch (`docs/repositories.md`, 「An agent an item names」;
   `docs/worker-slots.md`), each reading the jobs' rows and the slot requests as they stand at that moment.
   What an agent carries at work is its jobs whose turn is on the model and the slot requests let in on it that
   no job owns, each counted once, and any run but a job's is at work for as long as its request stands active;

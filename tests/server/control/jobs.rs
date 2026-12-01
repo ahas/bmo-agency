@@ -14,7 +14,7 @@ use harness_providers::ARCHIVE_PROVIDERS;
 use serde_json::{Value, json};
 
 use crate::support::binary;
-use crate::support::rows::repository;
+use crate::support::rows::{repository, supports};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -150,13 +150,7 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   signed_in(&login);
   std::fs::create_dir_all(home.path().join("helper")).unwrap();
   tool_host(&host);
-  repository(
-    scratch.db(),
-    "helper",
-    &home.path().join("helper").to_string_lossy(),
-    &[("support_count", 0i64.into())],
-  )
-  .await;
+  repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
   scratch
     .run(
@@ -241,17 +235,6 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   assert!(refused["error"].as_str().unwrap().ends_with(": helper"), "{refused}");
 
   let assignment = assigned(port, token, 41).await;
-
-  // The repository's one checkout is held now, so another item waits for it to come free.
-  let (status, refused) = post(
-    port,
-    token,
-    "/assignments",
-    json!({ "itemId": 42, "holderName": "harness", "assigneeName": "helper", "item": item() }),
-  )
-  .await;
-
-  assert_eq!((status, refused["code"].as_str()), (422, Some("no-worker-free")), "{refused}");
 
   // An item naming no agent, or `auto`, is refused before any road is asked, nothing written and the assignment
   // left held, its sentence listing the agents of the role it would run as for its supervisor to name one.
@@ -422,17 +405,27 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
     scratch
       .count(
         r#"SELECT COUNT(*) FROM "role_slot_requests" WHERE "role" = 'worker' AND "source" = 'job'
-             AND "place_key" = 'helper' AND "owner" = $1 AND "state" = 'released'"#,
+             AND "place_key" = 'helper-w2' AND "owner" = $1 AND "state" = 'released'"#,
         vec![format!("job-{id}").into()],
       )
       .await,
     1
   );
 
-  // The end released the assignment, so the same worker is held for the next item.
+  // The end released the assignment, so the checkout it gave back is held for the next item.
   assert_eq!(get(port, token, &format!("/assignments/{assignment}")).await.1["state"], "released");
 
-  let next = assigned(port, token, 42).await;
+  let (status, next) = post(
+    port,
+    token,
+    "/assignments",
+    json!({ "itemId": 42, "holderName": "harness", "assigneeName": "helper", "item": item() }),
+  )
+  .await;
+
+  assert_eq!((status, next["workerName"].as_str()), (201, Some("helper-w2")), "{next}");
+
+  let next = next["id"].as_i64().unwrap();
 
   // The agent is free and its road answers, but a request ahead in the line asks for that agent: the next job
   // is written waiting for it, and its launch's answer names the wait before its first turn has asked
@@ -690,9 +683,10 @@ fn session_host(socket: &std::path::Path) {
 }
 
 // A job's program holds no control token and no port: it borrows with its own session token, the server reading
-// whose it is from the tool host, on the port the deployment's settings under its data root name.
+// whose it is from the tool host, on the port the deployment's settings under its data root name. The loan is a
+// support checkout of the repository, held in the job's name until the job no longer runs.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_borrows_a_free_checkout_with_its_session_token_until_it_no_longer_runs() {
+async fn a_job_borrows_a_support_checkout_with_its_session_token_until_it_no_longer_runs() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -790,7 +784,10 @@ async fn a_job_borrows_a_free_checkout_with_its_session_token_until_it_no_longer
   let (code, out, said) = borrow(Some("job-3"), "other", &own);
 
   assert_eq!(code, Some(0), "{said}");
-  assert!(out.contains(&other), "it prints where the checkout stands: {out}");
+  assert!(
+    out.contains(&format!("{other}-w2")),
+    "it prints where the support checkout stands: {out}"
+  );
 
   let (code, out, said) = borrow(Some("job-3"), "other", &[("AGENCY_CONTROL_TOKEN", token)]);
 
@@ -800,7 +797,8 @@ async fn a_job_borrows_a_free_checkout_with_its_session_token_until_it_no_longer
     "asked twice, with the control token, the same checkout: {out}"
   );
 
-  let ask = json!({ "itemId": 50, "holderName": "harness", "assigneeName": "other", "item": { "id": 50 } });
+  let ask =
+    json!({ "itemId": 50, "holderName": "harness", "assigneeName": "other-w2", "item": { "id": 50 } });
   let (status, _) = post(port, "job-token", "/assignments", ask.clone()).await;
 
   assert_eq!(status, 401, "a session token reaches no route that does not take one");
@@ -809,15 +807,19 @@ async fn a_job_borrows_a_free_checkout_with_its_session_token_until_it_no_longer
 
   assert_eq!(
     (status, refused["code"].as_str()),
-    (422, Some("no-worker-free")),
-    "held while the job runs"
+    (422, Some("checkout-held")),
+    "held while the job runs: {refused}"
   );
 
   scratch.run(r#"UPDATE "jobs" SET "state" = 'ended' WHERE "id" = 3"#, vec![]).await;
 
   let (status, taken) = post(port, token, "/assignments", ask).await;
 
-  assert_eq!(status, 201, "the loan ended with the job: {taken}");
+  assert_eq!(
+    (status, taken["workerName"].as_str()),
+    (201, Some("other-w2")),
+    "the loan ended with the job: {taken}"
+  );
 }
 
 // A job a harness ends with nothing to say frees its worker as surely as one that left a report: the end
@@ -865,7 +867,7 @@ async fn a_job_that_ends_with_no_report_frees_its_worker() {
 }
 
 // An ask for the same item by the same holder answers the hold it already stands in, so a lost answer
-// asked again is no busy worker and opens no second hold.
+// asked again opens no second hold.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_assign_for_the_same_item_and_holder_answers_the_standing_hold() {
   let scratch = Scratch::new().await;
@@ -874,13 +876,7 @@ async fn an_assign_for_the_same_item_and_holder_answers_the_standing_hold() {
   let token = "secret";
 
   std::fs::create_dir_all(&data).unwrap();
-  repository(
-    scratch.db(),
-    "helper",
-    &home.path().join("helper").to_string_lossy(),
-    &[("support_count", 0i64.into())],
-  )
-  .await;
+  repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
@@ -903,72 +899,44 @@ async fn an_assign_for_the_same_item_and_holder_answers_the_standing_hold() {
       .await,
     1
   );
-
-  // The hold still owns its worker: another item waits for it.
-  let (status, refused) = post(
-    port,
-    token,
-    "/assignments",
-    json!({ "itemId": 42, "holderName": "harness", "assigneeName": "helper", "item": item() }),
-  )
-  .await;
-
-  assert_eq!((status, refused["code"].as_str()), (422, Some("no-worker-free")), "{refused}");
 }
 
-// An assignment naming a repository takes any free checkout of it, a support worktree where the base is held, and
-// is refused only once every one is; one naming a checkout takes that checkout alone.
+// An assignment naming one checkout takes that checkout alone, even with a lower one free, and is refused,
+// naming it, while something holds it.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_assign_naming_a_repository_takes_any_free_checkout_of_it() {
+async fn an_assign_naming_a_checkout_takes_that_one_alone_and_is_refused_while_it_is_held() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
   let token = "secret";
 
   std::fs::create_dir_all(&data).unwrap();
-  repository(
-    scratch.db(),
-    "helper",
-    &home.path().join("helper").to_string_lossy(),
-    &[("support_count", 1i64.into())],
-  )
-  .await;
+  repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  supports(scratch.db(), "helper", 2).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let ask = |id: i64, assignee: &str| json!({ "itemId": id, "holderName": "harness", "assigneeName": assignee, "item": item() });
-  let (status, base) = post(port, token, "/assignments", ask(61, "helper")).await;
-
-  assert_eq!((status, base["workerName"].as_str()), (201, Some("helper")), "{base}");
-
-  let (status, support) = post(port, token, "/assignments", ask(62, "helper")).await;
+  let (status, named) = post(port, token, "/assignments", ask(61, "helper-w3")).await;
 
   assert_eq!(
-    (status, support["workerName"].as_str()),
-    (201, Some("helper-w2")),
-    "the base held: {support}"
+    (status, named["workerName"].as_str()),
+    (201, Some("helper-w3")),
+    "the checkout named, though a lower one is free: {named}"
   );
 
-  let (status, refused) = post(port, token, "/assignments", ask(63, "helper")).await;
+  let (status, refused) = post(port, token, "/assignments", ask(62, "helper-w3")).await;
 
   assert_eq!(
     (status, refused["code"].as_str()),
-    (422, Some("no-worker-free")),
-    "every checkout held: {refused}"
-  );
-
-  let (status, refused) = post(port, token, "/assignments", ask(64, "helper-w2")).await;
-
-  assert_eq!(
-    (status, refused["code"].as_str()),
-    (422, Some("no-worker-free")),
+    (422, Some("checkout-held")),
     "the named checkout held: {refused}"
   );
+  assert!(refused["error"].as_str().unwrap_or_default().contains("helper-w3"), "{refused}");
 }
 
 // An assignment naming no assignee goes where its item goes: the repository the item it hands over names, else the
-// repository marked to take host work, and never a checkout of another repository, even one standing first and
-// free; with no repository marked, an item naming none is refused with the change that marks one.
+// repository marked to take host work, and never a checkout of another repository, even one standing first; with no repository marked, an item naming none is refused with the change that marks one.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
   let scratch = Scratch::new().await;
@@ -979,13 +947,8 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
   std::fs::create_dir_all(&data).unwrap();
 
   for (name, host) in [("alpha", 0i64), ("helper", 0), ("tree", 1)] {
-    repository(
-      scratch.db(),
-      name,
-      &home.path().join(name).to_string_lossy(),
-      &[("support_count", 0i64.into()), ("host", host.into())],
-    )
-    .await;
+    repository(scratch.db(), name, &home.path().join(name).to_string_lossy(), &[("host", host.into())])
+      .await;
   }
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
@@ -1001,7 +964,7 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
   };
   let (status, held) = post(port, token, "/assignments", going_to(81, Some("helper"))).await;
 
-  assert_eq!((status, held["workerName"].as_str()), (201, Some("helper")), "{held}");
+  assert_eq!((status, held["repositoryName"].as_str()), (201, Some("helper")), "{held}");
 
   let (status, again) = post(port, token, "/assignments", going_to(81, Some("helper"))).await;
 
@@ -1009,14 +972,10 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
 
   let (status, held) = post(port, token, "/assignments", going_to(82, None)).await;
 
-  assert_eq!((status, held["workerName"].as_str()), (201, Some("tree")), "{held}");
-
-  let (status, refused) = post(port, token, "/assignments", going_to(83, None)).await;
-
-  assert_eq!((status, refused["code"].as_str()), (422, Some("no-worker-free")), "{refused}");
+  assert_eq!((status, held["repositoryName"].as_str()), (201, Some("tree")), "{held}");
   assert_eq!(
     scratch
-      .count(r#"SELECT COUNT(*) FROM "assignments" WHERE "worker_name" = 'alpha'"#, vec![])
+      .count(r#"SELECT COUNT(*) FROM "assignments" WHERE "worker_name" LIKE 'alpha%'"#, vec![])
       .await,
     0,
     "no ask took another repository's checkout"
@@ -1046,13 +1005,14 @@ async fn a_hold_its_item_was_asked_for_again_after_is_released() {
 
   for name in ["helper", "other"] {
     repository(scratch.db(), name, &home.path().join(name).to_string_lossy(), &[]).await;
+    supports(scratch.db(), name, 1).await;
   }
 
   scratch
     .run(
       r#"INSERT INTO "assignments" ("item_id", "holder_name", "worker_name", "state", "created_at", "changed_at")
-         VALUES (70, 'left', 'helper', 'held', 0, 0), (72, 'left', 'other', 'held', 0, 0),
-                (72, 'harness', 'helper', 'released', 1, 1)"#,
+         VALUES (70, 'left', 'helper-w2', 'held', 0, 0), (72, 'left', 'other-w2', 'held', 0, 0),
+                (72, 'harness', 'helper-w2', 'released', 1, 1)"#,
       vec![],
     )
     .await;
@@ -1070,13 +1030,14 @@ async fn a_hold_its_item_was_asked_for_again_after_is_released() {
   );
 
   let ask = |id: i64, assignee: &str| json!({ "itemId": id, "holderName": "harness", "assigneeName": assignee, "item": item() });
+  // Each repository's one recorded checkout is taken again, its stale hold let go, rather than a new one made.
   let (status, taken) = post(port, token, "/assignments", ask(70, "helper")).await;
 
-  assert_eq!((status, taken["workerName"].as_str()), (201, Some("helper")), "{taken}");
+  assert_eq!((status, taken["workerName"].as_str()), (201, Some("helper-w2")), "{taken}");
 
   let (status, taken) = post(port, token, "/assignments", ask(73, "other")).await;
 
-  assert_eq!((status, taken["workerName"].as_str()), (201, Some("other")), "{taken}");
+  assert_eq!((status, taken["workerName"].as_str()), (201, Some("other-w2")), "{taken}");
 }
 
 // A hold given back frees the worker for the next item.

@@ -19,7 +19,7 @@ use agency_server::places::Ground;
 use harness_providers::Machine;
 use sea_orm::Value;
 
-use crate::support::rows::{repository, supervisor};
+use crate::support::rows::{repository, supervisor, supports};
 use crate::support::scratch::Scratch;
 
 // No line sets the share of its model's window a session compacts at: a chat, an editor, a gate and a
@@ -407,13 +407,10 @@ async fn a_worker_s_claude_run_goes_out_on_the_model_its_pin_names() {
     scratch.db(),
     "helper",
     "/checkouts/helper",
-    &[
-      ("support_count", 1i64.into()),
-      ("pinned_provider", "claude-code".into()),
-      ("pinned_model", "claude-fable-5-1".into()),
-    ],
+    &[("pinned_provider", "claude-code".into()), ("pinned_model", "claude-fable-5-1".into())],
   )
   .await;
+  supports(scratch.db(), "helper", 1).await;
   repository(scratch.db(), "plain", "/checkouts/plain", &[]).await;
 
   let on = |enabled: bool| {
@@ -525,7 +522,8 @@ async fn a_repository_run_opens_on_the_base_chosen_under_its_checkout_key() {
       vec![],
     )
     .await;
-  repository(scratch.db(), "apart", "/work", &[("support_count", 3i64.into())]).await;
+  repository(scratch.db(), "apart", "/work", &[]).await;
+  supports(scratch.db(), "apart", 3).await;
   supervisor(
     scratch.db(),
     "apart",

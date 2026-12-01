@@ -224,7 +224,8 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `agent-unnamed` | Add the label `agent=<name>`, or `model=<model>` with `role=<role>`, from the agents the sentence lists. |
 | `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
 | `steps-unchecked` | Check the steps against the skills and tools it names, then file again with `stepsCheck` set to its mark. |
-| `no-worker-free` | No worker of that repository is free; give the lease back and launch the item when one frees. |
+| `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back and launch the item once the room returns. |
+| `checkout-held` | The checkout the item names, or every checkout of a repository on a node, is at work; give the lease back and launch the item when one frees. |
 | `agent-busy` | The agent already carries its one run at work, as the sentence says; give the lease back and launch the item once the agent is told idle again. |
 | `not-owner` | Only the owner stops a job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |

@@ -16,9 +16,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   - **its path,** the base checkout, the directory its jobs work in, which every add names: agency makes no
     checkout and no directory for a repository; and **its node,** where the base checkout stands on a work
     node that takes jobs rather than here (`docs/work-nodes.md`, 「Which nodes take jobs」);
-  - **its checkouts:** how many support worktrees stand beside the base, `auto` for as many as its launches
-    grow (`docs/worker-slots.md`, 「Growing a checkout at a launch」), and the checkouts it keeps on the
-    work nodes that take jobs, set as one list (`docs/worker-slots.md`, 「Checkouts on the nodes」);
+  - **its node checkouts,** the checkouts it keeps on the work nodes that take jobs, set as one list
+    (`docs/worker-slots.md`, 「Checkouts on the nodes」); the checkouts its jobs work in on this machine are
+    made one for each launch and are no setting (`docs/worker-slots.md`, 「A checkout for every launch」);
   - **its prefix documents,** the paths of the documents a run's prefix carries in this repository, in
     order (`docs/worker-bench.md`, 「Prefix documents」);
   - **its preamble,** the owner's text that stands before every job's prompt in this repository
@@ -35,7 +35,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
     whose own tree its jobs never write and whose job does its work in the checkouts lent to it
     (`docs/worker-slots.md`, 「An umbrella repository」);
   - **whether it takes host work,** off unless set: the one repository an item naming no repository goes to,
-    one row at most marked (`docs/worker-slots.md`, 「Host work」);
+    one row at most marked, which is one added with no directory where host jobs are to start in an empty
+    folder each (`docs/worker-slots.md`, 「Host work」);
   - **its downgrade heal,** on unless the owner turns it off, whether a job that fell to a lower model is
     launched on its own model again (`docs/cache-fallback.md`, 「A repository the owner keeps on its fallen
     model」).
@@ -135,10 +136,11 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   store holds may be named, free choice, and the run holds that role's prompt, bundles, order and cap. An
   item whose work changes a repository's code names `coder`; one that names no role stays `worker`
   (`docs/agent-roles.md`, 「The coder role」).
-- **A job goes out when two things are free:** a slot of its role (`docs/role-slots.md`) and a checkout of
-  its repository (`docs/worker-slots.md`, 「The queue with support checkouts」). Jobs on three repositories
-  whose role has two agents switched on run two at a time, each in its own repository's checkout on its
-  agent's provider and model; the third waits for a slot.
+- **A job goes out when an agent of its role is free** (`docs/role-slots.md`) and the machine has room; it
+  is handed a checkout of its own whatever else runs in its repository (`docs/worker-slots.md`, 「A checkout
+  for every launch」). Jobs on three repositories, or three jobs on one, whose role has two agents switched on
+  run two at a time, each in a checkout of its own on its agent's provider and model; the third waits for an
+  agent.
 - **It runs on the road of the agent its item names, or its launch takes for its model,** and on no other
   agent's (「An agent an item names」 below): that agent's provider, model and effort, let in on that agent
   alone, on the first road of that agent's list that can take it (`docs/role-agents.md`,

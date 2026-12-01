@@ -141,3 +141,16 @@ pub async fn seated_on_order(db: &DatabaseConnection, role: &str) {
   .unwrap();
   settled(db).await;
 }
+
+/// A repository's support checkouts recorded at the first `count` slots from 2, as its launches would have made
+/// them (docs/worker-slots.md, 「A checkout for every launch」).
+pub async fn supports(db: &DatabaseConnection, repository: &str, count: i64) {
+  for slot in 2..2 + count {
+    insert(
+      db,
+      "support_checkouts",
+      vec![("repository", repository.into()), ("slot", slot.into()), ("made_at", 0i64.into())],
+    )
+    .await;
+  }
+}

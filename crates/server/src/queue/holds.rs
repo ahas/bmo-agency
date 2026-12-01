@@ -1,7 +1,7 @@
 //! What holds a checkout now (docs/api.md, 「assignments and jobs」): an assignment `held` or `running`, or a
-//! job at work in it. `POST /assignments`, a job's borrowing and the queue's notices read a checkout as free by
-//! this one reading, and the assignments whose hold has ended are released before any of them reads it. Its
-//! half of jobs at work is what a checkout's dev server and the running workers are read by.
+//! job in it, at work or under review. `POST /assignments`, a job's borrowing and the queue's notices read a
+//! checkout as free by this one reading, and the assignments whose hold has ended are released before any of
+//! them reads it. Its half of jobs at work is what a checkout's dev server and the running workers are read by.
 
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use store::{all, one, run};
@@ -34,10 +34,12 @@ macro_rules! at_work_state {
 
 const AT_WORK: &str = at_work!();
 
-// The checkouts held now, one row a hold: every assignment held or running, and every job at work.
+// The checkouts held now, one row a hold: every assignment held or running, and every job at work or under review,
+// paused or not, since a job keeps its own checkout through every round of its review (docs/worker-slots.md, 「A
+// support checkout after its job」).
 const HOLDING: &str = concat!(
   r#"SELECT "worker_name" FROM "assignments" WHERE "state" IN ('held', 'running') UNION ALL "#,
-  at_work!()
+  r#"SELECT "worker_name" FROM "jobs" WHERE "state" IN ('starting', 'running', 'reviewing')"#
 );
 
 /// The assignments whose hold has ended, released: a running one whose job has ended, one lent to a job that gave

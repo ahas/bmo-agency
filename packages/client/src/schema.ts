@@ -6915,7 +6915,6 @@ export interface components {
             ownerUnit?: number | null;
             path: string;
             nodeName: string | null;
-            supportCount: components["schemas"]["SupportCount"];
             prefixDocuments: string[];
             preamble: string | null;
             rules: string | null;
@@ -6940,16 +6939,6 @@ export interface components {
             samplingSettings: components["schemas"]["SamplingSetting"][];
             checkouts: components["schemas"]["RepositoryCheckout"][];
         };
-        /**
-         * @description SupportCount: how many support checkouts a repository has beside its base: a whole number from 0 to 8, or
-         *     `auto` for as many as its launches grow.
-         */
-        SupportCount: number | components["schemas"]["SupportAuto"];
-        /**
-         * @description SupportAuto: the support count that grows a checkout at a launch that finds every one held.
-         * @enum {string}
-         */
-        SupportAuto: "auto";
         /** @description RepositoryPin: a repository's pinned provider and model. */
         RepositoryPin: {
             provider: string;
@@ -7007,7 +6996,6 @@ export interface components {
             ownerUnit?: number | null;
             path?: string | null;
             nodeName?: string | null;
-            supportCount?: components["schemas"]["SupportCount"] | null;
             prefixDocuments?: string[] | null;
             preamble?: string | null;
             rules?: string | null;
@@ -8227,6 +8215,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description checkout-held */
+        CheckoutHeld: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description checkout-not-made */
         CheckoutNotMade: {
             headers: {
@@ -8364,6 +8361,15 @@ export interface components {
         };
         /** @description login-elsewhere */
         LoginElsewhere: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description machine-room-held */
+        MachineRoomHeld: {
             headers: {
                 [name: string]: unknown;
             };
@@ -8553,15 +8559,6 @@ export interface components {
         };
         /** @description no-word-road */
         NoWordRoad: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description no-worker-free */
-        NoWorkerFree: {
             headers: {
                 [name: string]: unknown;
             };

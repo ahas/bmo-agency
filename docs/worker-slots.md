@@ -1,72 +1,67 @@
 # A repository's checkouts
 
-- **What this says:** how one repository runs several jobs at once — its base checkout, the support
-  checkouts beside it, the worktree each is, the checkouts lent to a job beyond its own and the umbrella
-  repository whose job works in them, how a job's work lands on main and how the base's main follows it, and
-  what a job may write outside its own checkout. Which role a job runs as and how many of a
-  role's runs go at once are `docs/role-slots.md`'s; a checkout bounds only how many jobs of one repository
-  stand in its tree at once.
+- **What this says:** how any number of jobs of one repository run at once — its base checkout, the numbered
+  checkout each job is handed beside it, made at the launch and cleared at the job's end, the checkouts lent to a
+  job beyond its own and the umbrella repository whose job works in them, how a job's work lands on main and how
+  the base's main follows it, and what a job may write outside its own checkout. Which role a job runs as and
+  which agent takes it are `docs/role-slots.md`'s and `docs/role-agents.md`'s; no checkout ever holds a launch
+  back, and what may is an agent's being busy and the machine's room (「A checkout for every launch」).
 
 ## The base checkout and the support checkouts
 
-- **The base checkout:** the path the repository's row names (`docs/repositories.md`). Agency moves it off
-  main only while it is lent to another repository's job, which it stands on that job's branch for (「A
-  checkout lent to a job」).
-- **Support checkouts:** further worktrees of the same repository, numbered from 2, which exist so that
-  the queue can run more than one item of one repository at a time. They are the repository's, never rows
-  of their own.
-- **The support count is the repository's setting:** `auto`, or a whole number from 0 to 8
-  (`policy/workers.toml`). `auto` is every repository's default.
-  - **A number** is how many support checkouts stand beside the base, `w2` up to its count. Zero is none,
-    and the repository then runs one job at a time. A count lowered leaves the worktrees beyond it on disk,
-    unlisted, and a count raised again takes them up as they stand.
-  - **`auto`** sets no number. The repository's support checkouts are the ones it has made, each recorded
-    by its slot, and a launch that finds every one of them held makes the next (「Growing a checkout at a
-    launch」). An idle one is kept for its next job and taken away only after the idle time (「An idle
-    support checkout」).
-- **Where it is changed:** the repository's settings in the console's repository tab, agency's repository
-  routes (`docs/api.md`, 「repositories, prefix-checks and room-holdings」), and `bmo-agency agent --set
-  <repository> --support auto|<n>`. The checkouts follow the setting at once: a numbered checkout missing on
-  disk is made at its first launch.
-- **A TODO item names the repository, never a checkout:** the repository's queue is every one of its
-  checkouts' queue.
+- **The base checkout:** the path the repository's row names (`docs/repositories.md`). It stands on main for
+  the repository: what other repositories build against by path and what every support checkout is cut from. A job
+  never works in a base on this machine, its own or lent.
+- **Support checkouts:** numbered places beside the base, from 2, one for each job at work in the repository at
+  once. They are the repository's, never rows of their own, and each is recorded by its slot while it stands.
+  - **Of a repository whose base is a git checkout,** a support checkout is a worktree of it (「Names and
+    places」).
+  - **Of a repository whose base is no checkout,** a folder that holds no `.git` such as one made under
+    `worker-homes/` for a repository added with no directory (`docs/worker-bench.md`, 「Working directory」), a
+    support checkout is an empty folder.
+- **There is no count to set.** A repository has as many support checkouts as it has had jobs at once, and a
+  launch that finds none free makes the next.
+- **A repository whose base stands on a work node** keeps its base as the one checkout of its own machine,
+  beside its node checkouts (「Checkouts on the nodes」): this machine makes nothing for a node.
+- **A TODO item names the repository, never a checkout.**
 
-## Growing a checkout at a launch
+## A checkout for every launch
 
-- **What grows:** a repository set to `auto` whose base stands on this machine. A launch of one of its items
-  that finds every checkout held records the next support checkout and holds it for the item at once, in
-  place of refusing `no-worker-free` (`docs/api.md`, 「assignments and jobs」). Its worktree is then made at the
-  launch like any support checkout's (「Names and places」). A repository whose base stands on a work node
-  grows nothing: this machine's room says nothing of that node's.
-- **Its number** is the lowest from 2 that the repository has not recorded and that nothing holds, so a
-  slot taken away is the first made again, at the same path and with the sessions kept under it.
-- **Two bounds, and nothing else, hold it back:**
-  1. **A free agent.** The agents that could carry the item are the one its `agent` label names, or the
-     candidates of its role for the model its `model` label names (`docs/role-slots.md`;
-     `docs/role-agents.md`, 「Which agent a run takes」). Of those carrying no run now, one must be left over
-     the holds of the same role that no job has started on yet, since each of those is a launch about to
-     take an agent. With none left the launch is refused 409 `agent-busy`, naming the rule of one run at work
-     for each agent and what each candidate carries, and no checkout is made. An item naming neither label grows nothing, since no launch would
-     seat it.
-  2. **Room on the machine.** The same judgement the launcher reads before every launch
-     (`docs/agent-control.md`, 「Room on the machine」), the memory the jobs at work are still to grow into
-     among it. Where it holds, the launch is refused 422 `no-worker-free`, its sentence naming each reason
-     with its figure, and the item waits as it waits for any checkout.
-- **One launch grows one checkout at a time.** The repository's row and the candidate agents are held for
-  the growth's transaction, so two launches at once never record the same slot nor both count the same free
-  agent.
-- **A borrowing grows the same way** (「A job writes only in its own checkout」), bounded by the machine's
-  room alone, since a borrowed checkout seats no agent.
-- **Every launch that finds every checkout held and grows none says why,** in its answer and on the error
-  stream alike: the repository, the item, the code and the sentence with its figures. Beside the two bounds
-  above, a launch grows none where the repository is not set to `auto`, its base stands on a node, or the item
-  names no agent a launch would seat; it is refused 422 `no-worker-free` naming how many checkouts it holds
-  and which of these held the growth back.
+- **A launch on this machine always has a checkout.** `POST /assignments` holds the lowest-numbered job
+  checkout of the repository that nothing holds, recorded or not, and records it where it was not; its folder
+  is made at the launch (「Names and places」). Nothing is refused for want of a checkout, and nothing waits
+  for one.
+- **Only the machine's room holds a checkout back.** The same judgement the launcher reads before every launch
+  (`docs/agent-control.md`, 「Room on the machine」), the memory the jobs at work are still to grow into among
+  it: where it holds, the hold is refused 422 `machine-room-held`, its sentence naming each reason with its
+  figure, and the item waits for the room.
+- **Which agent carries the job is its launch's to judge,** as every launch does (`docs/role-slots.md`;
+  `docs/role-agents.md`, 「Which agent a run takes」, 「When an agent is busy」): a launch whose agent carries a
+  run at work is refused 409 `agent-busy`, and one naming no agent is refused for that, while the checkout held
+  for it waits for its harness to launch it or let it go.
+- **One launch holds one checkout at a time.** The repository's row is held for the hold's transaction, so two
+  launches at once never take the same slot.
+- **A borrowing takes a checkout the same way** (「A job writes only in its own checkout」), bounded by the
+  machine's room alone, since a borrowed checkout seats no agent.
+- **A launch naming one checkout,** and a repository whose base stands on a work node, take the first free of
+  the checkouts named, and where every one is held the launch is refused 422 `checkout-held`, naming them.
 
-## An idle support checkout
+## A support checkout after its job
 
-- **It is kept,** worktree, installs and the sessions kept under its path alike, so the next job of the
-  repository starts warm.
+- **Its job's end clears it.** Once the job is no longer at work in it — ended, stopped or failed — the next
+  read of the assignments gives it back, reading held until it is done:
+  1. in a worktree, what the job left — anything open, tracked or not, and any commit main does not hold —
+     is parked on the job's branch `work/<item>`: committed onto the branch it stands on where that is not
+     main, and otherwise onto `work/<item>` made at its `HEAD`, or `work/<item>-<commit>` where that branch
+     already stands elsewhere;
+  2. the worktree is then detached at the last commit main and the parked work share, tracked files put back
+     there and every file git does not track deleted, while what git ignores, installs and build output, stays;
+  3. an empty-folder support checkout is emptied.
+
+  The next job's launch brings the worktree up to main and runs the setup (「A job's own checkout」), so a job
+  is always handed a checkout fresh from main, with the installs and builds an earlier job left warm.
+- **A job under review keeps its checkout** through every round and pause of it (`docs/job-review.md`), so its
+  work stands where it left it when the review hands it back.
 - **It is taken away once idle for `support_idle_hours`** (6, `policy/workers.toml`): no assignment of it has
   changed and nothing has held it since, counted from when it was recorded where nothing ever has. Agency
   looks on the heads' clock, every ten minutes, and only on its own data root.
@@ -74,10 +69,9 @@
   work in it — or whose checkout lock a job or a fold holds; and a worktree with anything open in it, which
   stays and is named on the error stream each pass. Its branches and commits are the repository's and stay
   with it, and its workbench folder under the data root stays for the slot's next making.
-- **The taking away** is `git worktree remove` from the base checkout, then the record dropped. A record
-  whose worktree is already gone is dropped alone.
-- **A worktree standing at a slot's path with no record,** of a repository set to `auto`, is recorded on the
-  same pass, from that moment: one made under a number before the repository went `auto` is taken up, and
+- **The taking away** is `git worktree remove` from the base checkout, or the folder removed for an
+  empty-folder support checkout, then the record dropped. A record whose folder is already gone is dropped alone.
+- **A worktree standing at a slot's path with no record** is recorded on the same pass, from that moment, and
   leaves once idle like any other.
 - **Each checkout is settled apart,** so one that cannot be taken away holds back no other of its repository.
 - **A folder at a slot's path that is no worktree of the base,** such as a repository cloned there on its own,
@@ -94,12 +88,13 @@
 
 - **Name:** `<repository>-w<n>`, with `n` counting from 2 — the base is the first of its repository.
 - **Label:** the repository's label followed by `#<n>`.
-- **Directory:** a git worktree of the repository at the base checkout's path followed by `-w<n>` — `<base
-  path>-w2` for a repository's first support checkout.
-- **The path is fixed for the life of the support checkout.** A job does not get a directory of its
-  own: the directory is part of every Claude session's prefix, and a session is kept under its
-  directory's name, so a path that moved per job would cold-start every session and could resume
-  none of them.
+- **Directory:** the base checkout's path followed by `-w<n>` — `<base path>-w2` for a repository's first
+  support checkout: a git worktree of the repository, or an empty folder where the base is no checkout. It stands
+  beside the base, at the same depth, since a repository reaches its sibling repositories by relative paths.
+- **The path belongs to the slot, not to the job.** Each job is handed a checkout fresh from main, yet the
+  lowest free number is taken first, so the same few paths come back: the directory is part of every Claude
+  session's prefix, and a session is kept under its directory's name, so a path that moved per job would
+  cold-start every session and could resume none of them.
 - **Nothing of the checkout is stood ahead of a job.** No head, no program and no place of the checkout's
   own is stood for it before it goes: a job launched at it runs in a place of its own (`docs/agent-control.md`,
   「Nothing of a role stands between runs」), and what carries over is the sessions kept under its path
@@ -129,17 +124,18 @@
   directory holding anything that is not a checkout is somebody's and is refused rather than taken
   over, and a worktree whose setup failed is taken away so that the next launch starts it afresh. The
   setup runs until its script exits, however long a cold install takes, and a second launch of the same
-  support checkout waits for the first to finish making the worktree, then finds it standing.
+  checkout waits for the first to finish making the worktree, then finds it standing.
+- **An empty-folder support checkout is made empty at its launch** where it is missing, and runs no setup.
 - **The setup is run again every time agency moves a checkout's files under its installs:** whenever it
-  puts a checkout lent to a job on that job's branch (「A checkout lent to a job」), a support worktree or a
-  base checkout alike. Main moves under every checkout as other jobs land, and a lockfile it brought along
+  puts a checkout lent to a job on that job's branch (「A checkout lent to a job」) and whenever it brings a
+  support checkout up to main at a launch. Main moves under every checkout as other jobs land, and a lockfile it brought along
   leaves the installs behind the code, so a check would fail on something the job never touched.
 - **So a repository's setup is cheap when nothing moved,** and deciding what moved is the
   repository's own: a setup may hash its lockfiles and install only where that hash differs from the
   one written beside its installs when they were last made, or where nothing is installed. A setup that
   fails stops the job from starting, or refuses the loan, and says why.
 - **What is shared and what is not:**
-  1. The package installs share Bun's install cache, which hard-links the files, so a support
+  1. The package installs share Bun's install cache, which hard-links the files, so a job
      worktree's `node_modules` costs links rather than copies and is still right for its own branch.
   2. Build output is each worktree's own, because several dev servers write it at once.
   3. Each support checkout has its own workbench folder under its own name, so its dev server reads
@@ -147,13 +143,12 @@
 
 ## A job's own checkout
 
-- **Agency moves no branch in a job's own checkout while the job holds it;** between jobs it brings an idle
-  base's main up to the remote's (「The base checkout's main brought up to the remote's」). A support worktree
-  standing at a launch is brought up to main, detached, and set up again where nothing in it is open — no
-  tracked file changed and its `HEAD` a commit main holds — so a job never starts on the main an earlier job
-  saw; one holding anything open is handed as its last job left it. The base checkout is handed on whatever was
-  last checked out there. Nothing is committed, switched or parked there for it. Which branch the job works
-  on and what it leaves open are its own, and its close lands what its `HEAD` holds (「Landing on main」).
+- **Agency moves no branch in a job's own checkout while the job holds it.** A support worktree standing at a
+  launch, cleared by its last job's end (「A support checkout after its job」), is brought up to main, detached, and
+  set up again, so a job never starts on the main an earlier job saw. One that still holds anything open — its
+  clearing failed — is handed as it stands, and the failure was said on the error stream. Which branch the job
+  works on and what it leaves open are its own, and its close lands what its `HEAD` holds (「Landing on
+  main」).
 - **Main is the branch the base checkout stands on,** read off the base checkout — the one the
   repository's row names — and never off a support worktree. Main is what a new worktree is detached at
   and what a lent checkout's job branch is made from (「A checkout lent to a job」).
@@ -188,11 +183,11 @@
   1. the checkout of the repository that has the job's branch checked out, where one has: git lets a branch
      stand checked out in one worktree of a repository at a time, so it is the only one that can take the
      branch, and it is waited for while something holds it;
-  2. otherwise a free support worktree by number, then the base checkout, passing over one standing on main
-     with something open, which is somebody's work;
-  3. where none is free, one grown for a repository that grows (「Growing a checkout at a launch」).
+  2. otherwise the lowest free support checkout, recorded or new, as a launch takes it (「A checkout for every
+     launch」), passing over one standing on main with something open, which is somebody's work; for a
+     repository whose base stands on a work node, the base there.
 
-  A support worktree not made yet is made first, as a launch makes it (「Names and places」).
+  A support checkout not made yet is made first, as a launch makes it (「Names and places」).
 - **A launch takes its loans together or waits.** Before the job's first turn every repository its item
   names is lent in one pass. Where any of them has no checkout to give, every loan the pass took is given
   back and the job waits `starting`, its `heldFor` naming the repositories it waits for, told to its item's
@@ -226,8 +221,8 @@
 - **A job that gives its checkout up gives its loans up:** its review paused past the owner's due time, or
   the job ended, stopped or failed. Each loan is given back on the next read of the assignments:
   1. on this machine, what is open in the checkout is committed onto the job's branch, parked;
-  2. a lent base checkout is put back on main, and the job's branch deleted where main already holds all of
-     it; a support worktree stays on the branch;
+  2. a lent checkout that is the repository's own git checkout is put back on main, and the job's branch
+     deleted where main already holds all of it; a support worktree stays on the branch;
   3. the loan is released.
 
   A checkout being given back still reads held, so nothing takes it half parked. A give-back cut short by a
@@ -242,14 +237,16 @@
   below it, and its own tree is written by none of its jobs. It is marked on its row (`umbrella`,
   `docs/repositories.md`) and registered with the repository verbs like any other; its path is deployment
   data.
-- **Its job stands in the folder.** The session opens at the umbrella's path, so the rules each checkout
-  below it carries and the owner's documents there are read as files of that folder, and its cached prefix
-  is the one row's. Its work is done in the checkouts lent to it, which stand below the folder.
-- **It runs one job at a time.** An umbrella row takes no support checkouts and no node checkouts, refused at
-  the add and the change, so its one checkout's lock lets one job in.
-- **Host work may run there.** A deployment whose umbrella row is the one marked to take host work (「Host
-  work」) runs it in the umbrella folder, one job at a time and under the same guard, and one umbrella row stands
-  at a path, never two.
+- **Its jobs stand in the folder, any number at once.** Each job is handed a support checkout of its own by
+  number, `<umbrella>-w<n>`, as any repository's job is, but every one of them names the umbrella's own folder:
+  no job writes the umbrella's tree, so there is nothing to keep apart, and a worktree of it would hold none of
+  the checkouts below. The session opens at the umbrella's path, so the rules each checkout below it carries
+  and the owner's documents there are read as files of that folder, and its cached prefix is the one row's.
+  Its work is done in the checkouts lent to it, which stand below the folder.
+- **Nothing is made, cleared or taken away for its support checkouts** but their records, since the folder is the
+  umbrella's own. Each has its own name, so its turns, its workbench and its dev server are its own.
+- **It takes no node checkouts,** refused at the add and the change, and one umbrella row stands at a path,
+  never two.
 - **Its own tree is guarded, against every job:** the job guard refuses a write to a file the umbrella's git
   tracks and git changing the umbrella's own repository, its own job's as much as any other's, and lets a write
   in a checkout lent to the job through (「A job writes only in its own checkout」; `docs/live-claude-guard.md`).
@@ -262,6 +259,14 @@
   (`docs/repositories.md`, 「What a repository row holds」): its assignment, its launch and the queue's notices
   all read the mark at each use, so the repository is found by its row and never by a name. At most one row
   holds the mark; marking another takes it off the first.
+- **Its place is an empty workbench.** The repository marked `host` is one added with no directory, so its
+  base is `worker-homes/<name>/` under the data root and each host job is handed an empty folder of its own
+  beside it, `worker-homes/<name>-w<n>/` (「The base checkout and the support checkouts」): any number of host jobs
+  run at once, each in a folder nothing else writes, emptied at its end. The job's prompt says it stands in no
+  checkout, so it commits, pushes and deploys nothing there, and any repository it changes it borrows
+  (`docs/worker-bench.md`, 「The bundle is agency's header plus the owner's text」; 「A job writes only in its own
+  checkout」). A repository with a directory may hold the mark as well, and its host jobs then take its job
+  checkouts like any of its jobs.
 - **No checkout stands beside the repositories' own.** Where no row holds the mark, an item naming no
   repository is refused, 422 `no-host-repository` with the change that marks one as its next step (`docs/api.md`,
   「assignments and jobs」), and the queue's notices say it waits for that.
@@ -300,14 +305,10 @@
   the next pass.
 - **Its checkout is its own:** its jobs hold that worktree's lock alone, so a job of the other repository
   never holds it up nor it the other's.
-- **It works the way a support checkout does:**
-  1. Main is read off the repository's main worktree — the checkout git keeps the repository in — and never
-     off the worktree, which cannot have main checked out while that checkout does.
-  2. Agency moves no branch in it for its own jobs (「A job's own checkout」), and the close lands what a job's
-     `HEAD` holds on that main.
-  3. Nothing else writes in the worktree, so everything a job leaves open there is its own.
-  4. A loan takes the worktree the way it takes a support checkout (「A checkout lent to a job」), and gives it
-     back on its branch, never on main.
+- **Its jobs take support checkouts beside it like any repository's,** `<path>-w<n>`, each a worktree of the same
+  git repository. Main is read off the repository's main worktree — the checkout git keeps the repository in —
+  and never off the worktree, which cannot have main checked out while that checkout does, and the close lands
+  what a job's `HEAD` holds on that main.
 - **The worktree is made once, by hand:** `git worktree add --detach <path> main` in the main checkout, the
   repository's setup (`worktree:setup`) run in it, and the row then pointed at it with `bmo-agency agent
   --set <repository> --path <path>`. Nothing makes or removes it for the row.
@@ -356,7 +357,7 @@
 ## Checkouts on the nodes
 
 - **A repository may also have one checkout on each work node that takes jobs,** named `<repository>@<node>`
-  with no number, set in its settings as the list of its node checkouts and never by the support count
+  with no number, set in its settings as the list of its node checkouts
   (`docs/api.md`, 「repositories, prefix-checks and room-holdings」; `docs/work-nodes.md`, 「Which nodes take
   jobs」). Its base stands on this machine. Its path is the one the setting names, written from the node's home
   or absolute, else the base's folder name followed by the node's beside the base; one removed from the list
@@ -371,48 +372,42 @@
 - **Agency parks only what it lent.** A loan given back commits what is open in its checkout onto the job's
   branch (「Loans across a job's review」), and a loan of a checkout standing on another branch than main with
   something open parks that onto its branch first (「A checkout lent to a job」).
-- **A job's own checkout is left as the job left it.** What it left open stays there, for its report to name.
+- **A job's own checkout is parked at its end,** onto the job's branch, before it is cleared for the next job
+  (「A support checkout after its job」): what it left open stays on that branch, for its report to name.
 
 ## The queue with support checkouts
 
-- **A repository takes as many jobs as it has free checkouts** — the base's, and each support checkout's
-  within the count — and each of them waits for a slot of the role it runs as as well
-  (`docs/role-slots.md`). The fact that tells the supervisor the queue is waiting counts the free checkouts
-  of each repository, and one item is launched per free checkout.
-- **A repository that grows counts as free while it may grow:** set to `auto`, its base on this machine, and
-  no launch held for the machine's room by the launcher's notice. Every open item of it is then told as
-  awaiting a launch, each still waiting on its agent as below, so the queue is offered one item per free
-  agent rather than per checkout.
-- **The launcher picks the checkout.** It takes the first free of the base checkout and then the support
-  checkouts by number, and grows one where none is free and the repository grows. A launch naming a support checkout
-  directly takes that one or is refused. Where the repository has checkouts on the nodes, the launch first
-  takes its machine from the rotation and then the checkouts there in that order (`docs/work-nodes.md`, 「The
-  rotation」).
+- **A repository takes as many jobs at once as there are agents to carry them,** each waiting for a slot of the
+  role it runs as (`docs/role-slots.md`) and for the machine's room, and for nothing of the repository's. Every
+  open item is told as awaiting a launch, each still waiting on its agent, so the queue is offered one item per
+  free agent.
+- **The launcher picks the checkout** (「A checkout for every launch」). A launch naming a support checkout or a
+  node checkout directly takes that one or is refused while something holds it. A repository with checkouts on
+  the nodes takes one there only where the launch names it.
 - **A stopped work order at the head of the queue is its runner's to resume** in the checkout it holds; the
-  items behind it are still told as waiting where the repository has another checkout.
+  items behind it are still told as waiting.
 - **An item already at work is not launched a second time,** on any checkout of its repository; the refusal
   names the job that has it.
-- **A launch meeting a held lock tries the next free checkout** before it refuses.
-- **Free checkouts are not room on the machine.** A launch with a free checkout and a free slot is still
-  held while the machine is short of memory, threads or job places (`docs/agent-control.md`, 「Room on the
-  machine」), and the queue is told again once it has room.
+- **A checkout is not room on the machine.** A launch with a free agent is still held while the machine is
+  short of memory, threads or job places (`docs/agent-control.md`, 「Room on the machine」), and the queue is
+  told again once it has room.
 
 ## Dev servers
 
 - **A support checkout's dev server stands only while a job in it runs and has asked for it,** as
   every checkout's does (`docs/worker-bench.md`, 「It stands only while a job runs」). It runs the
-  repository's dev command in the support worktree, from its own workbench, and stops once the job is
+  repository's dev command in the support checkout, from its own workbench, and stops once the job is
   no longer at work in the checkout or leaves it unused; a fold holding the checkout's job lock does not
   stand it.
 - **It is told its number:** the pane runs it with `BMO_WORKER_SLOT=<n>` in its environment, and a
   dev server that binds ports moves them by that number. The operations repository's bench does
-  (`docs/worker-bench.md`); the base's dev server runs with none and keeps its ports.
+  (`docs/worker-bench.md`); a base's dev server, on a node, runs with none and keeps its ports.
 - **The job's preamble says which checkout it is:** a job in a support checkout carries, under its
   title, the repository's preamble under a header saying it is support checkout `n` of the repository, in
   its own worktree, with its own workbench, that its dev server stands only once the job starts it, the
   lines that start, restart and stop that dev server, and that where the owner's text names the base's
-  workbench, console or ports, it means the support checkout's own. A job whose checkout, base or
-  support, stands on its item's branch is told the branch, and that the close lands it rather than a
+  workbench, console or ports, it means the support checkout's own. A job whose checkout stands on its item's
+  branch is told the branch, and that the close lands it rather than a
   push (`docs/worker-bench.md`, 「The bundle is agency's header plus the owner's text」).
 
 ## A job writes only in its own checkout

@@ -1,9 +1,8 @@
 //! The checkouts jobs work in, as the repositories hold them (docs/worker-slots.md): each repository's base
-//! checkout, the support worktrees its count asks for beside it or, for a repository set to `auto`, the ones it
-//! has grown, and the checkouts it keeps on the work nodes. A checkout is a place, never an agent: it is read off
+//! checkout, the support checkouts its launches have made beside it, and the checkouts it keeps on the work
+//! nodes. A checkout is a place, never an agent: it is read off
 //! its repository's row and the support checkouts it has recorded.
 
-use policy::workers::WORKERS;
 use sea_orm::{DatabaseConnection, QueryResult};
 use serde::Serialize;
 use store::{all, one};
@@ -56,6 +55,13 @@ impl Worker {
   /// jobs」).
   pub fn answers_to(&self, assignee: &str) -> bool {
     answers_to(&self.name, self.repository(), assignee)
+  }
+
+  /// Whether a job may work in it: a support checkout or a node checkout, or a base on a work node; a base on
+  /// this machine stands on main for its repository and takes no job (docs/worker-slots.md, 「The base checkout
+  /// and the support checkouts」).
+  pub fn takes_jobs(&self) -> bool {
+    self.is_support() || self.node.is_some()
   }
 
   /// Whether it is a repository's checkout on a node rather than a numbered worktree here (docs/work-nodes.md,
@@ -154,34 +160,38 @@ pub fn repository_named_by(checkout: &str, held: impl Fn(&str) -> bool) -> Optio
   [Some(checkout), support_base, node_base].into_iter().flatten().find(|name| held(name))
 }
 
-/// What a repository's support worktree is when it is the one at `slot`.
+/// What a repository's support checkout is when it is the one at `slot`: a folder of its own beside the base, or
+/// for an umbrella the umbrella's own folder, which none of its jobs writes (docs/worker-slots.md, 「An umbrella
+/// repository」).
 pub fn support_worker(base: &Worker, slot: i64) -> Worker {
+  let cwd = if base.umbrella {
+    super::paths::resolve(&base.cwd).display().to_string()
+  } else {
+    support_path(&base.cwd, slot)
+  };
+
   Worker {
     name: support_name(&base.name, slot),
     label: support_label(&base.label, slot),
-    cwd: support_path(&base.cwd, slot),
+    cwd,
     support_of: Some(base.name.clone()),
     support_slot: Some(slot),
     node: base.node.clone(),
-    umbrella: false,
+    umbrella: base.umbrella,
   }
 }
 
-/// The support checkouts every repository set to `auto` has recorded, as their rows read.
+/// The support checkouts every repository's launches have recorded, as their rows read.
 const RECORDED: &str =
   r#"SELECT "repository", "slot" FROM "support_checkouts" ORDER BY "repository", "slot""#;
 
-// The slots a repository's support worktrees stand at: within its count, or the ones it recorded where it is
-// set to `auto`.
+// The slots a repository's support checkouts stand at: the ones its launches recorded.
 fn support_slots(repository: &Repository, recorded: &[QueryResult]) -> Vec<i64> {
-  match repository.support_count.stored() {
-    Some(count) => (WORKERS.first_support_slot..WORKERS.first_support_slot + count).collect(),
-    None => recorded
-      .iter()
-      .filter(|row| row.try_get::<String>("", "repository").is_ok_and(|of| of == repository.name))
-      .filter_map(|row| row.try_get::<i64>("", "slot").ok())
-      .collect(),
-  }
+  recorded
+    .iter()
+    .filter(|row| row.try_get::<String>("", "repository").is_ok_and(|of| of == repository.name))
+    .filter_map(|row| row.try_get::<i64>("", "slot").ok())
+    .collect()
 }
 
 // A repository's checkouts after its base: its support worktrees by slot, then its node checkouts.

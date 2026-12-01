@@ -14,7 +14,7 @@ use policy::job_prompt::JOB_PROMPT;
 
 use crate::support::git::{at, git};
 use crate::support::grounds::seeded_with;
-use crate::support::rows::repository;
+use crate::support::rows::{repository, supports};
 use crate::support::scratch::Scratch;
 use crate::support::stand_in::StandIn;
 
@@ -34,6 +34,7 @@ fn plain() -> Bench {
     path: "/checkouts/shop".to_owned(),
     item: 42,
     support: None,
+    umbrella: false,
     tree: on("main"),
     here: Some(Here {
       workbench: PathBuf::from("/data/workbench/shop"),
@@ -104,6 +105,28 @@ fn a_directory_that_is_no_git_checkout_is_told_so_and_where_its_workbench_is() {
   assert!(words.contains("`/data/workbench/shop`"), "{words}");
   assert!(!words.contains("is a git checkout"), "{words}");
   assert!(!words.contains(&JOB_PROMPT.bench.preamble_heading), "{words}");
+}
+
+// Host work's place: a support checkout of a repository whose base is no git checkout, an empty folder made for
+// the job, whose repositories are borrowed.
+#[test]
+fn an_empty_folder_support_checkout_is_told_it_is_the_job_s_own_and_that_a_repository_is_borrowed() {
+  let bench = Bench {
+    checkout: "host-w3".to_owned(),
+    repository: "host".to_owned(),
+    path: "/data/worker-homes/host-w3".to_owned(),
+    support: Some(3),
+    tree: Tree::Plain,
+    ..plain()
+  };
+  let words = bench.words();
+
+  assert!(
+    words.contains(&fill_marks(&JOB_PROMPT.bench.support_folder, &[("slot", "3"), ("repository", "host")])),
+    "{words}"
+  );
+  assert!(words.contains("bmo job borrow <repository>"), "{words}");
+  assert!(!words.contains("a worktree of its own"), "{words}");
 }
 
 #[test]
@@ -275,13 +298,8 @@ async fn a_support_worktree_is_read_as_a_git_checkout_with_its_number_workbench_
   with_origin(&shop, "https://tester:secret@example.com/shop.git");
   git(&["-C", &at(&shop), "worktree", "add", "--quiet", "-b", "work/42", &at(&worktree)]);
   assert!(worktree.join(".git").is_file(), "a worktree's .git is a file");
-  repository(
-    scratch.db(),
-    "shop",
-    &at(&shop),
-    &[("support_count", 1i64.into()), ("preamble", "Ask before migrating.".into())],
-  )
-  .await;
+  repository(scratch.db(), "shop", &at(&shop), &[("preamble", "Ask before migrating.".into())]).await;
+  supports(scratch.db(), "shop", 1).await;
 
   let bench = Bench::of_job(&ground, "shop-w2", 42).await.expect("the worktree's bench");
 
@@ -383,7 +401,8 @@ async fn a_launch_on_a_support_not_made_yet_tells_the_worktree_it_makes_as_a_git
 
   checkout_on(&shop, "main-copy");
   with_origin(&shop, "https://example.com/shop.git");
-  repository(scratch.db(), "shop", &at(&shop), &[("support_count", 1i64.into())]).await;
+  repository(scratch.db(), "shop", &at(&shop), &[]).await;
+  supports(scratch.db(), "shop", 1).await;
   job_in(&scratch, "shop-w2", 35, 350, "item 350").await;
   assert!(!worktree.exists(), "the worktree waits for the launch");
 

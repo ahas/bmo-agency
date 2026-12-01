@@ -1,7 +1,7 @@
 // The supervisors and the repositories' checkouts as the TypeScript side reads them (docs/agents.md, 「Two
 // axes」): the `supervisors`, `repositories` and `repository_node_checkouts` tables, read here and nowhere
-// else on this side. A checkout is a place, never an agent: each repository's base, the support worktrees its
-// count asks for beside it and the checkouts it keeps on the work nodes (docs/worker-slots.md), named as the
+// else on this side. A checkout is a place, never an agent: each repository's base, the support checkouts its
+// launches recorded beside it and the checkouts it keeps on the work nodes (docs/worker-slots.md), named as the
 // server names them. Nothing here writes a row: the server's routes do.
 
 import declaredWorkers from "@agency/policy/workers.toml";
@@ -45,8 +45,8 @@ interface RepositoryRow {
   label: string | null;
   path: string;
   node: string | null;
-  // Null where the repository is set to `auto`, its support checkouts then the ones it recorded.
-  support_count: number | string | null;
+  // Whether it is an umbrella, whose support checkouts stand in its own folder.
+  umbrella: number;
   pinned_provider: AgentMode | null;
   pinned_model: string | null;
 }
@@ -106,20 +106,19 @@ export class AgentStore {
   }
 
   private async repository(name: string): Promise<RepositoryRow | null> {
-    return await this.sql.get("SELECT name, label, path, node, support_count, pinned_provider, pinned_model FROM repositories WHERE name = ?", name) as RepositoryRow | null;
+    return await this.sql.get("SELECT name, label, path, node, umbrella, pinned_provider, pinned_model FROM repositories WHERE name = ?", name) as RepositoryRow | null;
   }
 
-  // Whether a repository has a support worktree at a slot: within its count, or recorded where it is set to
-  // `auto` (docs/worker-slots.md, 「The base checkout and the support checkouts」).
+  // Whether a repository has a support checkout at a slot: one its launches recorded (docs/worker-slots.md, 「A
+  // checkout for every launch」).
   private async standsAt(of: RepositoryRow, slot: number): Promise<boolean> {
     if (slot < firstSupportSlot) return false;
-    if (of.support_count !== null) return slot < firstSupportSlot + Number(of.support_count);
 
     return await this.sql.get("SELECT 1 AS held FROM support_checkouts WHERE repository = ? AND slot = ?", of.name, slot) !== null;
   }
 
-  // A checkout by its name: a repository's base, a support worktree `<base>-w<slot>` within its count or recorded
-  // for a repository set to `auto`, or a checkout on a node `<base>@<node>` its row keeps.
+  // A checkout by its name: a repository's base, a support checkout `<base>-w<slot>` its launches recorded, which
+  // for an umbrella stands in the umbrella's own folder, or a checkout on a node `<base>@<node>` its row keeps.
   private async checkout(name: string): Promise<AgentRecord | null> {
     const base = await this.repository(name);
 
@@ -132,7 +131,9 @@ export class AgentStore {
       const slot = Number(support[2]);
 
       if (of !== null && await this.standsAt(of, slot)) {
-        return checkoutOf(of, name, `${of.label ?? of.name}#${slot}`, `${of.path}-w${slot}`, nonEmpty(of.node), of.name);
+        const cwd = Number(of.umbrella) === 1 ? of.path : `${of.path}-w${slot}`;
+
+        return checkoutOf(of, name, `${of.label ?? of.name}#${slot}`, cwd, nonEmpty(of.node), of.name);
       }
     }
 

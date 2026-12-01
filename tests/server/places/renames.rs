@@ -8,7 +8,7 @@ use agency_server::places::renames::{Renamed, rename_repository};
 use agency_server::repositories::{exactly_named, renamed};
 
 use crate::support::grounds::ground_on;
-use crate::support::rows::{repository, supervisor};
+use crate::support::rows::{repository, supervisor, supports};
 use crate::support::scratch::Scratch;
 
 #[test]
@@ -41,7 +41,8 @@ async fn a_rename_moves_the_row_every_record_of_its_checkouts_and_its_workbench(
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(db.clone(), home.path());
 
-  repository(db, "infra", "/repos/infra", &[("support_count", 2i64.into()), ("host", 1i64.into())]).await;
+  repository(db, "infra", "/repos/infra", &[("host", 1i64.into())]).await;
+  supports(db, "infra", 2).await;
   repository(db, "infra2", "/repos/infra2", &[]).await;
   job(&scratch, "infra-w2", "ended", Some("infra2,infra")).await;
   job(&scratch, "infra2", "ended", None).await;

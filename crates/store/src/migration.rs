@@ -29,6 +29,7 @@ mod m20271201_000002_repository_host;
 mod m20271201_000003_agent_kind;
 mod m20271201_000004_agent_labels;
 mod m20271201_000005_job_close_merged;
+mod m20271201_000006_support_per_launch;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -115,6 +116,8 @@ pub const AGENT_KIND: &str = m20271201_000003_agent_kind::NAME;
 pub const AGENT_LABELS: &str = m20271201_000004_agent_labels::NAME;
 /// The migration that marks each job whose item carries a close that merged its commit.
 pub const JOB_CLOSE_MERGED: &str = m20271201_000005_job_close_merged::NAME;
+/// The migration that takes the count of support checkouts away and marks each checkout cleared after its jobs.
+pub const SUPPORT_PER_LAUNCH: &str = m20271201_000006_support_per_launch::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -339,6 +342,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271201_000003_agent_kind::Migration),
       Box::new(m20271201_000004_agent_labels::Migration),
       Box::new(m20271201_000005_job_close_merged::Migration),
+      Box::new(m20271201_000006_support_per_launch::Migration),
     ]
   }
 

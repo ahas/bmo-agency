@@ -24,15 +24,19 @@ fn refused(status: StatusCode, code: &str, error: String) -> Refused {
   Refused::new(status, error).with_code(code)
 }
 
-/// The repository's checkouts on the machine the job runs on, in the order a loan takes them: support worktrees
-/// by number, then the base.
+/// The repository's checkouts on the machine the job runs on that a job may work in, in the order a loan takes
+/// them: support checkouts by number, then a base standing on a work node; a base on this machine takes no job
+/// (docs/worker-slots.md, 「The base checkout and the support checkouts」).
 pub fn candidates<'a>(known: &'a [Worker], repository: &str, node: Option<&str>) -> Vec<&'a Worker> {
   let of = |checkout: &&Worker| {
     (checkout.name == repository || checkout.support_of.as_deref() == Some(repository))
       && checkout.node.as_deref() == node
   };
   let support = known.iter().filter(of).filter(|checkout| checkout.is_support());
-  let base = known.iter().filter(of).filter(|checkout| !checkout.is_support());
+  let base = known
+    .iter()
+    .filter(of)
+    .filter(|checkout| !checkout.is_support() && checkout.takes_jobs());
 
   support.chain(base).collect()
 }
@@ -47,11 +51,11 @@ pub struct Lent {
   pub fresh: bool,
 }
 
-/// What asking for one repository's checkout came to: lent, or every checkout of it held, with the sentence
-/// saying so.
+/// What asking for one repository's checkout came to: lent, or none to lend now, with the refusal's code —
+/// `machine-room-held` or `checkout-held` — and the sentence saying why.
 pub enum Lending {
   Lent(Lent),
-  Busy(String),
+  Busy(&'static str, String),
 }
 
 /// The job a checkout is lent to: its number, its item, its own checkout and the node that stands on.
@@ -121,9 +125,10 @@ impl Borrower {
   }
 
   /// A checkout of the repository lent to the job: the one the job already holds; else, on the job's machine, the
-  /// one standing on the job's branch where one does, a free support worktree, the base, or one grown where none is
-  /// free; made where it is missing. Busy where none can be had now; refused for the job's own repository, a
-  /// repository with no checkout on the job's machine, and a loan past the job's bound of checkouts.
+  /// one standing on the job's branch where one does, the lowest free support checkout of a repository whose base
+  /// stands here, or a free checkout of one whose base stands on a node; made where it is missing. Busy where none
+  /// can be had now; refused for the job's own repository, a repository with no checkout on the job's machine, and
+  /// a loan past the job's bound of checkouts.
   pub async fn lend(
     &self,
     ground: &Ground,
@@ -139,8 +144,14 @@ impl Borrower {
     }
 
     let members = candidates(known, repository, self.node.as_deref());
+    // A repository whose base stands on this machine makes a support checkout for a loan here
+    // (docs/worker-slots.md, 「A checkout for every launch」).
+    let grows_here = match self.node {
+      Some(_) => None,
+      None => crate::repositories::named(&ground.db, repository).await?.filter(|of| of.grows()),
+    };
 
-    if members.is_empty() {
+    if members.is_empty() && grows_here.is_none() {
       return Err(refused(
         StatusCode::UNPROCESSABLE_ENTITY,
         "no-checkout-here",
@@ -174,8 +185,11 @@ impl Borrower {
     let taken_up = somebody_s_work(ground, repository, &order).await?;
     let order: Vec<&Worker> = order.into_iter().filter(|member| !taken_up.contains(&member.name)).collect();
     let holder = self.holder();
+    // A repository that makes its checkouts here holds the lowest free one in one transaction, so only a branch
+    // already standing in one of them, or a repository on a node, is taken by name.
+    let by_name = if on_branch.is_none() && grows_here.is_some() { &[][..] } else { &order[..] };
 
-    for member in &order {
+    for member in by_name {
       if is_free(&ground.db, &member.name).await? {
         let assignment =
           hold(ground, self.item, &holder, &member.name, crate::agent_roles::job_role()).await?;
@@ -192,11 +206,11 @@ impl Borrower {
       }
     }
 
-    // A repository that grows grows one on this machine, bounded by the machine's room alone (docs/worker-slots.md,
-    // 「Growing a checkout at a launch」); none grows for a branch already standing in one of its checkouts.
+    // A repository that makes its checkouts here holds one for the loan, bounded by the machine's room alone
+    // (docs/worker-slots.md, 「A checkout for every launch」); none is made for a branch already standing in one of
+    // its checkouts.
     if on_branch.is_none()
-      && self.node.is_none()
-      && let Some(of) = crate::repositories::named(&ground.db, repository).await?
+      && let Some(of) = grows_here
     {
       let holding = super::support_growth::Holding {
         item_id: self.item,
@@ -204,7 +218,7 @@ impl Borrower {
         role: crate::agent_roles::job_role(),
       };
 
-      match super::support_growth::grow(ground, &of, None, holding).await {
+      match super::support_growth::grow(ground, &of, holding).await {
         Ok(super::support_growth::Growth::Grown(grown)) => {
           let assignment_id = grown.assignment["id"].as_i64().unwrap_or_default();
 
@@ -217,18 +231,20 @@ impl Borrower {
             fresh: true,
           }));
         }
-        Ok(super::support_growth::Growth::Not(_)) => {}
-        Err(why) if why.code.as_deref() == Some("no-worker-free") => return Ok(Lending::Busy(why.error)),
+        Ok(super::support_growth::Growth::Not) => {}
+        Err(why) if why.code.as_deref() == Some("machine-room-held") => {
+          return Ok(Lending::Busy("machine-room-held", why.error));
+        }
         Err(why) => return Err(why),
       }
     }
 
     let names: Vec<&str> = order.iter().map(|member| member.name.as_str()).collect();
 
-    Ok(Lending::Busy(format!(
-      "every checkout of {repository} this job could take is at work ({})",
-      names.join(", ")
-    )))
+    Ok(Lending::Busy(
+      "checkout-held",
+      format!("every checkout of {repository} this job could take is at work ({})", names.join(", ")),
+    ))
   }
 
   // The checkout of these that has the job's branch checked out, where one on this machine has: the only one git
@@ -436,7 +452,7 @@ pub async fn lend_job(ground: &Ground, id: i64) -> Result<Option<Vec<Lent>>, Str
     for (at, repository) in wanted.iter().enumerate() {
       match borrower.lend(ground, &known, repository).await {
         Ok(Lending::Lent(lent)) => taken.push(lent),
-        Ok(Lending::Busy(_)) => {
+        Ok(Lending::Busy(..)) => {
           busy = Some(at);
           break;
         }

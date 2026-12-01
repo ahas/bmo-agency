@@ -26,6 +26,8 @@ pub struct Bench {
   pub item: i64,
   /// Its number among the repository's support checkouts; none for a base or a node checkout.
   pub support: Option<i64>,
+  /// Whether it is an umbrella's, which stands in the umbrella's own folder.
+  pub umbrella: bool,
   /// What git says of its directory.
   pub tree: Tree,
   /// What stands for it on this machine; none for a checkout on a work node.
@@ -154,6 +156,7 @@ impl Bench {
       path: worker.cwd.clone(),
       item,
       support: worker.support_slot,
+      umbrella: worker.umbrella,
       tree,
       here,
       preamble: repository.preamble.filter(|text| !text.trim().is_empty()),
@@ -188,10 +191,15 @@ impl Bench {
     )];
 
     if let Some(slot) = self.support {
-      lines.push(fill_marks(
-        &words.support,
-        &[("slot", &slot.to_string()), ("repository", &self.repository)],
-      ));
+      let said = if self.umbrella {
+        &words.support_shared
+      } else if self.tree == Tree::Plain {
+        &words.support_folder
+      } else {
+        &words.support
+      };
+
+      lines.push(fill_marks(said, &[("slot", &slot.to_string()), ("repository", &self.repository)]));
     }
 
     if let Some(line) = self.tree_line() {

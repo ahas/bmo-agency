@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use crate::support::rows::repository;
+use crate::support::rows::{repository, supports};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -72,9 +72,10 @@ async fn a_running_server_answers_what_a_job_s_run_asks_of_its_worker() {
     scratch.db(),
     "kept-apart",
     &home.path().join("supervisor").to_string_lossy(),
-    &[("support_count", 1i64.into()), ("prompts", "pieces".into())],
+    &[("prompts", "pieces".into())],
   )
   .await;
+  supports(scratch.db(), "kept-apart", 1).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;

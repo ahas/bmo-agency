@@ -45,6 +45,12 @@ pub struct Bench {
   /// A support checkout's number and what the preamble's words for the base mean in it, with `{slot}` and
   /// `{repository}`.
   pub support: String,
+  /// The same of an umbrella's support checkout, which is the umbrella's own folder, with `{slot}` and
+  /// `{repository}`.
+  pub support_shared: String,
+  /// The same of an empty-folder support checkout, made for the job and emptied at its end, with `{slot}` and
+  /// `{repository}`.
+  pub support_folder: String,
   /// A git checkout, with `{path}`, `{head}` and `{origin}`.
   pub git: String,
   /// Where a git checkout stands on a branch, with `{branch}`: its `{head}`.

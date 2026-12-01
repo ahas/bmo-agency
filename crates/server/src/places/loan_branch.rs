@@ -104,3 +104,65 @@ pub fn give_back(cwd: &str, branch: &str) -> Result<(), String> {
 
   Ok(())
 }
+
+/// A support worktree an ended job of `item` stood in, cleared for the next job (docs/worker-slots.md, 「A support
+/// checkout after its job」): what the job left — anything open, tracked or not, and any commit main does not hold
+/// — parked on the branch it stands on where that is not main, else on `work/<item>` made at its `HEAD`, or on
+/// `work/<item>-<commit>` where that branch already stands elsewhere; then detached at the last commit main and the
+/// parked work share, and every file git does not track deleted, while what git ignores stays. Main is read off
+/// `base`, the repository's base checkout.
+pub fn clear(cwd: &str, base: &str, item: i64) -> Result<(), String> {
+  let main = main_branch(base);
+  let tip = git_at(base, &["rev-parse", &main])?;
+  let head = git_at(cwd, &["rev-parse", "HEAD"])?;
+  let kept = git_at(cwd, &["merge-base", "--is-ancestor", &head, &tip]).is_err();
+
+  if has_open(cwd)? || kept {
+    let branch = match standing_branch(cwd).filter(|standing| *standing != main) {
+      Some(standing) => standing,
+      None => {
+        let named = job_branch(item);
+        let branch = if branch_exists(cwd, &named) {
+          format!("{named}-{}", &head[..head.len().min(12)])
+        } else {
+          named
+        };
+
+        git_at(cwd, &["switch", "--quiet", "--create", &branch])
+          .map_err(|why| format!("{cwd} could not be put on {branch}: {why}"))?;
+
+        branch
+      }
+    };
+
+    park(cwd, &branch)?;
+  }
+
+  let head = git_at(cwd, &["rev-parse", "HEAD"])?;
+  let shared = git_at(cwd, &["merge-base", &head, &tip])?;
+
+  git_at(cwd, &["checkout", "--quiet", "--detach", &shared])
+    .map_err(|why| format!("{cwd} could not be detached at {shared}: {why}"))?;
+  git_at(cwd, &["clean", "-d", "--force", "--quiet"])
+    .map_err(|why| format!("the untracked files of {cwd} could not be deleted: {why}"))?;
+
+  Ok(())
+}
+
+/// An empty-folder support checkout emptied for the next job (docs/worker-slots.md, 「A support checkout after its
+/// job」).
+pub fn empty(cwd: &str) -> Result<(), String> {
+  let Ok(entries) = std::fs::read_dir(cwd) else { return Ok(()) };
+
+  for entry in entries.flatten() {
+    let gone = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+      std::fs::remove_dir_all(entry.path())
+    } else {
+      std::fs::remove_file(entry.path())
+    };
+
+    gone.map_err(|why| format!("{}: {why}", entry.path().display()))?;
+  }
+
+  Ok(())
+}

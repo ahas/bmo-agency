@@ -1,8 +1,14 @@
-//! A support checkout grown at a launch (docs/worker-slots.md, 「Growing a checkout at a launch」): a repository set
-//! to `auto` whose checkouts are all held grows the next one for the item, while an agent of the item's is left
-//! free and the machine has room, and is refused once either runs out; the job's launch makes its worktree.
+//! A support checkout held for every launch (docs/worker-slots.md, 「A checkout for every launch」): each launch of a
+//! repository on this machine is held a checkout of its own, never its base, while an agent of the item's is left
+//! free and the machine has room, and is refused once either runs out; the job's launch makes its worktree, or an
+//! empty folder for host work; and what an ended job left is parked on its branch and cleared
+//! (「A support checkout after its job」).
 
+use agency_server::control::preamble::Bench;
 use agency_server::places::checkouts::ensure_support_checkout;
+use agency_server::places::loan_branch::{clear, standing_branch};
+use policy::fill_marks;
+use policy::job_prompt::JOB_PROMPT;
 use serde_json::{Value, json};
 
 use crate::support::git::{at, git};
@@ -14,13 +20,18 @@ use crate::support::standing;
 const TOKEN: &str = "secret";
 
 async fn assign(port: u16, item_id: i64) -> (u16, Value) {
+  assign_to(port, item_id, Some("helper")).await
+}
+
+// An assignment of an item to the repository named, or to the one host work goes to where none is named.
+async fn assign_to(port: u16, item_id: i64, assignee: Option<&str>) -> (u16, Value) {
   let answer = reqwest::Client::new()
     .post(format!("http://127.0.0.1:{port}/assignments"))
     .bearer_auth(TOKEN)
     .json(&json!({
       "itemId": item_id,
       "holderName": "harness",
-      "assigneeName": "helper",
+      "assigneeName": assignee,
       "item": {
         "title": "A harmless item",
         "brief": "Answer that nothing is to be done.",
@@ -52,7 +63,7 @@ async fn helper(scratch: &Scratch, home: &std::path::Path) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn every_checkout_held_grows_the_next_while_an_agent_is_left_free() {
+async fn every_launch_holds_a_support_checkout_of_its_own_and_never_the_base() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -63,32 +74,20 @@ async fn every_checkout_held_grows_the_next_while_an_agent_is_left_free() {
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let mut taken = vec![];
 
-  for item in [61, 62, 63] {
+  for item in [61, 62, 63, 64] {
     let (status, held) = assign(server.port, item).await;
 
     assert_eq!(status, 201, "{held}");
     taken.push(held["workerName"].as_str().unwrap_or_default().to_owned());
   }
 
-  assert_eq!(taken, ["helper", "helper-w2", "helper-w3"]);
-
-  // Three agents, each spoken for by a hold no job has started on yet: the fourth launch waits for one.
-  let (status, refused) = assign(server.port, 64).await;
-
-  assert_eq!((status, refused["code"].as_str()), (409, Some("agent-busy")), "{refused}");
-  assert_eq!(
-    scratch
-      .count(r#"SELECT COUNT(*) FROM "support_checkouts" WHERE "repository" = 'helper'"#, vec![])
-      .await,
-    2,
-    "a refused launch records no checkout"
-  );
+  assert_eq!(taken, ["helper-w2", "helper-w3", "helper-w4", "helper-w5"]);
 }
 
-// A grown checkout is only a record until its job launches: the launch makes the worktree at the slot's path,
-// detached at the base checkout's main, before the job's program is stood in it.
+// Two items of one repository launched at once on two idle agents are each held a checkout of their own, and each
+// launch makes its worktree at main, so both start together.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_grown_checkout_is_made_a_worktree_of_main_when_its_job_launches() {
+async fn two_items_of_one_repository_start_together_each_in_a_worktree_of_its_own() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -100,29 +99,85 @@ async fn a_grown_checkout_is_made_a_worktree_of_main_when_its_job_launches() {
   helper(&scratch, home.path()).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let ((first, one), (second, other)) = tokio::join!(assign(server.port, 81), assign(server.port, 82));
+  let mut taken = [
+    one["workerName"].as_str().unwrap_or_default().to_owned(),
+    other["workerName"].as_str().unwrap_or_default().to_owned(),
+  ];
 
-  assign(server.port, 81).await;
+  taken.sort();
 
-  let (status, grown) = assign(server.port, 82).await;
-  let grown = grown["workerName"].as_str().unwrap_or_default().to_owned();
-  let slot = home.path().join(&grown);
+  assert_eq!((first, second), (201, 201), "{one} {other}");
+  assert_eq!(taken, ["helper-w2", "helper-w3"]);
 
-  assert_eq!(status, 201, "{grown}");
-  assert!(!slot.exists(), "the grown checkout waits for its launch");
+  let ground = ground_on(scratch.db().clone(), home.path());
+  let (made, also) =
+    tokio::join!(ensure_support_checkout(&ground, &taken[0]), ensure_support_checkout(&ground, &taken[1]));
 
-  ensure_support_checkout(&ground_on(scratch.db().clone(), home.path()), &grown)
-    .await
-    .unwrap();
+  made.unwrap();
+  also.unwrap();
 
-  assert_eq!(
-    git(&["-C", &at(&slot), "rev-parse", "HEAD"]),
-    git(&["-C", &at(&base), "rev-parse", "main"])
+  for name in &taken {
+    let slot = home.path().join(name);
+
+    assert_eq!(
+      git(&["-C", &at(&slot), "rev-parse", "HEAD"]),
+      git(&["-C", &at(&base), "rev-parse", "main"]),
+      "{name}"
+    );
+    assert_eq!(git(&["-C", &at(&slot), "branch", "--show-current"]), "", "{name} detached");
+  }
+}
+
+// An item naming no repository goes to the repository marked for host work, one added with no git directory: each
+// launch is held an empty folder of its own beside it, so two start at once, and the job is told it stands in no
+// checkout and borrows a repository it changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn host_work_starts_in_an_empty_workbench_of_its_own() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let base = data.join("worker-homes").join("host");
+
+  std::fs::create_dir_all(&base).unwrap();
+  repository(scratch.db(), "host", &at(&base), &[("host", 1i64.into())]).await;
+  seats(
+    scratch.db(),
+    "worker",
+    &[("claude-code", "claude-opus-5"), ("claude-code", "claude-opus-5")],
+  )
+  .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let ((first, one), (second, other)) =
+    tokio::join!(assign_to(server.port, 91, None), assign_to(server.port, 92, None));
+
+  assert_eq!((first, second), (201, 201), "{one} {other}");
+
+  let ground = ground_on(scratch.db().clone(), home.path());
+  let name = one["workerName"].as_str().unwrap_or_default().to_owned();
+
+  assert_ne!(name, other["workerName"].as_str().unwrap_or_default(), "two folders");
+
+  ensure_support_checkout(&ground, &name).await.unwrap();
+
+  let folder = data.join("worker-homes").join(&name);
+
+  assert!(folder.is_dir(), "{}", folder.display());
+  assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "empty");
+
+  let words = Bench::of_job(&ground, &name, 91).await.unwrap().words();
+  let slot = name.trim_start_matches("host-w");
+
+  assert!(
+    words
+      .contains(&fill_marks(&JOB_PROMPT.bench.support_folder, &[("slot", slot), ("repository", "host")])),
+    "{words}"
   );
-  assert_eq!(git(&["-C", &at(&slot), "branch", "--show-current"]), "", "detached");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_machine_with_no_room_grows_nothing_and_says_why() {
+async fn a_machine_with_no_room_holds_no_checkout_and_says_why() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -144,49 +199,54 @@ async fn a_machine_with_no_room_grows_nothing_and_says_why() {
     .await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
-  let (status, held) = assign(server.port, 71).await;
+  let (status, refused) = assign(server.port, 71).await;
 
-  assert_eq!((status, held["workerName"].as_str()), (201, Some("helper")), "{held}");
-
-  let (status, refused) = assign(server.port, 72).await;
-
-  assert_eq!((status, refused["code"].as_str()), (422, Some("no-worker-free")), "{refused}");
+  assert_eq!((status, refused["code"].as_str()), (422, Some("machine-room-held")), "{refused}");
   assert!(refused["error"].as_str().unwrap_or_default().contains("jobs 1 >= 1"), "{refused}");
 }
 
-// A repository with a fixed count of none grows nothing, and its refusal says how many checkouts it holds and why
-// none grew.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_launch_that_grows_nothing_says_why() {
-  let scratch = Scratch::new().await;
+// What an ended job left in its worktree is parked on its branch: an open edit and an untracked file committed onto
+// `work/<item>`, the worktree detached where main and that work meet, every untracked file gone, and what git
+// ignores, the installs, kept for the next job.
+#[test]
+fn an_ended_job_s_work_is_parked_on_its_branch_and_its_worktree_cleared() {
   let home = tempfile::tempdir().unwrap();
-  let data = home.path().join("data");
+  let base = home.path().join("helper");
+  let slot = home.path().join("helper-w2");
 
-  std::fs::create_dir_all(&data).unwrap();
-  repository(
-    scratch.db(),
-    "helper",
-    &home.path().join("helper").to_string_lossy(),
-    &[("support_count", 0i64.into())],
-  )
-  .await;
+  git(&["init", "-q", "-b", "main", &at(&base)]);
 
-  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  for (key, value) in [
+    ("user.name", "tester"),
+    ("user.email", "tester@example.com"),
+    ("commit.gpgsign", "false"),
+  ] {
+    git(&["-C", &at(&base), "config", key, value]);
+  }
 
-  assert_eq!(assign(server.port, 91).await.0, 201);
+  std::fs::write(base.join(".gitignore"), "installs/\n").unwrap();
+  git(&["-C", &at(&base), "add", "."]);
+  git(&["-C", &at(&base), "commit", "-q", "-m", "start"]);
+  git(&["-C", &at(&base), "worktree", "add", "-q", "--detach", &at(&slot), "main"]);
+  std::fs::create_dir_all(slot.join("installs")).unwrap();
+  std::fs::write(slot.join("installs").join("kept"), "warm\n").unwrap();
+  std::fs::write(slot.join("draft.md"), "the job's work\n").unwrap();
 
-  let (status, refused) = assign(server.port, 92).await;
-  let error = refused["error"].as_str().unwrap_or_default();
+  clear(&at(&slot), &at(&base), 7).unwrap();
 
-  assert_eq!((status, refused["code"].as_str()), (422, Some("no-worker-free")), "{refused}");
-  assert!(
-    error.contains("all 1 of its checkouts are held") && error.contains("not auto"),
-    "{error}"
+  assert_eq!(standing_branch(&at(&slot)), None, "detached");
+  assert!(!slot.join("draft.md").exists(), "untracked files go");
+  assert!(slot.join("installs").join("kept").exists(), "what git ignores stays");
+  assert_eq!(
+    git(&["-C", &at(&base), "show", "work/7:draft.md"]),
+    "the job's work",
+    "parked on the job's branch"
   );
 }
 
+// A count of checkouts is no field a repository holds: a change naming one is read as no field.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_routes_answer_and_take_auto_or_a_count_from_zero_to_the_most() {
+async fn a_support_count_is_no_field_of_a_repository() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -195,38 +255,18 @@ async fn the_routes_answer_and_take_auto_or_a_count_from_zero_to_the_most() {
   helper(&scratch, home.path()).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
-  let change = async |count: Value| {
-    let answer = reqwest::Client::new()
-      .patch(format!("http://127.0.0.1:{}/repositories/helper", server.port))
-      .bearer_auth(TOKEN)
-      .json(&json!({ "supportCount": count }))
-      .send()
-      .await
-      .unwrap();
+  let answer = reqwest::Client::new()
+    .patch(format!("http://127.0.0.1:{}/repositories/helper", server.port))
+    .bearer_auth(TOKEN)
+    .json(&json!({ "supportCount": 3, "label": "Helper" }))
+    .send()
+    .await
+    .unwrap();
 
-    (answer.status().as_u16(), answer.json::<Value>().await.unwrap_or(Value::Null))
-  };
+  assert_eq!(answer.status().as_u16(), 200);
 
-  for (asked, status, answered) in [
-    (json!(3), 200, json!(3)),
-    (json!("auto"), 200, json!("auto")),
-    (json!(9), 400, json!("auto")),
-    (json!("many"), 400, json!("auto")),
-  ] {
-    let (got, body) = change(asked.clone()).await;
+  let read = answer.json::<Value>().await.unwrap();
 
-    assert_eq!(got, status, "{asked}: {body}");
-
-    let read = reqwest::Client::new()
-      .get(format!("http://127.0.0.1:{}/repositories/helper", server.port))
-      .bearer_auth(TOKEN)
-      .send()
-      .await
-      .unwrap()
-      .json::<Value>()
-      .await
-      .unwrap();
-
-    assert_eq!(read["supportCount"], answered, "{asked}");
-  }
+  assert_eq!(read["label"], "Helper");
+  assert!(read.get("supportCount").is_none(), "{read}");
 }

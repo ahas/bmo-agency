@@ -242,7 +242,7 @@ The owner's words:
     in a folder that has since been removed — a head an earlier release stood, a run whose folder went — is
     closed whole, marked or not.
   - **A checkout's workspace stands for its dev server.** A workspace counted under a checkout's name, a
-    support worktree past its repository's present count among them, is closed whole once neither a dev
+    support checkout no longer recorded among them, is closed whole once neither a dev
     server nor a run at work is in it (`docs/worker-bench.md`, 「It stands in that checkout's fixed
     workspace」); while one is, its other panes carrying nothing are closed.
   - **A gone agent's workspace.** In a workspace this system marked, one carrying an agent's or a node's
@@ -3512,7 +3512,8 @@ them run a browser, and whose a place is.
   over the machine's reading a missing row, or one that is not a positive number, reads as the default, and
   the two job counts have none: no fixed number of jobs holds a launch, so a count holds only where the
   owner wrote one, and otherwise how many jobs run is bounded by the roles' caps (`docs/role-slots.md`, 「The
-  cap」), the repositories' free checkouts and the machine's own room. The five judged over the machine's
+  cap」), the agents free to carry them and the machine's own room; a repository's checkouts never bound it
+  (`docs/worker-slots.md`, 「A checkout for every launch」). The five judged over the machine's
   reading are agency's: the node service reports the standing and judges only the alerts it tells.
 - **What holds a launch,** any one of them met:
 
@@ -3564,8 +3565,8 @@ them run a browser, and whose a place is.
 - **A launcher's hold is kept, and its end published.** A launcher may tell agency the launches it held and
   why (`PATCH /launch-room`); agency keeps the notice and reads the room while it stands. Once nothing is held
   it lets the notice go and publishes `launch-room.changed` on its event stream. A notice the launcher
-  withdraws is let go without a word. While a hold stands no repository grows a support checkout for the
-  queue (「An idle agent is told to the orderers of the items it could take」).
+  withdraws is let go without a word. While a hold stands no checkout is counted free for the queue (「An idle
+  agent is told to the orderers of the items it could take」).
 - **The machine's room is told to the owner as it changes.** The same watch reads the room every
   `held_watch_seconds` whether or not a launcher held anything. A machine whose limits come to be met is told
   once to the owner's private room as `machine-room-held`, with each reason and its figure; one whose limits
@@ -3591,10 +3592,11 @@ them run a browser, and whose a place is.
     standing in the machine's turn or with its item's commit merged aside, read as the launch reads it
     (`docs/role-agents.md`, 「When an agent is busy」);
     a role's cap is the number of its agents switched on, so a free agent always finds a slot of its role;
-  - one open item at least could go on it: its queue is open and holds nothing, a checkout it may go to is free
-    or its repository may grow one (any checkout of its repository where it names one, the checkout named
-    `worker` where it names none, free as `POST /assignments` reads it: no `held` or `running` assignment and
-    no job at work holds it, `docs/api.md`, 「assignments and jobs」), and its `agent` label names this agent,
+  - one open item at least could go on it: its queue is open and holds nothing, it has a checkout to go to —
+    every repository on this machine and host work always have one while no launch is held for the machine's
+    room (`docs/worker-slots.md`, 「A checkout for every launch」), and a repository whose base stands on a work
+    node has one where a checkout of it is free as `POST /assignments` reads it (no `held` or `running`
+    assignment and no job at work holds it, `docs/api.md`, 「assignments and jobs」) — and its `agent` label names this agent,
     whatever its role, since the job runs as its agent's; or it names no agent, its role is the agent's, and its
     `model` label names a model the agent's road runs or none (`docs/repositories.md`, 「An agent an item
     names」).

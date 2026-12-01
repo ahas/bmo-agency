@@ -362,51 +362,48 @@ impl Route for CreateAssignment {
       }
     }
 
-    let held = checkouts.iter().filter(|checkout| checkout.answers_to(assignee)).count();
+    // A repository on this machine holds a support checkout of its own for every launch (docs/worker-slots.md,
+    // 「A checkout for every launch」); a launch naming one checkout, and a repository on a node, take a free
+    // checkout of those named.
+    if let Some(repository) = crate::repositories::named(db, assignee).await?
+      && repository.name == assignee
+      && repository.grows()
+    {
+      let holding = super::support_growth::Holding {
+        item_id,
+        holder: &holder,
+        role: &role,
+      };
 
-    for checkout in checkouts {
-      if !checkout.answers_to(assignee) {
-        continue;
+      if let super::support_growth::Growth::Grown(grown) =
+        super::support_growth::grow(call.ground(), &repository, holding).await?
+      {
+        return Ok(answer(StatusCode::CREATED, grown.assignment));
       }
+    }
 
+    let naming: Vec<&crate::queue::workers::Worker> = checkouts
+      .iter()
+      .filter(|checkout| checkout.answers_to(assignee) && checkout.takes_jobs())
+      .collect();
+
+    for checkout in &naming {
       if is_free(db, &checkout.name).await? {
-        picked = Some(checkout);
+        picked = Some((*checkout).clone());
         break;
       }
     }
+
     let Some(picked) = picked else {
-      // A repository set to `auto` grows its next support checkout instead (docs/worker-slots.md, 「Growing a
-      // checkout at a launch」); a checkout named on its own never grows.
-      let mut why = format!("{assignee} is a checkout named on its own, which never grows");
+      let names: Vec<&str> = naming.iter().map(|checkout| checkout.name.as_str()).collect();
+      let error = format!(
+        "every checkout {assignee} names is at work ({}), and none is made for it on this machine",
+        names.join(", ")
+      );
 
-      if let Some(repository) = crate::repositories::named(db, assignee).await? {
-        let account = crate::supervisors::named(db, &holder)
-          .await?
-          .and_then(|supervisor| supervisor.owner_account);
-        let seating = super::support_growth::Seating {
-          item: &asked["item"],
-          role: &role,
-          account,
-        };
-        let holding = super::support_growth::Holding {
-          item_id,
-          holder: &holder,
-          role: &role,
-        };
+      eprintln!("{assignee}: item #{item_id} not held: checkout-held: {error}");
 
-        match super::support_growth::grow(call.ground(), &repository, Some(seating), holding).await? {
-          super::support_growth::Growth::Grown(grown) => {
-            return Ok(answer(StatusCode::CREATED, grown.assignment));
-          }
-          super::support_growth::Growth::Not(not) => why = not,
-        }
-      }
-
-      let error = format!("no worker {assignee} is free: all {held} of its checkouts are held, and {why}");
-
-      eprintln!("{assignee}: item #{item_id} not held: no-worker-free: {error}");
-
-      return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, error).with_code("no-worker-free"));
+      return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, error).with_code("checkout-held"));
     };
     let member = hold(call.ground(), item_id, &holder, &picked.name, &role).await?;
 
@@ -1166,13 +1163,16 @@ async fn to_lend(ground: &Ground, item: &Value, worker: &str) -> Result<Vec<Stri
           .with_code("unknown-repository"),
       );
     };
+    let makes_here = node.is_none() && repository.grows();
     let name = repository.name;
 
     if name == own_repository || lent.contains(&name) {
       continue;
     }
 
-    if super::loans::candidates(&known, &name, node).is_empty() {
+    // A repository whose base stands here makes a support checkout for the loan (docs/worker-slots.md, 「A
+    // checkout for every launch」); any other lends one it keeps on the job's machine.
+    if !makes_here && super::loans::candidates(&known, &name, node).is_empty() {
       return Err(
         Refused::new(
           StatusCode::UNPROCESSABLE_ENTITY,
@@ -1652,6 +1652,15 @@ pub(crate) async fn written_end(
 
     if let Err(why) = release(&ground.db, assignment_id).await {
       eprintln!("job {id}: its assignment {assignment_id} was not released: {}", why.error);
+    }
+
+    // What the job left in its support checkout is parked and cleared for the next job (docs/worker-slots.md,
+    // 「A support checkout after its job」); a launch there waits for it on the checkout's lock.
+    if state != "reviewing"
+      && let Some(worker) = member["workerName"].as_str()
+      && let Err(why) = crate::places::checkouts::clear_after_job(ground, worker).await
+    {
+      eprintln!("job {id}: its checkout {worker} was not cleared: {why}");
     }
 
     crate::job_end::delivered(ground, &member).await;

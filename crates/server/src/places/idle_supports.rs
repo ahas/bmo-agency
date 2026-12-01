@@ -1,6 +1,7 @@
-//! The support checkouts of the repositories set to `auto`, kept and let go (docs/worker-slots.md, 「An idle
-//! support checkout」): a worktree standing at a slot's path with no record recorded, and one idle for the
-//! policy's hours, that nothing holds and with nothing open in it, taken away with its record. Each checkout is
+//! The support checkouts of the repositories, cleared, kept and let go (docs/worker-slots.md, 「A support checkout
+//! after its job」): what an ended job left in one cleared, a worktree standing at a slot's path with no record
+//! recorded, and one idle for the policy's hours, that nothing holds and with nothing open in it, taken away with
+//! its record. Each checkout is
 //! settled apart, and one that cannot be taken away is told once to the owner with how it is fixed.
 
 use std::path::{Path, PathBuf};
@@ -142,7 +143,15 @@ async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<boo
   };
   let cwd = PathBuf::from(&checkout.cwd);
 
-  if cwd.join(".git").exists() {
+  // An umbrella's support checkout is the umbrella's own folder, and only its record goes.
+  if checkout.umbrella {
+  } else if !Path::new(base).join(".git").exists() {
+    if cwd.exists() {
+      tokio::fs::remove_dir_all(&cwd)
+        .await
+        .map_err(|why| format!("{}: {why}", checkout.cwd))?;
+    }
+  } else if cwd.join(".git").exists() {
     let own = common_dir(&cwd).await?;
     let base_common = common_dir(Path::new(base)).await?;
 
@@ -270,6 +279,10 @@ async fn settle(ground: &Ground, repository: &Repository, now: i64, pass: &mut P
     let made_at: i64 = row.try_get("", "made_at").map_err(|why| why.to_string())?;
     let checkout = support_worker(&base, slot);
 
+    if let Err(why) = super::checkouts::clear_after_job(ground, &checkout.name).await {
+      eprintln!("{}: what its last job left was not cleared: {why}", checkout.name);
+    }
+
     if now - last_used(ground, &checkout.name, made_at).await? < idle_ms {
       continue;
     }
@@ -294,7 +307,7 @@ async fn settle(ground: &Ground, repository: &Repository, now: i64, pass: &mut P
   Ok(())
 }
 
-/// One pass over every repository set to `auto` whose base stands on this machine, at `now`.
+/// One pass over every repository whose base stands on this machine, at `now`.
 pub async fn pass(ground: &Ground, now: i64) -> Result<Pass, String> {
   let mut pass = Pass::default();
 

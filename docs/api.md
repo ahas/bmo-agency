@@ -1914,14 +1914,13 @@ new login the same way where it names neither, a name another account holds 409 
 | DELETE | `/room-holdings/{roomId}` | Let a room's data go; `dryRun` says what would go. |
 
 - **Every repository is a row** (`docs/repositories.md`, 「What a repository row holds」): `name`, `label`,
-  `ownerAccount`, `path`, `nodeName`, `supportCount`, `prefixDocuments`, `preamble`, `rules`, `devCommand`,
+  `ownerAccount`, `path`, `nodeName`, `prefixDocuments`, `preamble`, `rules`, `devCommand`,
   `pin` — `{provider, model}` or null — `umbrella`, `host`, `downgradeHeal`, and `sampling`, the sampling a run
   on a pinned registration is sent: each setting it holds by name, a number or a switch.
 - **`umbrella`** is true for a folder holding other repositories' checkouts below it, whose own tree its jobs
   never write (`docs/worker-slots.md`, 「An umbrella repository」), false where an add names none. An umbrella
-  takes no support checkouts and no node checkouts: an add of one naming no `supportCount` takes `0`, and an
-  add or a change that would leave an umbrella with a `supportCount` other than `0` or with node checkouts is
-  refused 400 `umbrella`.
+  takes no node checkouts: an add or a change that would leave an umbrella with node checkouts is refused 400
+  `umbrella`.
 - **`host`** is true for the one repository host work goes to, an item naming no repository
   (`docs/worker-slots.md`, 「Host work」), false where an add names none. At most one row holds it: an add or a
   change setting it true takes it off the row that held it, in the same write.
@@ -1930,13 +1929,12 @@ new login the same way where it names neither, a name another account holds 409 
   where the least value itself is refused, and `whole`, true where only whole numbers are taken. A setting
   left out of `sampling` is the engine's own default, which agency neither sets nor reads, so no default value
   is answered: a screen shows a setting the repository leaves out as the default.
-- **`supportCount` is `"auto"` or a whole number from 0 to 8** (`docs/worker-slots.md`, 「The base checkout and the
-  support checkouts」). An add naming none takes `"auto"`; a change takes either, and refuses anything else 400
-  `supportCount`.
+- **A repository holds no count of checkouts** (`docs/worker-slots.md`, 「A checkout for every launch」): a
+  `supportCount` in an add or a change is read as no field.
 - **A repository answers its checkouts,** `checkouts`, each `name`, `path`, `nodeName`, the node it stands on or
   null, `kind` — `base`, `support` or `node` — and `job`, the job holding it, `{jobId, itemId, role}`, or null, so
-  a screen reads which of its checkouts are free. A repository set to `"auto"` lists the support checkouts it has
-  made and keeps.
+  a screen reads which of its checkouts are free. The support checkouts listed are the ones its launches have made
+  and keep.
 - **A repository keeps no log of its own.** What ran in it is its jobs': `GET /jobs?repositoryName=…` lists
   them newest first, and a job's run is read by the job's own log; a screen shows the log of the job going in
   the repository, else of its latest.
@@ -2334,7 +2332,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   one its launch took for its item's `model` label, none for a job launched before items named one; its log's lines stand under that name (`docs/run-records.md`,
   「Agent log」).
 - **A job and an assignment name where they run twice:** `workerName`, the checkout — the repository's base,
-  a support worktree or a checkout on a node — and `repositoryName`, the repository that checkout is of, or
+  a support checkout or a checkout on a node — and `repositoryName`, the repository that checkout is of, or
   null for a checkout no repository holds any longer. `GET /assignments` narrows by `repositoryName` and by
   `workerName` alike.
 
@@ -2343,14 +2341,14 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   naming the assignee and, where they are few, the repositories' names, else pointing at `GET /repositories`;
   a repository of another side than its holder's — the account of the supervisor or the seat the holder is
   (「repositories」, 「A repository takes the work of its own side alone」) — is refused 403
-  `foreign-repository`, nothing held; a repository whose checkouts are all held now is refused 422
-  `no-worker-free`, and the item waits for one to come free. A repository set to `"auto"` grows a support
-  checkout instead and answers it held
-  (`docs/worker-slots.md`, 「Growing a checkout at a launch」): refused 409 `agent-busy` where no agent of the
-  item's `agent` or `model` label is left free, and 422 `no-worker-free` where the machine has no room, its
-  sentence naming each reason; where no checkout grows for another reason, the 422 `no-worker-free` names how
-  many checkouts the repository holds and why none grew. A checkout is held now while an assignment of it is `held` or `running` or a job is at work in
-  it, `starting`, `running` or `reviewing` unparked; the queue's notices count a checkout free by the same
+  `foreign-repository`, nothing held. A repository on this machine answers 201 with its lowest-numbered support
+  checkout nothing holds, recorded where it was not (`docs/worker-slots.md`, 「A checkout for every launch」),
+  and refuses only 422 `machine-room-held` where the machine has no room, its sentence naming each reason; which
+  agent carries the job is the launch's to judge (`POST /jobs`). An assignee naming one
+  checkout takes that one, and a repository whose base stands on a work node the first of its free checkouts,
+  each refused 422 `checkout-held` where nothing is free, naming what it holds. A checkout is held now while
+  an assignment of it is `held` or `running` or a job is in it, `starting`, `running` or `reviewing`; the
+  queue's notices count a checkout free by the same
   reading (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」).
 - **An assignment naming no `assigneeName` goes where its item goes,** never to a checkout of another
   repository: the `assigneeName` of the `item` it hands over, else the item's `assigneeName` as the job
@@ -2364,7 +2362,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   it has now, so an item, a job or a call made before the rename still reaches it. A name a repository or a
   checkout stands under now is always taken as itself.
 - **An ask for the same item by the same holder answers its standing hold,** 200 with that assignment
-  instead of `no-worker-free`, so a lost answer asked again is no busy worker. An ask naming another worker
+  instead of a second checkout, so a lost answer asked again holds nothing more. An ask naming another worker
   or role releases the standing hold first. A hold the harness will not run is released by
   `PATCH /assignments/{assignmentId}` with `state` `released`, which is the harness's `release_worker`.
 - **An item is held on one checkout at a time.** An ask for an item releases first every `held` assignment of
@@ -2398,10 +2396,10 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   - **Who may ask:** the control token's holder for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`.
   - **What it takes:** a checkout of the repository on the machine the job's own checkout stands on, chosen as
-    every loan is — the one standing on the job's branch where one does, else a free support worktree first
-    and its base checkout last — held as the assignment `job:<jobId>` for the job's item. Where none is free,
-    a repository set to `"auto"` grows one, bounded by the machine's room alone. A support worktree not made
-    yet is made before the answer, as a launch makes it; one that cannot be made lets the loan go and is
+    every loan is — the one standing on the job's branch where one does, else the lowest-numbered support
+    checkout nothing holds, recorded where it was not and bounded by the machine's room alone, or for a
+    repository whose base stands on a work node a free checkout there — held as the assignment `job:<jobId>` for
+    the job's item. A support checkout not made yet is made before the answer, as a launch makes it; one that cannot be made lets the loan go and is
     refused 500 `checkout-not-made`, saying why. The checkout is then put on the job's branch; one that cannot
     be is given back and refused 500 `checkout-not-placed`, with what git said. It answers 201 with
     `workerName`, `cwd` and the assignment's `assignmentId`, or 200 with the loan the job already holds, asked
@@ -2409,9 +2407,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   - **What it refuses:** a run no starting or running job works in 404 `no-job`; a repository of another side
     than the job's holder's 403 `foreign-repository`; the job's own repository 422 `own-repository`; a
     repository with no checkout on that machine 422 `no-checkout-here`; a loan that would
-    take the job past `job_checkouts_most` 422 `too-many-checkouts`; one whose every checkout there is at work
-    and that grows none 422 `no-worker-free`, naming them, and the machine's reasons where its room held the
-    growth.
+    take the job past `job_checkouts_most` 422 `too-many-checkouts`; 422 `machine-room-held` where the
+    machine's room holds it, naming each reason; and 422 `checkout-held` where every checkout of a
+    repository on a work node there is at work, or the checkout standing on the job's branch is, naming them.
   - **With `wait`,** a repository with no checkout to give holds the ask, looking again whenever a job or an
     assignment changes, for at most `borrow_wait_seconds` (`policy/workers.toml`), and answers 201 once one is
     lent, or 202 with `still-waiting` as its `code` and the sentence naming what holds every checkout, for the

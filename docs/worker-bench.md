@@ -131,9 +131,13 @@ Each repository holds three things beside the work of its jobs:
   - the checkout stands on the item's branch, `work/<item>`.
 - **The header** opens it, under a heading of its own, saying:
   - which checkout the job runs in: its name, the repository's, and its path;
-  - for a support checkout, that it is support checkout `n` of the repository in a worktree of its own,
+  - for a support checkout, that it is support checkout `n` of the repository, with a workbench of its own,
     and that where the owner's text names the base checkout's workbench, console or ports, it means this
-    checkout's own (`docs/worker-slots.md`, 「Dev servers」);
+    checkout's own (`docs/worker-slots.md`, 「Dev servers」); and what its folder is: a worktree of its own;
+    for an umbrella, the umbrella's own folder, which other jobs of it stand in too; for a repository whose
+    base is no checkout, host work's among them, an empty folder of its own made for the job and emptied at its
+    end, any repository the work changes being borrowed with `bmo job borrow` and closed there
+    (`docs/worker-slots.md`, 「An umbrella repository」, 「Host work」);
   - for a git checkout on this machine, a base clone and a worktree alike, that it is one, the branch it
     stands on or the commit it is detached at, and the address of its `origin` remote with any user and
     password taken out, or that it has no `origin`; and that the job commits in it and closes as the
@@ -174,7 +178,7 @@ Each repository holds three things beside the work of its jobs:
 
 - **Agency creates it:**
   - for every checkout of every repository when it starts
-  - for a repository's checkouts when the repository is added or its support count raised
+  - for a repository's checkouts when the repository is added
   - for a job's checkout when the job starts, which the job's runner asks of agency with the rest of the
     bench: what a job before it asked of the dev server taken back, and the dev pane brought up where
     the repository has a dev command (`docs/api.md`, 「repositories, prefix-checks and room-holdings」)
@@ -297,8 +301,7 @@ Each repository holds three things beside the work of its jobs:
   (`docs/agents.md`, 「A run in a pane of its own」), while the dev server's life is the job's, so it
   stands in a workspace that outlives every run.
 - **Only while the dev server does:** the sweep of herdr closes a checkout's workspace whole once neither a
-  dev-server pane nor a run at work is in it, a support worktree's past its repository's present count
-  among them (`docs/agent-control.md`, 「The whole of herdr is swept of what nothing stands for」); the
+  dev-server pane nor a run at work is in it, a support checkout's no longer recorded among them (`docs/agent-control.md`, 「The whole of herdr is swept of what nothing stands for」); the
   next setup makes it again.
 
 ### What the script in the pane does

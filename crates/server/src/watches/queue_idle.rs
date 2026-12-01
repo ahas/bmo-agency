@@ -1157,12 +1157,14 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
     .filter(|worker| worker.is_support())
     .map(|worker| (worker.name.clone(), worker.repository().to_owned()))
     .collect();
+  // A base on this machine takes no job, so it is never counted free (docs/worker-slots.md, 「The base checkout
+  // and the support checkouts」).
   let free = workers
     .into_iter()
-    .filter(|worker| !busy.contains(&worker.name))
+    .filter(|worker| worker.takes_jobs() && !busy.contains(&worker.name))
     .map(|worker| worker.name)
     .collect();
-  // A launch held for the machine grows nothing, so no repository counts as growing while it stands.
+  // A launch held for the machine holds no checkout, so no repository counts as making one while it stands.
   let growing = match crate::watches::machine::launch_held(db).await? {
     Some(_) => vec![],
     None => crate::repositories::every(db)

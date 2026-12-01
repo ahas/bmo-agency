@@ -35,7 +35,7 @@ use sea_orm::DatabaseConnection;
 use serde_json::json;
 use std::time::Duration;
 
-use crate::support::rows::repository;
+use crate::support::rows::{repository, supports};
 use crate::support::scratch::Scratch;
 
 fn ground_on(db: DatabaseConnection, home: &std::path::Path) -> Ground {
@@ -1082,7 +1082,8 @@ async fn support_standing(scratch: &Scratch, home: &Path) -> (Ground, PathBuf, P
 
   let head = git(&base, &["rev-parse", "HEAD"]);
 
-  repository(scratch.db(), "web", &at(&base), &[("support_count", 1i64.into())]).await;
+  repository(scratch.db(), "web", &at(&base), &[]).await;
+  supports(scratch.db(), "web", 1).await;
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",

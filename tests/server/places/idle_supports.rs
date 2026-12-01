@@ -27,13 +27,7 @@ async fn an_idle_support_checkout_goes_unless_it_is_held_or_has_work_open() {
   }
 
   repository(scratch.db(), "repo", &at(&base), &[]).await;
-  repository(
-    scratch.db(),
-    "fixed",
-    &at(&home.path().join("fixed")),
-    &[("support_count", 0i64.into())],
-  )
-  .await;
+  repository(scratch.db(), "fixed", &at(&home.path().join("fixed")), &[]).await;
 
   assert_eq!(
     pass(&ground, now).await.unwrap(),

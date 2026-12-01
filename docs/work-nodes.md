@@ -344,12 +344,10 @@ side of a remote agent, the rotation, and what a dropped node does.
 
 ## The rotation
 
-- **A launch goes round the machines.** Of a base's free checkouts, a support checkout already on the
-  item's branch keeps the item on its machine, waiting where that machine has no room; a launch naming
-  one checkout goes to that checkout's machine; any other takes the machine after the one the base's
-  last launch went to, in the node list's order, passing over every machine with no room or no free
-  checkout of the base, and takes the free checkouts there, the base's own first. Where no machine has
-  room the launch waits, every machine's want of room said.
+- **A launch on a node is named.** A repository's launch takes a support checkout on this machine, made for it
+  where none is free (`docs/worker-slots.md`, 「A checkout for every launch」); a launch naming one of its node
+  checkouts goes to that node, and a repository whose base stands on a work node takes the free checkouts
+  there. Where the machine has no room the launch waits, its want of room said.
 - **Heavy runs go round the same way,** in a rotation of their own over this machine and every ready
   work node that takes runs.
 - **Where each rotation stands is the store's,** a rotation row per rotation — one for each base's

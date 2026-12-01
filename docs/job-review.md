@@ -201,17 +201,17 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   Only a real stop of the job ends that wait (`docs/agent-control.md`, 「A run's tool calls are held to a
   clock」).
 - **While it waits the job stays under review** and every action of the orderer's is refused `awaits-owner`.
-- **Past its due time with no answer, the job gives its checkout and its agent's seat up:** its assignment is
-  released, so the repository's checkout takes the next launch, every checkout lent to it is parked onto its
+- **Past its due time with no answer, the job gives its loans and its agent's seat up:** its assignment is
+  released, while its own checkout stays the job's, since every launch has a checkout of its own anyway
+  (`docs/worker-slots.md`, 「A checkout for every launch」); every checkout lent to it is parked onto its
   branch and given back (`docs/worker-slots.md`, 「Loans across a job's review」), its agent is free for other work, and the
   orderer is told `job-review-parked`, to launch the work that can go now; this is the one pause in which an
   agent leaves a job before its end. The item stays leased, so no launch takes it as new work, and the job keeps its session.
 - **The owner's settling answer is written as the round's ruling** and told to the orderer as the check due, with
   the owner's words; the orderer then sends the work back, folding the owner's word into the rework, or passes
   it.
-- **A job that gave its checkout up takes it again before its next turn:** the same checkout, held for the job
-  as a launch holds one, waiting for it to come free however long that takes, since the job's session and its
-  commits stand there; then a checkout of every repository it held a loan of, chosen and waited for as its
+- **A job that gave its seat up takes its checkout again before its next turn:** the same checkout, held for
+  the job as a launch holds one, since the job's session and its commits stand there; then a checkout of every repository it held a loan of, chosen and waited for as its
   launch took them, the turn's words opening with where each now stands (`docs/worker-slots.md`, 「Loans across
   a job's review」); and its agent's seat, asked in the line for that agent and waited for however long that
   takes, since the review's move asked for that turn. A job stopped while it waits for any of them goes no

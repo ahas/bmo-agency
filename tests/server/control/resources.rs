@@ -285,8 +285,14 @@ async fn usage_by_repository_folds_its_checkouts_and_sums_the_four_kinds_apart()
 
   scratch
     .run(
-      r#"INSERT INTO "repositories" ("name", "path", "support_count", "created_at", "updated_at")
-         VALUES ('site', '/checkouts/site', 1, 0, 0)"#,
+      r#"INSERT INTO "repositories" ("name", "path", "created_at", "updated_at")
+         VALUES ('site', '/checkouts/site', 0, 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "support_checkouts" ("repository", "slot", "made_at") VALUES ('site', 2, 0)"#,
       vec![],
     )
     .await;

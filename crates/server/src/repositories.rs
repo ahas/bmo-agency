@@ -77,8 +77,6 @@ pub struct Repository {
   pub path: String,
   /// The work node the base checkout stands on, where it stands on one.
   pub node: Option<String>,
-  /// How many support worktrees stand beside the base, or `auto` for as many as its launches grow.
-  pub support_count: bmo_agency_client::SupportCount,
   /// The paths of the documents a run's prefix carries here, in order.
   pub prefix_documents: Vec<String>,
   pub preamble: Option<String>,
@@ -96,12 +94,11 @@ pub struct Repository {
 }
 
 impl Repository {
-  /// Whether a launch that finds every checkout held grows the next support checkout: set to `auto`, its base
-  /// on this machine (docs/worker-slots.md, 「Growing a checkout at a launch」).
+  /// Whether its jobs work in support checkouts made on this machine, one for each launch: its base stands
+  /// here (docs/worker-slots.md, 「A checkout for every launch」). A base on a work node is its own machine's one
+  /// checkout.
   pub fn grows(&self) -> bool {
-    !self.umbrella
-      && self.support_count.stored().is_none()
-      && self.node.as_deref().is_none_or(str::is_empty)
+    self.node.as_deref().is_none_or(str::is_empty)
   }
 
   pub fn of(row: &QueryResult) -> Result<Self, Fault> {
@@ -116,7 +113,6 @@ impl Repository {
       owner_unit: row.try_get("", "owner_unit")?,
       path: row.try_get("", "path")?,
       node: row.try_get("", "node")?,
-      support_count: bmo_agency_client::SupportCount::of_stored(row.try_get("", "support_count")?),
       prefix_documents: documents.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default(),
       preamble: row.try_get("", "preamble")?,
       rules: row.try_get("", "prompts")?,

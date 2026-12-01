@@ -6165,7 +6165,8 @@
           "bad-request",
           "unknown-repository",
           "no-host-repository",
-          "no-worker-free",
+          "checkout-held",
+          "machine-room-held",
           "agent-busy",
           "upstream-failed"
         ],
@@ -6232,7 +6233,8 @@
           "no-job",
           "own-repository",
           "no-checkout-here",
-          "no-worker-free",
+          "checkout-held",
+          "machine-room-held",
           "checkout-not-made"
         ],
         "requestBody": {
@@ -23272,9 +23274,6 @@
               "null"
             ]
           },
-          "supportCount": {
-            "$ref": "#/components/schemas/SupportCount"
-          },
           "prefixDocuments": {
             "type": "array",
             "items": {
@@ -23351,7 +23350,6 @@
           "ownerAccount",
           "path",
           "nodeName",
-          "supportCount",
           "prefixDocuments",
           "preamble",
           "rules",
@@ -23365,25 +23363,6 @@
           "checkouts"
         ],
         "description": "Repository: one repository as its row holds it, with its checkouts."
-      },
-      "SupportCount": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "format": "int64"
-          },
-          {
-            "$ref": "#/components/schemas/SupportAuto"
-          }
-        ],
-        "description": "SupportCount: how many support checkouts a repository has beside its base: a whole number from 0 to 8, or\n`auto` for as many as its launches grow."
-      },
-      "SupportAuto": {
-        "type": "string",
-        "enum": [
-          "auto"
-        ],
-        "description": "SupportAuto: the support count that grows a checkout at a launch that finds every one held."
       },
       "RepositoryPin": {
         "type": "object",
@@ -23569,16 +23548,6 @@
             "type": [
               "string",
               "null"
-            ]
-          },
-          "supportCount": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SupportCount"
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "prefixDocuments": {
@@ -26615,6 +26584,16 @@
           }
         }
       },
+      "CheckoutHeld": {
+        "description": "checkout-held",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "CheckoutNotMade": {
         "description": "checkout-not-made",
         "content": {
@@ -26767,6 +26746,16 @@
       },
       "LoginElsewhere": {
         "description": "login-elsewhere",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "MachineRoomHeld": {
+        "description": "machine-room-held",
         "content": {
           "application/json": {
             "schema": {
@@ -26977,16 +26966,6 @@
       },
       "NoWordRoad": {
         "description": "no-word-road",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "NoWorkerFree": {
-        "description": "no-worker-free",
         "content": {
           "application/json": {
             "schema": {

@@ -184,7 +184,7 @@ pub struct Refused {
   pub status: StatusCode,
   pub error: String,
   /// The code the route answers with where it is not the status's own: a rule of its own, as
-  /// `no-worker-free`.
+  /// `checkout-held`.
   pub code: Option<String>,
   /// The field of the body it refuses, where it refuses one.
   pub field: Option<String>,
