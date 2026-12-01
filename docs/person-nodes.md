@@ -86,9 +86,9 @@ desktop coding agent whose models and tools are served from elsewhere.
   (「Shared nodes and owned nodes」), and so where the agents of the deployment's own may stand. Any other account's runs stand on its isolation node on this machine
   from the start, whatever its records name (`docs/account-isolation.md`). So every account but the administrator's
   comes to the platform with a node of its own.
-- **An account's runs go there and nowhere else:** a run of an agent of another account than the administrator's, or
-  of a unit, that no home, default node or worker places on a node of its own is refused before it starts,
-  `foreign-machine`, never stood on this machine (`docs/role-agents.md`, 「What an agent is」):
+- **An account's runs go there and nowhere else,** its work on a node it owns (`docs/account-isolation.md`, 「The
+  scope」); a run of a unit's agent that no home or worker places on a node of its own is refused before it starts,
+  `foreign-machine` (`docs/role-agents.md`, 「What an agent is」):
   - its supervisors' sessions: a supervisor of the account stands on the node as a worker of a node does, its
     head, its room panes and every turn of it in the node's herdr session;
   - its role agents' runs: a run whose slot belongs to the account goes the place-based road whatever its

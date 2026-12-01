@@ -7,6 +7,13 @@ every node shares are `docs/work-nodes.md`.
 
 ## The scope
 
+- **An agent's session stands on this machine; its work stands on its owner's node.** The session — the
+  conversation, its context, the road it answers on — is kept here. What the agent does with its own tools — a file
+  written, a command run, a program started, a processor, a card or a local AI used — goes to a node its owner owns:
+  this machine itself only for an agent of no account or of the administrator's, the account's PC through jake for
+  any other (`docs/person-nodes.md`, 「A person's PC」). What it asks a platform service for — a file put on the
+  drive, an artifact made, a mail sent — is not its own work: the service keeps it where its own rule says. The test
+  for anything new is one question: does the agent do it with its own tools, or ask a service for it.
 - **Only the owner's and the deployment's own runs have the whole machine:** a supervisor of no account or of the
   administrator's account, and every job, run and turn of no account or of the administrator's
   account. They run as the owner's user, with what that user holds — its sudo, its docker, its home, the data root,

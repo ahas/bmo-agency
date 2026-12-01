@@ -191,8 +191,9 @@ impl RoleAgent {
         && self.owner_account == launcher.administrator)
   }
 
-  /// Why a run of it may not stand on this machine, the administrator's, where nothing places it on a node of its
-  /// own: an agent of a unit, or of an account other than the administrator's (`administrator`, its id in digits);
+  /// Why a run of it may not do its work in this machine's own space, the administrator's, where nothing places it on
+  /// a node its owner owns: an agent of a unit, or of an account other than the administrator's (`administrator`, its
+  /// id in digits);
   /// none for an agent of no account or of the administrator's (docs/role-agents.md, 「What an agent is」).
   pub fn foreign_here(&self, administrator: Option<&str>) -> Option<String> {
     let whose = match (self.owner_account, self.owner_unit) {
@@ -204,8 +205,8 @@ impl RoleAgent {
     };
 
     Some(format!(
-      "foreign-machine: the agent {} of {whose} has no node of its own to run on, and this machine is the \
-       administrator's; give the agent a home node of its account, or connect its account's machine",
+      "foreign-machine: the agent {} of {whose} has no node its owner owns to do its work on, and this machine's \
+       own space is the administrator's; give the agent a home node of its owner's",
       self.name
     ))
   }
