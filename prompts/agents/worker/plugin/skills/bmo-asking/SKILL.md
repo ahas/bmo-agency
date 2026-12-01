@@ -87,7 +87,7 @@ description: "How a job asks: a decision between two options or more, each open 
 ## A document for him to read
 
 - **It goes into the deployment's own 아카이브 and nowhere else.** Write it as markdown in your scratch folder
-  and file it with `bmo archive doc --title '<제목>' --body <file>`,
+  and file it with `bmo artifact doc --title '<제목>' --body <file>`,
   or an HTML page with `--html <file>`. It prints the document's number and the address to hand over.
   - With no `--chat` it is his own.
   - `--replace <id>` rewrites it under its number as the design moves.

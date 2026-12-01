@@ -86,7 +86,7 @@ flowchart TD
 
 ## The final document
 
-- **A deep dive in the deployment's 아카이브,** filed with `bmo archive doc` and given its narration with
+- **A deep dive in the deployment's 아카이브,** filed with `bmo artifact doc` and given its narration with
   `bmo brief-attach` as the `bmo-asking` skill says, in the verification shape `research.md` sets: the conclusion,
   what the owner decides, the maker's figures against ours, how it was run, what was kept, the
   application plan, the open questions and the sources.
