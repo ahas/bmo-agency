@@ -134,7 +134,9 @@ person's run goes out inside its road is `docs/supply.md`.
   (`docs/cache-fallback.md`, 「A run goes out on one road's account」). A supervisor's turn ends failed with it,
   naming the road and the failure, and its next turn judges its list from the top again; a job's turn ends, and
   the job goes on on the next road of its agent's list that can take it where the failure is a clear reason
-  (「A row's roads, in their order」), or waits for the road to answer again otherwise. A provider that answered
+  (「A row's roads, in their order」), or waits for the road to answer again otherwise. A role session's turn
+  ends failed with it too, and its caller is told the same words: nothing stands in for the turn inside the
+  session, and the caller's own work judges its order again when it next goes out. A provider that answered
   it cannot serve now has that answer kept as its block, and a job on that road waits for the block to open,
   its `heldFor` naming the answer, rather than ending on it.
 - **A request failure the run's program reports is one of these.** A program that gives a turn up on a
@@ -153,8 +155,9 @@ person's run goes out inside its road is `docs/supply.md`.
 - **No account is walked:** a run that fails on its road's account rests that account as the failure says
   (`docs/cache-fallback.md`, 「The account judgement」) and goes on on the next road of its list, never on another
   account the road does not name.
-- **A road a job's turn left for its provider's failure is blocked for a while,** with the failure's kind and
-  words: a minute for an outage — a server error, a refused connection, or a failure no kind is read off —,
+- **A road a turn left for its provider's failure is blocked for a while,** with the failure's kind and words:
+  a job's turn leaves the road it moved off as it goes on to the next, and a role session's turn leaves the one
+  it went out on. A minute for an outage — a server error, a refused connection, or a failure no kind is read off —,
   five for a refused access — a refused credential —, six hours for a balance refused as spent, which nothing
   but its owner topping it up opens again, so the runs between start on the next road of their list rather than
   meeting the same refusal, and fifteen for a limit, or until its reset where the failure names one

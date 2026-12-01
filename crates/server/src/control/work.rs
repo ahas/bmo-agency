@@ -1949,78 +1949,6 @@ pub struct Carried<'a> {
   pub prompt: &'a str,
 }
 
-/// Why a turn's end says its road stopped answering rather than the work failing, where it does
-/// (docs/cache-fallback.md, 「Automatic walks only on providers, in order」; docs/provider-order.md, 「A road that fails」): the provider refusing its quota, its window, its balance or its credential, its
-/// last login closing under it, answering with a server error or refusing the connection, or the road
-/// switched off — read off the end's own failure, its engine's error, and its words through the one failure
-/// reading every run asks. A turn that answered, was stopped from outside, or whose request the provider
-/// refused for its shape never says so.
-pub fn road_stopped(end: &TurnEnd) -> Option<String> {
-  use agent_session::{AccountFailure, Failure, Outcome};
-
-  if matches!(end.outcome, Outcome::Answered | Outcome::Stopped | Outcome::Reprepared) {
-    return None;
-  }
-
-  let words = end
-    .reason
-    .clone()
-    .or_else(|| end.answer.clone())
-    .or_else(|| end.failure.as_ref().map(Failure::words))
-    .unwrap_or_default();
-  let said = || {
-    Some(if words.trim().is_empty() {
-      "its road stopped answering".to_owned()
-    } else {
-      words.clone()
-    })
-  };
-
-  match &end.failure {
-    Some(Failure::Stopped) => return None,
-    Some(
-      Failure::Limit { .. }
-      | Failure::Unavailable { .. }
-      | Failure::Account {
-        failure: AccountFailure::Limit | AccountFailure::Login | AccountFailure::Outage,
-        ..
-      },
-    ) => return said(),
-    _ => {}
-  }
-
-  use crate::job_run::claude::failure::{self as reading, AccountFailure as Read};
-
-  let engine = end.engine_error.as_ref().and_then(|engine| engine.kind.as_deref());
-
-  if reading::request_refused(&words, engine) {
-    return None;
-  }
-
-  if matches!(
-    engine,
-    Some(
-      "rate_limit"
-        | "billing_error"
-        | "authentication_error"
-        | "authentication_failed"
-        | "server_error"
-        | "overloaded"
-    )
-  ) {
-    return said();
-  }
-
-  match reading::of_errored(&words, JOB_WORK_KEY) {
-    reading::Failure::Limit { .. }
-    | reading::Failure::Account {
-      failure: Read::Limit | Read::Login | Read::Outage,
-      ..
-    } => said(),
-    _ => None,
-  }
-}
-
 /// The line a job's prompt is opened with as it goes out again on the next road, ahead of its own words.
 pub fn continued(from: &Road, why: &str, prompt: &str) -> String {
   let line =
@@ -2487,7 +2415,7 @@ pub async fn carry_job<C: Carrier>(
     }
 
     // A job asked to stop goes out on no further road, whatever its turn came to.
-    let stopped = match road_stopped(&end) {
+    let stopped = match road::stopped_answering(&end, JOB_WORK_KEY) {
       Some(stopped) if !called_off(ground, job.id).await => stopped,
       _ => return Ok(Some(("ended".to_owned(), outcome, with_roads(report, &roads), spent))),
     };
@@ -2497,15 +2425,9 @@ pub async fn carry_job<C: Carrier>(
 
     // A person's own credential, or their organisation's, the provider refused passes over to the next source on the
     // same road, in a new session, and blocks no road (docs/supply.md, 「Running out mid-turn」).
-    if matches!(
-      chosen.source,
-      crate::supply::Source::Personal
-        | crate::supply::Source::Owned
-        | crate::supply::Source::Organisation { .. }
-    ) && matches!(
-      road::BlockKind::of_words(&stopped),
-      Some(road::BlockKind::Access | road::BlockKind::Limit { .. })
-    ) {
+    if chosen.source.is_persons_own()
+      && road::BlockKind::of_words(&stopped).is_some_and(|kind| kind.is_credential())
+    {
       personal_refused(ground, job, &chosen, &stopped).await;
       if matches!(chosen.source, crate::supply::Source::Owned) {
         owned_refused = Some((chosen.provider.clone(), chosen.model.clone()));
@@ -3682,7 +3604,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
     };
 
     // A turn whose road stopped answering goes out again on the next, which carries the kept words again.
-    if road_stopped(&end).is_some() {
+    if road::stopped_answering(&end, JOB_WORK_KEY).is_some() {
       kept.left(&ground.db).await;
     } else {
       kept.taken(&ground.db, id, &parts.name).await;

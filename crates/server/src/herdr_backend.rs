@@ -652,6 +652,38 @@ where
   came
 }
 
+/// A role session's turn that its provider would not answer leaves its road blocked for the span the
+/// failure's kind holds, so the next run asked of that road is carried elsewhere while the provider cannot
+/// answer (`docs/provider-order.md`, 「A road that fails」). Where the turn went out on a person's own source,
+/// a refused credential or a limit met is that source's to wait for: the run takes its next source, and the
+/// road stands open for every other run (`docs/supply.md`, 「Running out mid-turn」). A turn that failed for
+/// anything else, its own request refused for its shape or the work having nothing to say, blocks nothing.
+pub async fn left_blocked(ground: &Ground, agent: &str, apart: &Apart, run: &str, end: &TurnEnd) {
+  use crate::road::{BlockKind, Road};
+
+  let Some(stopped) = crate::road::stopped_answering(end, run) else {
+    return;
+  };
+  let road = Road {
+    provider: apart.provider.clone(),
+    model: apart.model.clone(),
+    account: None,
+  };
+  let holder =
+    crate::apart_places::session_agent(&ground.roots.data, agent).unwrap_or_else(|| agent.to_owned());
+  let on_own_source = crate::supply::chosen_for(&ground.roots.data, &holder)
+    .is_some_and(|chosen| chosen.source.is_persons_own());
+
+  if on_own_source && BlockKind::of_words(&stopped).is_some_and(|kind| kind.is_credential()) {
+    eprintln!("{run}: {} refused its own source, so its road stands open", road.words());
+    return;
+  }
+
+  if let Some(kind) = crate::road::leave(ground, &road, &stopped).await {
+    eprintln!("{run}: its road {} left blocked for its {}", road.words(), kind.word());
+  }
+}
+
 // The provider and model a supervisor's turn goes out on: its one road, where the road's provider has quota
 // left and can answer now (docs/supervisors.md, 「Where a supervisor's turn runs」). A road that cannot
 // take the turn fails it with the sentence that says why: nothing stands in and nothing waits.
@@ -3373,6 +3405,14 @@ impl HerdrSessions {
           end.reason = Some(reason);
           end.failure = None;
           end.engine_error = None;
+        }
+
+        // A role's session turn that its provider would not answer leaves its road blocked, as a job's turn
+        // leaves the road it left. A job's turn is its own walk's, which knows the source it went out on and
+        // moves the job to the next road, and a supervisor's road never moves
+        // (`docs/provider-order.md`, 「A road that fails」).
+        if let (Scope::Apart(apart), None) = (&scope, turn.context.job) {
+          left_blocked(self.ground(), &agent, apart, &run, &end).await;
         }
 
         close_turn_run(&self.ground().db, ledger, &end, spent, context).await;

@@ -176,3 +176,108 @@ async fn an_agents_session_across_rooms_is_kept_on_its_row_and_let_go() {
     "the room its last turn answered stays"
   );
 }
+
+// A role session's turn that its provider would not answer leaves its road blocked, so the next run of that
+// road is carried elsewhere while the provider cannot answer; a request refused for its shape blocks nothing,
+// and a credential refused on a person's own source rests that source rather than the road
+// (docs/provider-order.md, 「A road that fails」; docs/supply.md, 「Running out mid-turn」).
+#[tokio::test]
+async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road_blocked() {
+  use agency_server::herdr_backend::left_blocked;
+  use agency_server::places::Ground;
+  use agency_server::queue::routes::standing_block;
+  use agency_server::supply::{Chosen, Source};
+  use agent_session::EngineError;
+
+  async fn stands(ground: &Ground, model: &str) -> bool {
+    standing_block(&ground.db, &format!("deepseek::{model}"), agency_server::now_ms())
+      .await
+      .unwrap()
+      .is_some()
+  }
+
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+  let seat = "blocked-seat";
+  let apart = |model: &str| Apart {
+    provider: "deepseek".into(),
+    model: model.into(),
+    ..Apart::default()
+  };
+
+  left_blocked(
+    &ground,
+    seat,
+    &apart("flash-outage"),
+    "run-1",
+    &TurnEnd::failed("run-1", "API Error: 503 litellm.ServiceUnavailableError: Service is too busy.", None),
+  )
+  .await;
+  assert!(
+    stands(&ground, "flash-outage").await,
+    "an outage met by a role session's turn blocks its road"
+  );
+  // A block stands on the road a provider answers for as a whole, so the next case asks over a clean one.
+  agency_server::queue::routes::clear_route_block(&ground.db, "deepseek::flash-outage")
+    .await
+    .unwrap();
+
+  left_blocked(
+    &ground,
+    seat,
+    &apart("flash-shape"),
+    "run-1",
+    &TurnEnd::failed(
+      "run-1",
+      "API Error: 400 messages: text content blocks must be non-empty",
+      Some(EngineError {
+        kind: Some("invalid_request".into()),
+      }),
+    ),
+  )
+  .await;
+  assert!(
+    !stands(&ground, "flash-shape").await,
+    "a request refused for its shape is the work's own"
+  );
+
+  // The same credential refused where the run goes out on a person's own source waits for its person to set
+  // it again, and the road stands open for every other run.
+  agency_server::supply::remember(
+    &ground.roots.data,
+    seat,
+    &Chosen {
+      source: Source::Personal,
+      ..Chosen::deployment("run-1".into(), "deepseek", "flash-key")
+    },
+  );
+  left_blocked(
+    &ground,
+    seat,
+    &apart("flash-key"),
+    "run-1",
+    &TurnEnd::failed("run-1", "Please run /login", None),
+  )
+  .await;
+  assert!(!stands(&ground, "flash-key").await, "a person's own credential refused blocks no road");
+
+  // On the platform's own credential the same refusal is the road's.
+  agency_server::supply::remember(
+    &ground.roots.data,
+    seat,
+    &Chosen::deployment("run-1".into(), "deepseek", "flash-platform"),
+  );
+  left_blocked(
+    &ground,
+    seat,
+    &apart("flash-platform"),
+    "run-1",
+    &TurnEnd::failed("run-1", "Please run /login", None),
+  )
+  .await;
+  assert!(
+    stands(&ground, "flash-platform").await,
+    "the platform's credential refused blocks its road"
+  );
+}

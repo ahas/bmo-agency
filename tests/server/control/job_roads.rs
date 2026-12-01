@@ -16,7 +16,7 @@ use crate::support::grounds::{OrderEntry, deepseek_balance, set_provider_order, 
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::claude_accounts::{Account, CREDENTIAL_FILE, machine_config_dir};
-use agency_server::control::work::{Carried, Carrier, carry_job, continued, road_stopped};
+use agency_server::control::work::{Carried, Carrier, carry_job, continued};
 use agency_server::door::record::Reply;
 use agency_server::job_run::claude::failure::{Failure as ClaudeFailure, of_unanswered};
 use agency_server::job_run::claude::renewal::Renewing;
@@ -29,7 +29,7 @@ use agency_server::rest::{DeploymentResting, RestKind};
 use agency_server::road::Road;
 use agency_server::run_log::{RunLog, Target};
 use agency_server::seeds::deployment;
-use agent_session::{EngineError, Failure, Opened, Outcome, TurnAnswer, TurnEnd};
+use agent_session::{Failure, Opened, TurnAnswer, TurnEnd};
 use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
 use serde_json::json;
@@ -826,67 +826,6 @@ async fn a_job_of_a_role_whose_agents_name_no_road_goes_out_on_the_road_of_the_s
 
   assert_eq!(roads[0]["provider"], "deepseek");
   assert_eq!(roads[0]["model"], "deepseek-flash");
-}
-
-#[test]
-fn a_road_stops_answering_on_its_quota_window_balance_or_credential_and_never_on_the_work() {
-  assert!(road_stopped(&limit()).is_some());
-  assert!(road_stopped(&TurnEnd::failed("r", "API Error: 402 insufficient balance", None)).is_some());
-  assert!(road_stopped(&TurnEnd::failed("r", "Please run /login", None)).is_some());
-  assert!(
-    road_stopped(&TurnEnd::failed(
-      "r",
-      "the engine refused",
-      Some(EngineError {
-        kind: Some("rate_limit".into())
-      })
-    ))
-    .is_some()
-  );
-  assert!(road_stopped(&TurnEnd::failed("r", "the tests failed", None)).is_none());
-  assert!(
-    road_stopped(&TurnEnd::of("r", Outcome::Stopped)).is_none(),
-    "a stop from outside is the stop"
-  );
-  assert!(road_stopped(&TurnEnd::answered("r", "claude usage limit reached")).is_none());
-}
-
-// A failed request the program reported is the provider's where the provider could not answer — a server
-// error, its connection refused, as the model gateway refuses it while it restarts — and the work's own where
-// the request was refused for its shape (docs/provider-order.md, 「A road that fails」).
-#[test]
-fn a_reported_api_failure_moves_the_road_on_a_server_error_and_never_on_the_request_s_shape() {
-  let reported = |said: &str, kind: &str| {
-    TurnEnd::failed(
-      "r",
-      said,
-      Some(EngineError {
-        kind: Some(kind.into()),
-      }),
-    )
-  };
-  let busy = "API Error: 503 litellm.ServiceUnavailableError: DeepseekException - Service is too busy.";
-  let refused = "API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)";
-
-  assert!(road_stopped(&reported(busy, "server_error")).is_some());
-  assert!(road_stopped(&TurnEnd::failed("r", busy, None)).is_some(), "the status alone says it");
-  assert!(road_stopped(&reported(refused, "server_error")).is_some());
-  assert!(
-    road_stopped(&TurnEnd::failed("r", refused, None)).is_some(),
-    "the refusal alone says it"
-  );
-  assert!(road_stopped(&reported("API Error: 529 Overloaded", "overloaded")).is_some());
-
-  assert!(
-    road_stopped(&reported(
-      "API Error: 400 messages: text content blocks must be non-empty",
-      "invalid_request"
-    ))
-    .is_none()
-  );
-  assert!(road_stopped(&TurnEnd::failed("r", "API Error: 400 the request is malformed", None)).is_none());
-  assert!(road_stopped(&reported("API Error: 413 request too large", "server_error")).is_none());
-  assert!(road_stopped(&reported("the answer ran past its ceiling", "max_output_tokens")).is_none());
 }
 
 // A job on a registered model whose turn answers the bench-lock 503 holds rather than ending: the provider's

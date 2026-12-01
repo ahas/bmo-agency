@@ -63,6 +63,13 @@ impl Source {
     }
   }
 
+  /// Whether the credential is a person's own, a road member or registration they own, or their
+  /// organisation's: a refusal of it is theirs to answer for, so it rests their source for its person to top
+  /// up or set again and blocks no road (`docs/supply.md`, 「Running out mid-turn」).
+  pub fn is_persons_own(&self) -> bool {
+    matches!(self, Self::Personal | Self::Owned | Self::Organisation { .. })
+  }
+
   /// The reservation it goes out on, where it holds one.
   pub fn reservation(&self) -> Option<i64> {
     match self {

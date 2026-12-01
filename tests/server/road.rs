@@ -12,6 +12,7 @@ use agency_server::order::{Entry, Order, least_left, quota, window_left};
 use agency_server::places::Ground;
 use agency_server::repositories::Pin;
 use agency_server::road::*;
+use agent_session::{EngineError, Failure, Outcome, TurnEnd};
 use cache_siren::{KeptWindow, Reading, Slot, Window};
 
 use crate::support::grounds::{deepseek_balance, openrouter_road, provider_balance, seeded};
@@ -1032,4 +1033,92 @@ fn a_run_walks_the_open_accounts_of_the_roads_from_the_one_it_goes_out_on() {
   let resting = resolution(vec![can("login-1"), closed("key-1"), can("login-2")]);
 
   assert_eq!(resting.walked_accounts(), ["login-1", "login-2"]);
+}
+
+// The one reading of a turn's end that says its road stopped answering rather than the work failing, which
+// every turn asks before it leaves a road blocked (docs/provider-order.md, 「A road that fails」).
+fn window_full() -> TurnEnd {
+  TurnEnd {
+    failure: Some(Failure::Limit {
+      resets_at: None,
+      account: None,
+      silenced: false,
+      model: None,
+    }),
+    ..TurnEnd::failed("run-1", "the login's window is full", None)
+  }
+}
+
+#[test]
+fn a_road_stops_answering_on_its_quota_window_balance_or_credential_and_never_on_the_work() {
+  assert!(stopped_answering(&window_full(), "run-1").is_some());
+  assert!(
+    stopped_answering(&TurnEnd::failed("r", "API Error: 402 insufficient balance", None), "r").is_some()
+  );
+  assert!(stopped_answering(&TurnEnd::failed("r", "Please run /login", None), "r").is_some());
+  assert!(
+    stopped_answering(
+      &TurnEnd::failed(
+        "r",
+        "the engine refused",
+        Some(EngineError {
+          kind: Some("rate_limit".into())
+        })
+      ),
+      "r"
+    )
+    .is_some()
+  );
+  assert!(stopped_answering(&TurnEnd::failed("r", "the tests failed", None), "r").is_none());
+  assert!(
+    stopped_answering(&TurnEnd::of("r", Outcome::Stopped), "r").is_none(),
+    "a stop from outside is the stop"
+  );
+  assert!(stopped_answering(&TurnEnd::answered("r", "claude usage limit reached"), "r").is_none());
+}
+
+// A failed request the program reported is the provider's where the provider could not answer — a server
+// error, its connection refused, as the model gateway refuses it while it restarts — and the work's own where
+// the request was refused for its shape (docs/provider-order.md, 「A road that fails」).
+#[test]
+fn a_reported_api_failure_says_the_road_stopped_on_a_server_error_and_never_on_the_request_s_shape() {
+  let reported = |said: &str, kind: &str| {
+    TurnEnd::failed(
+      "r",
+      said,
+      Some(EngineError {
+        kind: Some(kind.into()),
+      }),
+    )
+  };
+  let busy = "API Error: 503 litellm.ServiceUnavailableError: DeepseekException - Service is too busy.";
+  let refused = "API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)";
+
+  assert!(stopped_answering(&reported(busy, "server_error"), "r").is_some());
+  assert!(
+    stopped_answering(&TurnEnd::failed("r", busy, None), "r").is_some(),
+    "the status alone says it"
+  );
+  assert!(stopped_answering(&reported(refused, "server_error"), "r").is_some());
+  assert!(
+    stopped_answering(&TurnEnd::failed("r", refused, None), "r").is_some(),
+    "the refusal alone says it"
+  );
+  assert!(stopped_answering(&reported("API Error: 529 Overloaded", "overloaded"), "r").is_some());
+
+  assert!(
+    stopped_answering(
+      &reported("API Error: 400 messages: text content blocks must be non-empty", "invalid_request"),
+      "r"
+    )
+    .is_none()
+  );
+  assert!(
+    stopped_answering(&TurnEnd::failed("r", "API Error: 400 the request is malformed", None), "r")
+      .is_none()
+  );
+  assert!(stopped_answering(&reported("API Error: 413 request too large", "server_error"), "r").is_none());
+  assert!(
+    stopped_answering(&reported("the answer ran past its ceiling", "max_output_tokens"), "r").is_none()
+  );
 }

@@ -740,6 +740,13 @@ impl BlockKind {
     })
   }
 
+  /// Whether the kind is a refused credential or balance, or a limit met: met on a person's own source it is
+  /// that source's to wait for, and the road stands open for every other run
+  /// (`docs/supply.md`, 「Running out mid-turn」). An outage is the road's whatever pays for the run.
+  pub fn is_credential(self) -> bool {
+    matches!(self, Self::Access | Self::Limit { .. })
+  }
+
   /// The word the kind is kept and said under.
   pub fn word(self) -> &'static str {
     match self {
@@ -773,6 +780,80 @@ impl BlockKind {
     }
 
     self.until(now)
+  }
+}
+
+/// Why a turn's end says its road stopped answering rather than the work failing, where it does
+/// (`docs/provider-order.md`, 「A road that fails」; `docs/cache-fallback.md`, 「Automatic walks only on
+/// providers, in order」): the provider refusing its quota, its window, its balance or its credential, its
+/// last login closing under it, answering with a server error or refusing the connection, or the road
+/// switched off — read off the end's own failure, its engine's error, and its words through the one failure
+/// reading every run asks. A turn that answered, was stopped from outside, or whose request the provider
+/// refused for its shape never says so. `key` names the work the turn went out on, as the failure reading
+/// says it.
+pub fn stopped_answering(end: &agent_session::TurnEnd, key: &str) -> Option<String> {
+  use agent_session::{AccountFailure, Failure, Outcome};
+
+  if matches!(end.outcome, Outcome::Answered | Outcome::Stopped | Outcome::Reprepared) {
+    return None;
+  }
+
+  let words = end
+    .reason
+    .clone()
+    .or_else(|| end.answer.clone())
+    .or_else(|| end.failure.as_ref().map(Failure::words))
+    .unwrap_or_default();
+  let said = || {
+    Some(if words.trim().is_empty() {
+      "its road stopped answering".to_owned()
+    } else {
+      words.clone()
+    })
+  };
+
+  match &end.failure {
+    Some(Failure::Stopped) => return None,
+    Some(
+      Failure::Limit { .. }
+      | Failure::Unavailable { .. }
+      | Failure::Account {
+        failure: AccountFailure::Limit | AccountFailure::Login | AccountFailure::Outage,
+        ..
+      },
+    ) => return said(),
+    _ => {}
+  }
+
+  use crate::job_run::claude::failure::{self as reading, AccountFailure as Read};
+
+  let engine = end.engine_error.as_ref().and_then(|engine| engine.kind.as_deref());
+
+  if reading::request_refused(&words, engine) {
+    return None;
+  }
+
+  if matches!(
+    engine,
+    Some(
+      "rate_limit"
+        | "billing_error"
+        | "authentication_error"
+        | "authentication_failed"
+        | "server_error"
+        | "overloaded"
+    )
+  ) {
+    return said();
+  }
+
+  match reading::of_errored(&words, key) {
+    reading::Failure::Limit { .. }
+    | reading::Failure::Account {
+      failure: Read::Limit | Read::Login | Read::Outage,
+      ..
+    } => said(),
+    _ => None,
   }
 }
 
