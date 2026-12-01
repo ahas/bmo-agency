@@ -174,6 +174,7 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     enabled: true,
     keeps_cache: false,
     named_only: false,
+    declared: false,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: None,
@@ -213,6 +214,7 @@ pub async fn compose(ground: &Ground, user: i64) -> Result<Vec<RoleAgent>, Refus
   let standing = standing(answer.as_ref());
   let account = user;
   let held = role_agents::every(&ground.db).await?;
+  let declared = role_agents::declarations(&ground.db).await?;
   let mut made = Vec::new();
 
   for role in agent_roles::every(&ground.db).await? {
@@ -226,15 +228,7 @@ pub async fn compose(ground: &Ground, user: i64) -> Result<Vec<RoleAgent>, Refus
       continue;
     }
 
-    let template = held
-      .iter()
-      .find(|agent| {
-        agent.role == role.name
-          && agent.owner_account.is_none()
-          && agent.owner_unit.is_none()
-          && agent.enabled
-      })
-      .cloned();
+    let template = role_agents::declaration_of(&declared, &role.name).cloned();
     let roads: Vec<Option<Road>> = match said.and_then(|said| said.agents.clone()) {
       Some(agents) => agents.into_iter().map(|road| road.provider.is_some().then_some(road)).collect(),
       None if template.is_some() => vec![None],

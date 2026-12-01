@@ -97,21 +97,13 @@ pub struct RoleSupply {
 pub async fn supply(ground: &Ground, person: i64) -> Result<Vec<RoleSupply>, Refused> {
   let answer = composition::resolved(ground, Subject::Person(person)).await?;
   let standing = composition::standing(answer.as_ref());
-  let held = role_agents::every(&ground.db).await?;
+  let declared = role_agents::declarations(&ground.db).await?;
   let mut out = Vec::new();
 
   for role in agent_roles::every(&ground.db).await? {
     let said = standing.get(&role.name);
     let off = said.is_some_and(|said| said.off);
-    let template = held
-      .iter()
-      .find(|agent| {
-        agent.role == role.name
-          && agent.owner_account.is_none()
-          && agent.owner_unit.is_none()
-          && agent.enabled
-      })
-      .cloned();
+    let template = role_agents::declaration_of(&declared, &role.name).cloned();
     let template_road = template.as_ref().and_then(road_of);
     let roads: Vec<(Option<Road>, Option<String>)> = match said.and_then(|said| said.agents.clone()) {
       _ if off => Vec::new(),

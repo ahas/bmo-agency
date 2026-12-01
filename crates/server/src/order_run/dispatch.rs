@@ -1265,7 +1265,15 @@ async fn asked_account<C: ConnectionTrait>(db: &C, asked: &Asked<'_>) -> Result<
     return Ok(Some(account.to_owned()));
   }
 
-  account_of(db, asked.asked_by).await
+  if let Some(account) = account_of(db, asked.asked_by).await? {
+    return Ok(Some(account));
+  }
+
+  // The deployment's own request is the administrator's, whose seats are the platform's (docs/role-slots.md,
+  // 「Accounts」); none where the settings name no administrator.
+  crate::account_isolation::administrator(db)
+    .await
+    .map_err(|refusal| faulted(refusal.detail))
 }
 
 // The account a request belongs to: its asking supervisor's (docs/role-slots.md, 「Accounts」), none where no

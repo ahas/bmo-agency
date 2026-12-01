@@ -6492,6 +6492,11 @@ export interface components {
              * @default false
              */
             namedOnly: boolean;
+            /**
+             * @description a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch
+             * @default false
+             */
+            declared: boolean;
             /** @description whether its runs keep their sessions */
             sessions: components["schemas"]["RoleSessions"];
             /**
@@ -6859,6 +6864,7 @@ export interface components {
             enabled?: boolean | null;
             keepsCache?: boolean | null;
             namedOnly?: boolean | null;
+            declared?: boolean | null;
             sessions?: components["schemas"]["RoleSessions"] | null;
             /** Format: double */
             foldRatio?: number | null;
@@ -6894,6 +6900,7 @@ export interface components {
             enabled?: boolean | null;
             keepsCache?: boolean | null;
             namedOnly?: boolean | null;
+            declared?: boolean | null;
             sessions?: components["schemas"]["RoleSessions"] | null;
             /** Format: double */
             foldRatio?: number | null;

@@ -123,6 +123,7 @@ pub async fn settle(db: &DatabaseConnection, seeds: &Seeds) -> Result<(), Fault>
     }
   }
 
+  agents_owned(&writing).await?;
   writing.commit().await?;
 
   Ok(())
@@ -186,6 +187,56 @@ async fn supervisors_owned<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
   .await?;
 
   Ok(())
+}
+
+/// Each role holding no declaration is given one, `platform-<role>`, made of the role's first switched-on agent of no
+/// owner, else of the administrator's; then every agent of no owner that is no declaration is filed under the
+/// administrator's account, where the settings name one, since every seat is a person's (docs/role-agents.md, 「What an
+/// agent is」).
+pub const ROLE_DECLARATIONS: &str = include_str!("seed/role_declarations.sql");
+
+async fn agents_owned<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
+  let administrator = administrator_of(db).await?;
+
+  run(db, ROLE_DECLARATIONS, vec![administrator.into()]).await?;
+
+  let Some(administrator) = administrator else {
+    return Ok(());
+  };
+
+  run(
+    db,
+    r#"UPDATE "role_agents" SET "owner_account" = $1
+       WHERE "owner_account" IS NULL AND "owner_unit" IS NULL AND "declared" = 0"#,
+    vec![administrator.into()],
+  )
+  .await?;
+  // A slot the deployment asked for and that still waits or stands is the administrator's, as every ask of no
+  // account now is (docs/role-slots.md, 「Accounts」), so it is let in on his seats.
+  run(
+    db,
+    r#"UPDATE "role_slot_requests" SET "account" = $1
+       WHERE "account" IS NULL AND "state" IN ('waiting', 'active')"#,
+    vec![administrator.to_string().into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
+// The administrator's account the settings name, none where they name none.
+async fn administrator_of<C: ConnectionTrait>(db: &C) -> Result<Option<i64>, Fault> {
+  let held = one(
+    db,
+    r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
+    vec![crate::settings::ADMINISTRATOR.into()],
+  )
+  .await?
+  .map(|row| row.try_get::<Option<String>>("", "value"))
+  .transpose()?
+  .flatten();
+
+  Ok(held.as_deref().and_then(crate::settings::leading_integer))
 }
 
 // The account is given to a store holding none; a list the owner has written to is left alone.

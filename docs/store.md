@@ -96,7 +96,8 @@ seeds. The other crates and the server reach the store only through it.
   - the roles' agents: `role_agents`, one row a seat of a role — its name (its key), its label or none, its role, the account whose seat it
     is or none, its roads in order (`roads`, a JSON list, each a provider, the account where the provider holds
     logins, a model, and the effort, thinking, answer ceiling and advisor there; empty where it holds none),
-    whether it is switched on, whether it is held for the runs that name it alone (`named_only`),
+    whether it is switched on, whether it is held for the runs that name it alone (`named_only`), whether it is a
+    declaration rather than a seat (`declared`),
     whether its kept session is kept warm, whether its runs keep their sessions, its compaction threshold or none,
     whether it follows the supervisor that asks its run or none for its role's setting, and the prompt, bundles
     and skills it lays over
@@ -337,6 +338,11 @@ seeds. The other crates and the server reach the store only through it.
   the settings name as the administrator's, `users_administrator`, where they name one; where they name none
   the row stays as it is and its turns are refused (`docs/agent-ownership.md`, 「What the supervisor's row
   carries」).
+- **The agents' owner and the roles' declarations:** each role holding no declaration is given one,
+  `platform-<role>`, made of the role's first switched-on agent of no owner, else of the administrator's, its owner
+  none and marked `declared`; then every agent of no owner and no unit that is no declaration is filed under the
+  administrator's account, where the settings name one (`docs/role-agents.md`, 「What an agent is」), and so is every
+  slot of no account still waiting or let in, as every ask of no account is his (`docs/role-slots.md`, 「Accounts」).
 - **The model catalogue:** its entries are written once, as its table is made (`docs/model-catalogue.md`,
   「Where it is kept」).
 - **The roles:** each is given once by its name and recorded as given, a role of its name already held

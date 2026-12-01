@@ -4379,6 +4379,9 @@ pub struct RoleAgent {
   /// held for the runs that name it: no launch naming a model and no run naming no agent takes it
   #[serde(default)]
   pub named_only: bool,
+  /// a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch
+  #[serde(default)]
+  pub declared: bool,
   /// whether its runs keep their sessions
   pub sessions: RoleSessions,
   /// its compaction threshold, or null where the ratio its provider declares stands
@@ -4517,6 +4520,8 @@ pub struct RoleAgentChange {
   pub keeps_cache: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub named_only: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub declared: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub sessions: Option<RoleSessions>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]

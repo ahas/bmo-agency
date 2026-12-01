@@ -283,3 +283,78 @@ async fn a_prompt_already_kept_under_a_seeds_name_is_left_and_gives_no_choice() 
   assert_eq!(prompt_text(&scratch, "harness").await.as_deref(), Some("Kept before."));
   assert_eq!(choice(&scratch, "worker").await, None);
 }
+
+// Every seat is a person's and a declaration is the platform's word for a role (docs/role-agents.md, 「What an agent
+// is」): the settling gives each role holding none a declaration made of its first switched-on agent of no owner, then
+// files every agent of no owner under the administrator's account once the settings name one; a declaration keeps no
+// owner, and an agent of an account or a unit keeps its own.
+#[tokio::test]
+async fn the_settling_declares_each_role_and_files_every_seat_of_no_owner_under_the_administrator() {
+  let scratch = Scratch::blank().await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+  scratch.run(r#"DELETE FROM "role_agents""#, vec![]).await;
+
+  for (name, role, model, enabled, account, unit) in [
+    ("coder-a", "coder", "model-a", 1i64, None, None),
+    ("coder-b", "coder", "model-b", 1, None, None),
+    ("coder-off", "coder", "model-c", 0, None, None),
+    ("coder-u8", "coder", "model-d", 1, Some(8i64), None),
+    ("coder-g3", "coder", "model-e", 1, None, Some(3i64)),
+  ] {
+    scratch
+      .run(
+        r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled", "owner_account", "owner_unit")
+           VALUES ($1, $2, 'claude-code', $3, $4, $5, $6)"#,
+        vec![name.into(), role.into(), model.into(), enabled.into(), account.into(), unit.into()],
+      )
+      .await;
+  }
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '5')"#,
+      vec![store::settings::ADMINISTRATOR.into()],
+    )
+    .await;
+  settle(scratch.db(), &seeds()).await.unwrap();
+
+  let owner = |name: &'static str| {
+    let scratch = &scratch;
+
+    async move {
+      scratch
+        .count(
+          r#"SELECT COALESCE("owner_account", -1) FROM "role_agents" WHERE "name" = $1"#,
+          vec![name.into()],
+        )
+        .await
+    }
+  };
+
+  // The declaration is made of the first switched-on agent of no owner, and names no owner.
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "role_agents" WHERE "name" = 'platform-coder' AND "declared" = 1
+             AND "model" = 'model-a' AND "owner_account" IS NULL AND "owner_unit" IS NULL"#,
+        vec![]
+      )
+      .await,
+    1
+  );
+  assert_eq!(owner("coder-a").await, 5);
+  assert_eq!(owner("coder-b").await, 5);
+  assert_eq!(owner("coder-off").await, 5);
+  assert_eq!(owner("coder-u8").await, 8);
+  assert_eq!(owner("coder-g3").await, -1);
+
+  // Settled again, it makes no second declaration and moves nothing.
+  settle(scratch.db(), &seeds()).await.unwrap();
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "role_agents" WHERE "declared" = 1"#, vec![])
+      .await,
+    1
+  );
+}

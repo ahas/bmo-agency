@@ -15,13 +15,12 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   chosen by the administrator from the nodes it may place agents on. A named home is a hub node the node service
   keeps (docs/person-nodes.md, 「Which node is a person's」). None leaves the run where its account's own node or
   its job's worker places it. Its session stands on this machine and its work on a node its owner owns
-  (docs/account-isolation.md, 「The scope」): this machine's own space for an agent of no account or of the
-  administrator's account, the account's isolation node and PC for any other. A run that nothing places on a node
+  (docs/account-isolation.md, 「The scope」): this machine's own space for an agent of the administrator's
+  account, the account's isolation node and PC for any other. A run that nothing places on a node
   of its owner's own — an agent of a unit with no home — is refused before it starts, `foreign-machine`, naming the
   agent and its owner, so no agent does its work on a node its owner does not own. An agent stands only on an owned node its account is among the owners of,
   whoever writes its home, the super-administrator's call included: a person's agent on a node its account is
-  designated onto, an agent of no account on a node the administrator's account owns, this machine's among
-  them. A shared node, one no account's record and no unit's names, takes no agent until the agent's account
+  designated onto, an agent of the administrator's on a node his account owns, this machine's among them. A shared node, one no account's record and no unit's names, takes no agent until the agent's account
   is designated onto it (docs/person-nodes.md, 「Shared nodes and owned nodes」). A node lends
   its place and no more: it neither owns the agent nor judges what the agent may run, and a place that
   cannot be given ends the run with the reason rather than leaving it to wait.
@@ -40,14 +39,19 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   is its agent's. Which agent does a job's work is named by the supervisor that orders it, or, where its item
   names a model and a role instead, taken by the agency at the launch from that role's free agents on that model
   (「Which agent a run takes」).
-- **An agent is a seat of an account or of an organisation unit** (`STRUCTURE.md`, 「Accounts, companies and
-  units」): `ownerAccount`, the id of the login account whose seat it is, or `ownerUnit`, the unit whose seat it
-  is, or neither for the deployment's own; never both (`docs/api.md`, 「Who a caller acts for」). A run is let in
-  only on the agents of its own account — the account of the supervisor that asks it, or none — so one account's
-  runs never take another account's seat, and an account's settings of a role are its own agents' prompts,
-  bundles and skills laid over the role's preset. A unit's seat is added, changed and removed by that unit's
-  heads alone. A unit's seat carries no run yet: letting a unit's people's runs take its seats stands with the
-  unit's supply. The role itself, its preset, is the deployment's.
+- **A seat is always one person's** (`STRUCTURE.md`, 「Accounts, companies and units」): `ownerAccount`, the id of
+  the login account whose seat it is. A run is let in only on the agents of its own account, the account of the
+  supervisor that asks it, so one account's runs never take another account's seat, and an account's settings of
+  a role are its own agents' prompts, bundles and skills laid over the role's preset. The platform's agents are
+  the administrator's seats, since the platform is his: a run of the deployment's own, of no account, takes them
+  as it takes his. The role itself, its preset, is the deployment's.
+- **A declaration is no seat.** A row marked `declared` is the platform's word for a role, the settings and the
+  road the agents people are given of it start from (「The agents an account is given」): it names no owner, takes
+  no run and is taken by no launch, whatever its road.
+- **Every start files the deployment's rows as these say.** The store's settling gives each role that holds no
+  declaration one, `platform-<role>`, made of the role's first switched-on agent of no owner, else of the
+  administrator's, and then files every row of no owner that is no declaration under the administrator's account,
+  where the settings name one (`docs/store.md`, 「Its seeds」).
 
 ## What an agent row holds
 
@@ -205,10 +209,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   label, by the agent's key or by its label among the seats the launch may take, a candidate taken for its `model` label, the agent a filing is checked against, the agent a checkout
   is grown for — the agency seats it only through one judgement of the launch's seats, so no way of naming an
   agent reaches a seat the launch may not take. A launch may take the seats of the account of the supervisor
-  that launches it and of the units of that account's path (「A unit's seats run their people's work」 below); a
-  supervisor of no account launches for the deployment's own, whose seats are those of no account and those of
-  the administrator's account, which are the platform's own as the administrator's logins are; a person's
-  supervisor takes neither. An agent an item names whose seat the launch may not take is refused 422
+  that launches it and of the units of that account's path (「A unit's seats run their people's work」 below); the
+  administrator's supervisors launch on his seats, and so does the deployment's own launch, of no account, since his
+  seats are the platform's own as his logins are; a person's supervisor takes neither, and no launch takes a
+  declaration. An agent an item names whose seat the launch may not take is refused 422
   `seat-refused`, its sentence naming the agent and whose seat it is; the naming never widens the launch's
   seats. A label two agents of those seats read alike is refused 422 `agent-ambiguous`, naming each by its key. The judgement asks nothing of whether the named agent is switched on or held for named runs alone:
   naming such an agent is what lets a run take it, and one switched off is waited for (「The cap」 in
@@ -403,15 +407,15 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   agency declares」) and judges its value, which the console then writes on its chain.
 - **A composition names roles under `roles`,** each with `off`, whether the people under the link may not use
   the role, and `agents`, the roads of the agents a person is given of it, each a `provider`, a `model` and an
-  `effort`, or none of them for the road of the role's agent of no account, at most the policy's number of them (`policy/organisation.toml`). A role named nowhere stands as the
-  platform's own rule gives it: one agent on the road of the role's agent of no account that is on, none where
-  the role holds no such agent. With nothing set anywhere, every person is given what that rule gives.
+  `effort`, or none of them for the road of the role's declaration, at most the policy's number of them (`policy/organisation.toml`). A role named nowhere stands as the
+  platform's own rule gives it: one agent on the road of the role's declaration that is on, none where the role
+  holds no such declaration. With nothing set anywhere, every person is given what that rule gives.
 - **What stands for a person:** a role is off where any link of their chain still read says so; its agents are
   those of the nearest link naming them. A lock cuts the chain as for every kind.
 - **`POST /composed-agents/{ownerAccount}`**, the deployment's own call, makes them as the account is made
   ready (the web's `docs/web.md`, 「The join page」): for each role the person holds no agent of and that does
   not stand off, the agents it names, named `<role>-u<user>` and then numbered, each carrying the settings of the
-  role's agent of no account where there is one and on the road the composition names, else on that agent's. A
+  role's declaration where there is one and on the road the composition names, else on the declaration's. A
   road the role's line refuses is said to the log and left out. It answers the agents made; asked again, it
   makes none twice.
 - **A role off for a person takes no agent of theirs:** a member's `POST /role-agents` for it is refused 403
@@ -427,7 +431,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **The organisation supplies a person's agents, and the person lays their own changes over that set.** The set
   supplied is the sign-up composition resolved for the person now (「The agents an account is given」): for each role
   that does not stand off, the seats it names, each `<role>-u<user>` and then numbered in the composition's order, on
-  the road the composition names, else on the road of the role's agent of no account that is on, else on none, which
+  the road the composition names, else on the road of the role's declaration that is on, else on none, which
   follows the asker. Each seat is supplied by the link whose composition named it, or by the platform's own rule
   where none did. The person's own layer is everything else of their agents: an agent of their own added beside the
   seats, a road chosen for an agent, a supplied agent switched off.

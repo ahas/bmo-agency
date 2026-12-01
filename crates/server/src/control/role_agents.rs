@@ -290,6 +290,10 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
   if let Some(keeps) = body.get("keepsCache") {
     agent.keeps_cache = keeps.as_bool().ok_or_else(|| unprocessable("keepsCache: true or false."))?;
   }
+  if let Some(declared) = body.get("declared") {
+    agent.declared = declared.as_bool().ok_or_else(|| unprocessable("declared: true or false."))?;
+  }
+
   if let Some(named_only) = body.get("namedOnly") {
     agent.named_only = named_only.as_bool().ok_or_else(|| unprocessable("namedOnly: true or false."))?;
   }
@@ -396,10 +400,29 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
 
 // The owner an agent a member adds or changes is filed under (docs/api.md, 「Who a caller acts for」): their own
 // account, a body naming another refused, or a unit they head (docs/api.md, 「Who a caller acts for」) — heading the unit is
-// the whole of who may file there and keep the filing. The platform's call keeps the owner the body gives.
+// the whole of who may file there and keep the filing. The platform's call keeps the owner the body gives, files a
+// seat that names none under the administrator's account, since every seat is a person's, and leaves a declaration
+// with no owner; a declaration is the platform's alone (docs/role-agents.md, 「What an agent is」).
 async fn filed(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result<(), Refused> {
   if acting == Acting::Platform {
+    if agent.declared {
+      agent.owner_account = None;
+      agent.owner_unit = None;
+    } else if agent.owner_account.is_none() && agent.owner_unit.is_none() {
+      agent.owner_account = crate::control::claude_accounts::administrator(&ground.db).await?;
+    }
+
     return Ok(());
+  }
+
+  if agent.declared {
+    return Err(
+      Refused::new(
+        StatusCode::FORBIDDEN,
+        format!("The role agent {} is a declaration, which the platform alone writes", agent.name),
+      )
+      .with_code("forbidden"),
+    );
   }
 
   if let Some(unit) = agent.owner_unit {
@@ -584,6 +607,7 @@ impl Route for RoleAgentCreate {
       enabled: true,
       keeps_cache: false,
       named_only: false,
+      declared: false,
       sessions: policy::roles::Sessions::default(),
       fold_ratio: None,
       prompt: None,

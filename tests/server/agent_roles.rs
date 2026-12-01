@@ -65,6 +65,7 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     enabled: true,
     keeps_cache: false,
     named_only: false,
+    declared: false,
     sessions: Default::default(),
     fold_ratio: None,
     prompt: None,
@@ -196,6 +197,48 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
   assert_eq!(platform.untaken_for("worker", "bong-q38fn", &persons), None);
 }
 
+// Every seat is a person's, the platform's the administrator's: his own launch takes his seats as the deployment's
+// own does, and no launch takes a declaration, which only the agents people are given start from (docs/role-agents.md,
+// 「What an agent is」).
+#[test]
+fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration() {
+  use agency_server::role_agents::Launcher;
+
+  let seat = agency_server::role_agents::RoleAgent {
+    role: "coder".to_owned(),
+    provider: Some("registered".to_owned()),
+    owner_account: Some(1),
+    ..advised("o55-01", "bong-q38fn", "none")
+  };
+  let declaration = agency_server::role_agents::RoleAgent {
+    name: "platform-coder".to_owned(),
+    owner_account: None,
+    declared: true,
+    ..seat.clone()
+  };
+  let administrators = Launcher {
+    account: Some(1),
+    units: Vec::new(),
+    administrator: Some(1),
+  };
+  let deployment = Launcher {
+    account: None,
+    units: Vec::new(),
+    administrator: Some(1),
+  };
+
+  assert!(seat.candidate_for("coder", "bong-q38fn", &administrators));
+  assert!(seat.candidate_for("coder", "bong-q38fn", &deployment));
+
+  for launcher in [&administrators, &deployment] {
+    assert!(!declaration.candidate_for("coder", "bong-q38fn", launcher));
+    assert_eq!(
+      declaration.untaken_for("coder", "bong-q38fn", launcher).as_deref(),
+      Some("a declaration the agents people are given are made from, which takes no run")
+    );
+  }
+}
+
 #[test]
 fn an_agent_held_for_named_runs_is_no_candidate_for_a_model_launch() {
   use agency_server::role_agents::Launcher;
@@ -209,6 +252,7 @@ fn an_agent_held_for_named_runs_is_no_candidate_for_a_model_launch() {
   };
   let free = agency_server::role_agents::RoleAgent {
     named_only: false,
+    declared: false,
     ..held.clone()
   };
   let person = Launcher {

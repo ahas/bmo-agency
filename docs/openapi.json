@@ -21970,6 +21970,11 @@
             "description": "held for the runs that name it: no launch naming a model and no run naming no agent takes it",
             "default": false
           },
+          "declared": {
+            "type": "boolean",
+            "description": "a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch",
+            "default": false
+          },
           "sessions": {
             "$ref": "#/components/schemas/RoleSessions",
             "description": "whether its runs keep their sessions"
@@ -22062,6 +22067,7 @@
           "enabled",
           "keepsCache",
           "namedOnly",
+          "declared",
           "sessions",
           "foldRatio",
           "prompt",
@@ -23038,6 +23044,12 @@
               "null"
             ]
           },
+          "declared": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "sessions": {
             "anyOf": [
               {
@@ -23160,6 +23172,12 @@
             ]
           },
           "namedOnly": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "declared": {
             "type": [
               "boolean",
               "null"

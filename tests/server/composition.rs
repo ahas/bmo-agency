@@ -65,7 +65,7 @@ async fn account_service(layers: Value) -> (String, tokio::task::JoinHandle<()>)
   (address, tokio::spawn(async move { axum::serve(listener, app).await.unwrap() }))
 }
 
-// Two roles, `making` with an agent of no account standing as its template and `reading` with none of its own, and
+// Two roles, `making` with a declaration standing as its template and `reading` with none of its own, and
 // `checking` with its own template too.
 async fn roles(scratch: &Scratch) {
   scratch
@@ -99,6 +99,7 @@ fn template(role: &str) -> RoleAgent {
     enabled: true,
     keeps_cache: true,
     named_only: false,
+    declared: true,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: Some(format!("The {role} template's own words.")),
