@@ -686,12 +686,25 @@ impl Place {
   /// A program written into a place in place of whatever it holds, and the one standing ended where it
   /// is another, which the loop answers by starting the new one in the same pane. The new one is
   /// written first, so the loop finds it rather than nothing. Answers the program the place held
-  /// before, and whether a standing program was ended.
+  /// before, and whether a standing program was ended. The same program naming another login to ready is
+  /// written with it, its token kept, and left standing: the login is the host's to ready at the next start.
   pub async fn replace(&self, program: &Program) -> Result<(Option<Program>, bool), Refusal> {
     let before = self.program();
     let tokened = token_of(program).is_some() && before.as_ref().and_then(token_of).is_none();
 
-    if before.as_ref().is_some_and(|before| before.identity == program.identity) && !tokened {
+    if let Some(kept) = before.as_ref().filter(|before| before.identity == program.identity)
+      && !tokened
+    {
+      if kept.command.login_file != program.command.login_file {
+        let mut readied = kept.clone();
+
+        for command in std::iter::once(&mut readied.command).chain(readied.restart.as_mut()) {
+          command.login_file.clone_from(&program.command.login_file);
+        }
+
+        self.write_program(&readied)?;
+      }
+
       return Ok((before, false));
     }
 

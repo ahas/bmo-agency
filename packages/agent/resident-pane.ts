@@ -176,7 +176,23 @@ export function replaceProgram(place: string, program: ResidentProgram, options:
   // written before its line stood on the tool host — and started again so it reaches the host.
   const tokened = programToken(program) !== null && programToken(before) === null;
 
-  if (before?.identity === program.identity && !tokened) return false;
+  if (before !== null && before.identity === program.identity && !tokened) {
+    // The same program naming another login to ready is written with it, its token kept, and left standing:
+    // the login is the host's to ready at the next start.
+    const login = program.command.login_file;
+
+    if (before.command.login_file !== login) {
+      const readied = (command: ResidentCommand): ResidentCommand => {
+        const { login_file: _, ...kept } = command;
+
+        return login === undefined ? kept : { ...kept, login_file: login };
+      };
+
+      writePrivate(programFile(place), { ...before, command: readied(before.command), restart: before.restart === null ? null : readied(before.restart) });
+    }
+
+    return false;
+  }
 
   writePrivate(programFile(place), program);
   revokeReplaced(before, program);

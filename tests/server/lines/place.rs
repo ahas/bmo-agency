@@ -429,3 +429,34 @@ fn a_standing_program_names_the_login_its_environment_points_at_for_its_host_to_
   assert_eq!(on_node.restart.unwrap().login_file, login);
   assert_eq!(resident_of(&machine, place, "/w", &opening, &own, "s1").command.login_file, None);
 }
+
+/// a program standing since before its record named the login its host readies is written with that login, its
+/// token kept and the program left standing, so a start of it after that readies the login where the program runs
+#[tokio::test]
+async fn the_same_program_naming_a_login_to_ready_is_written_with_it_and_keeps_its_token() {
+  let data = tempfile::tempdir().unwrap();
+  let place = Place::of(data.path(), "agent-a");
+  let command = |token: Option<&str>, login: Option<&str>| ResidentCommand {
+    args: vec!["term-client".into()],
+    cwd: data.path().to_path_buf(),
+    env: token.map(|token| ("BMO_MCP_TOKEN".to_owned(), token.to_owned())).into_iter().collect(),
+    login_file: login.map(PathBuf::from),
+  };
+  let program = |token: Option<&str>, login: Option<&str>| Program {
+    identity: command_digest(&command(None, None)),
+    command: command(token, login),
+    restart: Some(command(token, login)),
+    opened: None,
+  };
+
+  place.replace(&program(Some("issued"), None)).await.unwrap();
+
+  let (_, restarted) = place.replace(&program(None, Some("/fixture/home/.claude.json"))).await.unwrap();
+  let written = place.program().unwrap();
+  let login = Some(PathBuf::from("/fixture/home/.claude.json"));
+
+  assert!(!restarted);
+  assert_eq!(written.command.login_file, login);
+  assert_eq!(written.restart.unwrap().login_file, login);
+  assert_eq!(written.command.env.get("BMO_MCP_TOKEN").map(String::as_str), Some("issued"));
+}
