@@ -956,7 +956,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** File an item in the job service for the turn an agent is carrying now: its room as the item's scope, the repository it names as its assigneeName, and asked-by=owner where every message of that turn is the owner's. */
+        /** File an item in the job service for the turn an agent is carrying now: its room as the item's scope, the repository it names as its assigneeName, ordered-by its own name, and asked-by=owner where every message of that turn is the owner's. */
         post: operations["createItemFilings"];
         delete?: never;
         options?: never;
