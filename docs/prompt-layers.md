@@ -49,13 +49,22 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 - **They reach a supervisor of no account or of the platform administrator's account,** the runs that keep
   the whole machine (`docs/account-isolation.md`, 「The scope」), and no other. A supervisor of any other
   account is never given them, whatever its organisation's settings say.
+- **Any other agent is given its own node's rulebook in their place,** `prompts/rules/own-node.md`: its session is
+  kept on this machine and its work done on its own node (`docs/account-isolation.md`, 「The scope」); what it says
+  of a machine — its network, its disks and files, its processes, its hardware — it reads on its node and says of its
+  node, never of the machine its session is kept on; and a question about any other machine is not its to take.
+  The window shape names it in `policy/chat-line.toml` (`[system] account`), the pieces shape in
+  `policy/supervisors.toml` (`pieces_account`), and the worker line carries it on a run seated on an agent of any
+  other account or of a unit.
 - **Each turn shape names the rulebooks it carries,** in its own policy and in its own order: the window
   shape in `policy/chat-line.toml` (`[system] platform`) and the pieces shape in `policy/supervisors.toml`
   (`pieces_platform`), both `environment.md` and `preservation.md`. How the platform's own work is done (putting a
   repository live, a node's command, a secret, a turn past its clock) is no rulebook: it comes as a notice's next
   step and as a tool's manual handed with its first call (`docs/agent-control.md`, 「The tool brief」).
-- **The worker line carries `environment.md` and `preservation.md` on every run,** after the rule against
-  destroying the system, since its standing rules are the platform's own work (`docs/launch-lines.md`).
+- **The worker line carries `environment.md` and `preservation.md` on every run of the platform's own,** after
+  the rule against destroying the system, since its standing rules are the platform's own work
+  (`docs/launch-lines.md`): a run of no seat, or seated on an agent of no account or of the administrator's. A run
+  seated on an agent of any other account or of a unit carries `own-node.md` in their place.
 
 ## What every agent is told
 

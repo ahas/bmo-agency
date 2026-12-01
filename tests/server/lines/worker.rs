@@ -561,3 +561,29 @@ async fn a_repository_run_opens_on_the_base_chosen_under_its_checkout_key() {
     assert_eq!(text, format!("You are the repository base.\n\n{rules}"), "{checkout} runs on the base");
   }
 }
+
+// A run of the platform's own carries the platform's rulebooks after the rule against destroying the system; a run of
+// an agent of any other account or of a unit carries its own node's rulebook in their place, in a file of its own
+// (docs/prompt-layers.md, 「The platform's rules」).
+#[tokio::test]
+async fn a_run_of_another_account_is_told_its_own_node_in_the_platform_s_rules_place() {
+  use agency_server::lines::worker::standing_rules;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground(&scratch, &home).await;
+  let trees = Trees::of(&ground);
+  let platform = standing_rules(&trees, None, None, None, None, None, true).unwrap();
+  let account = standing_rules(&trees, None, None, None, None, None, false).unwrap();
+
+  assert!(platform.text.contains("RULEBOOK prompts/platform/environment.md"), "{}", platform.text);
+  assert!(!platform.text.contains("RULEBOOK prompts/rules/own-node.md"), "{}", platform.text);
+  assert!(account.text.contains("\n\nRULEBOOK prompts/rules/own-node.md"), "{}", account.text);
+  assert!(
+    account.text.contains("A question about any other machine is not yours to take"),
+    "{}",
+    account.text
+  );
+  assert!(!account.text.contains("RULEBOOK prompts/platform/"), "{}", account.text);
+  assert_ne!(platform.file, account.file, "the account's rules are a file of their own");
+}

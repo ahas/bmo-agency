@@ -341,6 +341,10 @@ impl SystemParts {
       for name in &CHAT_LINE.system.platform {
         parts.push(platform_rulebook(trees, name)?);
       }
+    } else {
+      for name in &CHAT_LINE.system.account {
+        parts.push(super::worker::rulebook(trees, name)?);
+      }
     }
 
     parts.extend(self.layers.organisation.clone());

@@ -44,7 +44,14 @@ fn trees(dir: &std::path::Path) -> Trees {
   write("prompts/agents/pieces/turn.md", "the turn");
   write("prompts/agents/pieces/tools.md", "tools for the turn");
   write("prompts/rules/absolute-rules.md", "the absolute rules");
-  for name in ["answer-content", "answer-shape", "plain-writing", "agent-words", "self-preservation"] {
+  for name in [
+    "answer-content",
+    "answer-shape",
+    "plain-writing",
+    "agent-words",
+    "self-preservation",
+    "own-node",
+  ] {
     write(&format!("prompts/rules/{name}.md"), &format!("the {name} rulebook"));
   }
 

@@ -12,6 +12,9 @@ pub struct System {
   pub rulebooks: Vec<String>,
   /// The platform's rulebooks a supervisor of the platform's administrator reads on this line.
   pub platform: Vec<String>,
+  /// The rulebooks under prompts/rules/ a supervisor of any other account reads on this line in the platform's
+  /// rulebooks' place: where its work stands.
+  pub account: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]

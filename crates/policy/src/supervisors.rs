@@ -12,6 +12,9 @@ pub struct SupervisorRules {
   pub pieces_role: Vec<String>,
   /// The platform's rulebooks a supervisor of the platform's administrator reads on a turn of the pieces shape.
   pub pieces_platform: Vec<String>,
+  /// The rulebooks under prompts/rules/ a supervisor of any other account reads on a turn of the pieces shape in
+  /// the platform's rulebooks' place: where its work stands.
+  pub pieces_account: Vec<String>,
   /// The longest a persona the settings hold may be, in characters.
   pub persona_most: usize,
   /// The pattern a supervisor is registered by.

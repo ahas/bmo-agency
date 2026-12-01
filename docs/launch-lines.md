@@ -264,8 +264,8 @@
   the result-language piece `prompts/agents/worker/result-languages.md` filled with them (`docs/own-llm.md`,
   「A run on the worker line is composed as on Claude」), then the rulebook against destroying the system and the
   platform's `prompts/platform/environment.md` and `prompts/platform/preservation.md`, the platform around the
-  run and the platform's own parts the rule protects
-  (`docs/prompt-layers.md`, 「The platform's rules」), then the
+  run and the platform's own parts the rule protects, or on a run seated on an agent of any other account or of a
+  unit `prompts/rules/own-node.md` in their place (`docs/prompt-layers.md`, 「The platform's rules」), then the
   repository's own rules where the run works in a repository's checkout and the repository names a
   document of its own, `prompts/agents/<folder>/own-rules.md` from the prompt folder its row names (a
   co-work branch in a standing checkout takes none), then the report trailer every job is held to,

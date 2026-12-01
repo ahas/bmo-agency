@@ -33,6 +33,11 @@ pub const SELF_PRESERVATION: &str = "self-preservation";
 /// parts that rule protects (docs/prompt-layers.md, 「The platform's rules」).
 pub const PLATFORM_RULEBOOKS: [&str; 2] = ["environment", "preservation"];
 
+/// The rulebooks under prompts/rules/ a run of an agent of any other account or of a unit carries in the platform's
+/// rulebooks' place: its work stands on its own node, and it answers about that node alone (docs/prompt-layers.md,
+/// 「The platform's rules」).
+pub const ACCOUNT_RULEBOOKS: [&str; 1] = ["own-node"];
+
 // A value a base prompt names, as `{{name}}`: the base prompts' own syntax.
 static VALUE: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"\{\{([A-Za-z0-9_]+)\}\}").expect("the value mark"));
@@ -122,7 +127,8 @@ pub fn job_trailer(trees: &Trees, shown: &Trees) -> Result<String, Refusal> {
   ))
 }
 
-/// Every worker's rules, the result-language piece after them where the run's model names its languages,
+/// Every worker's rules, the result-language piece after them where the run's model names its languages, the
+/// platform's rulebooks where the run is the platform's own (`platform`) and the account's otherwise,
 /// the repository's own after those — `own-rules.md` of the prompt folder its row names — the job's report
 /// trailer after those where the rules are a worker's, and the documents its row names for its prefix last,
 /// as one file: the session's cached prefix, paid for once.
@@ -133,6 +139,7 @@ pub fn standing_rules(
   trailer: Option<&str>,
   documents: Option<&str>,
   languages: Option<&str>,
+  platform: bool,
 ) -> Result<StandingRules, Refusal> {
   let own_path = folder.map(|folder| trees.agent_dir(folder).join("own-rules.md"));
   let own = match &own_path {
@@ -143,8 +150,14 @@ pub fn standing_rules(
 
   parts.extend(languages.map(str::to_owned));
   parts.push(rulebook(trees, SELF_PRESERVATION)?);
-  for name in PLATFORM_RULEBOOKS {
-    parts.push(platform_rulebook(trees, name)?);
+  if platform {
+    for name in PLATFORM_RULEBOOKS {
+      parts.push(platform_rulebook(trees, name)?);
+    }
+  } else {
+    for name in ACCOUNT_RULEBOOKS {
+      parts.push(rulebook(trees, name)?);
+    }
   }
   parts.extend(own.clone());
   parts.extend(trailer.map(str::to_owned));
@@ -156,6 +169,9 @@ pub fn standing_rules(
     (_, _, Some(_), Some(folder)) => format!("worker-rules-{folder}"),
     _ => "worker-rules".to_owned(),
   };
+  // A run of an account's agent is told where its work stands in the platform's rules' place, so its rules are a
+  // file of their own.
+  let name = if platform { name } else { format!("{name}-own-node") };
   // Rules carrying a result-language piece are a file of their own for each piece, so a run on a model writing
   // every language never shares one with them.
   let name = match languages {
@@ -487,6 +503,25 @@ async fn with_provider_prompt(
 /// their own instructions for the agent (docs/prompt-layers.md, 「A role's agents of an account」); a run on an
 /// agent of no account keeps its role's prompt alone. Where the account service does not answer, the instructions
 /// this process last read for the account stand, and with none read yet the run is refused.
+/// Whether a run is the platform's own, carrying its rulebooks: one of no seat, or seated on an agent of no
+/// account or of the administrator's; an agent of any other account or of a unit is not (docs/prompt-layers.md,
+/// 「The platform's rules」).
+async fn platform_run(
+  ground: &Ground,
+  seat: Option<&crate::role_agents::RoleAgent>,
+) -> Result<bool, Refusal> {
+  let Some(seat) = seat else { return Ok(true) };
+
+  if seat.owner_unit.is_some() {
+    return Ok(false);
+  }
+
+  match seat.owner_account {
+    None => Ok(true),
+    Some(account) => crate::account_isolation::owners_own(&ground.db, &account.to_string()).await,
+  }
+}
+
 async fn around_role(
   ground: &Ground,
   seat: Option<&crate::role_agents::RoleAgent>,
@@ -538,6 +573,8 @@ async fn run_on_line(
     None => None,
   };
   let languages = result_languages(ground, trees, provider, model).await?;
+  let seat = crate::role_agents::seated_at(&ground.db, role, Some(cwd)).await?;
+  let platform = platform_run(ground, seat.as_ref()).await?;
   let StandingRules {
     text: rules_text,
     file: rules,
@@ -548,8 +585,8 @@ async fn run_on_line(
     trailer.as_deref(),
     documents.as_deref(),
     languages.as_deref(),
+    platform,
   )?;
-  let seat = crate::role_agents::seated_at(&ground.db, role, Some(cwd)).await?;
   let above = match role {
     Some(role) => {
       with_provider_prompt(ground, role, provider, super::role_prompt(&ground.db, role, Some(cwd)).await)

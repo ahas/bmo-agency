@@ -31,8 +31,9 @@ const DOCUMENT_DIRS: [&str; 3] = ["prompts/rules", "prompts/platform", "prompts/
 const HARNESS: &str = "harness.md";
 
 // The rulebooks and the supervisor's own documents a chat session is given as its system prompt, the platform's
-// rulebooks a supervisor of the platform administrator's carries among them.
-const CHAT_DOCUMENTS: [&str; 7] = [
+// rulebooks a supervisor of the platform administrator's carries among them, and the rulebook of where its work
+// stands any other's carries in their place.
+const CHAT_DOCUMENTS: [&str; 8] = [
   "rules/answer-content.md",
   "rules/answer-shape.md",
   "rules/plain-writing.md",
@@ -40,6 +41,7 @@ const CHAT_DOCUMENTS: [&str; 7] = [
   "rules/self-preservation.md",
   "platform/environment.md",
   "platform/preservation.md",
+  "rules/own-node.md",
 ];
 const CHAT_SYSTEM_DOCUMENTS: [&str; 2] = ["agents/chat/context.md", "agents/chat/manual.md"];
 

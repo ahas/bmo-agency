@@ -250,7 +250,7 @@ pub fn prefix_digest(reading: &PrefixReading) -> String {
 // pointer among them imports, the MCP configuration, the platform's harness opening its prompt opens with,
 // and the worker line's settings, rules, the result-language piece, the report trailer and the rulebooks it
 // carries.
-const PREFIX_FILES: [&str; 13] = [
+const PREFIX_FILES: [&str; 14] = [
   "CLAUDE.md",
   "CLAUDE.local.md",
   "AGENTS.md",
@@ -264,6 +264,7 @@ const PREFIX_FILES: [&str; 13] = [
   "prompts/rules/self-preservation.md",
   "prompts/platform/environment.md",
   "prompts/platform/preservation.md",
+  "prompts/rules/own-node.md",
 ];
 
 // Directories everything under which shapes the prompt: the settings and skills a run is shown, and the

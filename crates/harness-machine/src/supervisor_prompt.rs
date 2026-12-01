@@ -366,6 +366,10 @@ pub fn system(
     for name in &SUPERVISORS.pieces_platform {
       parts.push(roots.platform_rulebook(name)?);
     }
+  } else {
+    for name in &SUPERVISORS.pieces_account {
+      parts.push(roots.rulebook(name)?);
+    }
   }
 
   parts.extend(layers.organisation.clone());
