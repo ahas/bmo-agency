@@ -40,6 +40,7 @@ async fn an_idle_support_checkout_goes_unless_it_is_held_or_has_work_open() {
     Pass {
       recorded: vec!["repo-w2".into(), "repo-w3".into(), "repo-w4".into()],
       removed: vec![],
+      failed: vec![],
     },
     "the worktrees standing at a slot's path are recorded, none idle yet"
   );
@@ -61,6 +62,7 @@ async fn an_idle_support_checkout_goes_unless_it_is_held_or_has_work_open() {
     Pass {
       recorded: vec![],
       removed: vec!["repo-w4".into()],
+      failed: vec![],
     }
   );
   assert!(base.with_file_name("repo-w2").join(".git").exists(), "a held checkout stays");
@@ -71,5 +73,51 @@ async fn an_idle_support_checkout_goes_unless_it_is_held_or_has_work_open() {
       .count(r#"SELECT COUNT(*) FROM "support_checkouts" WHERE "repository" = 'repo'"#, vec![])
       .await,
     2
+  );
+}
+
+// A repository cloned on its own at a slot's path, no worktree of the base: never removed, its failure kept as told
+// once while it lasts, its slot's neighbour taken away all the same, and let go once the folder is moved aside.
+#[tokio::test]
+async fn a_clone_at_a_slot_s_path_is_kept_and_told_once_while_the_others_go() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let base = home.path().join("repo");
+  let clone = base.with_file_name("repo-w2");
+  let ground = ground_on(scratch.db().clone(), home.path());
+  let hour = 3_600_000;
+  let now = 1_000 * hour;
+  let told = r#"SELECT COUNT(*) FROM "settings" WHERE "key" = 'support-cleanup-failed:repo-w2' AND "value" = 'not-worktree'"#;
+
+  git(&["init", "-q", &at(&base)]);
+  git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
+  git(&["clone", "-q", &at(&base), &at(&clone)]);
+  git(&["-C", &at(&base), "worktree", "add", "-q", "--detach", &format!("{}-w3", at(&base))]);
+  repository(scratch.db(), "repo", &at(&base), &[]).await;
+  pass(&ground, now).await.unwrap();
+
+  let later = now + WORKERS.support_idle_hours * hour;
+
+  assert_eq!(
+    pass(&ground, later).await.unwrap(),
+    Pass {
+      recorded: vec![],
+      removed: vec!["repo-w3".into()],
+      failed: vec!["repo-w2".into()],
+    }
+  );
+  assert!(clone.join(".git").is_dir(), "the clone is never removed");
+  assert_eq!(scratch.count(told, vec![]).await, 1);
+
+  assert_eq!(pass(&ground, later).await.unwrap().failed, ["repo-w2"], "it fails the same way again");
+  assert_eq!(scratch.count(told, vec![]).await, 1, "and is told no more");
+
+  std::fs::rename(&clone, base.with_file_name("repo-w2.kept")).unwrap();
+  pass(&ground, later).await.unwrap();
+
+  assert_eq!(
+    scratch.count(told, vec![]).await,
+    0,
+    "the failure is let go once the folder is moved aside"
   );
 }

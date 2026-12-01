@@ -154,6 +154,37 @@ async fn a_machine_with_no_room_grows_nothing_and_says_why() {
   assert!(refused["error"].as_str().unwrap_or_default().contains("jobs 1 >= 1"), "{refused}");
 }
 
+// A repository with a fixed count of none grows nothing, and its refusal says how many checkouts it holds and why
+// none grew.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_that_grows_nothing_says_why() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  repository(
+    scratch.db(),
+    "helper",
+    &home.path().join("helper").to_string_lossy(),
+    &[("support_count", 0i64.into())],
+  )
+  .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+
+  assert_eq!(assign(server.port, 91).await.0, 201);
+
+  let (status, refused) = assign(server.port, 92).await;
+  let error = refused["error"].as_str().unwrap_or_default();
+
+  assert_eq!((status, refused["code"].as_str()), (422, Some("no-worker-free")), "{refused}");
+  assert!(
+    error.contains("all 1 of its checkouts are held") && error.contains("not auto"),
+    "{error}"
+  );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_routes_answer_and_take_auto_or_a_count_from_zero_to_the_most() {
   let scratch = Scratch::new().await;

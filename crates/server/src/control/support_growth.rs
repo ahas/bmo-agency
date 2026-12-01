@@ -38,6 +38,40 @@ pub(crate) struct Grown {
   pub assignment: Value,
 }
 
+/// What a launch that finds every checkout held comes to: a checkout grown, or why none grows where nothing
+/// refuses the launch outright.
+pub(crate) enum Growth {
+  Grown(Grown),
+  Not(String),
+}
+
+// Why a repository grows no checkout at all.
+fn why_it_grows_none(repository: &Repository) -> String {
+  if repository.umbrella {
+    format!("{} is an umbrella repository, which grows no checkout", repository.name)
+  } else if repository.node.as_deref().is_some_and(|node| !node.is_empty()) {
+    format!(
+      "{} stands on the node {}, so this machine grows none of its checkouts",
+      repository.name,
+      repository.node.as_deref().unwrap_or_default()
+    )
+  } else {
+    format!("{} is set to a fixed support count, not auto, so no checkout is grown", repository.name)
+  }
+}
+
+// A refusal of a growth said on the error stream as the launch answers it, so a launch held back leaves its reason
+// and figures in the log.
+fn said(repository: &str, item_id: i64, refused: Refused) -> Refused {
+  eprintln!(
+    "{repository}: no support checkout grown for item #{item_id}: {}: {}",
+    refused.code.as_deref().unwrap_or_default(),
+    refused.error
+  );
+
+  refused
+}
+
 // The agents an item's labels name for its job, as its launch would read them: the agent its `agent` label names
 // where that agent has a road of its own, else the candidates of its role for the model its `model` label names.
 // None where it names neither or nothing answers, since no launch would seat it.
@@ -95,19 +129,20 @@ async fn next_slot<C: sea_orm::ConnectionTrait>(db: &C, repository: &str) -> Res
   Ok(slot)
 }
 
-/// The next support checkout of a repository whose checkouts are all held, recorded and held for the item; none
-/// where the repository does not grow or, given `seating`, its item names no agent a launch would seat. Refused
-/// 409 `agent-busy` where every agent of `seating` carries its run at work or is spoken for by a hold no job has
-/// started on, naming the rule of how much an agent carries, and 422 `no-worker-free` where the machine has no
-/// room, naming each reason. A borrowing gives no `seating`, and is bounded by the machine's room alone.
+/// The next support checkout of a repository whose checkouts are all held, recorded and held for the item; why
+/// none grows where the repository does not grow or, given `seating`, its item names no agent a launch would seat.
+/// Refused 409 `agent-busy` where every agent of `seating` carries its run at work or is spoken for by a hold no
+/// job has started on, naming the rule of how much an agent carries, and 422 `no-worker-free` where the machine
+/// has no room, naming each reason; either refusal is said on the error stream too. A borrowing gives no
+/// `seating`, and is bounded by the machine's room alone.
 pub(crate) async fn grow(
   ground: &Ground,
   repository: &Repository,
   seating: Option<Seating<'_>>,
   holding: Holding<'_>,
-) -> Result<Option<Grown>, Refused> {
+) -> Result<Growth, Refused> {
   if !repository.grows() {
-    return Ok(None);
+    return Ok(Growth::Not(why_it_grows_none(repository)));
   }
 
   let db = &ground.db;
@@ -116,7 +151,11 @@ pub(crate) async fn grow(
       let agents = candidates(ground, seating).await?;
 
       if agents.is_empty() {
-        return Ok(None);
+        return Ok(Growth::Not(format!(
+          "item #{} names no agent a launch would seat (by its agent label, or of the {} role on its model \
+           label), so no checkout of {} is grown for it",
+          holding.item_id, seating.role, repository.name
+        )));
       }
 
       Some(agents)
@@ -126,7 +165,9 @@ pub(crate) async fn grow(
   let room = crate::watches::machine::room(db, ground.peers.node.as_ref()).await?;
 
   if !room.held.is_empty() {
-    return Err(
+    return Err(said(
+      &repository.name,
+      holding.item_id,
       Refused::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         format!(
@@ -136,7 +177,7 @@ pub(crate) async fn grow(
         ),
       )
       .with_code("no-worker-free"),
-    );
+    ));
   }
 
   // The candidates' rows and the repository's held for the transaction, in that order as a launch holds them,
@@ -179,7 +220,9 @@ pub(crate) async fn grow(
     if free <= pending {
       let busy = if carried.is_empty() { "none".to_owned() } else { carried.join("; ") };
 
-      return Err(
+      return Err(said(
+        &repository.name,
+        holding.item_id,
         Refused::new(
           StatusCode::CONFLICT,
           format!(
@@ -192,7 +235,7 @@ pub(crate) async fn grow(
           ),
         )
         .with_code("agent-busy"),
-      );
+      ));
     }
   }
 
@@ -214,7 +257,7 @@ pub(crate) async fn grow(
     repository.name, checkout.name, holding.item_id
   );
 
-  Ok(Some(Grown {
+  Ok(Growth::Grown(Grown {
     checkout,
     assignment: held(ground, id).await?,
   }))

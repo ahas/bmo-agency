@@ -15,7 +15,8 @@ use agency_server::door::place_run::{
   read_status,
 };
 use agency_server::verbs::agent_status::{
-  Asked, CLOSED_INPUT, Ground, Refuses, agent_status, shell_guard, typed_hook_output, typed_submission,
+  Asked, CLOSED_INPUT, Ground, Refuses, agent_status, notice_mark_output, shell_guard, typed_hook_output,
+  typed_submission,
 };
 use agency_server::wording::{WORDING_DOCUMENT, parse_glossary};
 use axum::Router;
@@ -836,7 +837,11 @@ async fn a_supervisor_s_stop_writes_its_background_under_the_room_and_the_notice
 
   let notice = json!({ "session_id": "s", "prompt": NOTICE });
 
-  assert!(hook.call("submit", &carry, &notice).await.is_empty(), "a notice is composed nothing");
+  assert_eq!(
+    hook.call("submit", &carry, &notice).await,
+    [notice_mark_output()],
+    "a notice is composed nothing and marked as the harness's own"
+  );
 
   let run = read_run(hook.path()).unwrap();
 
@@ -866,7 +871,8 @@ async fn a_supervisor_s_stop_writes_its_background_under_the_room_and_the_notice
   );
 }
 
-/// a job's line carries nothing apart: neither its stop nor a notice's submit writes a background record
+/// a job's line carries nothing apart: neither its stop nor a notice's submit writes a background record, and
+/// the notice is still marked as the harness's own, never a new instruction
 #[tokio::test]
 async fn a_job_s_stop_writes_no_background_record() {
   let hook = Hook::new();
@@ -879,7 +885,12 @@ async fn a_job_s_stop_writes_no_background_record() {
       &json!({ "background_tasks": [{ "id": "a60", "type": "subagent", "status": "running" }] }),
     )
     .await;
-  hook.call("submit", &[], &json!({ "session_id": "s", "prompt": NOTICE })).await;
+  let said = hook.call("submit", &[], &json!({ "session_id": "s", "prompt": NOTICE })).await;
+  let marked: Value = serde_json::from_str(&said[0]).unwrap();
+  let context = marked["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or_default();
 
+  assert_eq!(said.len(), 1, "{said:?}");
+  assert_eq!(marked["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit");
+  assert!(context.contains("not a new instruction"), "{context}");
   assert!(read_background(hook.path()).is_empty());
 }

@@ -60,3 +60,7 @@ idle = "it wrote nothing and stood idle, a wait that only polls"
 # The one line the wake is summed up by, where the room's notices are listed. `{description}` as above.
 summary_ended = "Background work \"{description}\" ended"
 summary_lost = "Background work \"{description}\" was lost"
+
+# The added context the submit hook marks a background task's notice with, on every line, as the program hands the
+# notice to itself (docs/agent-control.md, 「A notice's submit is marked as the program's own」).
+notice_mark = """The <task-notification> above is the harness's own notice that background work you started earlier has ended: a check, a test, a build, a subagent or a command you put in the background. It is not a new instruction, not a message from a person and not a repeat of your task. Read what it handed back, act on it inside the work you are already doing (a failure is fixed, a pass lets that work go on), and take no step it does not call for."""

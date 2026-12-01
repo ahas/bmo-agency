@@ -2294,7 +2294,8 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   checkout instead and answers it held
   (`docs/worker-slots.md`, 「Growing a checkout at a launch」): refused 409 `agent-busy` where no agent of the
   item's `agent` or `model` label is left free, and 422 `no-worker-free` where the machine has no room, its
-  sentence naming each reason. A checkout is held now while an assignment of it is `held` or `running` or a job is at work in
+  sentence naming each reason; where no checkout grows for another reason, the 422 `no-worker-free` names how
+  many checkouts the repository holds and why none grew. A checkout is held now while an assignment of it is `held` or `running` or a job is at work in
   it, `starting`, `running` or `reviewing` unparked; the queue's notices count a checkout free by the same
   reading (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」).
 - **An assignment naming no `assigneeName` goes where its item goes,** never to a checkout of another

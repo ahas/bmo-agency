@@ -347,6 +347,8 @@ impl Route for CreateAssignment {
       }
     }
 
+    let held = checkouts.iter().filter(|checkout| checkout.answers_to(assignee)).count();
+
     for checkout in checkouts {
       if !checkout.answers_to(assignee) {
         continue;
@@ -360,6 +362,8 @@ impl Route for CreateAssignment {
     let Some(picked) = picked else {
       // A repository set to `auto` grows its next support checkout instead (docs/worker-slots.md, 「Growing a
       // checkout at a launch」); a checkout named on its own never grows.
+      let mut why = format!("{assignee} is a checkout named on its own, which never grows");
+
       if let Some(repository) = crate::repositories::named(db, assignee).await? {
         let account = crate::supervisors::named(db, &holder)
           .await?
@@ -375,17 +379,19 @@ impl Route for CreateAssignment {
           role: &role,
         };
 
-        if let Some(grown) =
-          super::support_growth::grow(call.ground(), &repository, Some(seating), holding).await?
-        {
-          return Ok(answer(StatusCode::CREATED, grown.assignment));
+        match super::support_growth::grow(call.ground(), &repository, Some(seating), holding).await? {
+          super::support_growth::Growth::Grown(grown) => {
+            return Ok(answer(StatusCode::CREATED, grown.assignment));
+          }
+          super::support_growth::Growth::Not(not) => why = not,
         }
       }
 
-      return Err(
-        Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("no worker {assignee} is free"))
-          .with_code("no-worker-free"),
-      );
+      let error = format!("no worker {assignee} is free: all {held} of its checkouts are held, and {why}");
+
+      eprintln!("{assignee}: item #{item_id} not held: no-worker-free: {error}");
+
+      return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, error).with_code("no-worker-free"));
     };
     let member = hold(call.ground(), item_id, &holder, &picked.name, &role).await?;
 

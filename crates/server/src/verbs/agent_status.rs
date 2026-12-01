@@ -268,6 +268,17 @@ pub async fn typed_hook_output(text: &str, session: &str, port: u16, token: Opti
     .to_string()
 }
 
+/// What the submit hook prints for a background task's notice the program hands itself: added context marking
+/// it as the harness's word that background work ended, never a new instruction (docs/agent-control.md, 「A
+/// notice's submit is marked as the program's own」).
+pub fn notice_mark_output() -> String {
+  json!({ "hookSpecificOutput": {
+    "hookEventName": "UserPromptSubmit",
+    "additionalContext": policy::background_work::BACKGROUND_WORK.words.notice_mark,
+  } })
+  .to_string()
+}
+
 /// The line put ahead of every shell command, so the shell's own standard input is empty for everything the
 /// command runs (docs/live-claude-guard.md, 「Agency's shell hook closes every command's standard input」).
 pub const CLOSED_INPUT: &str = "exec </dev/null";
@@ -394,14 +405,15 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   // A person's line, on a line that composes typed lines: asked before the submit is recorded, since
   // recording it opens the person's turn.
   let notices = if asked.carry_background { Notices::Apart } else { Notices::Joined };
+  let notice = kind == "submit" && notice_submitted(&payload);
   // A background task's notice the program hands itself, on a line that carries its background apart: the
-  // program's own turn, written down as such and nothing more.
-  if kind == "submit" && asked.carry_background && notice_submitted(&payload) {
+  // program's own turn, written down as such and marked as the harness's word.
+  if notice && asked.carry_background {
     if let Err(why) = record_notice(place, &payload, ground.now_ms) {
       eprintln!("agent-status: {why}");
     }
 
-    return vec![];
+    return vec![notice_mark_output()];
   }
 
   if kind == "stop"
@@ -411,7 +423,7 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     eprintln!("agent-status: {why}");
   }
 
-  let typed = (kind == "submit" && asked.compose_typed && person_submits(place))
+  let typed = (kind == "submit" && !notice && asked.compose_typed && person_submits(place))
     .then(|| typed_submission(&payload))
     .flatten();
   let mut printed = vec![];
@@ -458,6 +470,10 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   if kind == "status" {
     printed.push(status_line(read_run(place).as_ref()));
+  }
+
+  if notice {
+    printed.push(notice_mark_output());
   }
 
   if let Some((text, session)) = typed {

@@ -49,6 +49,8 @@ pub struct BackgroundWords {
   pub summary_ended: String,
   /// The wake's one line once the work was lost; `{description}` is filled.
   pub summary_lost: String,
+  /// The added context a background task's notice is marked with as the program submits it to itself.
+  pub notice_mark: String,
 }
 
 crate::part!(pub BACKGROUND_WORK: BackgroundWork = "background-work.toml");

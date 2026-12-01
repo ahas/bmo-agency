@@ -205,7 +205,7 @@ impl Borrower {
       };
 
       match super::support_growth::grow(ground, &of, None, holding).await {
-        Ok(Some(grown)) => {
+        Ok(super::support_growth::Growth::Grown(grown)) => {
           let assignment_id = grown.assignment["id"].as_i64().unwrap_or_default();
 
           made(ground, &grown.checkout, assignment_id).await?;
@@ -217,7 +217,7 @@ impl Borrower {
             fresh: true,
           }));
         }
-        Ok(None) => {}
+        Ok(super::support_growth::Growth::Not(_)) => {}
         Err(why) if why.code.as_deref() == Some("no-worker-free") => return Ok(Lending::Busy(why.error)),
         Err(why) => return Err(why),
       }

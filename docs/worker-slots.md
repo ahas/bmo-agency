@@ -57,6 +57,11 @@
   agent.
 - **A borrowing grows the same way** (「A job writes only in its own checkout」), bounded by the machine's
   room alone, since a borrowed checkout seats no agent.
+- **Every launch that finds every checkout held and grows none says why,** in its answer and on the error
+  stream alike: the repository, the item, the code and the sentence with its figures. Beside the two bounds
+  above, a launch grows none where the repository is not set to `auto`, its base stands on a node, or the item
+  names no agent a launch would seat; it is refused 422 `no-worker-free` naming how many checkouts it holds
+  and which of these held the growth back.
 
 ## An idle support checkout
 
@@ -74,6 +79,16 @@
 - **A worktree standing at a slot's path with no record,** of a repository set to `auto`, is recorded on the
   same pass, from that moment: one made under a number before the repository went `auto` is taken up, and
   leaves once idle like any other.
+- **Each checkout is settled apart,** so one that cannot be taken away holds back no other of its repository.
+- **A folder at a slot's path that is no worktree of the base,** such as a repository cloned there on its own,
+  is never removed: `git worktree remove` cannot take it, and its branches may be nowhere else.
+- **A checkout that cannot be taken away is told once.** The first pass that fails on it says why on the error
+  stream and owes the owner's private room one notice naming the checkout, its path, what failed and how it is
+  fixed; for a folder that is no worktree of the base the fix is to keep its local branches in the base
+  (fetched under `kept/<checkout>/`), move the folder aside rather than delete it, and let the next launch make
+  the worktree at the path. Later passes failing the same way say nothing more. Once the checkout is taken
+  away, or kept for a reason of its own, the failure is let go and said so on the standard output, and a later
+  failure is told again.
 
 ## Names and places
 

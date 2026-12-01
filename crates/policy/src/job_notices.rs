@@ -57,6 +57,11 @@ pub struct JobNotices {
   pub machine_held_order: String,
   /// The machine's room returned.
   pub machine_returned_order: String,
+  /// A support checkout the idle pass cannot take away: `{checkout}`, `{path}`, `{base}` and `{why}`.
+  pub support_cleanup_failed_order: String,
+  /// A folder at a support checkout's path that is no worktree of its base: `{checkout}`, `{path}`, `{base}` and
+  /// `{why}`.
+  pub support_cleanup_not_worktree_order: String,
   /// The labels a held item names the items it waits on with.
   pub wait_labels: Vec<String>,
   /// A held item whose every item it waits on has ended: `{item}`, `{title}`, `{label}` and `{waited}`.

@@ -1,22 +1,67 @@
 //! The support checkouts of the repositories set to `auto`, kept and let go (docs/worker-slots.md, 「An idle
 //! support checkout」): a worktree standing at a slot's path with no record recorded, and one idle for the
-//! policy's hours, that nothing holds and with nothing open in it, taken away with its record.
+//! policy's hours, that nothing holds and with nothing open in it, taken away with its record. Each checkout is
+//! settled apart, and one that cannot be taken away is told once to the owner with how it is fixed.
 
 use std::path::{Path, PathBuf};
 
+use policy::fill_marks;
+use policy::job_notices::JOB_NOTICES;
 use policy::workers::WORKERS;
 use store::{all, one, run};
 
 use super::{Ground, locks};
+use crate::outbox::{self, Keep, Notice};
 use crate::queue::holds::is_free;
+use crate::queue::settings;
 use crate::queue::workers::{Worker, support_worker};
 use crate::repositories::{self, Repository};
 
-/// What one pass did: the support checkouts it recorded and the ones it took away, by name.
+/// What one pass did: the support checkouts it recorded, the ones it took away and the ones it could not take
+/// away, by name.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Pass {
   pub recorded: Vec<String>,
   pub removed: Vec<String>,
+  pub failed: Vec<String>,
+}
+
+/// The kind of the notice of a support checkout the pass cannot take away, followed by the checkout's name.
+pub const CLEANUP_FAILED: &str = "support-cleanup-failed";
+
+// The settings row the failure told for a checkout stands in, holding how it failed.
+fn told_key(name: &str) -> String {
+  format!("{CLEANUP_FAILED}:{name}")
+}
+
+/// Why an idle support checkout could not be taken away.
+#[derive(Debug)]
+enum Failed {
+  /// The folder at its path is no worktree of the base, so git cannot remove it and it is never removed.
+  NotWorktree(String),
+  /// Anything else that failed: git's words, or the store's.
+  Other(String),
+}
+
+impl Failed {
+  fn kind(&self) -> &'static str {
+    match self {
+      Self::NotWorktree(_) => "not-worktree",
+      Self::Other(_) => "failed",
+    }
+  }
+
+  fn why(&self) -> &str {
+    match self {
+      Self::NotWorktree(why) | Self::Other(why) => why,
+    }
+  }
+}
+
+impl From<String> for Failed {
+  fn from(why: String) -> Self {
+    Self::Other(why)
+  }
 }
 
 // The slots a worktree stands at beside the base, read off the directory the base stands in: each entry named
@@ -73,8 +118,16 @@ async fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
   Err(String::from_utf8_lossy(&done.stderr).trim().to_owned())
 }
 
-// One idle support checkout taken away where nothing holds it and nothing is open in it; whether it went.
-async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<bool, String> {
+// The git directory every worktree of a checkout shares, as an absolute path.
+async fn common_dir(cwd: &Path) -> Result<PathBuf, String> {
+  git(cwd, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    .await
+    .map(PathBuf::from)
+}
+
+// One idle support checkout taken away where nothing holds it and nothing is open in it; whether it went. A folder
+// at its path that is no worktree of the base is refused before anything is asked of it.
+async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<bool, Failed> {
   if !is_free(&ground.db, &checkout.name).await.map_err(|refusal| refusal.detail)? {
     return Ok(false);
   }
@@ -90,6 +143,17 @@ async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<boo
   let cwd = PathBuf::from(&checkout.cwd);
 
   if cwd.join(".git").exists() {
+    let own = common_dir(&cwd).await?;
+    let base_common = common_dir(Path::new(base)).await?;
+
+    if own != base_common || cwd.join(".git").is_dir() {
+      return Err(Failed::NotWorktree(format!(
+        "its git directory is {}, while the base's is {}",
+        own.display(),
+        base_common.display()
+      )));
+    }
+
     let open = git(&cwd, &["status", "--porcelain"]).await?;
 
     if !open.is_empty() {
@@ -112,7 +176,66 @@ async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<boo
   Ok(true)
 }
 
-// One repository's pass: its standing worktrees recorded, then its idle ones taken away.
+// A support checkout that could not be taken away told once for each way it fails: said on the error stream and
+// owed to the owner's private room with how it is fixed, then kept as told so later passes failing the same way
+// say nothing.
+async fn tell_failed(
+  ground: &Ground,
+  base: &str,
+  checkout: &Worker,
+  failed: &Failed,
+) -> Result<(), String> {
+  let key = told_key(&checkout.name);
+  let kept = settings::get(&ground.db, &key).await.map_err(|refusal| refusal.detail)?;
+
+  if kept.as_deref() == Some(failed.kind()) {
+    return Ok(());
+  }
+
+  eprintln!(
+    "{}: an idle support checkout at {} could not be taken away ({}): {}",
+    checkout.name,
+    checkout.cwd,
+    failed.kind(),
+    failed.why()
+  );
+
+  let words = match failed {
+    Failed::NotWorktree(_) => &JOB_NOTICES.support_cleanup_not_worktree_order,
+    Failed::Other(_) => &JOB_NOTICES.support_cleanup_failed_order,
+  };
+  let order = fill_marks(
+    words,
+    &[
+      ("checkout", &checkout.name),
+      ("path", &checkout.cwd),
+      ("base", base),
+      ("why", failed.why()),
+    ],
+  );
+  let body = crate::watches::availability::owner_instruction(
+    CLEANUP_FAILED,
+    &key,
+    format!("The support checkout {} cannot be taken away", checkout.name),
+    order,
+  );
+
+  outbox::owe(&ground.db, ground.vars(), Notice::instruction(body, Keep::Once)).await?;
+  settings::set(&ground.db, &key, failed.kind()).await.map_err(|refusal| refusal.detail)
+}
+
+// A failure told for a support checkout let go once the pass settles it, said on the standard output.
+async fn settled(ground: &Ground, checkout: &Worker) -> Result<(), String> {
+  let key = told_key(&checkout.name);
+
+  if settings::take(&ground.db, &key).await.map_err(|refusal| refusal.detail)?.is_some() {
+    println!("{}: its support checkout settles again", checkout.name);
+  }
+
+  Ok(())
+}
+
+// One repository's pass: its standing worktrees recorded, then its idle ones taken away, each apart.
 async fn settle(ground: &Ground, repository: &Repository, now: i64, pass: &mut Pass) -> Result<(), String> {
   let base = Worker::base(repository);
   let base_path = crate::queue::paths::resolve(&repository.path);
@@ -151,8 +274,20 @@ async fn settle(ground: &Ground, repository: &Repository, now: i64, pass: &mut P
       continue;
     }
 
-    if take_away(ground, &base_path.to_string_lossy(), &checkout).await? {
-      pass.removed.push(checkout.name);
+    let base = base_path.to_string_lossy();
+
+    match take_away(ground, &base, &checkout).await {
+      Ok(gone) => {
+        settled(ground, &checkout).await?;
+
+        if gone {
+          pass.removed.push(checkout.name);
+        }
+      }
+      Err(failed) => {
+        tell_failed(ground, &base, &checkout, &failed).await?;
+        pass.failed.push(checkout.name);
+      }
     }
   }
 

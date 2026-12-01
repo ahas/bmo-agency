@@ -41,6 +41,11 @@ link_lost = "lost"
 # with its figure, joined by a semicolon.
 machine_held_order = "The machine is short of room, and a launch is held: {reasons}."
 machine_returned_order = "The machine has room again: nothing holds a launch now."
+# A support checkout the idle pass cannot take away, told once to the owner (docs/worker-slots.md, 「An idle support
+# checkout」): `{checkout}`, `{path}`, `{base}` and `{why}`, what failed. The second is for a folder at the slot's path
+# that is no worktree of the base.
+support_cleanup_failed_order = """The idle support checkout {checkout} at {path} could not be taken away, and every pass will fail the same way until it is fixed: {why}. Read what failed, fix it on this machine (a file open in it, a lock left behind, a path git no longer lists), and the next pass takes it away. This is told once; the log says when it settles."""
+support_cleanup_not_worktree_order = """The idle support checkout {checkout} at {path} is no worktree of its base {base}, so it cannot be taken away and its slot is never made afresh: {why}. Fix it on this machine without deleting anything: keep its local branches in the base with `git -C {base} fetch {path} 'refs/heads/*:refs/heads/kept/{checkout}/*'`, move the folder aside (for example to {path}.kept), and the next launch of the repository makes the worktree at {path}. This is told once; the log says when it settles."""
 # The labels a held item names what it waits on with, one item's number or several separated by commas; and
 # what its orderer is told once every item it waits on is done and none waits to go live: `{item}`, `{title}`,
 # `{label}` and `{waited}`, the items it waited on, each as `waited_item` gives it with `{item}`, `{title}` and
