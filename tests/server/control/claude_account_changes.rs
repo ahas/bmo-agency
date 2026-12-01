@@ -120,3 +120,48 @@ fn a_credential_given_in_part_keeps_the_rest_of_the_one_held() {
   );
   assert_eq!(CredentialGiven::default().over(None), Err(words.credential_path.clone()));
 }
+
+// An account's name stands apart within its owner's own accounts alone (docs/cache-fallback.md, 「The Claude Code
+// provider's accounts」): the platform's, the administrator's among them, one person's, or one unit's.
+#[test]
+fn a_name_is_held_apart_within_its_owner_s_own_accounts_alone() {
+  let account = |id: &str, name: &str, owner_account: Option<i64>, owner_unit: Option<i64>| {
+    agency_server::control::claude_accounts::Account {
+      workspace: None,
+      id: id.into(),
+      name: name.into(),
+      place: 1,
+      enabled: true,
+      credential: Credential::Directory {
+        home: "/data/env/a".into(),
+      },
+      needs_login_at: None,
+      owner_account,
+      owner_unit,
+      node: None,
+      lendable: false,
+      base_prompt: None,
+      node_token_gone: None,
+    }
+  };
+  let held = [
+    account("claude-01", "claude-01", Some(1), None),
+    account("key", "key", None, None),
+    account("mine", "my-key", Some(65), None),
+    account("mine-2", "my-key", Some(67), None),
+    account("unit", "my-key", None, Some(3)),
+  ];
+  let administrator = Some(1);
+
+  assert_eq!(Names::of(Some(1), None, administrator), Names::Platform);
+  assert_eq!(Names::of(None, None, administrator), Names::Platform);
+  assert_eq!(Names::of(Some(65), None, administrator), Names::Person(65));
+  assert_eq!(Names::of(Some(65), Some(3), administrator), Names::Unit(3));
+  assert_eq!(Names::Platform.held(&held, administrator, None), ["claude-01", "key"]);
+  assert_eq!(Names::Person(65).held(&held, administrator, None), ["my-key"]);
+  assert_eq!(Names::Person(68).held(&held, administrator, None), Vec::<&str>::new());
+  assert_eq!(Names::Person(67).held(&held, administrator, Some("mine-2")), Vec::<&str>::new());
+  // Another person's name refuses nothing; the person's own does.
+  assert!(name_fault("my-key", &Names::Person(68).held(&held, administrator, None)).is_none());
+  assert!(name_fault("my-key", &Names::Person(65).held(&held, administrator, None)).is_some());
+}

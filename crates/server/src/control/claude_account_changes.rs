@@ -233,6 +233,45 @@ pub fn minted_id(name: &str, taken: &[&str]) -> Result<String, String> {
     .ok_or_else(|| CONTROL_WORDS.accounts.no_id.clone())
 }
 
+/// Whose names an account's name must stand apart from: the platform's own accounts, the administrator's among them,
+/// one person's, or one organisation unit's. An account's name is its owner's word for it, and nobody else sees it,
+/// so it is held apart from its owner's other accounts alone (docs/cache-fallback.md, 「The Claude Code provider's
+/// accounts」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Names {
+  Platform,
+  Person(i64),
+  Unit(i64),
+}
+
+impl Names {
+  /// The names an account owned as `owner_account` and `owner_unit` stands among, given the platform's administrator.
+  pub fn of(owner_account: Option<i64>, owner_unit: Option<i64>, administrator: Option<i64>) -> Self {
+    match (owner_unit, owner_account) {
+      (Some(unit), _) => Self::Unit(unit),
+      (None, Some(person)) if administrator.is_some() && Some(person) != administrator => {
+        Self::Person(person)
+      }
+      _ => Self::Platform,
+    }
+  }
+
+  /// The names of the accounts of `held` standing among these, every one but `but`'s.
+  pub fn held<'a>(
+    self,
+    held: &'a [Account],
+    administrator: Option<i64>,
+    but: Option<&str>,
+  ) -> Vec<&'a str> {
+    held
+      .iter()
+      .filter(|one| Self::of(one.owner_account, one.owner_unit, administrator) == self)
+      .filter(|one| but != Some(one.id.as_str()))
+      .map(|one| one.name.as_str())
+      .collect()
+  }
+}
+
 /// Why a name cannot be an account's beside the names others hold, or nothing.
 pub fn name_fault(name: &str, taken: &[&str]) -> Option<String> {
   let given = name.trim();
@@ -330,11 +369,19 @@ fn columns(credential: &Credential) -> [sea_orm::Value; 5] {
 const CREDENTIAL_COLUMNS: [&str; 5] =
   ["credential_kind", "credential_path", "endpoint_url", "key_file", "endpoint_models"];
 
-/// One account by its id, or by the name the owner calls it.
+/// One account by its id, or by the name its owner calls it where one account alone holds that name: names stand
+/// apart within an owner's own, so a name two owners hold names neither.
 pub async fn account_named(db: &DatabaseConnection, named: &str) -> Result<Option<Account>, Refused> {
   let held = accounts(db).await?;
   let by_id = held.iter().position(|one| one.id == named);
-  let by_name = || held.iter().position(|one| one.name == named.trim());
+  let by_name = || {
+    let mut holding = held.iter().enumerate().filter(|(_, one)| one.name == named.trim()).map(|(at, _)| at);
+
+    match (holding.next(), holding.next()) {
+      (Some(at), None) => Some(at),
+      _ => None,
+    }
+  };
 
   Ok(by_id.or_else(by_name).map(|at| held[at].clone()))
 }
@@ -373,8 +420,10 @@ pub async fn add_owned(
   owning: &Owning,
 ) -> Result<String, Refused> {
   let held = accounts(db).await?;
+  let administrator = super::claude_accounts::administrator(db).await?;
   let ids: Vec<&str> = held.iter().map(|one| one.id.as_str()).collect();
-  let names: Vec<&str> = held.iter().map(|one| one.name.as_str()).collect();
+  let names =
+    Names::of(owning.owner_account, owning.owner_unit, administrator).held(&held, administrator, None);
   let id = minted_id(name, &ids).map_err(Refused::failed)?;
   let asked = given.over(None).map_err(Refused::failed)?;
   let reached = |credential: &Credential| match owning.node {
@@ -528,7 +577,12 @@ pub async fn update(
   };
 
   let others: Vec<&Account> = held.iter().filter(|one| one.id != id).collect();
-  let names: Vec<&str> = others.iter().map(|one| one.name.as_str()).collect();
+  let administrator = super::claude_accounts::administrator(db).await?;
+  let names = Names::of(account.owner_account, account.owner_unit, administrator).held(
+    &held,
+    administrator,
+    Some(id),
+  );
   let credential = given
     .filter(|given| !given.is_empty())
     .map(|given| given.over(Some(&account.credential)))

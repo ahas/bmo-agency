@@ -30,6 +30,7 @@ mod m20271201_000003_agent_kind;
 mod m20271201_000004_agent_labels;
 mod m20271201_000005_job_close_merged;
 mod m20271201_000006_support_per_launch;
+mod m20271202_000001_account_names_per_owner;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -118,6 +119,8 @@ pub const AGENT_LABELS: &str = m20271201_000004_agent_labels::NAME;
 pub const JOB_CLOSE_MERGED: &str = m20271201_000005_job_close_merged::NAME;
 /// The migration that takes the count of support checkouts away and marks each checkout cleared after its jobs.
 pub const SUPPORT_PER_LAUNCH: &str = m20271201_000006_support_per_launch::NAME;
+/// The migration that holds a Claude account's name apart within its owner's own accounts alone.
+pub const ACCOUNT_NAMES_PER_OWNER: &str = m20271202_000001_account_names_per_owner::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -343,6 +346,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271201_000004_agent_labels::Migration),
       Box::new(m20271201_000005_job_close_merged::Migration),
       Box::new(m20271201_000006_support_per_launch::Migration),
+      Box::new(m20271202_000001_account_names_per_owner::Migration),
     ]
   }
 

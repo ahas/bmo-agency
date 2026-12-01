@@ -1762,14 +1762,14 @@ one whose workplace holds no Claude Code of its own yet 409 `no-cli`, the node's
   that stands on another node than the person's now 409 `login-elsewhere`.
 - `name` names a new login, and may be left out: agency then names the account `u<account>-claude-NN`, the
   person's account in front and `NN` one past the highest number among that person's own logins so named
-  (`docs/supply.md`, 「Signing a person's login in」), since account names are one namespace across every owner and
-  a person sees only their own. A name another account already holds is refused 409 `name-taken`, and one that cannot be a name 400,
+  (`docs/supply.md`, 「Signing a person's login in」). A name one of the person's own accounts already holds is
+  refused 409 `name-taken`, another owner's holding it refusing nothing, and one that cannot be a name 400,
   each with `field` `name`.
 
 A person's login that stands on a node is signed in again there alone: the owner's sign-in naming it by `account`
 is refused 422 `not-a-directory`, as an account that keeps no login here is. The owner's sign-in takes `account` or
 `name` as a person's does, 400 `account-or-name` for both, an account not there 404 `unknown-account`, and names a
-new login the same way where it names neither, a name another account holds 409 `name-taken`.
+new login the same way where it names neither, a name another of the platform's accounts holds 409 `name-taken`.
 
 ### owners and organisation units removed for good
 

@@ -182,7 +182,11 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **What an account is known by is not what it is called.** Every account carries an identifier of its
   own that never moves, and that is what its sessions, its usage windows, its rest and every road naming it
   name; the name is the owner's to rewrite at will, and rewriting it changes nothing the account already holds.
-  Two accounts share neither, so a list never holds two that cannot be told apart.
+  No two accounts share an identifier, across every owner. A name stands apart within its owner's own accounts
+  alone — the platform's, the administrator's among them, one person's, or one organisation unit's — since nobody
+  sees another owner's accounts: a name another owner holds refuses nothing, and a list, which shows one owner's
+  accounts, never holds two that cannot be told apart. A name two owners hold names neither where an account is
+  looked up by its name; its identifier names it.
 - **A credential is reached one of four ways, each a kind of account that answers for itself:**
   - **A directory account** names an absolute configuration directory, whose login the CLI keeps in
     that directory's own credentials file.
@@ -439,9 +443,8 @@ When a demotion first catches — when a healthy session first drops — two thi
   - an account that is there is a directory account, signed in again in its own directory, where its login
     has ended or is about to; a token or endpoint account keeps no login of its own and is refused;
   - an account that is not yet is named, or named by agency where the start names none: `claude-NN`, one past
-    the highest number among every account's names, the people's among them, which the owner's own list does not
-    show, the next number taken where that name's directory already holds anything. A name another account holds
-    is refused 409 `name-taken`. Its directory is made under the data root's env directory, named by the account's
+    the highest number among the platform's own accounts' names, the next number taken where that name's directory
+    already holds anything. A name another of the platform's accounts holds is refused 409 `name-taken`. Its directory is made under the data root's env directory, named by the account's
     name, readable by this user alone; a name whose directory already holds anything is refused. The account is added, at the end of the order, only once the CLI has left a login there, so a
     sign-in abandoned leaves no account behind; the directory it made, which the CLI writes its own files into
     as it starts, is taken away whole as that sign-in ends, given up, refused or ended for standing too long, so

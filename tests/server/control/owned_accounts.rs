@@ -270,12 +270,16 @@ async fn a_person_s_sign_in_says_each_refusal_and_signs_their_own_login_in_again
     (404, "unknown-account".to_owned())
   );
 
-  // A name another account holds, the platform's here, is refused under its field, though the person sees none
-  // of the platform's accounts.
-  let taken = started(json!({ "name": "main" })).await.unwrap();
+  // A name one of their own accounts holds is refused under its field; a name the platform's account holds, which
+  // the person never sees, refuses nothing, and the start goes on to its node.
+  let taken = started(json!({ "name": "seven" })).await.unwrap();
   assert_eq!(taken.status().as_u16(), 409);
   let taken: Value = taken.json().await.unwrap();
   assert_eq!((taken["code"].as_str(), taken["field"].as_str()), (Some("name-taken"), Some("name")));
+  assert_eq!(
+    refusal(started(json!({ "name": "main" })).await.unwrap()).await,
+    (409, "node-not-attached".to_owned())
+  );
 
   // Their isolation node's link was never heard here, whether they name the login or agency names it.
   assert_eq!(
@@ -368,9 +372,14 @@ async fn the_owner_s_sign_in_says_each_refusal_by_its_own_code() {
     refusal(started(json!({ "account": "nine" })).await.unwrap()).await,
     (404, "unknown-account".to_owned())
   );
-  // A person's login is named in the one namespace every account's names share.
+  // The owner's login is named among the platform's own accounts, the administrator's among them, and a name a
+  // person holds refuses nothing.
   assert_eq!(
-    refusal(started(json!({ "name": "seven" })).await.unwrap()).await,
+    refusal(started(json!({ "name": "owner" })).await.unwrap()).await,
+    (409, "name-taken".to_owned())
+  );
+  assert_eq!(
+    refusal(started(json!({ "name": "main" })).await.unwrap()).await,
     (409, "name-taken".to_owned())
   );
 }

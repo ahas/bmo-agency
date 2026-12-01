@@ -118,9 +118,9 @@ platform pays for takes it.
   sign-in runs on: the person signs a new login in instead.
 - **A person's new login is named by agency** where the start names none: `u<account>-claude-NN`, the person's own
   account in front and `NN` one past the highest number among that person's own logins so named, so a person's
-  first login is their `-claude-01` whoever else holds logins. Account names are one namespace across every owner,
-  and the person's account in front keeps theirs apart from the platform's `claude-NN` and from other people's. A
-  name the person gives that another account holds is refused 409 `name-taken`.
+  first login is their `-claude-01` whoever else holds logins. A name the person gives is held apart from their
+  own accounts' names alone (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」): a name one of their
+  own accounts already holds is refused 409 `name-taken`, and another person's holding it refuses nothing.
 - **A sign-in runs on the person's isolation node on this machine,** never on their PC (`docs/person-nodes.md`,
   「A person's PC」): the start is refused 409 `node-not-attached` where that node's link is not heard now, and 409
   `node-not-ready` where it has no ready workplace yet, as while it is first stood up (`docs/account-isolation.md`,

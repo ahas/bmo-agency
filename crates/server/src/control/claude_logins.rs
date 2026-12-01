@@ -389,7 +389,8 @@ async fn target_of(db: &DatabaseConnection, data_root: &Path, body: &Value) -> R
       }
     }
     (None, given) => {
-      let names: Vec<&str> = held.iter().map(|one| one.name.as_str()).collect();
+      let administrator = super::claude_accounts::administrator(db).await?;
+      let names = changes::Names::Platform.held(&held, administrator, None);
       let name = new_login_name(given, &names, Some(data_root))?;
       let home = new_home(data_root, &name);
       if holds_files(&home) || home == data_root.join("env") {
@@ -863,7 +864,8 @@ async fn start_on_node(
   let name = match &again {
     Some((_, name, ..)) => name.clone(),
     None => {
-      let names: Vec<&str> = held.iter().map(|one| one.name.as_str()).collect();
+      let administrator = super::claude_accounts::administrator(&ground.db).await?;
+      let names = changes::Names::of(Some(user), None, administrator).held(&held, administrator, None);
 
       match text(body, "name") {
         Some(given) => new_login_name(Some(given), &names, None)?,

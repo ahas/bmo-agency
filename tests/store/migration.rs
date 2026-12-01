@@ -6,11 +6,11 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
-  AGENT_FALLBACKS, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, BASELINE, BEFORE, CARD_WINDOW,
-  CUSTOM_PROVIDERS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_START_TOLD, MIGRATIONS_TABLE,
-  Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES, REPOSITORY_HOST,
-  ROAD_ACCOUNTS, ROLE_DECLARER, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG,
-  SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
+  ACCOUNT_NAMES_PER_OWNER, AGENT_FALLBACKS, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY,
+  BASELINE, BEFORE, CARD_WINDOW, CUSTOM_PROVIDERS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE,
+  JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE,
+  QUEUE_NOTICES, REPOSITORY_HOST, ROAD_ACCOUNTS, ROLE_DECLARER, SEAT_UNITS, SUBJECT_SETTINGS,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -42,6 +42,8 @@ const AGENT_LABELS_SQL: &str = include_str!("../../crates/store/src/migration/ag
 const JOB_CLOSE_MERGED_SQL: &str = include_str!("../../crates/store/src/migration/job_close_merged.sql");
 const SUPPORT_PER_LAUNCH_SQL: &str =
   include_str!("../../crates/store/src/migration/support_per_launch.sql");
+const ACCOUNT_NAMES_PER_OWNER_SQL: &str =
+  include_str!("../../crates/store/src/migration/account_names_per_owner.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -264,6 +266,7 @@ fn every_run() -> Vec<String> {
       AGENT_LABELS.to_owned(),
       JOB_CLOSE_MERGED.to_owned(),
       SUPPORT_PER_LAUNCH.to_owned(),
+      ACCOUNT_NAMES_PER_OWNER.to_owned(),
     ])
     .collect()
 }
@@ -323,6 +326,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(AGENT_LABELS_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_CLOSE_MERGED_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPPORT_PER_LAUNCH_SQL).await.unwrap();
+  laid.db().execute_unprepared(ACCOUNT_NAMES_PER_OWNER_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
