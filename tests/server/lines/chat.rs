@@ -706,7 +706,7 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), None).unwrap();
+  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), &[]).unwrap();
   let text = std::fs::read_to_string(&path).unwrap();
 
   // No token stands in the configuration by value: each server is handed the file it stands in, and the job
@@ -745,7 +745,7 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   // Another supervisor's configuration carries the same servers, agency's own plugin among them, under its
   // own name.
   let supervisor =
-    mcp_config(&ground, &Trees::of(&ground), "supervisor-agent", &Limits::open(), None).unwrap();
+    mcp_config(&ground, &Trees::of(&ground), "supervisor-agent", &Limits::open(), &[]).unwrap();
   let config: serde_json::Value =
     serde_json::from_str(&std::fs::read_to_string(&supervisor).unwrap()).unwrap();
   let agency = config["mcpServers"]["agency"]["args"].as_array().unwrap();
@@ -757,7 +757,7 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   // A supervisor whose tool limit leaves filing jobs out holds neither the job service's server nor agency's own,
   // and keeps every server the limit does not close.
   let limits = Limits::new(true, true, Some(vec!["web.pages".to_owned()]));
-  let limited = mcp_config(&ground, &Trees::of(&ground), "limited-agent", &limits, None).unwrap();
+  let limited = mcp_config(&ground, &Trees::of(&ground), "limited-agent", &limits, &[]).unwrap();
   let config: serde_json::Value =
     serde_json::from_str(&std::fs::read_to_string(&limited).unwrap()).unwrap();
 
@@ -840,7 +840,7 @@ async fn the_job_server_a_supervisor_s_config_names_starts_and_answers_on_the_pl
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), None).unwrap();
+  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), &[]).unwrap();
   let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
   let job = &config["mcpServers"]["job"];
   let words = |value: &serde_json::Value| -> Vec<String> {
@@ -1020,9 +1020,10 @@ fn chat_launch(cwd: &str) -> ChatLaunch<'_> {
   }
 }
 
-// The account `chat-agent`'s program holds, the mark of a deployment's own run beside it, and the account its
-// artifact server is configured to act for, as a turn composes them.
-async fn acting_accounts(scratch: &Scratch, home: &Path) -> [Option<String>; 3] {
+// The account `chat-agent`'s program holds, the mark of a deployment's own run beside it, the account its
+// artifact server is configured to act for, and the unit the program and its artifact server hold, as a turn
+// composes them.
+async fn acting_accounts(scratch: &Scratch, home: &Path) -> [Option<String>; 5] {
   let machine = launch_machine(home);
   let variables: HashMap<String, String> = HashMap::new();
   let service =
@@ -1037,6 +1038,8 @@ async fn acting_accounts(scratch: &Scratch, home: &Path) -> [Option<String>; 3] 
     run.env.get("BMO_OWNER_ACCOUNT").cloned(),
     run.env.get("BMO_DEPLOYMENT_RUN").cloned(),
     config["mcpServers"]["artifact"]["env"]["BMO_OWNER_ACCOUNT"].as_str().map(str::to_owned),
+    run.env.get("BMO_OWNER_UNIT").cloned(),
+    config["mcpServers"]["artifact"]["env"]["BMO_OWNER_UNIT"].as_str().map(str::to_owned),
   ]
 }
 
@@ -1053,8 +1056,8 @@ async fn record_administrator(scratch: &Scratch, account: &str) {
 // A supervisor of no account acts for the administrator's account the store records toward the artifact service,
 // its server configured with it and its run marked the deployment's own, and for none where the store records
 // none; a supervisor of another account holds its own account, its program standing on its account's node, where
-// the tool host's namespace stands in for the server (docs/agent-ownership.md, 「What the supervisor's row
-// carries」).
+// the tool host's namespace stands in for the server; a supervisor filed under a unit holds that unit and no
+// account (docs/agent-ownership.md, 「What the supervisor's row carries」).
 #[tokio::test]
 async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds() {
   let scratch = Scratch::new().await;
@@ -1062,15 +1065,26 @@ async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds()
   let some = |value: &str| Some(value.to_owned());
 
   chat_agent(&scratch, "agent").await;
-  assert_eq!(acting_accounts(&scratch, home.path()).await, [None, None, None]);
+  assert_eq!(acting_accounts(&scratch, home.path()).await, [None, None, None, None, None]);
 
   record_administrator(&scratch, "9").await;
-  assert_eq!(acting_accounts(&scratch, home.path()).await, [some("9"), some("1"), some("9")]);
+  assert_eq!(
+    acting_accounts(&scratch, home.path()).await,
+    [some("9"), some("1"), some("9"), None, None]
+  );
 
   scratch
-    .run(r#"UPDATE "supervisors" SET "owner_account" = 7 WHERE "name" = 'chat-agent'"#, vec![])
+    .run(r#"UPDATE "supervisors" SET "owner_unit" = 4 WHERE "name" = 'chat-agent'"#, vec![])
     .await;
-  assert_eq!(acting_accounts(&scratch, home.path()).await, [some("7"), None, None]);
+  assert_eq!(acting_accounts(&scratch, home.path()).await, [None, None, None, some("4"), some("4")]);
+
+  scratch
+    .run(
+      r#"UPDATE "supervisors" SET "owner_account" = 7, "owner_unit" = NULL WHERE "name" = 'chat-agent'"#,
+      vec![],
+    )
+    .await;
+  assert_eq!(acting_accounts(&scratch, home.path()).await, [some("7"), None, None, None, None]);
 }
 
 async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {
@@ -1398,7 +1412,7 @@ async fn the_chat_s_agency_plugin_is_named_through_the_deploy_link_and_never_a_r
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), None).unwrap();
+  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), &[]).unwrap();
   let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
   let command = config["mcpServers"]["agency"]["command"].as_str().unwrap_or_else(|| panic!("{config}"));
 

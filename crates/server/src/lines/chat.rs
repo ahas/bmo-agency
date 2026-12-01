@@ -366,19 +366,20 @@ pub async fn server_digest(ground: &Ground) -> Option<String> {
 /// its shape (docs/supervisors.md, 「The bundles a supervisor holds」), save that a program standing on a node is
 /// handed the tool host's namespaces carrying their work in place of the servers that run with this machine's
 /// addresses and secrets (docs/person-nodes.md, 「A supervisor's tools on a node」). Written on every composition,
-/// since this line is the one writer. `account` is the account the program acts for, which the artifact server is
-/// handed in its own configuration (docs/agent-ownership.md, 「What the supervisor's row carries」).
+/// since this line is the one writer. `owner` is the variables naming whom the program acts as, its account or its
+/// unit, which the artifact server is handed in its own configuration (docs/agent-ownership.md, 「What the
+/// supervisor's row carries」).
 pub fn mcp_config(
   ground: &Ground,
   trees: &Trees,
   agent: &str,
   limits: &Limits,
-  account: Option<&str>,
+  owner: &[(String, String)],
 ) -> Result<PathBuf, Refusal> {
   let path = trees.agents.join(format!("chat.{agent}.mcp.json"));
   let text = format!(
     "{}\n",
-    Ordered::map([("mcpServers", harness_servers(ground, agent, limits, account))]).pretty()
+    Ordered::map([("mcpServers", harness_servers(ground, agent, limits, owner))]).pretty()
   );
 
   agent_host::disk::private_dir(&trees.agents)
@@ -399,7 +400,7 @@ const TOKEN_FROM_FILE: &str = r#"BMO_JOB_TOKEN=$(cat "$BMO_JOB_TOKEN_FILE") || e
 // A value that differs by installation is read from the environment, and each program's bearer is handed to
 // it in the configuration's own environment: a harness starts its children on an environment scrubbed of
 // everything but the entries written there.
-fn harness_servers(ground: &Ground, agent: &str, limits: &Limits, account: Option<&str>) -> Ordered {
+fn harness_servers(ground: &Ground, agent: &str, limits: &Limits, owner: &[(String, String)]) -> Ordered {
   let env = ground.env();
   // The line's namespaces, and where the program stands on a node, those whose entries carry the work of the
   // servers left out below (docs/person-nodes.md, 「A supervisor's tools on a node」).
@@ -504,8 +505,9 @@ fn harness_servers(ground: &Ground, agent: &str, limits: &Limits, account: Optio
 
   // The artifact service's harness plugin, which files a document and answers its permanent share link.
   // Its address and its token are the deployment's, read from the environment the chat inherits; a
-  // deployment that names neither leaves it out. It acts for the account the program does, written into its
-  // own environment, since a harness starts it on that alone; with none it is the platform's reader.
+  // deployment that names neither leaves it out. It acts for the account or the unit the program does, written
+  // into its own environment, since a harness starts it on that alone; with neither it names no owner, and the
+  // service answers it public documents alone.
   // The deploy tree's own wrapper reads the token's file; a plugin the deployment names is handed the value,
   // since agency cannot know it reads a file.
   if let (Some(url), Some(token_file)) = (
@@ -530,8 +532,8 @@ fn harness_servers(ground: &Ground, agent: &str, limits: &Limits, account: Optio
     let mut server_env =
       vec![token, ("HOME", Ordered::text(std::env::var("HOME").unwrap_or_else(|_| "/".to_owned())))];
 
-    if let Some(account) = account {
-      server_env.push((crate::supervisors::ACCOUNT_VARIABLE, Ordered::text(account)));
+    for (name, value) in owner {
+      server_env.push((name.as_str(), Ordered::text(value.as_str())));
     }
 
     let fields = vec![
@@ -663,7 +665,7 @@ pub async fn composed_system(
     discipline,
     tool_discipline,
     documents,
-    servers: harness_servers(ground, agent, &limits, None)
+    servers: harness_servers(ground, agent, &limits, &[])
       .entries()
       .into_iter()
       .flatten()
@@ -688,12 +690,14 @@ pub async fn composed_system(
   })
 }
 
-/// The account a program's own variables name it acting for, none where they name none.
-pub fn acting(own: &[(String, String)]) -> Option<&str> {
+/// The variables of a program's own that name whom it acts as, its account or its unit; none where they name
+/// neither.
+pub fn acting(own: &[(String, String)]) -> Vec<(String, String)> {
   own
     .iter()
-    .find(|(name, _)| name == crate::supervisors::ACCOUNT_VARIABLE)
-    .map(|(_, account)| account.as_str())
+    .filter(|(name, _)| crate::supervisors::OWNER_VARIABLES.contains(&name.as_str()))
+    .cloned()
+    .collect()
 }
 
 pub async fn chat_run(
@@ -742,7 +746,7 @@ pub async fn chat_run(
   let system_path = system_prompt_file(&trees, agent, &system)?;
   let limits = Limits::of(&ground.db, agent).await?;
   let own = crate::supervisors::own_variables(&ground.db, agent).await;
-  let mcp = mcp_config(ground, &trees, agent, &limits, acting(&own))?;
+  let mcp = mcp_config(ground, &trees, agent, &limits, &acting(&own))?;
   let plugin_dir = crate::attachments::supervisor_plugin(ground, agent).await?;
   let mut env: BTreeMap<String, String> = ground.env().clone();
 

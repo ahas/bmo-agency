@@ -58,10 +58,21 @@ Beside its one road, its cache warming per provider and its compaction threshold
   requests to the model gateway go out on the road's own key and not on the administrator's call key
   (`docs/own-llm.md`, 「The keys」), and its row keeps no account, so its prompt carries no mark and its supply,
   its secret requests and its tool session stay the deployment's. Where the store records no administrator its
-  program holds neither variable, and a supervisor filed under a unit holds neither either.
-- **The artifact MCP server is handed the variable in its own configuration,** beside its token, since a harness
-  starts a server on the environment its configuration writes: the account the program holds, and none where it
-  holds none.
+  program holds neither variable.
+- **A supervisor filed under an organisation unit holds that unit in `BMO_OWNER_UNIT`,** the unit's number as a
+  decimal number, and no account: it acts as its unit, so what it files through the artifact service is the
+  unit's and what it reads there is what the unit reads (bmo-artifact's `docs/artifact.md`, 「Owners」).
+- **A job's program holds the variables of the supervisor that ordered it,** the holder its launch names: the
+  account it acts for, or its unit, and the deployment's mark beside the administrator's account, on every turn
+  of the job and on the session asked for its handoff. A job acts as whoever ordered it, so a document it files
+  through the archive verb is that account's or that unit's, and it reads only what they read. Its tool session
+  is the seat's it runs at (`docs/tools.md`, 「The owner and the runner a record names」), and the hosted tools
+  act for that record's owner: a seat of the ordering account's own, or, for a platform seat, a record naming no
+  account, which the artifact service's hosted tools refuse.
+- **The artifact MCP server is handed the variables in its own configuration,** beside its token, since a
+  harness starts a server on the environment its configuration writes: the account or the unit the program
+  holds. A program that holds neither still names no owner, and the artifact service then answers it as a call
+  naming no owner, which reads public documents alone and files nothing.
 - **The deployment's own work stays on the deployment's grant.** What agency itself tells the receiver, the outbox's
   instructions, the handoffs and the kept lines, names an agent or a room the deployment delivers to and is made on
   the receiver's token naming no account (`docs/api.md`, 「Calls agency makes」).

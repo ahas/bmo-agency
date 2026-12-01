@@ -1241,6 +1241,12 @@ async fn first_wait(
   }
 }
 
+// The supervisor that ordered a job, as its row names it; empty where it names none, which holds no supervisor's
+// variables.
+fn holder_of(member: &Value) -> &str {
+  member["holderName"].as_str().unwrap_or_default()
+}
+
 // The seat a job's turn asks for, as its wait and its log name it.
 fn seat_words(role: &str, agent: Option<&str>) -> String {
   match agent {
@@ -1250,11 +1256,15 @@ fn seat_words(role: &str, agent: Option<&str>) -> String {
 }
 
 /// The work parts a run of `role` at a checkout is carried with on a road: its provider and model, and the
-/// effort and answer ceiling the road's entry names for it.
+/// effort and answer ceiling the road's entry names for it. `holder` is the supervisor that ordered the job, whose
+/// own variables the run holds, so it acts as that supervisor's account or unit (docs/agent-ownership.md, 「What
+/// the supervisor's row carries」).
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn role_work_parts(
   ground: &Ground,
   role: &str,
   worker_name: &str,
+  holder: &str,
   room: i64,
   name: &str,
   title: &str,
@@ -1278,6 +1288,7 @@ pub(crate) async fn role_work_parts(
   line.effort = effort.clone().unwrap_or(line.effort);
   let mut variables = BTreeMap::new();
   variables.insert("BMO_DATA_DIR".to_owned(), ground.roots.data.to_string_lossy().into_owned());
+  variables.extend(crate::supervisors::own_variables(&ground.db, holder).await);
 
   Ok(WorkParts {
     provider,
@@ -3380,8 +3391,17 @@ impl<S: Sessions + Send + Sync> Carrier for OnSession<'_, S> {
     let ground = self.ground;
     let member = self.member;
     let id = member["id"].as_i64().unwrap_or_default();
-    let mut parts =
-      role_work_parts(ground, self.role, self.worker, self.room, self.name, self.title, entry).await?;
+    let mut parts = role_work_parts(
+      ground,
+      self.role,
+      self.worker,
+      holder_of(member),
+      self.room,
+      self.name,
+      self.title,
+      entry,
+    )
+    .await?;
 
     if !self.walked.is_empty() {
       parts.accounts = std::mem::take(&mut self.walked);
@@ -3710,13 +3730,14 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     answer_tokens: None,
     advisor: None,
   };
-  let parts = match role_work_parts(ground, role, worker, room, &name, &title, &entry).await {
-    Ok(parts) => parts,
-    Err(why) => {
-      eprintln!("job {id}: the session it leaves could not be asked for its handoff: {why}");
-      return crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.failed).await;
-    }
-  };
+  let parts =
+    match role_work_parts(ground, role, worker, holder_of(member), room, &name, &title, &entry).await {
+      Ok(parts) => parts,
+      Err(why) => {
+        eprintln!("job {id}: the session it leaves could not be asked for its handoff: {why}");
+        return crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.failed).await;
+      }
+    };
   let session = match sessions
     .start(Start {
       agent: worker.to_owned(),

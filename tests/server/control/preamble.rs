@@ -559,3 +559,40 @@ async fn a_launch_with_no_reading_of_its_title_opens_on_the_title_as_written_wit
     "{prompt}"
   );
 }
+
+// A job acts as the supervisor that ordered it: its program holds that supervisor's own variables, here the unit a
+// supervisor filed under an organisation unit acts as (docs/agent-ownership.md, 「What the supervisor's row
+// carries」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_s_program_holds_the_variables_of_the_supervisor_that_ordered_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = seeded_with(scratch.db(), home.path(), &vars).await;
+  let shop = home.path().join("shop");
+
+  checkout_on(&shop, "work/330");
+  repository(scratch.db(), "shop", &at(&shop), &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "owner_unit", "created_at",
+           "updated_at")
+         VALUES ('harness', 'harness', 'room', 'pieces', 4, 0, 0)"#,
+      vec![],
+    )
+    .await;
+  job(&scratch, 33, 330).await;
+
+  let sessions = StandIn::answering(&[("Done.", "s-6")]);
+
+  launched(&ground, Some(sessions.clone()), 33, None)
+    .await
+    .unwrap()
+    .expect("the turn's end");
+
+  let sent = sessions.sent.lock().unwrap();
+  let variables = &sent[0].context.work.as_ref().expect("a job's work parts").variables;
+
+  assert_eq!(variables.get("BMO_OWNER_UNIT").map(String::as_str), Some("4"), "{variables:?}");
+  assert!(!variables.contains_key("BMO_OWNER_ACCOUNT"), "{variables:?}");
+}

@@ -294,7 +294,7 @@ pub async fn compose(
 
   let cwd = folder.to_string_lossy().into_owned();
   let limits = crate::supervisor_limits::Limits::of(&ground.db, turn.agent).await?;
-  let mcp = super::chat::mcp_config(ground, &trees, turn.agent, &limits, super::chat::acting(&own))?;
+  let mcp = super::chat::mcp_config(ground, &trees, turn.agent, &limits, &super::chat::acting(&own))?;
   // The turn's own variables, which the place holds for the run while the program keeps none of them.
   let variables = [
     ("BMO_TURN_CHAT", turn.chat_id.to_string()),

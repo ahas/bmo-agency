@@ -3134,8 +3134,8 @@ role `administrator`, each else from the mail unit's settings file `env/mail.tom
   lines, is the deployment's own delivery to the agent or room it names, made on the receiver's token with no
   `Owner-Key`, the receiver's grant for the platform's own calls. No call agency makes to the receiver or to the
   artifact service acts for an agent; an agent's own reach of the artifact service is its MCP server's and its
-  archive verb's, under the account its program holds (`docs/agent-ownership.md`, 「What the supervisor's row
-  carries」).
+  archive verb's, under the account or the unit its program holds (`docs/agent-ownership.md`, 「What the
+  supervisor's row carries」).
 
 - **Where the arbiter's master is.** `AGENCY_ARBITER_URL` names its address and `AGENCY_ARBITER_TOKEN_FILE`
   the arbiter deployment's settings file whose `CARD_MASTER_TOKEN` is its token. A run on a registration

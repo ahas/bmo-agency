@@ -46,6 +46,15 @@ pub const ACCOUNT_VARIABLE: &str = "BMO_OWNER_ACCOUNT";
 /// administrator's account, so its model requests stay on the road's own key (docs/own-llm.md, 「The keys」).
 pub const DEPLOYMENT_RUN_VARIABLE: &str = "BMO_DEPLOYMENT_RUN";
 
+/// The variable a supervisor filed under an organisation unit holds that unit in, the unit's number as a decimal
+/// number, in place of an account: it acts as its unit (docs/agent-ownership.md, 「What the supervisor's row
+/// carries」).
+pub const UNIT_VARIABLE: &str = "BMO_OWNER_UNIT";
+
+/// The variables that name whom a program acts as toward the services that keep an owner, the artifact service
+/// among them: the account, or the unit where it holds no account.
+pub const OWNER_VARIABLES: [&str; 2] = [ACCOUNT_VARIABLE, UNIT_VARIABLE];
+
 /// The account a supervisor's program acts for: its owner account, the administrator's for a supervisor of no
 /// account and no unit, which holds the administrator's grant, and none for one filed under a unit, for one of no
 /// account where the store records no administrator, and for a name the store holds no supervisor under. The
@@ -70,7 +79,8 @@ pub async fn acting_account<C: ConnectionTrait>(db: &C, agent: &str) -> Option<(
 }
 
 /// The variables a supervisor's program holds of its own row: the account it acts for, and the mark of a
-/// deployment's own run beside the administrator's account a supervisor of no account holds.
+/// deployment's own run beside the administrator's account a supervisor of no account holds; for one filed under an
+/// organisation unit with no account, that unit. A job's program holds those of the supervisor that ordered it.
 pub async fn own_variables<C: ConnectionTrait>(db: &C, agent: &str) -> Vec<(String, String)> {
   match acting_account(db, agent).await {
     Some((account, deployment)) => {
@@ -82,7 +92,14 @@ pub async fn own_variables<C: ConnectionTrait>(db: &C, agent: &str) -> Vec<(Stri
 
       variables
     }
-    None => Vec::new(),
+    None => match named(db, agent).await {
+      Ok(Some(Supervisor {
+        owner_account: None,
+        owner_unit: Some(unit),
+        ..
+      })) => vec![(UNIT_VARIABLE.to_owned(), unit.to_string())],
+      _ => Vec::new(),
+    },
   }
 }
 
