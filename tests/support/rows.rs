@@ -79,6 +79,13 @@ pub async fn repository(db: &DatabaseConnection, name: &str, path: &str, with: &
   insert(db, "repositories", columns).await;
 }
 
+/// Every seat freed to take work of its own. The store's default is rest, which is a person's switch on a seat
+/// rather than a fact about one (`docs/role-agents.md`, 「A seat at rest」), so a test that lays seats down and
+/// means them to ask for items says so here; a test that wants a seat resting sets it itself.
+pub async fn taking_work(db: &DatabaseConnection) {
+  store::run(db, r#"UPDATE "role_agents" SET "rest" = 0"#, vec![]).await.unwrap();
+}
+
 /// A role's agents laid down afresh, one a road named, named in the order named: its seats, each on one provider and
 /// model (docs/role-agents.md). A role given none carries no run.
 pub async fn seats(db: &DatabaseConnection, role: &str, roads: &[(&str, &str)]) {
@@ -102,6 +109,7 @@ pub async fn seats(db: &DatabaseConnection, role: &str, roads: &[(&str, &str)]) 
   }
 
   settled(db).await;
+  taking_work(db).await;
 }
 
 /// Every role's agents laid down afresh from what its row names, as the store gives a role its agents: as many
@@ -111,6 +119,7 @@ pub async fn reseated(db: &DatabaseConnection) {
   store::run(db, r#"DELETE FROM "role_agents""#, vec![]).await.unwrap();
   store::run(db, store::seed::AGENTS_OF_ROLES, vec![]).await.unwrap();
   settled(db).await;
+  taking_work(db).await;
 }
 
 /// Every agent given what its role's row holds of the sessions setting and the compaction threshold, as the
@@ -140,6 +149,7 @@ pub async fn seated_on_order(db: &DatabaseConnection, role: &str) {
   .await
   .unwrap();
   settled(db).await;
+  taking_work(db).await;
 }
 
 /// A repository's support checkouts recorded at the first `count` slots from 2, as its launches would have made

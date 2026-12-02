@@ -175,6 +175,81 @@ fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_
   assert_eq!(kinds, ["item", "idle", "agent"]);
 }
 
+// A seat at rest takes no work of its own: it is no idle agent, is never told to the owner as one with nothing to
+// take, keeps a reason row that says it rests, and the item only it could take waits on the switch under a code of
+// its own that is no lack of room. An engine serving all of its runs at once is still the reason its row gives
+// first, since that is the one a screen has fixed words for (docs/role-agents.md, 「A seat at rest」).
+#[test]
+fn a_seat_at_rest_is_no_idle_agent_and_its_item_waits_on_the_switch() {
+  use agency_server::watches::queue_idle::why_waiting;
+
+  let mut resting = coder("coder-a", "opus");
+
+  resting.rest = true;
+
+  let mut held = standing(vec![for_coder(1)], &["w1"]);
+
+  held.agents = vec![resting];
+  held.roles = vec!["coder".to_owned()];
+
+  assert!(!held.free_agent(&held.agents[0]), "a seat at rest takes nothing of its own");
+  assert!(idle(&held).is_empty(), "no idle agent, however many items it could take");
+
+  let why = why_waiting(&held, &held.open[0], &[]);
+
+  assert_eq!(why.kind, "agents_resting");
+  assert!(!why.wants_room(), "the owner's switch is no lack of room to be told as one");
+  assert_eq!(why.text, "every seat that could take it is at rest: coder-a");
+
+  let kept: Vec<(String, String)> =
+    reasons(&held).into_iter().map(|reason| (reason.subject, reason.code)).collect();
+
+  assert_eq!(
+    kept,
+    [
+      ("item:1".to_owned(), "agents_resting".to_owned()),
+      ("agent:coder-a".to_owned(), "at-rest".to_owned()),
+    ],
+    "the seat's own row says it rests, never that it is idle or has nothing to take"
+  );
+
+  held.limited.insert("coder-a".to_owned());
+
+  let rows: Vec<(String, String)> =
+    reasons(&held).into_iter().map(|reason| (reason.subject, reason.code)).collect();
+
+  assert_eq!(
+    rows,
+    [
+      ("item:1".to_owned(), "server-concurrency".to_owned()),
+      ("agent:coder-a".to_owned(), "server-concurrency".to_owned()),
+    ],
+    "the engine's own ceiling is named before the switch, on the seat's row and on the item's"
+  );
+}
+
+// Where one seat rests and another holds the item as a run at work, the item waits on the seat that could still
+// ask: the resting one is named nowhere in the reason, which would else tell the owner to wait for a run that is
+// not running (docs/role-agents.md, 「A seat at rest」).
+#[test]
+fn a_resting_seat_is_never_named_busy_beside_the_seat_that_holds_the_item() {
+  use agency_server::watches::queue_idle::why_waiting;
+
+  let mut held = coders(vec![for_coder(1)], &["coder-b"]);
+
+  held.roles = vec!["coder".to_owned()];
+  held.agents[0].rest = true;
+
+  let why = why_waiting(&held, &held.open[0], &[]);
+
+  assert_eq!(why.kind, "agents_busy");
+  assert!(
+    why.text.contains("coder-b") && !why.text.contains("coder-a"),
+    "the resting seat is no busy one: {}",
+    why.text
+  );
+}
+
 // While the machine holds launches, an item nothing else stops says the machine has no room for a launch, with
 // each reason's own figure, under a code of its own that a screen has fixed words for
 // (docs/agent-control.md, 「A launch waits for room」).

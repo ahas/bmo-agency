@@ -238,9 +238,12 @@ impl Standing {
       && !self.carrying.contains(&agent.name)
   }
 
-  /// Whether an agent is idle here but for the items it could take: free, and able to be used now.
+  /// Whether an agent is idle here but for the items it could take: free, able to be used now, and not at rest.
+  /// A seat at rest takes no work of its own, so it is never the idle agent an item could start on nor one the
+  /// owner is told of as having nothing to take, though a run naming it still goes out on it
+  /// (`docs/role-agents.md`, 「A seat at rest」).
   pub fn free_agent(&self, agent: &RoleAgent) -> bool {
-    self.free_now(agent) && !self.unusable.contains_key(&agent.name)
+    self.free_now(agent) && !self.unusable.contains_key(&agent.name) && !agent.rest
   }
 }
 
@@ -1393,7 +1396,12 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
       }
     })
     .collect();
-  let unusable: Vec<String> = able
+  // A seat at rest asks for nothing of its own, so it is none of the seats this item waits on for a run to end or a
+  // road to open: those reasons name only the seats that could still ask. An engine serving all of its runs at once
+  // is read over every seat that could take it, resting or not, since it is the shared cause a screen has fixed
+  // words for (docs/agent-control.md, 「A seat whose engine is full asks for nothing」).
+  let asking: Vec<&RoleAgent> = able.iter().copied().filter(|agent| !agent.rest).collect();
+  let unusable: Vec<String> = asking
     .iter()
     .filter(|agent| standing.free_now(agent))
     .filter_map(|agent| {
@@ -1410,9 +1418,6 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     );
   }
 
-  // Every seat that could take it already serves all of its runs at once: the item waits on the server its model
-  // runs on, not on a seat of its own (docs/agent-control.md, 「A seat whose engine is full asks for nothing」). A
-  // screen has fixed words of its own for this code.
   let filled: Vec<&str> = able
     .iter()
     .filter(|agent| standing.limited.contains(&agent.name))
@@ -1426,14 +1431,25 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     );
   }
 
-  let names: Vec<&str> = able.iter().map(|agent| agent.name.as_str()).collect();
+  // Every seat that could take it rests: the item waits on the owner's switch, which moves by a hand and not by
+  // room appearing (docs/role-agents.md, 「A seat at rest」).
+  if !able.is_empty() && asking.is_empty() {
+    let resting: Vec<&str> = able.iter().map(|agent| agent.name.as_str()).collect();
+
+    return Why::system(
+      "agents_resting",
+      fill_marks(&why.agents_resting, &[("agents", &resting.join(", "))]),
+    );
+  }
+
+  let names: Vec<&str> = asking.iter().map(|agent| agent.name.as_str()).collect();
 
   Why::system("agents_busy", fill_marks(&why.agents_busy, &[("agents", &names.join(", "))]))
 }
 
 /// Every reason the standing holds, as the store's `queue_reasons` keeps it (docs/agent-control.md, 「Every queue
 /// notice carries the queue's standing」): each waiting item's, each idle agent's, each free agent's that cannot be
-/// used now and each free agent's that could take no open item.
+/// used now, each free agent's that rests and each free agent's that could take no open item.
 pub fn reasons(standing: &Standing) -> Vec<crate::queue::reasons::Reason> {
   use crate::queue::reasons::Reason;
 
@@ -1455,27 +1471,30 @@ pub fn reasons(standing: &Standing) -> Vec<crate::queue::reasons::Reason> {
     .collect();
 
   for agent in standing.agents.iter().filter(|agent| standing.free_now(agent)) {
-    let (kind, code, reason) = match standing.limited.contains(agent.name.as_str()) {
-      true => (
+    // An engine serving all of its runs at once is the reason a row gives first, wherever the seat's switch
+    // stands, since it is the one a screen names by its fixed words. Beyond it, a seat at rest says it rests:
+    // it is neither idle nor unable to be used, only held from asking by its own switch
+    // (docs/role-agents.md, 「A seat at rest」).
+    let (kind, code, reason) = if standing.limited.contains(agent.name.as_str()) {
+      (
         "agent",
         crate::queue::take::CODE_LIMIT,
         standing.unusable.get(&agent.name).cloned().unwrap_or_default(),
-      ),
-      false => match standing.unusable.get(&agent.name) {
-        Some(why) => ("agent", "unusable", why.clone()),
-        None => match idle_now.iter().find(|one| one.agent.name == agent.name) {
-          Some(one) => {
-            let lines: Vec<String> = one.items.iter().map(|item| format!("#{}", item.id)).collect();
+      )
+    } else if agent.rest {
+      ("agent", "at-rest", JOB_NOTICES.catalogue.why.at_rest.clone())
+    } else if let Some(why) = standing.unusable.get(&agent.name) {
+      ("agent", "unusable", why.clone())
+    } else if let Some(one) = idle_now.iter().find(|one| one.agent.name == agent.name) {
+      let lines: Vec<String> = one.items.iter().map(|item| format!("#{}", item.id)).collect();
 
-            (
-              "idle",
-              "idle-for",
-              fill_marks(&JOB_NOTICES.catalogue.why.idle_for, &[("items", &lines.join(", "))]),
-            )
-          }
-          None => ("agent", "nothing-to-take", JOB_NOTICES.catalogue.why.nothing_to_take.clone()),
-        },
-      },
+      (
+        "idle",
+        "idle-for",
+        fill_marks(&JOB_NOTICES.catalogue.why.idle_for, &[("items", &lines.join(", "))]),
+      )
+    } else {
+      ("agent", "nothing-to-take", JOB_NOTICES.catalogue.why.nothing_to_take.clone())
     };
 
     held.push(Reason {

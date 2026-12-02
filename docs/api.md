@@ -2945,9 +2945,11 @@ with its figure; `checkout-held`, an item whose kept answer waits for a checkout
 `start-kept`, an item whose kept answer is being carried out on this very look; `seat-wait`, an item whose `wait`
 answer has not come; `server-concurrency`, a seat or a job held because its engine serves all of its runs at once;
 `no-seat-of-place`, an item whose place holds no seat of its
-role and model; and, beside these, `paused`, `unlaunchable`, `no_host`, `role_unknown`, `agent_refused`,
-`no_checkout`, `could_start`, `agents_unusable`, `agents_busy`, `unusable`, `idle-for` and `nothing-to-take`. A
-consumer never matches on `reason`, whose words are agency's sentence, and always on `code`.
+role and model; `agents_resting`, an item whose every seat that could take it is at rest, which is the owner's
+switch and no lack of room; and, beside these, `paused`, `unlaunchable`, `no_host`, `role_unknown`,
+`agent_refused`, `no_checkout`, `could_start`, `agents_unusable`, `agents_busy`, `unusable`, `idle-for`, `at-rest`
+and `nothing-to-take`. A consumer never matches on `reason`, whose words are agency's sentence, and always on
+`code`.
 
 ### session-work and session-loads
 

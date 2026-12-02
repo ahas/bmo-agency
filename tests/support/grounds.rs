@@ -138,6 +138,11 @@ pub async fn seeded_with(
   let ground = ground_with(db.clone(), home, more);
 
   store::seed::settle(db, &deployment(&ground.machine())).await.unwrap();
+  // Every seat the seeding laid down is put on duty. The store gives a fresh seat rest, which is a person's
+  // switch and not a fact about the seat, and a test of a seat's room or of what it is offered means a seat that
+  // takes work of its own; a test that wants one resting sets it itself
+  // (docs/role-agents.md, 「A seat at rest」).
+  crate::support::rows::taking_work(db).await;
   signed_in(&machine_config_dir(&ground.machine()));
   deepseek_road(home);
 

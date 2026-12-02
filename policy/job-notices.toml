@@ -195,7 +195,11 @@ no_checkout = "no checkout of {assignee} is free"
 agents_busy = "every agent that could take it is busy: {agents}"
 could_start = "it can start now on {agents}"
 agents_unusable = "every agent that could take it cannot be used now: {agents}"
+agents_resting = "every seat that could take it is at rest: {agents}"
 unusable_named = "{agent} ({why})"
+# Why a free agent at rest keeps a reason row of its own (`docs/role-agents.md`, 「A seat at rest」): it is asked
+# of nothing, though a run naming it still goes out on it.
+at_rest = "it is at rest, so it asks for nothing of its own"
 # Why a free agent that is not idle does not take work, as its reason is kept.
 nothing_to_take = "it can be used and could take no open item"
 # Why an idle agent's row says it is idle: `{items}`, the items it could take.

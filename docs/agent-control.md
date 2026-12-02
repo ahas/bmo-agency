@@ -3742,6 +3742,10 @@ them run a browser, and whose a place is.
 - **The reasons are said with their figures:** the node's name, the provider's name, the road, when the block
   opens and why, the registration's name, the master's or the engine's reason, and the runs at work against the
   most. Their words stand in `policy/job-notices.toml`, `[catalogue.unusable]`.
+- **A seat at rest is held back the same way and for another reason.** These seven are read off the machine; rest is
+  the owner's own switch, so it is never what lists a seat among the idle agents or what tells the owner a seat has
+  nothing to take, and a resting seat keeps a reason row of its own, `at-rest`, whichever of these reasons it may
+  also carry (`docs/role-agents.md`, 「A seat at rest」).
 
 ### An idle agent with nothing to take is told to the owner
 
@@ -3750,7 +3754,9 @@ them run a browser, and whose a place is.
   instruction, `agents-unused`, naming every agent standing so that long, each with its role, provider and model,
   with the queue's standing under it, which says of each waiting item why it does not start. The notice is kept,
   owed again where the set of agents changes, and withdrawn once none stands so; an agent that is given work, or
-  can no longer be used, leaves it, and begins a new stretch when it comes back.
+  can no longer be used, leaves it, and begins a new stretch when it comes back. A seat at rest is never in this
+  notice: it has nothing to take because the owner chose so, and telling it would name as idle the very seats the
+  switch holds.
 
 ### A waiting item that has candidates and no room is told to its orderer
 
@@ -3822,9 +3828,12 @@ them run a browser, and whose a place is.
   one with the job service's `todo_wait` or by answering a seat's ask `wait` (the item's `waiting-why` label), else its queue
   gives no lease, no checkout agency holds is of its assignee, its role is none agency holds, its `agent` label
   takes no launch, no agent of its role switched on runs its model, no checkout it may go to is free, every agent
-  that could take it cannot be used now (naming each with its reason), every agent that could take it is busy
+  that could take it cannot be used now (naming each with its reason), every seat that could take it is at rest
+  (naming them, and met before the busy ones, since a resting seat carries no run: `docs/role-agents.md`,
+  「A seat at rest」), every agent that could take it is busy
   (naming them: the agents of its role the deployment's own launch may take, switched on, held for no named
-  run and carrying a run at work as the launch reads it), or it can start now on the idle agents naming them. The orderer reads the whole queue beside the
+  run and carrying a run at work as the launch reads it, none of them a seat at rest), or it can start now on the
+  idle agents naming them. The orderer reads the whole queue beside the
   one change the notice tells, so an idle agent and the item it could take are never seen apart.
 - **The standing is the minute pass's,** read once each minute and carried while it is no older than its
   freshness, agency's setting `standingFreshSeconds` (`docs/api.md`, 「settings」; five minutes unless the owner
@@ -3835,8 +3844,8 @@ them run a browser, and whose a place is.
   holds from the next notice with no restart and no deployment.
 - **The reasons are kept as records,** not only said. Every minute pass writes the store's `queue_reasons` whole
   (`docs/store.md`): one row for each waiting item and each free agent, idle or not, its reason as the standing
-  says it — an idle agent's the items it could take, one that cannot be used its reason, and one that could take no
-  open item that it has nothing to take —, whose it is (`system`, or `orderer` for a `waiting-why` label), and since when that same reason has
+  says it — an idle agent's the items it could take, one that cannot be used its reason, one at rest that it rests,
+  and one that could take no open item that it has nothing to take —, whose it is (`system`, or `orderer` for a `waiting-why` label), and since when that same reason has
   held; a row whose subject or reason moved on is replaced. A job's own wait stands on the job as its `heldFor`.
   `GET /queue/standing` (`docs/api.md`, 「queue」) answers those rows as the last pass wrote them, each with its
   reason, its source and its since. A hold a

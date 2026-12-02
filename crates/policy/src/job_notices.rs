@@ -273,8 +273,12 @@ pub struct CatalogueWhy {
   pub agents_busy: String,
   /// Every agent that could take it cannot be used now: `{agents}`, each as `unusable_named` gives it.
   pub agents_unusable: String,
+  /// Every seat that could take it is at rest: `{agents}`.
+  pub agents_resting: String,
   /// One agent that cannot be used, as `{agents}` lists it: `{agent}` and `{why}`.
   pub unusable_named: String,
+  /// Why a free agent at rest keeps its own reason row.
+  pub at_rest: String,
   /// Why a free agent that can be used and is not idle does not take work.
   pub nothing_to_take: String,
   /// Why an idle agent's kept reason says it is idle: `{items}`.

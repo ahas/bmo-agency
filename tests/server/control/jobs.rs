@@ -1448,6 +1448,10 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
   let judged = async |item_id: i64| {
     let name = format!("helper-{item_id}");
 
+    // The seat judged here is on duty: the store lays a fresh seat to rest, which is a person's switch and not
+    // what a test of an agent's room means (docs/role-agents.md, 「A seat at rest」).
+    crate::support::rows::taking_work(db).await;
+
     std::fs::create_dir_all(home.path().join(&name)).unwrap();
     repository(db, &name, &home.path().join(&name).to_string_lossy(), &[]).await;
 
