@@ -1619,9 +1619,9 @@ async fn job_handoff_noted(ground: &Ground, id: i64, handoff: &crate::job_handof
   }
 }
 
-/// A job's end written: its state, outcome and report, what its last turn spent added to the rest, its slot
-/// given back, its assignment released, and its end delivered to its item's orderer (docs/api.md, 「assignments
-/// and jobs」).
+/// A job's end written: its state, outcome and report, what its last turn spent added to the rest, the check due
+/// let go with it, its slot given back, its assignment released, and its end delivered to its item's orderer
+/// (docs/api.md, 「assignments and jobs」).
 pub(crate) async fn written_end(
   ground: &Ground,
   id: i64,
@@ -1641,7 +1641,8 @@ pub(crate) async fn written_end(
   if let Err(why) = run(
     &ground.db,
     &format!(
-      r#"UPDATE "jobs" SET "state" = $1, "outcome" = $2, "report" = $3, "ended_at" = $5, {SPENT_ADDED}
+      r#"UPDATE "jobs" SET "state" = $1, "outcome" = $2, "report" = $3, "ended_at" = $5,
+           "review_check" = NULL, {SPENT_ADDED}
          WHERE "id" = $6"#
     ),
     vec![

@@ -624,6 +624,7 @@ async fn the_stage_marked_for_the_live_system_waits_for_its_deployment_and_the_p
   assert_eq!((&member["review"]["stage"], &member["review"]["round"]), (&json!(3), &json!(1)));
   assert_eq!(member["state"], json!("reviewing"), "{member}");
   assert_eq!(waits(&scratch, 28).await, json!("live"));
+  assert_eq!(member["review"]["check"], Value::Null, "the wait lets go of the check due with it");
 
   // The commit goes live and its entry is taken back: the pass that reads the waiting reviews hands the stage, so
   // no word goes back to the supervisor.
@@ -873,6 +874,7 @@ async fn the_live_stage_handed_over_after_the_close_s_report_stands_at_that_stag
   turn_marks::ended(agent, "run-b1");
 }
 
+
 // A plan of one stage that marks that stage for the live system is held the same way: the record says whether
 // anything waits to go live, the stage goes out once the deployment is read, its report is told as that stage's,
 // and its own round passing ends the job rather than handing the stage again.
@@ -950,11 +952,69 @@ async fn a_one_stage_plan_marked_live_hands_its_stage_once_and_ends_on_its_repor
   turn_marks::ended(agent, "run-s1");
 }
 
+// The writing that carries a job on is what lets go of its report's check (docs/job-review.md, 「The checks」):
+// refused, the check stays due and owed as it was, and the next verdict carries the job on. A row left standing
+// under review with no check, no turn, no wait and no question would be told to nobody and passed by nobody.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_whose_way_on_the_store_refuses_leaves_the_check_due_and_the_next_one_goes_on() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "refusing-chat-agent";
+
+  peers.lock().unwrap().items.insert(71, item(71, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-x", 31, 71, &["Investigate", "Implement"]).await;
+  agency_server::job_review::reported(&ground, 31, "The first stage is whole.", None).await;
+  carrying(agent, "run-x1");
+
+  // The store refuses the one writing that hands the next stage over.
+  scratch
+    .run(
+      r#"ALTER TABLE "jobs" ADD CONSTRAINT refuse_handing CHECK
+           (NOT ("review_stage" = 2 AND "review_waits" IS NULL))"#,
+      vec![],
+    )
+    .await;
+
+  let (status, refused) = review(port, agent, 31, "pass", None).await;
+
+  assert_eq!(status, 400, "{refused}");
+  let stood = read(port, 31).await;
+
+  assert_eq!(
+    (&stood["state"], &stood["review"]["stage"], &stood["review"]["check"]),
+    (&json!("reviewing"), &json!(1), &json!("promises")),
+    "the report is still owed its verdict: {stood}"
+  );
+  assert_eq!(owed(scratch.db(), "job-review:71").await.unwrap().len(), 1, "the orderer is told again");
+
+  // The store takes it again: the next verdict carries the stage on and lets the check go with it.
+  scratch.run(r#"ALTER TABLE "jobs" DROP CONSTRAINT refuse_handing"#, vec![]).await;
+
+  let (status, member) = review(port, agent, 31, "pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    (&member["review"]["stage"], &member["review"]["check"]),
+    (&json!(2), &Value::Null),
+    "{member}"
+  );
+  assert!(
+    owed(scratch.db(), "job-review:71").await.unwrap().is_empty(),
+    "nothing of it stands owed"
+  );
+
+  // The stage went out as a turn, which finds no seat on this ground; it is waited out.
+  until_state(port, 31, "stopped").await;
+  turn_marks::ended(agent, "run-x1");
+}
+
 // The close's turn reads a job's checkouts by the job's own name, never by the seat holding it (docs/job-review.md,
 // 「The close's turn」). On the live system a seat carries several jobs at once and the checkouts lent to one stand
 // under `job:<id>`, so reading them by the seat's holder would let one job's last pass permit another job's checkout
-// and miss its own loans. The rows stand as they were read live: the own checkout under the seat, running; the loan
-// under `job:<id>`, held; another job of the same seat on its own item, running.
+// and miss its own loans. The rows stand as they were read live: the own checkout under the seat, running;
+// the loan under `job:<id>`, held; another job of the same seat on its own item, running.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_close_reads_a_seat_s_two_jobs_apart_and_each_job_s_loans_as_its_own() {
   let scratch = Scratch::new().await;

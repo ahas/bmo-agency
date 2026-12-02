@@ -1276,12 +1276,10 @@ async fn passed(
 ) -> Result<(), Refused> {
   let db = &ground.db;
 
-  // The report is examined whole by one check, so nothing of it is owed once that check passes: no check stands
-  // due until its next report comes (docs/job-review.md, 「The checks」).
-  standing.check = None;
-
-  run(db, r#"UPDATE "jobs" SET "review_check" = NULL WHERE "id" = $1"#, vec![id.into()]).await?;
-
+  // Nothing is written here: the check the report stood on is let go by the writing that carries the job on —
+  // the turn going out, the wait standing, or the end — so a way on the store refuses leaves the check due and
+  // told again rather than a row standing under review with nothing owed on it (docs/job-review.md,
+  // 「The checks」).
   let stages = standing.stages.len() as i64;
 
   // What this round answered is not kept as a mark on the turn, which the report itself lets go: what is owed
@@ -1419,13 +1417,15 @@ async fn live_owed(
     standing.stage = Some(live);
     standing.round = 1;
     standing.waits = Some(WAIT_LIVE.to_owned());
+    standing.check = None;
 
     run(
       &ground.db,
-      r#"UPDATE "jobs" SET "review_stage" = $1, "review_round" = 1, "review_waits" = $2 WHERE "id" = $3"#,
-      vec![live.into(), WAIT_LIVE.into(), id.into()],
+      r#"UPDATE "jobs" SET "review_stage" = $1, "review_round" = 1 WHERE "id" = $2"#,
+      vec![live.into(), id.into()],
     )
     .await?;
+    stands_waiting(&ground.db, id, WAIT_LIVE).await?;
     task_moved(ground.vars(), standing.item, live, "current").await;
     println!(
       "job {id}: stage {live} works on the live system; it waits for item #{}'s deployment",
@@ -1554,11 +1554,12 @@ async fn close_turned(
 }
 
 // The wait a review stands in written, and answered as standing: the close turn is then owed by the pass that
-// reads the standing jobs again.
+// reads the standing jobs again. The examination is behind its report once the wait stands, so the writing lets
+// go of the check due with it.
 async fn stands_waiting(db: &DatabaseConnection, id: i64, waits: &str) -> Result<bool, store::Fault> {
   run(
     db,
-    r#"UPDATE "jobs" SET "review_waits" = $1 WHERE "id" = $2"#,
+    r#"UPDATE "jobs" SET "review_waits" = $1, "review_check" = NULL WHERE "id" = $2"#,
     vec![waits.into(), id.into()],
   )
   .await?;

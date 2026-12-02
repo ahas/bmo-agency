@@ -208,9 +208,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   agency cut off before it was written is owed by the sender
   once `noticeOweGraceSeconds` have passed since it came due (`docs/agent-control.md`, 「An item's change is told to
   its orderer」).
-- **The check passed passes the stage,** and nothing of the report is owed from then on: its `check` stands none
-  until the next report comes. What follows is the next stage, the close the examination reached, the stage that
-  works on the live system, the final report or the job's end.
+- **The check passed passes the stage,** and nothing of the report is owed from then on: the writing that carries
+  the job on — the turn going out, the wait standing, the end — lets go of the check with it, and `check` stands
+  none until the next report comes. What follows is the next stage, the close the examination reached, the stage
+  that works on the live system, the final report or the job's end. Where that writing cannot be made, the check
+  stays due and is told again, so no job stands under review with nothing owed on it.
 - **A record may stand at a check the policy holds not:** a job under review outlives the policy its check was
   read from. Agency reads its reviewing jobs at the pace it reads the reviews that wait, and one standing
   `reviewing` with a check the policy holds not, no turn going out and no owner's question out, is passed as it
