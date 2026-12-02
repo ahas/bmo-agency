@@ -1762,6 +1762,10 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
   crate::watches::machine_turn::released(&turn.run);
   let (written, records) = record_of(&place.path);
   let rows = open_rows(ground, &turn.run).await;
+  // What the turn's own program left says of the session it worked in, the road it went out on and the effort it
+  // answered at, read while its execution row still stands open: a job's review goes on in that session
+  // (docs/sessions.md, 「A restart hands the session over」).
+  let worked = if turn.job.is_some() { own_pane(db, &turn.run).await } else { None };
   let source = rows
     .first()
     .and_then(|row| row.text("provider").map(str::to_owned))
@@ -1867,6 +1871,12 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
   }
 
   if let Some(job) = turn.job {
+    // The session the program worked in is kept for the review's next turn before the end is written, however
+    // that end came: an earlier turn's session never stands in its place.
+    if let Some(pane) = &worked {
+      crate::job_review::session_picked_up(db, job, &resumed_from(pane)).await;
+    }
+
     crate::control::work::job_turn_ended(ground, job, end).await;
   }
 

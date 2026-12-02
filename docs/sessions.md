@@ -171,6 +171,13 @@ statements below about either are kept for a rollback to the road a deployment l
     stays `running`, so its checkout reads as held and its slot as taken, its item's lease
     is kept on the harness's behalf as every running job's is, and no launch notice is told for its item
     (`docs/api.md`, 「assignments and jobs」);
+  - **a job's turn whose end is handed back keeps the session its program worked in** for the review's next
+    turn, which goes on in it as it would have had the process that launched the turn still stood there to read
+    the end (`docs/job-review.md`, 「The turns the review asks for」). The session, the road and the effort are
+    what the turn's own execution row and the record it left name; the account and the command key are what the
+    job's row holds of the session that turn resumed, since a program's record states neither. A turn keeps it
+    answered, cut off or failed alike, on every provider, and the name it gives stands in place of any earlier
+    session's, so no turn is opened on a session that missed the one that just worked;
   - a picked-up job's turn is held to the same clocks as a live one (`docs/agent-control.md`, 「A job
     turn's tool calls are held to a clock」): its calls are read from the record its program writes, a
     call that stops making progress is cut and the failed result handed to the model, a call with no

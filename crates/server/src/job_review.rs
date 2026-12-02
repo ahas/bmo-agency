@@ -514,19 +514,61 @@ pub async fn session_left(db: &DatabaseConnection, id: i64, taken: &Road, end: &
   }
 }
 
+/// The session the job's review holds to continue, as its row keeps it; none where it holds none or it cannot be
+/// read.
+async fn held_session(db: &DatabaseConnection, id: i64) -> Option<Resumed> {
+  one(db, r#"SELECT "review_session" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+    .await
+    .ok()
+    .flatten()
+    .and_then(|row| row.try_get::<Option<String>>("", "review_session").ok().flatten())
+    .and_then(|text| serde_json::from_str::<Resumed>(&text).ok())
+}
+
+/// The session a job's turn picked up across agency's restart worked in, kept for the review's next turn exactly
+/// as `session_left` keeps the one an end read here names (docs/sessions.md, 「A restart hands the session
+/// over」; docs/job-review.md, 「The turns the review asks for」). `worked` is what the turn's own record says:
+/// the session its program worked in, on the road and at the effort that program ran at. The account and the
+/// command key of the session the row holds carry over, since no record of a program states either and the turn
+/// went out on that road; where the row holds no session, `worked` answers the road whole. The name it gives
+/// stands in the row in place of any earlier one, and every end of a picked-up turn keeps it, answered or failed,
+/// so the next turn goes on in the conversation that turn carried.
+pub async fn session_picked_up(db: &DatabaseConnection, id: i64, worked: &Resumed) {
+  if worked.session.is_empty() {
+    return;
+  }
+
+  let said = |read: &str, held: String| if read.is_empty() { held } else { read.to_owned() };
+  let resumed = match held_session(db, id).await {
+    Some(held) => Resumed {
+      provider: said(&worked.provider, held.provider),
+      account: worked.account.clone().or(held.account),
+      model: said(&worked.model, held.model),
+      session: worked.session.clone(),
+      effort: worked.effort.clone().or(held.effort),
+      prefix: worked.prefix.clone().or(held.prefix),
+    },
+    None => worked.clone(),
+  };
+
+  if let Err(why) = run(
+    db,
+    r#"UPDATE "jobs" SET "review_session" = $1 WHERE "id" = $2"#,
+    vec![serde_json::to_string(&resumed).unwrap_or_default().into(), id.into()],
+  )
+  .await
+  {
+    eprintln!("job {id}: the session its picked-up turn worked in was not kept: {}", why.detail);
+  }
+}
+
 /// A job whose turn's program did not outlive agency's restart made ready to go out again in a new program
 /// (docs/sessions.md, 「A restart hands the session over」): the session it resumes is the one that program was
 /// working in, `written`, on the road, account and prefix of the session its last answered turn left where it
 /// holds one, which is the session the program resumed, else on `written`'s own; and the words of its turn carry
 /// `ahead` before them, once however many restarts it is resumed across.The job, keeping a session to continue, is launched again as a turn its review asks for.
 pub async fn keep_resumption(db: &DatabaseConnection, id: i64, written: &Resumed, ahead: &str) {
-  let held = one(db, r#"SELECT "review_session" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
-    .await
-    .ok()
-    .flatten()
-    .and_then(|row| row.try_get::<Option<String>>("", "review_session").ok().flatten())
-    .and_then(|text| serde_json::from_str::<Resumed>(&text).ok());
-  let resumed = match held {
+  let resumed = match held_session(db, id).await {
     Some(held) => Resumed {
       session: written.session.clone(),
       ..held

@@ -14,7 +14,8 @@
 //! read in its hooks' place has the pane of its own it went out in closed once its end is handed back, goes on
 //! across the restart while the program of that pane runs though the place records none, and, where that
 //! program did not outlive the restart, is let go and its job goes out again on the session the program
-//! worked in.
+//! worked in. A job's turn whose end is handed back keeps that session for its review's next turn, whether the
+//! turn answered or ended failed.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -2307,4 +2308,150 @@ async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_goes_out_again_o
     job_state(&scratch, 92).await,
     ("reviewing".to_owned(), Some("The stage's report.".to_owned()))
   );
+}
+
+// A job's turn that outlived agency's restart and ended on the new server keeps the session its program worked
+// in for the review's next turn, exactly as an end the launching process read itself keeps it: the session, the
+// road and the effort its own record names, with the account and the command key the job's row holds carried
+// over, since no record of the program states them. An earlier turn's session never stands in its place, and a
+// turn that ends failed or cut keeps it as one that answers does
+// (docs/sessions.md, 「A restart hands the session over」; docs/job-review.md, 「The turns the review asks for」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_s_turn_picked_up_and_answered_keeps_its_session_for_the_next_turn() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = Arc::new(seeded(scratch.db(), home.path()).await);
+  let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+
+  deepseek_balance(&ground, 5.0).await;
+  crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
+
+  let (place, transcript, payload) = job_in_a_pane_of_its_own(&scratch, &ground, 93, program.id()).await;
+
+  // The program worked on the road the job takes now, and the session an earlier turn left stands on the row.
+  on_the_job_s_road(&scratch, 93).await;
+  let earlier = json!({
+    "provider": "claude-code",
+    "account": "acct-1",
+    "model": "claude-pro",
+    "session": "an-earlier-session",
+    "effort": "low",
+    "prefix": "key-1",
+  });
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_session" = $1 WHERE "id" = 93"#,
+      vec![earlier.to_string().into()],
+    )
+    .await;
+
+  // The turn's answer is in its transcript when the server starts: its end is handed back there and then.
+  claude_code_answers(&place, &transcript, &payload, "The stage's report.");
+
+  assert_eq!(at_start(&ground).await.unwrap(), 1);
+
+  assert_eq!(
+    job_state(&scratch, 93).await,
+    ("reviewing".to_owned(), Some("The stage's report.".to_owned())),
+    "an answered turn goes to its review, however it was picked up"
+  );
+  assert_eq!(
+    kept_session(&scratch, 93).await,
+    json!({
+      "provider": "deepseek",
+      "account": "acct-1",
+      "model": "deepseek-flash",
+      "session": "session-s",
+      "effort": "high",
+      "prefix": "key-1",
+    }),
+    "the session its program worked in, on the road that turn went out with"
+  );
+
+  let kept: agency_server::job_review::Resumed =
+    serde_json::from_value(kept_session(&scratch, 93).await).unwrap();
+
+  assert!(
+    kept.on(
+      &agency_server::road::Road {
+        provider: "deepseek".to_owned(),
+        account: Some("acct-1".to_owned()),
+        model: "deepseek-flash".to_owned(),
+      },
+      Some("high"),
+    ),
+    "the review's next turn goes on in it rather than opening a fresh session: {kept:?}"
+  );
+
+  let _ = program.kill();
+  let _ = program.wait();
+}
+
+// The same turn ending failed instead of answering, with nothing standing on the row: the session it worked in is
+// kept just the same, so the job's end names its reason and the next turn is not thrown onto a fresh session for
+// want of a name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_s_turn_picked_up_and_failed_keeps_its_session_for_the_next_turn() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = Arc::new(seeded(scratch.db(), home.path()).await);
+  let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+
+  deepseek_balance(&ground, 5.0).await;
+  crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
+
+  let (place, _, _) = job_in_a_pane_of_its_own(&scratch, &ground, 94, program.id()).await;
+
+  on_the_job_s_road(&scratch, 94).await;
+
+  // The turn's own record says how it came out: it went in, and the failure that ended the program closed it.
+  started(&place, "j", "job-94");
+  append(&place, json!({ "kind": "failed", "id": "j", "text": "the engine refused the session" }));
+  append(&place, json!({ "kind": "end", "id": "j" }));
+
+  assert_eq!(at_start(&ground).await.unwrap(), 1);
+
+  let (state, report) = job_state(&scratch, 94).await;
+
+  assert_eq!(state, "ended", "a turn that ended failed ends its job rather than reporting");
+  assert!(
+    report.as_deref().is_some_and(|why| why.contains("the engine refused the session")),
+    "its failure is what the job is told: {report:?}"
+  );
+
+  let kept = kept_session(&scratch, 94).await;
+
+  assert_eq!(
+    (
+      kept["provider"].as_str(),
+      kept["model"].as_str(),
+      kept["session"].as_str(),
+      kept["effort"].as_str(),
+    ),
+    (Some("deepseek"), Some("deepseek-flash"), Some("session-s"), Some("high")),
+    "{kept}"
+  );
+
+  let _ = program.kill();
+  let _ = program.wait();
+}
+
+// The turn's execution row naming the road the job takes, as the job's own order puts it on it.
+async fn on_the_job_s_road(scratch: &Scratch, id: i64) {
+  scratch
+    .run(
+      r#"UPDATE "agent_executions" SET "body" = replace("body", '"claude-code"', '"deepseek"') WHERE "id" = $1"#,
+      vec![format!("own-{id}").into()],
+    )
+    .await;
+}
+
+// The session the job's review keeps, as its row holds it; null where it keeps none.
+async fn kept_session(scratch: &Scratch, id: i64) -> serde_json::Value {
+  store::one(scratch.db(), r#"SELECT "review_session" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+    .await
+    .unwrap()
+    .and_then(|row| row.try_get::<Option<String>>("", "review_session").ok().flatten())
+    .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+    .unwrap_or(serde_json::Value::Null)
 }
