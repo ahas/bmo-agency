@@ -1999,3 +1999,153 @@ async fn the_live_stage_handed_over_at_once_stands_where_its_turn_works() {
   until_state(port, 37, "stopped").await;
   turn_marks::ended(agent, "run-c1");
 }
+
+// The round a sending back moves on goes out with its rework's turn in one writing (docs/job-review.md,
+// 「The checks」): the store refusing that writing leaves the count of times the work went back, the round and the
+// stage where they stood, the report still owed its verdict and the orderer told the check again. The making again
+// carries all of them out together.
+#[tokio::test]
+async fn a_cut_between_a_sending_back_and_its_turn_leaves_the_count_and_the_round_unmoved() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "atomic-reject-chat-agent";
+
+  carrying(agent, "run-y1");
+  peers.lock().unwrap().items.insert(87, item(87, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-y", 47, 87, &["Investigate", "Implement"]).await;
+  agency_server::job_review::reported(&ground, 47, "Investigated, but on no ground.", None).await;
+
+  // The store refuses the writing that carries the round, the count and the stage out with the rework's turn.
+  scratch
+    .run(
+      r#"ALTER TABLE "jobs" ADD CONSTRAINT refuse_sending CHECK
+           (NOT ("review_round" = 2 AND "turn_words" <> ''))"#,
+      vec![],
+    )
+    .await;
+
+  let (status, refused) =
+    review(port, agent, 47, "reject", Some("Name the ground the finding stands on.")).await;
+
+  assert_eq!(status, 400, "{refused}");
+  let stood = read(port, 47).await;
+
+  assert_eq!(
+    (&stood["review"]["round"], &stood["review"]["rejections"], &stood["review"]["check"]),
+    (&json!(1), &json!(0), &json!("promises")),
+    "the round, the count and the check stand where they did: {stood}"
+  );
+  assert_eq!(stands(&scratch, 47).await["turn"], Value::Null, "no rework went out");
+  assert_eq!(owed(scratch.db(), "job-review:87").await.unwrap().len(), 1, "the orderer is told again");
+
+  // The store takes it: the rework's turn goes out with the round it moved on and the sending back counted.
+  scratch.run(r#"ALTER TABLE "jobs" DROP CONSTRAINT refuse_sending"#, vec![]).await;
+
+  let (status, member) =
+    review(port, agent, 47, "reject", Some("Name the ground the finding stands on.")).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    (&member["review"]["round"], &member["review"]["rejections"], &member["review"]["check"]),
+    (&json!(2), &json!(1), &Value::Null),
+    "{member}"
+  );
+  assert_eq!(stands(&scratch, 47).await["turn"], json!("work"), "the rework's turn stands with them");
+
+  until_state(port, 47, "stopped").await;
+  turn_marks::ended(agent, "run-y1");
+}
+
+// A correction moves the round on and counts no sending back, and the round goes out with its turn in the one
+// writing too: refused, the round stands where it did with its check still due, and the same verdict made again
+// hands the sentences over (docs/job-review.md, 「The checks」).
+#[tokio::test]
+async fn a_cut_between_a_correction_and_its_turn_leaves_the_round_unmoved() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "atomic-correct-chat-agent";
+
+  carrying(agent, "run-z1");
+  peers.lock().unwrap().items.insert(88, item(88, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-z", 48, 88, &["Investigate", "Implement"]).await;
+  agency_server::job_review::reported(&ground, 48, "Done, with the row saying its own words.", None).await;
+
+  let sentences = "i18n/locales/ko.yaml todo.state.awaiting: the row is to say the words of the queue.";
+
+  scratch
+    .run(
+      r#"ALTER TABLE "jobs" ADD CONSTRAINT refuse_correcting CHECK
+           (NOT ("review_round" = 2 AND "turn_words" <> ''))"#,
+      vec![],
+    )
+    .await;
+
+  let (status, refused) = review(port, agent, 48, "correct", Some(sentences)).await;
+
+  assert_eq!(status, 400, "{refused}");
+  let stood = read(port, 48).await;
+
+  assert_eq!(
+    (&stood["review"]["round"], &stood["review"]["rejections"], &stood["review"]["check"]),
+    (&json!(1), &json!(0), &json!("promises")),
+    "the round did not move without the turn that carries the sentences: {stood}"
+  );
+  assert_eq!(stands(&scratch, 48).await["turn"], Value::Null, "no turn went out");
+
+  scratch.run(r#"ALTER TABLE "jobs" DROP CONSTRAINT refuse_correcting"#, vec![]).await;
+
+  let (status, member) = review(port, agent, 48, "correct", Some(sentences)).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    (&member["review"]["round"], &member["review"]["rejections"], &member["review"]["check"]),
+    (&json!(2), &json!(0), &Value::Null),
+    "{member}"
+  );
+  assert_eq!(
+    stands(&scratch, 48).await["turn"],
+    json!("work"),
+    "the sentences went out with the round"
+  );
+
+  until_state(port, 48, "stopped").await;
+  turn_marks::ended(agent, "run-z1");
+}
+
+// A question's turn is the one verdict that leaves the check due standing: the same report is examined again once
+// its answer comes back, and nothing else of the review's position moves with it (docs/job-review.md,
+// 「The checks」).
+#[tokio::test]
+async fn a_question_goes_out_with_its_check_still_due_and_no_round_moved() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "asking-chat-agent";
+
+  carrying(agent, "run-j1");
+  peers.lock().unwrap().items.insert(89, item(89, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-j", 49, 89, &[]).await;
+  agency_server::job_review::reported(&ground, 49, "Done, on the road the brief names.", None).await;
+
+  let (status, member) = review(port, agent, 49, "ask", Some("Which road answered the turn?")).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    (&member["review"]["round"], &member["review"]["rejections"], &member["review"]["check"]),
+    (&json!(1), &json!(0), &json!("promises")),
+    "the same check stays due under the answer: {member}"
+  );
+  assert_eq!(
+    stands(&scratch, 49).await,
+    json!({ "stage": 1, "waits": null, "turn": "question" }),
+    "the question's turn goes out with the round and the stage standing where they were"
+  );
+
+  until_state(port, 49, "stopped").await;
+  turn_marks::ended(agent, "run-j1");
+}

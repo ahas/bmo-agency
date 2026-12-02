@@ -1161,7 +1161,7 @@ async fn acted(
       entry(ground.vars(), id, &standing, "question", text, agent, json!({ "check": check })).await;
       let words = fill_marks(&JOB_REVIEW.question_turn, &[("check", &check), ("words", text)]);
 
-      turn_out(ground.clone(), sessions, id, &standing, QUESTION, words).await?;
+      carried_out(ground.clone(), sessions, id, &standing, QUESTION, words).await?;
     }
     // A correction is the examiner's own sentence put into the work's hands: the round moves on and a turn goes
     // out, and the count of times the work was sent back does not (docs/job-review.md, 「The checks」).
@@ -1177,15 +1177,9 @@ async fn acted(
       )
       .await;
       standing.round += 1;
-      run(
-        db,
-        r#"UPDATE "jobs" SET "review_round" = $1, "review_stage" = $2 WHERE "id" = $3"#,
-        vec![standing.round.into(), standing.stage.into(), id.into()],
-      )
-      .await?;
       let words = fill_marks(&JOB_REVIEW.correction_turn, &[("words", text)]);
 
-      turn_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
+      carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
     }
     Action::Reject => {
       let back = sent_back_to(id, &standing, back_to)?;
@@ -1197,12 +1191,6 @@ async fn acted(
       entry(ground.vars(), id, &standing, "rejection", text, agent, json!({ "check": check })).await;
       standing.rejections += 1;
       standing.round += 1;
-      run(
-        db,
-        r#"UPDATE "jobs" SET "rejections" = $1, "review_round" = $2, "review_stage" = $3 WHERE "id" = $4"#,
-        vec![standing.rejections.into(), standing.round.into(), standing.stage.into(), id.into()],
-      )
-      .await?;
       let words = match back {
         Some(back) => fill_marks(
           &JOB_REVIEW.rejection_back_turn,
@@ -1216,7 +1204,7 @@ async fn acted(
         None => fill_marks(&JOB_REVIEW.rejection_turn, &[("words", text)]),
       };
 
-      turn_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
+      carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
     }
     Action::Pass => {
       // The plan the pass goes on with is read and judged here, before anything of the verdict is written: a pass
@@ -1924,36 +1912,14 @@ async fn end_on_close(ground: &Ground, id: i64, standing: &Standing, stage: i64)
   Ok(())
 }
 
-// A turn the review asks for, started apart from the answer: the job written running with the kind of turn it
-// is and the turn's words, which it keeps until the turn comes back from its session, its checkout taken again
-// first where it gave it up.
-async fn turn_out(
-  ground: Arc<Ground>,
-  sessions: Option<crate::herdr_backend::Shared>,
-  id: i64,
-  standing: &Standing,
-  kind: &str,
-  words: String,
-) -> Result<(), Refused> {
-  run(
-    &ground.db,
-    r#"UPDATE "jobs" SET "review_turn" = $1, "review_check" = CASE WHEN $1 = 'question' THEN "review_check" END,
-         "turn_words" = $3
-       WHERE "id" = $2"#,
-    vec![kind.into(), id.into(), words.clone().into()],
-  )
-  .await?;
-
-  carry(ground, sessions, id, standing, words).await;
-
-  Ok(())
-}
-
-/// The writing that carries the job on: where its review stands now — the plan it runs on, the stage under way
-/// or none for the final report, its round begun again, its wait and its check due let go — and the turn going
-/// out with all of it, in one statement. A pass cut off between the two would leave the job standing at a stage
-/// whose report still owed its examination, or at none with its turn already owed (docs/job-review.md,
-/// 「The checks」).
+/// The writing that carries a job on from one report to its next turn: its row stands at the review's position as
+/// `standing` holds it — the plan it runs on, the stage under way or none for the final report, its round, the
+/// count of times its work went back, what the review waits on — and the turn goes out with all of it, in one
+/// statement. A verdict cut off between the two would leave the job standing at a stage whose report still owed
+/// its examination, at a round its turn already left behind, or with its work counted as sent back and no rework
+/// going out (docs/job-review.md, 「The checks」). Only a question's turn leaves the check due standing: the same
+/// report is examined again once its answer comes back, where every other verdict lets go of it and the report the
+/// turn brings comes with a check of its own.
 async fn carried_out(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
@@ -1964,12 +1930,16 @@ async fn carried_out(
 ) -> Result<(), Refused> {
   run(
     &ground.db,
-    r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = 1, "review_waits" = NULL,
-         "review_turn" = $3, "review_check" = NULL, "turn_words" = $4
-       WHERE "id" = $5"#,
+    r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = $3, "rejections" = $4,
+         "review_waits" = $5, "review_turn" = $6,
+         "review_check" = CASE WHEN $6 = 'question' THEN "review_check" END, "turn_words" = $7
+       WHERE "id" = $8"#,
     vec![
       serde_json::to_string(&standing.stages).unwrap_or_default().into(),
       standing.stage.into(),
+      standing.round.into(),
+      standing.rejections.into(),
+      standing.waits.clone().into(),
       kind.into(),
       words.clone().into(),
       id.into(),

@@ -231,8 +231,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   job forward from one report to its next turn are each one writing: the stage handed over with the plan the job
   runs on, its round begun again, its wait and its check let go and its turn going out; the final report's turn
   with the stage let go; the live stage with the wait that holds it; the stage taken up once the item went live;
-  and the close's turn with the wait it lets go. Where one of them cannot be written, the job stands where it did
-  with its report still owed its verdict, never at a stage nobody is examining.
+  the close's turn with the wait it lets go; and the round a question, a correction or a sending back moves on,
+  with the stage it stands at and the count of times the work went back. A question's turn is the one that leaves
+  the check due standing, since the same report is examined again once its answer comes back; every other verdict
+  lets go of it, and the report the turn brings comes with a check of its own. Where one of them cannot be written,
+  the job stands where it did with its report still owed its verdict, never at a stage nobody is examining, at a
+  round its turn already left behind, or with a sending back counted and no rework going out.
 - **A record may stand at a check the policy holds not:** a job under review outlives the policy its check was
   read from. Agency reads its reviewing jobs at the pace it reads the reviews that wait, and one standing
   `reviewing` with a check the policy holds not, no turn going out and no owner's question out, is passed as it
