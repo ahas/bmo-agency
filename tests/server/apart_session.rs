@@ -1112,6 +1112,7 @@ async fn stood_on(
     model: apart.model.clone(),
     prompt: "look around".into(),
     resume: None,
+    resume_else: None,
     env: turn,
     cards: Default::default(),
   });

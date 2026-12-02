@@ -56,6 +56,42 @@ pub struct Reply {
   pub answers: Vec<agent_session::TurnAnswer>,
 }
 
+/// A run's answer as the session contract carries it (docs/api.md, 「sessions」, a turn's end): its text, the
+/// harness session it answered on, the road's model and effort it read, and what it spent. A road that read
+/// no session names none; what its record does not report is none or empty, as the contract says of it.
+pub fn contract_of(reply: &Reply) -> agent_session::Reply {
+  agent_session::Reply {
+    mode: reply.mode.clone(),
+    model: (!reply.model.is_empty()).then(|| reply.model.clone()),
+    effort: reply.effort.clone(),
+    text: reply.text.clone(),
+    session_id: (!reply.session_id.is_empty()).then(|| reply.session_id.clone()),
+    account: reply.account.clone(),
+    context_ratio: reply.context_ratio,
+    context_tokens: reply.context_tokens,
+    session_usage: None,
+    spend: reply.spend.iter().map(contract_spend).collect(),
+    live_tasks: Vec::new(),
+    workflows: Vec::new(),
+    upstream: None,
+    request_usages: None,
+  }
+}
+
+/// What one model of a turn spent, as the session contract carries it.
+fn contract_spend(spent: &ModelSpend) -> agent_session::Spend {
+  agent_session::Spend {
+    mode: (!spent.mode.is_empty()).then(|| spent.mode.clone()),
+    model: spent.model.clone(),
+    tokens: spent.tokens,
+    input_tokens: spent.input_tokens,
+    output_tokens: spent.output_tokens,
+    cache_read_tokens: spent.cache_read_tokens,
+    cache_write_tokens: spent.cache_write_tokens,
+    cost: Some(spent.cost),
+  }
+}
+
 /// Why a run gave no answer: its guard cut it, with why, it failed, with the harness's own words, its engine
 /// ended it with an error, with the program's words and the error's kind where it names one, the pane left the
 /// turn's words unsubmitted in a dialog somebody opened, with why, or the supervisor's reset overtook it, and

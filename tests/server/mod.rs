@@ -237,6 +237,7 @@ mod queue {
 mod keepalive_agents;
 mod readiness;
 mod rest;
+mod review_sessions;
 mod road;
 mod role_slots;
 mod rooms;

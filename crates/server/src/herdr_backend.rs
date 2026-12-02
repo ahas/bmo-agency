@@ -3638,6 +3638,8 @@ impl HerdrSessions {
       prompt: crate::worker_session::fold::FOLD_WORD.to_owned(),
       fold: true,
       resume: Some(held.clone()),
+      // The fold goes into the session it kept, never onto the words of a named resume whose record went.
+      resume_else: None,
       ..run.clone()
     };
     // The fold reached the session only where it answered on that same session.
@@ -3771,6 +3773,8 @@ impl HerdrSessions {
       model: apart.model.clone(),
       prompt: prompt.to_owned(),
       resume: resume.clone(),
+      // The words stand for the session its caller named, never for one this run took from its role's keeps.
+      resume_else: apart.resume_else.clone().filter(|_| apart.resume.is_some()),
       env,
       cards: crate::cards::Ask {
         own: apart.demand,
@@ -3845,12 +3849,7 @@ impl HerdrSessions {
     }
 
     match came {
-      Ok(reply) => Ok(Came::Answered(
-        reply.text.clone(),
-        spent_of(&reply.spend),
-        left(&reply),
-        reply.answers.clone(),
-      )),
+      Ok(reply) => Ok(Came::Ended(Box::new(apart_ended(&work.name, &taken, apart, &reply)))),
       Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => Ok(Came::Stopped),
       Err(no) => {
         let (reason, engine) = failure_of(no);
@@ -4709,6 +4708,29 @@ impl CarriedRun {
         None
       }
     }
+  }
+}
+
+/// The end of a role session's turn that answered in a place of its own: its answer whole, the record its
+/// road read with it — the harness session it answered on beside its text — and the road and the effort its
+/// command was composed at, so the caller that keeps a session of its own can name that session on its next
+/// turn and judge it moved by the same words it asks it at (docs/sessions.md, 「A role's session」). The key
+/// of the command it went out under stands on the end as it is published.
+pub fn apart_ended(
+  run: &str,
+  taken: &crate::road::Road,
+  apart: &agent_session::Apart,
+  reply: &Reply,
+) -> TurnEnd {
+  TurnEnd {
+    reply: Some(Box::new(crate::supervisor_turn::run::contract_of(reply))),
+    went_out: Some(WentOut {
+      provider: taken.provider.clone(),
+      model: taken.model.clone(),
+      effort: apart.effort.clone().filter(|effort| !effort.is_empty()),
+      tier: None,
+    }),
+    ..TurnEnd::answered_of(run, reply.text.clone(), reply.answers.clone())
   }
 }
 

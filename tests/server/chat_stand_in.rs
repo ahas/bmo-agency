@@ -87,6 +87,7 @@ fn chat_run(home: &std::path::Path) -> ChatRun {
     fold: false,
     ping: false,
     resume: Some("claude-session".into()),
+    resume_else: None,
     cwd: home.to_string_lossy().into_owned(),
     env: BTreeMap::from([
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
