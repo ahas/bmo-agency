@@ -2928,8 +2928,10 @@ service.
 queue's standing」).
 
 `code` is the reason as one word, for a screen that has fixed words for it: `supervisor-answer`, an item an open
-ask holds; `seat-wait`, an item whose `wait` answer has not come; `server-concurrency`, a seat or a job held
-because its engine serves all of its runs at once; `no-seat-of-place`, an item whose place holds no seat of its
+ask holds; `launch-refused`, an item whose `start` answer could not be carried out, which keeps its place in the
+order and is asked about again once the span an unanswered ask is told of over has passed; `seat-wait`, an item
+whose `wait` answer has not come; `server-concurrency`, a seat or a job held because its engine serves all of its
+runs at once; `no-seat-of-place`, an item whose place holds no seat of its
 role and model; and, beside these, `paused`, `unlaunchable`, `no_host`, `role_unknown`, `agent_refused`,
 `no_checkout`, `could_start`, `agents_unusable`, `agents_busy`, `unusable`, `idle-for` and `nothing-to-take`. A
 consumer never matches on `reason`, whose words are agency's sentence, and always on `code`.

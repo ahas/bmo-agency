@@ -595,8 +595,19 @@ impl Front {
   /// acts for」). The ordered take launches an item this way, so a job the queue takes itself is judged and
   /// written as one handed over by a person is.
   pub async fn posted(self: &Arc<Self>, path: &str, body: &Value) -> Result<Value, Refused> {
+    self.carried(&Method::POST, path, body).await
+  }
+
+  /// One call this server makes to its own boundary over a road that changes what it stands: the same road as a
+  /// caller's would take, judgement and all. The ordered take gives back the checkout a launch took up where the
+  /// run it asked for never started.
+  pub async fn patched(self: &Arc<Self>, path: &str, body: &Value) -> Result<Value, Refused> {
+    self.carried(&Method::PATCH, path, body).await
+  }
+
+  async fn carried(self: &Arc<Self>, method: &Method, path: &str, body: &Value) -> Result<Value, Refused> {
     let request = match axum::http::Request::builder()
-      .method(Method::POST)
+      .method(method.clone())
       .uri(format!("http://agency{path}"))
       .header(header::AUTHORIZATION, format!("Bearer {}", self.token))
       .header(header::CONTENT_TYPE, "application/json")

@@ -231,6 +231,7 @@ mod queue {
   mod reconcile;
   mod routes;
   mod settings;
+  mod take;
   mod workers;
 }
 mod keepalive_agents;

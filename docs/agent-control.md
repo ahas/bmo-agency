@@ -3663,8 +3663,13 @@ them run a browser, and whose a place is.
   seat's own last slot of it so its prompt prefix stays warm (`docs/worker-slots.md`, 「A checkout for every
   launch」); then `POST /jobs`, with the item's `agent` label set to the seat, so the run goes out on that seat
   alone. These three calls are the agency's own boundary calls, made on its control token, so a launch the queue
-  took is judged and written exactly as one a person handed over. Where they refuse, the ask records the sentence
-  and tells it once to the orderer; the item keeps its place in the order and is asked about again.
+  took is judged and written exactly as one a person handed over. Where any of them refuses — the machine's room
+  holding the repository's room, a checkout gone, a road or a login missing, or an answer that was not read —
+  what the launch had already taken is let go before the sentence is given back: a checkout lent is lent no longer
+  and the item's lease is given back, so a launch that never started leaves neither behind. The ask records the
+  sentence and tells it once to the orderer; the item keeps its place in the order and is asked about again once
+  `ask_again_seconds` has passed since the answer, so a launch that keeps failing does not put a fresh question to
+  the supervisor every look.
 - **`wait` needs a reason and names what it waits for, as data.** The reason goes on the item as its
   `waiting-why` label and what it waits for as its `waiting-for` label, a list of parts: `#<number>` for that
   item's end, `#<number>:deploy` for its going live, `@<seat>` for that seat freeing, and epoch milliseconds for

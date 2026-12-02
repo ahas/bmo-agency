@@ -1298,18 +1298,17 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
   let why = &JOB_NOTICES.catalogue.why;
   let assignee = item.assignee.clone().unwrap_or_else(|| JOB_NOTICES.any_worker.clone());
 
-  if let Some(ask) = standing.asks.get(&item.id) {
-    return Why::system(
-      crate::queue::take::CODE_ANSWER,
-      format!("the seat {} asks for it, waiting on the supervisor's answer", ask.agent),
-    );
-  }
-
-  if let Some((code, said)) = crate::queue::take::held_by(item, None) {
-    return Why {
-      kind: code,
-      source: "orderer",
-      text: fill_marks(&why.let_wait, &[("why", &said)]),
+  // What the take holds the item for: the seat's open ask, the answer that could not be carried out, or the
+  // `wait` answer its orderer or the supervisor gave it. The wait's own sentence is worded as the catalogue words
+  // an orderer's wait; the other two say themselves.
+  if let Some((code, said)) = crate::queue::take::held_by(item, standing.asks.get(&item.id)) {
+    return match code {
+      crate::queue::take::CODE_WAIT => Why {
+        kind: code,
+        source: "orderer",
+        text: fill_marks(&why.let_wait, &[("why", &said)]),
+      },
+      _ => Why::system(code, said),
     };
   }
 
@@ -1385,6 +1384,22 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     return Why::system(
       "agents_unusable",
       fill_marks(&why.agents_unusable, &[("agents", &unusable.join("; "))]),
+    );
+  }
+
+  // Every seat that could take it already serves all of its runs at once: the item waits on the server its model
+  // runs on, not on a seat of its own (docs/agent-control.md, 「A seat whose engine is full asks for nothing」). A
+  // screen has fixed words of its own for this code.
+  let filled: Vec<&str> = able
+    .iter()
+    .filter(|agent| standing.limited.contains(&agent.name))
+    .map(|agent| agent.name.as_str())
+    .collect();
+
+  if !filled.is_empty() && filled.len() == able.len() {
+    return Why::system(
+      crate::queue::take::CODE_LIMIT,
+      format!("the seats {} each serve all of their runs at once", filled.join(", ")),
     );
   }
 
@@ -1477,7 +1492,7 @@ pub async fn pass(
   standing.limited = reading.limited.clone();
 
   let now = crate::now_ms();
-  standing.asks = crate::queue::take::holding(db).await.unwrap_or_else(|why| {
+  standing.asks = crate::queue::take::holding(db, now).await.unwrap_or_else(|why| {
     eprintln!("queue: the standing asks were not read: {}", why.detail);
     BTreeMap::new()
   });

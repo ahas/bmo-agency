@@ -424,9 +424,8 @@ async fn told(
         front,
         service,
         question,
-        &data["choice"].as_str().unwrap_or_default(),
+        data["choice"].as_str().unwrap_or_default(),
         data["text"].as_str(),
-        crate::now_ms(),
       )
       .await
       {
