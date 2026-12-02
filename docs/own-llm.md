@@ -180,7 +180,11 @@ never the model's name.
     holds three of the most while they ask, and nothing else on the engine goes past it.
   Lowered under runs already at work, it ends none of them: each goes on, its requests waiting their turn in the
   gateway, and nothing new is let in until fewer than the new most run (`docs/change-branches.md`). A role's own
-  cap still counts.
+  cap still counts. A registration of two seats or fewer carries no subagent of its own: its main lane and
+  one delegated request fill it, so a run seated on it is denied every subagent type the program's own
+  launcher names, at the line's making (「What a line carries」 in `docs/launch-lines.md`) — the queue seats
+  the job for its work, not for a crowd of delegated requests that would leave its own turn waiting. One
+  naming no number of seats carries whatever its line allows.
 - **Its languages:** the languages a run on it writes a result for a person in, each by its English name,
   or none, which means every language. The owner names them for a model whose supported languages lack
   the language a person asks in, or that writes it badly; nothing names them on its own, and no list of

@@ -676,10 +676,40 @@ async fn run_on_line(
     mcp_config: mcp_config(ground, trees)?,
     settings: worker_dir.join("settings.json"),
     plugin_dir,
-    tools_denied: super::claude::line_denied(LINE),
+    tools_denied: seat_denied(ground, super::claude::line_denied(LINE), model).await,
     cwd: cwd.to_owned(),
     advisor,
   })
+}
+
+// The tools the run's model seat itself denies beside its line's: a registration of two seats or fewer
+// has them filled by its main lane and one delegated request, so a run seated on it carries none of the
+// program's own subagents (docs/own-llm.md, 「What a registration holds」; docs/agent-control.md, 「What a
+// line carries」). A model no registration names keeps what its line allows.
+async fn seat_denied(ground: &Ground, denied: String, model: &str) -> String {
+  let carries = crate::control::registry::registration(&ground.db, model)
+    .await
+    .ok()
+    .flatten()
+    .map(|held| held.carries_subagents())
+    .unwrap_or(true);
+
+  if carries {
+    return denied;
+  }
+
+  let mut kept: Vec<String> =
+    denied.split(',').filter(|one| !one.trim().is_empty()).map(str::to_owned).collect();
+
+  for kind in policy::providers::claude_code::CLAUDE_CODE.launch.agent_types.iter() {
+    let named = format!("Agent({kind})");
+
+    if !kept.contains(&named) {
+      kept.push(named);
+    }
+  }
+
+  kept.join(",")
 }
 
 /// The run with the job role's entry on a provider laid on it: the entry's model, and the effort word the

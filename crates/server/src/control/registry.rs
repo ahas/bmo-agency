@@ -114,6 +114,13 @@ impl Registration {
     }
   }
 
+  /// Whether a run seated on it may carry the program's own subagents: its seats are more than the two
+  /// its main lane and one delegated request fill. A registration naming no number of seats carries
+  /// whatever its line allows (docs/own-llm.md, 「What a registration holds」).
+  pub fn carries_subagents(&self) -> bool {
+    self.most_at_once().is_none_or(|most| most > 2)
+  }
+
   /// Whether a session placed on `node` may be resumed there: a node among its addresses, or any node on
   /// a registration naming a card service, whose session goes where its demand is granted.
   pub fn holds_node(&self, node: &str) -> bool {

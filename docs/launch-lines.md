@@ -243,7 +243,9 @@
   has nobody to pick one, and the session contract's question has no shape for that answer
   (`docs/agent-control.md`, 「A confirmation in the middle of a turn」). So are the program's own tools no job
   is asked to use, the same the chat line denies beside its own, and every subagent type the line's carries
-  do not keep (「What a line carries」 below). A job asks its supervisor with
+  do not keep (「What a line carries」 below). Beside those, every subagent type is denied a run seated on a
+  model of two seats or fewer, whose seats its main lane and one delegated request already fill
+  (`docs/own-llm.md`, 「What a registration holds」). A job asks its supervisor with
   `bmo job ask`, which waits on the answer the supervisor gives or the owner gives once the supervisor puts it
   to him. The claude.ai account's connectors — Gmail, Google Calendar,
   Google Drive, Claude Docs and whatever else the login has connected — are not loaded at all:
