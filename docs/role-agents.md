@@ -372,7 +372,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
   The second and third are the job standing in the machine's turn.
 - **A job whose code is merged leaves its agent free whatever its turn does:** its item carries a close that
-  merged its commit and waits for its repository's deployment (`waiting-batch` or `waiting-live`, below), and no
+  merged its commit and waits for its repository's deployment, its record entry standing at `waiting-batch`, and no
   close of it is testing. What such a job's turns still do, verifying, checking the commit live or reworking
   after a rejection until its next close starts testing, holds no seat: the agent takes a new job beside it, and
   the job counts against no role's cap. Its turns on the model still count against its registration's most runs

@@ -250,7 +250,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   wait on its own deployment.
 - **Past the ceiling the choice is the supervisor's own:** send it back again, or put it to the owner.
 - **An action that does not fit the job is refused:** a job not under review is 409 `not-reviewing`, an action
-  outside the four 400 `bad-request`, an `ask`, `reject` or `escalate` without words 400 `bad-request`, a
+  outside the five 400 `bad-request`, any action but `pass` without words 400 `bad-request`, a `report` carried
+  by any action but `pass` 400 `bad-request`, a
   `reject` naming a stage the job has not reached, or a job of one stage, 400 `bad-request`, a job
   whose work waits on the owner's question 409 `awaits-owner` for every action but `reject` and `pass` once the
   owner has answered.
