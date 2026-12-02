@@ -54,7 +54,6 @@ impl Close {
   pub fn waiting(&self) -> Option<&str> {
     (self.phase == WAITING_BATCH).then_some(self.commit.as_deref()).flatten()
   }
-
 }
 
 /// The closes an item's record carries, in its own order.

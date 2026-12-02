@@ -36,7 +36,10 @@ fn the_record_is_read_in_its_own_order_and_only_a_waiting_entry_holds_a_commit()
   assert_eq!(waiting_in(&spanning, "web"), Some("aaa"));
   assert_eq!(waiting_in(&spanning, "drive"), None, "its repository's entry stands testing");
   assert_eq!(waiting_in(&spanning, "mail"), None, "no other repository's entry stands for mail");
-  assert!(entry(&spanning, "drive").is_some_and(Close::testing), "a repository's own entry is read by its name");
+  assert!(
+    entry(&spanning, "drive").is_some_and(Close::testing),
+    "a repository's own entry is read by its name"
+  );
   assert!(!spanning.iter().any(Close::open), "no entry of it stands permitted");
 }
 
@@ -47,7 +50,11 @@ fn an_entry_naming_no_repository_stands_for_the_repository_asking_only_while_non
   }));
 
   assert_eq!(one, [close(None, "waiting-batch", Some("bbb"))]);
-  assert_eq!(waiting_in(&one, "web"), Some("bbb"), "a change closed in one repository that named none");
+  assert_eq!(
+    waiting_in(&one, "web"),
+    Some("bbb"),
+    "a change closed in one repository that named none"
+  );
 
   let mixed = of(&json!({
     "closeRecord": [
