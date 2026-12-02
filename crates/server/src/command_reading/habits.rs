@@ -11,11 +11,6 @@ use std::collections::HashSet;
 use super::ShellCall;
 use super::shell::{Command, closing_in, program_of, shell_script, split, unquoted};
 
-/// The least wait a call that runs a known long command may name. A call that names none waits as long as the
-/// worker's settings let the tool wait, which is for ever; past a wait it names, the tool moves the command to
-/// the background rather than stopping it.
-pub const LONG_COMMAND_WAIT_MS: u64 = 300_000;
-
 const DOC: &str =
   "(docs/live-claude-guard.md, 「The same hook refuses the shell habits that stall a job」)";
 
@@ -267,110 +262,6 @@ fn stdin_refusal(program: &str) -> String {
   )
 }
 
-// The commands known to run past the tool's one-minute wait: the close and the whole suite, the check of a
-// change with its builds and tests, the web console's typecheck and build, a push, the question to the
-// owner, and a run of the testbed, which waits its turn before it runs. Among the verbs of the `bmo` entry
-// point, by a verb's flat name or by its noun and verb; the job unit's own binary by its noun and verb.
-const LONG_VERBS: [&str; 2] = ["check", "cargo"];
-const LONG_NOUN_VERBS: [(&str, &str); 4] =
-  [("job", "close"), ("job", "ask"), ("test", "suite"), ("test", "full")];
-// The testbed's verbs that answer at once: everything else it does waits for the machine's turn.
-const TESTBED_QUICK: [&str; 2] = ["status", "classify"];
-const CONSOLE_STEPS: [&str; 3] = ["typecheck", "build", "generate"];
-
-fn long_command(program: &str, args: &[String]) -> Option<String> {
-  let words: Vec<String> = args.iter().map(|arg| unquoted(arg)).collect();
-  let at = words.iter().position(|word| !word.starts_with('-'));
-  let first = at.map(|at| words[at].as_str());
-  let second = at.and_then(|at| words.get(at + 1)).map_or("", String::as_str);
-  let steps = |word: &str| CONSOLE_STEPS.contains(&word);
-
-  let binary = program.rsplit('/').next().unwrap_or(program);
-
-  if binary == "bmo"
-    && let Some(first) = first.filter(|first| LONG_VERBS.contains(first))
-  {
-    return Some(format!("bmo {first}"));
-  }
-
-  if (binary == "bmo" || binary == "bmo-job")
-    && let Some(first) = first
-    && LONG_NOUN_VERBS.contains(&(first, second))
-  {
-    return Some(format!("{binary} {first} {second}"));
-  }
-
-  // A run of the testbed, as the `bmo` entry point's unit command or the testbed's own binary.
-  if binary == "bmo" && first == Some("testbed") && !TESTBED_QUICK.contains(&second) {
-    return Some("bmo testbed".to_owned());
-  }
-
-  if binary == "bmo-testbed" && !first.is_some_and(|first| TESTBED_QUICK.contains(&first)) {
-    return Some(binary.to_owned());
-  }
-
-  if matches!(program, "bun" | "bunx" | "npx") {
-    let first = first.unwrap_or("");
-
-    if program == "bun" && first == "test" {
-      let rest = &args[at.map_or(args.len(), |at| at + 1)..];
-      let read = read_args(
-        rest,
-        &Options {
-          short: "t",
-          long: &[("timeout", 1), ("test-name-pattern", 1), ("preload", 1)],
-        },
-      );
-
-      if read.operands.is_empty() {
-        return Some("the whole test suite".into());
-      }
-    }
-
-    if program == "bun" && first == "run" && steps(second) {
-      return Some(format!("bun run {second}"));
-    }
-
-    if (first == "nuxi" || first == "nuxt") && steps(second) {
-      return Some(format!("{first} {second}"));
-    }
-
-    return (first == "vue-tsc").then(|| "vue-tsc".into());
-  }
-
-  if (program == "nuxi" || program == "nuxt")
-    && let Some(first) = first.filter(|first| steps(first))
-  {
-    return Some(format!("{program} {first}"));
-  }
-
-  if program == "vue-tsc" {
-    return Some("vue-tsc".into());
-  }
-
-  if program == "git" {
-    let read = read_args(
-      args,
-      &Options {
-        short: "Cc",
-        long: &[("git-dir", 1), ("work-tree", 1), ("namespace", 1)],
-      },
-    );
-
-    if read.operands.first().map(String::as_str) == Some("push") {
-      return Some("git push".into());
-    }
-  }
-
-  None
-}
-
-fn long_refusal(what: &str, asked_ms: u64) -> String {
-  format!(
-    "refused: {what} runs for minutes, and this call names a wait of {asked_ms} ms. Past its wait the tool moves the command to the background and answers at once while it runs on, so what depends on it would start before it ends. Run it again naming no timeout, which waits until it ends, or the largest, 2147483647; or with run_in_background, and wait on the file its output goes to before anything that depends on it. {DOC}"
-  )
-}
-
 // `pkill -f` and `pgrep -f` match whole command lines, and the pattern stands in the command line of the
 // very shell running them. A listing shows those lines and is how to look.
 fn full_match_refusal(program: &str, args: &[String]) -> Option<String> {
@@ -544,17 +435,16 @@ fn pattern_refusal(program: &str, args: &[String]) -> Option<String> {
 
 fn wait_refusal() -> String {
   format!(
-    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the turn holding it never reaches its ending. Start what you wait on in the background (run_in_background) and end your turn: its notice wakes the job in this same run to read what it gave. {DOC}"
+    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the loop is moved to the background at the cut while it goes on waiting, so the job's round never closes over it. Start what you wait on in the background (run_in_background) and end your turn: its notice wakes the job in this same run to read what it gave. {DOC}"
   )
 }
 
-/// The longest wait a call in the foreground may hold the turn on, in seconds: past it the wait is a call in the
-/// background whose end comes back on its own.
-pub const FOREGROUND_WAIT_S: f64 = 120.0;
+/// The longest wait a command may build out of its own sleeps before the guard sends it away, in seconds.
+pub const SLEPT_WAIT_S: f64 = 120.0;
 
-fn foreground_wait_refusal(seconds: f64) -> String {
+fn slept_wait_refusal(seconds: f64) -> String {
   format!(
-    "refused: this call waits about {} s in the foreground, and a call in the foreground holds the job's turn: the words the owner or the supervisor add to the item reach it only once the call ends, and the agent takes no other work meanwhile. Start the long run in the background (run_in_background), do the next step meanwhile, and end your turn when nothing else is left: its notice wakes the job in this same run. Where a failure shows early, stop the run and find its cause rather than waiting the rest out. {DOC}",
+    "refused: this call waits about {} s out of its own sleeps. Past the cut it goes on waiting in the background, where the job's round stays open over it and every look at its output is a turn spent on a wait. Start the run you wait on in the background (run_in_background), do what does not hang on its result meanwhile, and end your turn once nothing of this job is left: its notice wakes the job in this same run. Where a failure shows early, stop the run and find its cause rather than waiting the rest out. {DOC}",
     seconds.round()
   )
 }
@@ -614,7 +504,8 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
   let mut loops: Vec<String> = vec![];
   let mut waits = false;
   let mut sleeps = false;
-  // The turns of the `for` loops read so far and the longest sleep, which together hold the turn in the foreground.
+  // The turns of the `for` loops read so far and the longest sleep, which together say how long the command
+  // sleeps for.
   let mut turns = 0.0_f64;
   let mut longest_sleep = 0.0_f64;
 
@@ -646,13 +537,6 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
 
     if run.soft_timeout {
       return Some(soft_timeout_refusal());
-    }
-
-    if let Some(long) = long_command(&run.program, &run.args)
-      && !call.background
-      && let Some(asked_ms) = call.timeout_ms.filter(|asked_ms| *asked_ms < LONG_COMMAND_WAIT_MS)
-    {
-      return Some(long_refusal(&long, asked_ms));
     }
 
     if !fed && reads_stdin(&run.program, &run.args) {
@@ -696,8 +580,8 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
 
   let held = turns.max(1.0) * longest_sleep;
 
-  if !call.background && held > FOREGROUND_WAIT_S {
-    return Some(foreground_wait_refusal(held));
+  if !call.background && held > SLEPT_WAIT_S {
+    return Some(slept_wait_refusal(held));
   }
 
   read.inner.iter().find_map(|inner| read_habits(&inner.text, call, bounded, depth + 1))

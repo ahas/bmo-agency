@@ -2,20 +2,20 @@ Rules a job needs only in some situations stand in the worker's own skills rathe
 
 **Host work is never handed to the owner.** What a machine here can do with what the system holds — sudo on this machine, a node's login, a package, a unit, a mount, a setting kept past a reboot — is the job's own where its repository's service stands on it, and a `bmo's part:` strand where no service owns it, even where it needs root, a restart or his word first. An `owner's part:` strand is the owner's own share, whatever its mark says: only what he alone can give, a password or an account of his that no saved secret holds, his own taste, a hand on hardware no machine here reaches.
 
-The shell a job runs in is zsh, and every command is a fresh `zsh -c` whose command line is that command's text and whose standard input is closed by the tool hook, so a command left to read it ends at once, and `rg` given no path searches the working directory. The tool hook refuses, with the way to write each, the habits that cost a job its work: a known long command — the close and the change check, the whole suite, the web console's typecheck or build, a `git push`, asking the owner, a testbed run — called without a `timeout` that covers it; a heavy test or build command — `cargo test` or `build`, `npm test`, a `bun test` over several files, a browser test — started outside the machine's one queue for them, which the refusal answers with the whole command written after the testbed's run verb, and which, on a wait that runs out, ends with exit 75 and keeps the job's place for the same line run again; `ls` with no path, and `cat`, `grep`, `jq`, `sed` or `python3` with nothing named to read; `pkill -f`, and `pgrep -f` anywhere but a listing; a pattern option left unquoted; a `while` or `until` loop that sleeps with no bound; and a removal through an unguarded variable or a `$(…)`. What the hook cannot read stays yours:
+The shell a job runs in is zsh, and every command is a fresh `zsh -c` whose command line is that command's text and whose standard input is closed by the tool hook, so a command left to read it ends at once, and `rg` given no path searches the working directory. The same hook puts a command the platform's list names as one that always runs long — the close, the change's check, the whole suite, the web console's typecheck or build, a `git push`, the question to a supervisor, a testbed run — into the background as the call is written, so no job waits on one. The tool hook refuses, with the way to write each, the habits that cost a job its work: a heavy test or build command — `cargo test` or `build`, `npm test`, a `bun test` over several files, a browser test — started outside the machine's one queue for them, which the refusal answers with the whole command written after the testbed's run verb, and which, on a wait that runs out, ends with exit 75 and keeps the job's place for the same line run again; `ls` with no path, and `cat`, `grep`, `jq`, `sed` or `python3` with nothing named to read; `pkill -f`, and `pgrep -f` anywhere but a listing; a pattern option left unquoted; a `while` or `until` loop that sleeps with no bound; and a removal through an unguarded variable or a `$(…)`. What the hook cannot read stays yours:
 
-- **A command is waited on until it ends.** The Bash tool's wait is set to the largest it takes,
-  2147483647 ms, so a call that names no `timeout` waits for its command however long it runs. Where the
-  tool hook asks a long command for a `timeout`, give it that largest one. The call clock cuts a call in
-  the foreground whose processes burn nothing here, start nothing and write nothing for five minutes, and
-  what it counts as written is what reaches a file: a command piped into `tail` or `grep` writes nothing
-  until it ends. A check, a close and a testbed run say where they stand at least once a minute while they
-  wait on another machine, on a lock or on the testbed's line, so the clock leaves them running in the
-  foreground with their output going to the call or to a file. A command you put in the
-  background, or one whose call named a shorter `timeout`, runs on as a background task. Nothing that depends on it starts until it has ended: no
-  commit while its tests run, no close while the push does. A task is stopped with `TaskStop` only where you no longer need what it
-  does, never because it has run long or gone quiet; a quiet task is still working until its process
-  ends.
+- **Every shell call is cut at the wait the platform gives it.** A call still running past it — five
+  seconds, or the shorter `timeout` the call names — is answered as moved to the background, its whole
+  output written to the file the answer names, and the command runs on to its end. What to do then is the
+  standing rule's 「While a command runs alongside」: the job's other work in this turn, or the turn ended
+  to rest on the notice. The call clock cuts a call whose processes burn nothing here, start nothing and
+  write nothing for five minutes, and what it counts as written is what reaches a file: a command piped
+  into `tail` or `grep` writes nothing until it ends. A check, a close and a testbed run say where they
+  stand at least once a minute while they wait on another machine, on a lock or on the testbed's line, so
+  the clock leaves them running with their output going to a file. Nothing that depends on a command moved
+  to the background starts before its notice has been read: no commit while its tests run, no close while
+  the push does. A task is stopped with `TaskStop` only where you no longer need what it does, never
+  because it has run long or gone quiet; a quiet task is still working until its process ends.
 - **A read is asked for at the size of the answer, not the size of the file.** What a tool returns
   stays in the session for the rest of the run, and reading is most of it. So head or range a long
   file rather than `cat` it, and read the range the answer is in rather than the file it is in; ask

@@ -308,7 +308,9 @@
   bundles and a skill the skills repository gains reaches the next job after the next deployment; the copy a checkout of this repository carries stands for a tree no deployment placed — and
   the settings the run is
   held to — which is also where the Bash tool's wait for a job's command is set, its default and its
-  most both the largest the program takes, so a command is waited on until it ends, and where the hook
+  most both the largest the program takes, though every foreground call is cut at the window the line's launch
+  carries and the command goes on in the background past it (「A shell command is moved to the background in
+  seconds」 below), and where the hook
   stands that reads every shell command a job runs
   before it runs and refuses one that would open a Claude Code session or write into the CLI's
   session records until the job has said what for with `bmo-agency live-claude --purpose`,
@@ -568,6 +570,17 @@
     but it is part of the command a pane's program was started with, so the change starts each
     supervisor's resident program again on `--resume` of its own session at its next turn, and a run
     of a role started after it is another command and opens its own session.
+
+- **A shell command is moved to the background in seconds.** `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS=5000` is
+  among the variables every line sets: it is the window after which the program moves a shell command of a
+  session's main agent into that program's own background, where the command runs to its end and its notice
+  wakes the program in the same job or round (docs/agent-control.md, 「A command runs alongside the turn」). No
+  agent of the system's holds a turn waiting on a command that runs for minutes: the commands known to run that
+  long are sent there before they start (`policy/alongside-commands.toml`;
+  docs/live-claude-guard.md, 「The same hook sends the commands that run alongside into the background」). The
+  value is one for every line and every role rather than one per role, and a line handed no value keeps the
+  program's own window; the program reads it for a session's main agent alone, and the calls a co-agent of the
+  program opens keep the window the program fixes itself.
 
 ## What a line carries
 

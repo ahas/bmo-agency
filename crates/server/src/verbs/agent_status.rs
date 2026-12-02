@@ -24,6 +24,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, control_token};
+use crate::command_reading::alongside;
 use crate::command_reading::job_guard::{
   FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_refusal, supervisor_refusal,
 };
@@ -295,8 +296,9 @@ pub struct Refuses {
 
 /// The shell hook's answer to a PreToolUse call: where `refuses` asks it, a refusal of a command that starts
 /// Claude Code in any form the job guard reads one; otherwise a shell call as it came, its command behind the
-/// line that closes the shell's standard input, and nothing for any other call. Input it cannot read lets the
-/// call through as it is: one hook failing must not stop every call the agent makes.
+/// line that closes the shell's standard input and, where the command is one that runs alongside its turn,
+/// asked to run in the background; and nothing for any other call. Input it cannot read lets the call through as
+/// it is: one hook failing must not stop every call the agent makes.
 pub fn shell_guard(input: &str, refuses: Refuses) -> Option<String> {
   let input = hook_input(input).ok()?;
   let command = input.command.filter(|_| input.tool == "Bash")?;
@@ -307,7 +309,7 @@ pub fn shell_guard(input: &str, refuses: Refuses) -> Option<String> {
     return Some(hook_refusal(&refused));
   }
 
-  Some(closed_input(input.given, &command))
+  Some(rewritten_call(input.given, &command))
 }
 
 /// The shell hook's answer to a PreToolUse call, the job guard first where `refuses` asks it: its refusal of a
@@ -355,12 +357,18 @@ pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl Jo
   shell_guard(input, refuses)
 }
 
-// The call's whole input again, its command behind the line that closes the shell's standard input, as the
-// program takes a rewritten call: the whole input replaces the one it had. A command that already opens on
-// the line is left as it is.
-fn closed_input(mut given: serde_json::Map<String, Value>, command: &str) -> String {
+// The call's whole input again, as the program takes a rewritten call: the whole input replaces the one it had.
+// Its command stands behind the line that closes the shell's standard input, and a command the owner's list
+// names as one that runs alongside its turn is asked to run in the background at once, whatever the call named
+// (docs/agent-control.md, 「A command runs alongside the turn」). A command that already opens on the closing
+// line is left as it is.
+fn rewritten_call(mut given: serde_json::Map<String, Value>, command: &str) -> String {
   if command.lines().next().map(str::trim) != Some(CLOSED_INPUT) {
     given.insert("command".to_owned(), Value::String(format!("{CLOSED_INPUT}\n{command}")));
+  }
+
+  if alongside::runs_alongside(command) {
+    given.insert("run_in_background".to_owned(), Value::Bool(true));
   }
 
   json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "updatedInput": given } }).to_string()

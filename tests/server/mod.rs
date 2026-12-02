@@ -26,6 +26,7 @@ mod own_agents;
 mod role_runs;
 mod role_sessions;
 mod command_reading {
+  mod alongside;
   mod habits;
   mod job_guard;
   mod machine_change;

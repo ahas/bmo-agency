@@ -168,25 +168,31 @@ says, and every subagent a job's program opens and every line the owner types in
   checkout stands at the umbrella's root the same way: its services are folders below it, reached by
   path, and the checkout block of the item's words names the folder this job's work belongs in.
 
-## While something long runs
+## While a command runs alongside
 
-- **Never sit idle on a long command.** Whatever the role, the work that does not hang on a check's, a
-  test's, a build's, a research run's or a deployment's result is done while it runs: the documents, the
-  lessons, the report's draft, the next step's reading. Its result is then read: a failure is fixed and the
-  command started again, a pass goes on. A check that ended as hung, failed or was killed has ended.
-- **A long run waits in the background, never in the foreground.** A run longer than a couple of minutes is
-  started in the background; once nothing else is left to do, the turn ends, and the run's notice wakes the
-  job in the same session to read what it gave. No foreground call waits on it, a loop of sleeps and polls
-  least of all: a call in the foreground holds the turn, so the words the owner or the supervisor add to the
-  item reach the job only once it ends. The guard refuses such a wait. A helper no longer needed — a dev
-  server, a stand-in — is stopped before the turn ends, since the job waits on whatever is left running.
+- **A shell command is cut short in seconds and goes on in the background.** A call still running past the wait
+  the platform's setting gives it answers that the command moved to the background, naming its task and the
+  file its whole output is written to, and the command keeps going to its end. A command the same setting
+  names as one that always runs long — the change's check, the close, the whole suite, a run of the testbed, a
+  push, the question to a supervisor — is put there as the call is written, before it starts. Either way the
+  command's notice wakes this same session, in this same job, to read what it gave.
+- **Then there are two ways to go on, and no third.** With work of this job that does not hang on the result,
+  do it in the same turn, whatever the role: the next part of the change, the documents, the lessons, the
+  report's draft, the next step's reading. With nothing of this job left to do, end the turn and rest on the
+  notice: the job waits, the agent shows free, and the queue lets another job in on it meanwhile. Never a third
+  way — no reading its output file over and over, no loop of sleeps, no turn held open waiting.
+- **Nothing that depends on a moved command starts before its notice has been read:** no commit while its tests
+  run, no close while the push does. Its result is read once it has ended: a failure is fixed and the command
+  started again, a pass goes on. A check that ended as hung, failed or was killed has ended. A helper no longer
+  needed — a dev server, a stand-in — is stopped before the turn ends, since the job's round waits on whatever
+  is left running.
 - **One verb waits when waiting is the work.** `bmo wait` waits on what the platform can see: a run
   queued on this machine (`bmo wait run <id>`), a delegated agency run (`bmo wait agent <run-id>`), a line
   arriving in a log (`bmo wait log <file> [for <text>]`), or a process the job started ending
   (`bmo wait process <pid>`). Each takes `--timeout`; a wait that runs out ends with code 75 and says what
-  still stands, which means not yet, never failure. Its `--help` names the forms. It is the waiting call:
-  where the job itself must wait inside its own turn, it waits with this, not with a sleep loop or a poll
-  list the guard refuses.
+  still stands, which means not yet, never failure. Its `--help` names the forms. It is a command like any
+  other, so it too is put in the background at the cut and its notice wakes the job: where the job must wait
+  for such a thing, it says so with this verb, not with a sleep loop or a poll the guard refuses.
 
 - **Failures that pile up stop the run.** Where the first files or cases of a run fail the same way, the run
   is stopped, their common cause found and fixed, and only what failed is run again; a run is never waited

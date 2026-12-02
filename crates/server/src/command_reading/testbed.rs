@@ -33,6 +33,6 @@ pub fn testbed_refusal(classified: &Classified) -> Option<String> {
   let instead = classified.instead.as_deref().unwrap_or("the testbed's own run");
 
   Some(format!(
-    "refused: {words}{claims} is a heavy command, and a job runs a heavy command in the testbed, which waits for the machine's turn. Run instead, naming no timeout or the largest, 2147483647: {instead} (docs/live-claude-guard.md, 「The same hook sends a heavy command to the testbed」)"
+    "refused: {words}{claims} is a heavy command, and a job runs a heavy command in the testbed, which waits for the machine's turn. Run instead: {instead} (docs/live-claude-guard.md, 「The same hook sends a heavy command to the testbed」)"
   ))
 }

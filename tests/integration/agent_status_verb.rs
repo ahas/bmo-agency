@@ -616,6 +616,27 @@ fn the_shell_hook_closes_every_command_s_standard_input_and_keeps_the_rest_of_th
   assert_eq!(rewritten("ls -la .", true)["command"], format!("{CLOSED_INPUT}\nls -la ."));
 }
 
+/// sends a command the owner's list names as one that runs alongside its turn into the background as the call
+/// is written, whatever the call named, and leaves every other call where the agent put it
+#[test]
+fn the_shell_hook_sends_the_commands_that_run_alongside_into_the_background() {
+  for command in [
+    "bmo check --since main",
+    "bmo job close",
+    "git -C /tmp/x push origin work/1",
+    "bmo testbed run -- cargo test",
+  ] {
+    let call = rewritten(command, true);
+
+    assert_eq!(call["run_in_background"], true, "{command}");
+    assert_eq!(call["command"], format!("{CLOSED_INPUT}\n{command}"), "{command}");
+  }
+
+  for command in ["ls -la .", "bmo testbed status", "bun test a.test.ts", "git status"] {
+    assert_eq!(rewritten(command, true)["run_in_background"], false, "{command}");
+  }
+}
+
 /// a reader given nothing to read ends at once under the rewritten command, though the shell itself stands
 /// on an input nothing ever writes to or closes, as the program's shell does where it reads a redirection
 #[test]

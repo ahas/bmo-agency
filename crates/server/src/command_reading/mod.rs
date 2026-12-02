@@ -1,9 +1,11 @@
 //! The reading of a shell command an agent's program is about to run (docs/live-claude-guard.md;
 //! docs/agents.md, 「No print mode」): the words it runs, read the way a POSIX shell splits them by a
-//! maintained shell parser, the programs it starts, and whether one of them is the Claude Code CLI or
+//! maintained shell parser, the programs it starts, whether one of them is a command the turn runs alongside,
+//! and whether one of them is the Claude Code CLI or
 //! writes into its session records; the job guard's readings of a job's command; and the hook's input it is
 //! handed and the refusal it answers with.
 
+pub mod alongside;
 pub mod habits;
 pub mod job_guard;
 pub mod machine_change;
@@ -20,7 +22,8 @@ use serde_json::{Map, Value, json};
 /// What the Bash tool call around the command asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ShellCall {
-  pub timeout_ms: Option<u64>,
+  /// Whether the call already asked to run in the background, which is the one thing the guard reads: a call
+  /// that did is never sent there twice, and never held to the wait one in the foreground is.
   pub background: bool,
 }
 
@@ -47,7 +50,6 @@ pub fn hook_input(text: &str) -> Result<HookInput, String> {
     command: text_of(given.get("command")),
     path: text_of(given.get("file_path")).or_else(|| text_of(given.get("notebook_path"))),
     call: ShellCall {
-      timeout_ms: given.get("timeout").and_then(Value::as_u64),
       background: given.get("run_in_background") == Some(&Value::Bool(true)),
     },
     cwd: text_of(parsed.get("cwd")).filter(|cwd| cwd.starts_with('/')),

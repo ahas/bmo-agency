@@ -1147,6 +1147,32 @@ The owner's words:
   waited on a person, or why they did not go in. A job's report ends with the same, read off its log, so a
   person reading what the job came to also reads what it was told while it ran.
 
+### A command runs alongside the turn
+
+- **A shell command that outlives the short wait the line's program gives it is moved into that program's own
+  background and runs on.** Claude Code cuts every foreground shell call of a session's main agent at the wait
+  its launch carries, which is five seconds for every line agency starts
+  (`policy/providers/claude-code.toml`, `launch.variables`); the call is answered as moved, naming its task and
+  the file its whole output is written to, and the command is left to its end. A call naming a shorter wait of
+  its own is cut at that wait, and the program holds no cut shorter than two seconds. The window reaches a
+  session's main agent's calls alone: the calls a co-agent of the program opens keep the window the program
+  gives them, which it fixes itself.
+- **The commands known to run past any such wait are sent there before they start.**
+  `policy/alongside-commands.toml` names them by their words and, beside them, the verbs of those same programs
+  that answer at once and are left in the foreground; the shell hook of every line rewrites a matching call as
+  one asked to run in the background, whatever the call named (`docs/live-claude-guard.md`, 「The same hook
+  sends the commands that run alongside into the background」). No command stands in the code, and no role picks
+  its own list: every line's hook reads the one list.
+- **Then the turn has two ways to go on, and no third.** It does the work that does not hang on the result, or
+  it ends and rests on the command's notice, which wakes the same program in the same job or round; a job
+  resting so leaves its agent free for another job (`docs/role-agents.md`, 「When an agent is busy」). Reading a
+  running command's output file again and again, sleeping between looks, and holding a turn open to wait are
+  the third ways, and the shell guard refuses a wait built out of sleeps
+  (`docs/live-claude-guard.md`, 「The same hook refuses the shell habits that stall a job」).
+- **What depends on a moved command waits for its notice.** A job that moved its check or its tests commits
+  nothing until the notice has been read. The resting is a wait the round's watch reads, not an end: a round is
+  not over while a shell it moved is still going (「Words that arrive while a turn is working」).
+
 ### Background work on a line that carries it apart
 
 A line declares in `policy/run-lines.toml` whether its program's own background work is carried apart

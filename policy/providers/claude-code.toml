@@ -32,9 +32,12 @@ suffix = "-cc.json"
 # The variables every line of it sets for its part: git's status kept out of the prompt; the
 # next-prompt suggestion and the away recap, which each fork the session and read its whole context out
 # of the cache for nobody, switched off ("1" turns one back on); the program's own memory, which no
-# agent agency runs writes, switched off; and the skills the program bundles, which no role declares,
-# switched off (docs/launch-lines.md, 「The CLI's own skills and plugins are switched off on every line」).
-variables = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = "1", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "0", CLAUDE_CODE_ENABLE_AWAY_SUMMARY = "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS = "1" }
+# agent agency runs writes, switched off; the skills the program bundles, which no role declares,
+# switched off (docs/launch-lines.md, 「The CLI's own skills and plugins are switched off on every line」);
+# and the wait after which the program moves a shell command of its main agent into its own background
+# (docs/agent-control.md, 「A command runs alongside the turn」), which the program holds to two seconds at
+# the least.
+variables = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = "1", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "0", CLAUDE_CODE_ENABLE_AWAY_SUMMARY = "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS = "1", CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS = "5000" }
 # The program's own subagent types, each denied by name as Agent(<type>) on a line whose carries do not keep it
 # (docs/launch-lines.md, 「What a line carries」).
 agent_types = ["claude", "claude-code-guide", "Explore", "general-purpose", "Plan", "statusline-setup"]

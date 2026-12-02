@@ -310,14 +310,15 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
     review move hands it a rework or its next stage and it runs again (`docs/job-review.md`);
   - resting on its own background work: its program has ended its turn and rests, and its round waits only for
     the notice of work the turn left running in the background — a long test run, a subagent, a workflow, a
-    wait on a deployment — which wakes the program in the same job (`docs/agent-control.md`, 「Words that arrive
+    wait on a deployment, a shell command the program moved there when the cut came (「A command runs alongside
+    the turn」) — which wakes the program in the same job (`docs/agent-control.md`, 「Words that arrive
     while a turn is working」). The round's own watch says so as it reads the pane, a live turn's and one a
     server restart picked up alike, so the job rests from the look the program is found resting with such work
     still to come until the look it is found working again;
-  - in a shell command: every call its turn has open waits on a shell command in the foreground — its check,
-    its tests, a build, its close, a poll of a deploy tree's record — and none waits on a subagent or any other
-    tool. Nothing of the job asks the model until the command answers, however long it runs and whatever line
-    of the testbed's it waits in. The calls are read as the call clock reads them (`docs/agent-control.md`, 「A
+  - in a shell command: every call its turn has open waits on a shell command the program still holds in the
+    foreground — one that answers within the cut, or one the program is left no way to move — and none waits on
+    a subagent or any other tool. Nothing of the job asks the model until the command answers, however long it
+    runs and whatever line of the testbed's it waits in. The calls are read as the call clock reads them (`docs/agent-control.md`, 「A
     run's tool calls are held to a clock」): a call whose input names a shell command is one, and a subagent's
     own calls are not the turn's.
 

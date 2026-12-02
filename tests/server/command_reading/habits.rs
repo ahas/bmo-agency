@@ -68,59 +68,6 @@ fn a_reader_named_nothing_to_read_is_refused() {
   }
 }
 
-// A known long command is refused where the call names a wait shorter than it runs for; naming none waits until
-// it ends, and so does a wait that covers it or the background.
-#[test]
-fn a_known_long_command_with_a_short_wait_asked_for() {
-  let asked = |timeout_ms: Option<u64>, background: bool| ShellCall {
-    timeout_ms,
-    background,
-  };
-
-  for command in [
-    "~/.local/share/bmo-testbed/deploy/bin/bmo check a.ts",
-    "bmo check --since main",
-    "bmo job close --then 'x'",
-    "bmo-job job close --then 'x'",
-    "bmo job ask --question 'x'",
-    "bmo test suite --since main",
-    "bmo test full",
-    "bmo cargo test -p x",
-    "bun test",
-    "bun test --parallel",
-    "bmo testbed run -- cargo test",
-    "bmo-testbed run -- bun test a.test.ts b.test.ts",
-    "bmo-testbed cargo test -p x",
-    "git push",
-    "git -C /tmp/x push origin work/1",
-    "cd client && bunx nuxi typecheck",
-    "cd client && bun run build",
-    "bunx vue-tsc --noEmit",
-  ] {
-    assert!(
-      habit_refusal(command, asked(Some(120_000), false))
-        .is_some_and(|refused| refused.contains("runs for minutes")),
-      "{command}"
-    );
-    assert_eq!(habit_refusal(command, asked(None, false)), None, "{command}");
-    assert_eq!(habit_refusal(command, asked(Some(LONG_COMMAND_WAIT_MS), false)), None, "{command}");
-    assert_eq!(habit_refusal(command, asked(Some(1_000), true)), None, "{command}");
-  }
-
-  for command in [
-    "bun test --parallel tests/packages/a.test.ts",
-    "git status",
-    "git log --oneline -5",
-    "bunx tsc --noEmit",
-    "bmo testbed status",
-    "bmo-testbed status --json",
-    "bmo-testbed classify --json 'cargo test'",
-    "bmo job --help",
-  ] {
-    assert_eq!(habit_refusal(command, asked(Some(1_000), false)), None, "{command}");
-  }
-}
-
 #[test]
 fn a_push_onto_main_is_refused_and_one_onto_the_job_s_branch_is_not() {
   for command in [
@@ -271,8 +218,8 @@ fn a_heredoc_body_is_text_not_commands() {
 }
 
 #[test]
-fn a_long_wait_held_in_the_foreground_is_refused_and_one_in_the_background_passes() {
-  // The wait a job held its turn on for well over an hour, and the other long waits of its kind.
+fn a_wait_built_out_of_sleeps_is_refused_and_one_in_the_background_passes() {
+  // The wait a job built out of sleeps, and the other long waits of its kind.
   for command in [
     "S=/tmp/x; for i in {1..400}; do n=$(wc -l < $S/summary.txt); (( n >= 118 )) && break; sleep 15; done; wc -l < $S/summary.txt",
     "for i in {1..60}; do rg -q ready log && break; sleep 10; done",
@@ -282,17 +229,14 @@ fn a_long_wait_held_in_the_foreground_is_refused_and_one_in_the_background_passe
     assert!(habit(command).is_some_and(|refused| refused.contains("run_in_background")), "{command}");
   }
 
-  let background = ShellCall {
-    timeout_ms: None,
-    background: true,
-  };
+  let background = ShellCall { background: true };
 
   assert_eq!(
     habit_refusal("for i in {1..400}; do test -f done && break; sleep 15; done", background),
     None
   );
 
-  // A short wait stands in the foreground as before.
+  // A wait of a couple of minutes is the agent's own to hold in the foreground.
   for command in [
     "for i in {1..30}; do test -f done && break; sleep 2; done",
     "for i in {1..20}; do curl -s x && break; sleep 6; done",

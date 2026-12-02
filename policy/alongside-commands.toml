@@ -1,0 +1,50 @@
+# The shell commands a turn runs alongside itself (docs/agent-control.md, 「A command runs alongside the turn」;
+# docs/live-claude-guard.md, 「The same hook sends the commands that run alongside into the background」): the
+# shell hook of every Claude Code line puts a Bash call naming one of these into the background as the call is
+# written, without waiting for the cut every other command goes to the background at, so nothing waits on it.
+# Read by that hook alone.
+
+# A pattern is a command's own words in the order the line holds them, its program first, as `bmo job close`.
+# The hook reads the line the way it reads every command it judges — each program past its runners and
+# assignments, its arguments, every option word dropped — and a pattern holds where its words stand, in that
+# order, among the words of one command of the line. So a pattern names a run and takes no account of the
+# arguments after it or of the options between its words, and a command wrapped in another — a run of the
+# testbed, a script a shell starts — is held to by the pattern naming the wrapper and by the one naming the run
+# inside it. The owner edits these lists; no command is named in the code.
+
+# Each command known to run for minutes: the change's check with the builds and tests it runs, the close with
+# its suite and its push, the question to a supervisor, which waits for an answer, the whole suite, a run of the
+# testbed, which waits its turn on the machine besides running, the console's own long steps, and a push to a
+# remote. A command that may answer at once is left out, since the cut moves it anyway where it does not.
+alongside = [
+  "bmo check",
+  "bmo cargo",
+  "bmo job close",
+  "bmo-job job close",
+  "bmo job ask",
+  "bmo-job job ask",
+  "bmo test suite",
+  "bmo test full",
+  "bmo testbed",
+  "bmo-testbed",
+  "bun run typecheck",
+  "bun run build",
+  "bun run generate",
+  "nuxi typecheck",
+  "nuxi build",
+  "nuxi generate",
+  "nuxt typecheck",
+  "nuxt build",
+  "nuxt generate",
+  "vue-tsc",
+  "git push",
+]
+
+# Each command that answers at once, read before the rest: a line naming one of these stays in the foreground,
+# where its answer comes back in the call. These are the verbs of the long-running entries that wait on nothing.
+at_once = [
+  "bmo testbed status",
+  "bmo testbed classify",
+  "bmo-testbed status",
+  "bmo-testbed classify",
+]

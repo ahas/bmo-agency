@@ -237,7 +237,8 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **What it does:** agency's verb `agent-status shell` is a `PreToolUse` hook on the shell of every
   Claude Code program agency starts on the worker or the chat line: a job's, a role's run, a co-work
   branch's and a supervisor's, and the subagents each opens. Every Bash call goes to the tool rewritten
-  with `exec </dev/null` on a line of its own ahead of the command, the rest of the call as it was. The
+  with `exec </dev/null` on a line of its own ahead of the command, the rest of the call as it was, and with the call asked to run in the
+  background where its command is one that runs alongside the turn (below). The
   shell's own standard input is then `/dev/null` for everything the command runs, a part sent to the
   background included, and a reader given nothing ends at once: `cat` or `grep` reads an empty input,
   and `rg` given no path searches the working directory, as it does from a terminal. A pipe, a
@@ -250,13 +251,33 @@ This is what the hook does on every line, whether or not it judges as the job gu
   the calls it takes. A run in a
   pane of its own on a line that holds no stops, and a runner line's program, which is handed no settings,
   hold no such hook.
-- **The tool's wait does not end such a command.** The worker's settings set the tool's wait, the
-  default and the most a call may ask, to the largest the program takes, so a call that names no
-  `timeout` waits for its command to end. A call that names a shorter one has the tool move the command
-  to a background task past it, where it runs on. So closing the input is what ends a reader's wait,
+- **The tool's wait does not end such a command either.** Every foreground shell call is cut at the
+  wait the line's launch carries, five seconds on every line agency starts, and the command goes on in
+  a background task past it (`docs/agent-control.md`, 「A command runs alongside the turn」); a call
+  naming a shorter wait of its own is cut at that. So closing the input is what ends a reader's wait,
   and where a reader still waits, the call clock stops it (`docs/agent-control.md`, 「A run's tool calls
   are held to a clock」).
 - **When the hook cannot run,** the command goes to the tool as written.
+
+## The same hook sends the commands that run alongside into the background
+
+- **Why:** a command that runs for minutes carries nothing an agent can act on while it runs, and a turn held
+  open on one keeps the job, its agent and its checkout from work the queue could use. Such a command is put in
+  the program's own background before it starts, and the turn goes on with what does not hang on its result, or
+  ends and rests on its notice (`docs/agent-control.md`, 「A command runs alongside the turn」).
+- **What it sends:** the entries of `policy/alongside-commands.toml`, which the owner edits and the code names
+  none of. Each entry is one command's words in the order a line holds them, its program first. The hook reads
+  the line the way it reads every command it judges — each program past its runners and assignments, its
+  arguments, every option word dropped — and an entry holds where its words stand, in that order, among the
+  words of one command of the line, so an entry names a run and takes no account of the arguments after it or of
+  the options between its words. An entry of the `at_once` list beside it, naming the verbs that answer at once,
+  leaves its command in the foreground.
+- **How:** the same rewritten call that closes the standard input carries the ask to run in the background,
+  whatever the call named. The command then runs as any background task: its whole output is written to the file
+  the answer names, and its notice wakes the program in the same job or round to read what it gave.
+- **Every line reads the one list:** a job's, a role's run's and a supervisor's alike, since this hook stands on
+  every Claude Code program agency starts. The cut's window belongs to a session's main agent alone; a co-agent
+  of the program opens its calls on the window the program fixes for them.
 
 ## The same hook refuses the shell habits that stall a job
 
@@ -268,13 +289,6 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **What it refuses**, read the way the shell splits the command — behind assignments and runners,
   inside `bash -c`, `zsh -c`, `eval` and command substitutions, and never inside a heredoc body,
   which is text:
-  - **A known long command with a short wait asked for.** The close (`bmo job close`), the check of a
-    change (`bmo check`) and the testbed's cargo verb, the whole suite (`bmo test suite`, `bmo test full`,
-    or `bun test` with no file), the web console's typecheck or build, asking the owner (`bmo job ask`), a
-    testbed run (any verb of the testbed but its status and its classify) and `git push`, in a Bash call
-    that names a `timeout` under five minutes and does not run in the background. Past its wait the tool
-    moves the command to the background and answers at once, so what depends on it would start before it
-    ends. A call that names no `timeout` waits until the command ends (below), and is let through.
   - **A reader named nothing to read.** `ls` or `eza` given no path, and `cat`, `head`, `tail`,
     `wc`, `sort`, `grep` (not recursive), `sed`, `jq` (not `-n`), `python3`, `tr` and `xargs` given
     nothing to read, where neither a pipe, a redirect, a heredoc, a here-string nor a `while` loop's
@@ -295,18 +309,18 @@ This is what the hook does on every line, whether or not it judges as the job gu
     `rg` searches directories recursively by itself; the refusal gives the command without the `r`.
   - **A sleeping wait with no bound.** A `while` or `until` loop in a command that also sleeps,
     unless the loop runs under `timeout`.
-  - **A long wait held in the foreground.** In a call that does not run in the background, a `for` loop over a
-    range whose turns times its longest `sleep` pass two minutes, or a single `sleep` past two minutes. A call
-    in the foreground holds the job's turn for as long as it waits: the words the owner or the supervisor add to
-    the item reach the job only once it ends, so a wait on a long run is a call in the background
-    (`run_in_background`) whose end comes back on its own, and the work goes on meanwhile.
+  - **A long wait built out of sleeps.** In a call that does not run in the background, a `for` loop
+    over a range whose turns times its longest `sleep` pass two minutes, or a single `sleep` past two
+    minutes. Past the cut such a wait goes on in the background, where the job's round stays open over
+    it and every look at its output is a turn spent on a wait; the wait on a long run is asked of the
+    background directly (`run_in_background`) instead, and the work goes on meanwhile.
   - **A `timeout` that only asks.** A `timeout` before a program that names no kill after its signal (`-k`
     or `--kill-after`, attached or as the next word) and whose signal is not `KILL`: a program that ignores
     the ask runs on past it, and the call waits on it with no end. The refusal gives
     `timeout -k 10 <secs> <command>`.
-- **What it lets through:** the same commands with a path, a file, a redirect, a quoted pattern, no
-  `timeout` or a covering one, `run_in_background`, `pgrep -af`, a `for` loop of fixed turns waiting two
-  minutes at most, and a loop under `timeout -k 10 <secs> zsh -c '…'`.
+- **What it lets through:** the same commands with a path, a file, a redirect, a quoted pattern,
+  `run_in_background`, `pgrep -af`, a `for` loop of fixed turns waiting two minutes at most, and a loop
+  under `timeout -k 10 <secs> zsh -c '…'`.
 - **Nothing opens it.** Each refusal names what the command would have done and how to write it.
 
 ## The same hook refuses a command that prints a saved value
