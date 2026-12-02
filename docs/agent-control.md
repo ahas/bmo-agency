@@ -3819,7 +3819,7 @@ them run a browser, and whose a place is.
   it: the agents idle now, each with its role and model; the free agents that cannot be used now, each with its
   reason (「An agent that cannot be used now」); and every waiting item in the queue's order, the items of
   a queue giving no lease after them, each with why it does not start — its orderer's own reason first, where it said
-  one with the job service's `todo_wait` or a `defer` decision (the item's `waiting-why` label), else its queue
+  one with the job service's `todo_wait` or by answering a seat's ask `wait` (the item's `waiting-why` label), else its queue
   gives no lease, no checkout agency holds is of its assignee, its role is none agency holds, its `agent` label
   takes no launch, no agent of its role switched on runs its model, no checkout it may go to is free, every agent
   that could take it cannot be used now (naming each with its reason), every agent that could take it is busy
