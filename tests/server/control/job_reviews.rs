@@ -798,8 +798,6 @@ async fn the_live_stage_handed_over_with_nothing_left_to_deploy_stands_at_that_s
   running(&scratch, "worker-a", 44, 84, &["Investigate", "Implement", "Check it once it is live"]).await;
   scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 44"#, vec![]).await;
   agency_server::job_review::reported(&ground, 44, "Implemented, committed and closed.", None).await;
-  review(port, agent, 44, "pass", None).await;
-
   let (status, member) = review(port, agent, 44, "pass", None).await;
 
   assert_eq!(status, 200, "{member}");
@@ -825,7 +823,6 @@ async fn the_live_stage_handed_over_with_nothing_left_to_deploy_stands_at_that_s
 
   assert_eq!(report["stage"], json!(3), "its report is told as the marked stage's: {entries:?}");
 
-  review(port, agent, 44, "pass", None).await;
   let (status, member) = review(port, agent, 44, "pass", None).await;
 
   assert_eq!(status, 200, "{member}");
@@ -872,8 +869,6 @@ async fn the_live_stage_handed_over_after_the_close_s_report_stands_at_that_stag
     .await;
   scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 45"#, vec![]).await;
   agency_server::job_review::reported(&ground, 45, "Implemented and committed.", None).await;
-  review(port, agent, 45, "pass", None).await;
-
   let (status, member) = review(port, agent, 45, "pass", None).await;
 
   assert_eq!(status, 200, "{member}");
@@ -897,8 +892,6 @@ async fn the_live_stage_handed_over_after_the_close_s_report_stands_at_that_stag
     .await;
   agency_server::job_review::reported(&ground, 45, "Merged; the batch deployment took it live.", None)
     .await;
-  review(port, agent, 45, "pass", None).await;
-
   let (status, member) = review(port, agent, 45, "pass", None).await;
 
   assert_eq!(status, 200, "{member}");
@@ -916,8 +909,6 @@ async fn the_live_stage_handed_over_after_the_close_s_report_stands_at_that_stag
     )
     .await;
   agency_server::job_review::reported(&ground, 45, "Checked it live; nothing waits.", None).await;
-  review(port, agent, 45, "pass", None).await;
-
   let (status, member) = review(port, agent, 45, "pass", None).await;
 
   assert_eq!(status, 200, "{member}");
@@ -930,7 +921,6 @@ async fn the_live_stage_handed_over_after_the_close_s_report_stands_at_that_stag
   until_state(port, 45, "stopped").await;
   turn_marks::ended(agent, "run-b1");
 }
-
 
 // A plan of one stage that marks that stage for the live system is held the same way: the record says whether
 // anything waits to go live, the stage goes out once the deployment is read, its report is told as that stage's,
@@ -961,8 +951,6 @@ async fn a_one_stage_plan_marked_live_hands_its_stage_once_and_ends_on_its_repor
     .insert(86, json!({ "state": "saved", "liveStage": 1 }));
   running(&scratch, "worker-s", 46, 86, &["Implement, close and check it once it is live"]).await;
   agency_server::job_review::reported(&ground, 46, "Implemented, committed and closed.", None).await;
-  review(port, agent, 46, "pass", None).await;
-
   let (status, member) = review(port, agent, 46, "pass", None).await;
 
   assert_eq!(status, 200, "{member}");
@@ -996,7 +984,6 @@ async fn a_one_stage_plan_marked_live_hands_its_stage_once_and_ends_on_its_repor
 
   assert_eq!(report["stage"], json!(1), "its report is told as the marked stage's: {entries:?}");
 
-  review(port, agent, 46, "pass", None).await;
   let (status, member) = review(port, agent, 46, "pass", None).await;
 
   assert_eq!(status, 200, "{member}");
