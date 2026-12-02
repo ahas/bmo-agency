@@ -1425,13 +1425,18 @@ async fn live_owed(
 }
 
 /// Hands over the stage that works on the live system, said to be the review's own turn and told that the
-/// item's commits stand live.
+/// item's commits stand live. The job's row is brought to that stage by the same writing, since its stage column
+/// is what says which stage is under way (docs/api.md, 「assignments and jobs」): the examination reads it from
+/// there again when this stage's report passes, and a row left at the stage before would hand this one over again
+/// instead of going on.
 async fn live_turn(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
   id: i64,
   standing: &mut Standing,
 ) -> Result<(), Refused> {
+  // The stage the turn works stands on the row before this is called: the waiting writing set it there with the
+  // wait, and the examination that reached the mark sets it before handing the turn.
   let stage = standing.stage.unwrap_or_default();
   let words = fill_marks(
     &JOB_REVIEW.live_turn,
@@ -1444,8 +1449,8 @@ async fn live_turn(
 
   run(
     &ground.db,
-    r#"UPDATE "jobs" SET "review_waits" = NULL, "review_round" = 1 WHERE "id" = $1"#,
-    vec![id.into()],
+    r#"UPDATE "jobs" SET "review_stage" = $2, "review_waits" = NULL, "review_round" = 1 WHERE "id" = $1"#,
+    vec![id.into(), stage.into()],
   )
   .await?;
   standing.waits = None;
