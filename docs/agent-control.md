@@ -3732,6 +3732,21 @@ them run a browser, and whose a place is.
   once are shared, and what work is never given to which seat are the supervisor's, applied in the answer. The
   code knows the order, the conditions above, and nothing else.
 
+### A seat a wait names itself asks for nothing
+
+- **A `wait` naming the seat that asked holds that seat off.** Where the answer names `@<seat>` and that seat's
+  own job stands on the item, the seat takes nothing until the job it holds ends: it asks for no further item, and
+  no other seat is asked in its place while the job stands. The items behind keep their place in the order with no
+  wait written on them — the queue simply has no seat free to ask for them — and nothing is refused or held.
+- **What ends it is the end of the job,** not the answer: the seat asks again once its job has ended, failed or
+  been stopped, and a restart of agency changes nothing, because the standing is read off the jobs the store holds
+  and the `waiting-for` label the item carries. An answer naming some other seat holds nothing off: that wait
+  belongs to the item, and any seat free of its place may ask for the items behind it.
+- **The ask says so in its own words,** and the seat's row of the item says the whole reason at once: what the
+  `waiting-for` label waits for, in the form `@<seat>` the answer gave, and the `waiting-why` reason written under
+  it. One reading words both the ask and the row, so a supervisor is never told two different things about one
+  wait.
+
 ### A kept answer is carried out when the block has passed
 
 - **A `start` stopped only by the machine's room or a checkout still at work is kept, not refused.** Those two

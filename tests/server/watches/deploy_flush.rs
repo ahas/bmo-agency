@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use agency_server::queue::settings;
-use agency_server::watches::deploy_flush::{Deployments, LAST_KEY, flush};
+use agency_server::watches::deploy_flush::{Deployments, LAST_KEY, flush, follow};
 use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 
@@ -469,4 +469,222 @@ async fn a_commit_still_waiting_past_the_stale_minutes_is_told_once_with_why_it_
   let rooms: Vec<&Value> = first.iter().map(|told| &told["room"]).collect();
 
   assert_eq!(rooms, [&json!(-700), &json!(-700), &Value::Null], "{first:#?}");
+}
+
+/// An item whose change spans repositories, each entry `waiting-batch` in the order the change goes live.
+fn waiting_in_order(id: i64, repositories: &[(&str, &str)]) -> Value {
+  item(
+    id,
+    "leased",
+    json!({
+      "scope": "-700",
+      "closeRecord": repositories
+        .iter()
+        .map(|(repository, commit)| json!({ "repository": repository, "phase": "waiting-batch", "commit": commit }))
+        .collect::<Vec<_>>(),
+    }),
+  )
+}
+
+/// A checkout of `name` with two commits and a deploy root of its own.
+fn named_checkout(path: &Path, root: &Path, name: &str) -> (String, String) {
+  git(&["init", "-q", "-b", "main", &at(path)]);
+  git(&["-C", &at(path), "commit", "-q", "--allow-empty", "-m", "the first"]);
+
+  let first = git(&["-C", &at(path), "rev-parse", "HEAD"]);
+
+  git(&["-C", &at(path), "commit", "-q", "--allow-empty", "-m", "the second"]);
+  std::fs::write(
+    path.join("testbed.toml"),
+    format!("name = \"{name}\"\n\n[deploy]\nroot = \"{}\"\n", at(root)),
+  )
+  .unwrap();
+
+  (first, git(&["-C", &at(path), "rev-parse", "HEAD"]))
+}
+
+#[tokio::test]
+async fn the_next_repository_of_a_change_is_asked_as_the_one_before_it_went_live() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+  let first_place = tempfile::tempdir().unwrap();
+  let first_root = tempfile::tempdir().unwrap();
+  let next_place = tempfile::tempdir().unwrap();
+  let next_root = tempfile::tempdir().unwrap();
+  let (first_base, first_head) = named_checkout(first_place.path(), first_root.path(), "agency");
+  let (_, next_head) = named_checkout(next_place.path(), next_root.path(), "web");
+  let checkouts: BTreeMap<String, PathBuf> = [
+    ("agency".to_owned(), first_place.path().to_path_buf()),
+    ("web".to_owned(), next_place.path().to_path_buf()),
+  ]
+  .into();
+  let deployments = StandIn {
+    mains: [
+      (first_place.path().to_path_buf(), first_head.clone()),
+      (next_place.path().to_path_buf(), next_head.clone()),
+    ]
+    .into(),
+    ..StandIn::default()
+  };
+  let home = Path::new("/nonexistent");
+
+  settings::set(db, LAST_KEY, &T0.to_string()).await.unwrap();
+  // The change's own order: `agency` first, `web` behind it, the base commit of each standing in its record.
+  peers
+    .lock()
+    .unwrap()
+    .items
+    .insert(90, waiting_in_order(90, &[("agency", &first_base), ("web", &first_base)]));
+
+  // The flush begins the change: the first repository is asked for, and the one behind it is held.
+  flush(db, &vars, &checkouts, home, T0 + interval(), minutes(), &deployments)
+    .await
+    .unwrap();
+  assert_eq!(
+    deployments.started(),
+    [(
+      first_place.path().to_path_buf(),
+      first_head.clone(),
+      "Hourly flush of the deploy queue, carrying #90".to_owned()
+    )],
+    "the change goes live in its order"
+  );
+
+  // Its deployment ended live: the short read takes that entry back and asks for the next repository at once,
+  // with no flush minute elapsed.
+  std::fs::write(first_root.path().join("deployed.json"), json!({ "commit": first_head }).to_string())
+    .unwrap();
+  follow(&vars, &checkouts, home, &deployments).await.unwrap();
+
+  assert_eq!(
+    deployments.started(),
+    [(
+      next_place.path().to_path_buf(),
+      next_head.clone(),
+      "Hourly flush of the deploy queue, carrying #90".to_owned()
+    )],
+    "the next repository follows the one that went live, without waiting for the flush"
+  );
+  let stood = peers.lock().unwrap().items[&90]["closeRecord"].clone();
+
+  assert_eq!(
+    stood,
+    json!([{ "repository": "web", "phase": "waiting-batch", "commit": first_base }]),
+    "{stood}"
+  );
+
+  // Nothing is left lived: the same read asks for nothing again.
+  follow(&vars, &checkouts, home, &deployments).await.unwrap();
+  assert!(deployments.started().is_empty(), "an item whose record is empty carries no change on");
+}
+
+#[tokio::test]
+async fn a_deployment_that_failed_holds_the_repositories_after_it_until_a_mend() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+  let failed_place = tempfile::tempdir().unwrap();
+  let failed_root = tempfile::tempdir().unwrap();
+  let next_place = tempfile::tempdir().unwrap();
+  let next_root = tempfile::tempdir().unwrap();
+  let (_, failed_head) = named_checkout(failed_place.path(), failed_root.path(), "agency");
+  let (_, next_head) = named_checkout(next_place.path(), next_root.path(), "web");
+  let checkouts: BTreeMap<String, PathBuf> = [
+    ("agency".to_owned(), failed_place.path().to_path_buf()),
+    ("web".to_owned(), next_place.path().to_path_buf()),
+  ]
+  .into();
+  let mut deployments = StandIn {
+    mains: [
+      (failed_place.path().to_path_buf(), failed_head.clone()),
+      (next_place.path().to_path_buf(), next_head.clone()),
+    ]
+    .into(),
+    ..StandIn::default()
+  };
+  let home = Path::new("/nonexistent");
+  let mut hour = 0;
+  let mut flushed = async |deployments: &StandIn| {
+    hour += 1;
+    flush(db, &vars, &checkouts, home, T0 + hour * interval(), minutes(), deployments)
+      .await
+      .unwrap();
+
+    deployments.started()
+  };
+
+  settings::set(db, LAST_KEY, &T0.to_string()).await.unwrap();
+
+  // The first repository's last run ended failed on the very commit its main stands on.
+  std::fs::write(
+    failed_root.path().join("deploy-progress.json"),
+    json!({
+      "unit": "bmo-deploy-7",
+      "commit": failed_head,
+      "refused": false,
+      "ending": { "outcome": "failed" },
+    })
+    .to_string(),
+  )
+  .unwrap();
+  peers
+    .lock()
+    .unwrap()
+    .items
+    .insert(91, waiting_in_order(91, &[("agency", &failed_head), ("web", &next_head)]));
+
+  assert!(
+    flushed(&deployments).await.is_empty(),
+    "a main its last run failed at is not deployed again"
+  );
+
+  // Every pass that finds it held at its own failure finds the repository behind it held too, and the failure is
+  // told once across them.
+  for _ in 0..=JOB_NOTICES.deploy_stale_minutes / JOB_NOTICES.deploy_flush_minutes {
+    assert!(
+      flushed(&deployments).await.is_empty(),
+      "nothing is offered past an entry that is not live"
+    );
+  }
+
+  let told = told_of(&peers, "deploy-stale:agency");
+
+  assert_eq!(told.len(), 1, "{told:#?}");
+  assert!(order(&told[0]).contains("#91"), "{}", order(&told[0]));
+  assert!(order(&told[0]).contains("bmo-deploy-7"), "{}", order(&told[0]));
+  follow(&vars, &checkouts, home, &deployments).await.unwrap();
+  assert!(deployments.started().is_empty(), "nothing stands lived, so no repository is carried on");
+
+  // A mend moves main past the failure, and the close of the mend writes the new commit into the record: the
+  // change goes on in its order, one repository at a time.
+  deployments.mains.insert(failed_place.path().to_path_buf(), "a-mend".to_owned());
+  peers
+    .lock()
+    .unwrap()
+    .items
+    .insert(91, waiting_in_order(91, &[("agency", "a-mend"), ("web", &next_head)]));
+  assert_eq!(
+    flushed(&deployments).await,
+    [(
+      failed_place.path().to_path_buf(),
+      "a-mend".to_owned(),
+      "Hourly flush of the deploy queue, carrying #91".to_owned()
+    )],
+    "the failed repository goes first, and the one behind it still waits"
+  );
+
+  std::fs::write(failed_root.path().join("deployed.json"), json!({ "commit": "a-mend" }).to_string())
+    .unwrap();
+  follow(&vars, &checkouts, home, &deployments).await.unwrap();
+
+  assert_eq!(
+    deployments.started(),
+    [(
+      next_place.path().to_path_buf(),
+      next_head.clone(),
+      "Hourly flush of the deploy queue, carrying #91".to_owned()
+    )],
+    "the repository behind it is reached once the failed one is live"
+  );
 }

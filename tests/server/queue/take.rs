@@ -302,6 +302,10 @@ struct Call {
   bearer: Option<String>,
 }
 
+/// The settling reply of each question, by its number: the choice it was answered with, and the reason or moment
+/// the answer named.
+type Answers = Arc<Mutex<BTreeMap<i64, (String, Option<String>)>>>;
+
 #[derive(Clone, Default)]
 struct Peers {
   calls: Arc<Mutex<Vec<Call>>>,
@@ -310,7 +314,7 @@ struct Peers {
   orders: Arc<Mutex<BTreeMap<i64, Value>>>,
   questions: Arc<Mutex<i64>>,
   /// The settling reply each question was given, by its number.
-  answers: Arc<Mutex<BTreeMap<i64, (String, Option<String>)>>>,
+  answers: Answers,
   /// Whether the queue's reads are refused outright, as a job service mid-restart or one with its store gone
   /// answers them.
   refused: Arc<Mutex<bool>>,

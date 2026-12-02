@@ -2613,11 +2613,16 @@ service.
     checked against and the mark; an item naming a model is checked against the first of its candidates by
     name, its sentence naming them all. The mark is read off the item's title and brief and that agent, or
     the role and the model, alone, so the steps may change before the call that names it;
-  - `steps`, where it names any, are the stages the item's job runs in (`docs/job-review.md`, 「Stages」):
-    once the item is raised, its work order is saved in the job service with the item's title as its purpose,
-    its brief as its directive and these steps, `saved` (`PUT /items/{itemId}/work-order`); a work order the
-    job service refuses leaves the item raised, and the answer's `workOrderRefused` carries the job service's
-    sentence, null where the work order was saved or no step was named.
+  - `steps`, where it names any, are the stages the item's job runs in (`docs/job-review.md`, 「Stages」). A
+    filing that names steps must say the plan's `liveStage` outright: the number of the first stage that can only
+    be worked once the item's own change stands deployed, or `null` where no stage is such. A filing that leaves
+    the field out is refused 400 `live-stage-unsaid` and files nothing, and one naming a stage the steps hold no
+    place for is refused 400 `live-stage-beyond-plan` — the mark is read as data, and the words of a step are read
+    by nothing here (`docs/job-review.md`, 「A stage that works on the live system」). Once the item is raised, its
+    work order is saved in the job service with the item's title as its purpose, its brief as its directive, these
+    steps and that mark, `saved` (`PUT /items/{itemId}/work-order`); a work order the job service refuses leaves
+    the item raised, and the answer's `workOrderRefused` carries the job service's sentence, null where the work
+    order was saved or no step was named.
   It answers 201 with the item's `id`, `state`, `scope` and `labels`, as the job service answered them. The
   job service's refusal of the item itself, a 4xx, keeps its status and its code with its sentence, a label
   naming what agency does not hold among them (422 `label_value_unknown`, `docs/agent-control.md`, 「A label

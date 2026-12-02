@@ -43,6 +43,8 @@ pub struct Held {
   pub failing: BTreeSet<String>,
   /// Each item's notes, oldest first, as the job service keeps them.
   pub notes: BTreeMap<i64, Vec<Value>>,
+  /// Each item's review entries, oldest first, as the job service keeps them.
+  pub reviews: BTreeMap<i64, Vec<Value>>,
   /// The questions asked, oldest first, as the job service keeps them.
   pub questions: Vec<Value>,
   /// The replies each question was given, by its number, as the job service keeps them.
@@ -209,6 +211,46 @@ async fn answer(
       }
     }
     ("PUT", path) if path.starts_with("/label-values/") => axum::Json(body.clone()).into_response(),
+    ("POST", path) if path.starts_with("/items/") && path.ends_with("/closes") => {
+      let item: i64 = path
+        .trim_start_matches("/items/")
+        .trim_end_matches("/closes")
+        .parse()
+        .unwrap_or_default();
+      let Some(record) = held.items.get(&item).map(|item| item["closeRecord"].clone()) else {
+        return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response();
+      };
+      let mut entries: Vec<Value> = record.as_array().cloned().unwrap_or_default();
+
+      for moved in body["closes"].as_array().cloned().unwrap_or_default() {
+        let repository = moved["repository"].clone();
+        let holds = entries
+          .iter()
+          .position(|entry| entry.get("repository").cloned().unwrap_or(Value::Null) == repository);
+
+        match moved["phase"].as_str() {
+          None => {
+            if let Some(place) = holds {
+              entries.remove(place);
+            }
+          }
+          Some(phase) => {
+            let entry = json!({ "repository": repository, "phase": phase, "commit": moved["commit"] });
+
+            match holds {
+              Some(place) => entries[place] = entry,
+              None => entries.push(entry),
+            }
+          }
+        }
+      }
+
+      if let Some(held) = held.items.get_mut(&item) {
+        held["closeRecord"] = json!(entries);
+      }
+
+      axum::Json(json!(entries)).into_response()
+    }
     ("GET", "/queues") => {
       axum::Json(json!({ "items": held.queues.clone(), "more": false })).into_response()
     }
@@ -234,6 +276,38 @@ async fn answer(
 
       held.note(item, body["text"].as_str().unwrap_or_default(), labels);
       (StatusCode::CREATED, axum::Json(held.notes[&item].last().cloned())).into_response()
+    }
+    ("POST", path) if path.starts_with("/items/") && path.ends_with("/reviews") => {
+      let item: i64 = path
+        .trim_start_matches("/items/")
+        .trim_end_matches("/reviews")
+        .parse()
+        .unwrap_or_default();
+      let entries = held.reviews.entry(item).or_default();
+      let entry = json!({
+        "id": entries.len() as i64 + 1,
+        "itemId": item,
+        "kind": body["kind"],
+        "body": body["body"],
+        "actorName": body["actorName"],
+        "ref": body["ref"],
+        "stage": body["stage"],
+        "round": body["round"],
+        "labels": body["labels"],
+      });
+
+      entries.push(entry.clone());
+      (StatusCode::CREATED, axum::Json(entry)).into_response()
+    }
+    ("GET", path) if path.starts_with("/items/") && path.ends_with("/reviews") => {
+      let item: i64 = path
+        .trim_start_matches("/items/")
+        .trim_end_matches("/reviews")
+        .parse()
+        .unwrap_or_default();
+      let entries = held.reviews.get(&item).cloned().unwrap_or_default();
+
+      axum::Json(json!({ "items": entries, "more": false })).into_response()
     }
     ("GET", path) if path.starts_with("/items/") && path.ends_with("/notes") => {
       let item: i64 = path

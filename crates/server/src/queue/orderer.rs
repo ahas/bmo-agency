@@ -256,8 +256,7 @@ impl JobService {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|reply| reply["settles"] == true)
-        .last()
+        .rfind(|reply| reply["settles"] == true)
         .map(|reply| {
           (
             reply["choice"].as_str().unwrap_or_default().to_owned(),

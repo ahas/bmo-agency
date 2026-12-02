@@ -203,10 +203,42 @@ impl Wait {
     match self {
       Wait::ItemEnd(id) => format!("item #{id} to end"),
       Wait::ItemDeploy(id) => format!("item #{id} to go live"),
-      Wait::Seat(seat) => format!("the seat {seat} to free"),
+      Wait::Seat(seat) => format!("the seat @{seat} to free"),
       Wait::At(at) => format!("the moment {}", clock(*at)),
     }
   }
+
+  /// Whether this wait names `seat` itself: a `wait` answer that named the seat a job of its own stands on holds
+  /// that seat off until the job it holds ends.
+  pub fn names_seat(&self, seat: &str) -> bool {
+    matches!(self, Wait::Seat(named) if named == seat)
+  }
+}
+
+/// Why an item stands at wait, in one sentence naming which of the two labels carries it: the `waiting-for` label
+/// a `wait` answer left, and the `waiting-why` reason the orderer or the supervisor wrote. The ask of the item and
+/// the row of the item are told the same whole reason, in the one reading (`docs/agent-control.md`, 「A seat asks
+/// for an item and is answered」).
+pub fn waiting_whole(why: Option<&str>, waits: &[Wait]) -> String {
+  let reason = why.unwrap_or_default().trim();
+  let mut said: Vec<String> = Vec::new();
+
+  if !waits.is_empty() {
+    said.push(format!(
+      "its `waiting-for` label, left by a `wait` answer, waits for {}",
+      waits_said(waits)
+    ));
+  }
+
+  if !reason.is_empty() {
+    said.push(format!("its `waiting-why` reason: {reason}"));
+  }
+
+  if said.is_empty() {
+    return "nothing".to_owned();
+  }
+
+  said.join("; ")
 }
 
 /// The moment as it is said in a sentence.
@@ -530,6 +562,7 @@ pub fn may_ask(standing: &Standing, agent: &RoleAgent) -> bool {
     && agent.place.is_some()
     && !agent.rest
     && !standing.limited.contains(&agent.name)
+    && !standing.held_off.iter().any(|seat| seat == &agent.name)
 }
 
 /// What holds an item from being asked about now, where it is held at all: another seat's open ask, a `start`
@@ -992,11 +1025,7 @@ async fn order(
 }
 
 fn waiting_said(item: &Open) -> String {
-  match item.waiting_why.as_deref() {
-    Some(why) if item.waiting_for.is_empty() => why.to_owned(),
-    Some(why) => format!("{why}; waits for {}", waits_said(&item.waiting_for)),
-    None => "nothing".to_owned(),
-  }
+  waiting_whole(item.waiting_why.as_deref(), &item.waiting_for)
 }
 
 /// The jobs of `repository` that run now, the item's own left out. A job names the checkout it works in and no

@@ -413,6 +413,24 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
     .await
   });
 
+  let carried = ground.clone();
+
+  // A repository of a change whose one before it went live is asked for at once, not at the next flush.
+  tokio::spawn(async move {
+    let period = Duration::from_secs(policy::job_notices::JOB_NOTICES.deploy_read_seconds);
+
+    every("deploy follow", period, period, move || {
+      let ground = carried.clone();
+
+      async move {
+        agency_server::watches::deploy_flush::followed(&ground).await;
+
+        Ok(())
+      }
+    })
+    .await
+  });
+
   let flush = ground.clone();
 
   // The whole deploy queue put live once the flush minutes have passed since the last flush.

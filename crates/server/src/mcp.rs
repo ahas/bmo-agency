@@ -152,6 +152,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
           requester_name: item.requester_name,
           labels: item.labels,
           steps: item.steps,
+          live_stage: item.live_stage,
           steps_check: item.steps_check,
         };
 

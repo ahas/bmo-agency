@@ -90,6 +90,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           requester_name: item.requester_name,
           labels: item.labels,
           steps: item.steps,
+          live_stage: item.live_stage,
           steps_check: item.steps_check,
         };
 

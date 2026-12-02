@@ -173,6 +173,10 @@ pub struct Standing {
   /// room. While it is not, no seat asks for an item and no kept answer is carried out
   /// (docs/agent-control.md, 「A launch waits for room」).
   pub machine_held: Vec<String>,
+  /// The seats a `wait` names itself — `@<seat>` on an item the job of that very seat stands on — and which
+  /// therefore asks for nothing more until the job it holds ends. The items behind keep their place in the order
+  /// with no wait written on them (docs/agent-control.md, 「A seat a wait names itself asks for nothing」).
+  pub held_off: Vec<String>,
   /// The deployment's own launcher, whose seats the queue offers and its launch takes (docs/role-agents.md,
   /// 「Which agent a run takes」).
   pub launcher: crate::role_agents::Launcher,
@@ -1074,15 +1078,31 @@ pub async fn held(
   open: Vec<Open>,
 ) -> Result<Standing, Refusal> {
   // An item a job of agency's is still at work on waits on nothing, its lease run out or not.
-  let working: Vec<i64> = all(
+  let standing_jobs: Vec<(i64, String)> = all(
     db,
-    r#"SELECT "item_id" FROM "jobs" WHERE "state" IN ('starting', 'running', 'reviewing')"#,
+    r#"SELECT "item_id", "worker_name" FROM "jobs"
+        WHERE "state" IN ('starting', 'running', 'reviewing')"#,
     vec![],
   )
   .await?
   .iter()
-  .filter_map(|row| row.try_get::<i64>("", "item_id").ok())
+  .filter_map(|row| {
+    Some((row.try_get::<i64>("", "item_id").ok()?, row.try_get::<String>("", "worker_name").ok()?))
+  })
   .collect();
+  let working: Vec<i64> = standing_jobs.iter().map(|(item, _)| *item).collect();
+  // A `wait` that names the seat of the job its own item stands on holds that seat off: it takes no second job,
+  // so it asks for nothing more until the job it holds ends, and the items behind keep their order with no wait
+  // written on them (docs/agent-control.md, 「A seat a wait names itself asks for nothing」).
+  let held_off: Vec<String> = standing_jobs
+    .iter()
+    .filter(|(item, seat)| {
+      open
+        .iter()
+        .any(|open| &open.id == item && open.waiting_for.iter().any(|wait| wait.names_seat(seat)))
+    })
+    .map(|(_, seat)| seat.clone())
+    .collect();
   let (paused, open): (Vec<Open>, Vec<Open>) = open
     .into_iter()
     .filter(|item| !working.contains(&item.id))
@@ -1145,6 +1165,7 @@ pub async fn held(
     limited: BTreeSet::new(),
     asks: BTreeMap::new(),
     machine_held: room.reasons,
+    held_off,
     launcher: crate::role_agents::Launcher::deployment_own(db).await?,
   })
 }

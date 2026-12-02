@@ -270,6 +270,78 @@ pub async fn steps_check(ground: &Ground, ask: &ItemFilingAsk) -> Result<(String
   Ok((mark, words))
 }
 
+/// The work order the filing writes for an item: the item's title and brief as its purpose and directive, the
+/// steps as its plan and the mark of the first one that works on the live system, `saved`
+/// (`docs/job-review.md`, 「Stages」).
+pub fn work_order_of(title: &str, brief: &str, steps: &[String], live_stage: Option<i64>) -> Value {
+  let mut order = json!({
+    "purpose": title,
+    "directive": brief,
+    "steps": steps,
+    "state": "saved",
+  });
+
+  if let Some(stage) = live_stage {
+    order["liveStage"] = json!(stage);
+  }
+
+  order
+}
+
+/// The plan's mark as the filing said it, read as data against the steps it goes with: a stage the plan holds a
+/// step for, or none where the filing said none. Nothing here reads the words of a step — a plan is judged by the
+/// model that writes it and the model that examines its stages, and the order is kept at the close, which is
+/// refused without the examination's permission (docs/job-review.md, 「A stage that works on the live system」).
+pub fn live_stage_of(steps: &[String], said: Option<Option<i64>>) -> Result<Option<i64>, Refused> {
+  if steps.is_empty() {
+    return Ok(said.flatten());
+  }
+
+  let Some(said) = said else {
+    return Err(
+      Refused::new(
+        StatusCode::BAD_REQUEST,
+        format!(
+          "The plan names {} step{}, so its filing must say which of them first works on the live system.",
+          steps.len(),
+          if steps.len() == 1 { "" } else { "s" }
+        ),
+      )
+      .with_code("live-stage-unsaid")
+      .with_recourse(
+        None,
+        Some(
+          "Send `liveStage` with the number of that step, or null where no step works on the live system."
+            .to_owned(),
+        ),
+      ),
+    );
+  };
+  let Some(stage) = said else {
+    return Ok(None);
+  };
+
+  if stage < 1 || stage as usize > steps.len() {
+    return Err(
+      Refused::new(
+        StatusCode::BAD_REQUEST,
+        format!(
+          "The plan holds {} step{}, so no stage {stage} of it works on the live system.",
+          steps.len(),
+          if steps.len() == 1 { "" } else { "s" }
+        ),
+      )
+      .with_code("live-stage-beyond-plan")
+      .with_recourse(
+        None,
+        Some("Mark a step the plan holds, or send null where no step works on the live system.".to_owned()),
+      ),
+    );
+  }
+
+  Ok(Some(stage))
+}
+
 /// One item filed for the turn an agent carries now.
 pub struct FileItem;
 
@@ -356,6 +428,17 @@ impl Route for FileItem {
       return Err(Refused::failed("no job service is named").with_code("upstream-failed"));
     };
     let upstream = |why: String| Refused::new(StatusCode::BAD_GATEWAY, why).with_code("upstream-failed");
+
+    // The plan and its mark are read before anything is filed, so an item is never raised onto a plan it would
+    // have to be mended off (docs/job-review.md, 「A stage that works on the live system」).
+    let steps: Vec<String> = ask
+      .steps
+      .iter()
+      .map(|step| step.trim().to_owned())
+      .filter(|step| !step.is_empty())
+      .collect();
+    let live_stage = live_stage_of(&steps, ask.live_stage)?;
+
     let answered = crate::transport_road::client(&url)
       .post(format!("{url}/items"))
       .bearer_auth(&bearer)
@@ -385,18 +468,12 @@ impl Route for FileItem {
     }
 
     let id = body["id"].as_i64().unwrap_or_default();
-    let steps: Vec<&str> =
-      ask.steps.iter().map(|step| step.trim()).filter(|step| !step.is_empty()).collect();
-    // The steps the item's job runs in, saved as its work order (docs/job-review.md, 「Stages」).
+    // The steps the item's job runs in, with the mark of the first one that works on the live system, saved as
+    // its work order (docs/job-review.md, 「Stages」).
     let work_order_refused = if steps.is_empty() {
       None
     } else {
-      let order = json!({
-        "purpose": ask.title,
-        "directive": ask.brief,
-        "steps": steps,
-        "state": "saved",
-      });
+      let order = work_order_of(&ask.title, &ask.brief, &steps, live_stage);
       let saved = crate::transport_road::client(&url)
         .put(format!("{url}/items/{id}/work-order"))
         .bearer_auth(&bearer)

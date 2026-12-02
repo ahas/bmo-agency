@@ -369,6 +369,7 @@ fn an_item_waits_on_the_machine_s_room_with_each_figure_under_its_own_code() {
     agents: vec![coder("coder-a", "opus")],
     roles: vec!["coder".to_owned()],
     machine_held: vec!["available memory 3GB < 4GB".to_owned(), "jobs 8 >= 8".to_owned()],
+    held_off: vec![],
     ..standing(vec![for_coder(1)], &["w1"])
   };
   let short = why_waiting(&held, &held.open[0], &[]);
@@ -1545,4 +1546,84 @@ async fn the_standing_s_settings_are_read_from_the_store_at_each_read() {
   STANDING_MOST_ITEMS.write(db, None).await.unwrap();
 
   assert_eq!(CatalogueSettings::read(db).await.most, None);
+}
+
+// A `wait` naming the seat of the job its own item stands on holds that seat off until the job ends: it asks for
+// nothing further, while the same wait naming another seat, or an ended job, holds nothing off
+// (docs/agent-control.md, 「A seat a wait names itself asks for nothing」).
+#[tokio::test]
+async fn a_seat_a_wait_names_itself_asks_for_nothing_until_its_job_ends() {
+  use agency_server::queue::take::Wait;
+
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let mut item = open(40, Some("w1"));
+  item.waiting_why = Some("its own job rests on background work".to_owned());
+  item.waiting_for = vec![Wait::Seat("worker".to_owned())];
+
+  // The standing read afresh is what a restart of agency makes it: the same rows, read again.
+  async fn stand(db: &sea_orm::DatabaseConnection, item: &Open) -> Standing {
+    held(db, &agency_server::peers::node::NoNodeService, vec![item.clone()]).await.unwrap()
+  }
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "run_name", "state", "started_at", "prompt", "notes_through")
+         VALUES (7, 40, 9, 'harness', 10, 'worker', 'run-7', 'reviewing', 0, 'work', 0)"#,
+      vec![],
+    )
+    .await;
+  assert_eq!(stand(db, &item).await.held_off, ["worker"], "the seat the wait names is held off");
+
+  // The same wait naming another seat belongs to the item alone: no other seat is held off by it.
+  item.waiting_for = vec![Wait::Seat("another-worker".to_owned())];
+  assert!(
+    stand(db, &item).await.held_off.is_empty(),
+    "a wait naming a seat that holds no job off nothing"
+  );
+
+  // The job's end is what frees the seat again; the item keeps its wait meanwhile, and the restart of agency
+  // reads the same standing off the same rows.
+  item.waiting_for = vec![Wait::Seat("worker".to_owned())];
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'ended' WHERE "id" = 7"#, vec![]).await;
+  assert!(stand(db, &item).await.held_off.is_empty(), "an ended job holds no seat off");
+
+  // A job resting on background work holds its seat off the same way: it is the job standing, not a turn going.
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "run_name", "state", "started_at", "prompt", "notes_through")
+         VALUES (8, 40, 9, 'harness', 11, 'worker', 'run-8', 'running', 0, 'work', 0)"#,
+      vec![],
+    )
+    .await;
+  assert_eq!(stand(db, &item).await.held_off, ["worker"], "a resting job holds its seat off");
+}
+
+// The held-off seat asks for nothing while another of the same place still may; the standing read afresh after a
+// restart holds the same seat off, and an ended job holds none (docs/agent-control.md, 「A seat a wait names
+// itself asks for nothing」).
+#[test]
+fn a_seat_held_off_asks_for_nothing_while_another_seat_still_may() {
+  use agency_server::queue::take::may_ask;
+
+  let off = |seat: &str| Standing {
+    held_off: vec![seat.to_owned()],
+    free: vec!["todo".to_owned()],
+    ..Standing::default()
+  };
+
+  assert!(may_ask(&off("worker"), &coder("other", "opus")), "another seat asks as it did");
+  assert!(!may_ask(&off("worker"), &coder("worker", "opus")), "the named seat asks for nothing");
+  assert!(
+    may_ask(
+      &Standing {
+        free: vec!["todo".to_owned()],
+        ..Standing::default()
+      },
+      &coder("worker", "opus")
+    ),
+    "a seat no wait names asks as it did before"
+  );
 }

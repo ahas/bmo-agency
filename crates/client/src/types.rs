@@ -1450,6 +1450,10 @@ pub struct ItemFilingAsk {
   /// The stages the item's job runs in, in order; written as its work order.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub steps: Vec<String>,
+  /// The stage of the first step that works on the live system: a number, or null where no step does. Left out
+  /// with steps standing, the filing is refused; written as its work order's mark.
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub live_stage: Option<Option<i64>>,
   /// The mark the steps check answered with, once the steps were checked against it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub steps_check: Option<String>,
@@ -1483,9 +1487,17 @@ pub struct FileItem {
   #[serde(default)]
   pub labels: std::collections::BTreeMap<String, String>,
   /// The stages the item's job runs in, in order, each examined before the next (docs/job-review.md): each one
-  /// the question its agent is asked at that stage, in your words. The job's worker cannot change them.
+  /// the question its agent is asked at that stage, in your words. The job's worker cannot change them. No step
+  /// tells the job to close the change: the examination reaches the close of itself and hands that turn over.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub steps: Vec<String>,
+  /// The number of the first step that can only be worked once the item's own change stands deployed, or `null`
+  /// where no step is such: the review holds that step and every one before it, and hands the marked step over by
+  /// itself after the deployment. A step that reads the running system to investigate an answer is not one, and
+  /// the mark stands behind every step that still changes a repository. Named steps make this field said: left
+  /// out, the filing is refused.
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub live_stage: Option<Option<i64>>,
   /// Left out the first time: the filing is then refused `steps-unchecked` with the skills and tools of the
   /// agent the item runs on and what to check the steps against. Check them, and file again with the steps as
   /// they then stand and this set to the mark that refusal named.

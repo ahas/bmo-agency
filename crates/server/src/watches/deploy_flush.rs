@@ -4,7 +4,7 @@
 //! not. The deployments' outcomes are the deployment watch's to tell; the commits that are not going live, a
 //! repository nothing deploys and a commit waiting too long, are told by the flush itself (`deploy_stalls`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use policy::fill_marks;
@@ -256,15 +256,7 @@ pub async fn flush(
 
   settings::set(db, LAST_KEY, &now.to_string()).await.map_err(|why| why.detail)?;
 
-  // Every entry whose commit stands deployed is taken back before the next repository of the same change is
-  // asked for, so an item's record says only what still waits.
-  if let Some(supervisor) = JobService::of_supervisor(vars) {
-    for (item, repositories) in &lived {
-      if let Err(why) = closes::taken_back(&supervisor, *item, repositories).await {
-        eprintln!("deploy flush: item #{item}'s live closes were not taken back: {why}");
-      }
-    }
-  }
+  take_back(vars, &lived).await;
 
   for (repository, waits) in &waiting {
     let stall = flushed_one(repository, waits, checkouts, home, deployments).await;
@@ -329,6 +321,72 @@ async fn flushed_one(
         Some(_) => stall(fill_marks(&JOB_NOTICES.deploy_why_refused, &[("said", &said)]), false),
       }
     }
+  }
+}
+
+// Every entry whose commit stands deployed is taken back, so an item's record says only what still waits.
+async fn take_back(vars: &BTreeMap<String, String>, lived: &[(i64, Vec<Option<String>>)]) {
+  let Some(supervisor) = JobService::of_supervisor(vars) else {
+    return;
+  };
+
+  for (item, repositories) in lived {
+    if let Err(why) = closes::taken_back(&supervisor, *item, repositories).await {
+      eprintln!("deploy flush: item #{item}'s live closes were not taken back: {why}");
+    }
+  }
+}
+
+/// The change carried on, read every few seconds beside the deployment watch (docs/agent-control.md, 「A change
+/// that goes live in several repositories keeps its order」): every entry whose commit stands deployed is taken
+/// back, and the next repository of that same change is started at once. A change reaching several repositories
+/// in order therefore goes live one behind the other without waiting a flush period for each, and a repository
+/// behind one whose deployment failed is never reached, since the failed entry stands in the record until a mend
+/// takes it and nothing is offered past an entry that is not live. The hourly flush begins what this pass missed.
+pub async fn follow(
+  vars: &BTreeMap<String, String>,
+  checkouts: &BTreeMap<String, PathBuf>,
+  home: &Path,
+  deployments: &impl Deployments,
+) -> Result<(), String> {
+  let Some(service) = JobService::of(vars) else {
+    return Ok(());
+  };
+
+  let read = waiting(closes::waiting_items(&service).await?, checkouts, home).await;
+
+  if read.lived.is_empty() {
+    return Ok(());
+  }
+
+  let carried: BTreeSet<i64> = read.lived.iter().map(|(item, _)| *item).collect();
+
+  take_back(vars, &read.lived).await;
+
+  for (repository, waits) in &read.waiting {
+    let behind: Vec<Wait> = waits.iter().filter(|wait| carried.contains(&wait.id())).cloned().collect();
+
+    if behind.is_empty() {
+      continue;
+    }
+
+    println!("deploy follow: {repository} follows a repository of the same change that went live");
+    flushed_one(repository, &behind, checkouts, home, deployments).await;
+  }
+
+  Ok(())
+}
+
+/// One read of the follow-on at the present moment; a test's ground reads nothing.
+pub async fn followed(ground: &crate::places::Ground) {
+  if crate::job_end::test_ground(ground.vars()) {
+    return;
+  }
+
+  let checkouts = crate::watches::machine_turn::local_checkouts(&ground.db).await;
+
+  if let Err(why) = follow(ground.vars(), &checkouts, &ground.roots.home, &Testbed).await {
+    eprintln!("deploy follow: {why}");
   }
 }
 

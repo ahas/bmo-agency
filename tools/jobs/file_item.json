@@ -58,7 +58,11 @@
       "items": {
         "type": "string"
       },
-      "description": "The stages the item's job runs in, in order, each examined before the next (docs/job-review.md): each one\nthe question its agent is asked at that stage, in your words. The job's worker cannot change them."
+      "description": "The stages the item's job runs in, in order, each examined before the next (docs/job-review.md): each one\nthe question its agent is asked at that stage, in your words. The job's worker cannot change them. No step\ntells the job to close the change: the examination reaches the close of itself and hands that turn over."
+    },
+    "liveStage": {
+      "type": ["integer", "null"],
+      "description": "The number of the first step that can only be worked once the item's own change stands deployed, or\n`null` where no step is such: the review holds that step and every one before it, and hands the marked step\nover by itself after the deployment. A step that reads the running system to investigate an answer is not\none, and the mark stands behind every step that still changes a repository. Named steps make this field\nsaid: left out, the filing is refused."
     },
     "stepsCheck": {
       "type": [

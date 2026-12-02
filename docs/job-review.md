@@ -134,10 +134,19 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 ## A stage that works on the live system
 
 - **The plan marks it,** as its work order's `liveStage`: the number of the first stage that can only be worked
-  once the item's own change stands deployed, or none. Whoever runs the stages holds every stage from that mark
-  back; agency reads the item's record of closes every few seconds and hands the marked stage over on its own
-  when the record is empty, with the words that the item's commits are live (`docs/agent-control.md`, 「The
-  deploy queue is flushed」).
+  once the item's own change stands deployed, or none. The filing sets it with the steps, and a plan already
+  saved takes or loses it afterward, a leased item's included. Whoever runs the stages holds every stage from
+  that mark back; agency reads the item's record of closes every few seconds and hands the marked stage over on
+  its own when the record is empty, with the words that the item's commits are live (`docs/agent-control.md`,
+  「The deploy queue is flushed」). A stage that reads the running system to investigate an answer is no such
+  stage: the mark stands at the first stage that cannot be worked before the change is live.
+- **The plan says its mark, and nothing reads its words.** A filing that names steps must say `liveStage`
+  outright, a stage number or none, and is refused where the field is left out; a mark naming no step of the plan
+  is refused (`docs/api.md`, 「Item filings」). Beyond that the service judges no plan: the words a step is written
+  in are read by the model that files it and by the model that examines its report, and the order holds itself
+  where a change could break it, because a close asked before the examination permitted its commit is refused (the
+  job service's `docs/api.md`, 「Where its closes stand」). A step that tells the job to close therefore wastes a
+  stage and merges nothing early, which is what the check of the steps is told to look for.
 - **A change that must go live in several repositories in order keeps that order:** the item's record lists its
   repositories in the order the change goes live, and the deploy queue never offers a repository while an earlier
   one of the same item still waits; the pass that reads a deployment's end takes the live entry back and offers

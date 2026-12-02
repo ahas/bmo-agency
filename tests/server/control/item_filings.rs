@@ -3,7 +3,7 @@
 //! names let go, the repository it names written as its `assigneeName`, where a launch reads it, and no item for an
 //! agent carrying no turn.
 
-use agency_server::control::item_filings::{item_of, steps_check};
+use agency_server::control::item_filings::{item_of, live_stage_of, steps_check, work_order_of};
 use agency_server::mcp::tools;
 use agency_server::openapi::openapi;
 use agency_server::turn_marks::{self, Mark};
@@ -25,6 +25,7 @@ fn ask(labels: &[(&str, &str)]) -> ItemFilingAsk {
     requester_name: Some("a member".to_owned()),
     labels: labels.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_owned())).collect(),
     steps: vec![],
+    live_stage: None,
     steps_check: None,
   }
 }
@@ -329,4 +330,89 @@ fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
     with_account(item, None)["labels"],
     json!({ "lane": "repair", "ordered-by": "chat-agent" })
   );
+}
+
+#[test]
+fn the_filing_writes_the_live_mark_into_its_work_order_with_the_steps() {
+  let steps = vec!["Investigate".to_owned(), "Verify on the live system".to_owned()];
+  let marked = work_order_of("Mend the guard", "The guard refuses a good command.", &steps, Some(2));
+
+  assert_eq!(marked["steps"], json!(steps));
+  assert_eq!(marked["state"], "saved");
+  assert_eq!(marked["liveStage"], 2);
+
+  // A plan with no live stage names none: the mark that would stand on a saved order is left to stand.
+  let plain = work_order_of("Mend the guard", "The guard refuses a good command.", &steps, None);
+
+  assert!(plain.get("liveStage").is_none(), "{plain}");
+}
+
+/// A plan of two steps, the second of them worked only once the change is live.
+fn plan() -> Vec<String> {
+  vec!["Investigate".to_owned(), "Verify on the live system".to_owned()]
+}
+
+#[test]
+fn a_filing_with_steps_must_say_its_mark_and_says_a_stage_the_plan_holds() {
+  assert_eq!(live_stage_of(&plan(), Some(Some(2))).expect("a stage the plan holds"), Some(2));
+  assert_eq!(live_stage_of(&plan(), Some(None)).expect("no step works on the live system"), None);
+  // A plan with no steps has no mark to say.
+  assert_eq!(live_stage_of(&[], None).expect("no plan, no mark"), None);
+
+  let unsaid = live_stage_of(&plan(), None).expect_err("the mark was left out");
+  assert_eq!((unsaid.status.as_u16(), unsaid.code.as_deref()), (400, Some("live-stage-unsaid")));
+  assert!(unsaid.error.contains("2 steps"), "{}", unsaid.error);
+  assert_eq!(
+    unsaid.recourse.as_ref().and_then(|said| said.next.as_deref()),
+    Some("Send `liveStage` with the number of that step, or null where no step works on the live system.")
+  );
+
+  // The mark is read as data: a stage the plan holds a step for, and no word of a step is read.
+  for beyond in [0, 3, i64::MAX] {
+    let refused = live_stage_of(&plan(), Some(Some(beyond))).expect_err("no such step");
+    assert_eq!(
+      (refused.status.as_u16(), refused.code.as_deref()),
+      (400, Some("live-stage-beyond-plan")),
+      "{beyond}"
+    );
+    assert!(refused.error.contains("2 steps"), "{beyond}: {}", refused.error);
+  }
+}
+
+#[test]
+fn a_filing_says_no_mark_and_a_filing_sending_null_are_two_different_words() {
+  let left_out: ItemFilingAsk = serde_json::from_value(json!({
+    "agentName": "chat-agent",
+    "title": "Mend the guard",
+    "brief": "The guard refuses a good command.",
+    "queueName": "todo",
+    "steps": plan(),
+  }))
+  .expect("a filing read");
+  assert_eq!(left_out.live_stage, None, "the field stands out of the body");
+
+  let said_none: ItemFilingAsk = serde_json::from_value(json!({
+    "agentName": "chat-agent",
+    "title": "Mend the guard",
+    "brief": "The guard refuses a good command.",
+    "queueName": "todo",
+    "steps": plan(),
+    "liveStage": null,
+  }))
+  .expect("a filing read");
+  assert_eq!(said_none.live_stage, Some(None), "null says the plan holds no live stage");
+
+  // What the filing said is what the work order is written with.
+  assert_eq!(live_stage_of(&plan(), said_none.live_stage).expect("said"), None);
+
+  // And an ask read with no steps needs no mark at all.
+  let bare: ItemFilingAsk = serde_json::from_value(json!({
+    "agentName": "chat-agent",
+    "title": "Read the guard",
+    "brief": "Where does it refuse?",
+    "queueName": "todo",
+  }))
+  .expect("a filing of no plan read");
+  assert_eq!(bare.live_stage, None);
+  assert!(bare.steps.is_empty());
 }
