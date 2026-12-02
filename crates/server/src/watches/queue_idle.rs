@@ -1078,17 +1078,21 @@ pub async fn held(
   nodes: &dyn crate::peers::node::NodeService,
   open: Vec<Open>,
 ) -> Result<Standing, Refusal> {
-  // An item a job of agency's is still at work on waits on nothing, its lease run out or not.
-  let standing_jobs: Vec<(i64, String)> = all(
+  // An item a job of agency's is still at work on waits on nothing, its lease run out or not. The seat a job of
+  // its own holds it off by is read from the name the job carries (`item_agent`), which is not the checkout the
+  // job runs in (`worker_name`): the two stand under different names on the live machine.
+  let standing_jobs: Vec<(i64, Option<String>)> = all(
     db,
-    r#"SELECT "item_id", "worker_name" FROM "jobs"
+    r#"SELECT "item_id", "item_agent" FROM "jobs"
         WHERE "state" IN ('starting', 'running', 'reviewing')"#,
     vec![],
   )
   .await?
   .iter()
   .filter_map(|row| {
-    Some((row.try_get::<i64>("", "item_id").ok()?, row.try_get::<String>("", "worker_name").ok()?))
+    let seat = row.try_get::<Option<String>>("", "item_agent").ok()?.filter(|seat| !seat.is_empty());
+
+    Some((row.try_get::<i64>("", "item_id").ok()?, seat))
   })
   .collect();
   let working: Vec<i64> = standing_jobs.iter().map(|(item, _)| *item).collect();
@@ -1099,7 +1103,7 @@ pub async fn held(
   // and the asked item must still be open and still carry `@<seat>` (docs/agent-control.md, 「A seat a wait
   // names itself asks for nothing」).
   let held_off: Vec<String> = {
-    let standing: BTreeSet<&str> = standing_jobs.iter().map(|(_, seat)| seat.as_str()).collect();
+    let standing: BTreeSet<&str> = standing_jobs.iter().filter_map(|(_, seat)| seat.as_deref()).collect();
     let waited = all(
       db,
       r#"SELECT DISTINCT "agent", "item_id" FROM "queue_asks" WHERE "outcome" = 'waiting'"#,

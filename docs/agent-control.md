@@ -3701,7 +3701,12 @@ them run a browser, and whose a place is.
   waits with it. The moment the answer is given reads the same way, from itself: what has come already, and is
   refused so an answer never loops, is the named item standing at its own end, a seat free then, a moment past
   then — never a job of it that closed earlier, for an item sent back, stopped or relaunched stands open with a
-  closed job behind it and its work is still to come. An item's going live is its commit no longer waiting for
+  closed job behind it and its work is still to come. One part reads otherwise where the ask carries it: a
+  `@<seat>` naming the seat of the ask that carries it is not read as that seat's freeness, since a seat naming
+  itself asks to finish the job it holds first — for that ask the wait has come when the seat holds no standing
+  job any more (a job carries its seat under its own name, which is not the checkout it runs in), and not before.
+  The answer's moment and every later look that lets waits go read this one rule, asked-seat rule included, so a
+  kept wait is never let go by one road and held by the other. An item's going live is its commit no longer waiting for
   its repository's batch deployment. Until every part has come no seat asks about the item, so one answer spares
   the same question from every seat; the moment they have come the agency takes both labels off and the item is
   asked about again in its place in the order. A `waiting-why` written by hand with no `waiting-for` is read as a

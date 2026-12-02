@@ -1209,7 +1209,7 @@ async fn waited(
     // free, a moment already past. Its jobs are read from this moment on, as they are in the standing's look from
     // the moment the wait was given: an item whose earlier run closed and which stands open again with nothing
     // running is work still to be done, and a wait for it has not come.
-    if wait_come(db, service, part, now, now).await? {
+    if wait_come(db, service, part, now, now, Some(ask.agent.as_str())).await? {
       let said = format!("the answer named {}, which has already come", part.said());
 
       return refused(db, vars, service, ask, &said, now).await;
@@ -1292,16 +1292,25 @@ async fn refused(
 }
 
 /// Whether one named thing has come — or can never come any more, which ends the wait the same way, so no item
-/// waits for a thing that will not happen.
+/// waits for a thing that will not happen. `asked` names the seat whose own ask carries the wait, where one does:
+/// a seat asking with its own name asks to finish the job it holds first, so for it the wait has come only when no
+/// job of its own stands any more — a seat that is free to take a job today and one at work on a resting job both
+/// read as free to a plain seat-freeness check, which would refuse the answer as it is given and let it go at the
+/// next look (docs/agent-control.md, 「A seat a wait names itself asks for nothing」). A wait naming another seat
+/// keeps the plain reading: it waits for that seat to free, and any seat may take the item once it has.
 async fn wait_come(
   db: &DatabaseConnection,
   service: &JobService,
   part: &Wait,
   since: i64,
   now: i64,
+  asked: Option<&str>,
 ) -> Result<bool, String> {
   match part {
     Wait::At(at) => Ok(*at <= now),
+    Wait::Seat(seat) if asked.is_some_and(|asker| asker == seat.as_str()) => {
+      Ok(!seat_job_standing(db, seat).await?)
+    }
     Wait::Seat(seat) => {
       let Some(held) = crate::role_agents::named(db, seat).await.map_err(|why| why.detail)? else {
         return Ok(true);
@@ -1328,6 +1337,39 @@ async fn wait_come(
       Ok(item["state"] == "dropped" || (item["state"] == "merged" && !awaiting_deploy(&item)))
     }
   }
+}
+
+/// Whether a job of `seat` stands: one of its rows is `starting`, `running` or `reviewing`, read by the seat name
+/// the job carries, which is not the checkout the job runs in.
+async fn seat_job_standing(db: &DatabaseConnection, seat: &str) -> Result<bool, String> {
+  Ok(
+    one(
+      db,
+      r#"SELECT count(*) AS "n" FROM "jobs"
+         WHERE "item_agent" = $1 AND "state" IN ('starting', 'running', 'reviewing')"#,
+      vec![seat.into()],
+    )
+    .await
+    .map_err(|why| why.detail)?
+    .is_some_and(|row| row.try_get::<i64>("", "n").unwrap_or_default() > 0),
+  )
+}
+
+/// The seat whose ask carried out with a `wait` stands behind `item`'s waits now: the agent of the last such ask,
+/// which is what wrote its two labels. None where no ask of the item was answered with a wait — a wait written by
+/// hand reads as one naming only things outside the seat.
+async fn asked_seat(db: &DatabaseConnection, item: i64) -> Result<Option<String>, String> {
+  Ok(
+    one(
+      db,
+      r#"SELECT "agent" FROM "queue_asks"
+         WHERE "item_id" = $1 AND "outcome" = 'waiting' ORDER BY "id" DESC LIMIT 1"#,
+      vec![item.into()],
+    )
+    .await
+    .map_err(|why| why.detail)?
+    .and_then(|row| row.try_get::<String>("", "agent").ok()),
+  )
 }
 
 /// Whether the item stands at an end: `done`, `dropped` or `merged`.
@@ -1424,8 +1466,10 @@ async fn named_over(
   item: &Open,
   now: i64,
 ) -> Result<bool, String> {
+  let asked = asked_seat(db, item.id).await?;
+
   for part in &item.waiting_for {
-    if !wait_come(db, service, part, item.changed_at, now).await? {
+    if !wait_come(db, service, part, item.changed_at, now, asked.as_deref()).await? {
       return Ok(false);
     }
   }

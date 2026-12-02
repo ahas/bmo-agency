@@ -549,6 +549,27 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
 
       axum::Json(peers.replies(question)).into_response()
     }
+    // The queue list the minute pass reads: the global queue open and holding nothing.
+    (axum::http::Method::GET, "/queues") => axum::Json(json!({
+      "items": [{ "name": "todo", "state": "open", "holds": [] }],
+      "more": false,
+    }))
+    .into_response(),
+    // The open items as the minute pass reads them: every member it holds that stands open, whole.
+    (axum::http::Method::GET, "/items") => {
+      let mut open = peers
+        .items
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, one)| one["state"] == "open")
+        .map(|(_, one)| one.clone())
+        .collect::<Vec<_>>();
+
+      open.sort_by_key(|one| one["id"].as_i64().unwrap_or_default());
+
+      axum::Json(json!({ "items": open, "more": false })).into_response()
+    }
     (axum::http::Method::GET, _) if path.ends_with("/notes") => {
       let held = numbered(&path, "/items/")
         .and_then(|id| peers.notes.lock().unwrap().get(&id).cloned())
@@ -1399,6 +1420,124 @@ async fn a_wait_answer_writes_its_reason_and_what_it_waits_for() {
   let settled = take::by_question(db, bare.question).await.expect("read").expect("the ask");
   assert_eq!(settled.outcome.as_deref(), Some("refused"));
   assert!(settled.why.unwrap_or_default().contains("names why"));
+}
+
+// The whole road of a seat's own name: a seat with its job under review in a checkout of another name asks for
+// the top item through the minute pass; the answer `wait` naming the seat itself is kept, not refused as already
+// come, because for the seat's own ask the wait has come only when no job of the seat stands; from there the seat
+// asks about nothing and the wait stands, and once the job ends the wait comes off the item and the seat asks
+// again. The same answer naming a seat that holds no job is refused as it has always been (docs/agent-control.md,
+// 「A seat a wait names itself asks for nothing」).
+#[tokio::test]
+async fn a_seat_answered_wait_with_its_own_name_asks_for_nothing_until_its_job_ends() {
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, home.path());
+  let service = JobService::of(&vars).expect("the job service");
+
+  seat_row(&scratch, "coder-a", true).await;
+  seat_row(&scratch, "coder-b", true).await;
+  repository(db, "w1", "/checkouts/w1", &[]).await;
+  supports(db, "w1", 1).await;
+  // The items the seat asks about belong to a repository with a free checkout of its own: the held seat asks
+  // about work its next free checkout could run, not about work w1 could not take while its job is under review.
+  repository(db, "w2", "/checkouts/w2", &[]).await;
+  supports(db, "w2", 1).await;
+  // The seat's job stands under review in checkout w1: the seat and the checkout answer to two different names,
+  // and the job's item is leased, so no open read ever hands it out.
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "item_agent", "run_name", "state", "started_at", "prompt", "notes_through")
+         VALUES (7, 41, 9, 'harness', 10, 'w1', 'coder-a', 'run-7', 'reviewing', 0, 'work', 0)"#,
+      vec![],
+    )
+    .await;
+  peers.set(
+    60,
+    json!({ "id": 60, "state": "open", "queueName": "todo", "assigneeName": "w2", "position": 1,
+            "labels": { "role": "coder" } }),
+  );
+
+  // The pass asks: a job under review holds its seat back from taking, never from asking.
+  minute_pass(db, &vars, &front).await.expect("the pass looked");
+  assert_eq!(peers.bodies("POST /questions").len(), 1, "the seat put one question");
+  let ask = take::open(db).await.expect("read").into_iter().next().expect("the standing ask");
+  assert_eq!((ask.item, ask.agent.as_str()), (60, "coder-a"));
+
+  // The answer naming the seat itself is kept. Before the seat's own job ends, the named thing has not come for
+  // the ask that carries it, however free the seat looks to a launch.
+  take::answered(db, &vars, &front, &service, ask.question, WAIT, Some("until the seat frees\n@coder-a"))
+    .await
+    .expect("the answer was read");
+  let settled = take::by_question(db, ask.question).await.expect("read").expect("the ask");
+
+  assert_eq!(
+    (settled.state.as_str(), settled.outcome.as_deref()),
+    ("waiting", Some("waiting")),
+    "the seat's own name is no thing already come: {}",
+    settled.why.unwrap_or_default()
+  );
+  assert_eq!(
+    peers.labels(60)[take::WAITING_FOR_LABEL],
+    "@coder-a",
+    "the wait stands on the asked item"
+  );
+
+  // The looks that follow hold the seat off: it asks about nothing, and the wait stands untouched.
+  minute_pass(db, &vars, &front).await.expect("the pass looked");
+  minute_pass(db, &vars, &front).await.expect("the pass looked");
+
+  assert_eq!(
+    peers.bodies("POST /questions").len(),
+    1,
+    "the seat an ask of its own was answered with its name asks for nothing"
+  );
+  assert_eq!(
+    peers.labels(60)[take::WAITING_FOR_LABEL],
+    "@coder-a",
+    "the wait stands while the job stands"
+  );
+
+  // The job's end is what lets go: the wait comes off the item and the seat asks again.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "state" = 'ended', "ended_at" = $1 WHERE "id" = 7"#,
+      vec![now_ms().into()],
+    )
+    .await;
+  minute_pass(db, &vars, &front).await.expect("the pass looked");
+  minute_pass(db, &vars, &front).await.expect("the pass looked");
+
+  assert!(
+    peers.labels(60).get(take::WAITING_FOR_LABEL).is_none_or(Value::is_null),
+    "the wait came off with the job"
+  );
+  assert_eq!(peers.bodies("POST /questions").len(), 2, "the seat asks again once its job has ended");
+
+  // The same answer naming a seat that holds no job keeps today's reading: that seat is free the moment the
+  // answer is given, so the wait is refused as already come. The seat's own second ask, just put, carries it.
+  let again = take::open(db).await.expect("read").into_iter().next().expect("the next standing ask");
+  assert_eq!((again.item, again.agent.as_str()), (60, "coder-a"));
+
+  take::answered(
+    db,
+    &vars,
+    &front,
+    &service,
+    again.question,
+    WAIT,
+    Some("until the other seat frees\n@coder-b"),
+  )
+  .await
+  .expect("the answer was read");
+  let settled = take::by_question(db, again.question).await.expect("read").expect("the ask");
+
+  assert_eq!(settled.outcome.as_deref(), Some("refused"), "a free seat is a thing already come");
+  assert!(settled.why.unwrap_or_default().contains("already come"));
 }
 
 // The take reads the answer of its own open ask, so an answered item moves with the look rather than with the
