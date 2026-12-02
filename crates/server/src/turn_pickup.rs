@@ -30,8 +30,8 @@ use crate::door::inbox::{
 };
 use crate::door::place_run::{HookRecord, end_run, latest_failure, read_hooks, read_run, transcript_since};
 use crate::door::record::{
-  CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answered_since,
-  background_going, ends_on_turn_end, prompted_since, read_round, read_turn, turn_closed_since, turn_error,
+  CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answered_since, at_round_end,
+  background_going, prompted_since, read_round, read_turn, turn_closed_since, turn_error,
 };
 use crate::door::stall::CallRun;
 use crate::door::tool_clock::{CallVerdict, ClockNote, InProcessCut, ToolClock, Watch as ToolWatch};
@@ -284,10 +284,11 @@ fn standing_on_hooks(place: &Place, turn: &InFlight) -> Standing {
   let failure = latest_failure(&place.path, run.started_at).map(|failure| failure.failure());
 
   // The hooks close the run as the turn ends, and the program's last lines can reach its transcript after them:
-  // until the transcript ends on the turn's end, or the program reported the failure that ended it, the answer
-  // read would be the one before. A transcript that never gets that line is read as it stands once the bound is
-  // past.
-  let written = ends_on_turn_end(&lines) || failure.is_some();
+  // until the transcript ends on the turn's end the round is done with, or the program reported the failure that
+  // ended it, the answer read would be the one before — a notice taken up at that end opens a turn of its own,
+  // whose lines are still to come. A transcript that never gets that line is read as it stands once the bound
+  // is past.
+  let written = at_round_end(&lines, notices_of(place)) || failure.is_some();
 
   if !written && now_ms() - closed_at < RESIDENT_TURN.hooks_end_wait_ms as i64 {
     return Standing::Going;
@@ -341,13 +342,14 @@ pub fn rests_on_hooks(place: &Place, turn: &InFlight, at_rest: bool, rest: &mut 
   let hooks = read_hooks(&place.path, run.started_at);
   let (lines, _) = hooks_round(place, &hooks, run.started_at);
   let failure = latest_failure(&place.path, run.started_at).is_some();
-  let going = notices_of(place) == Notices::Joined && background_going(&lines);
+  let notices = notices_of(place);
+  let going = notices == Notices::Joined && background_going(&lines);
 
   // A program resting while the round waits only for its own background work is no work of its agent's, on a
   // picked-up turn as on a live one (docs/role-agents.md, 「When an agent is busy」).
   crate::watches::machine_turn::park(&turn.run, going && at_rest);
 
-  rest.over(lines.len(), at_rest, ends_on_turn_end(&lines), failure, going)
+  rest.over(lines.len(), at_rest, at_round_end(&lines, notices), failure, going)
 }
 
 /// The transcript a Claude Code pane in a place writes its turn into, as this machine holds it: the one its hooks

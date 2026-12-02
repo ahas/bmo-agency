@@ -1102,7 +1102,9 @@ The owner's words:
     matched to what was taken.
   - A background task's notice queued twice under one task id is kept once: the later notice
     replaces the earlier, and the record has two entries enqueued, one taken off and no removal
-    (measured). The count then says one word is still queued when none is.
+    (measured). The queue holds one entry of that notice, so the one take-off leaves nothing standing
+    queued; the task's id is what tells two entries apart, and a reader keeps it in the mark it leaves where
+    it lets the notice's words go (「A session record is read within a bound」).
   - Read with notices joined, the round also owes the turn each subagent or workflow it launched in the
     background opens on its notice, and the turn each shell it put in the background opens on its own: while
     one such launch has no notice naming it, and a shell no stop of the program's (`TaskStop`) has ended, the
@@ -1116,14 +1118,23 @@ The owner's words:
     round like a standing program's. A helper it no
     longer needs — a dev server, a stand-in — is stopped before the turn ends, since the round waits on a shell
     for as long as it runs.
+  - **A stop is no end of the turn while a turn the round owes is still coming**, read with notices joined: a
+    background task's notice stands in the program's queue and has not been taken off it, or one was taken off
+    it — a notice, or words handed over — and none of the end lines the record holds covers the turn it opened.
+    The program takes a queued notice up no sooner than its own turn has ended, and a notice stands queued
+    across that end (measured), so the words the turn wrote before it are no answer to the caller: the door
+    waits this stop out, the notice opens a turn of the program's own, and that turn's answer joins the round's
+    as above. What is handed over is the words of the first stop with nothing left coming. Nothing is timed:
+    the queue holds the notice or it does not, and the record says which.
   - Read with notices apart, a queued notice is no word handed over and one taken off the queue owes the
     round nothing, so the round is over once every word it handed over is taken and the turn the last of
     them went into has written its end; the turns the program opens on notices are not counted.
   - So the wait for the owed end lines has a floor under it: where the program reads at rest on two
     looks in a row, its record unchanged between them and its last line of the conversation the end
-    line of a turn, the round is read as over, and the run log says what the count still expected. A
-    program with words still queued takes them the moment a turn ends, so a record ending on a turn's
-    end beside a program at rest has nothing still to come. A turn a failed request ended writes no
+    line of a turn the round is done with — no notice standing queued, and no take-off left uncovered —
+    the round is read as over, and the run log says what the count still expected. A program with words
+    still queued takes them the moment a turn ends, so a record ending on a turn's end beside a program at
+    rest has nothing still to come. A turn a failed request ended writes no
     end line: the failure hook the program reported since the words went in stands in that line's place,
     both here and where a turn come back to rest is waited on for its end line, so neither wait outlasts
     it.

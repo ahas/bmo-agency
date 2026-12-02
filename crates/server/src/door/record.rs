@@ -269,13 +269,14 @@ impl Tail {
 pub const COST_STATE: &str = "cost-state";
 
 /// How a line before a reader's floor is kept, by what a reading of the whole record still reads of it:
-/// whether the foreground rests and what stands queued ([`rests_apart`], [`ends_on_turn_end`]) turn on
-/// every queue operation, the last line of the conversation and the last turn's end, and a turn's spend
-/// is measured from the last account line before it.
+/// whether the foreground rests and what stands queued ([`rests_apart`], [`ends_on_turn_end`],
+/// [`turn_coming`]) turn on every queue operation, the last line of the conversation and the last turn's
+/// end, and a turn's spend is measured from the last account line before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
-  /// Every such line, as its mark alone: a queue operation's operation and whether what it queued is a
-  /// notice, the words it queued let go, since a long session queues thousands of them.
+  /// Every such line, as its mark alone: a queue operation's operation, whether what it queued is a
+  /// background task's notice and the task that notice names, the notice's own words let go, since a long
+  /// session queues thousands of them and the task is what keeps one notice of a task queued once.
   Mark,
   Last(Lasting),
   Not,
@@ -1403,13 +1404,59 @@ impl Notices {
 pub struct Owed {
   pub queued: u64,
   pub owed: u64,
+  /// How much of what stands queued is a background task's notice rather than words handed over, whatever
+  /// reading the counts are taken for.
+  pub queued_notices: u64,
+  /// How many entries were taken off a queue that held one. A take-off the reading saw no line queue is none
+  /// of these: it opens no turn, which is what a record read from part of its way through holds.
+  pub taken_off: u64,
+}
+
+/// One entry standing in the program's queue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Entry {
+  /// Words handed over and not yet taken.
+  Word,
+  /// A background task's notice not yet taken, under the task it names where its line names one.
+  Notice(Option<String>),
+}
+
+impl Entry {
+  fn notice(&self) -> bool {
+    matches!(self, Self::Notice(_))
+  }
+
+  /// Whether a removal of `asked` takes this entry off the queue: the notice of the same task, and where
+  /// either side names no task, any notice; words for words.
+  fn taken_off_by(&self, asked: &Self) -> bool {
+    match (self, asked) {
+      (Self::Notice(held), Self::Notice(asked)) => {
+        let (held, asked) = (held.as_deref(), asked.as_deref());
+
+        held.is_none() || asked.is_none() || held == asked
+      }
+      (Self::Word, Self::Word) => true,
+      _ => false,
+    }
+  }
+
+  /// The place a notice of this task already holds in the queue, which the notice the program queues now
+  /// stands in: one notice of a task is kept, however many times the program queues it.
+  fn held_at(queue: &[Self], asked: &Self) -> Option<usize> {
+    match asked {
+      Self::Notice(Some(task)) => queue
+        .iter()
+        .position(|held| matches!(held, Self::Notice(held) if held.as_deref() == Some(task.as_str()))),
+      _ => None,
+    }
+  }
 }
 
 pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
-  // What stands queued, in order, each marked by whether it is a notice: the queue is taken off from its
-  // front.
-  let mut queue: std::collections::VecDeque<bool> = std::collections::VecDeque::new();
+  // What stands queued, in order: the queue is taken off from its front.
+  let mut queue: std::collections::VecDeque<Entry> = std::collections::VecDeque::new();
   let mut owed: u64 = 1;
+  let mut taken_off: u64 = 0;
   let mut taken_since_end = false;
   // Right after an end line, until the next words handed over: whether the turn that follows was
   // already counted by what was taken off the queue before the end.
@@ -1437,20 +1484,34 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
       continue;
     }
 
-    let notice = queued_notice(record);
+    let entry = queued_entry(record);
 
     match text_of(record, "operation") {
-      Some("enqueue") => queue.push_back(notice),
+      Some("enqueue") => match Entry::held_at(queue.make_contiguous(), &entry) {
+        Some(held) => queue[held] = entry,
+        None => queue.push_back(entry),
+      },
       Some("remove") => {
-        let at = queue.iter().position(|queued| *queued == notice).unwrap_or(0);
+        // The front goes where the record names nothing the queue holds: a removal read before the line it
+        // removed is how a reader armed partway through a record sees one.
+        let at = queue
+          .iter()
+          .position(|held| held.taken_off_by(&entry))
+          .or_else(|| (!queue.is_empty()).then_some(0));
 
-        queue.remove(at);
+        if let Some(at) = at {
+          queue.remove(at);
+        }
       }
       Some("popAll") => queue.clear(),
       Some("dequeue") => {
-        let taken_notice = queue.pop_front().unwrap_or(false);
+        let taken = queue.pop_front();
 
-        if notices == Notices::Apart && taken_notice {
+        if taken.is_some() {
+          taken_off += 1;
+        }
+
+        if notices == Notices::Apart && taken.is_some_and(|taken| taken.notice()) {
           continue;
         }
 
@@ -1464,31 +1525,88 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
     }
   }
 
+  let queued_notices = queue.iter().filter(|entry| entry.notice()).count() as u64;
   let queued = match notices {
-    Notices::Joined => queue.len(),
-    Notices::Apart => queue.iter().filter(|notice| !**notice).count(),
+    Notices::Joined => queue.len() as u64,
+    Notices::Apart => queue.len() as u64 - queued_notices,
   };
 
   Owed {
-    queued: queued as u64,
+    queued,
     owed,
+    queued_notices,
+    taken_off,
   }
 }
 
-// Whether a queued entry is a background task's notice rather than words handed over: the program writes the
-// notice it queues whole.
-fn queued_notice(record: &Value) -> bool {
+// Whether a queue operation queued a background task's notice rather than words handed over: the program
+// writes the notice it queues whole.
+fn holds_notice(record: &Value) -> bool {
   text_of(record, "content").is_some_and(|content| content.trim_start().starts_with(NOTICE_MARK))
 }
 
+// What a queue operation put in the program's queue: a background task's notice, under the task it names, or
+// the words handed over. The task is all the queue reading asks of a notice and the only part of one taken
+// out, since a queue line is read on every look of a turn: it comes from the notice where the line still holds
+// its words, and from the mark a reader past its floor left, which keeps the task for just this.
+fn queued_entry(record: &Value) -> Entry {
+  if !holds_notice(record) {
+    return Entry::Word;
+  }
+
+  let named = text_of(record, "task")
+    .map(str::to_owned)
+    .or_else(|| queued_task(text_of(record, "content").unwrap_or_default()))
+    .filter(|task| !task.is_empty());
+
+  Entry::Notice(named)
+}
+
+// The task a queued notice names, which is all the queue reading needs of one.
+fn queued_task(content: &str) -> Option<String> {
+  static TASK: LazyLock<Regex> = LazyLock::new(|| tag("task-id"));
+
+  TASK.captures(content).map(|found| found[1].to_owned())
+}
+
 // A queue operation as a reading of the whole record reads it ([`turns_owed`], [`rests_apart`]): what it did
-// to the queue, and whether what it queued is a notice.
+// to the queue, and for a background task's notice the task it names — the one thing of its words a reader
+// past its floor keeps, since the program keeps one notice of a task.
 fn queue_mark(record: &Value) -> Value {
+  let (content, task) = match queued_entry(record) {
+    Entry::Word => ("", Value::Null),
+    Entry::Notice(task) => (NOTICE_MARK, task.map_or(Value::Null, Value::String)),
+  };
+
   serde_json::json!({
     "type": "queue-operation",
     "operation": record.get("operation").cloned().unwrap_or(Value::Null),
-    "content": if queued_notice(record) { NOTICE_MARK } else { "" },
+    "content": content,
+    "task": task,
   })
+}
+
+/// Whether the record says a turn the round owes is still coming that has written no end line
+/// (docs/agent-control.md, 「What a round owes, read off the record」): a background task's notice stands
+/// queued, which the program takes up as a turn of its own no sooner than its own turn has ended, or an entry
+/// was taken off the queue — a notice, or words handed over — and the end lines the record holds do not reach
+/// past it. A take-off of something the record never showed queued opens no turn and holds nothing; where a
+/// word still stands queued beside it, the count is the one the rest rule passes over. Read with notices
+/// apart, a notice is no turn the round owes.
+pub fn turn_coming(records: &[Value], notices: Notices) -> bool {
+  let owed = turns_owed(records, notices);
+  let ends = records.iter().filter(|record| is_turn_end(record)).count() as u64;
+  let queued_notice = notices == Notices::Joined && owed.queued_notices > 0;
+
+  queued_notice || (owed.queued == 0 && ends > 0 && ends <= owed.taken_off)
+}
+
+/// Whether the record's end is the end of a round read this way, for the rule that ends a wait a count
+/// would never finish ([`turns_owed`], [`turn_coming`], docs/agent-control.md, 「What a round owes, read off
+/// the record」): the last line of the conversation is a turn's end, and no turn the round owes stands
+/// unwritten behind it.
+pub fn at_round_end(records: &[Value], notices: Notices) -> bool {
+  ends_on_turn_end(records) && !turn_coming(records, notices)
 }
 
 /// Whether the program's foreground is at rest, read off the record alone where a background task of its
@@ -1498,7 +1616,7 @@ pub fn rests_apart(records: &[Value]) -> bool {
   let last = records.iter().rev().find(|record| {
     is_turn_end(record)
       || matches!(kind(record), Some("user" | "assistant"))
-      || (kind(record) == Some("queue-operation") && !queued_notice(record))
+      || (kind(record) == Some("queue-operation") && !holds_notice(record))
   });
 
   last.is_some_and(is_turn_end) && turns_owed(records, Notices::Apart).queued == 0
@@ -1528,7 +1646,7 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
   // A round read on every look of a turn is read for its answers alone: what else a turn's reading
   // gathers, its spend and the work it left going, is read once, at the turn's end.
   let errored = last_answer(records).0.is_some_and(|last| is_true(last, "isApiErrorMessage"));
-  let Owed { queued, owed } = turns_owed(records, notices);
+  let Owed { queued, owed, .. } = turns_owed(records, notices);
   let mut ends: u64 = 0;
   let mut last_end: Option<usize> = None;
   let mut last_interrupt: Option<usize> = None;

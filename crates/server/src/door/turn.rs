@@ -46,9 +46,9 @@ use super::place_run::{
 };
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Reply, ReplyWindow, RoundState, Tail, answered_since,
-  background_going, command_closing_since, command_words, compacted_since, ended_on_error,
-  ends_on_turn_end, last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures,
-  turn_closed_since, turn_error, turns_owed, word_written_down,
+  at_round_end, background_going, command_closing_since, command_words, compacted_since, ended_on_error,
+  last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures, turn_closed_since,
+  turn_coming, turn_error, turns_owed, word_written_down,
 };
 use super::stand::{Interrupt, interrupt_program, person_turn_done, stand_resident, stood_again};
 use crate::control::claude_accounts;
@@ -447,42 +447,45 @@ pub fn end_written(closed: bool, interrupted: bool, failure_reported: bool) -> b
 }
 
 /// Whether a round's program at rest may be read as owing no further turn once its record stands unchanged
-/// between two looks: the record ends on a turn's end, or the program reported the failed request its latest
-/// turn ended with.
-pub fn rests_on_an_end(at_rest: bool, ends_on_end: bool, failure_reported: bool) -> bool {
-  at_rest && (ends_on_end || failure_reported)
+/// between two looks: the record ends on a turn's end the round is done with (`at_end`, where the record still
+/// names a turn coming is not one — see [`at_round_end`]), or the program reported the failed request its
+/// latest turn ended with.
+pub fn rests_on_an_end(at_rest: bool, at_end: bool, failure_reported: bool) -> bool {
+  at_rest && (at_end || failure_reported)
 }
 
 /// Whether a turn's end waits on the rest of its round (docs/agent-control.md, 「What a round owes, read off the
 /// record」): a standing program owes every turn its round still opens, on words queued or on its background work's
 /// notices; a program of the turn's own is handed nothing past its prompt, so read with notices joined it owes the
-/// turns its own background work opens on its notices, its pane kept until they have ended.
+/// turns its own background work opens on its notices — one still standing in its queue, or one taken off it for a
+/// turn that has written no end line yet — its pane kept until they have ended.
 pub fn round_waited(standing: bool, notices: Notices, round: &[Value]) -> bool {
-  standing || (notices == Notices::Joined && background_going(round))
+  standing || (notices == Notices::Joined && (background_going(round) || turn_coming(round, notices)))
 }
 
 /// A round's program read at rest, look after look, for an end its count of owed turns would not see
 /// (docs/agent-control.md, 「What a round owes, read off the record」): the count can expect a turn none is coming
-/// for, so a program resting on an end over a record unchanged between two looks, with no background work of its
-/// own going, has nothing still to come.
+/// for, so a program resting on an end the round is done with — one whose record names no turn still coming —
+/// over a record unchanged between two looks and with no background work of its own going, has nothing still to
+/// come.
 #[derive(Debug, Default)]
 pub struct RoundRest {
   rested_at: Option<usize>,
 }
 
 impl RoundRest {
-  /// One look: the record's length, whether the program reads at rest, whether the record ends on a turn's end,
-  /// whether the program reported the failed request its latest turn ended with, and whether background work the
-  /// round left still goes. True once the round is over.
+  /// One look: the record's length, whether the program reads at rest, whether the record ends on a turn's end
+  /// the round is done with, whether the program reported the failed request its latest turn ended with, and
+  /// whether background work the round left still goes. True once the round is over.
   pub fn over(
     &mut self,
     count: usize,
     at_rest: bool,
-    ends_on_end: bool,
+    at_end: bool,
     failure_reported: bool,
     going: bool,
   ) -> bool {
-    if going || !rests_on_an_end(at_rest, ends_on_end, failure_reported) {
+    if going || !rests_on_an_end(at_rest, at_end, failure_reported) {
       self.rested_at = None;
 
       return false;
@@ -2757,12 +2760,13 @@ async fn watch_turn<W: Watch>(
 
   // The program holds on to what it was handed and takes it as a turn of its own once the turn it was
   // in has ended, so the round is over only once nothing it was handed is still queued and every turn
-  // it owes has written its end. The count can expect a turn none is coming for — a notice queued twice
-  // under one task — so a program reading at rest on two looks in a row, its record unchanged between
-  // them and ending on a turn's end, has nothing still to come, and the wait ends there and says what the
-  // count still expected — unless a subagent or workflow the round launched still goes, read with notices
-  // joined. A program of the turn's own is handed nothing past its prompt, so it waits only on the background
-  // work it left going.
+  // it owes has written its end. The count can expect a turn none is coming for, so a program reading at
+  // rest on two looks in a row, its record unchanged between them and ending on a turn's end the round is
+  // done with, has nothing still to come, and the wait ends there and says what the count still expected —
+  // unless a turn is still coming on the record's own terms: a background task's notice standing queued or
+  // taken off it for a turn that has written no end line, or a subagent or workflow the round launched that
+  // still goes. A program of the turn's own is handed nothing past its prompt, so it waits only on its
+  // background work and the notices it opens.
   if round_waited(door.standing.is_some(), door.notices, door.lines().get(from..).unwrap_or_default())
     && answered_since(door.lines(), from)
   {
@@ -2770,7 +2774,7 @@ async fn watch_turn<W: Watch>(
 
     while !door.cancelled().await {
       let notices = door.notices;
-      let (working, count, ends_on_end, owed, ended, going) = {
+      let (working, count, at_end, owed, ended, going) = {
         let records = door.lines();
         let round = records.get(from..).unwrap_or_default();
         let ended = round
@@ -2784,7 +2788,7 @@ async fn watch_turn<W: Watch>(
         (
           read_round(round, notices).state == RoundState::Working,
           records.len(),
-          ends_on_turn_end(round),
+          at_round_end(round, notices),
           turns_owed(round, notices),
           ended,
           notices == Notices::Joined && background_going(round),
@@ -2810,7 +2814,7 @@ async fn watch_turn<W: Watch>(
       // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it
       // left running in the background writes nothing at all, so the program's resting over an unchanged record
       // says nothing of either: its notice is still to come and wakes the program in this round.
-      if rest.over(count, now.at_rest(), ends_on_end, door.failure_since(failed_from).is_some(), going) {
+      if rest.over(count, now.at_rest(), at_end, door.failure_since(failed_from).is_some(), going) {
         door
           .watch
           .note(&fill_marks(

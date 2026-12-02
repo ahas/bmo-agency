@@ -1,13 +1,13 @@
 //! A turn put into a program's pane ending on its program's error (docs/agent-control.md, 「Telling that a turn's
 //! program is gone」): a failed request the program reported through its failure hook ends the wait the moment
 //! it is read, whatever herdr reads the pane as, and the error the program wrote in the answer's place once the
-//! pane is no longer working. A turn's end waits on the rest of its round where its program stands, and where the
-//! program is the turn's own only while background work it left goes (docs/agent-control.md, 「What a round owes,
-//! read off the record」).
+//! pane is no longer working. A turn's end waits on the rest of its round where its program stands, and where
+//! the program is the turn's own while background work it left goes or a turn its record still owes has written
+//! no end line (docs/agent-control.md, 「What a round owes, read off the record」).
 
-use agency_server::door::record::Notices;
+use agency_server::door::record::{Notices, at_round_end, background_going};
 use agency_server::door::turn::{RoundRest, end_written, over_on_error, rests_on_an_end, round_waited};
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[test]
 fn a_reported_failure_ends_the_wait_however_herdr_reads_the_pane() {
@@ -71,20 +71,132 @@ fn a_round_is_over_on_a_second_look_at_rest_over_an_unchanged_record_with_nothin
   );
 }
 
-/// a turn in a pane of its own that ended on a shell it left in the background waits for that shell's notice
+/// a turn in a pane of its own that ended on a shell it left in the background waits for that shell's
+/// notice, and one that left nothing going waits on the round no further
 #[test]
-fn a_program_of_the_turn_s_own_waits_on_the_round_only_while_its_background_work_goes() {
-  let answered = vec![
-    json!({ "type": "assistant", "message": { "role": "assistant",
-            "content": [{ "type": "tool_use", "id": "toolu_s", "name": "Bash",
-                          "input": { "command": "bmo check", "run_in_background": true } }] } }),
-    json!({ "type": "user", "message": { "role": "user",
-            "content": [{ "type": "tool_result", "tool_use_id": "toolu_s",
-                          "content": "Command running in background with ID: bcheck1." }] } }),
-  ];
+fn a_program_of_the_turn_s_own_waits_on_the_round_while_its_background_work_goes() {
+  let answered = vec![launch(), answer(LAUNCHED)];
 
   assert!(round_waited(false, Notices::Joined, &answered), "the shell's notice is still to come");
   assert!(!round_waited(false, Notices::Apart, &answered), "a line carrying its background apart");
   assert!(!round_waited(false, Notices::Joined, &answered[..1]), "nothing left going");
   assert!(round_waited(true, Notices::Joined, &[]), "a standing program owes its queued words too");
+}
+
+fn words(text: &str) -> Value {
+  json!({ "type": "user", "message": { "content": text } })
+}
+
+fn said(text: &str) -> Value {
+  json!({ "type": "assistant", "message": { "role": "assistant", "content": [{ "type": "text", "text": text }] } })
+}
+
+fn answer(text: &str) -> Value {
+  json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": "toolu_s", "content": text }] } })
+}
+
+fn launch() -> Value {
+  json!({ "type": "assistant", "message": { "role": "assistant",
+          "content": [{ "type": "tool_use", "id": "toolu_s", "name": "Bash",
+                        "input": { "command": "bmo check", "run_in_background": true } }] } })
+}
+
+fn end() -> Value {
+  json!({ "type": "system", "subtype": "turn_duration" })
+}
+
+fn queue(operation: &str, content: &str) -> Value {
+  json!({ "type": "queue-operation", "operation": operation, "content": content })
+}
+
+// How the program answers a shell call it has put in its own background, and the notice it queues when that
+// shell ends: the notice names the task and the status it ended on, so nothing of the launch is left going
+// while the notice itself still waits in the queue.
+const LAUNCHED: &str = "Command running in background with ID: bcheck1.";
+const NOTICE: &str = "<task-notification>\n<task-id>bcheck1</task-id>\n<tool-use-id>toolu_s</tool-use-id>\n<status>completed</status>\n<summary>the check ended</summary>\n</task-notification>";
+
+/// the record a job's stop left when the run it had put in the background ended while its answer was being
+/// written, in the order the program wrote them: the notice queued, the answer, the notice taken off the
+/// queue, the stop's summary and the end line, with nothing left running. That stop is no end of the turn —
+/// the notice was taken up to open a turn of its own, which has written no end line yet — and the turn goes
+/// on to that turn's stop, whose words are the answer (docs/agent-control.md, 「What a round owes, read off
+/// the record」)
+#[test]
+fn a_stop_over_a_notice_taken_up_off_its_queue_is_no_end_of_the_turn() {
+  let stopped = vec![
+    words("ROUND"),
+    launch(),
+    answer(LAUNCHED),
+    said("Waiting on the current run."),
+    queue("enqueue", NOTICE),
+    queue("dequeue", ""),
+    end(),
+  ];
+
+  assert!(!background_going(&stopped), "the notice names the status its task ended on");
+  assert!(
+    round_waited(false, Notices::Joined, &stopped),
+    "the notice's turn has written no end line yet"
+  );
+  assert!(
+    !at_round_end(&stopped, Notices::Joined),
+    "a program resting over this record is not at its round's end"
+  );
+
+  let answered = [stopped.clone(), vec![words(NOTICE), said("the check passed"), end()]].concat();
+
+  assert!(!round_waited(false, Notices::Joined, &answered), "every owed turn has written its end");
+  assert!(at_round_end(&answered, Notices::Joined));
+  assert!(
+    !round_waited(false, Notices::Apart, &stopped),
+    "a line carrying its background apart owes the notice's turn nothing"
+  );
+}
+
+/// the same stop read where the program had not taken the notice off its queue yet: the notice stands queued,
+/// so the turn is still not over, and the rest rule passes the stop over all the same
+#[test]
+fn a_stop_over_a_notice_still_queued_is_no_end_of_the_turn() {
+  let stopped = vec![
+    words("ROUND"),
+    launch(),
+    answer(LAUNCHED),
+    queue("enqueue", NOTICE),
+    said("Resting on the format run's notice."),
+    end(),
+  ];
+
+  assert!(
+    round_waited(false, Notices::Joined, &stopped),
+    "the queued notice is still to open a turn"
+  );
+  assert!(!at_round_end(&stopped, Notices::Joined), "the notice has still to be taken up");
+
+  let taken_up = [stopped, vec![queue("dequeue", ""), words(NOTICE), said("it passed"), end()]].concat();
+
+  assert!(
+    !round_waited(false, Notices::Joined, &taken_up),
+    "the notice's turn has written its end"
+  );
+}
+
+/// a record read from part of its way through, as a turn picked up after agency's restart reads it, holds a
+/// notice taken off a queue whose queueing line stands before what the reading sees. That take-off opens no
+/// turn of this round's and is no reason to keep waiting: the rest rule reads the round as over, which is what
+/// keeps a picked-up turn from waiting on an end line none is coming for
+#[test]
+fn a_take_off_the_record_never_showed_queued_holds_the_turn_no_further() {
+  let left = vec![
+    words("ROUND"),
+    said("the answer"),
+    queue("dequeue", ""),
+    json!({ "type": "system", "subtype": "stop_hook_summary" }),
+    end(),
+  ];
+
+  assert!(!round_waited(false, Notices::Joined, &left), "no entry was taken off the queue");
+  assert!(
+    at_round_end(&left, Notices::Joined),
+    "the count expects a turn none is coming for, so the rest rule ends it"
+  );
 }

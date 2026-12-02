@@ -437,7 +437,15 @@ fn turns_owed_count_stretches_words_taken_straight_and_words_pulled_back() {
     words("WORD-Y"),
   ];
 
-  assert_eq!(turns_owed(&lines, Notices::Joined), Owed { queued: 0, owed: 3 });
+  assert_eq!(
+    turns_owed(&lines, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 3,
+      queued_notices: 0,
+      taken_off: 2
+    }
+  );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
   assert_eq!(
     read_round(&[lines, vec![response("d", "three"), end()]].concat(), Notices::Joined).state,
@@ -452,7 +460,15 @@ fn turns_owed_count_stretches_words_taken_straight_and_words_pulled_back() {
     words("More for the answer you are making now: 2 new message(s)"),
   ];
 
-  assert_eq!(turns_owed(&lines, Notices::Joined), Owed { queued: 0, owed: 2 });
+  assert_eq!(
+    turns_owed(&lines, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 2,
+      queued_notices: 0,
+      taken_off: 0
+    }
+  );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
 
   let ended = read_round(&[lines, vec![response("b", "rewritten"), end()]].concat(), Notices::Joined);
@@ -468,7 +484,15 @@ fn turns_owed_count_stretches_words_taken_straight_and_words_pulled_back() {
     end(),
   ];
 
-  assert_eq!(turns_owed(&pulled, Notices::Joined), Owed { queued: 0, owed: 1 });
+  assert_eq!(
+    turns_owed(&pulled, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 1,
+      queued_notices: 0,
+      taken_off: 0
+    }
+  );
   assert_eq!(read_round(&pulled, Notices::Joined).state, RoundState::Ended);
 }
 
@@ -958,6 +982,58 @@ fn the_foreground_rests_on_a_turn_s_end_whatever_notices_come_after_it() {
   ));
   assert!(!rests_apart(&[ended.clone(), vec![queued("enqueue", "more words")]].concat()));
   assert!(!rests_apart(&[ended, vec![words(NOTICE), step("b")]].concat()));
+}
+
+/// a notice the program queued twice under one task stands in its queue once, so the single take-off the
+/// record holds leaves nothing queued and the round is not left owing a turn none is coming for
+#[test]
+fn a_notice_queued_twice_under_one_task_stands_queued_once() {
+  let twice = vec![
+    words("the round"),
+    response("a", "the answer"),
+    queued("enqueue", NOTICE),
+    queued("enqueue", NOTICE),
+    queued("dequeue", ""),
+    end(),
+    words(NOTICE),
+    response("b", "noted"),
+    end(),
+  ];
+
+  assert_eq!(
+    turns_owed(&twice, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 2,
+      queued_notices: 0,
+      taken_off: 1
+    }
+  );
+  assert_eq!(read_round(&twice, Notices::Joined).state, RoundState::Ended);
+  assert!(at_round_end(&twice, Notices::Joined));
+}
+
+/// a notice queued before a reader's floor, as that reader keeps it: its mark names the task, so the notice
+/// still stands queued, the stop over it is no end of the round, and a line carrying its background apart
+/// owes that notice nothing
+#[test]
+fn a_notice_held_as_a_mark_still_stands_queued() {
+  let standing = vec![
+    words("the round"),
+    response("a", "waiting on the run"),
+    json!({
+      "type": "queue-operation", "operation": "enqueue", "content": "<task-notification>", "task": "a60",
+    }),
+    end(),
+  ];
+
+  assert_eq!(turns_owed(&standing, Notices::Joined).queued_notices, 1);
+  assert!(turn_coming(&standing, Notices::Joined));
+  assert!(!at_round_end(&standing, Notices::Joined));
+  assert!(
+    !turn_coming(&standing, Notices::Apart),
+    "a line carrying its background apart owes no notice's turn"
+  );
 }
 
 /// reads what a background task's notice says, and nothing from a prompt that is no notice
