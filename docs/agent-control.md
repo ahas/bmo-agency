@@ -3734,14 +3734,17 @@ them run a browser, and whose a place is.
 
 ### A seat a wait names itself asks for nothing
 
-- **A `wait` naming the seat that asked holds that seat off.** Where the answer names `@<seat>` and that seat's
-  own job stands on the item, the seat takes nothing until the job it holds ends: it asks for no further item, and
-  no other seat is asked in its place while the job stands. The items behind keep their place in the order with no
-  wait written on them — the queue simply has no seat free to ask for them — and nothing is refused or held.
+- **A `wait` naming the seat that asked holds that seat off.** Where a seat with a standing job of its own asks
+  for another item and the answer names `@<seat>` itself, the seat takes no second job until the job it holds
+  ends: it asks for no further item, and no other seat is asked in its place while the job stands. The items
+  behind keep their place in the order with no wait written on them — the queue simply has no seat free to ask
+  for them — and nothing is refused or held.
 - **What ends it is the end of the job,** not the answer: the seat asks again once its job has ended, failed or
-  been stopped, and a restart of agency changes nothing, because the standing is read off the jobs the store holds
-  and the `waiting-for` label the item carries. An answer naming some other seat holds nothing off: that wait
-  belongs to the item, and any seat free of its place may ask for the items behind it.
+  been stopped, and a restart of agency changes nothing, because it is read off rows kept past a restart: the
+  standing job in the jobs store, the ask carried out with that `wait`, and the `waiting-for` label the asked
+  item still carries. An answer naming some other seat holds nothing off: that wait belongs to the item, and any
+  seat free of its place may ask for the items behind it. A wait naming the seat that no ask of that seat's own
+  was answered with holds nothing off either: a seat is held off only by a wait it was answered with itself.
 - **The ask says so in its own words,** and the seat's row of the item says the whole reason at once: what the
   `waiting-for` label waits for, in the form `@<seat>` the answer gave, and the `waiting-why` reason written under
   it. One reading words both the ask and the row, so a supervisor is never told two different things about one

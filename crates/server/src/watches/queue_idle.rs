@@ -173,9 +173,10 @@ pub struct Standing {
   /// room. While it is not, no seat asks for an item and no kept answer is carried out
   /// (docs/agent-control.md, 「A launch waits for room」).
   pub machine_held: Vec<String>,
-  /// The seats a `wait` names itself — `@<seat>` on an item the job of that very seat stands on — and which
-  /// therefore asks for nothing more until the job it holds ends. The items behind keep their place in the order
-  /// with no wait written on them (docs/agent-control.md, 「A seat a wait names itself asks for nothing」).
+  /// The seats an ask of their own was answered `wait` naming themselves — `@<seat>` carried out on the item
+  /// they asked about, which still stands open and carries it — while a job of theirs stands, and which
+  /// therefore asks for nothing more until the job it holds ends. The items behind keep their place in the
+  /// order with no wait written on them (docs/agent-control.md, 「A seat a wait names itself asks for nothing」).
   pub held_off: Vec<String>,
   /// The deployment's own launcher, whose seats the queue offers and its launch takes (docs/role-agents.md,
   /// 「Which agent a run takes」).
@@ -1091,18 +1092,35 @@ pub async fn held(
   })
   .collect();
   let working: Vec<i64> = standing_jobs.iter().map(|(item, _)| *item).collect();
-  // A `wait` that names the seat of the job its own item stands on holds that seat off: it takes no second job,
-  // so it asks for nothing more until the job it holds ends, and the items behind keep their order with no wait
-  // written on them (docs/agent-control.md, 「A seat a wait names itself asks for nothing」).
-  let held_off: Vec<String> = standing_jobs
+  // A `wait` the seat was answered with, naming the seat itself, holds that seat off while a job of its own
+  // stands: it takes no second job, so it asks for nothing more until the job it holds ends, and the items
+  // behind keep their order with no wait written on them. It is read off the rows kept past a restart: the ask
+  // carried out with that wait stands on the item the seat asked about, not on the item its own job stands on,
+  // and the asked item must still be open and still carry `@<seat>` (docs/agent-control.md, 「A seat a wait
+  // names itself asks for nothing」).
+  let held_off: Vec<String> = {
+    let standing: BTreeSet<&str> = standing_jobs.iter().map(|(_, seat)| seat.as_str()).collect();
+    let waited = all(
+      db,
+      r#"SELECT DISTINCT "agent", "item_id" FROM "queue_asks" WHERE "outcome" = 'waiting'"#,
+      vec![],
+    )
+    .await?
     .iter()
-    .filter(|(item, seat)| {
-      open
-        .iter()
-        .any(|open| &open.id == item && open.waiting_for.iter().any(|wait| wait.names_seat(seat)))
+    .filter_map(|row| {
+      Some((row.try_get::<String>("", "agent").ok()?, row.try_get::<i64>("", "item_id").ok()?))
     })
-    .map(|(_, seat)| seat.clone())
-    .collect();
+    .filter(|(seat, item)| {
+      standing.contains(&seat.as_str())
+        && open
+          .iter()
+          .any(|open| &open.id == item && open.waiting_for.iter().any(|wait| wait.names_seat(seat)))
+    })
+    .map(|(seat, _)| seat)
+    .collect::<BTreeSet<String>>();
+
+    waited.into_iter().collect()
+  };
   let (paused, open): (Vec<Open>, Vec<Open>) = open
     .into_iter()
     .filter(|item| !working.contains(&item.id))
