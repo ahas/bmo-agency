@@ -11,7 +11,7 @@ Agency supplies, delivers and controls agents. Its tools reach you two ways:
   shows it (`mcp__agency__file_item`), else through the shell: `bmo use agency/file_item --json '{...}'`. Each
   one's manual comes with its first call; `bmo use agency/<tool> --describe` prints it again.
 - **Agency's own MCP server, `agency`:** `mcp__agency__assign_worker`, `mcp__agency__release_worker`,
-  `mcp__agency__run_job`, `mcp__agency__queue_decide`, `mcp__agency__agent_road_add`,
+  `mcp__agency__run_job`, `mcp__agency__agent_road_add`,
   `mcp__agency__agent_road_set`, `mcp__agency__agent_road_remove`, `mcp__agency__agent_road_move`,
   `mcp__agency__supervisor_account_list`, `mcp__agency__supervisor_account_add`,
   `mcp__agency__supervisor_account_set` and `mcp__agency__supervisor_account_remove`. The job service's tools named below are its own MCP server's, `job`
@@ -26,8 +26,8 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 | `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `stage` (for `reject`) |
 | `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `brief`, `workOrder`, `notes`, `labels`, `scope`), `assigneeName`, `roleName` |
 | `mcp__agency__release_worker` | Frees a worker you will not run. | **`assignmentId`** |
-| `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold; it also answers the recommendation an idle agent's notice made for the item. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
-| `mcp__agency__queue_decide` | Answers the recommendation an idle agent's notice made for an item without launching it; one not answered by its due time is counted as ignored. | **`item`**, **`decision`** (`defer` or `other`, `start` where you launch it yourself), `why` (required for `defer`, written as the item's `waiting-why`), `agent` (required for `other`) |
+| `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
+| `mcp__job__job_reply` | Answers a seat's ask about the top item of its place, which reaches you as a question of the job service. Agency carries out `start` itself; where nothing is answered it puts the ask again past `ask_again_seconds`. | **`questionId`**, **`choice`** (`start` or `wait`), `text` — for `wait` the reason and what it waits for |
 
 ## Filing an item
 
@@ -71,11 +71,30 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
   draft he asked to stay a draft is filed, not approved.
 - Urgency never launches anything where it was said: it raises the item's `priority`, and you say it goes first.
 
+## Answering a seat's ask
+
+- A free seat of a place asks you about the top open item of that place, in the job service's own order: highest
+  priority, then earliest place, then lowest number. It never takes the item, and nothing is launched because a
+  seat stands free. Its ask reaches you as a question of the job service with the two choices `start` and `wait`,
+  put under the seat's name and never before the owner.
+- Answer with `mcp__job__job_reply`: `start`, or `wait` with the reason and what it waits for (`#<number>` for that
+  item's end, `#<number>:deploy` for its going live, `@<seat>` for that seat freeing, or epoch milliseconds for a
+  moment; several means all of them, and naming nothing waits for a job of the item's repository to end). On
+  `start` agency carries out the launch itself, in the same three steps a hand-made launch takes; on `wait` the
+  seat asks about the next item, and the item is asked about again once what you named has come.
+- Judge what may run alongside what by repository and by the nature of the work within it, never by making the
+  whole queue wait. The ask carries the seat and its road and place, the item and its labels and repository, the
+  jobs of that repository running now and the seat each runs on, and what the item already waits for.
+- Where you do not answer, the same ask is put to you again past `ask_again_seconds`, in place of the notice not
+  yet read. An ask whose item was taken, changed state or set aside is withdrawn by itself.
+
 ## Running an item you hold
 
-1. Choose what a free worker runs: the first item of the queue unless the state says otherwise. An item others
-   wait on goes first; an item whose failure is being repaired waits behind the repair; an item set aside or a
-   stopped work order is not taken up on your own initiative. An item you approved yourself is yours to launch.
+1. The queue runs itself while you answer its asks. What you launch by hand is a run named for one seat: a seat at
+   rest takes only what you hand it by name, and an item you hold the lease of is yours to carry through. Choose
+   the first item of the queue unless the state says otherwise. An item others wait on goes first; an item whose
+   failure is being repaired waits behind the repair; an item set aside or a stopped work order is not taken up on
+   your own initiative. An item you approved yourself is yours to launch.
 2. Take the item's lease in the job service first (`mcp__job__job_lease_next` with its `itemId`, `holderName`
    `harness`).
    Read the item, its work order, its current task and its notes.
