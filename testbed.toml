@@ -39,7 +39,10 @@ check_script = "check:types"
 dir = "tools"
 
 [check]
-quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data"]
+quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "language"]
+# The lines of this repository that hold a letter which is not English stand in the ledger, one
+# count to a file; the close holds the whole branch to it, and settling lowers it and never raises it.
+language_ledger = "language-ledger.json"
 base_libraries = [
   "bmo-app-transport",
   "bmo-chat",
