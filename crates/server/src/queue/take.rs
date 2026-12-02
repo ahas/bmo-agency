@@ -45,7 +45,7 @@ use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::queue::orderer::JobService;
 use crate::queue::settings;
 use crate::role_agents::RoleAgent;
-use crate::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL};
+use crate::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL, open_of};
 
 /// The place the supervisor's own chat works out of.
 pub const GLOBAL_PLACE: &str = "todo";
@@ -410,23 +410,28 @@ pub async fn by_question(db: &impl ConnectionTrait, question: i64) -> Result<Opt
     .transpose()
 }
 
-/// The answer an open ask got, written with the choice it gave.
+/// The answer an open ask got, written with the choice it gave, and whether this writing took the answer: an ask
+/// whose answer stands written already is left to the road that wrote it, so an answer both the take's own look and
+/// the event of the reply reach is carried out once. A writing older than the span an unanswered ask is told over
+/// is taken again, so an answer written by a road that ended before carrying it out is not lost.
 async fn settled(
   db: &impl ConnectionTrait,
   question: i64,
   decision: &str,
   why: Option<&str>,
   now: i64,
-) -> Result<(), crate::Refusal> {
-  run(
+) -> Result<bool, crate::Refusal> {
+  let again = now - QUEUE_IDLE.ask_again_seconds.saturating_mul(1000);
+  let wrote = run(
     db,
     r#"UPDATE "queue_asks" SET "decision" = $2, "why" = $3, "answered_at" = $4
-       WHERE "question_id" = $1 AND "state" = 'open'"#,
-    vec![question.into(), decision.into(), why.into(), now.into()],
+       WHERE "question_id" = $1 AND "state" = 'open'
+         AND ("decision" IS NULL OR "answered_at" IS NULL OR "answered_at" < $5)"#,
+    vec![question.into(), decision.into(), why.into(), now.into(), again.into()],
   )
   .await?;
 
-  Ok(())
+  Ok(wrote > 0)
 }
 
 /// The ask taken back: its item moved, its seat went, or its notice never reached anybody. An answer already
@@ -584,6 +589,19 @@ fn kept_held(standing: &Standing, item: &Open, ask: &Ask) -> (&'static str, Stri
   (CODE_KEPT, format!("{seat}; its launch is being carried out"))
 }
 
+/// The item as it stands at the moment an ask is put for it, read again from the job service, `was` how this
+/// look had it. None where it no longer stands open to be taken, has left the place this look read it in, or has
+/// been set to wait since — in which case nothing is asked about it.
+fn stands_to_ask(fresh: &Value, was: &Open) -> Option<Open> {
+  if fresh["state"] != "open" || fresh["queueName"] != was.queue {
+    return None;
+  }
+
+  let read = open_of(fresh, was.paused)?;
+
+  read.waiting_why.is_none().then_some(read)
+}
+
 /// The item `agent` would ask about now: the top of its place, in the queue's order, that it could take and that
 /// nothing holds (docs/agent-control.md, 「A free seat asks for the top item of its place」).
 pub fn top_item<'a>(
@@ -647,12 +665,41 @@ pub async fn pass(
     if !moved && !gone && !lapsed {
       if ask.state == PENDING {
         kept.push(ask.clone());
-      } else if ask.state == "open"
-        && now - ask.told_at >= QUEUE_IDLE.ask_again_seconds.saturating_mul(1000)
-        && let Err(why) = tell(db, vars, &service, ask, seat, item).await
-      {
-        eprintln!("queue: item #{} was not asked about again: {why}", ask.item);
-        failed.insert(ask.item, Failure::of(Step::Ask, format!("its ask would not be told again: {why}")));
+      } else if ask.state == "open" {
+        // The take reads the answer of its own open ask, and does not wait for the event of the reply to reach the
+        // queue's minute pass: an answered item is taken up, or set to wait, within one look. Where the reply's own
+        // event reaches the answer first, this reading finds the ask already taken and does nothing (the event
+        // watch carries it too), and where both reach it in the same moment the writing of the answer decides
+        // which one carries it out (docs/agent-control.md, 「An answered ask is carried out by the shorter road」).
+        match asker.settled_answer(ask.question).await {
+          Ok(Some((choice, said))) => {
+            if let Err(why) =
+              answered(db, vars, front, &service, ask.question, &choice, said.as_deref()).await
+            {
+              eprintln!("queue: the answer to question #{} was not carried out: {why}", ask.question);
+
+              if let Err(kept) = answer_failed(db, ask.question, &why).await {
+                eprintln!("queue: what the answer could not do was not kept: {kept}");
+              }
+            }
+          }
+          // No answer stands on it yet: it is told again on its own span, as it was before this reading.
+          answer => {
+            if let Err(why) = answer {
+              eprintln!("queue: item #{}'s ask was not read for its answer: {why}", ask.item);
+            }
+
+            if now - ask.told_at >= QUEUE_IDLE.ask_again_seconds.saturating_mul(1000)
+              && let Err(why) = tell(db, vars, &service, ask, seat, item).await
+            {
+              eprintln!("queue: item #{} was not asked about again: {why}", ask.item);
+              failed.insert(
+                ask.item,
+                Failure::of(Step::Ask, format!("its ask would not be told again: {why}")),
+              );
+            }
+          }
+        }
       }
 
       continue;
@@ -702,9 +749,32 @@ pub async fn pass(
         continue;
       }
 
-      let Some(item) = top_item(standing, agent, &standing.open, &held) else { continue };
+      let Some(was) = top_item(standing, agent, &standing.open, &held) else { continue };
 
-      match asked(db, vars, &service, &asker, agent, item, now).await {
+      // The item is read again at the moment its ask is put. An answer carried out since this look read the
+      // queue — by the event of its reply, or by this look's own reading of it — lands on the item in between, and
+      // an ask about an item just set to wait, taken, held or ended would put the same question to the supervisor
+      // twice (docs/agent-control.md, 「An ask is put on the item as it stands at that moment」).
+      let stands = match service.item(was.id).await {
+        Ok(Some(fresh)) => stands_to_ask(&fresh, was),
+        Ok(None) => None,
+        Err(why) => {
+          eprintln!("queue: item #{} was not read before its ask: {why}", was.id);
+
+          None
+        }
+      };
+
+      let Some(item) = stands else {
+        println!(
+          "queue: item #{was_id} is asked about no more this look: it moved, was taken, or was set to wait",
+          was_id = was.id
+        );
+
+        continue;
+      };
+
+      match asked(db, vars, &service, &asker, agent, &item, now).await {
         Ok(ask) => {
           // The ask is up: a failure of an earlier look that could not put it, and one this look's own earlier
           // seat left behind, are both worked by it.
@@ -1010,7 +1080,11 @@ pub async fn answered(
   }
 
   outbox::let_go(db, vars, &ask.owed()).await?;
-  settled(db, question, choice, said, now).await.map_err(|why| why.detail)?;
+  // The answer is taken up by the road that writes it first: where the other road has it already, nothing of this
+  // one is done, and the ask is left as that road leaves it.
+  if !settled(db, question, choice, said, now).await.map_err(|why| why.detail)? {
+    return Ok(false);
+  }
   let seat = crate::role_agents::named(db, &ask.agent).await.map_err(|why| why.detail)?;
 
   match choice {

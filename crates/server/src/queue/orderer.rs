@@ -245,6 +245,28 @@ impl JobService {
     self.member(&format!("/questions/{id}")).await
   }
 
+  /// The answer a question has been given, read from its replies: the choice and the words of the last reply that
+  /// settles it, none where the question holds no settling reply. A question the service settled on its own
+  /// recommendation at its due time is read the same way, since that reply carries the recommendation's choice.
+  pub async fn settled_answer(&self, question: i64) -> Result<Option<(String, Option<String>)>, String> {
+    let page = self.read(&format!("/questions/{question}/replies"), &[("limit", "500")]).await?;
+
+    Ok(
+      page["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|reply| reply["settles"] == true)
+        .last()
+        .map(|reply| {
+          (
+            reply["choice"].as_str().unwrap_or_default().to_owned(),
+            reply["text"].as_str().map(str::to_owned),
+          )
+        }),
+    )
+  }
+
   /// A question put to the job service (its docs/api.md, `POST /questions`): the number it was given.
   pub async fn ask(&self, question: &Value) -> Result<i64, String> {
     let answer = crate::transport_road::client(&self.url)

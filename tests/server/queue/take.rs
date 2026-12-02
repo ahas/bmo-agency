@@ -309,6 +309,8 @@ struct Peers {
   notes: Arc<Mutex<BTreeMap<i64, Vec<Value>>>>,
   orders: Arc<Mutex<BTreeMap<i64, Value>>>,
   questions: Arc<Mutex<i64>>,
+  /// The settling reply each question was given, by its number.
+  answers: Arc<Mutex<BTreeMap<i64, (String, Option<String>)>>>,
   /// Whether the queue's reads are refused outright, as a job service mid-restart or one with its store gone
   /// answers them.
   refused: Arc<Mutex<bool>>,
@@ -335,6 +337,32 @@ impl Peers {
   /// the item the question names answers it.
   fn refuse_ask_for(&self, items: &[i64]) {
     *self.refused_asks.lock().unwrap() = items.iter().copied().collect();
+  }
+
+  /// The settling reply a question was given, as the service would answer its replies.
+  fn answer(&self, question: i64, choice: &str, text: Option<&str>) {
+    self
+      .answers
+      .lock()
+      .unwrap()
+      .insert(question, (choice.to_owned(), text.map(str::to_owned)));
+  }
+
+  /// Whether every settling reply stands written for its question, as a read of them answers.
+  fn replies(&self, question: i64) -> Value {
+    let held = self
+      .answers
+      .lock()
+      .unwrap()
+      .get(&question)
+      .map(|(choice, text)| {
+        json!({ "id": question, "questionId": question, "choice": choice,
+                                     "text": text, "settles": true, "source": "person" })
+      })
+      .into_iter()
+      .collect::<Vec<_>>();
+
+    json!({ "items": held, "more": false })
   }
 
   fn put(&self, id: i64, notes: &[Value], order: Value) {
@@ -512,6 +540,11 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
       (StatusCode::CREATED, axum::Json(json!({ "id": 77 }))).into_response()
     }
     (axum::http::Method::POST, "/instructions") => axum::Json(json!({ "id": 1 })).into_response(),
+    (axum::http::Method::GET, _) if path.ends_with("/replies") => {
+      let question = path["/questions/".len()..path.len() - "/replies".len()].parse().unwrap_or_default();
+
+      axum::Json(peers.replies(question)).into_response()
+    }
     (axum::http::Method::GET, _) if path.ends_with("/notes") => {
       let held = numbered(&path, "/items/")
         .and_then(|id| peers.notes.lock().unwrap().get(&id).cloned())
@@ -1364,6 +1397,120 @@ async fn a_wait_answer_writes_its_reason_and_what_it_waits_for() {
   assert!(settled.why.unwrap_or_default().contains("names why"));
 }
 
+// The take reads the answer of its own open ask, so an answered item moves with the look rather than with the
+// minute pass that reads the job service's events. Both roads reach the same answer: the writing of it decides
+// which one carries it out, and the other leaves the ask as it found it (docs/agent-control.md,
+// 「An answered ask is carried out by the shorter road」).
+#[tokio::test]
+async fn the_short_look_carries_out_its_own_answered_ask_once_and_the_event_road_leaves_it() {
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_seeded(db, home.path()).await;
+  let service = JobService::of(&vars).expect("the job service");
+
+  seat_row(&scratch, "coder-a", true).await;
+  peers.set(
+    45,
+    json!({ "id": 45, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1" }),
+  );
+  peers.set(9, json!({ "id": 9, "state": "open", "queueName": GLOBAL_PLACE }));
+  let ask = stand_an_ask(&scratch, 45, "coder-a", 905).await;
+  peers.answer(ask.question, WAIT, Some("its repository is mid-release\n#9,4000000000000"));
+
+  let one = standing(vec![item(45, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+  take::pass(db, &vars, &front, &one, now_ms()).await.expect("the take looked");
+
+  let settled = take::by_question(db, ask.question).await.expect("read").expect("the ask");
+  assert_eq!(
+    (settled.state.as_str(), settled.outcome.as_deref(), settled.decision.as_deref()),
+    ("waiting", Some("waiting"), Some(WAIT)),
+    "the look took the answer up itself, with no event of the reply read",
+  );
+  assert_eq!(
+    peers.merged(45).expect("the wait was written")["labels"][WAITING_WHY_LABEL],
+    "its repository is mid-release"
+  );
+  assert!(peers.bodies("POST /questions").is_empty(), "an answered ask puts no second question");
+
+  // The event of the same reply reaches the minute pass afterwards and finds the ask taken.
+  let again = take::answered(
+    db,
+    &vars,
+    &front,
+    &service,
+    ask.question,
+    WAIT,
+    Some("its repository is mid-release\n#9,4000000000000"),
+  )
+  .await
+  .expect("the road read the ask");
+  assert!(!again, "the answer was already carried out");
+  assert_eq!(
+    peers
+      .bodies("PATCH /items")
+      .into_iter()
+      .filter(|body| body["ids"].as_array().is_some_and(|ids| ids.contains(&json!(45))))
+      .count(),
+    1,
+    "the wait was written once, by whichever road reached it",
+  );
+}
+
+// An ask is put on the item as it stands at that moment, not as the look had it when it read the queue: an answer
+// carried out in between sets the item to wait, and the supervisor is never asked twice for one thing.
+#[tokio::test]
+async fn no_ask_is_put_for_an_item_set_to_wait_between_the_look_and_its_ask() {
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_seeded(db, home.path()).await;
+
+  seat_row(&scratch, "coder-a", true).await;
+  // The item as the look read it: open, nothing holding it.
+  let was = item(50, GLOBAL_PLACE);
+  // The item as it now stands: its `wait` answer was carried out after that reading.
+  peers.set(
+    50,
+    json!({
+      "id": 50, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1",
+      "labels": { "waiting-why": "its repository is mid-release" },
+    }),
+  );
+
+  let one = standing(vec![was], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+  take::pass(db, &vars, &front, &one, now_ms()).await.expect("the take looked");
+
+  assert!(peers.bodies("POST /questions").is_empty(), "the waited item is asked about no more");
+  assert!(take::open(db).await.expect("the asks").is_empty(), "no ask stands for it");
+
+  // An item taken out of `open` in between is held the same way.
+  peers.set(51, json!({ "id": 51, "state": "held", "queueName": GLOBAL_PLACE }));
+  let one = standing(vec![item(51, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+  take::pass(db, &vars, &front, &one, now_ms()).await.expect("the take looked again");
+
+  assert!(peers.bodies("POST /questions").is_empty(), "a taken item is asked about no more");
+
+  // The seat is not stuck: the next look, reading the order as it stands, asks for the item on top of it.
+  peers.set(52, json!({ "id": 52, "state": "open", "queueName": GLOBAL_PLACE }));
+  let one = standing(vec![item(52, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+  take::pass(db, &vars, &front, &one, now_ms())
+    .await
+    .expect("the take looked a third time");
+
+  let asked = peers.bodies("POST /questions");
+
+  assert_eq!(
+    asked.iter().filter_map(|body| body["itemId"].as_i64()).collect::<Vec<_>>(),
+    [52],
+    "the item that stands open to be taken is asked about",
+  );
+}
+
 // The queue's label merge is asked of the route that merges, in the job service's own type for it. A merge sent to
 // `PATCH /items/{itemId}` would be answered 400 where it names a null and would take off every label the answer
 // does not name (the role, the model, the account, who asked) where it does not; the list route merges, keeps
@@ -1831,7 +1978,10 @@ async fn a_wait_ends_by_itself_when_what_it_named_has_come() {
     )
     .await;
   peers.set(60, json!({ "id": 60, "state": "done" }));
-  peers.set(61, json!({ "id": 61, "state": "merged", "labels": { "close-phase": "waiting-batch" } }));
+  peers.set(
+    61,
+    json!({ "id": 61, "state": "merged", "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": null }] }),
+  );
   peers.set(62, json!({ "id": 62, "state": "merged" }));
   peers.set(63, json!({ "id": 63, "state": "open" }));
   peers.set(65, json!({ "id": 65, "state": "open" }));

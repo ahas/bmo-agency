@@ -45,6 +45,8 @@ pub struct Held {
   pub notes: BTreeMap<i64, Vec<Value>>,
   /// The questions asked, oldest first, as the job service keeps them.
   pub questions: Vec<Value>,
+  /// The replies each question was given, by its number, as the job service keeps them.
+  pub replies: BTreeMap<i64, Vec<Value>>,
   /// The calls, as `<method> <path>`, that land but whose answer is lost: answered 503 after they are made.
   pub lost: BTreeSet<String>,
   /// The instructions the receiver let go with no turn carrying them, answered 404 to a read of their state;
@@ -104,16 +106,32 @@ impl Held {
     question
   }
 
-  /// A person's settling reply to a question, which answers it, told as the job service tells it.
+  /// A person's settling reply to a question, which answers it, kept as the service keeps it and told as the
+  /// service tells it.
   pub fn settle(&mut self, question: i64, choice: &str) {
     if let Some(asked) = self.questions.iter_mut().find(|asked| asked["id"] == question) {
       asked["state"] = json!("answered");
     }
 
-    self.told(
-      "reply.created",
-      json!({ "id": question, "questionId": question, "choice": choice, "text": choice, "settles": true }),
-    );
+    let reply = json!({
+      "id": question,
+      "questionId": question,
+      "choice": choice,
+      "text": choice,
+      "settles": true,
+      "source": "person",
+    });
+    self.replies.entry(question).or_default().push(reply.clone());
+
+    self.told("reply.created", reply);
+  }
+
+  /// A settling reply a question was given, with its words left out, as the service answers `GET
+  /// /questions/{questionId}/replies` for it.
+  fn replies_of(&self, question: i64) -> Value {
+    let held = self.replies.get(&question).cloned().unwrap_or_default();
+
+    json!({ "items": held, "more": false })
   }
 
   /// The label values put, each as its key and the values put, in order.
@@ -268,6 +286,11 @@ async fn answer(
       axum::Json(json!({ "items": events, "more": false })).into_response()
     }
     ("POST", "/questions") => (StatusCode::CREATED, axum::Json(held.ask(&body))).into_response(),
+    ("GET", path) if path.ends_with("/replies") && path.starts_with("/questions/") => {
+      let id: i64 = path["/questions/".len()..path.len() - "/replies".len()].parse().unwrap_or_default();
+
+      axum::Json(held.replies_of(id)).into_response()
+    }
     ("GET", path) if path.starts_with("/questions/") => {
       let id: i64 = path.trim_start_matches("/questions/").parse().unwrap_or_default();
 
