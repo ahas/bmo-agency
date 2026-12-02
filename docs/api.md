@@ -2658,13 +2658,19 @@ service.
   - a job that is not `reviewing` is 409 `not-reviewing`, and one naming no job 404 `no-job`;
   - `escalate` while the job's work was sent back fewer times than the review policy's ceiling is 409
     `escalation-early`, and every action while the owner's question on it waits is 409 `awaits-owner`;
+  - a `pass` of the stage that holds the plan's last step, where the plan stands `open`, is 409 `plan-open`: its
+    next steps are to be written, or the plan ended, and nothing of the review moves (`docs/job-review.md`,
+    「Stages」);
+  - a `pass` whose item's plan cannot be read, asked again as at the launch, is 502 `upstream-failed`, with
+    nothing of the review moved — a plan that cannot be read is never read as the work's end;
   - it answers 200 with where the job stands after the move (`JobReviewed`): its `id`, `itemId` and `state`,
     and `review`, its review's position — `stage`, `stages` (how many there are), `round`, `check`,
     `rejections` and `question` as below — and nothing of its report, its steps or its spend, which the
     review's instruction told or a read of the job answers; a turn the move asks for runs apart from the
     answer, as a launch does.
-  Every job answers `review`: `stages`, the steps it runs in order, empty for a job of one stage; `stage`, the
-  stage under way counted from 1, or null for the final report; `round`; `check`, the check due now, kept
+  Every job answers `review`: `stages`, the steps it runs in order as its plan last stood, read again as each
+  stage passes, empty for a job of one stage; `stage`, the stage under way counted from 1, or null for the final
+  report; `round`; `check`, the check due now, kept
   while a question of it is out and null while a work turn runs or its examination has passed; `rejections`; `question`, the owner's question while the work waits on it, else null; and
   `parked`, whether the job gave its checkout up while that question waited.
 - **A job is stopped by asking its turn to end.** `PATCH /jobs/{jobId}` with `state` `stopped` and

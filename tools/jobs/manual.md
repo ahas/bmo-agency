@@ -98,3 +98,4 @@ why.
 | `not-reviewing` | The job is not under review, or a turn the review asked for is still out; wait for the next job-review instruction. |
 | `awaits-owner` | The work waits on the owner's question; wait for his answer. |
 | `escalation-early` | Reject with what is to be done instead; escalate only once the work was sent back as often as the sentence names. |
+| `plan-open` | The plan is not finished with and the stage that passed holds its last step: save the plan again with its next steps, or end it, then pass the stage again. |

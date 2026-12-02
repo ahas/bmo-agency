@@ -7,12 +7,18 @@ escalate_after = 10
 owner_wait_seconds = 60
 actor = "agency"
 # How a work order that could not be read is asked again (docs/job-review.md, 「Stages」): after a pause that
-# doubles from the first to the longest, however long it takes, with the job's `heldFor` naming the wait. A
-# deployment may name the first pause in `BMO_WORK_ORDER_PAUSE_MS` instead.
+# doubles from the first to the longest, however long it takes, with the job's `heldFor` naming the wait. Where a
+# stage passes the same asking is bounded to `work_order_pass_asks`, since a pass is made again rather than a
+# plan that cannot be read ending a job. A deployment may name the first pause in `BMO_WORK_ORDER_PAUSE_MS`
+# instead.
 # `{item}` is the item and `{why}` what the read came to.
 work_order_first_ms = 2000
 work_order_longest_ms = 60000
+work_order_pass_asks = 3
+work_order_unread = "Item #{item}'s plan could not be read, so this stage was not passed and nothing of the review moved: {why}. Pass it again once the plan reads."
 work_order_wait = "it waits for item #{item}'s work order, which could not be read: {why}"
+# A pass of the plan's last step where the plan is not finished with: `{item}`, `{stage}` and `{stages}`.
+plan_open = "Item #{item}'s plan stands open and stage {stage} was its last of {stages}: its next steps are to be written, or the plan ended, before this pass goes on. The job stays under review; nothing was handed over."
 # What the orderer is told: `{job}`, `{item}`, `{worker}`, `{stage}`, `{round}`, `{rejections}`, `{language}`,
 # `{check}`, `{requirement}`, `{heading}`, `{words}` and `{moves}`.
 review_order = "The job {job} of item #{item} on {worker} is under review: {stage}, round {round}, its work sent back {rejections} times so far. {language}\n\nThe check due now is {check}: {requirement}\n\n{heading}\n\n{words}\n\nWhere all that is missing is a thing you can do yourself, pass the check and do it in this turn, saying what you did in `text`: the wording of anything the work wrote for a person (a `pass` may carry `report`, the report written again in the language the brief names, which is then what a person is shown), a sentence of the product (`correct` hands the job the sentences to put in word for word), a document of the archive to bring to what was decided, a check on the live system your own tools reach, and the items the work found to file. None of that is a sending back, and none counts as one. Code and its tests go back to the job, however small the change: you write no patch for it.\n\nGive the verdict by calling review_job on job {job} with one of its actions: {moves}. The call alone is the verdict, and the room's reply says nothing of it, neither an action's name nor an account of the verdict. Where this instruction came into a turn that already wrote a reply, answer <<KEEP>> after the call to keep that reply as it is, never an empty answer, which reads as no answer at all; words the round carries from the room are answered as they would be without this instruction. Where it came in a round of its own and nothing is for the room, answer <<SKIP: <why>>>."

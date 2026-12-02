@@ -62,17 +62,25 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   implementation stands on, ending with a document and its voice briefing for the owner where its findings
   are not simple, the work going on without waiting for him; one implementation stage however much it does;
   and one that confirms what the implementation reported as not confirmed.
-- **The stages are read from the job service as the job is launched:** the steps of the item's work order
-  (`GET /items/{itemId}/work-order`), in order, kept on the job so a later change of the work order moves no
-  stage of a job already running. The work order's tasks are moved as the stages go: the stage under way is
-  `current`, a stage its review passed is `done`.
+- **The plan is read from the job service as the job is launched, and again as each stage passes,** before the
+  next one is handed over: the steps of the item's work order (`GET /items/{itemId}/work-order`), in order, with
+  the marks the order carries — whether the plan is finished with (`open`) and the stage that first works on the
+  live system (`liveStage`). What the job keeps is the plan as it last stood, and it is from there that a turn's
+  words name the stage its turn works. So a step the orderer splits, adds or takes out ahead of the work reaches
+  the job at the next pass, and a job launched with one step goes on where steps now stand behind it. The work
+  order's tasks are moved as the stages go: the stage under way is `current`, a stage its review passed is `done`.
 - **A work order that cannot be read is asked again, never read as none.** An item the job service answers
   404 for holds no work order, and its job is one stage; any other failure — the job service not answering,
   or answering an error — is asked again after a pause that doubles from the policy's first to its longest
   (`policy/job-review.toml`), however long it takes. The job stays `starting` meanwhile, its `heldFor`
   naming the wait, told to its item's orderer once as the wait begins (`job-waiting`), and goes no further
   where it is stopped while it waits. A job launched again after agency's restart keeps the stages its review
-  was opened with and writes no second `opened` entry (`docs/api.md`, 「assignments and jobs」). A job
+  was opened with and writes no second `opened` entry (`docs/api.md`, 「assignments and jobs」). The same asking
+  binds where a stage passes: there it is asked again up to the policy's number of asks for a pass
+  (`work_order_pass_asks` in `policy/job-review.toml`), and where it still cannot be read the pass is answered
+  502 `upstream-failed` with nothing of the review moved, so a pass is made again rather than a plan that cannot
+  be read ending a job. Where the order is gone and the item answers 404 again, a job already running keeps the
+  plan it stands on rather than being handed a plan of none. A job
   launched anew over the same item opens no stage afresh that already passed: of the plan's stages it
   opens the lowest one whose task is not `done` or `skipped`, read from the work order's tasks, and what
   passed stands passed. Where the tasks are all passed the last stage opens, and its pass ends the review
@@ -82,7 +90,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   stage, after which the stage is examined.
 - **A stage passed hands the next one over** as a turn in the same session: the stage's number, how many there
   are, its step, and that this turn too ends with its report. The stage that holds the last step is said to be
-  the last.
+  the last. How many there are, and which step each is, come from the plan as this pass read it.
+- **A plan still open hands nothing over.** Where the plan stands `open` and the stage that passes is its last,
+  the pass is answered 409 `plan-open` with the sentence that its next steps are to be written or the plan ended:
+  nothing of the review moves, so the job stays under review with its check due and its worker is given no turn.
+  Nobody is told of an idle or a stalled worker, and no wait is written on the job: where an open plan ends is
+  the orderer's to write, and it writes it by saving the plan.
 - **No stage merges, and the close is a turn of the review's own.** A stage of the plan works; it does not
   decide when the change reaches a main branch. The pass that finds every stage ahead of the merge behind it —
   the stage before the first that works on the live system, or the last stage of a plan with none, or the one
@@ -94,7 +107,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **One thing stops the chain:** the work order itself finished. Where its standing state has
   reached `done` the plan holds no stage left to work, so the pass that finds it ends the review there —
   the item's review keeps the line, the stage is let go, the job ends told to its orderer — and no further
-  stage turn, the final report among them, goes out after a finished plan.
+  stage turn, the final report among them, goes out after a finished plan. It is the state of the same reading
+  that gave the pass its steps, so a plan is never both unread and finished: an unread plan stops the chain
+  above, as a pass that cannot be made.
 - **A rejection may send the work back to a stage already passed.** A stage's examination can find that an
   earlier stage's work falls short — a check that shows the implementation wrong sends it back to the stage
   that implemented it. The rejection names that stage, and the work goes back there: that stage is the one
@@ -212,7 +227,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the job on — the turn going out, the wait standing, the end — lets go of the check with it, and `check` stands
   none until the next report comes. What follows is the next stage, the close the examination reached, the stage
   that works on the live system, the final report or the job's end. Where that writing cannot be made, the check
-  stays due and is told again, so no job stands under review with nothing owed on it.
+  stays due and is told again, so no job stands under review with nothing owed on it. The writings that carry a
+  job forward from one report to its next turn are each one writing: the stage handed over with the plan the job
+  runs on, its round begun again, its wait and its check let go and its turn going out; the final report's turn
+  with the stage let go; the live stage with the wait that holds it; the stage taken up once the item went live;
+  and the close's turn with the wait it lets go. Where one of them cannot be written, the job stands where it did
+  with its report still owed its verdict, never at a stage nobody is examining.
 - **A record may stand at a check the policy holds not:** a job under review outlives the policy its check was
   read from. Agency reads its reviewing jobs at the pace it reads the reviews that wait, and one standing
   `reviewing` with a check the policy holds not, no turn going out and no owner's question out, is passed as it

@@ -4252,6 +4252,7 @@
           "not-reviewing",
           "awaits-owner",
           "escalation-early",
+          "plan-open",
           "upstream-failed"
         ],
         "requestBody": {
@@ -27935,6 +27936,16 @@
       },
       "PersonalLocalAiWithheld": {
         "description": "personal-local-ai-withheld",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PlanOpen": {
+        "description": "plan-open",
         "content": {
           "application/json": {
             "schema": {

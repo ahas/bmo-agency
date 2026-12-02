@@ -15,6 +15,13 @@ pub struct JobReview {
   pub work_order_first_ms: u64,
   /// The longest the pause doubles to.
   pub work_order_longest_ms: u64,
+  /// How many times a stage's pass asks for a work order it cannot read.
+  pub work_order_pass_asks: u64,
+  /// The refusal of a pass whose plan could not be read: `{item}` and `{why}`.
+  pub work_order_unread: String,
+  /// The refusal of a pass of the plan's last step where the plan is not finished with: `{item}`, `{stage}` and
+  /// `{stages}`.
+  pub plan_open: String,
   /// The job's wait while its work order cannot be read: `{item}` and `{why}`.
   pub work_order_wait: String,
   /// The check every report is examined by, with what it requires.

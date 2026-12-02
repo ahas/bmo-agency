@@ -9011,6 +9011,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description plan-open */
+        PlanOpen: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description provider-name-taken */
         ProviderNameTaken: {
             headers: {

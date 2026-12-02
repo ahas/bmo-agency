@@ -249,6 +249,7 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `not-owner` | Only the owner stops a job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
+| `plan-open` | The plan is not finished with and the stage that passed holds its last step: write its next steps or end the plan, then pass it again. |
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
 | `conflict`, `gone` | The job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
 | `upstream-failed` | The job service did not answer; call again once it does. |

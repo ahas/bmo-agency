@@ -1638,6 +1638,7 @@ pub const OPERATIONS: &[Operation] = &[
       "not-reviewing",
       "awaits-owner",
       "escalation-early",
+      "plan-open",
       "upstream-failed",
     ],
   },
