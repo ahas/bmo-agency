@@ -104,6 +104,11 @@ about a message is not agency's: the judgement records belong to the units that 
   (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」).
 - **A room forgotten takes its lines with it,** but a job's: a job's turns are logged under its room
   and belong to the job, which outlives the room (`docs/api.md`, 「sessions」, forgetting a room).
+- **A room moved to another number leaves its lines under the old one** (`docs/api.md`, 「repositories,
+  prefix-checks and room-holdings」, a room moved): a room's log runs to millions of lines and no index finds them by
+  room. A run's lines are read by the run's name, which does not move, and the run's row in the ledger names the new
+  number; a read that finds a line by its moment in a room finds one written before the move by the old number
+  alone. Forgetting the new number leaves those lines, and forgetting the old one takes them.
 
 ## The run ledger
 

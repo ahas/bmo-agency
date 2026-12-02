@@ -2088,6 +2088,28 @@ pub struct RoomHolding {
   pub holdings: Vec<Value>,
 }
 
+/// RoomMoveAsk: a room moved from one number to another; a message number not listed keeps its value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomMoveAsk {
+  pub from_room_id: i64,
+  pub to_room_id: i64,
+  pub messages: Vec<RoomMessageMove>,
+}
+
+/// RoomMessageMove: a message's number in the old room and in the new one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RoomMessageMove {
+  pub from: i64,
+  pub to: i64,
+}
+
+/// RoomMoved: the rows a room's move changed, by table.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RoomMoved {
+  pub moved: std::collections::BTreeMap<String, u64>,
+}
+
 /// HookPage:
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

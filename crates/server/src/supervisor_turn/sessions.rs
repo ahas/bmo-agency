@@ -38,6 +38,28 @@ pub fn harness_road(provider: &str, model: &str) -> String {
   format!("{provider}::{model}")
 }
 
+/// The tables a room's session of an agent is kept in, each row by the agent and the room: they move to another
+/// room together or not at all.
+pub const OF_A_ROOMS_SESSION: [&str; 3] = ["room_sessions", "room_session_turns", "session_resets"];
+
+/// The agents that hold a session in each of two rooms.
+pub async fn held_in_both(
+  db: &impl ConnectionTrait,
+  one_room: i64,
+  other: i64,
+) -> Result<Vec<String>, Refusal> {
+  all(
+    db,
+    "SELECT a.agent FROM room_sessions a JOIN room_sessions b ON b.agent = a.agent
+     WHERE a.chat_id = $1 AND b.chat_id = $2 ORDER BY a.agent",
+    vec![one_room.into(), other.into()],
+  )
+  .await?
+  .iter()
+  .map(|row| Ok(row.try_get("", "agent")?))
+  .collect()
+}
+
 /// The id a supervisor's session in a room goes by to the receiver.
 pub fn room_session_id(agent: &str, chat_id: i64) -> String {
   format!("{agent}@{chat_id}")

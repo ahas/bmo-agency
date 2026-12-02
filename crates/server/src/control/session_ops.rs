@@ -1245,6 +1245,11 @@ crate::moved!(SessionStreaming);
 // Where a session's holder and the reason its prefix last changed are kept, by the session's id.
 const HOLDER: &str = "session_holder:";
 
+crate::room_key!(crate::rooms::RoomKey {
+  prefix: HOLDER,
+  mark: '@',
+});
+
 /// The holder a session's row names, and why its prefix last changed.
 pub(crate) async fn holder_of(
   db: &impl sea_orm::ConnectionTrait,

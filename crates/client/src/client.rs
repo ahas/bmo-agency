@@ -987,6 +987,11 @@ impl AgencyClient {
     Self::nothing(self.request(Method::DELETE, &["room-holdings", &room_id.to_string()]).query(query)).await
   }
 
+  /// `POST /room-moves`: Move what names a room to another room's number, its messages' numbers with it.
+  pub async fn make_room_move(&self, body: &RoomMoveAsk) -> Answer<RoomMoved> {
+    Self::answered(self.request(Method::POST, &["room-moves"]).json(body)).await
+  }
+
   /// `GET /assignments`: Worker assignments, by holder, worker or state.
   pub async fn list_assignments(&self, query: &ListAssignmentsQuery) -> Answer<AssignmentPage> {
     Self::answered(self.request(Method::GET, &["assignments"]).query(query)).await

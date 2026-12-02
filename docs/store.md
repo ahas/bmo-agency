@@ -255,6 +255,7 @@ seeds. The other crates and the server reach the store only through it.
     「Session replacement」);
   - when a supervisor's session was last asked for its handoff, `handoff_asked:*` by the agent and the room,
     which paces the asks to one a minute (`docs/sessions.md`, 「A restart hands the session over」);
+  - who holds a session and why its prefix last changed, `session_holder:*` by the session's id, as JSON;
   - a supervisor's session opened without the handoff it was owed, `handoff_lost:*` by the session's id, kept
     with the moment, until a turn begun after it has answered, and read back on its state as `handoffLost`;
   - a turn in flight, `turn_in_flight:*` by its run, as JSON: the session, the turn's id, the caller's

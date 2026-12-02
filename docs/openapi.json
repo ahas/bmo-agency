@@ -6037,6 +6037,51 @@
         ]
       }
     },
+    "/room-moves": {
+      "post": {
+        "operationId": "makeRoomMove",
+        "tags": [
+          "room-holdings"
+        ],
+        "summary": "Move what names a room to another room's number, its messages' numbers with it.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMoved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "conflict"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomMoveAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/assignments": {
       "get": {
         "operationId": "listAssignments",
@@ -20080,6 +20125,66 @@
           "holdings"
         ],
         "description": "RoomHolding:"
+      },
+      "RoomMoved": {
+        "type": "object",
+        "properties": {
+          "moved": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "moved"
+        ],
+        "description": "RoomMoved: the rows a room's move changed, by table."
+      },
+      "RoomMoveAsk": {
+        "type": "object",
+        "properties": {
+          "fromRoomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "toRoomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomMessageMove"
+            }
+          }
+        },
+        "required": [
+          "fromRoomId",
+          "toRoomId",
+          "messages"
+        ],
+        "description": "RoomMoveAsk: a room moved from one number to another; a message number not listed keeps its value."
+      },
+      "RoomMessageMove": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "description": "RoomMessageMove: a message's number in the old room and in the new one."
       },
       "AssignmentPage": {
         "type": "object",

@@ -400,6 +400,71 @@ async fn withdrawn(
   }
 }
 
+/// The notices owed to a room moved to another, the key and the kind with the room where they name it; how many
+/// were. One whose new key is taken stays under its own, told in the new room. What it says is left as written.
+pub async fn move_room(
+  db: &impl sea_orm::ConnectionTrait,
+  from: i64,
+  to: i64,
+) -> Result<u64, crate::Refusal> {
+  let rows = all(
+    db,
+    r#"SELECT "key", "body" FROM "notices" WHERE ("body"::jsonb -> 'room') = to_jsonb($1::bigint)"#,
+    vec![from.into()],
+  )
+  .await?;
+  let mut moved = 0;
+
+  for row in rows {
+    let (key, text): (String, String) = (row.try_get("", "key")?, row.try_get("", "body")?);
+    let Ok(mut body) = serde_json::from_str::<Value>(&text) else { continue };
+    let free = match key_moved(&key, from, to) {
+      Some(new) => {
+        one(db, r#"SELECT 1 AS "one" FROM "notices" WHERE "key" = $1"#, vec![new.clone().into()])
+          .await?
+          .is_none()
+          .then_some(new)
+      }
+      None => None,
+    };
+
+    if free.is_some()
+      && let Some(kind) = body["kind"].as_str().and_then(|kind| key_moved(kind, from, to))
+    {
+      body["kind"] = json!(kind);
+    }
+
+    body["room"] = json!(to);
+    moved += run(
+      db,
+      r#"UPDATE "notices" SET "key" = $2, "body" = $3 WHERE "key" = $1"#,
+      vec![key.clone().into(), free.unwrap_or(key).into(), body.to_string().into()],
+    )
+    .await?;
+  }
+
+  Ok(moved)
+}
+
+/// A notice's key or kind with the room it names moved, none where it names no such room: the room stands after an
+/// `@`, alone and last, or after the agent told and a colon, last or before what else tells the notice apart.
+pub fn key_moved(key: &str, from: i64, to: i64) -> Option<String> {
+  let from = from.to_string();
+
+  key.match_indices('@').find_map(|(at, _)| {
+    let (head, named) = key.split_at(at + 1);
+
+    if named == from {
+      return Some(format!("{head}{to}"));
+    }
+
+    let (agent, rest) = named.split_once(':')?;
+    let after = rest.strip_prefix(from.as_str())?;
+
+    (after.is_empty() || after.starts_with(':')).then(|| format!("{head}{agent}:{to}{after}"))
+  })
+}
+
 /// Every standing row due at once, and every row still owed tried at once: what agency's start does, so each
 /// standing notice is told again and none waits out a wait the process before set. Answers how many are due.
 pub async fn restarted(db: &DatabaseConnection) -> Result<u64, String> {

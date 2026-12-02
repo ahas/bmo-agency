@@ -207,6 +207,52 @@ pub async fn kept(db: &sea_orm::DatabaseConnection, session: &str, key: &str) ->
   (kept.session == session && kept.key == key && !stale(&kept, now_ms())).then_some(kept)
 }
 
+/// The ends kept of the turns of a room's sessions moved to the same agents' sessions in another room, so a send
+/// repeated there is answered with them; how many were. The sessions of the agents in `staying` are left, and an end
+/// whose new key is taken.
+pub async fn move_room(
+  db: &impl sea_orm::ConnectionTrait,
+  from: i64,
+  to: i64,
+  staying: &[String],
+) -> Result<u64, crate::Refusal> {
+  let rows = store::all(
+    db,
+    r#"SELECT "key", "value" FROM "settings" WHERE starts_with("key", $1) AND strpos("key", $2) > 0"#,
+    vec![PREFIX.into(), format!("@{from}:").into()],
+  )
+  .await?;
+  let mut moved = 0;
+
+  for row in rows {
+    let (name, text): (String, String) = (row.try_get("", "key")?, row.try_get("", "value")?);
+    let Ok(mut kept) = serde_json::from_str::<Value>(&text) else { continue };
+    let (Some(session), Some(key)) = (kept["session"].as_str(), kept["key"].as_str()) else {
+      continue;
+    };
+    let Some(renamed) = crate::rooms::renamed(session, '@', from, to, staying) else {
+      continue;
+    };
+
+    if name != setting(session, key) {
+      continue;
+    }
+
+    let moving = setting(&renamed, key);
+
+    kept["session"] = json!(renamed);
+    moved += store::run(
+      db,
+      r#"UPDATE "settings" SET "key" = $2, "value" = $3
+         WHERE "key" = $1 AND NOT EXISTS (SELECT 1 FROM "settings" WHERE "key" = $2)"#,
+      vec![name.into(), moving.into(), kept.to_string().into()],
+    )
+    .await?;
+  }
+
+  Ok(moved)
+}
+
 // Whether a kept end is past the span the policy keeps one for.
 fn stale(kept: &KeptEnd, now: i64) -> bool {
   let span = i64::try_from(TURN_KEYS.kept_seconds.saturating_mul(1000)).unwrap_or(i64::MAX);

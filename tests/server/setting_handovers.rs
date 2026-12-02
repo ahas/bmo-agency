@@ -28,6 +28,7 @@ use agency_server::supervisor_turn::handoff::Why;
 use agency_server::supervisor_turn::replacement;
 use agency_server::supervisor_turn::sessions;
 use agent_host::place::ResidentCommand;
+use agent_session::{SessionId, Sessions, Turn, TurnContext};
 use harness_providers::Machine;
 
 const AGENT: &str = "pal-chat";
@@ -412,4 +413,36 @@ async fn a_lost_handoff_is_told_until_a_turn_begun_after_it_answers_and_survives
 
   replacement::answered_since(db, &session, after).await.unwrap();
   assert!(!replacement::lost(db, &session).await.unwrap());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_room_being_moved_takes_no_turn_and_hands_nothing_over_until_the_move_is_done() {
+  let room = room(&[]).await;
+  let db = room.scratch.db();
+  let busy = agent_session::FaultKind::Busy;
+  let held = room.sessions.hold_rooms(CHAT, -8).await.unwrap_or_else(|why| panic!("{why:?}"));
+  let sent = room
+    .sessions
+    .send_turn(Turn {
+      session: SessionId(sessions::room_session_id(AGENT, CHAT)),
+      prompt: "hello".into(),
+      context: TurnContext::default(),
+    })
+    .await;
+
+  assert_eq!(sent.unwrap_err().kind, busy);
+  assert_eq!(room.sessions.hold_rooms(-8, -6).await.err().map(|why| why.kind), Some(busy));
+
+  room.sessions.road_moved(AGENT).await;
+
+  assert!(
+    replacement::room_owed(db, AGENT, CHAT).await.unwrap().is_some(),
+    "the handover stays owed"
+  );
+  assert_eq!(room.held().await.generation, 1);
+
+  drop(held);
+  room.sessions.settle_pass().await;
+
+  assert_eq!(room.held().await.generation, 2, "the pass after the move makes it");
 }

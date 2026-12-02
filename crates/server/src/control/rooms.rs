@@ -7,13 +7,19 @@
   clippy::unnecessary_to_owned
 )]
 //! A room forgotten as its owner removes its registration (docs/api.md, 「Sessions」, forgetting a room): a
-//! dry run answers what would go and what stays, table by table; the forgetting answers what went.
+//! dry run answers what would go and what stays, table by table; the forgetting answers what went. And a room moved
+//! to another number (「repositories, prefix-checks and room-holdings」), as its owner has moved it.
 
+use std::collections::HashSet;
+
+use agent_session::FaultKind;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use bmo_agency_client::{RoomMoveAsk, RoomMoved};
 use serde_json::{Value, json};
 
 use super::{Call, Refused, Route, answer, whole};
+use crate::rooms::MessageMove;
 
 /// A room's rows forgotten, or counted.
 pub struct RoomForget;
@@ -61,3 +67,63 @@ impl Route for RoomHolding {
 }
 
 crate::moved!(RoomHolding);
+
+fn bad(sentence: impl Into<String>) -> Refused {
+  Refused::new(StatusCode::BAD_REQUEST, sentence)
+}
+
+/// A room moved to another number, with how its messages' numbers changed.
+pub struct RoomMove;
+
+impl Route for RoomMove {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/room-moves";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let asked: RoomMoveAsk =
+      serde_json::from_value(call.body().await?).map_err(|why| bad(format!("a room's move: {why}")))?;
+    let (from, to) = (asked.from_room_id, asked.to_room_id);
+
+    if from == to {
+      return Err(bad("fromRoomId and toRoomId are the same room").with_field("toRoomId"));
+    }
+
+    if from == 0 || to == 0 {
+      return Err(bad("no room is numbered 0"));
+    }
+
+    let messages: Vec<MessageMove> = asked
+      .messages
+      .iter()
+      .map(|pair| MessageMove {
+        from: pair.from,
+        to: pair.to,
+      })
+      .collect();
+    let mut olds = HashSet::new();
+
+    if !messages.iter().all(|pair| olds.insert(pair.from)) {
+      return Err(bad("messages names one from twice").with_field("messages"));
+    }
+
+    let sessions = call.sessions().ok_or_else(|| {
+      Refused::new(StatusCode::SERVICE_UNAVAILABLE, "agency stands no places to carry sessions on")
+    })?;
+    let _held = sessions.hold_rooms(from, to).await.map_err(|fault| match fault.kind {
+      FaultKind::Busy => Refused::new(StatusCode::CONFLICT, fault.message)
+        .with_code("conflict")
+        .with_recourse(None, Some("Ask again once the turn there has ended.".to_owned())),
+      _ => Refused::new(StatusCode::SERVICE_UNAVAILABLE, fault.message),
+    })?;
+    let moved = crate::rooms::move_room(call.store(), from, to, &messages).await?;
+
+    sessions.room_moved(from);
+
+    Ok(answer(
+      StatusCode::OK,
+      serde_json::to_value(RoomMoved { moved }).map_err(Refused::failed)?,
+    ))
+  }
+}
+
+crate::moved!(RoomMove);

@@ -13,6 +13,20 @@ use serde_json::Value;
 use super::handoff::{Due, Speaker, Why};
 use crate::Refusal;
 use crate::queue::settings;
+use crate::rooms::RoomKey;
+
+crate::room_key!(RoomKey {
+  prefix: ROOM_PREFIX,
+  mark: ':',
+});
+crate::room_key!(RoomKey {
+  prefix: ASKED_PREFIX,
+  mark: ':',
+});
+crate::room_key!(RoomKey {
+  prefix: LOST_PREFIX,
+  mark: '@',
+});
 
 fn key(agent: &str) -> String {
   format!("handoff_owed:{agent}")
@@ -165,8 +179,15 @@ pub async fn rooms_owing(db: &impl ConnectionTrait) -> Result<Vec<(String, i64)>
   )
 }
 
+/// The family the moment a session was last asked for its handoff is kept under, by the agent and the room, 0 for
+/// the agent's one session across rooms.
+pub const ASKED_PREFIX: &str = "handoff_asked:";
+
+/// The family a session opened without its handoff is kept under, by the session's id.
+pub const LOST_PREFIX: &str = "handoff_lost:";
+
 fn lost_key(session: &str) -> String {
-  format!("handoff_lost:{session}")
+  format!("{LOST_PREFIX}{session}")
 }
 
 /// A supervisor's session, by the id the receiver names it by, written down as opened without the handoff it was

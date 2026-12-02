@@ -24,13 +24,18 @@ use self::lines::{Line, record_lines, stream_lines};
 use self::pane_calls::PaneCalls;
 use self::secrets::{MASKED_VALUE, mask_secrets, reads_secret_file};
 use self::spans::{JobSpan, SpanTally};
-use crate::rooms::Stays;
+use crate::rooms::{Stays, Unmoved};
 use crate::{Refusal, now_ms};
 
 crate::room_stays!(Stays {
   table: "agent_log",
   stays: r#""job_id" IS NOT NULL"#,
   why: "a job's turns are logged under its room but belong to the job, which outlives the room",
+});
+
+crate::room_unmoved!(Unmoved {
+  table: "agent_log",
+  why: "a room's log runs to millions of lines no index finds by room, and a line is read by its run's name",
 });
 
 /// What a tool's line may carry in its list preview.

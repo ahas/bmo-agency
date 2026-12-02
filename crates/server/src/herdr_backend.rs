@@ -341,6 +341,9 @@ pub struct HerdrSessions {
   // The room sessions whose owed handover is being made now, by the agent and the room, so two passes never
   // make one twice. What is owed is written down (docs/sessions.md, 「Session replacement」).
   settling_rooms: Mutex<HashSet<(String, i64)>>,
+  // The rooms being moved to another number now: no turn begins in one and no session of one is handed over.
+  // Locked after `going` and before `settling_rooms`, wherever it is held with either.
+  moving_rooms: Mutex<HashSet<i64>>,
   // The least time between two asks for the same session's handoff, in milliseconds: the policy's, unless a
   // caller paces the asks otherwise (docs/sessions.md, 「A restart hands the session over」).
   handoff_pace: AtomicU64,
@@ -355,6 +358,24 @@ pub struct HerdrSessions {
 struct Running {
   turn: i64,
   run: String,
+  // The room the turn is of, where it is of one.
+  room: Option<i64>,
+}
+
+/// Two rooms no turn begins in while this is held, as what names one is moved to the other.
+pub struct RoomsHeld<'s> {
+  sessions: &'s HerdrSessions,
+  rooms: [i64; 2],
+}
+
+impl Drop for RoomsHeld<'_> {
+  fn drop(&mut self) {
+    let mut moving = self.sessions.moving_rooms();
+
+    for room in self.rooms {
+      moving.remove(&room);
+    }
+  }
 }
 
 /// A conversation the caller opened: what its turns go out on, and the session its last answered turn on
@@ -924,6 +945,7 @@ impl HerdrSessions {
       replacing: Mutex::default(),
       replaced: tokio::sync::Notify::new(),
       settling_rooms: Mutex::default(),
+      moving_rooms: Mutex::default(),
       handoff_pace: AtomicU64::new(HANDOFF.again_seconds * 1000),
       prefixes: Mutex::default(),
       me: std::sync::OnceLock::new(),
@@ -1368,13 +1390,14 @@ impl HerdrSessions {
     };
     let key = (agent.to_owned(), chat_id);
 
-    if !self
-      .settling_rooms
-      .lock()
-      .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .insert(key.clone())
     {
-      return;
+      let moving = self.moving_rooms();
+      let mut settling = self.settling_rooms.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+      // A room being moved leaves its handover owed, and a later pass finds it under the room's new number.
+      if moving.contains(&chat_id) || !settling.insert(key.clone()) {
+        return;
+      }
     }
 
     self.room_handed_over(agent, chat_id, owed).await;
@@ -1486,6 +1509,68 @@ impl HerdrSessions {
   // What a session's last turn left, no longer what it carries once it has folded or ended.
   fn forget_left(&self, session: &SessionId) {
     self.left.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(session);
+  }
+
+  fn moving_rooms(&self) -> std::sync::MutexGuard<'_, HashSet<i64>> {
+    self.moving_rooms.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+  }
+
+  /// Two rooms held quiet for a move of one to the other (docs/api.md, 「repositories, prefix-checks and
+  /// room-holdings」); refused as busy while either carries a turn, one picked up across agency's restart
+  /// included, has a session being handed over, or is being moved already.
+  pub async fn hold_rooms(&self, from: i64, to: i64) -> Result<RoomsHeld<'_>, Fault> {
+    let rooms = [from, to];
+    let busy = |room: i64, why: &str| Err(fault(FaultKind::Busy, format!("the room {room} {why}")));
+    let held = {
+      let going = self.going();
+      let parked = self.parked();
+      let mut moving = self.moving_rooms();
+      let settling = self.settling_rooms.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+      for room in rooms {
+        if going.values().chain(parked.values()).flatten().any(|turn| turn.room == Some(room)) {
+          return busy(room, "carries a turn");
+        }
+
+        if settling.iter().any(|(_, chat_id)| *chat_id == room) {
+          return busy(room, "has a session being handed over");
+        }
+
+        if moving.contains(&room) {
+          return busy(room, "is being moved already");
+        }
+      }
+
+      moving.extend(rooms);
+
+      RoomsHeld {
+        sessions: self,
+        rooms,
+      }
+    };
+
+    // A turn ended in this process stands in flight until its end is written, and one a process before this one
+    // sent stands nowhere else.
+    let kept = crate::turn_pickup::in_flight(&self.ground().db).await.map_err(store_fault)?;
+
+    for room in rooms {
+      if kept.iter().any(|turn| turn.chat_id == Some(room)) {
+        return busy(room, "carries a turn");
+      }
+    }
+
+    Ok(held)
+  }
+
+  /// What the sessions of a room moved away were left with, no longer held under ids that name no session.
+  pub fn room_moved(&self, from: i64) {
+    let room = Scope::Room(from.to_string());
+
+    self
+      .left
+      .lock()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .retain(|session, _| scope_of(session).1 != room);
   }
 
   fn deaf(&self) -> std::sync::MutexGuard<'_, HashSet<SessionId>> {
@@ -1892,7 +1977,7 @@ impl HerdrSessions {
     // Asks for the same session are paced, never skipped: one sooner than the pace after the last waits out the
     // rest of it and is then made, so a turn that keeps failing does not leave the room in a handoff loop and no
     // replacement lets a session go without asking (docs/sessions.md, 「A restart hands the session over」).
-    let key = format!("handoff_asked:{agent}:0");
+    let key = format!("{}{agent}:0", crate::supervisor_turn::replacement::ASKED_PREFIX);
     let pace = i64::try_from(self.handoff_pace.load(Ordering::Relaxed)).unwrap_or(i64::MAX);
     let asked_at = crate::queue::settings::get(&ground.db, &key)
       .await
@@ -3089,6 +3174,7 @@ impl HerdrSessions {
       (None, None) => format!("turn:{agent}:{at}"),
     };
 
+    let room_id: Option<i64> = room.as_deref().and_then(|room| room.parse().ok());
     let turn_id;
     // A session its turn lent the receiver's handoff takes each turn the receiver sends for it, one at a
     // time, for as long as the ask stands; the turn that lent it stands waiting and takes the session back
@@ -3097,8 +3183,13 @@ impl HerdrSessions {
 
     {
       let mut going = self.going();
-      let runs = going.entry(turn.session.clone()).or_default();
       let mut parked = self.parked();
+
+      if let Some(room) = room_id.filter(|room| self.moving_rooms().contains(room)) {
+        return Err(fault(FaultKind::Busy, format!("the room {room} is being moved to another number")));
+      }
+
+      let runs = going.entry(turn.session.clone()).or_default();
 
       // Busy: a second turn of a session not lent, or of a lent one while a handoff turn of it still goes.
       if !runs.is_empty() && (!lent || parked.contains_key(&turn.session)) {
@@ -3113,6 +3204,7 @@ impl HerdrSessions {
       runs.push(Running {
         turn: turn_id,
         run: run.clone(),
+        room: room_id,
       });
     }
 
@@ -3155,7 +3247,7 @@ impl HerdrSessions {
         run: run.clone(),
         agent: agent.clone(),
         key: turn.context.key.clone(),
-        chat_id: room.as_deref().and_then(|room| room.parse().ok()),
+        chat_id: room_id,
         ledger,
         job: turn.context.job.as_ref().map(|job| job.job),
         started_at: at,

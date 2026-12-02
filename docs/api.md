@@ -1968,6 +1968,7 @@ new login the same way where it names neither, a name another of the platform's 
 | POST | `/prefix-checks` | Which of these files are in the prefix of a run at a repository's path. |
 | GET | `/room-holdings/{roomId}` | What the agency holds of a room. |
 | DELETE | `/room-holdings/{roomId}` | Let a room's data go; `dryRun` says what would go. |
+| POST | `/room-moves` | Move what names a room to another room's number, its messages' numbers with it. |
 
 - **Every repository is a row** (`docs/repositories.md`, 「What a repository row holds」): `name`, `label`,
   `ownerAccount`, `path`, `nodeName`, `prefixDocuments`, `preamble`, `rules`, `devCommand`,
@@ -2047,6 +2048,35 @@ new login the same way where it names neither, a name another of the platform's 
 - **Either call** is refused 409 `conflict` while a job holds one of its checkouts, and 404 for a repository
   the store does not hold. The owner's and the unit's removal for good takes its repositories without the two
   calls (「owners and organisation units removed for good」).
+
+**A room moved to another number.** `POST /room-moves` is called by the consumer that owns the rooms, once it has
+moved the room itself. Its body is `fromRoomId`, `toRoomId` and `messages`, a list of `{from, to}` saying how the
+room's message numbers changed, a number not listed keeping its value; it answers 200 and `{moved}`, the rows
+changed by table, a table that had none counted as 0.
+
+- **It moves what names the room, never a person,** who may go by the same number, and no free text:
+  - every column naming a room, read off the database's own schema within the tables the store makes: one named as
+    the forgetting reads it (`chat_id` and its kin), or `room` or `room_id`; and a message's number beside it
+    (`message_id` and its kin) by `messages`, each number mapped once;
+  - every session id of the form `<agent>@<room>` in a `session_id` column, exactly so ended;
+  - the settings kept by a room or by a room's session: `room_handoff_owed:*`, `handoff_asked:*`, `handoff_lost:*`,
+    `session_holder:*` and `turn_end:*` (`docs/store.md`, 「The settings table」);
+  - the notices owed to the room: the body's `room`, and the row's key and the body's `kind` where they name it.
+- **What stays under the old number:** the run log (`docs/run-records.md`), the names of runs, rounds and slot
+  requests, which other services hold too, the paths of the documents a session has loaded, and what is kept only
+  as a record of what happened (the event stream, executions, the prefix changes, what started a run).
+- **An agent that already has a session in the new room keeps that one.** Its session in the old room stays under
+  the old number, with its turns, its reset asks, its loads and its settings. A settings row, a load or a notice whose
+  new key is taken stays under its old key, the notice told in the new room all the same.
+- **It is one transaction,** so a call that fails moves nothing. A call made again finds nothing to move and
+  answers zeros, and the call with the rooms swapped and each pair inverted puts the move back where the new room
+  held nothing of its own.
+- **A turn going in either room refuses the move,** 409 `conflict`, with nothing moved, as does a session there
+  being handed over or another move of the room; the caller asks again once it has ended. A turn sent into either
+  room while the move goes is refused 409 `session-busy`. A job's or a role's run that only names the room does not
+  hold the move, and what it writes after the move under the number it started with stays there.
+- **Refused 400 `bad-request`:** `fromRoomId` equal to `toRoomId`, a room numbered 0, and a `messages` that names one
+  `from` twice.
 
 **Words said to the worker at a repository's checkout.** `POST /repositories/{repositoryName}/words` hands a paragraph, and
 any files with it, to the worker of a repository (`docs/agent-control.md`, 「Words said to a worker」). Its

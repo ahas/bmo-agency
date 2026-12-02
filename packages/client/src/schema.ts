@@ -1487,6 +1487,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/room-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move what names a room to another room's number, its messages' numbers with it. */
+        post: operations["makeRoomMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assignments": {
         parameters: {
             query?: never;
@@ -5697,6 +5714,27 @@ export interface components {
             /** Format: int64 */
             roomId: number;
             holdings: unknown[];
+        };
+        /** @description RoomMoved: the rows a room's move changed, by table. */
+        RoomMoved: {
+            moved: {
+                [key: string]: number;
+            };
+        };
+        /** @description RoomMoveAsk: a room moved from one number to another; a message number not listed keeps its value. */
+        RoomMoveAsk: {
+            /** Format: int64 */
+            fromRoomId: number;
+            /** Format: int64 */
+            toRoomId: number;
+            messages: components["schemas"]["RoomMessageMove"][];
+        };
+        /** @description RoomMessageMove: a message's number in the old room and in the new one. */
+        RoomMessageMove: {
+            /** Format: int64 */
+            from: number;
+            /** Format: int64 */
+            to: number;
         };
         /** @description AssignmentPage: */
         AssignmentPage: {
@@ -12453,6 +12491,33 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    makeRoomMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomMoveAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMoved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
         };
     };
     listAssignments: {
