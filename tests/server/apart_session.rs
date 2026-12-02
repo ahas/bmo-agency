@@ -1074,14 +1074,25 @@ async fn stood_on_deepseek(ground: &Ground, apart: &Apart) -> (Vec<String>, Vec<
   (args, servers)
 }
 
-// A role session's turn on the provider and gateway door given, composed as the backend composes it: the
-// command's words.
+// The words of a role session's turn that names no variables of its own.
 async fn composed_on(
   ground: &Ground,
   apart: &Apart,
   provider: &str,
   door: &agency_server::lines::chat::Door,
 ) -> Vec<String> {
+  stood_on(ground, apart, provider, door, BTreeMap::new()).await.args
+}
+
+// A role session's turn on the provider and door given, composed as the backend composes it under the turn's
+// variables, which stand as its work parts' variables do: the whole command its road stands.
+async fn stood_on(
+  ground: &Ground,
+  apart: &Apart,
+  provider: &str,
+  door: &agency_server::lines::chat::Door,
+  turn: BTreeMap<String, String>,
+) -> agent_host::place::ResidentCommand {
   let trees = Trees {
     code: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")),
     ..Trees::of(ground)
@@ -1101,7 +1112,7 @@ async fn composed_on(
     model: apart.model.clone(),
     prompt: "look around".into(),
     resume: None,
-    env: BTreeMap::new(),
+    env: turn,
     cards: Default::default(),
   });
   let step = agency_server::stand_in::Step {
@@ -1116,7 +1127,6 @@ async fn composed_on(
     .await
     .unwrap()
     .command
-    .args
 }
 
 // The words a flag stands before.
@@ -1172,6 +1182,96 @@ async fn a_worker_role_s_turn_on_a_gateway_road_holds_the_worker_line_s_tools_an
   for server in ["web", "worker"] {
     assert!(servers.contains(&server.to_owned()), "{server}: {servers:?}");
   }
+}
+
+// A job's program holds the own variables of the supervisor that ordered it on every road its turn goes out on:
+// the account it acts for, with the mark of a deployment's own run beside it, or the unit it is filed under,
+// stand in the program's environment, which is where the artifact service reads the owner of what the run files.
+// A gateway road composes that environment of its own and keeps its own names, its model, its address and its
+// key, off the turn's reach (docs/agent-ownership.md, 「What the supervisor's row carries」, docs/own-llm.md,
+// 「The keys」).
+#[tokio::test]
+async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_it() {
+  use agency_server::supervisors::{
+    ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE, SUPERVISOR_VARIABLES, UNIT_VARIABLE,
+  };
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let ground = ground(&scratch, &machine, None);
+  let work = home.path().join("work");
+
+  std::fs::create_dir_all(&work).unwrap();
+
+  let turned = |names: &[(&str, &str)]| -> BTreeMap<String, String> {
+    names.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect()
+  };
+  let worker = |provider: &str, model: &str| Apart {
+    provider: provider.into(),
+    model: model.into(),
+    cwd: work.to_string_lossy().into_owned(),
+    role: Some("worker".into()),
+    ..Apart::default()
+  };
+  // The two owners a supervisor is filed under, each with the variables the store gives that row.
+  let ordering = [
+    (
+      "a supervisor of the administrator's account",
+      turned(&[(ACCOUNT_VARIABLE, "1"), (DEPLOYMENT_RUN_VARIABLE, "1")]),
+    ),
+    ("a supervisor filed under a unit", turned(&[(UNIT_VARIABLE, "4")])),
+  ];
+
+  for (provider, model, door) in [
+    (
+      "claude-code",
+      "claude-sonnet-5",
+      agency_server::lines::chat::Door::Claude { login: None },
+    ),
+    ("deepseek", "deepseek-flash", on_deepseek(&ground)),
+  ] {
+    let job = worker(provider, model);
+
+    for (who, held) in &ordering {
+      let command = stood_on(&ground, &job, provider, &door, held.clone()).await;
+
+      // Every name of the bundle stands in the program as its supervisor holds it: with its value, or not at all.
+      for name in SUPERVISOR_VARIABLES {
+        assert_eq!(
+          command.env.get(name).map(String::as_str),
+          held.get(name).map(String::as_str),
+          "{provider}: {who}: {name}"
+        );
+      }
+    }
+  }
+
+  // The gateway road's own names stay the road's, whoever ordered the run.
+  let command = stood_on(
+    &ground,
+    &worker("deepseek", "deepseek-flash"),
+    "deepseek",
+    &on_deepseek(&ground),
+    turned(&[
+      (ACCOUNT_VARIABLE, "1"),
+      ("ANTHROPIC_MODEL", "a-model-of-the-turn's-own"),
+      ("ANTHROPIC_BASE_URL", "http://elsewhere"),
+      ("ANTHROPIC_AUTH_TOKEN", "a-key-of-the-turn's-own"),
+    ]),
+  )
+  .await;
+
+  assert_eq!(command.env.get(ACCOUNT_VARIABLE).map(String::as_str), Some("1"));
+  assert_eq!(command.env.get("ANTHROPIC_MODEL").map(String::as_str), Some("deepseek-flash"));
+  assert_ne!(command.env.get("ANTHROPIC_BASE_URL").map(String::as_str), Some("http://elsewhere"));
+  assert_ne!(
+    command.env.get("ANTHROPIC_AUTH_TOKEN").map(String::as_str),
+    Some("a-key-of-the-turn's-own")
+  );
 }
 
 // A voyager's run on DeepSeek holds the search line's servers and nothing of its program's own, as on

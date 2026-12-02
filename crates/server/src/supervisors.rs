@@ -57,6 +57,13 @@ pub const UNIT_VARIABLE: &str = "BMO_OWNER_UNIT";
 /// among them: the account, or the unit where it holds no account.
 pub const OWNER_VARIABLES: [&str; 2] = [ACCOUNT_VARIABLE, UNIT_VARIABLE];
 
+/// Every name a program holds of the supervisor it runs for or that ordered it, the whole of what
+/// `own_variables` returns: the two that name its owner, and beside them the mark of a deployment's own run.
+/// A road that composes a program's environment of its own hands the program these names. Whom a program acts
+/// for, and whose key its requests go out on, are the program's own and never one turn's
+/// (`docs/agent-ownership.md`, 「What the supervisor's row carries」, `docs/own-llm.md`, 「The keys」).
+pub const SUPERVISOR_VARIABLES: [&str; 3] = [ACCOUNT_VARIABLE, UNIT_VARIABLE, DEPLOYMENT_RUN_VARIABLE];
+
 /// The variables a program holds of the supervisor it runs for or that ordered it: its owner account, with the mark
 /// of a deployment's own run where that account is the administrator's, or the organisation unit it is filed under.
 /// A name the store holds no supervisor under holds none. A supervisor filed under neither is refused, 422

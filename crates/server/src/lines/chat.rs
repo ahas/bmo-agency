@@ -1552,8 +1552,13 @@ pub async fn compose_stand_in(
       )
       .await?;
 
+      // The road composes the program's environment of its own, so the run hands it names by name: its turn's,
+      // the record's, and the supervisor's, which say whom the program acts as and whose key it spends. A name
+      // the road owns, its address, its key and its model among them, is never carried over by a run.
       command.env.extend(env.into_iter().filter(|(name, _)| {
-        name.starts_with("BMO_TURN_") || token::RECORD_VARIABLES.contains(&name.as_str())
+        name.starts_with("BMO_TURN_")
+          || token::RECORD_VARIABLES.contains(&name.as_str())
+          || crate::supervisors::SUPERVISOR_VARIABLES.contains(&name.as_str())
       }));
 
       Ok(ComposedTurn {
