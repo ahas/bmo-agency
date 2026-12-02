@@ -72,7 +72,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   (`policy/job-review.toml`), however long it takes. The job stays `starting` meanwhile, its `heldFor`
   naming the wait, told to its item's orderer once as the wait begins (`job-waiting`), and goes no further
   where it is stopped while it waits. A job launched again after agency's restart keeps the stages its review
-  was opened with and writes no second `opened` entry (`docs/api.md`, 「assignments and jobs」).
+  was opened with and writes no second `opened` entry (`docs/api.md`, 「assignments and jobs」). A job
+  launched anew over the same item opens no stage afresh that already passed: of the plan's stages it
+  opens the lowest one whose task is not `done` or `skipped`, read from the work order's tasks, and what
+  passed stands passed. Where the tasks are all passed the last stage opens, and its pass ends the review
+  as any last stage's does.
 - **The first turn is handed the first stage alone.** Its prompt is the item's, as any job's, with the plan of
   every stage shown and the one stage it is to do named, and it says that the turn ends with the report of that
   stage, after which the stage is examined.
@@ -83,7 +87,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   implementation stage of the three-stage shape — passes into the next stage like any other, however the
   item's close stands: its commit merged and waiting for its repository's batch deployment (`close-phase`
   reading `waiting-batch` or `waiting-live`), or live at the merge. Only the last stage's pass asks for the
-  final report. A later stage whose check needs that commit live is never held for the deployment and never
+  final report. One thing stops the chain: the work order itself finished. Where its standing state has
+  reached `done` the plan holds no stage left to work, so the pass that finds it ends the review there —
+  the item's review keeps the line, the stage is let go, the job ends told to its orderer — and no further
+  stage turn, the final report among them, goes out after a finished plan. A later stage whose check needs that commit live is never held for the deployment and never
   skipped: it reports the check as not confirmed, and the orderer sends it back once the commit is live
   (「What the orderer may do」).
 - **A rejection may send the work back to a stage already passed.** A stage's examination can find that an

@@ -297,11 +297,20 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
     None => vec![],
   };
 
+  // A job launched again over an item whose earlier stages already passed opens on the first stage not
+  // passed, not on the first stage again (docs/job-review.md, 「Stages」).
+  let seed = open_stage(ground.vars(), standing.item, i64::try_from(stages.len()).unwrap_or(1)).await;
+
   if let Err(why) = run(
     &ground.db,
-    r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = 1, "review_round" = 1, "review_turn" = $2
+    r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $4, "review_round" = 1, "review_turn" = $2
        WHERE "id" = $3"#,
-    vec![serde_json::to_string(&stages).unwrap_or_default().into(), WORK.into(), id.into()],
+    vec![
+      serde_json::to_string(&stages).unwrap_or_default().into(),
+      WORK.into(),
+      id.into(),
+      seed.into(),
+    ],
   )
   .await
   {
@@ -310,7 +319,7 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
 
   let standing = Standing {
     stages: stages.clone(),
-    stage: Some(1),
+    stage: Some(seed),
     round: 1,
     ..standing
   };
@@ -332,7 +341,7 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
   .await;
 
   if stages.len() > 1 {
-    task_moved(ground.vars(), standing.item, 1, "current").await;
+    task_moved(ground.vars(), standing.item, seed, "current").await;
   }
 
   Some(opening(&standing))
@@ -344,12 +353,15 @@ fn opening(standing: &Standing) -> String {
     return JOB_REVIEW.one_stage.clone();
   }
 
+  let stage = standing.stage.unwrap_or(1);
+
   fill_marks(
     &JOB_REVIEW.first_stage,
     &[
       ("stages", &standing.stages.len().to_string()),
       ("plan", &plan_of(&standing.stages)),
-      ("step", step_of(standing, 1)),
+      ("stage", &stage.to_string()),
+      ("step", step_of(standing, stage)),
     ],
   )
 }
@@ -402,6 +414,48 @@ async fn work_order(ground: &Ground, service: &JobService, id: i64, item: i64) -
     tokio::time::sleep(pause).await;
     pause = (pause * 2).min(longest);
   }
+}
+
+// Whether the item's work order has finished: its standing state is `done`, so every stage the plan
+// holds has been taken and no stage turn has anything left to work on. While the order stands `running`
+// the stages go on however a stage's close waits (`close-phase`), and a read that fails says it is not
+// finished, so a service that is quiet stops no stage (docs/job-review.md, Stages).
+async fn order_finished(vars: &BTreeMap<String, String>, item: i64) -> bool {
+  let Some(service) = service_of(vars) else { return false };
+
+  match call(&service, reqwest::Method::GET, &format!("/items/{item}/work-order"), None).await {
+    Ok(order) => order["state"].as_str() == Some("done"),
+    Err(why) => {
+      eprintln!("item #{item}: its work order's state was not read: {why}");
+
+      false
+    }
+  }
+}
+
+// The stage a review opens on: the lowest of the item's stages whose work order holds a task not yet done
+// or skipped, so a job launched again over an item whose earlier stages already passed takes up the first
+// of what stays instead of redoing what passed. The first stage where nothing reads or nothing is passed,
+// which is where every first launch stands.
+async fn open_stage(vars: &BTreeMap<String, String>, item: i64, stages: i64) -> i64 {
+  let Some(service) = service_of(vars) else { return 1 };
+  let Ok(tasks) =
+    call(&service, reqwest::Method::GET, &format!("/items/{item}/work-order/tasks"), None).await
+  else {
+    return 1;
+  };
+  let Some(items) = tasks["items"].as_array() else { return 1 };
+  let passed = |state: Option<&str>| matches!(state, Some("done") | Some("skipped"));
+
+  for stage in 1..=stages.max(1) {
+    let held: Vec<&Value> = items.iter().filter(|task| task["stage"].as_i64() == Some(stage)).collect();
+
+    if held.is_empty() || held.iter().any(|task| !passed(task["state"].as_str())) {
+      return stage;
+    }
+  }
+
+  stages.max(1)
 }
 
 // The steps a work order holds, in order, each trimmed and none empty; none of a work order that is not there.
@@ -1113,8 +1167,14 @@ async fn passed(
     Some(stage) if stages > 1 => {
       task_moved(ground.vars(), standing.item, stage, "done").await;
 
-      // Every stage is handed over in order, whatever an earlier one closed (docs/job-review.md, 「Every stage is
-      // handed over, whatever an earlier one closed」); only the last stage's pass asks for the final report.
+      // Once the item's work order has finished, no stage turn goes out: the plan holds no stage left
+      // to work (docs/job-review.md, Stages).
+      if order_finished(ground.vars(), standing.item).await {
+        return end_on_close(&ground, id, &standing, stage).await;
+      }
+
+      // Every stage is handed over in order, whatever an earlier one closed while the item's close still
+      // waited (docs/job-review.md, Stages); only the last stage's pass asks for the final report.
       if stage < stages {
         let next = stage + 1;
         standing.stage = Some(next);
@@ -1150,6 +1210,12 @@ async fn passed(
       )
       .await?;
 
+      // The final report is asked only while the work order still stands open: once it has finished,
+      // the review ends on it (docs/job-review.md, Stages).
+      if order_finished(ground.vars(), standing.item).await {
+        return end_on_close(&ground, id, &standing, stage).await;
+      }
+
       turn_out(ground.clone(), sessions, id, &standing, FINAL, JOB_REVIEW.final_turn.clone()).await
     }
     _ => {
@@ -1162,6 +1228,25 @@ async fn passed(
       Ok(())
     }
   }
+}
+
+// The review ended on a work order that finished: the item's review keeps the line, the stage column is
+// let go, and the job ends told to its orderer as any review's end is, with nothing further to ask a turn
+// for (docs/job-review.md, Stages).
+async fn end_on_close(ground: &Ground, id: i64, standing: &Standing, stage: i64) -> Result<(), Refused> {
+  let words = fill_marks(&JOB_REVIEW.closed_over, &[("stage", &stage.to_string())]);
+
+  run(
+    &ground.db,
+    r#"UPDATE "jobs" SET "review_stage" = NULL, "review_round" = 1 WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await?;
+  entry(ground.vars(), id, standing, "accepted", &words, &JOB_REVIEW.actor, json!({})).await;
+  println!("job {id}: {}", words.trim());
+  written_end(ground, id, "ended", None, Some(words), None).await;
+
+  Ok(())
 }
 
 // A turn the review asks for, started apart from the answer: the job written running with the kind of turn it

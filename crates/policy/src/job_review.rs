@@ -64,6 +64,8 @@ pub struct JobReview {
   pub last_stage: String,
   /// The turn asking for the final report.
   pub final_turn: String,
+  /// The review ends on a close that finished: `{stage}` the stage that last passed.
+  pub closed_over: String,
   /// A question of the review.
   pub question_turn: String,
   /// The work sent back.

@@ -41,8 +41,10 @@ send_back = "Send the work back: the job works on what the review found missing 
 take_it = "Take the work as it stands: the job goes on without those fixes"
 # The review opened as the job is launched: `{stages}`, how many, and `{plan}`, the steps a line each.
 opened = "The work runs in {stages} stage(s), each examined before the next:\n{plan}"
-# What the first turn of a job of several stages is told after its prompt: `{stages}`, `{plan}` and `{step}`.
-first_stage = "## Stages\n\nThis job runs in {stages} stages, one at a time. Each stage ends with your report, which the supervisor that ordered the work examines before the next stage is handed to you in this same session:\n{plan}\n\nDo stage 1 alone now: {step}\n\nEnd this turn with your report of stage 1."
+# What the first turn of a job of several stages is told after its prompt: `{stages}`, `{plan}`, `{stage}`
+# the stage it opens on (a job launched again over work already passed opens on the first one not passed)
+# and `{step}`.
+first_stage = "## Stages\n\nThis job runs in {stages} stages, one at a time. Each stage ends with your report, which the supervisor that ordered the work examines before the next stage is handed to you in this same session:\n{plan}\n\nDo stage {stage} alone now: {step}\n\nEnd this turn with your report of stage {stage}."
 # What every turn of a job of one stage is told after its prompt.
 one_stage = "## Review\n\nEnd this turn with your report. The supervisor that ordered the work examines it, and may question you, send the work back or pass it, each as a new turn in this same session."
 # A stage handed over once the one before passed: `{passed}`, `{stage}`, `{stages}`, `{last}` and `{step}`.
@@ -50,6 +52,8 @@ next_stage = "The review passed stage {passed}. Do stage {stage} of {stages} now
 last_stage = ", the last stage"
 # The turn asking for the final report once every stage passed.
 final_turn = "Every stage passed its review. Write the final report of the whole job now: every stage, what each changed and how it was checked, the commits, and every matter left to the owner with why it is the owner's. Do no further work in this turn."
+# The review ends without another turn once the item's close has finished: `{stage}` the stage that last passed.
+closed_over = "The item's close finished as stage {stage} passed, so no further stage turn is asked and the review ends on the close."
 # A question of the review: `{check}` and `{words}`.
 question_turn = "The supervisor examining your report asks, on its check {check}:\n\n{words}\n\nAnswer it in this turn. Where the question shows work missing, do that work before you answer, and say what you did."
 # The work sent back: `{words}`.
