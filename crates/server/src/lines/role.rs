@@ -110,6 +110,9 @@ pub struct Turned {
   pub model: String,
   pub prompt: String,
   pub resume: Option<String>,
+  /// The words the turn goes out with instead where the session `resume` names stands on no record its road
+  /// can read, which the road takes over where it drops that resume.
+  pub resume_else: Option<String>,
   pub env: BTreeMap<String, String>,
   pub cards: crate::cards::Ask,
 }
@@ -151,6 +154,7 @@ impl RoleLine {
       fold: false,
       ping: false,
       resume: turned.resume,
+      resume_else: turned.resume_else,
       cwd: self.cwd,
       env: turned.env,
       cards: turned.cards,

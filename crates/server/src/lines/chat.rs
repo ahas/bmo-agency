@@ -143,6 +143,10 @@ pub struct ChatRun {
   pub fold: bool,
   pub ping: bool,
   pub resume: Option<String>,
+  /// The words the run goes out with instead where the session `resume` names stands on no record its road
+  /// can read: a new session opens on them, carrying what that one held (docs/sessions.md, 「A role's session
+  /// may continue a session its caller names」).
+  pub resume_else: Option<String>,
   pub cwd: String,
   pub env: BTreeMap<String, String>,
   /// The demands of its own the run's caller handed in, on a registration whose engine the arbiter
@@ -801,6 +805,7 @@ pub async fn chat_run(
     fold,
     ping: launch.ping,
     resume: launch.resume.clone(),
+    resume_else: None,
     // The folder a run works in: the caller's, else the deploy tree's link. The link's path is the same
     // across releases though its target moves, so the resident program's own record of its session — kept
     // under the folder it was stood in — is taken up again when the program is stood after a restart,
@@ -1017,6 +1022,7 @@ pub fn gate_run(
     fold: false,
     ping: false,
     resume: None,
+    resume_else: None,
     cwd: cwd.to_owned(),
     env,
     cards: Default::default(),
@@ -1387,20 +1393,21 @@ pub async fn compose_stand_in(
     given["env"] = serde_json::json!(env);
     given
   };
-  let composed = |command: ResidentCommand, session: String, effort: Option<String>| ComposedTurn {
-    system_path: run.system_path.clone(),
-    command,
-    session,
-    prompt: run.prompt.clone(),
-    model: step.model.clone(),
-    effort,
-    placement: None,
-    window: None,
-    account: None,
-    began,
-    run_env: None,
-    given: None,
-  };
+  let composed =
+    |command: ResidentCommand, session: String, effort: Option<String>, prompt: String| ComposedTurn {
+      system_path: run.system_path.clone(),
+      command,
+      session,
+      prompt,
+      model: step.model.clone(),
+      effort,
+      placement: None,
+      window: None,
+      account: None,
+      began,
+      run_env: None,
+      given: None,
+    };
 
   // A program that is a harness of its own takes its tools whole or not at all, so it cannot hold a limited
   // supervisor to the built-in tools its limit keeps (docs/supervisors.md, 「What each capability stands for」).
@@ -1429,7 +1436,7 @@ pub async fn compose_stand_in(
       Ok(ComposedTurn {
         given: Some(described("input", true, thread.as_deref(), &env)),
         run_env: Some(env),
-        ..composed(command, thread.clone().unwrap_or(opened), effort)
+        ..composed(command, thread.clone().unwrap_or(opened), effort, run.prompt.clone())
       })
     }
     Door::Inbox { provider } => {
@@ -1462,7 +1469,7 @@ pub async fn compose_stand_in(
       Ok(ComposedTurn {
         given: Some(serde_json::json!({ "prompt": run.prompt })),
         run_env: Some(env),
-        ..composed(command, opened, None)
+        ..composed(command, opened, None, run.prompt.clone())
       })
     }
     Door::Gateway { held, placement } => {
@@ -1475,13 +1482,18 @@ pub async fn compose_stand_in(
           .iter()
           .any(|record| record.exists())
       });
-      let sent_run = if run.resume.is_some() && !kept {
-        ChatRun {
+      let sent_run = match (run.resume.as_ref(), kept, run.resume_else.as_deref()) {
+        (Some(_), false, Some(instead)) => ChatRun {
+          resume: None,
+          // The named session's record is gone: the new session opens on the words that carry it.
+          prompt: instead.to_owned(),
+          ..run.clone()
+        },
+        (Some(_), false, None) => ChatRun {
           resume: None,
           ..run.clone()
-        }
-      } else {
-        run.clone()
+        },
+        _ => run.clone(),
       };
       let (claude_effort, backend_effort, thinking) = match held.road {
         Some(road) => (
@@ -1567,7 +1579,12 @@ pub async fn compose_stand_in(
           context_tokens: held.context_tokens,
           home: held.home.clone(),
         }),
-        ..composed(command, sent_run.resume.clone().unwrap_or_else(|| opened.clone()), effort)
+        ..composed(
+          command,
+          sent_run.resume.clone().unwrap_or_else(|| opened.clone()),
+          effort,
+          sent_run.prompt.clone(),
+        )
       })
     }
     Door::Claude { login } => {
@@ -1576,12 +1593,17 @@ pub async fn compose_stand_in(
       let home = login
         .and_then(|login| login.credential.own_home())
         .map_or_else(|| ClaudeCode::machine_config_dir(machine), Path::to_path_buf);
-      // A session the login's records no longer hold is no session to resume, as on the gateway.
+      // A session the login's records no longer hold is no session to resume, as on the gateway, and
+      // the fresh one opens on the words that carry what it held.
       let resume = run.resume.clone().filter(|id| {
         ClaudeCode::records_under(&home, Path::new(&cwd), id)
           .iter()
           .any(|record| record.exists())
       });
+      let carried = match (run.resume.is_some(), resume.is_none(), run.resume_else.as_deref()) {
+        (true, true, Some(instead)) => instead.to_owned(),
+        _ => run.prompt.clone(),
+      };
       let place = Place::of(&ground.roots.data, &run.agent);
       // A role's run on the worker line stands on the line whole, its settings and their hooks among it.
       let worker = run.worker.as_deref();
@@ -1642,7 +1664,7 @@ pub async fn compose_stand_in(
 
       Ok(ComposedTurn {
         account: login.map(|login| login.id.clone()),
-        ..composed(command, resume.unwrap_or_else(|| opened.clone()), effort)
+        ..composed(command, resume.unwrap_or_else(|| opened.clone()), effort, carried)
       })
     }
   }
