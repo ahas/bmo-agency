@@ -85,6 +85,56 @@ fn an_item_that_was_not_read_says_nothing_but_that_it_was_not_read() {
   );
 }
 
+#[test]
+fn an_unanswered_store_leaves_a_place_that_turns_on_a_job_unread() {
+  // Whether a job of the item goes decides each of these: whether anything works on it at all, whether a hold was
+  // made while its job winds down, and whether an ended item's report is still going out. None of them is read of
+  // the item alone, so the answer says it read nothing rather than the `waiting`, `held` or `done` a job the store
+  // did not answer would hide (docs/api.md, 「item states」).
+  for (name, member) in [
+    ("nothing of it going", item(1, "open", json!({}))),
+    ("leased with no job read", item(2, "leased", json!({}))),
+    ("ended", item(3, "done", json!({ "endedAt": 1_600 }))),
+    ("set aside", item(4, "held", json!({ "hold": { "callerName": "bmo", "at": 1_650 } }))),
+  ] {
+    assert_eq!(
+      judged(1, jobs_unread(member), &[])["state"].as_str(),
+      Some("unread"),
+      "{name} turns on a job the store did not answer"
+    );
+  }
+
+  // Where the item tells its own place, it keeps its word: the kind it ended as, an approval still to come, a
+  // change standing in its record of closes, and a carry whose chain the read holds.
+  for (name, code, member) in [
+    ("dropped", "dropped", item(5, "dropped", json!({}))),
+    ("a draft", "awaiting-approval", item(6, "draft", json!({}))),
+    ("its close is open", "closing", recorded(7, "open", &[("bmo-agency", "open")])),
+    (
+      "its commit waits",
+      "awaiting-deploy",
+      recorded(8, "open", &[("bmo-agency", "waiting-batch")]),
+    ),
+    ("carried by work going on", "merged", item(9, "merged", json!({ "mergedInto": 12 }))),
+  ] {
+    assert_eq!(
+      judged(1, jobs_unread(member), &[(12, item(12, "open", json!({})))])["state"].as_str(),
+      Some(code),
+      "{name} is read of the item itself, a job read beside it or none"
+    );
+  }
+}
+
+/// An item read where agency's own store answered no job at all: the item's own state is known, and whether a job
+/// of it goes is not.
+fn jobs_unread(member: Value) -> Standing {
+  Standing {
+    item: Some(member),
+    jobs_read: false,
+    ..Default::default()
+  }
+}
+
 /// One place of the road: what it is named by, the code it answers, what the read holds of the item, and the
 /// items it holds of the merge chains beside it.
 type Place = (&'static str, &'static str, Standing, Vec<(i64, Value)>);

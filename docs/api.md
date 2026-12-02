@@ -2981,7 +2981,11 @@ The query `itemIds` names the items, a comma between each two; a call naming non
 a name that is not an item's number is refused 400 `item-ids-not-numbers`, and a query this answer is not
 narrowed by is refused 400 `unknown-query`. Every item named is answered once, in the order asked for; one the
 job service does not answer stands as `unread` rather than being left out, so a screen says it read nothing
-instead of inventing a word. The answer carries `readAt`, the epoch milliseconds this read was made at, and
+instead of inventing a word. The same holds where agency's own store did not answer for the jobs: every item of
+the call whose place a job of it would decide stands `unread`, and only an item whose place the item itself
+tells — a dropped one, one carried by another, a draft, or one whose change stands in its record of closes —
+keeps a word.
+The answer carries `readAt`, the epoch milliseconds this read was made at, and
 `items`, each row naming its item under `item` beside its `state` and the facts below, every fact null where
 the state names none.
 

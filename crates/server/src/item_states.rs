@@ -104,16 +104,33 @@ pub struct Job {
 }
 
 /// What one read holds of one item before it is judged.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Standing {
   /// The item as the job service answered it; none where it did not answer, which is `unread`.
   pub item: Option<Value>,
   /// The job of the item under way, the newest where more than one stands.
   pub job: Option<Job>,
+  /// Whether agency's own store answered the jobs at all. Where it did not, no job of any item is known, and a
+  /// place that turns on one says `unread` rather than the `waiting` an absent job would answer.
+  pub jobs_read: bool,
   /// The stage of the item's plan that first works on the live system, read beside a job under way alone.
   pub live_stage: Option<i64>,
   /// The repository whose deployment run carries one of the item's waiting commits, where one is under way.
   pub deploying: Option<String>,
+}
+
+/// A standing holding nothing of an item, the jobs read as the store answers them. A read that could not reach the
+/// store at all says so on every standing it judges.
+impl Default for Standing {
+  fn default() -> Self {
+    Self {
+      item: None,
+      job: None,
+      jobs_read: true,
+      live_stage: None,
+      deploying: None,
+    }
+  }
 }
 
 /// One row of the answer: the item and its code, with every fact beside it standing null until the judgement
@@ -194,6 +211,12 @@ fn judge(
   }
 
   if state == "done" {
+    // Whether a job of it still goes decides `done` from `reporting`, so an ended item keeps no word where the
+    // store answered none of the jobs.
+    if !standing.jobs_read {
+      return (row(item, UNREAD), ended);
+    }
+
     let finished = row(item, DONE);
 
     return match &standing.job {
@@ -211,6 +234,11 @@ fn judge(
   // A hold made only until the item's own change goes live says no place of its own: that hold ends with the
   // deployment, and where the change stands is the true word (docs/api.md, 「item states」).
   if state == "held" && !held_until_live(member, &closes::of(member)) {
+    // A hold made while a job of the item still goes is `stopping`, and one made with nothing going is `held`.
+    if !standing.jobs_read {
+      return (row(item, UNREAD), None);
+    }
+
     let mut held = match &standing.job {
       Some(job) => {
         let mut stopping = row(item, STOPPING);
@@ -257,6 +285,12 @@ fn judge(
     fill_close(&mut waits, member, close, &record);
 
     return (waits, None);
+  }
+
+  // Every place the item tells on its own has answered by here: what is left is the job's own work, which is not
+  // known where the store answered none of them.
+  if !standing.jobs_read {
+    return (row(item, UNREAD), None);
   }
 
   (job_of(item, standing), None)
@@ -388,20 +422,23 @@ pub async fn carried(
 /// Where each of `items` stands, read as one answer (docs/api.md, 「item states」): the items from the job service,
 /// the jobs of them standing in agency's own store, the plan's live stage beside a job under way alone, and the
 /// deployment record of every repository with one of their commits waiting. An item the job service does not
-/// answer for stands as `unread`.
+/// answer for stands as `unread`, and so does every item whose place a job of it would decide where the store did
+/// not answer the jobs at all.
 pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let read_at = crate::now_ms();
   let service = JobService::of(ground.vars());
   let (held, under_way) = tokio::join!(listed(service.as_ref(), items), under_ways(&ground.db, items));
   let carried = carried_items(service.as_ref(), &held).await;
   let checkouts = local_checkouts(&ground.db).await;
+  let jobs_read = under_way.is_some();
+  let jobs = under_way.unwrap_or_default();
 
   // What each row still needs of its own goes on at once, so a page is answered in one round of these reads
   // rather than one per item.
   let standings = join_all(
     items
       .iter()
-      .map(|id| standing(ground, &checkouts, *id, held.get(id), under_way.get(id))),
+      .map(|id| standing(ground, &checkouts, *id, held.get(id), jobs.get(id), jobs_read)),
   )
   .await;
   let rows: Vec<Value> = items
@@ -424,6 +461,7 @@ async fn standing(
   item: i64,
   member: Option<&Value>,
   job: Option<&Job>,
+  jobs_read: bool,
 ) -> Standing {
   let live_stage = match job {
     Some(_) => crate::job_review::live_stage(ground.vars(), item).await,
@@ -441,6 +479,7 @@ async fn standing(
   Standing {
     item: member.cloned(),
     job: job.cloned(),
+    jobs_read,
     live_stage,
     deploying,
   }
@@ -511,10 +550,11 @@ async fn read_items(service: Option<&JobService>, items: &[i64]) -> Result<BTree
   )
 }
 
-/// The job under way of each of `items`, the newest where more than one stands, from agency's own store.
-async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> BTreeMap<i64, Job> {
+/// The job under way of each of `items`, the newest where more than one stands, from agency's own store; none at
+/// all where the store did not answer, which is not the same reading as none of them standing.
+async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i64, Job>> {
   if items.is_empty() {
-    return BTreeMap::new();
+    return Some(BTreeMap::new());
   }
 
   let asked = items.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
@@ -530,33 +570,35 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> BTreeMap<i64, Job
   )
   .await
   {
-    Ok(rows) => rows
-      .iter()
-      .filter_map(|row| {
-        let stages: Vec<String> = row
-          .try_get::<Option<String>>("", "review_stages")
-          .ok()
-          .flatten()
-          .and_then(|stages| serde_json::from_str(&stages).ok())
-          .unwrap_or_default();
+    Ok(rows) => Some(
+      rows
+        .iter()
+        .filter_map(|row| {
+          let stages: Vec<String> = row
+            .try_get::<Option<String>>("", "review_stages")
+            .ok()
+            .flatten()
+            .and_then(|stages| serde_json::from_str(&stages).ok())
+            .unwrap_or_default();
 
-        Some((
-          row.try_get::<i64>("", "item_id").ok()?,
-          Job {
-            id: row.try_get::<i64>("", "id").ok()?,
-            state: row.try_get::<String>("", "state").ok()?,
-            stages: stages.len() as i64,
-            stage: row.try_get::<Option<i64>>("", "review_stage").ok().flatten(),
-            waits: row.try_get::<Option<String>>("", "review_waits").ok().flatten(),
-            held: row.try_get::<Option<String>>("", "held_for").ok().flatten().is_some(),
-          },
-        ))
-      })
-      .collect(),
+          Some((
+            row.try_get::<i64>("", "item_id").ok()?,
+            Job {
+              id: row.try_get::<i64>("", "id").ok()?,
+              state: row.try_get::<String>("", "state").ok()?,
+              stages: stages.len() as i64,
+              stage: row.try_get::<Option<i64>>("", "review_stage").ok().flatten(),
+              waits: row.try_get::<Option<String>>("", "review_waits").ok().flatten(),
+              held: row.try_get::<Option<String>>("", "held_for").ok().flatten().is_some(),
+            },
+          ))
+        })
+        .collect(),
+    ),
     Err(why) => {
       eprintln!("item states: the jobs were not read: {}", why.detail);
 
-      BTreeMap::new()
+      None
     }
   }
 }
