@@ -3650,6 +3650,16 @@ them run a browser, and whose a place is.
   the failure and close the question `unsent`. One seat holds one ask and one item stands one ask, so an item is
   asked about once however many seats could take it; the seat asks nothing else while its ask stands open, and
   the next seat asks when that one closes.
+- **The ask goes out under the supervisors' own caller, and nothing else of the take does.** The caller is
+  `BMO_JOB_CHAT_TOKEN`, or the file `BMO_JOB_CHAT_TOKEN_FILE` names, the one the service's settings mark as
+  supervising the work: it takes a question the supervisor alone answers from that caller alone and answers any
+  other 403 `not-the-addressee`. Every other road the take works goes under the deployment's own token, which the
+  service answers alike on them: the question's withdrawal and its `unsent` close, which move its state and name no
+  addressee; the readings the ask is worded from, of items, queues, notes and work orders; the two roads that write
+  an item's labels; and the lease, whose holder it reads only for an item a caller raises from another. The answer
+  is not read at all, but comes on the service's event, and neither the reminder nor the refusal told back is a
+  call on the service: both are notices of the receiver. A deployment naming no supervisors' token is the take's own
+  failure, with what to set (「A take that cannot work an item says so」).
 - **What an ask carries.** The supervisor judges what may run alongside what, by repository and by the nature of
   the work, from the ask's own words: the seat, its role, provider and model and the place it belongs to; the
   item, its number, title, priority, place and who asked for it; its repository, and the jobs of that repository
@@ -3731,12 +3741,18 @@ them run a browser, and whose a place is.
   it, an ask would not be put or taken back, a kept answer would not go out — leaves that item as it stands and
   goes on with every other item and seat. Nothing waits behind a failure, and no seat is held from asking because
   another item is stuck.
-- **The failure is the item's reason until a look works it.** Each look writes whole, as the settings rows
-  `queue_take_failed:<item>` (`docs/store.md`), which items it could not work and the sentence of why; the minute
-  pass reads those rows back into the queue's standing, and an item standing so says so on its row under the code
-  `take-failed` (`docs/api.md`, 「queue」), before any other reason of its own — until a look works the item, when
-  the row is let go. An item whose wait could not be taken off keeps its wait and its reason, so the queue is never
-  silent about work it has stopped launching.
+- **The failure is the item's reason until the road that failed it is worked.** A look keeps what it could not work
+  as the settings row `queue_take_failed:<item>` (`docs/store.md`), which holds the road of the take that failed —
+  the ask, the withdrawal, the kept answer, the wait or an answer come on an event — the sentence said of it and the
+  moment it was kept; the minute pass reads those rows back into the queue's standing, and an item standing so says
+  so on its row under the code `take-failed` (`docs/api.md`, 「queue」), before any other reason of its own.
+- **Only the work that failed lets a failure go.** The row is let go when that same road is brought off for that
+  item — its ask put and told, its question no longer standing to be taken back, its kept answer no longer kept, its
+  wait come off the item, an answer no longer lying untouched — or when the item leaves the queue, where there is
+  nothing left to work. A look that never came to the item mends nothing: no seat stood free to ask with, the item
+  waited behind others in the order, another seat holds its ask. Nothing of the failure changed between one such
+  look and the next, so the row stands and the owner is told no second time. An item whose wait could not be taken
+  off keeps its wait and its reason, so the queue is never silent about work it has stopped launching.
 - **A take that cannot work its items is never only a line in a log.** While any item stands so, the owner's
   private room is told one instruction, `queue-take-failed`, naming each item with the sentence and the next step,
   kept while any stands so, owed again when the set of items changes, and withdrawn once none does. The one who can
@@ -3751,6 +3767,12 @@ them run a browser, and whose a place is.
   bodies, and the answer's `refused`, are the job service's own client types, so the merge that only the list route
   reads cannot be shaped for the member route at all and a change of one item cannot carry a label value the route
   has no place for.
+- **A deployment that cannot ask at all says so, and never asks under the wrong caller.** The ask is a question the
+  supervisor alone answers, which the job service takes from a caller its settings mark as supervising the work
+  alone: a deployment naming a job service but no supervisors' token cannot ask for anything, so its whole look is
+  refused with the sentence naming what to set, and told as any other stopped look. Putting the ask under the
+  deployment's shared caller instead is never the way on: the service answers it 403, and a queue that only logs
+  that looks, from outside, exactly like a queue with nothing to take.
 - **A look that cannot read the queue at all is told as the items are.** Where the queue itself cannot be read, a
   job service mid-restart, a store that will not answer, a row of the take's own that will not be written, nothing
   was worked, so there is no item to hang the sentence on. The whole look's failure is kept by the process that ran

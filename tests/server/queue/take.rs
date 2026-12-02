@@ -7,7 +7,7 @@
 //! `wait` leaves the item where it stands in the order, with its reason and what it waits for, and it is asked
 //! about again once that has come.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use agency_server::queue::orderer::JobService;
@@ -288,9 +288,23 @@ fn one_open_ask_holds_its_item_and_a_refused_answer_holds_it_with_its_sentence()
 
 // ── the stand-in: the job service and the receiver in one ───────────────────────────────────────────────────
 
+/// The token the deployment names the job service with: it names no caller, so the service answers a question the
+/// supervisor alone asks with 403.
+const DEPLOYMENT_TOKEN: &str = "job-token";
+/// The supervisors' own token, the caller the service's settings mark as supervising the work.
+const SUPERVISORS_TOKEN: &str = "supervisors-token";
+
+/// One call the stand-in heard: the `METHOD /path` it came on, the body it carried and the bearer token it was
+/// made under, which is who the service would read as its caller.
+struct Call {
+  line: String,
+  body: Value,
+  bearer: Option<String>,
+}
+
 #[derive(Clone, Default)]
 struct Peers {
-  calls: Arc<Mutex<Vec<(String, Value)>>>,
+  calls: Arc<Mutex<Vec<Call>>>,
   items: Arc<Mutex<BTreeMap<i64, Value>>>,
   notes: Arc<Mutex<BTreeMap<i64, Vec<Value>>>>,
   orders: Arc<Mutex<BTreeMap<i64, Value>>>,
@@ -298,6 +312,8 @@ struct Peers {
   /// Whether the queue's reads are refused outright, as a job service mid-restart or one with its store gone
   /// answers them.
   refused: Arc<Mutex<bool>>,
+  /// The items the service will not take an ask about, as one that no longer holds the item answers.
+  refused_asks: Arc<Mutex<BTreeSet<i64>>>,
 }
 
 impl Peers {
@@ -313,6 +329,12 @@ impl Peers {
   /// Whether a read of this stand-in is refused now.
   fn reading_refused(&self) -> bool {
     *self.refused.lock().unwrap()
+  }
+
+  /// The service refusing an ask about each of `items`, and taking every other ask: as one that no longer holds
+  /// the item the question names answers it.
+  fn refuse_ask_for(&self, items: &[i64]) {
+    *self.refused_asks.lock().unwrap() = items.iter().copied().collect();
   }
 
   fn put(&self, id: i64, notes: &[Value], order: Value) {
@@ -331,8 +353,21 @@ impl Peers {
       .lock()
       .unwrap()
       .iter()
-      .filter(|(line, _)| line.starts_with(called))
-      .map(|(_, body)| body.clone())
+      .filter(|call| call.line.starts_with(called))
+      .map(|call| call.body.clone())
+      .collect()
+  }
+
+  /// The token every call whose `METHOD /path` begins as `called` says was made under, in the order they came:
+  /// which caller the service would have read for each of them.
+  fn bearers(&self, called: &str) -> Vec<Option<String>> {
+    self
+      .calls
+      .lock()
+      .unwrap()
+      .iter()
+      .filter(|call| call.line.starts_with(called))
+      .map(|call| call.bearer.clone())
       .collect()
   }
 
@@ -358,10 +393,11 @@ impl Peers {
       .lock()
       .unwrap()
       .iter()
-      .filter(|(line, body)| {
-        line == "POST /instructions" && body["kind"].as_str().is_some_and(|kind| kind.starts_with(key))
+      .filter(|call| {
+        call.line == "POST /instructions"
+          && call.body["kind"].as_str().is_some_and(|kind| kind.starts_with(key))
       })
-      .map(|(_, body)| body.clone())
+      .map(|call| call.body.clone())
       .collect()
   }
 
@@ -372,8 +408,9 @@ impl Peers {
       .lock()
       .unwrap()
       .iter()
-      .filter(|(line, body)| {
-        line == "POST /instructions" && body["summary"].as_str().is_some_and(|line| line.contains(said))
+      .filter(|call| {
+        call.line == "POST /instructions"
+          && call.body["summary"].as_str().is_some_and(|line| line.contains(said))
       })
       .count()
   }
@@ -411,14 +448,20 @@ fn numbered(path: &str, prefix: &str) -> Option<i64> {
 async fn served(State(peers): State<Peers>, request: Request) -> Response {
   let method = request.method().clone();
   let path = request.uri().path().to_owned();
+  let bearer = request
+    .headers()
+    .get(axum::http::header::AUTHORIZATION)
+    .and_then(|held| held.to_str().ok())
+    .and_then(|held| held.strip_prefix("Bearer "))
+    .map(str::to_owned);
   let read = axum::body::to_bytes(request.into_body(), 4_194_304).await.unwrap_or_default();
   let body: Value = serde_json::from_slice(&read).unwrap_or(Value::Null);
 
-  peers
-    .calls
-    .lock()
-    .unwrap()
-    .push((format!("{method} {path}"), if body.is_null() { json!({}) } else { body.clone() }));
+  peers.calls.lock().unwrap().push(Call {
+    line: format!("{method} {path}"),
+    body: if body.is_null() { json!({}) } else { body.clone() },
+    bearer: bearer.clone(),
+  });
 
   // A service that answers none of its reads, as one mid-restart or one whose store is gone does: the queue
   // cannot be read at all, so no look of the take runs. What is told to the receiver still goes.
@@ -428,6 +471,38 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
 
   match (method, path.as_str()) {
     (axum::http::Method::POST, "/questions") => {
+      // The service's own rule, held here so a question put under the wrong caller cannot pass a test: a question
+      // the supervisor alone answers is taken from a caller the settings mark as supervising the work alone and
+      // answered 403 `not-the-addressee` from any other, and a question any caller asks for a person is opened for
+      // the supervisor instead (bmo-job's docs/api.md, 「The addressee」). Guessing none of it, this reads only
+      // what the service reads.
+      if body["supervisorOnly"].as_bool().unwrap_or(false) && bearer.as_deref() != Some(SUPERVISORS_TOKEN) {
+        return (
+          StatusCode::FORBIDDEN,
+          axum::Json(json!({
+            "code": "not-the-addressee",
+            "error": "Only a caller that supervises the work asks a question the supervisor alone answers."
+          })),
+        )
+          .into_response();
+      }
+
+      // An item the service holds no longer: the ask about it is refused, as `unknown-item`.
+      if peers
+        .refused_asks
+        .lock()
+        .unwrap()
+        .contains(&body["itemId"].as_i64().unwrap_or_default())
+      {
+        let id = body["itemId"].as_i64().unwrap_or_default();
+
+        return (
+          StatusCode::UNPROCESSABLE_ENTITY,
+          axum::Json(json!({ "code": "unknown-item", "error": format!("There is no item {id}.") })),
+        )
+          .into_response();
+      }
+
       let mut next = peers.questions.lock().unwrap();
       *next += 1;
 
@@ -543,7 +618,8 @@ async fn stand(peers: &Peers) -> BTreeMap<String, String> {
 
   [
     ("BMO_JOB_URL".to_owned(), address.clone()),
-    ("BMO_JOB_TOKEN".to_owned(), "job-token".to_owned()),
+    ("BMO_JOB_TOKEN".to_owned(), DEPLOYMENT_TOKEN.to_owned()),
+    ("BMO_JOB_CHAT_TOKEN".to_owned(), SUPERVISORS_TOKEN.to_owned()),
     ("BMO_RECEIVER_URL".to_owned(), address),
     ("BMO_RECEIVER_TOKEN".to_owned(), "receiver-token".to_owned()),
   ]
@@ -708,6 +784,138 @@ async fn an_ask_is_put_for_the_top_item_in_one_notice_and_taken_back_when_the_it
     Some("withdrawal"),
     "the told notice stands as its own withdrawal, held until the receiver says it reached nobody"
   );
+}
+
+// The ask is the one call of the take the job service takes from a caller that supervises the work alone: put
+// under the deployment's shared token, which names no caller, it is answered 403 `not-the-addressee` and the queue
+// asks nothing at all. Every other road the take works — the readings it words an ask from, the question's
+// withdrawal, the labels a `wait` answer leaves — goes under that shared token, which the service answers alike on
+// them (docs/agent-control.md, 「The ask is a question of the job service, put in the seat's name」).
+#[tokio::test]
+async fn the_ask_goes_under_the_supervisors_caller_and_every_other_road_of_the_take_under_the_deployment_s()
+{
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  seat_row(&scratch, "coder-a", true).await;
+  peers.set(
+    50,
+    json!({
+      "id": 50, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1",
+      "labels": { "role": "coder", "asked-by": "owner" },
+    }),
+  );
+  peers.set(9, json!({ "id": 9, "state": "open", "queueName": GLOBAL_PLACE }));
+
+  let read = standing(vec![item(50, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+  let house = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, house.path());
+
+  take::pass(db, &vars, &front, &read, now_ms()).await.expect("the take looked");
+
+  assert_eq!(
+    peers.bearers("POST /questions"),
+    vec![Some(SUPERVISORS_TOKEN.to_owned())],
+    "a question the supervisor alone answers is put under the supervisors' caller, and under no other"
+  );
+  assert!(
+    peers
+      .bearers("GET /items/50/work-order")
+      .iter()
+      .all(|held| held.as_deref() == Some(DEPLOYMENT_TOKEN)),
+    "what the ask is worded from is read under the deployment's own caller: {:?}",
+    peers.bearers("GET /items/50/work-order")
+  );
+
+  // The same ask under the deployment's caller is refused, as the live service refused it: were the take to fall
+  // back to that token, no seat could ask and only its own silence would say so.
+  let shared = JobService::of(&vars).expect("the deployment's caller");
+
+  assert!(
+    shared
+      .ask(&json!({
+        "askerName": "coder-a", "itemId": 50, "addressee": "supervisor", "supervisorOnly": true,
+        "toldByAsker": true, "text": "may I take item #50?", "choices": take::choices(),
+      }))
+      .await
+      .expect_err("the service refuses it")
+      .contains("not-the-addressee"),
+    "the stand-in keeps the service's rule, so an ask put under the wrong caller cannot pass a test"
+  );
+
+  // The item leaves the queue: its question is taken back, which moves its state and names no addressee.
+  let gone = standing(vec![], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+  let house = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, house.path());
+
+  take::pass(db, &vars, &front, &gone, now_ms()).await.expect("the take looked");
+  assert_eq!(
+    peers.bearers("PATCH /questions/"),
+    vec![Some(DEPLOYMENT_TOKEN.to_owned())],
+    "the withdrawal goes under the deployment's caller, which the service answers alike on a state move"
+  );
+
+  // The item stands open again and is asked about once more; its `wait` answer's labels are written under the
+  // same caller, and every label the answer does not name stands.
+  let back = standing(vec![item(50, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+  let house = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, house.path());
+
+  take::pass(db, &vars, &front, &back, now_ms()).await.expect("the take looked");
+  let asked = take::open(db).await.expect("the asks").remove(0);
+  let service = JobService::of(&vars).expect("the deployment's caller");
+
+  take::answered(db, &vars, &front, &service, asked.question, WAIT, Some("mid-release\n#9"))
+    .await
+    .expect("the answer was read");
+
+  assert!(
+    peers
+      .bearers("PATCH /items")
+      .iter()
+      .all(|held| held.as_deref() == Some(DEPLOYMENT_TOKEN)),
+    "the labels a `wait` answer leaves are written under the deployment's caller: {:?}",
+    peers.bearers("PATCH /items")
+  );
+  let kept = peers.labels(50);
+
+  assert_eq!(kept["waiting-why"], "mid-release");
+  assert_eq!(kept["waiting-for"], "#9");
+  assert_eq!(kept["role"], "coder", "the labels the answer does not name stand");
+  assert_eq!(kept["asked-by"], "owner");
+}
+
+// A deployment that names no supervisors' token cannot put an ask at all: the whole look is refused with what to
+// set, and nothing is asked under a caller the service answers 403. Once it has stood stopped the owner is told,
+// which is the road `a_look_that_cannot_run_is_told_once_it_has_stood_and_let_go_when_it_runs` holds.
+#[tokio::test]
+async fn a_deployment_naming_no_supervisors_token_stops_the_take_and_says_what_to_set() {
+  let peers = Peers::default();
+  let mut vars = stand(&peers).await;
+  vars.remove("BMO_JOB_CHAT_TOKEN").expect("the stand names one");
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  seat_row(&scratch, "coder-a", true).await;
+  peers.set(
+    51,
+    json!({ "id": 51, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1" }),
+  );
+
+  let read = standing(vec![item(51, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+  let house = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, house.path());
+
+  let why = take::pass(db, &vars, &front, &read, now_ms()).await.expect_err("the look is refused");
+
+  assert!(why.contains("BMO_JOB_CHAT_TOKEN"), "the sentence names what to set: {why}");
+  assert!(
+    peers.bodies("POST /questions").is_empty(),
+    "no ask is put under a caller the service refuses"
+  );
+  assert!(take::open(db).await.expect("the asks").is_empty(), "and no ask stands");
 }
 
 // The item a launch is handed over with, read from the job service itself: its brief, its notes, its saved work
@@ -1337,6 +1545,85 @@ async fn an_item_the_take_cannot_work_says_so_and_holds_nothing_else_up() {
   let clear = standing(vec![], vec![]);
 
   queue_idle::tell_take_failures(db, &vars, &clear).await.expect("let go");
+}
+
+// A failure is let go only by the road that failed having been worked: a look with no seat free to ask with, and a
+// look that never came to the item, leave it standing and tell nobody, so one stuck item is told once and not again
+// every time a seat comes and goes (docs/agent-control.md, 「A take that cannot work an item says so」).
+#[tokio::test]
+async fn a_failure_stands_until_the_road_that_failed_it_is_worked() {
+  use agency_server::watches::queue_idle;
+  use agency_server::watches::queue_idle::TAKE_FAILED_OWED as TAKE_FAILED;
+
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, home.path());
+
+  seat_row(&scratch, "coder-a", true).await;
+  peers.set(
+    90,
+    json!({ "id": 90, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1" }),
+  );
+  peers.refuse_ask_for(&[90]);
+
+  let free = standing(vec![item(90, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+
+  take::pass(db, &vars, &front, &free, now_ms()).await.expect("the take looked");
+
+  let failed = take::failures(db).await.expect("the failures were read");
+
+  assert!(
+    failed.get(&90).is_some_and(|said| said.contains("would not be put")),
+    "the item the ask would not be put for is kept: {failed:?}"
+  );
+
+  let mut told = free.clone();
+
+  told.failed = failed.clone();
+  queue_idle::tell_take_failures(db, &vars, &told).await.expect("told");
+
+  assert_eq!(peers.told(TAKE_FAILED).len(), 1, "the owner is told of the one item");
+
+  // The seat carries a run now, so no seat asks at all: nothing of the failure was worked, and nothing is said.
+  let mut busy = standing(vec![item(90, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+
+  busy.carrying = ["coder-a".to_owned()].into_iter().collect();
+
+  take::pass(db, &vars, &front, &busy, now_ms()).await.expect("the take looked again");
+
+  assert_eq!(
+    take::failures(db).await.expect("read"),
+    failed,
+    "a look with no seat to ask with mends nothing"
+  );
+  assert_eq!(peers.bodies("POST /questions").len(), 1, "and puts no ask");
+
+  let mut again = busy.clone();
+
+  again.failed = failed.clone();
+  queue_idle::tell_take_failures(db, &vars, &again).await.expect("told again");
+
+  assert_eq!(peers.told(TAKE_FAILED).len(), 1, "the same failure standing tells nobody afresh");
+
+  // The road is worked: the service takes the ask, and the failure goes with it, the notice beside it.
+  peers.refuse_ask_for(&[]);
+
+  take::pass(db, &vars, &front, &free, now_ms()).await.expect("the take asked");
+
+  assert!(take::failures(db).await.expect("read").is_empty(), "the ask put lets the failure go");
+
+  let clear = standing(vec![item(90, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
+
+  queue_idle::tell_take_failures(db, &vars, &clear).await.expect("let go");
+
+  assert!(
+    peers.saw("DELETE /instructions/"),
+    "and the owner's instruction is withdrawn with the failure"
+  );
+  assert_eq!(peers.bearers("POST /questions"), vec![Some(SUPERVISORS_TOKEN.to_owned()); 2]);
 }
 
 // A look that cannot read the queue at all is told too (docs/agent-control.md, 「A take that cannot work an item

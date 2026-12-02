@@ -301,8 +301,10 @@ seeds. The other crates and the server reach the store only through it.
     (the item's refused `agent` label), `queue_role_told:*` (the item's unknown `role` label),
     `queue_no_candidate_told:*` (the role and model told as having no candidate), `queue_draft_told:*`,
     `queue_wait_told:*`, `queue_room_told:*` (the kind of reason an item was told to its orderer under),
-    `queue_take_failed:*` (what the ordered take could not work on an item, its sentence, kept until a look works
-    the item: 「A take that cannot work an item says so」 in `docs/agent-control.md`),
+    `queue_take_failed:*` (an item the ordered take could not work: the road of the take that failed it, the
+    sentence said of it and the moment it was kept, as one JSON record; let go when that road is worked for the
+    item, or the item leaves the queue — never by a look that did not reach it: 「A take that cannot work an item
+    says so」 in `docs/agent-control.md`),
     `job_moved_told:*` and `job_close_mark:*`; the moment an agent was first seen idle with nothing to take,
     `queue_agent_unused:*` by the agent; the last state told of each registration and each node,
     `model_state:*` and `node_link:*`; the job service's event cursor,

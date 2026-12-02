@@ -10,6 +10,18 @@
 //! launch of the item has always taken: the item's lease, its checkout, its job. `wait` leaves the item where it
 //! stands in the order, with its reason and what it waits for, and asks again once that has come.
 //!
+//! The take works as two callers of the job service, because the service reads who the caller is on one of its
+//! calls alone. The ask is a question the supervisor alone answers, which the service takes from a caller its
+//! settings mark as supervising the work (`of_supervisor`, the token `BMO_JOB_CHAT_TOKEN` or its file): under the
+//! deployment's shared token, which names no caller, the service answers it 403 `not-the-addressee`. Every other
+//! call goes under that shared token, which the service answers alike for them: the question's withdrawal and its
+//! `unsent` close, which move its state and name no addressee; the readings of items, queues, notes and work
+//! orders; the two roads that write an item's labels; and the lease, whose holder it reads only for an item a
+//! caller raises from another. The answer itself is not read here — it comes on the job service's event — and
+//! neither the reminder nor the refusal told back is a call on the service at all: both are notices of the
+//! receiver. A deployment naming no supervisors' token cannot ask at all, so the whole look says so with what to
+//! set rather than putting its ask where the service will refuse it.
+//!
 //! A machine with no room for a launch stops the take as it stops a launch: while the room is held no seat asks,
 //! and an answer `start` already given for the machine's room or a checkout still at work is kept, its lease and
 //! its checkout let go, and carried out by itself once the block has passed — the supervisor is not asked twice.
@@ -69,10 +81,93 @@ pub const CODE_KEPT: &str = "start-kept";
 /// A look at the take could not work this item at all, so the queue says nothing else about it until a look can
 /// (docs/agent-control.md, 「A take that cannot work an item says so」). A screen has fixed words for this code.
 pub const CODE_FAILED: &str = "take-failed";
-/// The settings key prefix each failed item's sentence is kept under, by its number.
+/// The settings key prefix each failed item's record is kept under, by its number: the road of the take that
+/// failed it, the sentence said of it, and the moment it was kept.
 pub const FAILED_PREFIX: &str = "queue_take_failed:";
+
+/// Which road of the take failed an item — and so, which working of that same road lets the failure go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Step {
+  /// The ask would not be put, or would not be told again.
+  Ask,
+  /// The question of an ask that no longer holds would not be taken back.
+  Withdraw,
+  /// An answer `start` kept for its block to pass would not go out.
+  Kept,
+  /// The wait a `wait` answer left on the item would not be read, or would not come off.
+  Wait,
+  /// An answer that came on an event would not be carried out.
+  Answer,
+}
+
+/// One item the take could not work: the road that failed, what is said of it, and the moment it was kept, from
+/// which an ask's being told again is read.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct Failure {
+  step: Step,
+  said: String,
+  at: i64,
+}
+
+impl Failure {
+  /// The record of a failure of `step` said as `said`, kept from this moment.
+  fn of(step: Step, said: impl Into<String>) -> Self {
+    Self {
+      step,
+      said: said.into(),
+      at: crate::now_ms(),
+    }
+  }
+
+  /// What is said of the failed item, on its row and in the owner's notice.
+  pub fn said(&self) -> &str {
+    &self.said
+  }
+
+  /// The record as it is kept: the shape `read` takes back, so a row never stands without the road it names.
+  fn written(&self) -> Result<String, String> {
+    serde_json::to_string(self).map_err(|why| why.to_string())
+  }
+
+  /// The record as the store keeps it; none where the row holds no such record, which is no failure anything can
+  /// say a next step would mend, and so goes.
+  fn read(held: &str) -> Option<Self> {
+    serde_json::from_str(held).ok()
+  }
+
+  /// Whether what stood in the way has been worked: this road brought off for this item, or the item gone from the
+  /// queue, where the take has nothing left to work on it. `ask` is the item's last ask of whatever state, `item`
+  /// the item as this look read it — none where it stood in no open list — and `cleared` whether this look took
+  /// its wait off. A look that never came to the item, because no seat stood free to ask with or because the item
+  /// waits behind others in the order, mends nothing.
+  fn mended(&self, ask: Option<&Ask>, item: Option<&Open>, cleared: bool) -> bool {
+    let Some(item) = item else { return true };
+
+    let standing = |wanted: &str| ask.is_some_and(|ask| ask.state == wanted);
+
+    match self.step {
+      // The ask is up and was told since the look that could not put it.
+      Step::Ask => {
+        ask.is_some_and(|ask| (ask.state == "open" || ask.state == PENDING) && ask.told_at >= self.at)
+      }
+      // Nothing stands to be taken back any more, or the kept answer is no longer kept.
+      Step::Withdraw => !standing("open") && !standing(PENDING),
+      Step::Kept => !standing(PENDING),
+      // The wait it could not read or take off is off the item, whether this look took it or another hand did.
+      Step::Wait => item.waiting_why.is_none() || cleared,
+      // The answer is no longer lying untouched in an open ask.
+      Step::Answer => !standing("open"),
+    }
+  }
+}
 /// The state an ask whose `start` answer waits for the machine's room or a free checkout stands in.
 pub const PENDING: &str = "pending";
+/// What the take says of a deployment that names no supervisors' token, the caller its ask needs. The whole look
+/// is refused by it, so this stands on the owner's notice above the items, and names what to set (docs/agent-control.md,
+/// 「A take that cannot work an item says so」).
+const NO_ASKER: &str = "the take has no supervisors' token to put its ask under: name BMO_JOB_CHAT_TOKEN on the \
+                       deployment, or BMO_JOB_CHAT_TOKEN_FILE holding a file that does";
 
 /// What a `wait` answer names the item waits for. An item's `waiting-for` label keeps each one as a part of a
 /// comma-separated list: `#<number>` for that item's end, `#<number>:deploy` for its going live, `@<seat>` for
@@ -517,6 +612,13 @@ pub async fn pass(
   now: i64,
 ) -> Result<(), String> {
   let Some(service) = JobService::of(vars) else { return Ok(()) };
+  // The ask is the one call of the take the job service takes from a caller that supervises the work alone, so a
+  // deployment naming no supervisors' token asks nothing: the look is refused whole, with what to set, and no ask
+  // is put under a caller the service answers 403 (docs/agent-control.md, 「The ask is a question of the job
+  // service, put in the seat's name」).
+  let Some(asker) = JobService::of_supervisor(vars) else {
+    return Err(NO_ASKER.to_owned());
+  };
 
   let asks = standing_asks(db).await.map_err(|why| why.detail)?;
   let mut held = holding(db, now).await.map_err(|why| why.detail)?;
@@ -526,7 +628,7 @@ pub async fn pass(
   let asking: BTreeSet<&str> = asks.iter().map(|ask| ask.agent.as_str()).collect();
   let mut kept: Vec<Ask> = Vec::new();
 
-  let mut failed: BTreeMap<i64, String> = BTreeMap::new();
+  let mut failed: BTreeMap<i64, Failure> = BTreeMap::new();
 
   for ask in &asks {
     let item = items.get(&ask.item).copied();
@@ -547,7 +649,7 @@ pub async fn pass(
         && let Err(why) = tell(db, vars, &service, ask, seat, item).await
       {
         eprintln!("queue: item #{} was not asked about again: {why}", ask.item);
-        failed.insert(ask.item, format!("its ask would not be told again: {why}"));
+        failed.insert(ask.item, Failure::of(Step::Ask, format!("its ask would not be told again: {why}")));
       }
 
       continue;
@@ -568,7 +670,8 @@ pub async fn pass(
       // no other item waits on it.
       Err(why) => {
         eprintln!("queue: item #{}'s ask was not taken back: {why}", ask.item);
-        failed.insert(ask.item, format!("its ask would not be taken back: {why}"));
+        failed
+          .insert(ask.item, Failure::of(Step::Withdraw, format!("its ask would not be taken back: {why}")));
       }
     }
   }
@@ -576,17 +679,19 @@ pub async fn pass(
   for ask in &kept {
     if let Err(why) = carried_out(db, vars, front, &service, ask, standing, now).await {
       eprintln!("queue: the answer kept for item #{} did not go out: {why}", ask.item);
-      failed.insert(ask.item, format!("its kept answer would not go out: {why}"));
+      failed.insert(ask.item, Failure::of(Step::Kept, format!("its kept answer would not go out: {why}")));
     }
   }
 
   let (ended, ends) = ends_over(db, &service, standing, now).await;
 
-  for id in ended {
+  for id in &ended {
     println!("queue: item #{id} has waited for what its answer named, and is asked about again");
   }
 
   failed.extend(ends);
+  // Every wait this look took off its item is worked, whatever the item looked like when the look read the queue.
+  let cleared: BTreeSet<i64> = ended.into_iter().collect();
 
   if Receiver::of(vars).is_some() {
     for agent in standing.agents.iter().filter(|agent| may_ask(standing, agent)) {
@@ -596,23 +701,27 @@ pub async fn pass(
 
       let Some(item) = top_item(standing, agent, &standing.open, &held) else { continue };
 
-      match asked(db, vars, &service, agent, item, now).await {
+      match asked(db, vars, &service, &asker, agent, item, now).await {
         Ok(ask) => {
+          // The ask is up: a failure of an earlier look that could not put it, and one this look's own earlier
+          // seat left behind, are both worked by it.
+          failed.remove(&ask.item);
           held.insert(ask.item, ask);
         }
         // One seat that could not put its ask holds nothing up: the next seat asks, and the item says on its own
         // row that the queue could not work it.
         Err(why) => {
           eprintln!("queue: the seat {} did not ask for item #{}: {why}", agent.name, item.id);
-          failed.insert(item.id, format!("its ask would not be put: {why}"));
+          failed.insert(item.id, Failure::of(Step::Ask, format!("its ask would not be put: {why}")));
         }
       }
     }
   }
 
-  // What this look could not work is kept whole, so the minute pass reads it back onto each item's row and lets
-  // go of it the moment a look works the item again.
-  if let Err(why) = kept_failures(db, &failed).await {
+  // What this look could not work is kept, so the minute pass reads it back onto each item's row. What stands from
+  // an earlier look goes only by the road that failed having been worked since, never by a look that had no seat
+  // to ask with (docs/agent-control.md, 「A take that cannot work an item says so」).
+  if let Err(why) = kept_failures(db, &failed, standing, &cleared).await {
     return Err(format!("what the take could not work was not kept: {why}"));
   }
 
@@ -677,10 +786,16 @@ async fn carried_out(
 /// The ask put in `agent`'s name over `item`: the job service's question the supervisor answers alone, and the
 /// notice of it owed to the item's orderer. A question whose notice reached nobody is closed `unsent` and its ask
 /// taken back, so no item stands asked about that nobody was told of.
+///
+/// The question alone goes out under `asker`, the supervisors' caller: the service takes a question the supervisor
+/// answers from no other (its docs/api.md, 「The addressee」). What the ask is worded from — the item, its orderer,
+/// its work order and notes — and the close of a question that was never told go under `service`, the deployment's
+/// own caller, which the service answers alike on those.
 async fn asked(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   service: &JobService,
+  asker: &JobService,
   agent: &RoleAgent,
   item: &Open,
   now: i64,
@@ -688,7 +803,7 @@ async fn asked(
   let orderer = service.orderer_of(&item.as_item()).await?;
   let said =
     order(db, service, agent, item, orderer.ordered_by.as_deref().unwrap_or_default(), None).await?;
-  let question = service
+  let question = asker
     .ask(&json!({
       "askerName": agent.name,
       "itemId": item.id,
@@ -848,7 +963,10 @@ async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> R
   Ok(if lines.is_empty() { "nothing".to_owned() } else { lines.join("\n") })
 }
 
-/// An ask taken back, with its question where the supervisor has not answered it yet, and its notice.
+/// An ask taken back, with its question where the supervisor has not answered it yet, and its notice. The question
+/// is taken back under the deployment's own caller: moving a question's state reads no addressee, so of the
+/// question's roads only the ask needed the supervisors' caller (the job service's docs/api.md, 「The
+/// addressee」).
 async fn withdraw(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -1152,7 +1270,7 @@ async fn ends_over(
   service: &JobService,
   standing: &Standing,
   now: i64,
-) -> (Vec<i64>, BTreeMap<i64, String>) {
+) -> (Vec<i64>, BTreeMap<i64, Failure>) {
   let mut over = Vec::new();
   let mut failed = BTreeMap::new();
 
@@ -1176,12 +1294,15 @@ async fn ends_over(
         match cleared {
           Ok(()) => over.push(item.id),
           Err(why) => {
-            failed.insert(item.id, format!("its wait would not come off the item: {why}"));
+            failed.insert(
+              item.id,
+              Failure::of(Step::Wait, format!("its wait would not come off the item: {why}")),
+            );
           }
         }
       }
       Err(why) => {
-        failed.insert(item.id, why);
+        failed.insert(item.id, Failure::of(Step::Wait, why));
       }
     }
   }
@@ -1206,39 +1327,94 @@ async fn named_over(
   Ok(true)
 }
 
-/// Which items the take's last look could not work, by their numbers, and what it said of each: the minute pass
-/// reads this for the standing, so a failure stands on the item's row until a look works the item again.
+/// Which items the take could not work, by their numbers, and what is said of each: the minute pass reads this for
+/// the standing, so a failure stands on the item's row until the road that failed is worked.
 pub async fn failures(db: &DatabaseConnection) -> Result<BTreeMap<i64, String>, String> {
   let mut held = BTreeMap::new();
 
-  for number in settings::numbered(db, FAILED_PREFIX).await.map_err(|why| why.detail)? {
-    let key = format!("{FAILED_PREFIX}{number}");
-
-    if let Some(said) = settings::get(db, &key).await.map_err(|why| why.detail)? {
-      held.insert(number, said);
-    }
+  for (number, kept) in kept_failures_of(db).await? {
+    held.insert(number, kept.said);
   }
 
   Ok(held)
 }
 
-/// The failures of this look kept whole: each new one written, each the look worked over let go.
-async fn kept_failures(db: &DatabaseConnection, failed: &BTreeMap<i64, String>) -> Result<(), String> {
+/// Every failed item as its record stands kept: each row that reads as one, keyed by the item it was written for.
+async fn kept_failures_of(db: &DatabaseConnection) -> Result<BTreeMap<i64, Failure>, String> {
+  let mut held = BTreeMap::new();
+
   for number in settings::numbered(db, FAILED_PREFIX).await.map_err(|why| why.detail)? {
-    if !failed.contains_key(&number) {
-      settings::forget(db, &format!("{FAILED_PREFIX}{number}"))
-        .await
-        .map_err(|why| why.detail)?;
+    let key = format!("{FAILED_PREFIX}{number}");
+    let Some(record) = settings::get(db, &key).await.map_err(|why| why.detail)? else {
+      continue;
+    };
+    let Some(kept) = Failure::read(&record) else { continue };
+
+    held.insert(number, kept);
+  }
+
+  Ok(held)
+}
+
+/// The failures of this look kept: each new one written, and each standing from an earlier look let go only by the
+/// road that failed having been worked for that item since, or by the item gone from the queue. A look that never
+/// came to the item — no seat stood free to ask with, the item waiting behind others in the order — leaves the
+/// failure standing, so the owner is told once and not again every time a seat comes and goes (docs/agent-control.md,
+/// 「A take that cannot work an item says so」).
+async fn kept_failures(
+  db: &DatabaseConnection,
+  failed: &BTreeMap<i64, Failure>,
+  standing: &Standing,
+  cleared: &BTreeSet<i64>,
+) -> Result<(), String> {
+  let items: BTreeMap<i64, &Open> = standing.open.iter().map(|item| (item.id, item)).collect();
+
+  for number in settings::numbered(db, FAILED_PREFIX).await.map_err(|why| why.detail)? {
+    let key = format!("{FAILED_PREFIX}{number}");
+    let Some(record) = settings::get(db, &key).await.map_err(|why| why.detail)? else {
+      continue;
+    };
+
+    let mend = match Failure::read(&record) {
+      // A row naming no road of the take is no failure anything can say has been worked, and goes.
+      None => true,
+      // A failure this look met again is rewritten below, from this look's moment.
+      Some(_) if failed.contains_key(&number) => false,
+      Some(kept) => kept.mended(
+        last_ask(db, number).await?.as_ref(),
+        items.get(&number).copied(),
+        cleared.contains(&number),
+      ),
+    };
+
+    if mend {
+      settings::forget(db, &key).await.map_err(|why| why.detail)?;
     }
   }
 
-  for (number, said) in failed {
-    settings::set(db, &format!("{FAILED_PREFIX}{number}"), said)
+  for (number, failure) in failed {
+    settings::set(db, &format!("{FAILED_PREFIX}{number}"), &failure.written()?)
       .await
       .map_err(|why| why.detail)?;
   }
 
   Ok(())
+}
+
+/// Whether `item`'s last ask stands, of whatever state: what a failed road is read against to say whether it has
+/// since been worked.
+async fn last_ask(db: &DatabaseConnection, item: i64) -> Result<Option<Ask>, String> {
+  one(
+    db,
+    r#"SELECT * FROM "queue_asks" WHERE "item_id" = $1 ORDER BY "id" DESC LIMIT 1"#,
+    vec![item.into()],
+  )
+  .await
+  .map_err(|why| why.detail)?
+  .as_ref()
+  .map(shown)
+  .transpose()
+  .map_err(|why| why.detail)
 }
 
 /// Why the take's look has not run whole at all: the moment it began, and what the last look that could not run
@@ -1307,13 +1483,11 @@ pub async fn answer_failed(db: &DatabaseConnection, question: i64, why: &str) ->
     return Ok(());
   };
 
-  settings::set(
-    db,
-    &format!("{FAILED_PREFIX}{}", ask.item),
-    &format!("its answer would not be carried out: {why}"),
-  )
-  .await
-  .map_err(|fault| fault.detail)
+  let kept = Failure::of(Step::Answer, format!("its answer would not be carried out: {why}"));
+
+  settings::set(db, &format!("{FAILED_PREFIX}{}", ask.item), &kept.written()?)
+    .await
+    .map_err(|fault| fault.detail)
 }
 
 /// Whether a job of the item's repository, or of `seat`, runs now — or, where `since` names a moment, ended at or

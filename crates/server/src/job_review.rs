@@ -1387,12 +1387,15 @@ async fn escalated(
 ) -> Result<(), Refused> {
   let check = standing.check.clone().unwrap_or_default();
   // The escalation is the supervisor's own move, so it asks the owner under the supervisors' token, the one the job
-  // service lets ask a person.
+  // service lets ask a person. The deployment's shared token names no caller and is never put in its place: asked
+  // with it, the service would open the question for the supervisor instead, which answers nobody.
   let Some(service) = JobService::of_supervisor(ground.vars()) else {
     return Err(refused(
       StatusCode::BAD_GATEWAY,
       "upstream-failed",
-      "no job service is named to put the work to the owner".to_owned(),
+      "no supervisors' token is named to put the work to the owner: name BMO_JOB_CHAT_TOKEN, or \
+       BMO_JOB_CHAT_TOKEN_FILE holding a file that does"
+        .to_owned(),
     ));
   };
   let question = json!({

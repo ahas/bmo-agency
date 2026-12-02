@@ -94,14 +94,20 @@ impl JobService {
     Some(Self { url, token })
   }
 
-  /// The job service under the supervisors' own token, the one it lets ask a person (the job service's
-  /// docs/api.md, 「The addressee」), else under the deployment's where it names none; none where it names no
-  /// service.
+  /// The job service under the supervisors' own token: the caller the service's settings mark as supervising the
+  /// work, which is the only caller that asks a person, settles a question put to the supervisor or puts a
+  /// question the supervisor alone answers (its docs/api.md, 「The addressee」).
+  ///
+  /// None where the deployment names no supervisors' token, in `BMO_JOB_CHAT_TOKEN` or the file
+  /// `BMO_JOB_CHAT_TOKEN_FILE` names. The deployment's shared token is never put in its place: it names no
+  /// caller, so the service answers its ask of a question the supervisor alone answers 403
+  /// `not-the-addressee` and opens a question it asked for a person to the supervisor instead — every one of
+  /// them a move that silently goes nowhere the caller meant. What needs this caller and does not hold it says
+  /// so itself, with what to set.
   pub fn of_supervisor(vars: &BTreeMap<String, String>) -> Option<Self> {
     let (Some(url), Some(token)) = (
       address(vars, "BMO_JOB_URL"),
-      token(vars, "BMO_JOB_CHAT_TOKEN", "BMO_JOB_CHAT_TOKEN_FILE")
-        .or_else(|| token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")),
+      token(vars, "BMO_JOB_CHAT_TOKEN", "BMO_JOB_CHAT_TOKEN_FILE"),
     ) else {
       return None;
     };
