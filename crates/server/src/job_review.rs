@@ -22,6 +22,7 @@ use crate::control::{Call, Refused, Route, answer};
 use crate::job_notices::instruction;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::places::Ground;
+use crate::queue::holds::JOB_HOLDER;
 use crate::queue::orderer::JobService;
 use crate::road::Road;
 use crate::run_ledger::Spent;
@@ -1470,7 +1471,7 @@ async fn close_turned(
   id: i64,
   standing: &mut Standing,
 ) -> Result<bool, Refused> {
-  let owed = unmerged(&ground.db, standing.assignment).await;
+  let owed = unmerged(&ground.db, id, standing.assignment).await;
 
   if owed.is_empty() {
     return Ok(false);
@@ -1612,12 +1613,12 @@ async fn standing_record(vars: &BTreeMap<String, String>, item: i64) -> Result<V
 // holds whose head that main does not hold, by the name its close writes its record under. A git reading that
 // cannot be made holds no work back: the close is not owed, and a close the worker asks for is answered by the
 // job service's own refusal.
-async fn unmerged(db: &DatabaseConnection, assignment: i64) -> Vec<closes::Close> {
+async fn unmerged(db: &DatabaseConnection, job: i64, assignment: i64) -> Vec<closes::Close> {
   use crate::watches::deploy_flush::Deployments as _;
 
   let mut owed = Vec::new();
 
-  for (repository, checkout) in held_checkouts(db, assignment).await {
+  for (repository, checkout) in held_checkouts(db, job, assignment).await {
     let Ok(head) = read_head(&checkout).await else { continue };
     let Ok(main) = deploy_flush::Testbed.main_commit(&checkout).await else { continue };
 
@@ -1635,57 +1636,71 @@ async fn unmerged(db: &DatabaseConnection, assignment: i64) -> Vec<closes::Close
   owed
 }
 
-// Every checkout the job holds — the one its assignment took and every one lent to it while it runs — each with
-// the repository name its close writes under: the name its testbed declaration gives, else the name of the
-// repository row its path stands on.
-async fn held_checkouts(db: &DatabaseConnection, assignment: i64) -> Vec<(String, std::path::PathBuf)> {
-  use std::path::PathBuf;
-
-  let Some(row) = one(
-    db,
-    r#"SELECT "holder_name" FROM "assignments" WHERE "id" = $1"#,
-    vec![assignment.into()],
-  )
-  .await
-  .ok()
-  .flatten() else {
-    return Vec::new();
-  };
-  let holder: String = match row.try_get("", "holder_name") {
-    Ok(holder) => holder,
-    Err(why) => {
-      eprintln!("assignment {assignment}: its holder was not read: {why}");
-      return Vec::new();
-    }
-  };
-  let rows = match all(
-    db,
-    r#"SELECT "worker_name" FROM "assignments"
-        WHERE "holder_name" = $1 AND "state" IN ('held', 'running')"#,
-    vec![holder.clone().into()],
-  )
-  .await
-  {
-    Ok(rows) => rows,
-    Err(why) => {
-      eprintln!("{holder}'s checkouts were not read: {}", why.detail);
-      return Vec::new();
-    }
-  };
+// The checkouts the job holds, each with the repository name its close writes under: the name its testbed
+// declaration gives, else the name of the repository row its path stands on.
+async fn held_checkouts(
+  db: &DatabaseConnection,
+  job: i64,
+  assignment: i64,
+) -> Vec<(String, std::path::PathBuf)> {
   let mut held = Vec::new();
 
-  for row in rows {
-    let Ok(name) = row.try_get::<String>("", "worker_name") else { continue };
+  for name in checkout_names(db, job, assignment).await {
     let Ok(Some(path)) = crate::worker_session::records::checkout_path(db, &name).await else {
       continue;
     };
-    let path = PathBuf::from(&path);
+    let path = std::path::PathBuf::from(&path);
     let repository = crate::watches::machine_turn::declared_name(&path).unwrap_or_else(|| name.clone());
 
     held.push((repository, path));
   }
 
   held
+}
+
+/// The names of the checkouts the job holds: the one its own assignment took and every one lent to it while it
+/// runs. A loan is read by the job's own holder name, never by the holder of its own assignment — that holder is
+/// the seat or a supervisor, which may hold several jobs at the same time, so reading the loans by it would pull
+/// in another job's checkout and miss this job's. The two readings `verbs::job_guard::checkouts` and
+/// `control::loans` make are these (docs/job-review.md, 「The close's turn」).
+pub async fn checkout_names(db: &DatabaseConnection, job: i64, assignment: i64) -> Vec<String> {
+  let mut names: Vec<String> = Vec::new();
+
+  let own = one(
+    db,
+    r#"SELECT "worker_name" FROM "assignments" WHERE "id" = $1"#,
+    vec![assignment.into()],
+  )
+  .await
+  .ok()
+  .flatten()
+  .and_then(|row| row.try_get::<String>("", "worker_name").ok());
+
+  if let Some(name) = own {
+    names.push(name);
+  }
+
+  match all(
+    db,
+    r#"SELECT "worker_name" FROM "assignments"
+        WHERE "holder_name" = $1 AND "state" IN ('held', 'running')"#,
+    vec![format!("{JOB_HOLDER}{job}").into()],
+  )
+  .await
+  {
+    Ok(rows) => {
+      for row in rows {
+        let Ok(name) = row.try_get::<String>("", "worker_name") else { continue };
+
+        if !names.contains(&name) {
+          names.push(name);
+        }
+      }
+    }
+    Err(why) => eprintln!("job {job}'s loans were not read: {}", why.detail),
+  }
+
+  names
 }
 
 // The commit a checkout stands at.

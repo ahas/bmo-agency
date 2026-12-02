@@ -597,6 +597,60 @@ async fn a_mend_merged_at_the_stage_marked_for_the_live_system_holds_it_again() 
   turn_marks::ended(agent, "run-m1");
 }
 
+// The close's turn reads a job's checkouts by the job's own name, never by the seat holding it (docs/job-review.md,
+// 「The close's turn」). On the live system a seat carries several jobs at once and the checkouts lent to one stand
+// under `job:<id>`, so reading them by the seat's holder would let one job's last pass permit another job's checkout
+// and miss its own loans. The rows stand as they were read live: the own checkout under the seat, running; the loan
+// under `job:<id>`, held; another job of the same seat on its own item, running.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_close_reads_a_seat_s_two_jobs_apart_and_each_job_s_loans_as_its_own() {
+  let scratch = Scratch::new().await;
+  let now = now_ms();
+
+  for (worker, path) in [
+    ("agency-a", "/checkouts/agency-a"),
+    ("job-a", "/checkouts/job-a"),
+    ("mail-b", "/checkouts/mail-b"),
+  ] {
+    repository(scratch.db(), worker, path, &[]).await;
+  }
+
+  let assign = |id: i64, item: i64, holder: &str, worker: &str, state: &str| {
+    vec![id.into(), item.into(), holder.into(), worker.into(), state.into(), now.into()]
+  };
+
+  for row in [
+    assign(3003, 4531, "bongq-01", "agency-a", "running"), // job 908544's own checkout
+    assign(3004, 4531, "job:908544", "job-a", "held"),     // job 908544's one lent checkout
+    assign(3007, 4537, "bongq-01", "mail-b", "running"),   // job 908546's own checkout
+  ] {
+    scratch
+      .run(
+        r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at",
+             "changed_at")
+           VALUES ($1, $2, $3, $4, $5, $6, $6)"#,
+        row,
+      )
+      .await;
+  }
+
+  // Job 908544's own two repositories — its own checkout and the one lent to it — and nothing of the other job the
+  // same seat holds.
+  let first = agency_server::job_review::checkout_names(scratch.db(), 908544, 3003).await;
+
+  assert!(first.contains(&"agency-a".to_owned()), "its own checkout is read: {first:?}");
+  assert!(first.contains(&"job-a".to_owned()), "its own loan is read: {first:?}");
+  assert!(
+    !first.contains(&"mail-b".to_owned()),
+    "the seat's other job is no part of it: {first:?}"
+  );
+
+  // The other job reads only its own checkout: neither the first job's seat checkout nor its loan is its holder.
+  let second = agency_server::job_review::checkout_names(scratch.db(), 908546, 3007).await;
+
+  assert_eq!(second, vec!["mail-b".to_owned()], "{second:?}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_owner_s_word_holds_the_review_gives_the_checkout_up_past_its_wait_and_comes_back_as_a_check() {
   let scratch = Scratch::new().await;
