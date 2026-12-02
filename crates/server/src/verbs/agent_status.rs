@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, control_token};
 use crate::command_reading::job_guard::{
-  FILE_WRITERS, JobGround, file_refusal, job_refusal, supervisor_refusal,
+  FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_refusal, supervisor_refusal,
 };
 use crate::command_reading::records::claude_launch;
 use crate::command_reading::{hook_input, hook_refusal};
@@ -320,7 +320,9 @@ pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl Jo
   {
     let refused = match (read.tool.as_str(), read.command, read.path) {
       ("Bash", Some(command), _) => job_refusal(&command, read.call, home, read.cwd.as_deref(), job).await,
-      (tool, _, Some(path)) if FILE_WRITERS.contains(&tool) => file_refusal(&path, job).await,
+      (tool, _, Some(path)) if FILE_WRITERS.contains(&tool) => {
+        file_refusal(&path, job).await.or_else(|| edit_refusal(tool, &read.given))
+      }
       _ => None,
     };
 

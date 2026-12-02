@@ -182,7 +182,13 @@
   call, followed through each `cd` and `pushd` the command makes. A relative word that lands inside another
   worker's checkout is that checkout's, by the same deepest-checkout reading, so a job standing in a folder
   that holds other checkouts below it writes into none of them by a relative path either.
-- **What it refuses of a file tool:** a file whose path lies inside such a checkout.
+- **What it refuses of a file tool:** a file whose path lies inside such a checkout; and, before an
+  `Edit` or `MultiEdit` runs, its arguments prechecked — no file named, or none that is there (a fresh
+  file is a `Write`'s to make), no passage named to take out or to leave in, the two passages alike, a
+  passage the file does not hold as it stands, or a passage the file holds more than once while the call
+  names no `replace_all`; a `MultiEdit` is read edit by edit, each passage looked for in the text the
+  edits before it leave. The precheck refuses only what it can tell is wrong: a file that exists but
+  cannot be read is passed, and the tool's own read answers the rest.
 - **Every umbrella's folder is sealed, for every job** (`docs/worker-slots.md`, 「An umbrella repository」). For
   each umbrella on the job's machine, its own job's among them, the files its git tracks are read as the hook
   needs them, and the hook refuses, read the way the checkouts' writes are and from where the shell stands: a

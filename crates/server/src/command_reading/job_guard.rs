@@ -6,15 +6,19 @@
 //! started outside the testbed, then a command that starts Claude Code, writes into its session records, forks
 //! a session or puts words into a pane, unless the job has opened the live-Claude guard for itself, in which
 //! case the command is recorded against the opening and let through. Of a file tool's write it refuses the
-//! statement document, another worker's checkout and an umbrella's tracked files alone.
+//! statement document, another worker's checkout and an umbrella's tracked files, and before an `Edit` or a
+//! `MultiEdit` runs it refuses arguments that cannot work.
 //!
 //! What it needs beyond the command's text it asks of its ground: the testbed's reading of the line, the
 //! configuration directories of the accounts, the job's opening, the other workers' checkouts and whether the
 //! job's item opens the statement document. A ground that cannot answer lets a command through, but for the
 //! statement document, which it leaves refused.
 
+use serde_json::{Map, Value};
+
 use super::ShellCall;
 use super::habits::habit_refusal;
+use super::reading::shortly;
 use super::records::{CliRecords, command_refusal, print_mode_refusal};
 use super::removal::removal_refusal;
 use super::saved_values::print_refusal;
@@ -25,7 +29,8 @@ use super::writes::{
   sealed_file_write, sealed_refusal, structure_command_write, structure_file_write, structure_refusal,
 };
 
-/// The file tools that write, whose calls the guard reads for the file they name.
+/// The file tools that write, whose calls the guard reads for the file they name, and for the passages an edit
+/// hands.
 pub const FILE_WRITERS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
 /// The word every account's record directory ends in: a command that writes into one names it in its text.
@@ -104,6 +109,115 @@ pub async fn file_refusal(path: &str, ground: &impl JobGround) -> Option<String>
     ground,
   )
   .await
+}
+
+/// Why this edit tool's call cannot work, read from the arguments it handed and from the file as it stands:
+/// an edit names the passage it takes out of a file and the passage it leaves in its place, and a call that
+/// names no file, or passages that are missing, alike, or nowhere in the file, or a
+/// passage the file holds several times with nothing saying which, cannot do either. A `MultiEdit` is read
+/// edit by edit, each passage looked for in the text the edits before it leave. Where the file cannot be read
+/// at all the call is passed: the precheck refuses only what it can tell is wrong, and the tool's own read
+/// answers the rest.
+pub fn edit_refusal(tool: &str, input: &Map<String, Value>) -> Option<String> {
+  let edits = match tool {
+    "Edit" => vec![input],
+    "MultiEdit" => input
+      .get("edits")
+      .and_then(Value::as_array)
+      .map(|edits| edits.iter().filter_map(Value::as_object).collect())
+      .unwrap_or_default(),
+    _ => return None,
+  };
+  let file = match input.get("file_path").and_then(Value::as_str) {
+    Some(file) if !file.trim().is_empty() => file,
+    _ => return Some(EDIT_NO_FILE.to_owned()),
+  };
+  // The file's text: where it cannot be read — none there, or none readable — the precheck says nothing
+  // and the call goes on to the tool's own answer. Only what the text itself refutes is refused.
+  let mut text = std::fs::read_to_string(file).ok()?;
+
+  for edit in edits {
+    let Some(old) = passage(edit, "old_string") else {
+      return Some(EDIT_NO_OLD.to_owned());
+    };
+
+    if old.is_empty() {
+      return Some(EDIT_NO_OLD.to_owned());
+    }
+
+    let Some(new) = passage(edit, "new_string") else {
+      return Some(EDIT_NO_NEW.to_owned());
+    };
+
+    if old == new {
+      return Some(EDIT_ALIKE.to_owned());
+    }
+
+    {
+      let named = shortly(old);
+      let found = text.matches(old).count();
+
+      if found == 0 {
+        return Some(edit_unfound(file, &named));
+      }
+
+      if found > 1 && !edit.get("replace_all").and_then(Value::as_bool).unwrap_or(false) {
+        return Some(edit_many(file, &named, found));
+      }
+
+      // Taken as it would land, so the next edit of a `MultiEdit` is looked for in the text this one leaves.
+      text = if edit.get("replace_all").and_then(Value::as_bool).unwrap_or(false) {
+        text.replace(old, new)
+      } else {
+        text.replacen(old, new, 1)
+      };
+    }
+  }
+
+  None
+}
+
+// One passage of an edit, as the call wrote it.
+fn passage<'e>(edit: &'e Map<String, Value>, name: &str) -> Option<&'e str> {
+  edit.get(name).and_then(Value::as_str)
+}
+
+/// Where the precheck's rule is stated, named by every refusal it makes.
+const EDIT_DOC: &str = "(docs/live-claude-guard.md, 「What it refuses of a file tool」).";
+
+const EDIT_NO_FILE: &str = concat!(
+  "refused: the edit names no file to change: give the call the file_path of the file you mean to edit ",
+  "(docs/live-claude-guard.md, 「What it refuses of a file tool」)."
+);
+const EDIT_NO_OLD: &str = concat!(
+  "refused: the edit names no passage to take out of the file: read it again and hand the call the old_string ",
+  "it holds now ",
+  "(docs/live-claude-guard.md, 「What it refuses of a file tool」)."
+);
+const EDIT_NO_NEW: &str = concat!(
+  "refused: the edit names no passage to leave in the file: hand the call the new_string that replaces the ",
+  "passage, or an empty one to take the passage out ",
+  "(docs/live-claude-guard.md, 「What it refuses of a file tool」)."
+);
+const EDIT_ALIKE: &str = concat!(
+  "refused: the edit's two passages are the same text, so the call would change nothing ",
+  "(docs/live-claude-guard.md, 「What it refuses of a file tool」)."
+);
+
+// Built by hand, as every guard refusal is: the file and the passage the precheck read are named in it.
+fn edit_unfound(file: &str, old: &str) -> String {
+  format!(
+    "refused: {file} holds no {old} as it stands: read it again and edit the text it holds now {doc}",
+    doc = EDIT_DOC,
+  )
+}
+
+fn edit_many(file: &str, old: &str, found: usize) -> String {
+  format!(
+    "refused: {old} stands {found} times in {file} and the call names no replace_all, so it cannot tell which \
+     to take: carry more of the file with the passage, or set replace_all {doc}",
+    doc = EDIT_DOC,
+  )
 }
 
 /// What a refusal of a supervisor's write into a code checkout says.

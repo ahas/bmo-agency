@@ -92,6 +92,132 @@ async fn file_answer(tool: &str, path: &str, stand: &Stand) -> Option<String> {
   Some(answer["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().to_owned())
 }
 
+fn edit_call(tool: &str, path: &str, edits: Value) -> String {
+  let mut input = json!({ "file_path": path });
+
+  if let Some(edits) = edits.as_array() {
+    input["edits"] = json!(edits);
+  } else if let Some(edit) = edits.as_object() {
+    for (key, value) in edit {
+      input[key] = value.clone();
+    }
+  }
+
+  json!({ "tool_name": tool, "tool_input": input }).to_string()
+}
+
+// The hook's answer to a file tool's call: the reason where it refused, nothing where it let it through.
+async fn edit_answer(call: String, stand: &Stand) -> Option<String> {
+  let answer = shell_hook(&call, JOB, HOME, stand).await?;
+  let answer: Value = serde_json::from_str(&answer).unwrap();
+
+  assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "deny");
+
+  Some(answer["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().to_owned())
+}
+
+#[tokio::test]
+async fn an_edit_is_prechecked_before_it_runs() {
+  let folder = tempfile::tempdir().unwrap();
+  let file = folder.path().join("screen.ts");
+
+  std::fs::write(&file, "one\ntwo\n").unwrap();
+  let path = file.to_string_lossy().to_string();
+  let stand = Stand::default();
+
+  // Arguments the call cannot work with are refused on the call alone.
+  let reason = edit_answer(edit_call("Edit", &path, json!({})), &stand).await.unwrap();
+
+  assert!(reason.contains("no passage to take"), "{reason}");
+
+  let reason =
+    edit_answer(edit_call("Edit", &path, json!({ "old_string": "", "new_string": "x" })), &stand)
+      .await
+      .unwrap();
+
+  assert!(reason.contains("no passage to take"), "{reason}");
+
+  let reason =
+    edit_answer(edit_call("Edit", &path, json!({ "old_string": "one", "new_string": "one" })), &stand)
+      .await
+      .unwrap();
+
+  assert!(reason.contains("would change nothing"), "{reason}");
+
+  // The file as it stands says the rest.
+  let reason =
+    edit_answer(edit_call("Edit", &path, json!({ "old_string": "three", "new_string": "x" })), &stand)
+      .await
+      .unwrap();
+
+  assert!(reason.contains("holds no"), "{reason}");
+
+  let reason =
+    edit_answer(edit_call("Edit", &path, json!({ "old_string": "\n", "new_string": "x" })), &stand)
+      .await
+      .unwrap();
+
+  assert!(reason.contains("names no replace_all"), "{reason}");
+
+  // The same call that sets replace_all goes on, as does one whose passage stands once.
+  assert_eq!(
+    edit_answer(
+      edit_call("Edit", &path, json!({ "old_string": "\n", "new_string": "x", "replace_all": true })),
+      &stand,
+    )
+    .await,
+    None
+  );
+  assert_eq!(
+    edit_answer(edit_call("Edit", &path, json!({ "old_string": "two", "new_string": "three" })), &stand)
+      .await,
+    None
+  );
+
+  // A MultiEdit is read edit by edit; a file that cannot be read is passed; a Write of a fresh file is
+  // the tool's own business.
+  let reason = edit_answer(
+    edit_call(
+      "MultiEdit",
+      &path,
+      json!([
+        { "old_string": "one", "new_string": "first" },
+        { "old_string": "gone" },
+      ]),
+    ),
+    &stand,
+  )
+  .await
+  .unwrap();
+
+  assert!(reason.contains("no passage"), "{reason}");
+
+  // A file whose text the precheck cannot read says nothing to it: none there, and none readable at
+  // all, are left to the tool's own answer, and a fresh file is a Write's business anyway.
+  let missing = folder.path().join("nothing.ts");
+
+  assert_eq!(
+    edit_answer(
+      edit_call("Edit", &missing.to_string_lossy(), json!({ "old_string": "one", "new_string": "two" })),
+      &stand,
+    )
+    .await,
+    None
+  );
+
+  let directory = folder.path().to_string_lossy().to_string();
+
+  assert_eq!(
+    edit_answer(
+      edit_call("Edit", &directory, json!({ "old_string": "one", "new_string": "two" })),
+      &stand
+    )
+    .await,
+    None
+  );
+  assert_eq!(file_answer("Write", &missing.to_string_lossy(), &stand).await, None);
+}
+
 const JOB: Refuses = Refuses {
   claude: false,
   job: true,

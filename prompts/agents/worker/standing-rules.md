@@ -159,6 +159,15 @@ says, and every subagent a job's program opens and every line the owner types in
   and a `--dry-run` change nothing and stay open. Work that needs a repository added puts it to the supervisor
   with `bmo job ask` as a choice of two options or more, and waits on the answer.
 
+## Where the session stands
+
+- **The session works at its checkout's root.** Every tool call starts there: a `cd` inside one command
+  carries to no later call, and the shell returns to the root between calls. Work with absolute paths —
+  a file path, a `git -C`, a command that names its folder — or carry the `cd` inside the same command;
+  that is not a reset to fight, and it is why an item's files are named by full path. An umbrella
+  checkout stands at the umbrella's root the same way: its services are folders below it, reached by
+  path, and the checkout block of the item's words names the folder this job's work belongs in.
+
 ## While something long runs
 
 - **Never sit idle on a long command.** Whatever the role, the work that does not hang on a check's, a
@@ -171,6 +180,14 @@ says, and every subagent a job's program opens and every line the owner types in
   least of all: a call in the foreground holds the turn, so the words the owner or the supervisor add to the
   item reach the job only once it ends. The guard refuses such a wait. A helper no longer needed — a dev
   server, a stand-in — is stopped before the turn ends, since the job waits on whatever is left running.
+- **One verb waits when waiting is the work.** `bmo wait` waits on what the platform can see: a run
+  queued on this machine (`bmo wait run <id>`), a delegated agency run (`bmo wait agent <run-id>`), a line
+  arriving in a log (`bmo wait log <file> [for <text>]`), or a process the job started ending
+  (`bmo wait process <pid>`). Each takes `--timeout`; a wait that runs out ends with code 75 and says what
+  still stands, which means not yet, never failure. Its `--help` names the forms. It is the waiting call:
+  where the job itself must wait inside its own turn, it waits with this, not with a sleep loop or a poll
+  list the guard refuses.
+
 - **Failures that pile up stop the run.** Where the first files or cases of a run fail the same way, the run
   is stopped, their common cause found and fixed, and only what failed is run again; a run is never waited
   through for failures that share one cause.
