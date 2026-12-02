@@ -2,9 +2,10 @@
 //! renamed repository」): its row and every record naming its checkouts in one write, then its checkouts'
 //! workbenches, and then the job service's items still assigned under its earlier name.
 
+// The job service's own body type for a change of one item.
+use bmo_job_client::ItemChange;
 use policy::agent_renames::{AGENT_RENAMES, RenamedKind};
 use sea_orm::{DatabaseConnection, TransactionTrait};
-use serde_json::json;
 use store::{Fault, run};
 
 use super::checkout_key;
@@ -217,7 +218,12 @@ pub async fn move_items(ground: &Ground, service: &JobService, from: &str, to: &
   for item in items.iter().filter(|item| item["state"] != "leased") {
     let Some(id) = item["id"].as_i64() else { continue };
 
-    if let Err(why) = service.change_item(id, &json!({ "assigneeName": to })).await {
+    let moved = ItemChange {
+      assignee_name: Some(Some(to.to_owned())),
+      ..Default::default()
+    };
+
+    if let Err(why) = service.change_item(id, &moved).await {
       eprintln!("item #{id}: not moved from {from} to {to}: {why}");
     }
   }

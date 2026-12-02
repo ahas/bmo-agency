@@ -38,6 +38,7 @@ bmo-secret-shapes.workspace = true
 bmo-chain.workspace = true
 bmo-app-service.workspace = true
 bmo-gate-client.workspace = true
+bmo-job-client.workspace = true
 bmo-node-client.workspace = true
 bmo-pocket-client.workspace = true
 brush-parser.workspace = true

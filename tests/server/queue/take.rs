@@ -19,6 +19,7 @@ use agency_server::{now_ms, outbox};
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use bmo_job_client::{ItemChange, ItemsRelabel};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
@@ -294,11 +295,24 @@ struct Peers {
   notes: Arc<Mutex<BTreeMap<i64, Vec<Value>>>>,
   orders: Arc<Mutex<BTreeMap<i64, Value>>>,
   questions: Arc<Mutex<i64>>,
+  /// Whether the queue's reads are refused outright, as a job service mid-restart or one with its store gone
+  /// answers them.
+  refused: Arc<Mutex<bool>>,
 }
 
 impl Peers {
   fn set(&self, number: i64, item: Value) {
     self.items.lock().unwrap().insert(number, item);
+  }
+
+  /// The service answering every queue read with 500 while `on` holds, and answering again once it does not.
+  fn refuse_reads(&self, on: bool) {
+    *self.refused.lock().unwrap() = on;
+  }
+
+  /// Whether a read of this stand-in is refused now.
+  fn reading_refused(&self) -> bool {
+    *self.refused.lock().unwrap()
   }
 
   fn put(&self, id: i64, notes: &[Value], order: Value) {
@@ -365,6 +379,30 @@ impl Peers {
   }
 }
 
+// One item as the service answers it. Its own `Item` type reads every field of a member whole, so the stand-in
+// fills what a test's fixture leaves out instead of answering with a body the service would never send.
+fn member(id: i64, stored: &Value) -> Value {
+  let text = |key: &str, falls: &str| stored[key].as_str().unwrap_or(falls).to_owned();
+  let labels = match stored["labels"].as_object() {
+    Some(held) => Value::Object(held.clone()),
+    None => json!({}),
+  };
+
+  json!({
+    "id": id,
+    "title": text("title", "work"),
+    "brief": text("brief", ""),
+    "state": text("state", "open"),
+    "queueName": text("queueName", "todo"),
+    "position": stored["position"].as_i64().unwrap_or_default(),
+    "priority": stored["priority"].as_i64().unwrap_or_default(),
+    "labels": labels,
+    "approvals": [],
+    "createdAt": stored["createdAt"].as_i64().unwrap_or_default(),
+    "changedAt": stored["changedAt"].as_i64().unwrap_or_default(),
+  })
+}
+
 // The number a path names under its prefix: `/items/12`, `/items/12/notes`, `/leases/77`.
 fn numbered(path: &str, prefix: &str) -> Option<i64> {
   path.strip_prefix(prefix)?.split('/').next()?.parse().ok()
@@ -381,6 +419,12 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
     .lock()
     .unwrap()
     .push((format!("{method} {path}"), if body.is_null() { json!({}) } else { body.clone() }));
+
+  // A service that answers none of its reads, as one mid-restart or one whose store is gone does: the queue
+  // cannot be read at all, so no look of the take runs. What is told to the receiver still goes.
+  if method == axum::http::Method::GET && peers.reading_refused() {
+    return (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(json!({ "code": "internal" }))).into_response();
+  }
 
   match (method, path.as_str()) {
     (axum::http::Method::POST, "/questions") => {
@@ -420,25 +464,24 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
         None => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response(),
       }
     }
-    // The service's own rules, held to rather than waved through. `PATCH /items/{itemId}` takes `labels` as the
-    // whole set of labels, and its values as text alone: a null there is answered 400, and every label the body
-    // does not name goes off the item. Merging labels, nulls and all, is `PATCH /items`'s alone, and that answers
-    // 200 with each item it would not change under `refused` (bmo-job's docs/api.md, 「items」).
+    // The service's own rules, held to by reading the body as the service reads it: as its own type. `PATCH
+    // /items` takes `ItemsRelabel`, where a label given null comes off and every other label stands, and answers
+    // 200 with each item it would not change under `refused`. `PATCH /items/{itemId}` takes `ItemChange`, whose
+    // `labels` are the whole set of them with text values only, so a merge sent there is no change the route reads
+    // and is answered 400, and one whose values are text replaces every label the body does not name
+    // (bmo-job's docs/api.md, 「items」). Neither rule is written out here, so a body shaped for the other road
+    // cannot be waved through by a stand-in that guessed the rule.
     (axum::http::Method::PATCH, "/items") => {
-      let ids: Vec<i64> = body["ids"]
-        .as_array()
-        .map(|held| held.iter().filter_map(Value::as_i64).collect())
-        .unwrap_or_default();
+      let asked = match serde_json::from_value::<ItemsRelabel>(body.clone()) {
+        Ok(asked) if !asked.ids.is_empty() && !asked.labels.is_empty() => asked,
+        _ => {
+          return (StatusCode::BAD_REQUEST, axum::Json(json!({ "code": "bad-request" }))).into_response();
+        }
+      };
       let mut changed = Vec::new();
       let mut refused = Vec::new();
 
-      if ids.is_empty() || !body["labels"].is_object() {
-        return (StatusCode::BAD_REQUEST, axum::Json(json!({ "code": "bad-request" }))).into_response();
-      }
-
-      let given = body["labels"].as_object().cloned().unwrap_or_default();
-
-      for id in ids {
+      for id in asked.ids {
         let mut held = peers.items.lock().unwrap();
 
         match held.get_mut(&id) {
@@ -446,19 +489,15 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
           Some(one) => {
             let mut labels = one["labels"].as_object().cloned().unwrap_or_default();
 
-            for (key, value) in &given {
-              match value.is_null() {
-                true => {
-                  labels.remove(key);
-                }
-                false => {
-                  labels.insert(key.clone(), value.clone());
-                }
-              }
+            for (key, value) in &asked.labels {
+              match value {
+                None => labels.remove(key),
+                Some(text) => labels.insert(key.clone(), json!(text)),
+              };
             }
 
             one["labels"] = Value::Object(labels);
-            changed.push(one.clone());
+            changed.push(member(id, one));
           }
         }
       }
@@ -470,23 +509,20 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
         return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response();
       };
 
-      // Labels are whole here, and text only: this is the road that answered the queue's merge with a 400.
-      if let Some(given) = body["labels"].as_object()
-        && given.values().any(Value::is_null)
-      {
+      let Ok(change) = serde_json::from_value::<ItemChange>(body.clone()) else {
         return (
           StatusCode::BAD_REQUEST,
-          axum::Json(json!({ "code": "bad-request", "error": "a label's value is text" })),
+          axum::Json(json!({ "code": "bad-request", "error": "the item route takes no such change" })),
         )
           .into_response();
-      }
+      };
 
-      if let Some(given) = body["labels"].as_object() {
+      if let Some(given) = change.labels {
         let mut held = peers.items.lock().unwrap();
         let one = held.entry(id).or_insert_with(|| json!({ "id": id }));
 
         // Replaced whole: every label the body does not name is gone.
-        one["labels"] = Value::Object(given.clone());
+        one["labels"] = serde_json::to_value(given).unwrap_or_default();
       }
 
       axum::Json(json!({ "id": id })).into_response()
@@ -548,6 +584,24 @@ async fn counted(db: &DatabaseConnection, statement: &str) -> i64 {
     .expect("read")
     .and_then(|row| row.try_get::<i64>("", "count").ok())
     .unwrap_or_default()
+}
+
+// One minute pass over the stand-in, on a front of the caller's own so its look's stall is read back from where
+// that pass left it: no gate, and no node service to read the machine by.
+async fn minute_pass(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  front: &Arc<agency_server::control::Front>,
+) -> Result<(), String> {
+  agency_server::watches::queue_idle::pass(
+    db,
+    vars,
+    &crate::support::gates::none(),
+    std::path::Path::new("/nonexistent"),
+    &agency_server::peers::node::NoNodeService,
+    front,
+  )
+  .await
 }
 
 // ── the ask put, told once, and taken back ──────────────────────────────────────────────────────────────────
@@ -1102,12 +1156,12 @@ async fn a_wait_answer_writes_its_reason_and_what_it_waits_for() {
   assert!(settled.why.unwrap_or_default().contains("names why"));
 }
 
-// The queue's label merge is asked of the route that merges. `PATCH /items/{itemId}` takes `labels` as the whole
-// set of them and their values as text alone, so a wait's nulls sent there are answered 400 and a body without
-// nulls would take off every label the answer does not name — the role, the model, the account, who asked — while
-// the list route merges, keeps what it is not told, and answers what it would not change under `refused` at 200
-// (bmo-job's docs/api.md, 「items」). The stand-in above holds the service's own rule, so this test fails the
-// moment a merge is sent to the wrong road or a refusal is read as silence.
+// The queue's label merge is asked of the route that merges, in the job service's own type for it. A merge sent to
+// `PATCH /items/{itemId}` would be answered 400 where it names a null and would take off every label the answer
+// does not name (the role, the model, the account, who asked) where it does not; the list route merges, keeps
+// what it is not told, and answers what it would not change under `refused` at 200 (bmo-job's docs/api.md,
+// 「items」). The stand-in reads each body as the service does, out of the same types, so this fails the moment a
+// merge is sent to the wrong road, a refusal is read as silence, or a body is built by hand and misread.
 #[tokio::test]
 async fn a_label_merge_is_asked_of_the_route_that_merges_and_reads_what_is_refused() {
   let peers = Peers::default();
@@ -1120,7 +1174,7 @@ async fn a_label_merge_is_asked_of_the_route_that_merges_and_reads_what_is_refus
   );
 
   service
-    .merge_labels(&[70], &json!({ WAITING_WHY_LABEL: "waits for #9", take::WAITING_FOR_LABEL: "#9" }))
+    .merge_labels(&[70], &[("waiting-why", Some("waits for #9")), (take::WAITING_FOR_LABEL, Some("#9"))])
     .await
     .expect("the merge was taken");
   let kept = peers.labels(70);
@@ -1128,17 +1182,28 @@ async fn a_label_merge_is_asked_of_the_route_that_merges_and_reads_what_is_refus
   assert_eq!(kept["role"], "coder", "a merge leaves every label it does not name standing");
   assert_eq!(kept["asked-by"], "owner", "as the member route would not have");
   assert_eq!(kept[WAITING_WHY_LABEL], "waits for #9");
+
+  let asked = peers.merged(70).expect("the merge's body");
+
+  assert_eq!(asked["ids"], json!([70]), "asked of the list route");
   assert_eq!(
-    peers.merged(70).expect("the merge's body")["ids"],
-    json!([70]),
-    "asked of the list route"
+    serde_json::from_value::<ItemsRelabel>(asked.clone())
+      .expect("the body is the service's own merge type")
+      .labels,
+    [
+      ("waiting-why".to_owned(), Some("waits for #9".to_owned())),
+      (take::WAITING_FOR_LABEL.to_owned(), Some("#9".to_owned()))
+    ]
+    .into_iter()
+    .collect::<BTreeMap<_, _>>(),
+    "and it is shaped as that type shapes it"
   );
 
-  // A label taken off is the same road: the null comes off its key and the rest of the labels stay put.
+  // A label taken off is the same road: the key given nothing comes off and the rest of the labels stay put.
   service
-    .merge_labels(&[70], &json!({ WAITING_WHY_LABEL: Value::Null, take::WAITING_FOR_LABEL: Value::Null }))
+    .merge_labels(&[70], &[("waiting-why", None), (take::WAITING_FOR_LABEL, None)])
     .await
-    .expect("the nulls were merged");
+    .expect("the removals were merged");
   let kept = peers.labels(70);
 
   assert!(kept.get(WAITING_WHY_LABEL).is_none_or(Value::is_null), "its wait came off the item");
@@ -1147,11 +1212,46 @@ async fn a_label_merge_is_asked_of_the_route_that_merges_and_reads_what_is_refus
   // The answer's `refused` is read beside its status: an item the service would not change is a failure, not a
   // silence the queue then waits on for ever.
   let missed = service
-    .merge_labels(&[71], &json!({ WAITING_WHY_LABEL: "waits" }))
+    .merge_labels(&[71], &[("waiting-why", Some("waits"))])
     .await
     .expect_err("no such item");
 
   assert!(missed.contains("71") && missed.contains("not-found"), "{missed}");
+
+  // A change of one item goes in the service's own type too: its labels are the whole set, so every label the
+  // body does not name goes with them, which is what no part of a label may ever be written there for.
+  service
+    .change_item(
+      70,
+      &ItemChange {
+        labels: Some([("waiting-why".to_owned(), "waits".to_owned())].into_iter().collect()),
+        ..Default::default()
+      },
+    )
+    .await
+    .expect("the change was taken");
+  let kept = peers.labels(70);
+
+  assert_eq!(kept[WAITING_WHY_LABEL], "waits");
+  assert!(
+    kept.get("role").is_none_or(Value::is_null),
+    "the label the change did not name went with the rest"
+  );
+
+  // And the merge's own body, sent to that member road, is no change the route reads: this is the answer that
+  // stopped the take for forty minutes, held here by the same type the service reads the body as.
+  let wrong = reqwest::Client::new()
+    .patch(format!("{}/items/70", vars["BMO_JOB_URL"]))
+    .json(&json!({ "labels": { WAITING_WHY_LABEL: Value::Null } }))
+    .send()
+    .await
+    .expect("answered");
+
+  assert_eq!(
+    wrong.status(),
+    StatusCode::BAD_REQUEST,
+    "a null label is not a change the member route takes"
+  );
 }
 
 // One item the take cannot work holds nothing else up (docs/agent-control.md, 「A take that cannot work an item
@@ -1239,8 +1339,98 @@ async fn an_item_the_take_cannot_work_says_so_and_holds_nothing_else_up() {
   queue_idle::tell_take_failures(db, &vars, &clear).await.expect("let go");
 }
 
-// An answer naming a thing that has already come, or a thing that is nowhere, is refused at once, so an answer
-// never loops on a wait that cannot wait.
+// A look that cannot read the queue at all is told too (docs/agent-control.md, 「A take that cannot work an item
+// says so」): the whole look's failure stands beside the items the take could not work in the one instruction, told
+// only once it has stood stopped for `take_stall_seconds` (so one restart of the job service tells nobody), told
+// again where its cause changed, and let go by the first look that runs. It is kept by the process that looked,
+// since the store is often the thing such a look could not reach.
+#[tokio::test]
+async fn a_look_that_cannot_run_is_told_once_it_has_stood_and_let_go_when_it_runs() {
+  use agency_server::watches::queue_idle;
+  use agency_server::watches::queue_idle::TAKE_FAILED_OWED as TAKE_FAILED;
+  use policy::queue_idle::QUEUE_IDLE;
+
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, home.path());
+  // A moment past the span a stopped look must stand before it is told, with a minute over it: the look that
+  // stopped was noted a few milliseconds after this moment was read.
+  let past_span = now_ms() + (QUEUE_IDLE.take_stall_seconds + 60).saturating_mul(1_000);
+
+  // The service answers none of its reads, so the queue is never read and no look runs.
+  peers.refuse_reads(true);
+  minute_pass(db, &vars, &front).await.expect("the pass told what it could not read");
+
+  let stalled = front.take_stall().held().expect("the stopped look is kept by the process");
+
+  assert!(stalled.said().contains("500"), "{}", stalled.said());
+  assert!(peers.told(TAKE_FAILED).is_empty(), "a stop this young tells nobody");
+
+  // Once it has stood, the owner is told the sentence in the same instruction as the items, with its next step.
+  let said = front.take_stall().told(past_span).expect("the stop has stood its span");
+  let read = Standing {
+    stalled: Some(said.clone()),
+    ..Standing::default()
+  };
+
+  queue_idle::tell_take_failures(db, &vars, &read).await.expect("told");
+  let told = peers.told(TAKE_FAILED);
+
+  assert_eq!(told.len(), 1, "one instruction for the take that cannot look");
+  let order = told[0]["said"]["order"].as_str().unwrap_or_default().to_owned();
+
+  assert!(order.contains("the queue's look itself did not run"), "{order}");
+  assert!(order.contains(stalled.said()), "{order}");
+  assert!(order.contains("Next:"), "the sentence carries the next step");
+
+  // The same cause standing tells nobody again; a changed one is told afresh.
+  queue_idle::tell_take_failures(db, &vars, &read).await.expect("told again");
+
+  assert_eq!(peers.told(TAKE_FAILED).len(), 1, "the same cause stands, so nothing new is told");
+
+  let changed = Standing {
+    stalled: Some("the store answered 08006: could not serialize access".to_owned()),
+    ..read.clone()
+  };
+
+  queue_idle::tell_take_failures(db, &vars, &changed).await.expect("told again");
+
+  assert_eq!(peers.told(TAKE_FAILED).len(), 2, "the cause changed, so it is told again");
+
+  // The service answers again: the look runs, the stop is let go and the instruction with it.
+  peers.refuse_reads(false);
+  minute_pass(db, &vars, &front).await.expect("the pass looked");
+
+  assert!(front.take_stall().held().is_none(), "a look ran, so nothing stands stopped");
+  assert_eq!(
+    counted(
+      db,
+      r#"SELECT COUNT(*) AS "count" FROM "notices"
+         WHERE "key" = 'queue-take-failed' AND "route" <> 'withdrawal'"#
+    )
+    .await,
+    0,
+    "the standing instruction is let go with the stop"
+  );
+  assert_eq!(
+    counted(
+      db,
+      r#"SELECT COUNT(*) AS "count" FROM "notices"
+         WHERE "key" = 'queue-take-failed' AND "route" = 'withdrawal'"#
+    )
+    .await,
+    1,
+    "and its withdrawal is owed to the receiver, so the room is cleared of the sentence"
+  );
+}
+
+// An answer naming a thing that has come already at the moment it is given, or a thing that is nowhere, is refused
+// at once, so an answer never loops on a wait that cannot wait. What has come at that moment is the named item's
+// own end, not a job of it that closed before the answer: an item sent back, stopped or relaunched stands open
+// with a closed job behind it, and its work is still to come.
 #[tokio::test]
 async fn a_wait_naming_a_thing_already_come_or_nowhere_is_refused_with_the_sentence() {
   let peers = Peers::default();
@@ -1257,6 +1447,16 @@ async fn a_wait_naming_a_thing_already_come_or_nowhere_is_refused_with_the_sente
     json!({ "id": 50, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1" }),
   );
   peers.set(60, json!({ "id": 60, "state": "done", "queueName": GLOBAL_PLACE }));
+  // An item of its own kind: open, with one job that ended long before this answer and none standing open.
+  peers.set(67, json!({ "id": 67, "state": "open", "queueName": GLOBAL_PLACE }));
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+                             "state", "started_at", "ended_at", "prompt")
+         VALUES (9, 67, 7, 'harness', 9, 'w1-w2', 'stopped', 0, 5, 'work')"#,
+      vec![],
+    )
+    .await;
 
   for (number, said, expects) in [
     (51_i64, "the release\n#60", "already come"),
@@ -1278,6 +1478,24 @@ async fn a_wait_naming_a_thing_already_come_or_nowhere_is_refused_with_the_sente
     assert!(settled.why.unwrap_or_default().contains(expects), "{said}");
     assert!(peers.merged(number).is_none(), "{said} writes nothing on the item");
   }
+
+  // The same answer naming that item is taken: its old stop is nobody's end, so its work has not come.
+  peers.set(
+    54,
+    json!({ "id": 54, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1" }),
+  );
+  let ask = stand_an_ask(&scratch, 54, "coder-a", 1004).await;
+
+  take::answered(db, &vars, &front, &service, ask.question, WAIT, Some("the release\n#67"))
+    .await
+    .expect("the answer was read");
+
+  let settled = take::by_question(db, ask.question).await.expect("read").expect("the ask");
+  assert_eq!(settled.outcome.as_deref(), Some("waiting"), "the wait was taken");
+  let written = peers.merged(54).expect("the wait went on the item");
+
+  assert_eq!(written["labels"][take::WAITING_FOR_LABEL], "#67");
+  assert_eq!(written["labels"][WAITING_WHY_LABEL], "the release");
 }
 
 // A wait ends by itself: the thing it named having come, or being never going to come, its labels are taken off

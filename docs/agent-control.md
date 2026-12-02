@@ -3686,8 +3686,10 @@ them run a browser, and whose a place is.
   moment the wait was given, whichever of the two comes first. A job of it that ended before the wait was given is
   no end of work nobody had yet asked anybody to wait for, and a job of it still open is no end at all however many
   of its earlier runs closed — a job handed to another session or relaunched is that work going on, and the wait
-  waits with it. The answer's own look reads the whole past instead, for it asks whether the thing has already come
-  before the wait is given at all. An item's going live is its commit no longer waiting for
+  waits with it. The moment the answer is given reads the same way, from itself: what has come already, and is
+  refused so an answer never loops, is the named item standing at its own end, a seat free then, a moment past
+  then — never a job of it that closed earlier, for an item sent back, stopped or relaunched stands open with a
+  closed job behind it and its work is still to come. An item's going live is its commit no longer waiting for
   its repository's batch deployment. Until every part has come no seat asks about the item, so one answer spares
   the same question from every seat; the moment they have come the agency takes both labels off and the item is
   asked about again in its place in the order. A `waiting-why` written by hand with no `waiting-for` is read as a
@@ -3745,9 +3747,21 @@ them run a browser, and whose a place is.
   value is set, a key given null comes off, every other label stands, and the 200 answer carries each item it would
   not change under `refused`, which is read as the failure it is. `PATCH /items/{itemId}` is never that road: it
   takes `labels` as the whole set of them and their values as text, so a merge sent there is answered 400 where it
-  names a null and wipes every label it does not name where it does not (bmo-job's `docs/api.md`, 「items」).
-- **The change that reads the queue whole goes on.** Where the standing itself cannot be read, the look ends and
-  the next one tries again; the failure of one item is never the reason the queue stops looking.
+  names a null and wipes every label it does not name where it does not (bmo-job's `docs/api.md`, 「items」). Both
+  bodies, and the answer's `refused`, are the job service's own client types, so the merge that only the list route
+  reads cannot be shaped for the member route at all and a change of one item cannot carry a label value the route
+  has no place for.
+- **A look that cannot read the queue at all is told as the items are.** Where the queue itself cannot be read, a
+  job service mid-restart, a store that will not answer, a row of the take's own that will not be written, nothing
+  was worked, so there is no item to hang the sentence on. The whole look's failure is kept by the process that ran
+  it, beside the front (the store being what such a look often could not reach), and told to the owner's private room
+  in the same `queue-take-failed` instruction, above the items, once it has stood stopped for `take_stall_seconds`
+  (`policy/queue-idle.toml`): one restart of what the queue reads stops a look or two and tells nobody. It is told
+  again where its cause changed and let go, the instruction with it, by the first look that runs. That pass stops
+  there rather than telling an empty reading, for an empty standing is nobody's queue and telling one would take
+  back the notices that still hold and say the queue is clear when nothing was read.
+- **The failure of one item is never the reason the queue stops looking.** A look that worked some items and not
+  others says each of the failed ones and goes on with every item and seat it can reach.
 
 ### An agent that cannot be used now
 
@@ -3789,14 +3803,23 @@ them run a browser, and whose a place is.
   notice: it has nothing to take because the owner chose so, and telling it would name as idle the very seats the
   switch holds.
 
-### A waiting item that has candidates and no room is told to its orderer
+### A waiting item whose reason someone must mend is told to its orderer
 
-- **An open item that agents could take but none can take now is told once it has waited long enough.** An item
-  whose reason in the queue's standing is that no checkout it may go to is free, that every agent that could
-  take it is busy, or that every agent that could take it cannot be used now, and that has stood under that same
-  reason for `room_wait_seconds` (`policy/queue-idle.toml`, ten minutes), is told to its orderer once for that
-  reason as `item-waits-for-room`, with the reason and its agents. The mark is the reason's kind, kept as the
-  settings row `queue_room_told:<item>`, and let go once the item starts or stands under another reason.
+- **Only a reason the queue cannot clear itself is told.** An item that has stood for `room_wait_seconds`
+  (`policy/queue-idle.toml`, ten minutes) under one reason is told to its orderer once for that reason as
+  `item-waits-for-room`, with its sentence, where the reason is one nobody outside can leave unmended and no other
+  notice has named: no checkout it may go to can come, or every seat that could take it cannot be used now. The mark
+  is the reason's kind, kept as the settings row `queue_room_told:<item>`, and let go once the item starts or stands
+  under another reason.
+- **An item no seat takes at all is told by the notice of its own label.** Where its place holds no seat of its role
+  and model, or no seat runs the model it names, or its role is none agency holds, the minute pass has already told
+  it once as `item-no-candidate`, `item-role-unknown` or the like, with the step that mends the label (「A label
+  agency does not hold is refused as it is set」). It is not told again from here.
+- **What passes by itself is told to nobody.** Every seat at work, every seat at rest, an engine serving all of its
+  runs at once, the machine holding no room for a launch, and an item standing behind others in the queue's order ask
+  nothing of a supervisor and are not told to one: a free seat asks for the top item of its place on its own, and the
+  item's row on the screen says which of these it waits on. Only an ask left unanswered is told of, on its own span
+  (`ask_again_seconds`).
 
 ### A seat whose engine is full asks for nothing
 
@@ -4018,9 +4041,9 @@ view and a person's room may not mend it alone.
 | An item's lease taken or given back by a caller other than its orderer and no job of agency's | the orderer | instruction, from the events | `item-lease-changed:<item>`, `item-lease-changed:#<item>` |
 | An item's lease run out, the job service's sweep giving the item back to `open` | the orderer | instruction, from the events | `item-lease-expired:<item>`, `item-lease-expired:#<item>` |
 | An open item told as waiting on its paused queue whose queue gives leases again | the orderer | instruction, from the minute pass | `item-queue-resumed:<item>`, `item-queue-resumed:#<item>` |
-| An open item with candidates and no room for `room_wait_seconds` (「A waiting item that has candidates and no room is told to its orderer」) | the orderer | instruction, from the minute pass, once for each reason | `item-waits-for-room:<item>`, `item-waits-for-room:#<item>` |
+| An open item standing `room_wait_seconds` under a reason someone outside the queue must mend (「A waiting item whose reason someone must mend is told to its orderer」) | the orderer | instruction, from the minute pass, once for each reason | `item-waits-for-room:<item>`, `item-waits-for-room:#<item>` |
 | Free agents that can be used and could take no open item for `unused_seconds` (「An idle agent with nothing to take is told to the owner」) | the owner's private room | instruction, kept while any stands so, owed again where the set changes | `agents-unused` |
-| Items the ordered take could not work (「A take that cannot work an item says so」) | the owner's private room | instruction, kept while any stands so, owed again where the set of items changes, withdrawn once none does | `queue-take-failed` |
+| Items the ordered take could not work, and beside them a look that has stood stopped for `take_stall_seconds` (「A take that cannot work an item says so」) | the owner's private room | instruction, kept while any stands so, owed again where what it tells changes, withdrawn once none does | `queue-take-failed` |
 | An item held, dropped or merged, or its lease taken by another holder, while a job of agency's runs on it | the orderer; for a merge, the carrying item's orderer too where that is another room | instruction, from the lease pass | `item-moved-under-job:<item>`, `item-moved-under-job:#<item>` |
 | An item moved to `done` by a caller other than its orderer | the orderer | instruction, from the events | `item-closed:<item>`, `item-closed:#<item>` |
 | A job's close that merged its commit, its item carrying a pair `close-phase:<repository>` `waiting-batch` with `close-commit:<repository>` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), or, on an item that carries no repository's pair, `close-phase` `waiting-batch` (or an older close's `waiting-live`) with `close-commit` — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told once for each set of waiting commits and kept until no pair of the item waits, then withdrawn, whether or not a job of agency's still runs on it; another item's change, a restart or a later event of the item naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |

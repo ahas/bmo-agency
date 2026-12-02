@@ -53,7 +53,7 @@ pub const UNUSED_SEEN_PREFIX: &str = "queue_agent_unused:";
 pub const UNUSED_OWED: &str = "agents-unused";
 /// The key the owner's notice of a take that cannot work its items is owed under.
 pub const TAKE_FAILED_OWED: &str = "queue-take-failed";
-/// The settings rows, one an item by its number, of the kind of reason its orderer was told it waits for room under.
+/// The settings rows, one an item by its number, of the kind of reason its orderer was last told of under.
 pub const ROOM_TOLD_PREFIX: &str = "queue_room_told:";
 
 /// The label an item carries why its orderer lets it wait (the job service's `todo_wait`).
@@ -165,6 +165,10 @@ pub struct Standing {
   /// this look reads it back, and it stands on the item's row until a look works the item again
   /// (docs/agent-control.md, 「A take that cannot work an item says so」).
   pub failed: BTreeMap<i64, String>,
+  /// What the last look that could not run whole at all said, once it has stood stopped long enough to be told:
+  /// the one sentence the owner is told beside the items the take could not work. None where the look has run
+  /// (docs/agent-control.md, 「A take that cannot work an item says so」).
+  pub stalled: Option<String>,
   /// Why a launch stands held for the machine's room, each reason with its figure; empty where the machine has
   /// room. While it is not, no seat asks for an item and no kept answer is carried out
   /// (docs/agent-control.md, 「A launch waits for room」).
@@ -643,10 +647,12 @@ pub async fn tell_unused(
   Ok(())
 }
 
-/// The items the ordered take could not work, told to the owner's private room as one instruction kept while any
-/// stands so and owed again when the set of them changes (docs/agent-control.md, 「A take that cannot work an item
-/// says so」). A queue that cannot work an item asks nothing about it, never clears the wait written on it and
-/// launches nothing of it, so this is never only a line in a log.
+/// What the ordered take could not work, told to the owner's private room as one instruction kept while anything
+/// stands so and owed again when what it tells changed: each item the look could not work, and beside them the
+/// look that has stood stopped whole for `take_stall_seconds` (docs/agent-control.md, 「A take that cannot work an
+/// item says so」). A queue that cannot work an item asks nothing about it, never clears the wait written on it and
+/// launches nothing of it, and a queue whose look has not run at all works nothing, so this is never only a line
+/// in a log.
 pub async fn tell_take_failures(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -659,7 +665,7 @@ pub async fn tell_take_failures(
   let owed = outbox::owed(db, TAKE_FAILED_OWED).await?.remove("");
   let failed: Vec<(&i64, &String)> = standing.failed.iter().collect();
 
-  if failed.is_empty() {
+  if failed.is_empty() && standing.stalled.is_none() {
     if let Some(owed) = owed {
       outbox::let_go_as_read(db, vars, TAKE_FAILED_OWED, &owed).await?;
     }
@@ -667,35 +673,63 @@ pub async fn tell_take_failures(
     return Ok(());
   }
 
-  let mark: Vec<String> = failed.iter().map(|(id, _)| id.to_string()).collect();
+  // The mark is what is being told: each item's number, and a look that has stood stopped by its cause, so the
+  // owner is owed the instruction again when either changed and left alone while the same thing stands.
+  let mut mark: Vec<String> = failed.iter().map(|(id, _)| id.to_string()).collect();
+
+  if let Some(said) = &standing.stalled {
+    mark.push(stall_mark(said));
+  }
+
   let mark = mark.join(",");
 
   if owed.is_some_and(|owed| owed.mark == mark) {
     return Ok(());
   }
 
-  let listed: Vec<String> = failed
-    .iter()
-    .map(|(id, why)| fill_marks(&QUEUE_IDLE.take_failed_item, &[("item", &id.to_string()), ("why", why)]))
+  let mut listed: Vec<String> = standing
+    .stalled
+    .as_deref()
+    .map(|why| fill_marks(&QUEUE_IDLE.take_failed_look, &[("why", why)]))
+    .into_iter()
     .collect();
-  let order = fill_marks(&QUEUE_IDLE.take_failed_order, &[("items", &listed.join("\n"))]);
-  let body = crate::watches::availability::owner_instruction(
-    TAKE_FAILED_OWED,
-    TAKE_FAILED_OWED,
-    format!("{} items the queue could not work", failed.len()),
-    order,
+
+  listed.extend(
+    failed.iter().map(|(id, why)| {
+      fill_marks(&QUEUE_IDLE.take_failed_item, &[("item", &id.to_string()), ("why", why)])
+    }),
   );
 
+  let order = fill_marks(&QUEUE_IDLE.take_failed_order, &[("items", &listed.join("\n"))]);
+  let summary = match (&standing.stalled, failed.len()) {
+    (Some(_), 0) => "The queue's ordered take has not looked".to_owned(),
+    (Some(_), most) => {
+      format!("The queue's ordered take has not looked, with {most} items it could not work")
+    }
+    (None, most) => format!("{most} items the queue could not work"),
+  };
+  let body =
+    crate::watches::availability::owner_instruction(TAKE_FAILED_OWED, TAKE_FAILED_OWED, summary, order);
+
   outbox::owe(db, vars, Notice::instruction(body, Keep::Kept).marked(mark.clone())).await?;
-  println!("queue: the take cannot work items {mark}, owed to the owner");
+  println!("queue: the take cannot work what it marks {mark}, owed to the owner");
 
   Ok(())
 }
 
-/// Each open item agents could take and none can now, standing under that same reason for `room_wait_seconds`,
-/// told to its orderer once for that kind of reason (docs/agent-control.md, 「A waiting item that has candidates and
-/// no room is told to its orderer」); the mark let go once the item stands under no such reason. `since` holds since
-/// when each subject's reason holds, as the kept reasons answer it.
+/// The mark one stopped look adds: the digest of its cause, so the owner is told again where the cause changed
+/// and once only while the same one stands.
+fn stall_mark(said: &str) -> String {
+  use sha2::{Digest, Sha256};
+
+  format!("look:{}", &format!("{:x}", Sha256::digest(said.as_bytes()))[..12])
+}
+
+/// Each open item standing under a reason someone outside the queue must mend, told to its orderer once for that
+/// kind of reason after `room_wait_seconds` under it (docs/agent-control.md, 「A waiting item whose reason someone
+/// must mend is told to its orderer」); the mark let go once the item stands under no such reason. A seat at work, a
+/// seat at rest, an engine full of runs and an item behind others in the order are not told: the seat asks by itself
+/// once it is free. `since` holds since when each subject's reason holds, as the kept reasons answer it.
 pub async fn tell_room_waits(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -714,7 +748,7 @@ pub async fn tell_room_waits(
     .open
     .iter()
     .map(|item| (item, why_waiting(standing, item, &idle)))
-    .filter(|(_, why)| why.wants_room())
+    .filter(|(_, why)| why.must_be_mended())
     .collect();
   let ids: BTreeSet<i64> = wanting.iter().map(|(item, _)| item.id).collect();
 
@@ -744,13 +778,13 @@ pub async fn tell_room_waits(
       "item-waits-for-room",
       item.id,
       &orderer,
-      format!("Item #{} waits for room", item.id),
+      format!("Item #{} cannot be taken", item.id),
       order,
     );
 
     outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
     settings::set(db, &key, why.kind).await.map_err(fault)?;
-    println!("queue: item #{} waits for room ({}), owed to its orderer", item.id, why.kind);
+    println!("queue: item #{} cannot be taken ({}), owed to its orderer", item.id, why.kind);
   }
 
   Ok(())
@@ -1094,6 +1128,9 @@ pub async fn held(
   };
   Ok(Standing {
     failed: BTreeMap::new(),
+    // Both of what the take could not work are read into the standing by the pass that runs the look: the items'
+    // sentences from the rows that keep them, and this look's own from the process that ran it.
+    stalled: None,
     open,
     paused,
     free,
@@ -1357,10 +1394,16 @@ impl Why {
     }
   }
 
-  /// Whether agents could take the item and none can now, for want of room: no free checkout, every agent busy, or
-  /// every agent unable to be used.
-  pub fn wants_room(&self) -> bool {
-    matches!(self.kind, "no_checkout" | "agents_busy" | "agents_unusable")
+  /// Whether the reason is one somebody outside the queue must mend and no other notice has told of: no checkout
+  /// it may go to can come, or every seat that could take it cannot be used now. Everything else the standing
+  /// gives, a seat at work, a seat at rest, an engine serving all of its runs, the machine's room, an item
+  /// standing behind others in the order, passes by itself: the seat asks again when it is free, in the queue's
+  /// order, and none of it asks anything of a supervisor. An item no seat takes at all, for none of its role
+  /// stands in its place, or none runs the model it asks for, or its role is none agency holds, is told of by the
+  /// notice that names that label (`docs/agent-control.md`, 「A label agency does not hold is refused as it is
+  /// set」), so it is not told twice from here.
+  pub fn must_be_mended(&self) -> bool {
+    matches!(self.kind, "no_checkout" | "agents_unusable")
   }
 }
 
@@ -1588,8 +1631,16 @@ pub async fn pass(
     eprintln!("queue: the label values were not published: {why}");
   }
 
-  let open = open_items(&service).await?;
-  let mut standing = held(db, nodes, open).await.map_err(|why| why.detail)?;
+  let now = crate::now_ms();
+
+  let open = match open_items(&service).await {
+    Ok(open) => open,
+    Err(why) => return not_looked(db, vars, front, &why, now).await,
+  };
+  let mut standing = match held(db, nodes, open).await {
+    Ok(standing) => standing,
+    Err(why) => return not_looked(db, vars, front, &why.detail, now).await,
+  };
   // A free agent the system knows cannot be used now is no idle agent (docs/agent-control.md, 「An agent that
   // cannot be used now」).
   let reading = crate::watches::availability::read(db, data, &standing.agents, &standing.carrying).await;
@@ -1597,7 +1648,6 @@ pub async fn pass(
   standing.unusable = reading.unusable.clone();
   standing.limited = reading.limited.clone();
 
-  let now = crate::now_ms();
   standing.asks = crate::queue::take::holding(db, now).await.unwrap_or_else(|why| {
     eprintln!("queue: the standing asks were not read: {}", why.detail);
     BTreeMap::new()
@@ -1621,9 +1671,17 @@ pub async fn pass(
     }
   };
 
-  if let Err(why) = crate::queue::take::pass(db, vars, front, &standing, now).await {
+  // Whether the look ran is noted where it can be read back: a look that has stood stopped is told to the owner
+  // beside the items the take could not work, and let go by the next look that runs.
+  let looked = crate::queue::take::pass(db, vars, front, &standing, now).await;
+
+  front.take_stall().noted(&looked, now);
+
+  if let Err(why) = looked {
     eprintln!("queue: the ordered take did not run: {why}");
   }
+
+  standing.stalled = front.take_stall().told(now);
 
   if let Err(why) = tell_unused(db, vars, &standing, now).await {
     eprintln!("queue: the agents with nothing to take were not told: {why}");
@@ -1669,6 +1727,32 @@ pub async fn pass(
   crate::job_words::offer_kept(db, gate).await;
 
   Ok(())
+}
+
+/// The minute pass where the queue could not be read at all: the stopped look is noted and told, and the pass
+/// stops there. An empty reading is nobody's standing: telling one would take back the notices that still hold and
+/// say the queue is clear when nothing was read. So only what the take could not work is told, from the items the
+/// store still keeps failed and this look's own sentence
+/// (docs/agent-control.md, 「A take that cannot work an item says so」).
+async fn not_looked(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  front: &Arc<crate::control::Front>,
+  why: &str,
+  now: i64,
+) -> Result<(), String> {
+  let said = why.to_owned();
+
+  front.take_stall().noted(&Err(said.clone()), now);
+  eprintln!("queue: the ordered take did not run: {said}");
+
+  let stalled = Standing {
+    failed: crate::queue::take::failures(db).await.unwrap_or_default(),
+    stalled: front.take_stall().told(now),
+    ..Standing::default()
+  };
+
+  tell_take_failures(db, vars, &stalled).await
 }
 
 /// What cannot go told at once, as the owner adds, changes, switches or removes an agent or a role

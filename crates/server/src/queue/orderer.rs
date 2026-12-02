@@ -6,6 +6,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+// The job service's own body and answer types, so what agency hands it is shaped by the contract rather than by a
+// copy of it kept here.
+use bmo_job_client::{ItemChange, ItemsRelabel, ItemsRelabeled};
 use policy::job_notices::JOB_NOTICES;
 use serde_json::Value;
 
@@ -123,37 +126,48 @@ impl JobService {
     answer.json().await.map_err(|why| why.to_string())
   }
 
-  /// These items' labels merged at once: a key given a value set to it, one given null taken off, every other
-  /// key standing. The merge is the list route's alone: `PATCH /items/{itemId}` takes `labels` as the whole set
-  /// of labels and its values as text, so a merge sent there is answered 400 where it names a null and would
-  /// take off every label it does not name where it does not, and the answer's 200 carries each item it would
-  /// not change under `refused`, which is read beside the status (the job service's docs/api.md, `PATCH /items`).
-  pub async fn merge_labels(&self, ids: &[i64], labels: &Value) -> Result<(), String> {
-    let answer = self.patched(LIST_PATH, &serde_json::json!({ "ids": ids, "labels": labels })).await?;
+  /// These items' labels merged at once: a key given `Some` value set to it, one given `None` taken off, every
+  /// other key standing. The merge is the list route's alone, and its body is the job service's own
+  /// `ItemsRelabel` type, so a merge cannot be shaped for the member route by mistake: `PATCH /items/{itemId}`
+  /// takes `labels` as the whole set of them and their values as text (the job service's docs/api.md, `PATCH
+  /// /items`). The answer's 200 carries each item it would not change under `refused`, which is read beside the
+  /// status, as the list route changes what it can and leaves the rest standing.
+  pub async fn merge_labels(&self, ids: &[i64], labels: &[(&str, Option<&str>)]) -> Result<(), String> {
+    let asked = ItemsRelabel {
+      ids: ids.to_vec(),
+      labels: labels.iter().map(|(key, value)| (key.to_string(), value.map(str::to_owned))).collect(),
+    };
+    let answer: ItemsRelabeled = self
+      .patched(LIST_PATH, &serde_json::to_value(&asked).map_err(|why| why.to_string())?)
+      .await?;
 
-    // The list route changes every item it can and answers the rest under `refused`, all of it at 200, so the
-    // body is read as well as the status: a refusal is the failure of this call, not a silence.
-    match answer["refused"].as_array().and_then(|held| held.first()) {
-      Some(one) => Err(format!(
-        "the job service refused item #{}: {} {}",
-        one["itemId"].as_i64().unwrap_or_default(),
-        one["code"].as_str().unwrap_or_default(),
-        one["error"].as_str().unwrap_or_default()
-      )),
+    match answer.refused.first() {
+      Some(one) => {
+        Err(format!("the job service refused item #{}: {} {}", one.item_id, one.code, one.error))
+      }
       None => Ok(()),
     }
   }
 
-  /// One item changed as a merge patch, the fields `change` names (the job service's docs/api.md, `PATCH
+  /// One item changed as a merge patch, in the job service's own `ItemChange` type (its docs/api.md, `PATCH
   /// /items/{itemId}`). Its `labels` are the whole set of labels, not a merge: labels are merged with
-  /// `merge_labels` alone.
-  pub async fn change_item(&self, id: i64, change: &Value) -> Result<(), String> {
-    self.patched(&format!("/items/{id}"), change).await.map(|_| ())
+  /// `merge_labels` alone, which is why the type takes their values as text.
+  pub async fn change_item(&self, id: i64, change: &ItemChange) -> Result<(), String> {
+    // The item as the service answers it is not read: the caller asked for the change, and its failure is the
+    // whole of what it acts on.
+    let _: Value = self
+      .patched(&format!("/items/{id}"), &serde_json::to_value(change).map_err(|why| why.to_string())?)
+      .await?;
+
+    Ok(())
   }
 
-  /// One change sent to the service at `path`, its answer's body: an answer that is no success is the failure,
-  /// named by the path it was given to.
-  async fn patched(&self, path: &str, change: &Value) -> Result<Value, String> {
+  /// One change sent to the service at `path`, its answer read as `Answer`: an answer that is no success is the
+  /// failure, named by the path it was given to, and a body that is not what the route answers is the same.
+  async fn patched<Answer>(&self, path: &str, change: &Value) -> Result<Answer, String>
+  where
+    Answer: serde::de::DeserializeOwned,
+  {
     let answer = crate::transport_road::client(&self.url)
       .patch(format!("{}{path}", self.url))
       .bearer_auth(&self.token)

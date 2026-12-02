@@ -145,7 +145,7 @@ fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_
   let why = why_waiting(&held, &held.open[0], &[]);
 
   assert_eq!(why.kind, "agents_unusable");
-  assert!(why.wants_room());
+  assert!(why.must_be_mended(), "a seat that cannot be used is told to its orderer");
   assert!(why.text.contains("coder-a (the engine of opus stands aside: loading)"), "{}", why.text);
 
   let listed = catalogue(&held, 0).text(None);
@@ -198,7 +198,7 @@ fn a_seat_at_rest_is_no_idle_agent_and_its_item_waits_on_the_switch() {
   let why = why_waiting(&held, &held.open[0], &[]);
 
   assert_eq!(why.kind, "agents_resting");
-  assert!(!why.wants_room(), "the owner's switch is no lack of room to be told as one");
+  assert!(!why.must_be_mended(), "the owner's switch is no reason to tell anyone");
   assert_eq!(why.text, "every seat that could take it is at rest: coder-a");
 
   let kept: Vec<(String, String)> =
@@ -226,6 +226,114 @@ fn a_seat_at_rest_is_no_idle_agent_and_its_item_waits_on_the_switch() {
     ],
     "the engine's own ceiling is named before the switch, on the seat's row and on the item's"
   );
+}
+
+// What the minute pass tells an orderer of (docs/agent-control.md, 「A waiting item whose reason someone must mend
+// is told to its orderer」): only a reason nobody outside the queue can leave unmended. Every seat at work, every
+// seat at rest, an engine serving all of its runs, the machine holding no room and an item standing behind others in
+// the order pass by themselves, since a free seat asks for the top item of its place on its own.
+#[test]
+fn only_a_reason_someone_outside_must_be_told_to_the_orderer() {
+  use agency_server::queue::take;
+  use agency_server::watches::queue_idle::why_waiting;
+
+  // One coder seat of the global place, its road standing, and an item of its role a checkout stands free for.
+  fn one_coder() -> Standing {
+    let mut held = standing(vec![for_coder(1)], &["w1"]);
+
+    held.agents = vec![coder("coder-a", "opus")];
+    held.roles = vec!["coder".to_owned()];
+    held
+  }
+
+  let road_blocked = {
+    let mut held = one_coder();
+
+    held.unusable.insert("coder-a".to_owned(), "its road is blocked".to_owned());
+    held
+  };
+  let no_seat_takes_it = {
+    let mut held = one_coder();
+
+    held.open[0].model = Some("a-model-nobody-runs".to_owned());
+    held
+  };
+  let every_seat_rests = {
+    let mut held = one_coder();
+
+    held.agents[0].rest = true;
+    held
+  };
+  let engine_full = {
+    let mut held = one_coder();
+
+    held.limited.insert("coder-a".to_owned());
+    held
+  };
+  let no_room = {
+    let mut held = one_coder();
+
+    held.machine_held.push("the machine's memory is full".to_owned());
+    held
+  };
+
+  let no_checkout = {
+    let mut held = standing(vec![for_coder(1)], &[]);
+
+    held.roles = vec!["coder".to_owned()];
+    held
+  };
+
+  let cases: Vec<(Standing, &str, bool, &str)> = vec![
+    (no_checkout, "no_checkout", true, "no checkout it may go to can come"),
+    (
+      road_blocked,
+      "agents_unusable",
+      true,
+      "every seat that could take it cannot be used now",
+    ),
+    (
+      no_seat_takes_it,
+      take::CODE_NO_SEAT,
+      false,
+      "no seat takes it: the notice of its own label tells it once, so not from here",
+    ),
+    (
+      one_coder(),
+      "agents_busy",
+      false,
+      "the seats are at work, and a free one asks again by itself",
+    ),
+    (
+      every_seat_rests,
+      "agents_resting",
+      false,
+      "the owner's own switch is no notice for anyone",
+    ),
+    (
+      engine_full,
+      take::CODE_LIMIT,
+      false,
+      "an engine serving all of its runs frees on its own",
+    ),
+    (no_room, take::CODE_ROOM, false, "the machine's room returns when a job ends"),
+  ];
+
+  for (held, kind, told, why) in cases {
+    let none_idle: Vec<&RoleAgent> = vec![];
+    let said = why_waiting(&held, &held.open[0], &none_idle);
+
+    assert_eq!(said.kind, kind, "{why}");
+    assert_eq!(said.must_be_mended(), told, "{why}: {}", said.text);
+  }
+
+  // An item a free seat could take this minute waits on nothing but its turn at asking.
+  let held = one_coder();
+  let idle: Vec<&RoleAgent> = vec![&held.agents[0]];
+  let said = why_waiting(&held, &held.open[0], &idle);
+
+  assert_eq!(said.kind, "could_start", "{}", said.text);
+  assert!(!said.must_be_mended(), "a seat that could take it now is no reason to tell anyone");
 }
 
 // Where one seat rests and another holds the item as a run at work, the item waits on the seat that could still

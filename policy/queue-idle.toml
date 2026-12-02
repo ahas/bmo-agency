@@ -13,16 +13,21 @@ draft_order = "Item #{item} ({title}) is a draft awaiting approval. Raised by: {
 unused_seconds = 900
 agents_unused_order = "These agents can be used and have had nothing to take:\n{agents}"
 agents_unused_agent = "- {agent} ({role} role, {provider}/{model}), for {minutes} minutes"
-# What the owner is told of a take that cannot work its items (docs/agent-control.md, 「A take that cannot work an
-# item says so」): one instruction, kept while any item stands so and owed again when the set of them changes,
-# `{items}`, each as `take_failed_item` gives it with `{item}` and `{why}`, one a line.
-take_failed_order = "The queue's ordered take could not work these items:\n{items}\nNext: mend what the job service refused, for while an item stands so no seat asks about it and the queue never clears its wait; every other item goes on being worked."
+# What the owner is told of a take that cannot work its items, or of a look that has stood stopped
+# (docs/agent-control.md, 「A take that cannot work an item says so」): one instruction, kept while anything stands
+# so and owed again when what it tells changed. `{items}` holds one line each, as `take_failed_item` gives an item
+# with `{item}` and `{why}`, or as `take_failed_look` gives a look that could not run at all. `take_stall_seconds`
+# is how long the look must have stood stopped before it is told, so one restart of what the queue reads tells
+# nobody.
+take_failed_order = "The queue's ordered take could not work these:\n{items}\nNext: mend what the job service or the store refused, for while anything stands so the queue asks nothing about it and never clears its wait; what it can still work goes on being worked."
 take_failed_item = "- item #{item}: {why}"
-# An open item agents could take and none can now (docs/agent-control.md, 「A waiting item that has candidates and no
-# room is told to its orderer」): how long it stands under the same reason before its orderer is told, and what it
-# is told, `{item}`, `{title}`, `{minutes}` and `{why}`.
+take_failed_look = "- the queue's look itself did not run: {why}"
+take_stall_seconds = 120
+# An open item standing under a reason someone outside the queue must mend (docs/agent-control.md, 「A waiting item
+# whose reason someone must mend is told to its orderer」): how long it stands under the same reason before its
+# orderer is told, and what it is told, `{item}`, `{title}`, `{minutes}` and `{why}`.
 room_wait_seconds = 600
-room_order = "Item #{item} ({title}) has waited {minutes} minutes for room: {why}."
+room_order = "Item #{item} ({title}) has waited {minutes} minutes and nothing can take it: {why}."
 
 # The ordered take (docs/agent-control.md, 「A free seat asks for the top item of its place」): `ask_again_seconds`
 # after an ask is put, the supervisor is told of it again, in place of the notice not yet read, and `ask_order` is

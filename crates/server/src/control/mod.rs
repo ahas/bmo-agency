@@ -548,6 +548,9 @@ pub struct Front {
   herdr: Option<herdr::picture::Watch>,
   going: Arc<GoingRuns>,
   sessions: Option<crate::herdr_backend::Shared>,
+  /// Why this server's ordered-take looks have not run, kept here because a look that cannot reach the store has
+  /// nowhere else to leave it (docs/agent-control.md, 「A take that cannot work an item says so」).
+  take_stall: crate::queue::take::Stalls,
 }
 
 impl Front {
@@ -582,7 +585,15 @@ impl Front {
       herdr: None,
       going,
       sessions: None,
+      take_stall: crate::queue::take::Stalls::default(),
     })
+  }
+
+  /// Where this server's ordered-take looks keep why they could not run (docs/agent-control.md, 「A take that
+  /// cannot work an item says so」): the minute pass notes each look's outcome here and reads the sentence back
+  /// into the queue's standing, and the take's own clock notes its looks here too.
+  pub fn take_stall(&self) -> &crate::queue::take::Stalls {
+    &self.take_stall
   }
 
   /// The session contract the front carries over the places, where it stands them.

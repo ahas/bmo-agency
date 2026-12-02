@@ -54,6 +54,7 @@ base_libraries = [
   "bmo-ui",
   "bmo-brain-client",
   "bmo-cache-warmer-schedule",
+  "bmo-job-client",
   "bmo-node-client",
   "bmo-pocket-client",
 ]

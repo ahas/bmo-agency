@@ -51,6 +51,9 @@ bmo-chain = { path = "../../base/chat/chain" }
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 bmo-app-service = { path = "../../base/app-sdk/crates/service" }
 bmo-gate-client = { path = "../gate/crates/client" }
+# The job service's own body types, so a body agency hands it is shaped by the contract rather than by a copy of
+# it kept here (docs/api.md, 「Calls agency makes」).
+bmo-job-client = { path = "../job/crates/client" }
 bmo-node-client = { path = "../node/crates/client" }
 bmo-pocket-client = { path = "../pocket/client" }
 brush-parser = "0.4.0"
@@ -230,6 +233,7 @@ agency-checks = { path = ".", features = ["test-binaries"] }
 agency-server = { path = "crates/server" }
 bmo-agency-client = { path = "crates/client" }
 bmo-gate-client.workspace = true
+bmo-job-client.workspace = true
 agent-host = { path = "crates/agent-host" }
 agent-session = { path = "crates/agent-session" }
 cache-siren = { path = "crates/cache-siren" }

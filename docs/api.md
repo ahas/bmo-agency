@@ -3156,7 +3156,10 @@ tool is a thin call of one route through the agency's own client.
 
 Agency reaches upstreams through what their repositories publish: brain, node, arbiter,
 pocket, testbed, gate and chat through their clients, and cache-warmer through the schedule library
-`bmo-cache-warmer-schedule`. These routes below it are called: as a job is written, and with each renewal
+`bmo-cache-warmer-schedule`. The job service's bodies and answers are the same kind of published thing: agency
+sends and reads the types `bmo-job-client` holds, so a body is shaped by the contract it is handed to rather than by
+a copy of it kept here, and a body the route cannot read is never written by accident. These routes below it are
+called: as a job is written, and with each renewal
 while it runs, the job service's lease is set to hold fixed what its launch read; as a job is stopped, the
 job service's lease is given back, and while an ended job's lease stands for its item's close it is renewed; as a
 job is written, its item's `GET /items/{itemId}/notes` is read for its handoff, and as a job's work moves to

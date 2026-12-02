@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+// The job service's own body types for the item changes this watch makes.
+use bmo_job_client::{ItemChange, ItemState};
 use hmac::{Hmac, Mac};
 use policy::fill_marks;
 use policy::pull_requests::PULL_REQUESTS;
@@ -348,11 +350,16 @@ pub async fn act(
           jobs.note(&item, &fill_marks(&PULL_REQUESTS.merged_elsewhere, &marks)).await?;
         } else if item["state"].as_str() == Some("held") {
           let id = item["id"].as_i64().unwrap_or_default();
+          // The job service's own type for a change of one item: the state it moves and nothing else, so no field
+          // the route takes as a whole set is ever sent by hand.
+          let opened = serde_json::to_value(ItemChange {
+            state: Some(ItemState::Open),
+            ..Default::default()
+          })
+          .map_err(|why| why.to_string())?;
 
           jobs.note(&item, &fill_marks(&PULL_REQUESTS.merged, &marks)).await?;
-          jobs
-            .send(reqwest::Method::PATCH, &format!("/items/{id}"), &[], Some(&json!({ "state": "open" })))
-            .await?;
+          jobs.send(reqwest::Method::PATCH, &format!("/items/{id}"), &[], Some(&opened)).await?;
         }
       }
     }

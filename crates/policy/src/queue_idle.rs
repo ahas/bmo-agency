@@ -21,12 +21,19 @@ pub struct QueueIdle {
   pub agents_unused_order: String,
   /// One agent with nothing to take: `{agent}`, `{role}`, `{provider}`, `{model}` and `{minutes}`.
   pub agents_unused_agent: String,
-  /// What the owner is told of a take that cannot work its items: `{items}`, each as `take_failed_item` gives it.
+  /// What the owner is told of a take that cannot work its items, or of a look that has stood stopped: `{items}`,
+  /// each as `take_failed_item` or `take_failed_look` gives it.
   pub take_failed_order: String,
   /// One item the take could not work: `{item}` and `{why}`.
   pub take_failed_item: String,
-  /// How long an open item with candidates stands under the same reason that none can take it now before its
-  /// orderer is told, in seconds.
+  /// The look that could not run whole at all: `{why}`, the sentence of the cause.
+  pub take_failed_look: String,
+  /// How long the ordered take's look must have stood stopped before the owner is told of it, in seconds: one
+  /// restart of what the queue reads stops a look or two and tells nobody (docs/agent-control.md, 「A take that
+  /// cannot work an item says so」).
+  pub take_stall_seconds: i64,
+  /// How long an open item stands under one reason that someone outside the queue must mend before its orderer is
+  /// told of it, in seconds.
   pub room_wait_seconds: i64,
   /// What its orderer is told: `{item}`, `{title}`, `{minutes}` and `{why}`, the reason as the standing says it.
   pub room_order: String,

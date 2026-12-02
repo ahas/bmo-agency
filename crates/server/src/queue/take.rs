@@ -949,9 +949,11 @@ async fn started(
 }
 
 /// The `wait` answer taken: its reason and what it names go on the item, and no seat asks about it until that has
-/// come. An answer naming a thing that has already come, an item that is not there, or a wait naming nothing while
-/// nothing of the item's repository or of its seat runs is refused with the sentence that says so, so an answer
-/// never loops.
+/// come. An answer naming a thing that has come already at the moment it is given, an item at its end, a seat free
+/// now or a moment past, an item that is not there, or a wait naming nothing while nothing of the item's
+/// repository or of its seat runs is refused with the sentence that says so, so an answer never loops. A named
+/// item's own jobs are not read behind this moment: an item sent back, stopped or relaunched stands open with a
+/// closed job of its own behind it, and a wait for its work has not come.
 async fn waited(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -979,9 +981,11 @@ async fn waited(
       return refused(db, vars, service, ask, &said, now).await;
     }
 
-    // The wait has not been given yet, so what has come at all has come already: this look reads the
-    // named item's whole past, while the standing's look reads only what ends after the wait was given.
-    if wait_come(db, service, part, 0, now).await? {
+    // What has come is what has come by this moment: the named item standing at its own end, a seat already
+    // free, a moment already past. Its jobs are read from this moment on, as they are in the standing's look from
+    // the moment the wait was given: an item whose earlier run closed and which stands open again with nothing
+    // running is work still to be done, and a wait for it has not come.
+    if wait_come(db, service, part, now, now).await? {
       let said = format!("the answer named {}, which has already come", part.said());
 
       return refused(db, vars, service, ask, &said, now).await;
@@ -1009,7 +1013,10 @@ async fn waited(
   }
 
   service
-    .merge_labels(&[ask.item], &json!({ WAITING_WHY_LABEL: why, WAITING_FOR_LABEL: kept(&named) }))
+    .merge_labels(
+      &[ask.item],
+      &[(WAITING_WHY_LABEL, Some(why.as_str())), (WAITING_FOR_LABEL, kept(&named).as_deref())],
+    )
     .await?;
   carried(db, ask.id, outcome::WAITING, Some(&why), now).await.map_err(|why| why.detail)?;
   println!("queue: item #{} waits, on the supervisor's answer: {why}", ask.item);
@@ -1104,11 +1111,12 @@ fn ended(item: &Value) -> bool {
   matches!(item["state"].as_str(), Some("done") | Some("dropped") | Some("merged"))
 }
 
-/// Whether the item's work is over the other way its `end` comes: a job of it ended at or after `since`, the
-/// moment its wait was given, and no job of it stands open. A job that ended before the wait is no end of work
-/// nobody had yet asked anybody to wait for, and a job still open is no end at all however many of its item's
-/// earlier runs closed — a job handed to another session or relaunched goes on working, and a wait for the item's
-/// work waits with it.
+/// Whether the item's work is over the other way its `end` comes: a job of it ended at or after `since`, and no
+/// job of it stands open. `since` is the moment its wait was given where the standing asks whether the wait has
+/// filled, and the moment the answer is taken where the answer asks whether what it named has come already. A job
+/// that ended before that moment is no end of work nobody had yet asked anybody to wait for, and a job still open
+/// is no end at all however many of its item's earlier runs closed: a job handed to another session or relaunched
+/// goes on working, and a wait for the item's work waits with it.
 async fn job_ended(db: &DatabaseConnection, item: i64, since: i64) -> Result<bool, String> {
   Ok(
     one(
@@ -1162,10 +1170,7 @@ async fn ends_over(
       Ok(false) => {}
       Ok(true) => {
         let cleared = service
-          .merge_labels(
-            &[item.id],
-            &json!({ WAITING_WHY_LABEL: Value::Null, WAITING_FOR_LABEL: Value::Null }),
-          )
+          .merge_labels(&[item.id], &[(WAITING_WHY_LABEL, None), (WAITING_FOR_LABEL, None)])
           .await;
 
         match cleared {
@@ -1234,6 +1239,64 @@ async fn kept_failures(db: &DatabaseConnection, failed: &BTreeMap<i64, String>) 
   }
 
   Ok(())
+}
+
+/// Why the take's look has not run whole at all: the moment it began, and what the last look that could not run
+/// said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stall {
+  /// The moment this cause first stopped a look, in epoch milliseconds.
+  since: i64,
+  /// What the last look that could not run said.
+  said: String,
+}
+
+impl Stall {
+  /// What the last look that could not run said, the sentence the owner is told once the stop has stood.
+  pub fn said(&self) -> &str {
+    &self.said
+  }
+}
+
+/// Where one server's own looks keep their failure, beside the front that runs them. A look that could not run
+/// cannot write the settings rows an item's failure stands in, since the store is often the thing it could not
+/// reach, so the sentence of the whole look has nowhere else to stand (docs/agent-control.md, 「A take that cannot
+/// work an item says so」).
+#[derive(Debug, Default)]
+pub struct Stalls(std::sync::Mutex<Option<Stall>>);
+
+impl Stalls {
+  /// What one look came to. A look that ran lets the stall go. One that could not keeps the moment the cause
+  /// first stopped a look while the sentence is the same, and starts the span again where the cause changed.
+  pub fn noted(&self, outcome: &Result<(), String>, now: i64) {
+    let mut held = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    match outcome {
+      Ok(()) => *held = None,
+      Err(why) if held.as_ref().is_some_and(|stall| stall.said == *why) => {}
+      Err(why) => {
+        *held = Some(Stall {
+          since: now,
+          said: why.clone(),
+        })
+      }
+    }
+  }
+
+  /// The stall as it stands, whether or not it has stood long enough to be told.
+  pub fn held(&self) -> Option<Stall> {
+    self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+  }
+
+  /// What the owner is told of a look that has stood stopped for `take_stall_seconds`: the sentence of the cause,
+  /// so the next step names what to mend. None where a look has run, or where the stop is young enough that one
+  /// restart of what the queue reads tells nobody.
+  pub fn told(&self, now: i64) -> Option<String> {
+    self
+      .held()
+      .filter(|stall| now - stall.since >= QUEUE_IDLE.take_stall_seconds.saturating_mul(1000))
+      .map(|stall| stall.said)
+  }
 }
 
 /// The answer that could not be carried out kept as its item's failure, so the item says so on its row and the
@@ -1512,8 +1575,19 @@ pub async fn retold_now(
 
 /// One look at the take on its own clock: the queue read afresh and every seat given its turn at asking. Answers
 /// and the queue's own changes move the take at once, through the job service's events; this is what catches what
-/// none of them reached, a seat that freed when its last job ended above all.
+/// none of them reached, a seat that freed when its last job ended above all. Whether it ran is noted for the
+/// standing, so a look that has stood stopped is told and never only a line in the log.
 pub async fn look(front: &Arc<Front>) -> Result<(), String> {
+  let outcome = looked(front).await;
+
+  front.take_stall().noted(&outcome, crate::now_ms());
+
+  outcome
+}
+
+/// The look itself: the queue read whole and the take run over it. Anything it cannot read or write is the whole
+/// look's failure, since nothing of it went out from a reading that never came.
+async fn looked(front: &Arc<Front>) -> Result<(), String> {
   let ground = front.ground();
   let vars = ground.vars();
   let Some(service) = JobService::of(vars) else { return Ok(()) };
