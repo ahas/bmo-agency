@@ -62,12 +62,14 @@ pub fn session_agent(data: &Path, name: &str) -> Option<String> {
   (!agent.is_empty()).then(|| agent.to_owned())
 }
 
-/// A job's run as the place it works in is shown to a person: the run's own name, the item it works where
-/// the job holds one, and the seat agent that does its work where the job has one yet, joined as the place's
-/// words join them.
+/// A job's run as the place it works in is shown to a person: the item it works where the job holds one, the
+/// seat agent that does its work where the job has one yet, and the run's own name last, joined as the place's
+/// words join them. A part that is missing is left out and the order of the rest stands: `#721 · coder-01 ·
+/// job-814206`, `#721 · job-814206`, `coder-01 · job-814206`, `job-814206`. Reads look for the item first, which
+/// is what a person hunts for, and the run's name is never the part a label opens with.
 pub fn job_label(run: &str, item: Option<i64>, agent: Option<&str>) -> String {
   let words = &PLACE_WORDS.job_place;
-  let mut parts = vec![run.to_owned()];
+  let mut parts = vec![];
 
   if let Some(item) = item {
     parts.push(fill_marks(&words.item, &[("item", &item.to_string())]));
@@ -77,11 +79,13 @@ pub fn job_label(run: &str, item: Option<i64>, agent: Option<&str>) -> String {
     parts.push(fill_marks(&words.agent, &[("agent", agent)]));
   }
 
+  parts.push(run.to_owned());
+
   parts.join(&words.between)
 }
 
 /// What a thrown-away session's place is shown as by a person reading herdr: the job whose run works in it,
-/// named by its run, its item and the agent that does its work; the place's own name for a place that stands
+/// named by its item, the agent that does its work and its run; the place's own name for a place that stands
 /// for no session, for a run that works for no job, and for a place whose job cannot be read. The name a
 /// place is kept under — its folder, its record, its lock and the key the sweeps read it by — never moves
 /// with this label.
