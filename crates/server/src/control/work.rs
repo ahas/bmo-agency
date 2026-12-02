@@ -1104,17 +1104,6 @@ impl Route for CreateJob {
       }
     }
 
-    // A launch of an item a recommendation stands open for is its decision (docs/agent-control.md, 「A notice's
-    // recommendation is answered with a decision」).
-    if let Err(why) =
-      crate::queue::recommendations::launched(db, item_id, Some(&item_agent.name), Some(&holder), now).await
-    {
-      eprintln!(
-        "job of item #{item_id}: its launch was not written as the recommendation's decision: {}",
-        why.detail
-      );
-    }
-
     run(
       db,
       r#"UPDATE "assignments" SET "state" = 'running', "changed_at" = $1 WHERE "id" = $2"#,

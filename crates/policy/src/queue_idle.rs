@@ -1,5 +1,5 @@
-//! The queue's minute pass (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could
-//! take」).
+//! The queue's minute pass and the ordered take (docs/agent-control.md, 「A free seat asks for the top item of
+//! its place」).
 
 use serde::Deserialize;
 
@@ -8,15 +8,6 @@ use serde::Deserialize;
 pub struct QueueIdle {
   /// How often the queue is looked at, in seconds.
   pub check_seconds: u64,
-  /// How long an agent stays idle before the orderers of the items it could take are told, in seconds.
-  pub launch_seconds: i64,
-  /// What an orderer is told of an idle agent: `{agent}`, `{role}`, `{provider}`, `{model}` and `{items}`.
-  pub agent_idle_order: String,
-  /// One item an idle agent could take, as `{items}` lists it: `{item}` and `{title}`.
-  pub agent_idle_item: String,
-  /// The step the idle agent's notice recommends, the first item it could take launched on it: `{item}`, `{title}`
-  /// and `{agent}`.
-  pub agent_idle_recommended: String,
   /// How many of a draft's brief's first lines the supervisor is told.
   pub draft_brief_lines: usize,
   /// The most characters of those lines the supervisor is told.
@@ -35,10 +26,19 @@ pub struct QueueIdle {
   pub room_wait_seconds: i64,
   /// What its orderer is told: `{item}`, `{title}`, `{minutes}` and `{why}`, the reason as the standing says it.
   pub room_order: String,
-  /// How long after an idle agent's notice its recommendation's decision falls due, in seconds.
-  pub decide_seconds: i64,
-  /// The line under the recommended step saying when its decision falls due: `{at}`, the time of day.
-  pub agent_idle_decide: String,
+  /// How often the ordered take looks at the queue, in seconds: the seats that freed, the answers that came and
+  /// the waits that filled move it, and this is how long a seat waits for its turn at asking otherwise.
+  pub take_seconds: u64,
+  /// How long an open ask stands before the supervisor is told of it again, in seconds.
+  pub ask_again_seconds: i64,
+  /// What the supervisor is told of an ask: `{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`, `{item}`,
+  /// `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{running}`, `{work_order}`, `{limit}`,
+  /// `{waiting}` and `{asked}`.
+  pub ask_order: String,
+  /// One job of the same repository already running, as `{running}` lists it: `{job}`, `{agent}` and `{state}`.
+  pub ask_running_job: String,
+  /// The ask's two answers, as the notice gives them.
+  pub ask_choices: [String; 2],
 }
 
 crate::part!(pub QUEUE_IDLE: QueueIdle = "queue-idle.toml");

@@ -9,11 +9,10 @@ use bmo_agency_client::{
   AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, AddRoad, AddSupervisorAccount,
   AgencyClient, Answer, AssignWorker, Assignment, AssignmentChange, AssignmentState, ClientFailure,
   FILE_ITEM, FallbackMove, FileItem, ItemFiled, ItemFilingAsk, Job, JobReviewAsk, JobReviewed, JobStopAsk,
-  ListSupervisorAccounts, MoveRoad, QUEUE_DECIDE, QueueDecide, QueueDecisionAsk, QueueRecommendation,
-  REVIEW_JOB, ReleaseWorker, RemoveRoad, RemoveSupervisorAccount, ReviewJob, RoadAdd, RoleAgent, RunJob,
-  STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE,
-  SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob, SupervisorAccount,
-  SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
+  ListSupervisorAccounts, MoveRoad, REVIEW_JOB, ReleaseWorker, RemoveRoad, RemoveSupervisorAccount,
+  ReviewJob, RoadAdd, RoleAgent, RunJob, STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST,
+  SUPERVISOR_ACCOUNT_REMOVE, SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob,
+  SupervisorAccount, SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
 };
 use rmcp::model::{
   CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeResult,
@@ -312,25 +311,6 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       }
 
       async move { client.create_jobs(&body).await }
-    },
-  ));
-
-  let decider = agent.map(str::to_owned);
-
-  tools.push(tool::<QueueDecide, QueueRecommendation, _, _>(
-    "queue_decide",
-    QUEUE_DECIDE,
-    "POST /queue/decisions",
-    move |client, decide: QueueDecide| {
-      let ask = QueueDecisionAsk {
-        item: decide.item,
-        decision: decide.decision,
-        why: decide.why,
-        agent: decide.agent,
-        agent_name: decider.clone(),
-      };
-
-      async move { client.create_queue_decisions(&ask).await }
     },
   ));
 

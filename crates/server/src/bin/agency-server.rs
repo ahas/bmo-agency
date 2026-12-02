@@ -155,7 +155,7 @@ async fn serve(args: Args) -> Result<(), String> {
 
   // The session contract over the places stands before any job is launched again, its sessions numbered past
   // every number a process before this one gave (docs/sessions.md, 「A restart hands the session over」).
-  let front = control::Front::new(token, ground.clone())?.with_places(places, watch.clone());
+  let front = Arc::new(control::Front::new(token, ground.clone())?.with_places(places, watch.clone()));
 
   if let Some(sessions) = front.sessions() {
     sessions.number_past_kept().await;
@@ -227,7 +227,7 @@ async fn serve(args: Args) -> Result<(), String> {
     Err(why) => eprintln!("agency: the notices owed: {why}"),
   }
 
-  clocks(&ground);
+  clocks(&ground, front.clone());
   tokio::spawn(agency_server::order_run::clocks::keep_bound(
     ground.db.clone(),
     ground.events.clone(),
@@ -319,7 +319,7 @@ async fn serve(args: Args) -> Result<(), String> {
 // accounts' usage windows read, the queue's reconciliation, the logins' watch on the keepalive pass, the held
 // launch's watch, the node service's pressures listened to, and what finished items left in the workbenches
 // swept.
-fn clocks(ground: &Arc<Ground>) {
+fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
   tokio::spawn(agency_server::run_log::prune::keep(ground.db.clone()));
 
   let gated = ground.clone();
@@ -486,13 +486,34 @@ fn clocks(ground: &Arc<Ground>) {
     .await
   });
 
+  let taking = front.clone();
   let idle = ground.clone();
+
+  // The ordered take looks at the queue on its own short clock, so a seat that freed and the top item of its
+  // place come together in seconds (docs/agent-control.md, 「A free seat asks for the top item of its place」).
+  tokio::spawn(async move {
+    let period = Duration::from_secs(policy::queue_idle::QUEUE_IDLE.take_seconds);
+
+    every("ordered take", period, period, move || {
+      let ground = taking.clone();
+
+      async move {
+        let front = ground.clone();
+
+        if let Err(why) = agency_server::queue::take::look(&front.ground).await {
+          eprintln!("queue: the ordered take did not run: {why}");
+        }
+      }
+    })
+    .await
+  });
 
   tokio::spawn(async move {
     let period = Duration::from_secs(policy::queue_idle::QUEUE_IDLE.check_seconds);
 
     every("queue's minute pass", period, period, move || {
       let ground = idle.clone();
+      let front = taking.clone();
 
       async move {
         agency_server::watches::queue_idle::pass(
@@ -500,6 +521,7 @@ fn clocks(ground: &Arc<Ground>) {
           ground.vars(),
           &ground.peers.gate,
           &ground.roots.data,
+          &front,
         )
         .await
       }

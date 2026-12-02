@@ -24,6 +24,10 @@ pub const NODE_LINK_PREFIX: &str = "node_link:";
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
   pub unusable: BTreeMap<String, String>,
+  /// The agents held back because their engine already serves all of its runs at once, by name. One of these is
+  /// unusable too; it is named apart because it is the one shared cause a seat waits for, and because a seat
+  /// whose engine is full asks for nothing of its own.
+  pub limited: BTreeSet<String>,
   pub registrations: BTreeMap<String, String>,
   /// The registrations on and placed whose health was not read, since no agent's road names them or their
   /// engine gave no answer: what they stand at is not known, so their kept state stands.
@@ -221,9 +225,46 @@ pub async fn read(
     if let Some(why) = why {
       reading.unusable.insert(agent.name.clone(), why);
     }
+
+    if provider == registry::PROVIDER
+      && held.iter().find(|one| one.name == *model).is_some_and(|registration| {
+        most_runs_met(registration, runs.get(model).copied().unwrap_or_default()).is_some()
+      })
+    {
+      reading.limited.insert(agent.name.clone());
+    }
   }
 
   reading
+}
+
+/// What the seat's own engine serves at once, where its road is a registration with a number of its own: the
+/// registration, its ceiling and the runs at work on it now (docs/own-llm.md, 「What a registration holds」).
+pub async fn road_limit(
+  db: &DatabaseConnection,
+  agent: &RoleAgent,
+) -> Result<Option<(String, i64, usize)>, crate::Refusal> {
+  if agent.provider.as_deref() != Some(registry::PROVIDER) {
+    return Ok(None);
+  }
+
+  let Some(model) = agent.model.as_deref() else { return Ok(None) };
+  let Some(registration) = registry::registrations(db)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .find(|one| one.name == model)
+    .filter(|one| one.most_at_once().is_some())
+  else {
+    return Ok(None);
+  };
+  let at_work = crate::order_run::dispatch::runs_at_work_on(db, model).await.unwrap_or_default();
+
+  Ok(Some((
+    registration.name.clone(),
+    registration.most_at_once().unwrap_or_default(),
+    usize::try_from(at_work).unwrap_or_default(),
+  )))
 }
 
 // The agents a registration or a node stands under, named for its notice: the agents whose road is the

@@ -219,6 +219,107 @@ impl JobService {
       .ok_or_else(|| format!("the job service answered {status} to /questions: {read}"))
   }
 
+  /// One item's saved work order; none where the service answers that it holds none.
+  pub async fn work_order(&self, id: i64) -> Result<Option<Value>, String> {
+    self.member(&format!("/items/{id}/work-order")).await
+  }
+
+  /// One item's notes, in key order.
+  pub async fn notes(&self, id: i64) -> Result<Vec<Value>, String> {
+    Ok(
+      self
+        .read(&format!("/items/{id}/notes"), &[])
+        .await?
+        .get("items")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default(),
+    )
+  }
+
+  /// A question taken back by its asker (the job service's docs/api.md, `PATCH /questions/{questionId}` with
+  /// `state` `withdrawn`); a question already answered or gone is left as it stands.
+  pub async fn withdraw(&self, question: i64) {
+    self.change_question(question, &serde_json::json!({ "state": "withdrawn" })).await;
+  }
+
+  /// A question closed `unsent`, told as the asker itself and reaching nobody.
+  pub async fn close_unsent(&self, question: i64) {
+    self.change_question(question, &serde_json::json!({ "state": "unsent" })).await;
+  }
+
+  // One question changed as a merge patch, its failure told and nothing made of it.
+  async fn change_question(&self, question: i64, change: &Value) {
+    let path = format!("/questions/{question}");
+    let asked = crate::transport_road::client(&self.url)
+      .patch(format!("{}{path}", self.url))
+      .bearer_auth(&self.token)
+      .json(change)
+      .send()
+      .await;
+
+    match asked {
+      Ok(answer) if !answer.status().is_success() => {
+        eprintln!("queue: the job service answered {} to {path}", answer.status().as_u16());
+      }
+      Err(why) => eprintln!("queue: {path} was not answered: {why}"),
+      _ => {}
+    }
+  }
+
+  /// The item `item` leased to `holder` for `ttl_ms` (the job service's docs/api.md, `POST /leases`): the lease
+  /// as the service answers it, none where the item is in no state to be leased.
+  pub async fn lease(&self, ask: &Value, said: &str) -> Result<Option<Value>, String> {
+    let answer = crate::transport_road::client(&self.url)
+      .post(format!("{}/leases", self.url))
+      .bearer_auth(&self.token)
+      .json(ask)
+      .bearer_auth(&self.token)
+      .send()
+      .await
+      .map_err(|why| why.to_string())?;
+    let status = answer.status().as_u16();
+
+    if status == 409 || status == 404 || status == 204 {
+      return Ok(None);
+    }
+
+    if status != 201 {
+      return Err(format!("the job service answered {status} to /leases for {said}"));
+    }
+
+    answer.json().await.map(Some).map_err(|why| why.to_string())
+  }
+
+  /// The queue `item` waits in.
+  pub async fn queue_of(&self, item: i64) -> Result<String, String> {
+    Ok(
+      self
+        .item(item)
+        .await?
+        .and_then(|item| item["queueName"].as_str().map(str::to_owned))
+        .unwrap_or_default(),
+    )
+  }
+
+  /// A lease given back, its item open again; its failure told and nothing made of it.
+  pub async fn give_back(&self, lease: i64) {
+    let path = format!("/leases/{lease}");
+    let asked = crate::transport_road::client(&self.url)
+      .delete(format!("{}{path}", self.url))
+      .bearer_auth(&self.token)
+      .send()
+      .await;
+
+    match asked {
+      Ok(answer) if !answer.status().is_success() => {
+        eprintln!("queue: the job service answered {} to {path}", answer.status().as_u16());
+      }
+      Err(why) => eprintln!("queue: {path} was not answered: {why}"),
+      _ => {}
+    }
+  }
+
   /// The orderer of an item as the job service answers it: its own room, else its parent's up the chain,
   /// each parent read by its number; the owner's private room where the chain reaches no room, an item the
   /// service no longer holds, an item already passed, or the policy's depth.

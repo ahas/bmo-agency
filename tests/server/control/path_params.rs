@@ -33,7 +33,7 @@ async fn a_path_segment_is_decoded_once_and_a_bad_escape_is_refused() {
   let ground: Arc<Ground> = Arc::new(seeded(scratch.db(), home.path()).await);
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let app = router(Front::new(TOKEN.to_owned(), ground.clone()).unwrap());
+  let app = router(Arc::new(Front::new(TOKEN.to_owned(), ground.clone()).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
   crate::support::rows::supervisor(scratch.db(), "u-60", &[]).await;

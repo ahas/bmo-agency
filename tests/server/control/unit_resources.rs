@@ -7,6 +7,7 @@
 //! source of it is walked.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 use std::sync::{Arc, Mutex};
 
 use agency_server::control::{Front, router};
@@ -244,7 +245,7 @@ async fn ground(scratch: &Scratch, home: &std::path::Path, address: &str) -> Arc
 async fn front(ground: Arc<Ground>) -> u16 {
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let app = router(Front::new(TOKEN.to_owned(), ground).unwrap());
+  let app = router(Arc::new(Front::new(TOKEN.to_owned(), ground).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 

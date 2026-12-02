@@ -651,7 +651,10 @@ async fn seats_on(
   let on = role.agents.iter().filter(|agent| {
     agent.enabled
       && agent.may_take(held.account.as_deref())
-      && held.agent_wanted.as_deref().map_or(!agent.named_only, |wanted| wanted == agent.name)
+      && held
+        .agent_wanted
+        .as_deref()
+        .map_or(agent.place.is_some(), |wanted| wanted == agent.name)
   });
   let mut seats: Vec<Seat> = vec![];
 

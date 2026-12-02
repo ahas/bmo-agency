@@ -205,7 +205,8 @@ fn given(mut agent: RoleAgent) -> RoleAgent {
   agent.owner_unit = None;
   agent.editable = true;
   agent.label = None;
-  agent.named_only = false;
+  agent.place = None;
+  agent.rest = true;
   agent
 }
 

@@ -1634,6 +1634,9 @@ pub struct QueueReason {
   pub subject: String,
   /// `item`, `agent` for a free agent that is not idle, or `idle` for an idle agent.
   pub kind: String,
+  /// Why it is, as one word a screen has fixed words for: `supervisor-answer`, `seat-wait`,
+  /// `server-concurrency`, `no-seat-of-place` and the rest.
+  pub code: String,
   pub reason: String,
   /// `system`, or `orderer` for the item's `waiting-why` label.
   pub source: String,
@@ -1648,78 +1651,6 @@ pub struct QueueStanding {
   /// When the last pass read it, in epoch milliseconds; null before any pass.
   pub read_at: Option<i64>,
   pub reasons: Vec<QueueReason>,
-}
-
-/// The step an idle agent's notice recommended, and the decision it was answered with.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct QueueRecommendation {
-  pub id: i64,
-  pub item: i64,
-  /// The agent it was recommended on.
-  pub agent: String,
-  /// The room it was told to; null for the owner's private room.
-  pub room: Option<i64>,
-  pub told_at: i64,
-  /// When its decision falls due.
-  pub due_at: i64,
-  /// `start`, `defer`, `other`, `ignored` or `lapsed`; null while it stands open.
-  pub outcome: Option<String>,
-  pub decided_at: Option<i64>,
-  /// The agent the item went to.
-  pub decided_agent: Option<String>,
-  /// Who decided.
-  pub decided_by: Option<String>,
-  pub why: Option<String>,
-}
-
-/// The counts of the recommendations' outcomes over a span, and the latest rows.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct QueueDecisions {
-  /// The start of the span, in epoch milliseconds.
-  pub since: i64,
-  /// One figure for each outcome, and `open` for the rows with none yet.
-  pub counts: std::collections::BTreeMap<String, i64>,
-  pub rows: Vec<QueueRecommendation>,
-}
-
-/// QueueDecide: a decision as the supervisor answers a recommendation, everything but the agent its server was
-/// started for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct QueueDecide {
-  /// The item's number.
-  pub item: i64,
-  /// `start`, `defer` or `other`.
-  pub decision: String,
-  /// Why the item waits; required for `defer`.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub why: Option<String>,
-  /// The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits
-  /// for one, written as its `agent` label so that agent's idle notice lists it once it is free.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub agent: Option<String>,
-}
-
-/// A decision answering the recommendation standing for an item.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct QueueDecisionAsk {
-  /// The item's number.
-  pub item: i64,
-  /// `start`, `defer` or `other`.
-  pub decision: String,
-  /// Why the item waits; required for `defer`.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub why: Option<String>,
-  /// The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits
-  /// for one, written as its `agent` label so that agent's idle notice lists it once it is free.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub agent: Option<String>,
-  /// The agent that decides, where the control token's holder speaks for one.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub agent_name: Option<String>,
 }
 
 /// LaunchRoom:
@@ -4375,9 +4306,12 @@ pub struct RoleAgent {
   pub enabled: bool,
   /// whether the session its last answered run kept is pinged before its cache cools
   pub keeps_cache: bool,
-  /// held for the runs that name it: no launch naming a model and no run naming no agent takes it
+  /// the queue it takes work of its own from, by its name; null for a seat of no place, which asks for nothing and takes only the runs that name it
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub place: Option<String>,
+  /// whether it rests: a resting seat asks for no item of its own, and still takes a run that names it
   #[serde(default)]
-  pub named_only: bool,
+  pub rest: bool,
   /// a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch
   #[serde(default)]
   pub declared: bool,
@@ -4523,8 +4457,12 @@ pub struct RoleAgentChange {
   pub enabled: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub keeps_cache: Option<bool>,
+  /// the queue the seat takes work of its own from; null for a seat of no place
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub place: Option<Option<String>>,
+  /// whether the seat rests: it asks for no item of its own while it does
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub named_only: Option<bool>,
+  pub rest: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub declared: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]

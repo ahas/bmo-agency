@@ -64,7 +64,8 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     advisor: Some(advisor.to_owned()),
     enabled: true,
     keeps_cache: false,
-    named_only: false,
+    place: Some("todo".to_owned()),
+    rest: false,
     declared: false,
     editable: true,
     declared_from: None,
@@ -247,11 +248,13 @@ fn an_agent_held_for_named_runs_is_no_candidate_for_a_model_launch() {
     role: "coder".to_owned(),
     provider: Some("registered".to_owned()),
     owner_account: Some(60),
-    named_only: true,
+    place: None,
+    rest: false,
     ..advised("project-coder", "bong-q38fn", "none")
   };
   let free = agency_server::role_agents::RoleAgent {
-    named_only: false,
+    place: Some("todo".to_owned()),
+    rest: false,
     declared: false,
     editable: true,
     declared_from: None,

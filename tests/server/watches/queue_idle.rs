@@ -17,9 +17,8 @@ use agency_server::queue::settings;
 use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
 use agency_server::watches::queue_idle::{
-  DRAFT_TOLD_PREFIX, Draft, IDLE_OWED, IDLE_SEEN_PREFIX, Open, Standing, approval_instruction, brief_head,
-  catalogue, draft_of, drafts_due, held, idle_agents, idle_instruction, reasons, room_of, tell_idle,
-  unlaunchable,
+  DRAFT_TOLD_PREFIX, Draft, Open, Standing, approval_instruction, brief_head, catalogue, draft_of,
+  drafts_due, held, idle_agents, reasons, room_of, unlaunchable,
 };
 use axum::body::Bytes;
 use axum::extract::State;
@@ -93,7 +92,8 @@ fn agent(name: &str, role: &str, model: &str) -> RoleAgent {
     advisor: None,
     enabled: true,
     keeps_cache: false,
-    named_only: false,
+    place: Some("todo".to_owned()),
+    rest: false,
     declared: false,
     editable: true,
     declared_from: None,
@@ -342,57 +342,6 @@ fn an_idle_agent_s_items_stand_in_the_queue_s_order_and_an_item_naming_no_agent_
 }
 
 #[test]
-fn an_idle_agent_is_told_in_its_orderer_s_room_with_its_road_and_the_room_s_items() {
-  let coder_a = coder("coder-a", "opus");
-  let (first, second) = (for_coder(2265), for_coder(2268));
-  // The room's items were ordered by a supervisor, whose voice the notice takes.
-  let ordered = Orderer {
-    room: Some(-9_000_000_000_003),
-    ordered_by: Some("supervisor-a".to_owned()),
-    ..room(None)
-  };
-  let told = idle_instruction(&coder_a, &[&first, &second], &ordered);
-  let order = told["said"]["order"].as_str().unwrap();
-
-  assert_eq!(
-    (&told["sort"], &told["kind"], &told["room"], &told["agentName"]),
-    (
-      &json!("job"),
-      &json!("agent-idle:coder-a@-9000000000003"),
-      &json!(-9_000_000_000_003_i64),
-      &json!("supervisor-a")
-    )
-  );
-
-  // It recommends the first item it could take, launched on it, under the items.
-  assert!(
-    order.contains(&format!("Recommended: launch #{} ({}) on coder-a.", first.id, first.title)),
-    "{order}"
-  );
-
-  // A room naming none goes to the owner's private room under a kind of its own, so the receiver, which hands it
-  // and a room naming the owner's to one chat, never lets one replace the other.
-  let owner = idle_instruction(&coder_a, &[&first], &room(None));
-
-  assert_eq!(
-    (&owner["room"], &owner["kind"], &owner["agentName"]),
-    (&Value::Null, &json!("agent-idle:coder-a@owner"), &Value::Null),
-    "an orderer naming no supervisor leaves the room's own voice"
-  );
-
-  for word in ["coder-a", "coder", "claude-code/opus", "#2265 (item 2265)", "#2268 (item 2268)"] {
-    assert!(order.contains(word), "{word} in {order}");
-  }
-
-  assert!(order.find("#2265").unwrap() < order.find("#2268").unwrap(), "{order}");
-  assert_no_instruction(order);
-
-  // An item asked in a room names it: its roomId, else the room its scope names.
-  assert_eq!(room_of(&json!({ "scope": "-9000000000003" })), Some(-9_000_000_000_003));
-  assert_eq!(room_of(&json!({ "roomId": 5, "scope": "-7" })), Some(5));
-  assert_eq!(room_of(&json!({ "scope": "" })), None);
-}
-
 #[test]
 fn an_item_whose_assignee_is_no_checkout_is_unlaunchable_and_no_agent_could_take_it() {
   let stuck = Standing {
@@ -702,107 +651,6 @@ fn order_of(peers: &crate::support::peers::Peers, kind: &str) -> String {
 }
 
 // The moment an agent was first seen idle set past the launch seconds, as if it had stayed idle that long.
-async fn idle_since(db: &sea_orm::DatabaseConnection, agent: &str) {
-  let key = format!("{IDLE_SEEN_PREFIX}{agent}");
-  let since = agency_server::now_ms() - QUEUE_IDLE.launch_seconds * 1000 - 1;
-
-  assert!(settings::get(db, &key).await.unwrap().is_some(), "{agent} was seen idle");
-  settings::set(db, &key, &since.to_string()).await.unwrap();
-}
-
-#[tokio::test]
-async fn open_items_that_cannot_go_are_told_once_to_their_orderer_and_a_merged_one_is_no_agent_s() {
-  use crate::support::peers::{item, stand};
-
-  let scratch = Scratch::new().await;
-  let db = scratch.db();
-  let (peers, vars) = stand().await;
-
-  repository(db, "w1", "/checkouts/w1", &[]).await;
-  repository(db, "worker", "/checkouts/worker", &[("host", 1i64.into())]).await;
-  seats(db, job_role(), &[("claude-code", "opus")]).await;
-
-  {
-    let mut held = peers.lock().unwrap();
-
-    held.queues = vec![
-      json!({ "name": "todo", "state": "open", "holds": [] }),
-      json!({ "name": "later", "state": "paused", "holds": [] }),
-      json!({ "name": "aside", "state": "open", "holds": [{ "reason": "deploy" }] }),
-    ];
-    // 90 holds the room; 91 is raised by it and names no checkout, so it goes to `worker`; 92 waits on a paused queue, 93 on one
-    // under a hold; 94 names a repository no checkout is of.
-    held.items.insert(90, item(90, "done", json!({ "scope": "-9000" })));
-    held.items.insert(91, item(91, "open", json!({ "raisedBy": 90 })));
-    held
-      .items
-      .insert(92, item(92, "open", json!({ "queueName": "later", "scope": "-9200" })));
-    held
-      .items
-      .insert(93, item(93, "open", json!({ "queueName": "aside", "labels": { "raised-by": "90" } })));
-    held
-      .items
-      .insert(94, item(94, "open", json!({ "assigneeName": "nowhere", "scope": "-9400" })));
-    // 95 and 96 merged their commits and wait for their repository's deployment, one on the free checkout's
-    // queue and one on the paused queue: neither is work to take.
-    held.items.insert(
-      95,
-      item(
-        95,
-        "open",
-        json!({ "labels": { "close-phase": "waiting-batch", "close-commit": "abc" }, "scope": "-9500" }),
-      ),
-    );
-    held.items.insert(
-      96,
-      item(
-        96,
-        "open",
-        json!({ "queueName": "later", "labels": { "close-phase": "waiting-live" }, "scope": "-9600" }),
-      ),
-    );
-  }
-
-  pass(db, &vars).await.unwrap();
-  idle_since(db, &format!("{}-01", job_role())).await;
-  pass(db, &vars).await.unwrap();
-  pass(db, &vars).await.unwrap();
-
-  let told: BTreeMap<String, Value> = kinds(&peers).into_iter().collect();
-  let agent_idle = format!("{IDLE_OWED}{}-01@-9000", job_role());
-
-  assert_eq!(kinds(&peers).len(), 4, "each told once: {:?}", kinds(&peers));
-  assert_eq!(
-    told,
-    BTreeMap::from([
-      ("item-queue-paused:92".to_owned(), json!(-9200)),
-      ("item-queue-paused:93".to_owned(), json!(-9000)),
-      ("item-unlaunchable:94".to_owned(), json!(-9400)),
-      (agent_idle.clone(), json!(-9000)),
-    ]),
-    "each in its orderer's room, a derived item's in its parent's"
-  );
-
-  // What the notice tells is its data, above its next step and the queue's standing, which lists every item.
-  let order = order_of(&peers, &agent_idle);
-  let order = order.split("\nNext: ").next().unwrap_or(&order).to_owned();
-
-  assert!(
-    order.contains("#91") && !order.contains("#95"),
-    "a merged item is no work to take: {order}"
-  );
-
-  // The paused queue opens: the item's mark let go; the queue paused again tells it again.
-  peers.lock().unwrap().queues[1]["state"] = json!("open");
-  pass(db, &vars).await.unwrap();
-  assert!(agency_server::queue::settings::get(db, "queue_paused_told:92").await.unwrap().is_none());
-  peers.lock().unwrap().queues[1]["state"] = json!("paused");
-  pass(db, &vars).await.unwrap();
-
-  let again = kinds(&peers).into_iter().filter(|(kind, _)| kind == "item-queue-paused:92").count();
-
-  assert_eq!(again, 2, "a transition that comes again is told again");
-}
 
 #[tokio::test]
 async fn an_item_whose_agent_label_was_refused_is_told_once_for_that_label() {
@@ -1129,177 +977,10 @@ fn switched_off() -> Value {
 }
 
 // The agent-idle instructions the stand-in was handed, in order.
-fn idle_told(peers: &crate::support::peers::Peers) -> Vec<Value> {
-  peers
-    .lock()
-    .unwrap()
-    .instructed()
-    .into_iter()
-    .filter(|body| body["kind"].as_str().is_some_and(|kind| kind.starts_with(IDLE_OWED)))
-    .collect()
-}
-
-#[tokio::test]
-async fn an_idle_agent_is_told_to_each_room_after_its_launch_seconds_again_for_a_new_item_and_withdrawn_once_busy()
- {
-  use crate::support::peers::{item, stand};
-
-  let scratch = Scratch::new().await;
-  let db = scratch.db();
-  let (peers, vars) = stand().await;
-  let role = job_role();
-  let agent = format!("{role}-01");
-
-  repository(db, "worker", "/checkouts/worker", &[("host", 1i64.into())]).await;
-  seats(db, role, &[("claude-code", "opus")]).await;
-
-  {
-    let mut held = peers.lock().unwrap();
-
-    held.queues = vec![json!({ "name": "todo", "state": "open", "holds": [] })];
-    held.items.insert(91, item(91, "open", json!({ "scope": "-9100" })));
-    held.items.insert(92, item(92, "open", json!({ "scope": "-9200" })));
-    held
-      .items
-      .insert(93, item(93, "open", json!({ "scope": "-9100", "noticesOff": switched_off() })));
-    held.items.insert(94, item(94, "open", json!({ "scope": "-9100", "noticesOff": null })));
-  }
-
-  pass(db, &vars).await.unwrap();
-  assert!(idle_told(&peers).is_empty(), "first seen idle, nothing owed yet");
-
-  idle_since(db, &agent).await;
-  pass(db, &vars).await.unwrap();
-
-  let told = idle_told(&peers);
-  let by_room: BTreeMap<String, String> = told
-    .iter()
-    .map(|body| (body["room"].to_string(), body["said"]["order"].as_str().unwrap().to_owned()))
-    .collect();
-
-  assert_eq!(told.len(), 2, "one instruction a room: {told:?}");
-  assert!(
-    told
-      .iter()
-      .all(|body| body["kind"] == format!("{IDLE_OWED}{agent}@{}", body["room"]) && body["sort"] == "job"),
-    "{told:?}"
-  );
-  assert_eq!(by_room.keys().collect::<Vec<_>>(), ["-9100", "-9200"]);
-
-  let first = &by_room["-9100"];
-
-  for word in [agent.as_str(), role, "claude-code/opus", "#91 (item 91)", "#94 (item 94)"] {
-    assert!(first.contains(word), "{word} in {first}");
-  }
-
-  // What the notice tells is its data, above its next step and the queue's standing, which lists every item.
-  let data = |order: &str| order.split("\nNext: ").next().unwrap_or(order).to_owned();
-
-  assert!(
-    !data(first).contains("#93"),
-    "an item whose notices are switched off is left out: {first}"
-  );
-  assert!(data(&by_room["-9200"]).contains("#92") && !data(&by_room["-9200"]).contains("#91"));
-
-  pass(db, &vars).await.unwrap();
-  assert_eq!(idle_told(&peers).len(), 2, "nothing changed, nothing told");
-
-  // A new item it could take in a room owes that room's notice again.
-  peers.lock().unwrap().items.insert(95, item(95, "open", json!({ "scope": "-9100" })));
-  pass(db, &vars).await.unwrap();
-
-  let told = idle_told(&peers);
-
-  assert_eq!(told.len(), 3, "{told:?}");
-  assert_eq!(told[2]["room"], json!(-9100));
-  assert!(told[2]["said"]["order"].as_str().unwrap().contains("#95"), "{told:?}");
-
-  // It carries a run: the notices kept are withdrawn and its mark let go; busy, it is told nothing.
-  let kept: Vec<String> = agency_server::outbox::owed(db, IDLE_OWED).await.unwrap().into_keys().collect();
-
-  assert_eq!(kept, [format!("{agent}@-9100"), format!("{agent}@-9200")]);
-  scratch
-    .run(
-      r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
-           "started_at", "prompt", "item_agent")
-         VALUES (91, 1, 'runner', 1, 'worker', 'running', 1000, 'the work', $1)"#,
-      vec![agent.clone().into()],
-    )
-    .await;
-  pass(db, &vars).await.unwrap();
-
-  let withdrawn: BTreeSet<String> = peers.lock().unwrap().withdrawn().into_iter().collect();
-
-  assert!(
-    withdrawn.is_superset(&BTreeSet::from(["2".to_owned(), "3".to_owned()])),
-    "{withdrawn:?}"
-  );
-  assert!(agency_server::outbox::owed(db, IDLE_OWED).await.unwrap().is_empty());
-  assert_eq!(settings::get(db, &format!("{IDLE_SEEN_PREFIX}{agent}")).await.unwrap(), None);
-
-  pass(db, &vars).await.unwrap();
-  assert_eq!(idle_told(&peers).len(), 3, "a working agent is told nothing");
-  assert_eq!(settings::get(db, &format!("{IDLE_SEEN_PREFIX}{agent}")).await.unwrap(), None);
-}
 
 // The recommended step is owed on the carrying read again at the moment it is sent: the standing the pass held
 // can call an agent idle while a job has meanwhile come to stand at work on it, and a notice is then owed nothing
 // (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could take」).
-#[tokio::test]
-async fn an_idle_notice_recommends_only_an_agent_the_launch_reads_as_free_at_the_moment_it_is_owed() {
-  let scratch = Scratch::new().await;
-  let db = scratch.db();
-
-  // A receiver stands, so a notice would be owed; no job service, so each open item's orderer is its own room.
-  let mut vars = BTreeMap::new();
-  vars.insert("BMO_RECEIVER_URL".to_owned(), "http://127.0.0.1:1".to_owned());
-  vars.insert("BMO_RECEIVER_TOKEN".to_owned(), "receiver-token".to_owned());
-
-  let standing = Standing {
-    agents: vec![coder("coder-a", "opus")],
-    roles: vec!["coder".to_owned()],
-    open: vec![for_coder(50)],
-    free: vec!["w1".to_owned()],
-    known: vec!["w1".to_owned()],
-    ..Standing::default()
-  };
-
-  // The agent is first seen idle: the marker is set, and nothing is owed inside the launch seconds.
-  tell_idle(db, &vars, &standing, agency_server::now_ms()).await.unwrap();
-  assert!(
-    agency_server::outbox::owed(db, IDLE_OWED).await.unwrap().is_empty(),
-    "too soon to recommend"
-  );
-
-  idle_since(db, "coder-a").await;
-
-  // It has now stood idle past the launch seconds, carrying nothing: the step is owed.
-  tell_idle(db, &vars, &standing, agency_server::now_ms()).await.unwrap();
-
-  assert_eq!(
-    agency_server::outbox::owed(db, IDLE_OWED).await.unwrap().len(),
-    1,
-    "an idle agent that carries nothing is owed its recommendation"
-  );
-
-  // A job has come to stand at work on the agent since the standing was read: the standing still lists it idle,
-  // but the fresh read at the moment the step is owed finds it busy — the agent a launch would refuse
-  // `agent-busy` — so the owed notice is let go and none stands.
-  scratch
-    .run(
-      r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
-           "started_at", "prompt", "item_agent")
-         VALUES (49, 1, 'runner', 1, 'w1', 'running', 1000, 'the work', 'coder-a')"#,
-      vec![],
-    )
-    .await;
-  tell_idle(db, &vars, &standing, agency_server::now_ms()).await.unwrap();
-
-  assert!(
-    agency_server::outbox::owed(db, IDLE_OWED).await.unwrap().is_empty(),
-    "the agent the launch reads as busy is owed no recommendation"
-  );
-}
 
 #[tokio::test]
 async fn an_item_whose_notices_are_switched_off_is_owed_no_notice_of_its_standing() {

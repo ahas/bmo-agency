@@ -56,7 +56,7 @@ async fn a_call_reaching_a_draining_front_is_refused_stopping_with_when_to_ask_a
   let ground: Arc<Ground> = Arc::new(seeded(scratch.db(), home.path()).await);
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let app = router(Front::new(TOKEN.to_owned(), ground.clone()).unwrap());
+  let app = router(Arc::new(Front::new(TOKEN.to_owned(), ground.clone()).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
   ground.drain.begin();
@@ -83,7 +83,7 @@ async fn the_quiet_route_answers_the_server_quiet_where_it_carries_nothing() {
   let ground: Arc<Ground> = Arc::new(seeded(scratch.db(), home.path()).await);
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let app = router(Front::new(TOKEN.to_owned(), ground).unwrap());
+  let app = router(Arc::new(Front::new(TOKEN.to_owned(), ground).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 

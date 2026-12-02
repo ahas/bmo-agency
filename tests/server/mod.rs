@@ -228,7 +228,6 @@ mod queue {
   mod leftovers;
   mod orderer;
   mod paths;
-  mod recommendations;
   mod reconcile;
   mod routes;
   mod settings;

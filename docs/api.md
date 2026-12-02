@@ -563,7 +563,9 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   narrowed to one role's by `role` and to one owner's by `ownerAccount`, `unit` and `unitSubtree` (「Who a
   caller acts for」); each is its row (`docs/role-agents.md`, 「What an agent row holds」):
   `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
-  `keepsCache`, `namedOnly` (held for the runs that name it alone, `docs/role-agents.md`), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `addedAt`, `followsAsker`, true or false
+  `keepsCache`, `place` (the one queue the seat takes work of its own from, or null for a seat of no place, which
+  takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
+  asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now, `busy`, whether it takes no other run now as a launch reads it, a
@@ -772,7 +774,7 @@ home node, read from the role's own configuration (`docs/role-agents.md`, 「Whi
 is the agent the start names as `agent` (`agentName`), by its key, and that agent's own road is then walked
 alone and never left for another; where the start names no agent, the role's own order is walked, the roads of
 its agents carrying no run first, and the seat is the agent the road the run goes out on was taken from, never
-one held for the runs that name it (`namedOnly`). Such a run asks no place in the role's line and binds no
+a seat of no place, which takes only the runs that name it. Such a run asks no place in the role's line and binds no
 lease: it is counted against no cap and makes no agent busy, and what bounds it is its road and the cards the
 arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The cap」; `docs/role-agents.md`,
 「When an agent is busy」; `docs/own-llm.md`, 「An engine the arbiter stands」).
@@ -2917,33 +2919,20 @@ service.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/queue/standing` | The queue as the last minute pass read it, each subject with why it does not start. |
-| GET | `/queue/decisions` | The counts of the recommendations' outcomes over a span, and the latest rows. |
-| POST | `/queue/decisions` | Answer the recommendation standing for an item with a decision. |
+| GET | `/queue/standing` | The queue as the last look at it read it, each subject with why it does not start. |
 
-`GET /queue/standing` answers `readAt`, the epoch milliseconds the pass read it at, or null before any pass, and
+`GET /queue/standing` answers `readAt`, the epoch milliseconds the look read it at, or null before any look, and
 `reasons`, every row of the store's `queue_reasons` by kind and subject: `subject` (`item:<number>` or
-`agent:<name>`), `kind` (`item`, `agent` for a free agent that is not idle, or `idle` for an idle agent), `reason`,
-`source` (`system` or `orderer`) and `since` (`docs/agent-control.md`, 「Every queue notice carries the queue's
-standing」).
+`agent:<name>`), `kind` (`item`, `agent` for a free agent that is not idle, or `idle` for an idle agent), `code`,
+`reason`, `source` (`system` or `orderer`) and `since` (`docs/agent-control.md`, 「Every queue notice carries the
+queue's standing」).
 
-`POST /queue/decisions` takes `item`, the item's number, `decision`, one of `start`, `defer` and `other`, `why`,
-required for `defer`, and `agent`, required for `other`, the agent the item goes to instead, and for a `defer` the
-agent the item waits for, where it waits for one. It answers 200 with
-the recommendation's row as it now stands: `id`, `item`, `agent`, `room`, `toldAt`, `dueAt`, `outcome`,
-`decidedAt`, `decidedAgent`, `decidedBy` and `why`. A `defer` writes `why` as the item's `waiting-why` label in the
-job service, and the `agent` it names as its `agent` label, refused 502 `job-service-unreached` where that write fails, the decision then unwritten. Refused 404
-`no-recommendation` where no recommendation stands open for the item, 400 with `field` for a decision of none of
-the three, a `defer` with no `why` or an `other` with no `agent`, and 400 `agent-unknown` for an `agent` the store
-holds none of or holds switched off. `decidedBy` is the caller (「Who a caller acts for」). A launch through `POST /jobs` of an item a
-recommendation stands open for writes its decision itself: `start` where it names the recommended agent or none,
-`other` with the agent otherwise (`docs/agent-control.md`, 「A notice's recommendation is answered with a
-decision」).
-
-`GET /queue/decisions` takes `since`, epoch milliseconds, the start of the span over the rows' `toldAt`, the last
-seven days where it names none, and `limit`, the latest rows answered, 50 by default and at most 500. It answers
-`since`, `counts`, one figure for each outcome (`start`, `defer`, `other`, `ignored`, `lapsed`) and `open`, the rows
-with none yet, and `rows`, the latest rows in the shape above, newest first.
+`code` is the reason as one word, for a screen that has fixed words for it: `supervisor-answer`, an item an open
+ask holds; `seat-wait`, an item whose `wait` answer has not come; `server-concurrency`, a seat or a job held
+because its engine serves all of its runs at once; `no-seat-of-place`, an item whose place holds no seat of its
+role and model; and, beside these, `paused`, `unlaunchable`, `no_host`, `role_unknown`, `agent_refused`,
+`no_checkout`, `could_start`, `agents_unusable`, `agents_busy`, `unusable`, `idle-for` and `nothing-to-take`. A
+consumer never matches on `reason`, whose words are agency's sentence, and always on `code`.
 
 ### session-work and session-loads
 

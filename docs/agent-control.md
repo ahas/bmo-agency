@@ -3618,54 +3618,77 @@ them run a browser, and whose a place is.
 - **The start of a work order is held the same way;** the stages its runner launches after it are
   the runner's own.
 
-### An idle agent is told to the orderers of the items it could take
+### A free seat asks for the top item of its place
 
-- **An agent is idle where it could be given an item now and is given none.** Every minute agency reads the
-  job service's items waiting for a lease (its `GET /items`, `state` `open`) and its queues (`GET /queues`),
-  beside its own jobs and agents. An item stands open only once an approver approved it or it was raised with
-  one of the job service's unattended labels, a pull request's review among them, so its state is the whole of
-  whether it may be launched. An agent is idle where all of these hold:
-  - it is switched on, a seat the deployment's own launch may take — of no account or of the administrator's
-    account (`docs/role-agents.md`, 「Which agent a run takes」) — and its road names a provider and a model;
-  - it can be used now (「An agent that cannot be used now」 below): nothing the system knows of keeps a run of
-    it from going out;
-  - it is free: no job naming it stands `starting` or `running` and no slot request is let in on it, a job
-    standing in the machine's turn or with its item's commit merged aside, read as the launch reads it
-    (`docs/role-agents.md`, 「When an agent is busy」);
-    a role's cap is the number of its agents switched on, so a free agent always finds a slot of its role;
-  - one open item at least could go on it: its queue is open and holds nothing, it has a checkout to go to —
-    every repository on this machine and host work always have one while no launch is held for the machine's
-    room (`docs/worker-slots.md`, 「A checkout for every launch」), and a repository whose base stands on a work
-    node has one where a checkout of it is free as `POST /assignments` reads it (no `held` or `running`
-    assignment and no job at work holds it, `docs/api.md`, 「assignments and jobs」) — and its `agent` label names this agent,
-    whatever its role, since the job runs as its agent's; or it names no agent, its role is the agent's, and its
-    `model` label names a model the agent's road runs or none (`docs/repositories.md`, 「An agent an item
-    names」).
-  An item a job of agency's is still at work on, an item whose close merged its commit (its label
-  `close-phase` reading `waiting-batch` or an older close's `waiting-live`), and an item whose notices are
-  switched off (「An item's notices switched off」) is no item an agent could take here.
-- **Each idle agent is told to the orderer of every item it could take, once for each stretch.** Agency keeps
-  when it first saw the agent idle; once it has stayed idle for the launch seconds (`policy/queue-idle.toml`,
-  `launch_seconds`, a minute), it queues one instruction for each room the orderers of those items stand in,
-  under the kind `agent-idle:<agent>@<room>`, `owner` standing for a room the orderer names none of, so two
-  rooms the receiver hands to one chat never replace each other's notice: the agent's name, role, provider and
-  model, and the items of that room
-  it could take, each by number and title in the queue's order (the highest priority, then the earliest place,
-  then the lowest number), and under them the step it recommends, the first of them launched on the agent
-  (`agent_idle_recommended`), with when its decision falls due (「A notice's recommendation is answered with a
-  decision」). The notice is kept while the agent stays idle and withdrawn once it is not; it is owed again
-  where the items of that room it could take change, so a room hears of an item that came to wait, and once a
-  later stretch begins. A deployment that names no job service or no receiver tells nothing.
-- **The recommended step is owed on the carrying read again at the moment it is sent.** The standing the minute
-  pass read can be seconds old, and a job's machine's-turn mark or a slot request can turn within them, so an
-  agent the pass saw idle can stand busy by the time its step goes out. Before each idle agent's recommended step
-  is owed, what that agent carries is read once more, exactly as a launch reads it (`docs/role-agents.md`,
-  「When an agent is busy」). An agent that this fresh reading finds carrying a run at work — the agent a launch
-  would refuse `agent-busy` — is owed no notice, and any notice or recommendation owed to it is let go as if the
-  agent had stopped being idle this moment. The queue never sends a notice recommending a launch it itself refuses.
-- **The idle agent's notice is how a job starts.** Agency never starts an item by itself: the orderer launches
-  it once this notice tells it an agent is free to take it. A launch while the agent is busy is refused
-  `agent-busy` (`docs/repositories.md`, 「An agent an item names」).
+- **The queue's order is its priority.** A seat of a place takes the top open item of that place it could
+  take, the order being the job service's own: the highest priority, then the earliest place, then the lowest
+  number. Nothing is launched because a seat is free: the seat asks first, and the supervisor answers.
+- **A seat asks where all of these hold.** It is switched on, a seat the deployment's own launch may take (of
+  no account or of the administrator's), and its road names a provider and a model; it can be used now
+  (「An agent that cannot be used now」 below) and is not held back by its engine serving all of its runs at once
+  (「A seat whose engine is full asks for nothing」); it is free, carrying no run at work, read as the launch
+  reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not at rest
+  (`docs/role-agents.md`, 「The place a seat belongs to」 and 「A seat at rest」); and it holds no ask already. An
+  item it could take stands open (approved, or raised with an unattended label), its queue is open and holds
+  nothing, it has a checkout to go to, and it is the seat's: the item's place is the seat's place, and its
+  `agent`, `role` and `model` labels admit the seat (`docs/repositories.md`, 「An agent an item names」). What a
+  job of agency's is at work on, what its close merged and only waits to go live, and what has its notices
+  switched off are no items to ask for.
+- **The ask is a question of the job service, put in the seat's name.** `askerName` is the seat, `itemId` the
+  item, `addressee` the supervisor and `supervisorOnly` true, so it never stands before a person; it carries
+  the two choices `start` and `wait`, and no recommendation, because whether the work may start is the
+  supervisor's judgement and not a default. `toldByAsker` is true: the notice is agency's to put, so it can see
+  the failure and close the question `unsent`. One seat holds one ask and one item stands one ask, so an item is
+  asked about once however many seats could take it; the seat asks nothing else while its ask stands open, and
+  the next seat asks when that one closes.
+- **What an ask carries.** The supervisor judges what may run alongside what, by repository and by the nature of
+  the work, from the ask's own words: the seat, its role, provider and model and the place it belongs to; the
+  item, its number, title, priority, place and who asked for it; its repository, and the jobs of that repository
+  running now with the seat each runs on; the item's `role`, `model` and `agent` labels; whether the item has a
+  saved work order and how many steps it holds; how many runs at once its engine's registration serves and how
+  many are at work; and what the item already waits for. Nothing of it is a list of every item the seat could
+  take: the seat asks about one.
+- **The ask is told once and replaced, never added to.** Its notice stands in the orderer's room under the kind
+  `queue-ask:<item>@<seat>` and is kept while the ask is open. Where the supervisor has not answered, the job
+  service's question wait returns the question to the same supervisor and tells `question.due`; the notice is put
+  again only past `ask_again_seconds` (`policy/queue-idle.toml`, ten minutes), in place of the one not yet read,
+  so a supervisor inside one long turn is told once and not every minute. An ask whose item was taken, changed
+  state or was put on hold, or whose seat no longer belongs to that place, is taken back: its question is
+  withdrawn, its notice with it, and the seat asks the next item.
+- **`start` is carried out by the agency, at once.** It reads the item, its notes, its labels and its saved work
+  order from the job service itself, so a job the queue took starts on the same thing a job handed over by hand
+  starts on, and takes the three steps a launch has always taken in that order: the item's lease in the job
+  service, held for the item's `assigneeName` where it names one, since only such a holder may lease such an
+  item; then `POST /assignments`, which lends the lowest free support checkout of that repository, preferring the
+  seat's own last slot of it so its prompt prefix stays warm (`docs/worker-slots.md`, 「A checkout for every
+  launch」); then `POST /jobs`, with the item's `agent` label set to the seat, so the run goes out on that seat
+  alone. These three calls are the agency's own boundary calls, made on its control token, so a launch the queue
+  took is judged and written exactly as one a person handed over. Where they refuse, the ask records the sentence
+  and tells it once to the orderer; the item keeps its place in the order and is asked about again.
+- **`wait` needs a reason and names what it waits for, as data.** The reason goes on the item as its
+  `waiting-why` label and what it waits for as its `waiting-for` label, a list of parts: `#<number>` for that
+  item's end, `#<number>:deploy` for its going live, `@<seat>` for that seat freeing, and epoch milliseconds for
+  a moment. Several named means all of them. Where nothing is named, the wait ends when a job of the item's
+  repository, or of the seat its `agent` label names, ends. An item's end is its standing `done`, `dropped` or
+  `merged`, or a job of it having ended, whichever comes first; its going live is its commit no longer waiting for
+  its repository's batch deployment. Until every part has come no seat asks about the item, so one answer spares
+  the same question from every seat; the moment they have come the agency takes both labels off and the item is
+  asked about again in its place in the order. A `waiting-why` written by hand with no `waiting-for` is read as a
+  wait that names nothing. A `wait` naming a thing that has already come, or an item the job service does not
+  hold, is refused with the sentence that says so and the item is asked about again, so an answer never loops. A
+  wait whose named thing can never come any more, its item dropped or its seat removed, has come.
+- **`wait` never takes the item off the queue, and answers never move to a person.** A supervisor who wants the
+  item on another seat answers `wait` and launches it there by name himself: a launch naming its agent is the old
+  road and stands. `wait` asks nothing to be held; putting an item on hold stays the owner's act.
+- **The agency starts a job on an answer, or on a name, and on nothing else.** It never launches an item because
+  a seat is free: the ask is the gate and the supervisor's `start` is the leave (`docs/role-agents.md`, 「Which
+  agent a run takes」).
+- **The take runs on a clock of its own** (`policy/queue-idle.toml`, `take_seconds`) and on the job service's
+  events, so a seat that freed and the top item of its place come together in seconds; an answer launches in the
+  seconds the answer takes. The minute pass reads the queue whole and catches what no event reached.
+- **Judgement is not in the code.** Which seat may take which item, how the seats of an engine that serves two at
+  once are shared, and what work is never given to which seat are the supervisor's, applied in the answer. The
+  code knows the order, the conditions above, and nothing else.
 
 ### An agent that cannot be used now
 
@@ -3710,27 +3733,24 @@ them run a browser, and whose a place is.
   reason as `item-waits-for-room`, with the reason and its agents. The mark is the reason's kind, kept as the
   settings row `queue_room_told:<item>`, and let go once the item starts or stands under another reason.
 
-### A notice's recommendation is answered with a decision
+### A seat whose engine is full asks for nothing
 
-- **An idle agent's notice carries the step the system recommends, and a decision is owed on it.** Each item an
-  `agent-idle` notice recommends, the first it lists, is kept as a row of the store's `queue_recommendations`:
-  the item, the agent, the room it was told to, when it was told and when its decision falls due, `decide_seconds`
-  (`policy/queue-idle.toml`, ten minutes) after it was told. One row stands for an item and an agent while the
-  recommendation holds; a notice telling the same recommendation again keeps it.
-- **The orderer answers with one of three decisions** through `POST /queue/decisions` (`docs/api.md`, 「queue」),
-  the agency tool `queue_decide`: `start`, the item launched on the recommended agent; `defer`, with a reason that
-  is required and written as the item's `waiting-why` label in the job service, so the queue's standing says it
-  from then on, and, where it waits for one agent, that agent, written as its `agent` label, so the agent's idle
-  notice lists it once that agent is free and the deferral's end comes back to its orderer; or `other`, naming the agent the item goes to instead, one agency holds and has switched on. A launch through
-  `POST /jobs` of an item a recommendation stands for is its decision itself, `start` on the recommended agent and
-  `other` on any other, so a supervisor that launches at once needs no second call.
-- **A deferral holds its item, never its agent.** An item that waits on another item's deployment or end is
-  deferred alone, and the agent takes the next item it could take that can start now; the notice's words say so,
-  so an agent is not left idle while an item it could take waits.
-- **No decision by its due time is counted as ignored,** and nothing is run for it: the owner keeps the
-  recommended step a notice, never an action the system takes by itself. The row is marked `ignored` with the
-  time; a recommendation let go before its due time, its agent no longer idle or the item gone, is marked
-  `lapsed`. `GET /queue/decisions` answers the counts by outcome over a span and the latest rows, for measurement.
+- **An engine's own ceiling is one shared cause, named as itself.** A registered model holds how many runs its
+  engine serves at once (`docs/own-llm.md`, 「What a registration holds」), counted over the global place and every
+  project together, since one engine is one thing whatever seat reaches it. A seat whose road runs a model with
+  all of those runs at work asks for nothing of its own: asking would spend the supervisor's answer on a launch
+  that cannot go out, and would hold an engine slot reserved for a seat with no room on it. The queue's standing
+  names the reason as `server-concurrency`, and a screen whose wording is fixed says 서버 동접 한계 도달 (the web's
+  WORDING).
+- **A job already going that meets the ceiling waits, and keeps everything.** It is not failed, not sent back and
+  not moved to another model: one job never changes the road it was launched on. It holds its lease, its
+  checkout, its assignment and its session, and its `heldFor` carries the server's concurrency as its reason; the
+  one that has waited longest goes first when a slot frees, and the gateway's own queue keeps the order of the
+  requests it holds past the ceiling. Where the engine refuses a call itself, a refusal read as the runs at once
+  being met is the same reason; every other refusal stays what it was, the road blocked for use or for the
+  provider being down.
+- **A named launch still goes, and stands in the same line.** A run that names the seat is launched while its
+  engine is full and waits for a slot like any other.
 
 ### A label agency does not hold is refused as it is set
 

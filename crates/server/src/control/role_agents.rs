@@ -294,8 +294,14 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.declared = declared.as_bool().ok_or_else(|| unprocessable("declared: true or false."))?;
   }
 
-  if let Some(named_only) = body.get("namedOnly") {
-    agent.named_only = named_only.as_bool().ok_or_else(|| unprocessable("namedOnly: true or false."))?;
+  // The place it takes work of its own from: one queue's name, or null for a seat of no place, which asks for
+  // nothing and takes only the runs that name it (docs/role-agents.md, 「The place a seat belongs to」).
+  if let Some(place) = body.get("place") {
+    agent.place = text(place, "place")?;
+  }
+
+  if let Some(rest) = body.get("rest") {
+    agent.rest = rest.as_bool().ok_or_else(|| unprocessable("rest: true or false."))?;
   }
 
   // Whether a run a supervisor asks of it goes out on that supervisor's road, its own road standing where none
@@ -603,7 +609,8 @@ impl Route for RoleAgentCreate {
       advisor: None,
       enabled: true,
       keeps_cache: false,
-      named_only: false,
+      place: Some(crate::queue::take::GLOBAL_PLACE.to_owned()),
+      rest: true,
       declared: false,
       editable: true,
       declared_from: None,

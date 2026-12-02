@@ -302,15 +302,6 @@ pub struct ListRoadBlocksQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ListQueueDecisionsQuery {
-  #[serde(skip_serializing_if = "Option::is_none")]
-  pub since: Option<i64>,
-  #[serde(skip_serializing_if = "Option::is_none")]
-  pub limit: Option<i64>,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ListAccountsQuery {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub provider: Option<String>,
@@ -820,16 +811,6 @@ impl AgencyClient {
   /// `GET /queue/standing`: The queue as the last minute pass read it, each subject with why it does not start.
   pub async fn get_queue_standing(&self) -> Answer<QueueStanding> {
     Self::answered(self.request(Method::GET, &["queue", "standing"])).await
-  }
-
-  /// `GET /queue/decisions`: The counts of the recommendations' outcomes over a span, and the latest rows.
-  pub async fn list_queue_decisions(&self, query: &ListQueueDecisionsQuery) -> Answer<QueueDecisions> {
-    Self::answered(self.request(Method::GET, &["queue", "decisions"]).query(query)).await
-  }
-
-  /// `POST /queue/decisions`: Answer the recommendation standing for an item with a decision.
-  pub async fn create_queue_decisions(&self, body: &QueueDecisionAsk) -> Answer<QueueRecommendation> {
-    Self::answered(self.request(Method::POST, &["queue", "decisions"]).json(body)).await
   }
 
   /// `GET /accounts`: Accounts: held, home, usage window, rest.

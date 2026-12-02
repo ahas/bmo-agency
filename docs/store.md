@@ -96,7 +96,8 @@ seeds. The other crates and the server reach the store only through it.
   - the roles' agents: `role_agents`, one row a seat of a role — its name (its key), its label or none, its role, the account whose seat it
     is or none, its roads in order (`roads`, a JSON list, each a provider, the account where the provider holds
     logins, a model, and the effort, thinking, answer ceiling and advisor there; empty where it holds none),
-    whether it is switched on, whether it is held for the runs that name it alone (`named_only`), whether it is a
+    whether it is switched on, the one queue it takes work of its own from (`place`, null for a seat of no place,
+    which takes only the runs that name it) and whether it rests (`rest`, docs/role-agents.md, 「A seat at rest」), whether it is a
     declaration rather than a seat (`declared`), filed then under the unit declaring it or none for the platform's,
     whether the people given an agent of it may change that agent (`editable`), the declaration a seat was given of
     or none (`declared_from`),
@@ -210,7 +211,7 @@ seeds. The other crates and the server reach the store only through it.
     (`item:<number>`) or a free agent (`agent:<name>`, its kind `idle` where it is idle) — its reason as the standing
     says it, whose
     it is (`system` or `orderer`), since when the same reason holds and when the minute pass last read it —, written
-    whole by each pass; and `queue_recommendations`, one row an item an idle agent's notice recommended for an
+    whole by each pass; and `queue_asks`, one row an ask a free seat put to its supervisor over one item, with the seat, its place, the question the answer came on, what it came to and when it was told (docs/agent-control.md, 「A free seat asks for the top item of its place」)
     agent — the room told, when it was told and when its decision falls due, and its outcome once it has one
     (`start`, `defer`, `other`, `ignored` or `lapsed`), when, the agent decided on, who decided and why;
   - what the store of extensions holds beside the tool host's catalogue: `catalogue_pieces`, one row an instruction

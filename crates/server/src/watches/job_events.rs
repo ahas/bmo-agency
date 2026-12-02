@@ -82,6 +82,7 @@ pub async fn pass(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   gate: &Arc<dyn Gate>,
+  front: &Arc<crate::control::Front>,
 ) -> Result<(), String> {
   let (Some(service), Some(_)) = (JobService::of(vars), Receiver::of(vars)) else {
     return Ok(());
@@ -116,7 +117,7 @@ pub async fn pass(
         {
           passed.insert(item, event["data"].clone());
         }
-      } else if let Err(why) = told(db, vars, gate, &service, event).await {
+      } else if let Err(why) = told(db, vars, gate, front, &service, event).await {
         if let Some(last) = after {
           keep(db, last).await?;
         }
@@ -292,6 +293,7 @@ async fn told(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   gate: &Arc<dyn Gate>,
+  front: &Arc<crate::control::Front>,
   service: &JobService,
   event: &Value,
 ) -> Result<(), String> {
@@ -379,6 +381,12 @@ async fn told(
     "question.due" => {
       let Some(question) = data["id"].as_i64() else { return Ok(()) };
 
+      // An ask the supervisor has let stand is put to the same supervisor again, in the notice already there, and
+      // nothing else is asked on that seat until it is answered (docs/agent-control.md, 「The ask is put again」).
+      if crate::queue::take::retold_now(db, vars, service, question).await? {
+        return Ok(());
+      }
+
       let orderer = question_orderer(service, data).await?;
 
       crate::job_review::question_due(db, vars, question).await?;
@@ -406,6 +414,24 @@ async fn told(
       } else {
         None
       };
+
+      // An ask of the ordered take is answered here: `start` launches the item on the seat that asked, at once,
+      // so the queue's order moves in the seconds the answer takes and not at the next look (docs/agent-control.md,
+      // 「A free seat asks for the top item of its place」).
+      if let Err(why) = crate::queue::take::answered(
+        db,
+        vars,
+        front,
+        service,
+        question,
+        &data["choice"].as_str().unwrap_or_default(),
+        data["text"].as_str(),
+        crate::now_ms(),
+      )
+      .await
+      {
+        eprintln!("queue: the answer to question #{question} was not carried out: {why}");
+      }
 
       crate::job_review::ruled(db, vars, data).await;
       outbox::let_go(db, vars, &format!("{QUESTION_OWED}{question}")).await?;

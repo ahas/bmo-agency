@@ -43,9 +43,13 @@ pub struct RoleAgent {
   pub enabled: bool,
   /// Whether its session's cache is kept warm between runs.
   pub keeps_cache: bool,
-  /// Held for the runs that name it: let in on a run naming it by its key alone, never a candidate for a launch
-  /// naming a model and a role nor for a run naming no agent (docs/role-agents.md, 「Which agent a run takes」).
-  pub named_only: bool,
+  /// The queue it takes work of its own from, by its name: the global place or one project's, never several
+  /// (docs/role-agents.md, 「The place a seat belongs to」). None for a seat of no place, which asks for nothing
+  /// and is let in on the runs that name it by its key alone.
+  pub place: Option<String>,
+  /// Whether it rests: a resting seat asks for no item of its own, and still takes a run that names it
+  /// (docs/role-agents.md, 「A seat at rest」).
+  pub rest: bool,
   /// A declaration the agents people are given are made from, which takes no run and no launch seats
   /// (docs/role-agents.md, 「What an agent is」).
   pub declared: bool,
@@ -109,7 +113,8 @@ impl RoleAgent {
       advisor: text("advisor")?,
       enabled: row.try_get::<i64>("", "enabled")? != 0,
       keeps_cache: row.try_get::<i64>("", "keeps_cache")? != 0,
-      named_only: row.try_get::<i64>("", "named_only")? != 0,
+      place: text("place")?,
+      rest: row.try_get::<i64>("", "rest")? != 0,
       declared: row.try_get::<i64>("", "declared")? != 0,
       editable: row.try_get::<i64>("", "editable")? != 0,
       declared_from: text("declared_from")?,
@@ -242,8 +247,8 @@ impl RoleAgent {
     if !self.enabled {
       return Some("switched off".to_owned());
     }
-    if self.named_only {
-      return Some("held for the runs that name it".to_owned());
+    if self.place.is_none() {
+      return Some("of no place, so it takes only the runs that name it".to_owned());
     }
     if self.launch_may_take(launcher) {
       return None;
@@ -701,7 +706,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
-          "named_only", "declared", "editable", "declared_from")
+          "place", "rest", "declared", "editable", "declared_from")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
          $22, $23, $24, $25, $26, $27)
        ON CONFLICT ("name") DO UPDATE SET
@@ -714,7 +719,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "owner_account" = excluded."owner_account", "owner_unit" = excluded."owner_unit",
          "home_node" = excluded."home_node", "advisor" = excluded."advisor",
          "follows_asker" = excluded."follows_asker", "fallbacks" = excluded."fallbacks",
-         "label" = excluded."label", "account" = excluded."account", "named_only" = excluded."named_only",
+         "label" = excluded."label", "account" = excluded."account", "place" = excluded."place",
+         "rest" = excluded."rest",
          "declared" = excluded."declared", "editable" = excluded."editable",
          "declared_from" = excluded."declared_from""#,
     vec![
@@ -741,7 +747,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       serde_json::to_string(&agent.fallbacks).unwrap_or_else(|_| "[]".to_owned()).into(),
       Some(label).into(),
       agent.account.clone().into(),
-      i64::from(agent.named_only).into(),
+      agent.place.clone().into(),
+      i64::from(agent.rest).into(),
       i64::from(agent.declared).into(),
       i64::from(agent.editable).into(),
       agent.declared_from.clone().into(),

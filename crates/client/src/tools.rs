@@ -48,11 +48,8 @@ pub const SUPERVISOR_ACCOUNT_SET: &str = "Change a supervisor's own account on a
 pub const SUPERVISOR_ACCOUNT_REMOVE: &str =
   "Remove a supervisor's own account on a chat service; the saved secret it named stays.";
 
-/// What `queue_decide` does, as its server and the document both say it.
-pub const QUEUE_DECIDE: &str = "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, naming as agent the agent it waits for where it waits for one so that agent's idle notice brings it back, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.";
-
 /// The tools the agency's MCP server lists.
-pub const TOOLS: [Tool; 15] = [
+pub const TOOLS: [Tool; 14] = [
   Tool {
     name: "file_item",
     description: FILE_ITEM,
@@ -150,12 +147,5 @@ pub const TOOLS: [Tool; 15] = [
     input: "RunJob",
     output: "Job",
     route: "POST /jobs",
-  },
-  Tool {
-    name: "queue_decide",
-    description: QUEUE_DECIDE,
-    input: "QueueDecide",
-    output: "QueueRecommendation",
-    route: "POST /queue/decisions",
   },
 ];

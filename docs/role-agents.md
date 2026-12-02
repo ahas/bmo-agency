@@ -83,10 +83,11 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   - **whether it follows its asker,** `followsAsker`: true or false, or none where its role's setting stands
     (「An agent that follows its asker」 below);
   - **whether it is switched on,** `enabled`; an agent switched off takes no run and counts for nothing;
-  - **whether it is held for the runs that name it,** `namedOnly`, false where none is set: an agent held so is let
-    in on a run that names it by its key and on no other, and is never a candidate for a launch naming a model
-    and a role, nor for a run naming no agent (「Which agent a run takes」); a caller that keeps an agent for work
-    of its own — a project's worker — holds it so, and nothing else in agency treats it apart;
+  - **the place it takes work of its own from,** `place`: one queue's name, the global `todo` or one project's
+    `project-<number>`, and never several (「The place a seat belongs to」 below). None for a seat of no place, which
+    asks for nothing and is let in on a run that names it by its key and on no other;
+  - **whether it rests,** `rest`, true where none is set: a seat at rest asks for no item of its own and still
+    takes a run named for it (「A seat at rest」 below);
   - **whether its kept session is kept warm** between runs, `keepsCache`: the session its last answered run
     kept is pinged before its cache cools, so its next run there resumes it warm
     (`docs/keepalive-schedule.md`, 「An agent's kept session」);
@@ -200,6 +201,36 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   session is folded at as the run ends; where it sets none, the ratio its provider declares
   (`docs/sessions.md`, 「Session compaction」).
 
+## The place a seat belongs to
+
+- **One seat, one place.** A seat belongs to exactly one queue: the global one the supervisor's own chat works
+  out of, `todo`, or one project's, `project-<number>` (`docs/agent-control.md`, 「A free seat asks for the top item
+  of its place」). Its work counts against that place's seats alone, and it is never a candidate for an item of
+  another: a seat held by two places would let one place's work make the other busy. Whoever wants one model in
+  two places seats two agents.
+- **A seat of no place takes only the runs that name it.** It asks for nothing and is no launch's candidate; a
+  start, a job or a turn naming it by its key is let in on it. That is what a personal seat, a supervisor's own
+  coder, and every seat somebody keeps back are.
+- **Where the place comes from.** A seat added on the console, by the command or by a tool defaults to the global
+  place and is moved to a project's by changing its `place`; a project's worker is made with that project's place,
+  which is what keeps a project's items to its own seats. A declaration takes no place. The place is a queue's name
+  as the job service holds queues; agency keeps no queue of its own and asks nothing whether one stands.
+
+## A seat at rest
+
+- **Rest stops its asking, and nothing else.** A seat at rest asks for no item of its own
+  (`docs/agent-control.md`, 「A free seat asks for the top item of its place」). A job named for it is launched on it
+  all the same, at once, and when that job ends the seat is resting again with its switch untouched: a one-off
+  order for an urgent fix runs on a resting seat exactly as any other named launch.
+- **Rest is per place, and is not `enabled`.** A seat's rest belongs to the place it stands in, so resting the
+  global seat of a model rests no project's seat of it, and resting one project's rests nothing else. A seat
+  switched off takes no run at all and counts for nothing, which is another thing: a project put away switches its
+  workers off, and a project at work leaves its workers resting or not as its members set them.
+- **It is set from the console, the command and a tool, and it outlasts a restart.** Every seat starts at rest the
+  day it is made, and every seat standing when this structure came in starts at rest, so no item is asked about
+  before somebody has chosen; which seats take work of their own is chosen on the screen, never fixed in code. No
+  seat's name, and no agent's, stands in agency's code or in its migrations.
+
 ## Which agent a run takes
 
 - **A job names its agent, or the model and the role it runs on.** Its item names the agent with its `agent`
@@ -223,7 +254,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   names, so a supervisor never launches as another and never on another's seats (`docs/api.md`, 「The harness
   plugin」).
 - **A job whose item names a model takes a free agent of its role on that model.** Its candidates are the
-  agents of its role that are switched on, held for no named runs alone (`namedOnly`), on seats the launch may
+  agents of the item's own place, of its role, that are switched on, on seats the launch may
   take (above), and whose road runs that model. At the launch the agency takes the first candidate by name that is free (「When an agent is
   busy」), in the same step as it writes the job: every candidate's row is held while they are read and the job
   written, so two launches at once never take one agent. Where every candidate is busy the launch is refused,
@@ -262,8 +293,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   where the role holds no such agent either it is refused with the roads the role's agents hold.
 - **A role's session started with no slot names its seat outright.** The seat is one of that role's agents,
   taken by its key and switched on, or the start is refused (`docs/api.md`, 「sessions」). The start is no
-  launch: nothing asks whose seat it is and no candidate list is walked, so an agent held for the runs that name
-  it is taken here for the very reason that it is held — this start names it — and one switched off is refused,
+  launch: nothing asks whose seat it is and no candidate list is walked, so a seat of no place is taken here for
+  the very reason that it has none — this start names it — and one switched off is refused,
   never waited for. Naming the seat fixes its road: the run goes out on that road alone or is refused, and never
   moves to another; a seat that names no road follows the supervisor that asks the run, and a run started with
   no slot asks no supervisor, so such a seat answers no start. Where the start names no agent, the seat is the agent the road the

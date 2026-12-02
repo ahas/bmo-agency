@@ -590,6 +590,39 @@ impl Front {
     self.sessions.clone()
   }
 
+  /// One call this server makes to its own boundary, on the control token it answers its callers with: the
+  /// route takes it exactly as it takes an outside caller's, judgement and all (docs/api.md, 「Who a caller
+  /// acts for」). The ordered take launches an item this way, so a job the queue takes itself is judged and
+  /// written as one handed over by a person is.
+  pub async fn posted(self: &Arc<Self>, path: &str, body: &Value) -> Result<Value, Refused> {
+    let request = match axum::http::Request::builder()
+      .method(Method::POST)
+      .uri(format!("http://agency{path}"))
+      .header(header::AUTHORIZATION, format!("Bearer {}", self.token))
+      .header(header::CONTENT_TYPE, "application/json")
+      .body(axum::body::Body::from(body.to_string()))
+    {
+      Ok(request) => request,
+      Err(why) => {
+        return Err(Refused::failed(format!("the call to {path} was not made: {why}")));
+      }
+    };
+    let answer = dispatch(State(self.clone()), request).await;
+    let status = answer.status();
+    let body = axum::body::to_bytes(answer.into_body(), 4_194_304)
+      .await
+      .map_err(|why| Refused::failed(format!("{path}: its answer was not read: {why}")))?;
+    let read: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+
+    if !status.is_success() {
+      let said = read["error"].as_str().unwrap_or_default();
+
+      return Err(Refused::failed(format!("{path} answered {}: {said}", status.as_u16())));
+    }
+
+    Ok(read)
+  }
+
   /// The front with the workers' places the server stands, the session contract carried over them, and the
   /// picture of herdr it keeps.
   pub fn with_places(mut self, places: Places, herdr: Option<herdr::picture::Watch>) -> Self {
@@ -738,8 +771,8 @@ fn draining() -> Response {
 }
 
 /// The front's router: every request goes through the one dispatch.
-pub fn router(front: Front) -> Router {
-  Router::new().fallback(dispatch).with_state(Arc::new(front))
+pub fn router(front: Arc<Front>) -> Router {
+  Router::new().fallback(dispatch).with_state(front)
 }
 
 /// The control port bound on the loopback, asked for again every half second while another process
@@ -767,7 +800,7 @@ pub async fn bind(port: u16) -> io::Result<TcpListener> {
 /// sends are answered at once, and the calls in hand are given the drain's span; whatever still runs then is
 /// let go of with the process. Every event published by then is written to the store, given the span again,
 /// so a reader resuming on the next server misses none.
-pub async fn serve(listener: TcpListener, front: Front) -> io::Result<()> {
+pub async fn serve(listener: TcpListener, front: Arc<Front>) -> io::Result<()> {
   let drain = front.ground.drain.clone();
   let events = front.ground.events.clone();
   // Both roads answer this router: the address bound, and the machine's socket beside its port.

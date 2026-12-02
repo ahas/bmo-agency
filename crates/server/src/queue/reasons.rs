@@ -10,12 +10,16 @@ use store::{all, run};
 
 use crate::Refusal;
 
-/// One reason as the pass reads it: its subject (`item:<number>` or `agent:<name>`), its kind (`item`, `agent` for a
-/// free agent that is not idle, `idle` for an idle one), the reason as the standing says it, and whose it is.
+/// One reason as the pass reads it: its subject (`item:<number>` or `agent:<name>`), its kind (`item`, `agent` for
+/// a free agent that is not idle, `idle` for an idle one), the code the screen maps to its own wording, the reason
+/// as the standing says it, and whose it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reason {
   pub subject: String,
   pub kind: String,
+  /// Why it is, as one word: `supervisor-answer`, `seat-wait`, `server-concurrency`, `no-seat-of-place` and the
+  /// rest, each a thing a screen has fixed words for.
+  pub code: String,
   pub reason: String,
   pub source: String,
 }
@@ -31,15 +35,16 @@ pub async fn keep(
   for one in reasons {
     run(
       db,
-      r#"INSERT INTO "queue_reasons" ("subject", "kind", "reason", "source", "since", "read_at")
-         VALUES ($1, $2, $3, $4, $5, $5)
-         ON CONFLICT ("subject") DO UPDATE SET "kind" = excluded."kind", "reason" = excluded."reason",
-           "source" = excluded."source", "read_at" = excluded."read_at",
+      r#"INSERT INTO "queue_reasons" ("subject", "kind", "code", "reason", "source", "since", "read_at")
+         VALUES ($1, $2, $3, $4, $5, $6, $6)
+         ON CONFLICT ("subject") DO UPDATE SET "kind" = excluded."kind", "code" = excluded."code",
+           "reason" = excluded."reason", "source" = excluded."source", "read_at" = excluded."read_at",
            "since" = CASE WHEN "queue_reasons"."reason" = excluded."reason" THEN "queue_reasons"."since"
              ELSE excluded."since" END"#,
       vec![
         one.subject.clone().into(),
         one.kind.clone().into(),
+        one.code.clone().into(),
         one.reason.clone().into(),
         one.source.clone().into(),
         now.into(),
@@ -65,7 +70,7 @@ pub async fn keep(
 pub async fn standing(db: &impl ConnectionTrait) -> Result<Value, Refusal> {
   let rows = all(
     db,
-    r#"SELECT "subject", "kind", "reason", "source", "since", "read_at" FROM "queue_reasons"
+    r#"SELECT "subject", "kind", "code", "reason", "source", "since", "read_at" FROM "queue_reasons"
        ORDER BY "kind", "subject""#,
     vec![],
   )
@@ -80,6 +85,7 @@ pub async fn standing(db: &impl ConnectionTrait) -> Result<Value, Refusal> {
     reasons.push(json!({
       "subject": row.try_get::<String>("", "subject")?,
       "kind": row.try_get::<String>("", "kind")?,
+      "code": row.try_get::<String>("", "code")?,
       "reason": row.try_get::<String>("", "reason")?,
       "source": row.try_get::<String>("", "source")?,
       "since": row.try_get::<i64>("", "since")?,

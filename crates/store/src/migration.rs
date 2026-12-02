@@ -35,6 +35,7 @@ mod m20271202_000002_agent_declarations;
 mod m20271202_000003_declaration_editable;
 mod m20271203_000001_catalogue_pieces;
 mod m20271203_000002_catalogue_github;
+mod m20271204_000001_queue_take;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -133,6 +134,9 @@ pub const DECLARATION_EDITABLE: &str = m20271202_000003_declaration_editable::NA
 pub const CATALOGUE_PIECES: &str = m20271203_000001_catalogue_pieces::NAME;
 /// The migration that records what the store installed of a company from a GitHub repository.
 pub const CATALOGUE_GITHUB: &str = m20271203_000002_catalogue_github::NAME;
+/// The migration that gives a seat its place and its rest switch and makes the asks' table, and takes away the
+/// seat's held-for-named mark and the recommendations' table.
+pub const QUEUE_TAKE: &str = m20271204_000001_queue_take::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -207,8 +211,8 @@ pub const OWN_TABLES: [&str; 74] = [
   "personal_supply",
   "supply_reservations",
   "supply_settlements",
+  "queue_asks",
   "queue_reasons",
-  "queue_recommendations",
   "catalogue_pieces",
   "catalogue_github",
 ];
@@ -365,6 +369,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271202_000003_declaration_editable::Migration),
       Box::new(m20271203_000001_catalogue_pieces::Migration),
       Box::new(m20271203_000002_catalogue_github::Migration),
+      Box::new(m20271204_000001_queue_take::Migration),
     ]
   }
 

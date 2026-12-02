@@ -104,7 +104,6 @@ async fn picture(scratch: &Scratch) -> String {
     "agent_log",
     "jobs",
     "notices",
-    "queue_recommendations",
     "relays",
     "room_session_turns",
     "room_sessions",
@@ -156,7 +155,6 @@ async fn furnish(scratch: &Scratch) {
     r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "room_id", "state",
          "started_at", "prompt")
        VALUES (7, 7, 'h', 7, 'w', 7, 'ended', 1, 'for 7')"#,
-    r#"INSERT INTO "queue_recommendations" ("item_id", "agent", "room", "told_at", "due_at") VALUES (7, 'a', 7, 1, 1)"#,
     r#"INSERT INTO "agent_log" ("agent", "run", "chat_id", "at", "kind", "text") VALUES ('pal', 'r', 7, 1, 'text', 'x')"#,
     r#"INSERT INTO "session_loads" ("session_id", "documents", "changed_at")
        VALUES ('pal@7', '[{"path":"rooms/7/people/7/sheet.md"}]', 1), ('pal@77', '[]', 1), ('pal@run:7', '[]', 1)"#,
@@ -200,7 +198,6 @@ async fn a_room_moved_takes_all_that_names_it_once_and_its_inverse_puts_every_ro
     [
       ("jobs", 1),
       ("notices", 3),
-      ("queue_recommendations", 1),
       ("relays", 1),
       ("room_session_turns", 1),
       ("room_sessions", 1),

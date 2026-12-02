@@ -9,7 +9,7 @@ use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, AGENT_DECLARATIONS, AGENT_FALLBACKS, AGENT_KIND, AGENT_LABEL, AGENT_LABELS,
   AGENT_NAMED_ONLY, BASELINE, BEFORE, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES, CUSTOM_PROVIDERS,
   DECLARATION_EDITABLE, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_START_TOLD,
-  MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES,
+  MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES, QUEUE_TAKE,
   REPOSITORY_HOST, ROAD_ACCOUNTS, ROLE_DECLARER, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS,
   SUPERVISOR_NAME_TAG, SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
@@ -36,7 +36,6 @@ const NODE_OWNERS_SQL: &str = include_str!("../../crates/store/src/migration/nod
 const ROAD_ACCOUNTS_SQL: &str = include_str!("../../crates/store/src/migration/road_accounts.sql");
 const CUSTOM_PROVIDERS_SQL: &str = include_str!("../../crates/store/src/migration/custom_providers.sql");
 const ROLE_DECLARER_SQL: &str = include_str!("../../crates/store/src/migration/role_declarer.sql");
-const AGENT_NAMED_ONLY_SQL: &str = include_str!("../../crates/store/src/migration/agent_named_only.sql");
 const REPOSITORY_HOST_SQL: &str = include_str!("../../crates/store/src/migration/repository_host.sql");
 const AGENT_KIND_SQL: &str = include_str!("../../crates/store/src/migration/agent_kind.sql");
 const AGENT_LABELS_SQL: &str = include_str!("../../crates/store/src/migration/agent_labels.sql");
@@ -50,7 +49,9 @@ const AGENT_DECLARATIONS_SQL: &str =
 const DECLARATION_EDITABLE_SQL: &str =
   include_str!("../../crates/store/src/migration/declaration_editable.sql");
 const CATALOGUE_PIECES_SQL: &str = include_str!("../../crates/store/src/migration/catalogue_pieces.sql");
+const AGENT_NAMED_ONLY_SQL: &str = include_str!("../../crates/store/src/migration/agent_named_only.sql");
 const CATALOGUE_GITHUB_SQL: &str = include_str!("../../crates/store/src/migration/catalogue_github.sql");
+const QUEUE_TAKE_SQL: &str = include_str!("../../crates/store/src/migration/queue_take.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -342,6 +343,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(DECLARATION_EDITABLE_SQL).await.unwrap();
   laid.db().execute_unprepared(CATALOGUE_PIECES_SQL).await.unwrap();
   laid.db().execute_unprepared(CATALOGUE_GITHUB_SQL).await.unwrap();
+  laid.db().execute_unprepared(QUEUE_TAKE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

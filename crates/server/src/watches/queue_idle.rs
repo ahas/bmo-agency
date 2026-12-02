@@ -29,12 +29,7 @@ use crate::role_agents::RoleAgent;
 
 pub use crate::queue::orderer::{RAISED_BY, parent_of, room_of};
 
-/// The settings rows, one an agent by its name, of when an agent was first seen idle.
-pub const IDLE_SEEN_PREFIX: &str = "queue_agent_idle:";
-/// The prefix of the key an idle agent's notice is owed under, `<agent>@<room>` after it, `owner` standing for
-/// the owner's private room.
-pub const IDLE_OWED: &str = "agent-idle:";
-/// The settings rows, one an item by its number, of the `role` label the orderer was told names no role.
+/// The settings rows, one an item by its number, of the `role` label the orderer was told names no role./// The settings rows, one an item by its number, of the `role` label the orderer was told names no role.
 pub const ROLE_TOLD_PREFIX: &str = "queue_role_told:";
 /// The settings rows, one an item by its number, of when the orderer was told the item waits on its paused
 /// queue.
@@ -92,6 +87,10 @@ pub struct Open {
   pub paused: bool,
   /// Why its orderer lets it wait, its `waiting-why` label, where it names one.
   pub waiting_why: Option<String>,
+  /// What the wait named, its `waiting-for` label; none where the wait names nothing.
+  pub waiting_for: Vec<crate::queue::take::Wait>,
+  /// The moment the item last changed, what a wait that names nothing is counted from.
+  pub changed_at: i64,
 }
 
 impl Open {
@@ -117,8 +116,9 @@ impl Open {
     self.model.as_deref().filter(|_| self.agent.is_none())
   }
 
-  // Its place in the queue's order: the highest priority, then the earliest place, then the lowest number.
-  fn place(&self) -> (std::cmp::Reverse<i64>, i64, i64) {
+  /// Its place in the queue's order: the highest priority, then the earliest place, then the lowest number. This
+  /// is the order the seats ask in (docs/agent-control.md, 「The queue's order is its priority」).
+  pub fn ordered(&self) -> (std::cmp::Reverse<i64>, i64, i64) {
     (std::cmp::Reverse(self.priority), self.position, self.id)
   }
 }
@@ -153,6 +153,12 @@ pub struct Standing {
   /// Why each free agent that cannot be used now cannot, by its name (docs/agent-control.md, 「An agent that cannot
   /// be used now」): none of them is idle.
   pub unusable: BTreeMap<String, String>,
+  /// The free agents held back because their engine already serves all of its runs at once
+  /// (docs/agent-control.md, 「A seat whose engine is full asks for nothing」).
+  pub limited: BTreeSet<String>,
+  /// The ask standing open on each item, by its number (docs/agent-control.md, 「A free seat asks for the top
+  /// item of its place」).
+  pub asks: BTreeMap<i64, crate::queue::take::Ask>,
   /// The deployment's own launcher, whose seats the queue offers and its launch takes (docs/role-agents.md,
   /// 「Which agent a run takes」).
   pub launcher: crate::role_agents::Launcher,
@@ -186,13 +192,19 @@ impl Standing {
     held(assignee) || crate::repositories::now_named(assignee).is_some_and(|now| held(&now))
   }
 
-  /// The agents of a role, switched on, whose road runs a model, by name: the candidates of an item naming that
-  /// model (docs/role-agents.md, 「Which agent a run takes」).
-  pub fn candidates<'a>(&'a self, role: &'a str, model: &'a str) -> impl Iterator<Item = &'a RoleAgent> {
-    self
-      .agents
-      .iter()
-      .filter(move |agent| agent.enabled && !agent.named_only && agent.role == role && agent.runs(model))
+  /// The agents of a place, of a role, switched on, whose road runs a model: the candidates of an item naming that
+  /// place, that role and that model (docs/role-agents.md, 「The place a seat belongs to」 and 「Which agent a run
+  /// takes」). An item naming a role and a model with no candidate in its own place has none anywhere else: work of
+  /// one place never reaches another place's seats, whatever model they run.
+  pub fn candidates<'a>(
+    &'a self,
+    place: &'a str,
+    role: &'a str,
+    model: &'a str,
+  ) -> impl Iterator<Item = &'a RoleAgent> {
+    self.agents.iter().filter(move |agent| {
+      agent.enabled && agent.place.as_deref() == Some(place) && agent.role == role && agent.runs(model)
+    })
   }
 
   /// Whether `agent` could be given `item` now, as an idle agent is read (docs/agent-control.md, 「An idle agent
@@ -203,7 +215,7 @@ impl Standing {
     let named = match &item.agent {
       Some(name) => name == &agent.name,
       None => {
-        !agent.named_only
+        agent.place.as_deref() == Some(item.queue.as_str())
           && item.role() == agent.role
           && item.model.as_deref().is_none_or(|model| agent.runs(model))
       }
@@ -246,7 +258,7 @@ pub fn idle_agents(standing: &Standing) -> Vec<Idle<'_>> {
       let mut items: Vec<&Open> =
         standing.open.iter().filter(|item| standing.could_take(agent, item)).collect();
 
-      items.sort_by_key(|item| item.place());
+      items.sort_by_key(|item| item.ordered());
       (!items.is_empty()).then_some(Idle { agent, items })
     })
     .collect()
@@ -262,7 +274,7 @@ pub fn without_candidate(standing: &Standing) -> Vec<&Open> {
     .filter(|item| {
       item
         .asked_model()
-        .is_some_and(|model| standing.candidates(item.role(), model).next().is_none())
+        .is_some_and(|model| standing.candidates(&item.queue, item.role(), model).next().is_none())
     })
     .collect()
 }
@@ -302,59 +314,6 @@ pub fn role_unknown(standing: &Standing) -> Vec<&Open> {
     .chain(&standing.paused)
     .filter(|item| item.role.as_ref().is_some_and(|role| !standing.roles.contains(role)))
     .collect()
-}
-
-/// The instruction an idle agent is told with to the orderer of `items`, the room `orderer` names, under a kind
-/// naming the agent and that room, `owner` where it names none: the receiver hands the owner's private room and a
-/// room naming it to one chat, where one kind would replace the other's copy.
-pub fn idle_instruction(agent: &RoleAgent, items: &[&Open], orderer: &Orderer) -> Value {
-  let room = orderer.room.map_or_else(|| "owner".to_owned(), |room| room.to_string());
-  let listed: Vec<String> = items
-    .iter()
-    .map(|item| {
-      fill_marks(&QUEUE_IDLE.agent_idle_item, &[("item", &item.id.to_string()), ("title", &item.title)])
-    })
-    .collect();
-  let order = fill_marks(
-    &QUEUE_IDLE.agent_idle_order,
-    &[
-      ("agent", &agent.name),
-      ("role", &agent.role),
-      ("provider", agent.provider.as_deref().unwrap_or_default()),
-      ("model", agent.model.as_deref().unwrap_or_default()),
-      ("items", &listed.join("\n")),
-    ],
-  );
-  // The step it recommends: the first item it could take, launched on it, and how it is answered
-  // (docs/agent-control.md, 「A notice's recommendation is answered with a decision」).
-  let order = match items.first() {
-    Some(first) => {
-      let due = crate::now_ms() + QUEUE_IDLE.decide_seconds.saturating_mul(1000);
-      let at = chrono::DateTime::from_timestamp_millis(due)
-        .map(|moment| moment.with_timezone(&chrono::Local).format("%H:%M").to_string())
-        .unwrap_or_default();
-
-      format!(
-        "{order}\n{}\n{}",
-        fill_marks(
-          &QUEUE_IDLE.agent_idle_recommended,
-          &[("item", &first.id.to_string()), ("title", &first.title), ("agent", &agent.name)]
-        ),
-        fill_marks(&QUEUE_IDLE.agent_idle_decide, &[("at", &at)])
-      )
-    }
-    None => order,
-  };
-
-  json!({
-    "room": orderer.room,
-    "said": { "order": job_notices::told("agent-idle", order) },
-    "agentName": orderer.ordered_by,
-    "sort": "job",
-    "kind": format!("{IDLE_OWED}{}@{room}", agent.name),
-    "summary": format!("The agent {} is idle", agent.name),
-    "run": Value::Null,
-  })
 }
 
 /// Whether an item's notices are switched off (docs/agent-control.md, 「An item's notices switched off」): the job
@@ -571,143 +530,6 @@ async fn orderer(service: Option<&JobService>, item: &Value) -> Result<Orderer, 
       ordered_by: ordered_by_of(item),
     }),
   }
-}
-
-/// Each idle agent owed to the orderers of the items it could take, once for each stretch it stays idle and
-/// again where a room's items change, and the rows kept for it brought up to date: an agent first seen idle now
-/// marked, and both the mark and the kept notices of an agent no longer idle, or of a room left with no item it
-/// could take, let go, so it is told again only once a new stretch begins.
-pub async fn tell_idle(
-  db: &DatabaseConnection,
-  vars: &BTreeMap<String, String>,
-  standing: &Standing,
-  now: i64,
-) -> Result<(), String> {
-  // A deployment that carries no receiver has no supervisor to tell.
-  if Receiver::of(vars).is_none() {
-    return Ok(());
-  }
-
-  let service = JobService::of(vars);
-  let fault = |why: Refusal| why.detail;
-  let idle = idle_agents(standing);
-  let names: BTreeSet<&str> = idle.iter().map(|one| one.agent.name.as_str()).collect();
-  let mut seen: BTreeMap<String, i64> = BTreeMap::new();
-
-  for name in settings::named(db, IDLE_SEEN_PREFIX).await.map_err(fault)? {
-    let key = format!("{IDLE_SEEN_PREFIX}{name}");
-
-    if names.contains(name.as_str()) {
-      seen.insert(name, setting_number(db, &key).await.map_err(fault)?.unwrap_or(now));
-    } else {
-      settings::forget(db, &key).await.map_err(fault)?;
-    }
-  }
-
-  for name in &names {
-    if !seen.contains_key(*name) {
-      settings::set(db, &format!("{IDLE_SEEN_PREFIX}{name}"), &now.to_string())
-        .await
-        .map_err(fault)?;
-      seen.insert((*name).to_owned(), now);
-    }
-  }
-
-  // Each due agent's items grouped by the room their orderer stands in, `owner` for the owner's private room.
-  let mut due: BTreeMap<String, (&RoleAgent, Orderer, Vec<&Open>)> = BTreeMap::new();
-
-  for one in &idle {
-    if seen
-      .get(&one.agent.name)
-      .is_none_or(|since| now - since < QUEUE_IDLE.launch_seconds * 1000)
-    {
-      continue;
-    }
-
-    for item in &one.items {
-      let orderer = orderer(service.as_ref(), &item.as_item()).await?;
-      let room = orderer.room.map_or_else(|| "owner".to_owned(), |room| room.to_string());
-
-      due
-        .entry(format!("{}@{room}", one.agent.name))
-        .or_insert_with(|| (one.agent, orderer, vec![]))
-        .2
-        .push(item);
-    }
-  }
-
-  // Each agent about to be recommended a step read again, exactly as a launch reads what an agent carries, at
-  // the moment the step is owed: the standing the pass read can be seconds old, and a job's machine's-turn mark
-  // or a slot request can turn within them, so an agent the pass saw idle can stand busy by now. One the fresh
-  // reading finds carrying a run at work — the agent a launch would refuse `agent-busy` — keeps no place in this
-  // pass's `due`, so its owed notice is let go and no recommendation stands for it below
-  // (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could take」).
-  // One read per distinct agent the steps name, deduped first so no agent's carrying is read for each room.
-  let names: BTreeSet<&str> = due.values().map(|row| row.0.name.as_str()).collect();
-  let mut busy: BTreeSet<&str> = BTreeSet::new();
-
-  for name in names {
-    let carries = crate::agent_capacity::carried(db, Some(name)).await.map_err(|why| why.detail)?;
-
-    if !carries.takes_more(name) {
-      busy.insert(name);
-    }
-  }
-
-  due.retain(|_, row| !busy.contains(row.0.name.as_str()));
-
-  let owed = outbox::owed(db, IDLE_OWED).await?;
-
-  for (key, row) in &owed {
-    if !due.contains_key(key) {
-      outbox::let_go_as_read(db, vars, &format!("{IDLE_OWED}{key}"), row).await?;
-    }
-  }
-
-  // The recommendations standing now, one for each notice due, its first item on its agent: every other open one
-  // lapses, and one past its due time is counted as ignored (docs/agent-control.md, 「A notice's recommendation is
-  // answered with a decision」).
-  let recommended: BTreeSet<(i64, String)> = due
-    .values()
-    .filter_map(|(agent, _, items)| Some((items.first()?.id, agent.name.clone())))
-    .collect();
-  let ignored = crate::queue::recommendations::swept(db, &recommended, now).await.map_err(fault)?;
-
-  if ignored > 0 {
-    println!("queue: {ignored} recommendations got no decision by their due time, counted as ignored");
-  }
-
-  for (key, (agent, orderer, items)) in &due {
-    let mark: Vec<String> = items.iter().map(|item| item.id.to_string()).collect();
-    let mark = mark.join(",");
-
-    if owed.get(key).is_some_and(|row| row.mark == mark) {
-      continue;
-    }
-
-    // Keyed by its kind, which names the agent and the room as `key` does.
-    let notice =
-      Notice::instruction(idle_instruction(agent, items, orderer), Keep::Kept).marked(mark.clone());
-
-    outbox::owe(db, vars, notice).await?;
-
-    if let Some(first) = items.first() {
-      crate::queue::recommendations::told(
-        db,
-        first.id,
-        &agent.name,
-        orderer.room,
-        now,
-        QUEUE_IDLE.decide_seconds.saturating_mul(1000),
-      )
-      .await
-      .map_err(fault)?;
-    }
-
-    println!("queue: the agent {} is idle and could take {mark}, owed to their orderer", agent.name);
-  }
-
-  Ok(())
 }
 
 /// The free agents that can be used and could take no open item told to the owner's private room once they have
@@ -1212,6 +1034,8 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
     agents,
     roles,
     unusable: BTreeMap::new(),
+    limited: BTreeSet::new(),
+    asks: BTreeMap::new(),
     launcher: crate::role_agents::Launcher::deployment_own(db).await?,
   })
 }
@@ -1228,7 +1052,7 @@ pub fn merged_awaiting_deploy(item: &Value) -> bool {
   phase == "waiting-batch" || phase == "waiting-live"
 }
 
-async fn open_items(service: &JobService) -> Result<Vec<Open>, String> {
+pub async fn open_items(service: &JobService) -> Result<Vec<Open>, String> {
   let queues = service.read("/queues", &[]).await?;
   let taking: Vec<&str> = queues["items"]
     .as_array()
@@ -1246,28 +1070,36 @@ async fn open_items(service: &JobService) -> Result<Vec<Open>, String> {
       .await?
       .iter()
       .filter(|item| !merged_awaiting_deploy(item) && !notices_off(item))
-      .filter_map(|item| {
-        let queue = item["queueName"].as_str().unwrap_or_default().to_owned();
-
-        Some(Open {
-          id: item["id"].as_i64()?,
-          title: item["title"].as_str().unwrap_or_default().to_owned(),
-          assignee: item["assigneeName"].as_str().filter(|name| !name.is_empty()).map(str::to_owned),
-          agent: named_by(&item["labels"], AGENT_LABEL).map(str::to_owned),
-          model: named_by(&item["labels"], MODEL_LABEL).map(str::to_owned),
-          role: named_by(&item["labels"], ROLE_LABEL).map(str::to_owned),
-          priority: item["priority"].as_i64().unwrap_or_default(),
-          position: item["position"].as_i64().unwrap_or_default(),
-          room: room_of(item),
-          parent: parent_of(item),
-          ordered_by: ordered_by_of(item),
-          paused: !taking.contains(&queue.as_str()),
-          waiting_why: named_by(&item["labels"], WAITING_WHY_LABEL).map(str::to_owned),
-          queue,
-        })
-      })
+      .filter_map(|item| open_of(item, !taking.contains(&item["queueName"].as_str().unwrap_or_default())))
       .collect(),
   )
+}
+
+/// An item of the job service as the queue reads it; none for a member carrying no number. Whether its queue
+/// gives no lease is told in, since only the minute pass reads the queues.
+pub fn open_of(item: &Value, paused: bool) -> Option<Open> {
+  let queue = item["queueName"].as_str().unwrap_or_default().to_owned();
+
+  Some(Open {
+    id: item["id"].as_i64()?,
+    title: item["title"].as_str().unwrap_or_default().to_owned(),
+    assignee: item["assigneeName"].as_str().filter(|name| !name.is_empty()).map(str::to_owned),
+    agent: named_by(&item["labels"], AGENT_LABEL).map(str::to_owned),
+    model: named_by(&item["labels"], MODEL_LABEL).map(str::to_owned),
+    role: named_by(&item["labels"], ROLE_LABEL).map(str::to_owned),
+    priority: item["priority"].as_i64().unwrap_or_default(),
+    position: item["position"].as_i64().unwrap_or_default(),
+    room: room_of(item),
+    parent: parent_of(item),
+    ordered_by: ordered_by_of(item),
+    paused,
+    waiting_why: named_by(&item["labels"], WAITING_WHY_LABEL).map(str::to_owned),
+    waiting_for: named_by(&item["labels"], crate::queue::take::WAITING_FOR_LABEL)
+      .map(crate::queue::take::waits_of)
+      .unwrap_or_default(),
+    changed_at: item["changedAt"].as_i64().unwrap_or_default(),
+    queue,
+  })
 }
 
 /// Each draft awaiting approval told to its orderer, once: the told rows of items no longer a draft let go, and
@@ -1426,11 +1258,11 @@ pub fn catalogue(standing: &Standing, at: i64) -> crate::job_notices::Catalogue 
 fn waiting_in_order(standing: &Standing) -> Vec<&Open> {
   let mut waiting: Vec<&Open> = standing.open.iter().collect();
 
-  waiting.sort_by_key(|item| item.place());
+  waiting.sort_by_key(|item| item.ordered());
 
   let mut paused: Vec<&Open> = standing.paused.iter().collect();
 
-  paused.sort_by_key(|item| item.place());
+  paused.sort_by_key(|item| item.ordered());
   waiting.extend(paused);
   waiting
 }
@@ -1466,11 +1298,18 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
   let why = &JOB_NOTICES.catalogue.why;
   let assignee = item.assignee.clone().unwrap_or_else(|| JOB_NOTICES.any_worker.clone());
 
-  if let Some(said) = &item.waiting_why {
+  if let Some(ask) = standing.asks.get(&item.id) {
+    return Why::system(
+      crate::queue::take::CODE_ANSWER,
+      format!("the seat {} asks for it, waiting on the supervisor's answer", ask.agent),
+    );
+  }
+
+  if let Some((code, said)) = crate::queue::take::held_by(item, None) {
     return Why {
-      kind: "let_wait",
+      kind: code,
       source: "orderer",
-      text: fill_marks(&why.let_wait, &[("why", said)]),
+      text: fill_marks(&why.let_wait, &[("why", &said)]),
     };
   }
 
@@ -1496,10 +1335,10 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
 
   if let Some(model) = item.asked_model()
     && item.agent.is_none()
-    && standing.candidates(item.role(), model).next().is_none()
+    && standing.candidates(&item.queue, item.role(), model).next().is_none()
   {
     return Why::system(
-      "no_candidate",
+      crate::queue::take::CODE_NO_SEAT,
       fill_marks(&why.no_candidate, &[("role", item.role()), ("model", model)]),
     );
   }
@@ -1525,7 +1364,7 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     .filter(|agent| match &item.agent {
       Some(name) => &agent.name == name,
       None => {
-        !agent.named_only
+        agent.place.is_some()
           && standing.launcher.may_seat(agent)
           && agent.role == item.role()
           && item.model.as_deref().is_none_or(|model| agent.runs(model))
@@ -1570,6 +1409,7 @@ pub fn reasons(standing: &Standing) -> Vec<crate::queue::reasons::Reason> {
       Reason {
         subject: format!("item:{}", item.id),
         kind: "item".to_owned(),
+        code: why.kind.to_owned(),
         reason: why.text,
         source: why.source.to_owned(),
       }
@@ -1577,21 +1417,33 @@ pub fn reasons(standing: &Standing) -> Vec<crate::queue::reasons::Reason> {
     .collect();
 
   for agent in standing.agents.iter().filter(|agent| standing.free_now(agent)) {
-    let (kind, reason) = match standing.unusable.get(&agent.name) {
-      Some(why) => ("agent", why.clone()),
-      None => match idle_now.iter().find(|one| one.agent.name == agent.name) {
-        Some(one) => {
-          let items: Vec<String> = one.items.iter().map(|item| format!("#{}", item.id)).collect();
+    let (kind, code, reason) = match standing.limited.contains(agent.name.as_str()) {
+      true => (
+        "agent",
+        crate::queue::take::CODE_LIMIT,
+        standing.unusable.get(&agent.name).cloned().unwrap_or_default(),
+      ),
+      false => match standing.unusable.get(&agent.name) {
+        Some(why) => ("agent", "unusable", why.clone()),
+        None => match idle_now.iter().find(|one| one.agent.name == agent.name) {
+          Some(one) => {
+            let lines: Vec<String> = one.items.iter().map(|item| format!("#{}", item.id)).collect();
 
-          ("idle", fill_marks(&JOB_NOTICES.catalogue.why.idle_for, &[("items", &items.join(", "))]))
-        }
-        None => ("agent", JOB_NOTICES.catalogue.why.nothing_to_take.clone()),
+            (
+              "idle",
+              "idle-for",
+              fill_marks(&JOB_NOTICES.catalogue.why.idle_for, &[("items", &lines.join(", "))]),
+            )
+          }
+          None => ("agent", "nothing-to-take", JOB_NOTICES.catalogue.why.nothing_to_take.clone()),
+        },
       },
     };
 
     held.push(Reason {
       subject: format!("agent:{}", agent.name),
       kind: kind.to_owned(),
+      code: code.to_owned(),
       reason,
       source: "system".to_owned(),
     });
@@ -1600,11 +1452,14 @@ pub fn reasons(standing: &Standing) -> Vec<crate::queue::reasons::Reason> {
   held
 }
 
+/// The queue's look: the standing read, its reasons kept, the ordered take run, and every notice the queue owes
+/// told. A deployment naming no job service looks at nothing.
 pub async fn pass(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   gate: &Arc<dyn Gate>,
   data: &std::path::Path,
+  front: &Arc<crate::control::Front>,
 ) -> Result<(), String> {
   let Some(service) = JobService::of(vars) else { return Ok(()) };
 
@@ -1619,8 +1474,13 @@ pub async fn pass(
   let reading = crate::watches::availability::read(db, data, &standing.agents, &standing.carrying).await;
 
   standing.unusable = reading.unusable.clone();
+  standing.limited = reading.limited.clone();
 
   let now = crate::now_ms();
+  standing.asks = crate::queue::take::holding(db).await.unwrap_or_else(|why| {
+    eprintln!("queue: the standing asks were not read: {}", why.detail);
+    BTreeMap::new()
+  });
 
   crate::job_notices::read_catalogue_settings(db).await;
   crate::job_notices::hold_catalogue(now, catalogue(&standing, now));
@@ -1633,8 +1493,8 @@ pub async fn pass(
     }
   };
 
-  if let Err(why) = tell_idle(db, vars, &standing, now).await {
-    eprintln!("queue: an idle agent was not told: {why}");
+  if let Err(why) = crate::queue::take::pass(db, vars, &standing, now).await {
+    eprintln!("queue: the ordered take did not run: {why}");
   }
 
   if let Err(why) = tell_unused(db, vars, &standing, now).await {
@@ -1669,7 +1529,7 @@ pub async fn pass(
     eprintln!("queue: a job that waits long was not told again: {why}");
   }
 
-  if let Err(why) = crate::watches::job_events::pass(db, vars, gate).await {
+  if let Err(why) = crate::watches::job_events::pass(db, vars, gate, front).await {
     eprintln!("queue: the job service's events were not told: {why}");
   }
 

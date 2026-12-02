@@ -1,21 +1,8 @@
-# The queue's minute pass (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could
-# take」): how often the queue is looked at; how long an agent stays idle before the orderers of the items it
-# could take are told, and the data they are told, `{agent}`, `{role}`, `{provider}`, `{model}` and `{items}`,
-# each item as `agent_idle_item` gives it with `{item}` and `{title}`, one a line; and, for a draft awaiting
-# approval, how much of its brief the supervisor is told, in lines and at most in characters, and the data it
-# is told, `{item}`, `{title}`, `{raised_by}`, `{repository}` and `{brief}` marking what it carries. What to do
-# with each kind is the next step it carries (policy/job-notices.toml, `[next]`).
+# The queue's minute pass (docs/agent-control.md): how often the queue is looked at; and, for a draft awaiting
+# approval, how much of its brief the supervisor is told, in lines and at most in characters, and the data it is
+# told, `{item}`, `{title}`, `{raised_by}`, `{repository}` and `{brief}` marking what it carries. What to do with
+# each kind is the next step it carries (policy/job-notices.toml, `[next]`).
 check_seconds = 60
-launch_seconds = 60
-agent_idle_order = "The agent {agent} ({role} role, {provider}/{model}) is idle, and could take these items of this room, first in the queue's order first:\n{items}"
-agent_idle_item = "#{item} ({title})"
-# The step it recommends, under the items: the first of them launched on the agent.
-agent_idle_recommended = "Recommended: launch #{item} ({title}) on {agent}."
-# When the recommendation's decision falls due, under it (docs/agent-control.md, 「A notice's recommendation is
-# answered with a decision」): `decide_seconds` after it is told, `{at}` that time of day. A decision not given by
-# then is counted as ignored; nothing is run for it.
-decide_seconds = 600
-agent_idle_decide = "Its decision falls due at {at}; one not given by then is counted as ignored."
 draft_brief_lines = 6
 draft_brief_chars = 800
 draft_order = "Item #{item} ({title}) is a draft awaiting approval. Raised by: {raised_by}. Repository: {repository}. Its brief begins:\n{brief}"
@@ -31,3 +18,18 @@ agents_unused_agent = "- {agent} ({role} role, {provider}/{model}), for {minutes
 # is told, `{item}`, `{title}`, `{minutes}` and `{why}`.
 room_wait_seconds = 600
 room_order = "Item #{item} ({title}) has waited {minutes} minutes for room: {why}."
+
+# The ordered take (docs/agent-control.md, 「A free seat asks for the top item of its place」): `ask_again_seconds`
+# after an ask is put, the supervisor is told of it again, in place of the notice not yet read, and `ask_order` is
+# what he is told. It marks the seat (`{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`), the item (`{item}`,
+# `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{work_order}`), what already runs of that
+# repository (`{running}`, each as `ask_running_job` gives it), the engine's own limit (`{limit}`), what the item
+# already waits for (`{waiting}`) and the question the answer is given on (`{asked}`).
+take_seconds = 10
+ask_again_seconds = 600
+ask_order = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and asks for item #{item}.
+Item: {title}. Priority {priority}, position {position}. Asked by: {orderer}. Repository: {repository}. Its work order: {work_order}.
+Already running of that repository: {running}. Its engine: {limit}. The item already waits for: {waiting}.
+May this seat take item #{item}? Answer the question {asked} with `start`, or with `wait` naming why and what it waits for. Nothing is launched while the ask stands open, and the seat asks nothing else until it is answered."""
+ask_running_job = "- job {job} on {agent} ({state})"
+ask_choices = ["start", "wait"]

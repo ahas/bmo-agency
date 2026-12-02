@@ -921,10 +921,10 @@ pub async fn on_seat(
   let Some((road, entry)) = resolution.going() else {
     return Err(Refused::new(StatusCode::CONFLICT, resolution.sentence()).with_code("road-closed"));
   };
-  // The seat the road was taken from, where the start named none: a named-only seat is held for the runs that
+  // The seat the road was taken from, where the start named none: a seat of no place is held for the runs that
   // name it and answers no run that names none (docs/role-agents.md, 「Which agent a run takes」).
   let seat =
-    seat.or_else(|| held.agent_of_road(&road.provider, &road.model).filter(|agent| !agent.named_only));
+    seat.or_else(|| held.agent_of_road(&road.provider, &road.model).filter(|agent| agent.place.is_some()));
   apart.role = Some(role.to_owned());
   apart.provider = road.provider.clone();
   apart.model = road.model.clone();
