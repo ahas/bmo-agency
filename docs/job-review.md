@@ -2,7 +2,7 @@
 
 A job does not end on its worker's word. Every turn of a job that answers is a report, and the report is
 examined by the supervisor that ordered the work before the job goes on or ends: the supervisor questions the
-worker, sends the work back, or passes it, one check at a time, as often as it takes. A job whose item's work
+worker, sends the work back, or passes it, one report at a time, as often as it takes. A job whose item's work
 order holds steps runs them one stage at a time, each stage examined before the next is handed over, and the
 work whole is examined once more at the end. Every move of the examination is written onto the item's review in
 the job service, in order.
@@ -43,7 +43,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   stopped, cut — ends the job as any job's turn ends it, its review left as it stood.
 - **The job keeps where its review stands,** read on every read of the job (`docs/api.md`, 「assignments and
   jobs」): its stages, the stage under way and how many there are, the round, the check due now — kept while a
-  question of it is out, and none while a work turn runs —, how many times
+  question of it is out, and none while a work turn runs or its examination already passed —, how many times
   its work was sent back (`rejections`), the owner's question where the work was put to the owner, and whether
   its checkout was given up while that question waited (「The owner's word」 below).
 - **A stop reaches a job under review as it reaches any job:** no turn carries it, so it is written stopped at
@@ -160,12 +160,13 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## The checks
 
-- **Every report is examined by two checks, in order, one at a time:**
-  1. `promises`: every item the work committed to — the brief, the stage's step, a rework the review sent back,
-     each thing the report itself says it would do — was carried out, and nothing of it was left for later.
-  2. `decisions`: every matter the report leaves to the owner, or calls the owner's to decide, stands on a
-     ground that makes it the owner's: a decision only the owner can give. A matter the worker could settle
-     from the work, the rules and the documents is not the owner's.
+- **Every report is examined by one check,** `promises`, and costs its orderer one instruction and one verdict.
+  It requires both of these together:
+  - every item the work committed to — the brief, the stage's step, a rework the review sent back, each thing the
+    report itself says it would do — was carried out, and nothing of it was left for later;
+  - every matter the report leaves to the owner, or calls the owner's to decide, stands on a ground that makes it
+    the owner's: a decision only the owner can give. A matter the worker could settle from the work, the rules and
+    the documents is not the owner's.
 - **What the orderer can do itself is never sent back.** Where the work is whole and only these are missing, the
   check is passed and the orderer does them, in the same turn where it can, and writes what it did with the pass:
   the wording of anything the work wrote for a person, in whatever language that is; a sentence of the product a
@@ -188,11 +189,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   owner's word. It closes by naming the actions open on the check and saying that the verdict is the
   `review_job` call alone, so nothing is written in the room's reply for it (「What the orderer may do」). The
   supervisor writes its own questions from what it read; nothing composes them for it.
-- **A report's words are told once a round,** with the first check of the round. A later check of the same
-  round that examines the same report carries none of its words: it says that the report is the one the
-  round's first check was told with, unchanged, and that `job_reviews` reads it again where the session no
-  longer holds it. An answer to a question and the owner's word are told whole with the check they come to,
-  since nothing told them before.
+- **A report's words are told with the check that comes due,** once a round. An answer to a question and the
+  owner's word are told whole with the check they come to, since nothing told them before.
 - **The result language is the run's road's:** read off the road the job's last turn answered on. A run on a
   registration that names the languages it writes (`docs/own-llm.md`, 「What a registration holds」) writes its
   results in the brief's language where that is one of them and in English otherwise, and the instruction says
@@ -206,11 +204,18 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   receiver replaces the copy still pending, for as long as the job stands under review with that check due,
   no turn going out and no owner's question out. A move of the orderer's lets it go once the move is made,
   and agency's sender, before each of its passes, lets go of one whose job no longer stands so, however that
-  came; a check that moved to the next is owed afresh. The words a check is told with are written on the job as
-  it comes due, so a check whose row a restart of agency cut off before it was written is owed by the sender
+  came. The words a check is told with are written on the job as it comes due, so a check whose row a restart of
+  agency cut off before it was written is owed by the sender
   once `noticeOweGraceSeconds` have passed since it came due (`docs/agent-control.md`, 「An item's change is told to
   its orderer」).
-- **A check passed moves to the next;** the second passed passes the stage.
+- **The check passed passes the stage,** and nothing of the report is owed from then on: its `check` stands none
+  until the next report comes. What follows is the next stage, the close the examination reached, the stage that
+  works on the live system, the final report or the job's end.
+- **A record may stand at a check the policy holds not:** a job under review outlives the policy its check was
+  read from. Agency reads its reviewing jobs at the pace it reads the reviews that wait, and one standing
+  `reviewing` with a check the policy holds not, no turn going out and no owner's question out, is passed as it
+  stands by agency itself, written onto the item's review under agency's own name, and the review goes on from
+  there. No orderer is told of a check that does not stand.
 
 ## What the orderer may do
 
@@ -220,8 +225,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 | Action | Words | What follows |
 |---|---|---|
 | `ask` | A question for the worker on the check due | The question goes into the job's session as a turn; the worker's answer is written as the round's answer, and the orderer is told the same check again with the answer |
-| `reject` | Why the work goes back, and what is to be done; optionally the `stage` it goes back to | The rejection is counted and the words go into the job's session as a work turn — of the stage named where it names a stage already reached, of the stage under way otherwise; its report opens the next round, from the first check |
-| `pass` | Optional: what the check found | The check passes; the next check is told, or the stage passes and the next stage, the final report or the job's end follows |
+| `reject` | Why the work goes back, and what is to be done; optionally the `stage` it goes back to | The rejection is counted and the words go into the job's session as a work turn — of the stage named where it names a stage already reached, of the stage under way otherwise; its report opens the next round |
+| `pass` | Optional: what the check found | The check passes and the stage with it: the next stage, the close the examination reached, the final report or the job's end follows |
 | `escalate` | What the owner is asked, and why | The work is put to the owner (「The owner's word」 below) |
 
 - **The call is the verdict, and the room's reply carries nothing for it:** no action's name and no account of

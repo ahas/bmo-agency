@@ -670,32 +670,22 @@ pub async fn result_language(db: &DatabaseConnection, road: Option<&Resumed>) ->
 /// The prefix of the key a job's check is owed under, its item's number after it.
 pub const CHECK_OWED: &str = "job-review:";
 
-/// What the words a check is told with are: the report, the worker's answer to the orderer's question, the
-/// owner's word, or the report a check before it in the same round was told with, which a later check names
-/// rather than carries (docs/job-review.md, 「The checks」).
+/// What the words a check is told with are: the report, the worker's answer to the orderer's question, or the
+/// owner's word (docs/job-review.md, 「The checks」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Heard {
   Report,
   Answer,
   Ruling,
-  Unchanged,
 }
 
 impl Heard {
   fn heading(self) -> &'static str {
     match self {
-      Self::Report | Self::Unchanged => &JOB_REVIEW.report_heading,
+      Self::Report => &JOB_REVIEW.report_heading,
       Self::Answer => &JOB_REVIEW.answer_heading,
       Self::Ruling => &JOB_REVIEW.ruling_heading,
-    }
-  }
-
-  // The words the check is told with: those it was handed, or the line naming the report told before.
-  fn words(self, item: i64, words: &str) -> String {
-    match self {
-      Self::Unchanged => fill_marks(&JOB_REVIEW.report_unchanged, &[("item", &item.to_string())]),
-      _ => words.to_owned(),
     }
   }
 }
@@ -733,7 +723,7 @@ async fn tell_check(
   words: &str,
 ) {
   let heading = heard.heading();
-  let words = heard.words(standing.item, words);
+  let words = words.to_owned();
 
   if Receiver::of(vars).is_none() {
     eprintln!("job {id}: its review was not told: no receiver is named");
@@ -743,7 +733,6 @@ async fn tell_check(
     return;
   };
   let check = standing.check.clone().unwrap_or_default();
-  let requirement = JOB_REVIEW.check(&check).map_or("", |check| check.requirement.as_str());
   let moves = if standing.rejections >= JOB_REVIEW.escalate_after {
     &JOB_REVIEW.moves_open
   } else {
@@ -761,7 +750,7 @@ async fn tell_check(
       ("rejections", &standing.rejections.to_string()),
       ("language", &language),
       ("check", &check),
-      ("requirement", requirement),
+      ("requirement", &JOB_REVIEW.check.requirement),
       ("heading", heading),
       ("words", &words),
       ("moves", moves),
@@ -894,10 +883,9 @@ pub async fn reported(ground: &Ground, id: i64, words: &str, spent: Option<Spent
   };
   let asked = standing.turn.as_deref() == Some(QUESTION);
   let heard = if asked { Heard::Answer } else { Heard::Report };
-  let first = JOB_REVIEW.checks.first().map(|check| check.name.clone());
 
   if !asked {
-    standing.check = first;
+    standing.check = Some(JOB_REVIEW.check.name.clone());
     standing.words = Some(words.to_owned());
   }
 
@@ -1212,10 +1200,13 @@ async fn acted(
           vec![corrected.to_owned().into(), id.into()],
         )
         .await?;
+
+        // What the job is ended with is the report its line carries, which the examiner just wrote again.
+        standing.words = Some(corrected.to_owned());
       }
 
       entry(ground.vars(), id, &standing, "pass", text, agent, json!({ "check": check })).await;
-      passed(ground.clone(), sessions, agent, id, standing, &check).await?;
+      passed(ground.clone(), sessions, agent, id, standing).await?;
     }
     Action::Escalate => {
       if standing.rejections < JOB_REVIEW.escalate_after {
@@ -1274,34 +1265,22 @@ async fn stage_reopened(ground: &Ground, standing: &mut Standing, back: i64) {
   standing.stage = Some(back);
 }
 
-// A check passed: the next check told, or the stage passed and the next stage, the close the examination
-// reached, the wait for the live system, the final report or the job's end following.
+// The report's check passed, and with it the stage: the next stage, the close the examination reached, the wait
+// for the live system, the final report or the job's end following.
 async fn passed(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
   agent: &str,
   id: i64,
   mut standing: Standing,
-  check: &str,
 ) -> Result<(), Refused> {
   let db = &ground.db;
 
-  // The next check of the round examines the report its first check was told with, so it names that report
-  // rather than carrying its words again (docs/job-review.md, 「The checks」).
-  if let Some(next) = JOB_REVIEW.after(check) {
-    standing.check = Some(next.name.clone());
+  // The report is examined whole by one check, so nothing of it is owed once that check passes: no check stands
+  // due until its next report comes (docs/job-review.md, 「The checks」).
+  standing.check = None;
 
-    run(
-      db,
-      r#"UPDATE "jobs" SET "review_check" = $1, "review_told" = $3 WHERE "id" = $2"#,
-      vec![next.name.clone().into(), id.into(), Told::now(Heard::Unchanged, "").into()],
-    )
-    .await?;
-
-    tell_check(&ground.db, ground.vars(), id, &standing, Heard::Unchanged, "").await;
-
-    return Ok(());
-  }
+  run(db, r#"UPDATE "jobs" SET "review_check" = NULL WHERE "id" = $1"#, vec![id.into()]).await?;
 
   let stages = standing.stages.len() as i64;
 
@@ -1629,6 +1608,65 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backe
         Err(why) => eprintln!("job {id}: its item's record of closes was not read: {why}"),
       },
       _ => {}
+    }
+  }
+}
+
+/// The reports whose record stands at a check the policy holds not, passed as they stand (docs/job-review.md,
+/// 「The checks」): a job under review outlives the policy its check was read from, and no orderer is told of a
+/// check that does not stand. Read at the pace the reviews that wait are read, so a replacement of agency takes
+/// them on.
+pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>) {
+  let db = &ground.db;
+  let rows = match all(
+    db,
+    r#"SELECT "id", "review_check" FROM "jobs" WHERE "state" = 'reviewing' AND "review_check" IS NOT NULL
+         AND "review_turn" IS NULL AND "review_question" IS NULL"#,
+    vec![],
+  )
+  .await
+  {
+    Ok(rows) => rows,
+    Err(why) => {
+      eprintln!("job review: the checks the reviewing jobs stand on were not read: {}", why.detail);
+      return;
+    }
+  };
+
+  for row in rows {
+    let Ok(id) = row.try_get::<i64>("", "id") else { continue };
+    let Ok(check) = row.try_get::<String>("", "review_check") else { continue };
+
+    if JOB_REVIEW.holds(&check) {
+      continue;
+    }
+
+    let Ok(standing) = standing(db, id).await else { continue };
+    let item = standing.item;
+    let owed = check_owed(db, item).await;
+
+    entry(
+      ground.vars(),
+      id,
+      &standing,
+      "pass",
+      &fill_marks(&JOB_REVIEW.unheld_pass, &[("check", &check)]),
+      &JOB_REVIEW.actor,
+      json!({ "check": check }),
+    )
+    .await;
+
+    if let Err(why) = passed(ground.clone(), sessions.clone(), &JOB_REVIEW.actor, id, standing).await {
+      eprintln!("job {id}: its review's unheld check {check} was not passed over: {}", why.error);
+
+      continue;
+    }
+
+    check_moved(db, ground.vars(), item, owed).await;
+    println!("job {id}: its review's check {check}, which the policy holds not, passed as it stood");
+
+    if let Ok((member, _)) = job(db, id).await {
+      publish(&ground, "job.changed", member);
     }
   }
 }

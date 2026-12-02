@@ -175,10 +175,10 @@ results are written in, and the check due. Examine the words against the check a
 - `escalate` with what the owner is asked and why, written as if he knows nothing of the work: refused until the
   work was sent back ten times.
 
-The checks: `promises`, every thing the brief, the step, each rework and the report committed to is carried out
-(anything left for later or a check not run sends it back); `decisions`, a matter left to the owner that the
-worker could settle from the work is sent back. Work a person will use passes only once checked through its real
-path. A verify stage leaves nothing unconfirmed. A check that needs the job's commit live: put it live with the
+The one check, `promises`, requires both that every thing the brief, the step, each rework and the report
+committed to was carried out (anything left for later or a check not run sends it back) and that every matter the
+report leaves to the owner is one the worker could not settle from the work. Work a person will use passes only
+once checked through its real path. A verify stage leaves nothing unconfirmed. A check that needs the job's commit live: put it live with the
 deploy tool while the job stays under review, then `reject` naming the stage that holds the check. An investigate
 stage's archive document goes to the owner as you pass it. The call alone is the verdict: the room hears nothing
 of it.

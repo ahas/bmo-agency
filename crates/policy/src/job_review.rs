@@ -17,8 +17,8 @@ pub struct JobReview {
   pub work_order_longest_ms: u64,
   /// The job's wait while its work order cannot be read: `{item}` and `{why}`.
   pub work_order_wait: String,
-  /// The checks every report is examined by, in order.
-  pub checks: Vec<Check>,
+  /// The check every report is examined by, with what it requires.
+  pub check: Check,
   /// What the orderer is told of the check due now.
   pub review_order: String,
   /// The result language an order names for a run on a registration that names its languages: `{model}` and
@@ -32,8 +32,8 @@ pub struct JobReview {
   pub moves_open: String,
   /// The heading of a report under review.
   pub report_heading: String,
-  /// What a later check of a round is told in the place of the report its first check was told with: `{item}`.
-  pub report_unchanged: String,
+  /// What a report standing at a check the policy holds not is passed with: `{check}`.
+  pub unheld_pass: String,
   /// The heading of an answer under review.
   pub answer_heading: String,
   /// The heading of the owner's word under review.
@@ -97,7 +97,7 @@ pub struct JobReview {
   pub no_candidate_untaken: String,
 }
 
-/// One check a report is examined by.
+/// The check every report is examined by.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Check {
@@ -108,16 +108,10 @@ pub struct Check {
 }
 
 impl JobReview {
-  /// The check named, or none for one the policy does not hold.
-  pub fn check(&self, name: &str) -> Option<&Check> {
-    self.checks.iter().find(|check| check.name == name)
-  }
-
-  /// The check after the one named, or none where it is the last.
-  pub fn after(&self, name: &str) -> Option<&Check> {
-    let at = self.checks.iter().position(|check| check.name == name)?;
-
-    self.checks.get(at + 1)
+  /// Whether this policy holds the check named. A job's record keeps the check its report stood on, and a job
+  /// under review outlives the policy that check was read from.
+  pub fn holds(&self, name: &str) -> bool {
+    self.check.name == name
   }
 }
 

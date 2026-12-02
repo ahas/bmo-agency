@@ -45,7 +45,9 @@ Answer: the job, with its `id`, `itemId`, `state`, `outcome`, `report` and the r
 
 ## agency/review_job
 
-Answers the check due on a job's report under review, the job a job-review instruction names.
+Answers the check due on a job's report under review, the job a job-review instruction names. A report is
+examined by one check, `promises`, which requires both that everything the work committed to was carried out and
+that every matter the report leaves to the owner is truly the owner's to decide; one verdict settles the report.
 
 - `jobId` (required): the job under review.
 - `action` (required): `ask`, `correct`, `reject`, `pass` or `escalate`.

@@ -1,8 +1,8 @@
 # How a job's reports are examined by its orderer before the job goes on or ends (docs/job-review.md): how many
 # times the work is sent back before it may be put to the owner, how long the owner's question waits before the
 # job gives its checkout up, the name the record's own entries are written under, how a work order that cannot be
-# read is asked again, the two checks in their order with what each requires, what the orderer is told, and what
-# each turn the review asks for is told. Each line names the marks it is filled with.
+# read is asked again, the check every report is examined by with what it requires, what the orderer is told, and
+# what each turn the review asks for is told. Each line names the marks it is filled with.
 escalate_after = 10
 owner_wait_seconds = 60
 actor = "agency"
@@ -24,9 +24,9 @@ result_language_brief = "Its results for a person are written in the language it
 moves_early = "`ask`, `correct`, `reject` or `pass`"
 moves_open = "`ask`, `correct`, `reject`, `pass` or `escalate`"
 report_heading = "The worker's report:"
-# What a later check of a round examining the same report is told in the report's place, its words told once a
-# round with the first check (docs/job-review.md, 「The checks」): `{item}`.
-report_unchanged = "The same report this round's first check was told with, unchanged. Where your session no longer holds it, job_reviews on item #{item} reads it."
+# What a report standing at a check the policy holds not is passed with (docs/job-review.md, 「The checks」):
+# `{check}`.
+unheld_pass = "The report stood at the check {check}, which the review holds not, so it is passed as it stands and the job goes on."
 answer_heading = "The worker's answer to your question:"
 ruling_heading = "The owner's word on it:"
 # The stage named in an order and on the owner's question: `{stage}`, `{stages}` and `{step}`.
@@ -89,11 +89,7 @@ no_candidate = "{item} names model={model} for the {role} role, and no agent of 
 # `{item}`, `{model}`, `{role}`, `{untaken}`, each such agent a line with why it is not taken, and `{agents}`.
 no_candidate_untaken = "{item} names model={model} for the {role} role, and agents of that role run that model, but none of them is one this launch may take, so no launch can take it; it is never launched on another agent in its place. The agents on that model, and why each is not taken:\n{untaken}\n\nThe agents of the {role} role:\n{agents}\n\nName a model an agent this launch may take runs with model=<model>, or one agent with agent=<name>, and call again; an agent switched off, or filed under an account this launch may not take, is the owner's to switch on or file again."
 
-# The checks every report is examined by, in order, each with what it requires.
-[[checks]]
+# The check every report is examined by, with what it requires.
+[check]
 name = "promises"
-requirement = "Every item the work committed to was carried out: the brief, the stage's step, every rework the review sent back, and each thing the report itself says it would do; nothing of it was left for later."
-
-[[checks]]
-name = "decisions"
-requirement = "Every matter the report leaves to the owner, or calls the owner's to decide, stands on a ground that makes it the owner's: a decision only the owner can give. A matter the worker could settle from the work, the rules and the documents is not the owner's."
+requirement = "Every item the work committed to was carried out: the brief, the stage's step, every rework the review sent back, and each thing the report itself says it would do; nothing of it was left for later. And every matter the report leaves to the owner, or calls the owner's to decide, stands on a ground that makes it the owner's: a decision only the owner can give, not one the worker could settle from the work, the rules and the documents."
