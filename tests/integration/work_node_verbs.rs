@@ -134,6 +134,7 @@ fn place(node_token: bool) -> SetupPlace<'static> {
     claude: None,
     session: "bmo".into(),
     far_end: None,
+    signs_in_there: false,
   }
 }
 
@@ -187,6 +188,27 @@ async fn an_account_whose_token_this_machine_holds_needs_no_login_on_the_node() 
 
   assert!(outcome.missing.iter().all(|line| !line.starts_with("login ")));
   assert!(shell.ran().iter().all(|command| !command.contains("credentials.json")));
+}
+
+// A person signs their login in on their isolation node through its link, and a link stands only on a ready node.
+#[tokio::test]
+async fn a_login_not_signed_in_on_an_isolation_node_is_said_and_never_keeps_the_node_unready() {
+  let shell = StandIn::new(&[HOME, (r"credentials\.json", 1, "", "")]);
+  let hands = hands(false);
+  let place = SetupPlace {
+    signs_in_there: true,
+    ..place(false)
+  };
+  let outcome = set_up_workplace(&shell, &place, &hands).await;
+
+  assert!(outcome.missing.iter().all(|line| !line.starts_with("login ")), "{:?}", outcome.missing);
+  assert!(
+    hands
+      .said
+      .lock()
+      .unwrap()
+      .contains(&format!("n1: login {ACCOUNT}: not signed in there"))
+  );
 }
 
 // "a check copies nothing, clones nothing, and says what the setup would have to make"

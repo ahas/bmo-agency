@@ -777,13 +777,26 @@ pub fn said_since(before: &str, now: &str) -> String {
 // The refusal of a sign-in on a node whose workplace holds no Claude Code of its own yet, the node's setup started
 // to lay it, so a start a few minutes later finds it.
 async fn no_cli(ground: &crate::places::Ground, node: &str) -> Refused {
+  start_setup(ground, node).await;
+
+  Refused::new(StatusCode::CONFLICT, fill_marks(&words().no_cli, &[("node", node)])).with_code("no-cli")
+}
+
+// The refusal of a sign-in on a node with no ready workplace, the node's setup started where it does not run already,
+// so a start a few minutes later finds it ready rather than waiting out the while between two setups.
+async fn node_unready(ground: &crate::places::Ground, node: &str) -> Refused {
+  start_setup(ground, node).await;
+
+  Refused::new(StatusCode::CONFLICT, fill_marks(&words().node_unready, &[("node", node)]))
+    .with_code("node-not-ready")
+}
+
+async fn start_setup(ground: &crate::places::Ground, node: &str) {
   use crate::watches::links::LinkUnits;
 
   if !crate::watches::links::Systemd(&ground.roots).set_up(node).await {
-    eprintln!("{node}: the setup that lays the workplace's own Claude Code did not start");
+    eprintln!("{node}: the setup a sign-in waits on did not start");
   }
-
-  Refused::new(StatusCode::CONFLICT, fill_marks(&words().no_cli, &[("node", node)])).with_code("no-cli")
 }
 
 // The refusal of a sign-in whose pane herdr would not read until the bound, in herdr's words.
@@ -796,8 +809,9 @@ fn not_attached(node: &str, words_of: &str) -> Refused {
   Refused::new(StatusCode::CONFLICT, fill_marks(words_of, &[("node", node)])).with_code("node-not-attached")
 }
 
-// The node a person's sign-in runs on, its workplace's root and home as the node reads them, or the refusal of
-// one not attached now.
+// The node a person's sign-in runs on, its workplace's root and home as the node reads them, or the refusal of one
+// with no ready workplace or not attached now. The workplace is asked first: a link stands only on a ready one, so a
+// node still being stood up is never heard, and is told from one that dropped by its workplace alone.
 async fn person_workplace(
   ground: &crate::places::Ground,
   user: i64,
@@ -807,26 +821,24 @@ async fn person_workplace(
     Refused::new(StatusCode::CONFLICT, words().no_node.clone()).with_code("node-not-attached")
   })?;
 
-  if !crate::watches::links::link_heard(&ground.roots.data, &node) {
-    return Err(not_attached(&node, &words().node_not_attached));
-  }
-
   let workplace = store::one(
     db,
     r#"SELECT "root", "home" FROM "node_workplaces" WHERE "node" = $1 AND "state" = 'ready'"#,
     vec![node.as_str().into()],
   )
   .await?;
-  let unready = || {
-    Refused::new(StatusCode::CONFLICT, fill_marks(&words().node_unready, &[("node", &node)]))
-      .with_code("node-not-ready")
-  };
   let Some(workplace) = workplace else {
-    return Err(unready());
+    return Err(node_unready(ground, &node).await);
   };
   let (root, home): (String, Option<String>) =
     (workplace.try_get("", "root")?, workplace.try_get("", "home")?);
-  let Some(home) = home else { return Err(unready()) };
+  let Some(home) = home else {
+    return Err(node_unready(ground, &node).await);
+  };
+
+  if !crate::watches::links::link_heard(&ground.roots.data, &node) {
+    return Err(not_attached(&node, &words().node_not_attached));
+  }
 
   Ok((node, crate::watches::links::node_path(&root, Some(&home)), home))
 }

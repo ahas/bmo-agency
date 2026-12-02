@@ -103,6 +103,9 @@ pub struct SetupPlace<'a> {
   /// Where the link's far end stands on the node as a service of the account's own, listening at the node's
   /// loopback, rather than being started by the link's own connection: a person's PC (docs/person-nodes.md).
   pub far_end: Option<FarEnd>,
+  /// Whether its logins are signed in on the node itself, through its own link: an account's isolation node. A login
+  /// missing there is said and leaves the node ready, since a node not ready has no link to sign in through.
+  pub signs_in_there: bool,
 }
 
 /// The ports a far end standing as a service listens on at the node's loopback.
@@ -245,25 +248,31 @@ fn tools(bun: Option<&str>, root: &str) -> Vec<Tool> {
 /// The program that lays the workplace's own Claude Code on the node, run by the workplace's runtime: the release
 /// named, fetched from the release downloads for the node's processor and C library, checked against the checksum
 /// its manifest names, and renamed over the path, so a program running the one before keeps it. The manifest is read
-/// by the runtime's JSON reader.
+/// by the runtime's JSON reader. What stops it is said on one line of its own, since the runtime's own telling of an
+/// error ends in a stack and its release, which is all a short tail of it would show.
 const LAY_CLAUDE: &str = r#"
 const fs = require("node:fs");
-const { BMO_CLAUDE_DOWNLOADS: base, BMO_CLAUDE_RELEASE: release, BMO_CLAUDE_TO: to } = process.env;
-const arch = { x64: "x64", arm64: "arm64" }[process.arch];
-if (!arch) throw new Error(`Claude Code has no build for the processor ${process.arch}`);
-const musl = ["/lib/libc.musl-x86_64.so.1", "/lib/libc.musl-aarch64.so.1"].some((one) => fs.existsSync(one));
-const platform = `linux-${arch}${musl ? "-musl" : ""}`;
-const asked = await fetch(`${base}/${release}/manifest.json`);
-if (!asked.ok) throw new Error(`the manifest of Claude Code ${release} could not be fetched: ${asked.status}`);
-const checksum = (await asked.json()).platforms?.[platform]?.checksum;
-if (!checksum) throw new Error(`Claude Code ${release} names no build for ${platform}`);
-const got = await fetch(`${base}/${release}/${platform}/claude`);
-if (!got.ok) throw new Error(`Claude Code ${release} for ${platform} could not be fetched: ${got.status}`);
-const bytes = new Uint8Array(await got.arrayBuffer());
-if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== checksum) throw new Error(`Claude Code ${release} for ${platform} does not match its checksum`);
-fs.mkdirSync(require("node:path").dirname(to), { recursive: true });
-fs.writeFileSync(`${to}.new`, bytes, { mode: 0o755 });
-fs.renameSync(`${to}.new`, to);
+try {
+  const { BMO_CLAUDE_DOWNLOADS: base, BMO_CLAUDE_RELEASE: release, BMO_CLAUDE_TO: to } = process.env;
+  const arch = { x64: "x64", arm64: "arm64" }[process.arch];
+  if (!arch) throw new Error(`Claude Code has no build for the processor ${process.arch}`);
+  const musl = ["/lib/libc.musl-x86_64.so.1", "/lib/libc.musl-aarch64.so.1"].some((one) => fs.existsSync(one));
+  const platform = `linux-${arch}${musl ? "-musl" : ""}`;
+  const asked = await fetch(`${base}/${release}/manifest.json`);
+  if (!asked.ok) throw new Error(`the manifest of Claude Code ${release} could not be fetched: ${asked.status}`);
+  const checksum = (await asked.json()).platforms?.[platform]?.checksum;
+  if (!checksum) throw new Error(`Claude Code ${release} names no build for ${platform}`);
+  const got = await fetch(`${base}/${release}/${platform}/claude`);
+  if (!got.ok) throw new Error(`Claude Code ${release} for ${platform} could not be fetched: ${got.status}`);
+  const bytes = new Uint8Array(await got.arrayBuffer());
+  if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== checksum) throw new Error(`Claude Code ${release} for ${platform} does not match its checksum`);
+  fs.mkdirSync(require("node:path").dirname(to), { recursive: true });
+  fs.writeFileSync(`${to}.new`, bytes, { mode: 0o755 });
+  fs.renameSync(`${to}.new`, to);
+} catch (why) {
+  console.error(why?.message ?? String(why));
+  process.exit(1);
+}
 "#;
 
 /// The command that lays the workplace's own Claude Code at `to`, at `release` (docs/work-nodes.md, 「The workplace
@@ -916,10 +925,14 @@ pub async fn set_up_workplace(
       continue;
     }
 
-    missing.push(format!(
-      "login {}: no token for the work nodes; on this machine, run {}",
-      login.account, login.token_command
-    ));
+    if place.signs_in_there {
+      hands.say(&format!("{node}: login {}: not signed in there", login.account));
+    } else {
+      missing.push(format!(
+        "login {}: no token for the work nodes; on this machine, run {}",
+        login.account, login.token_command
+      ));
+    }
   }
 
   SetupOutcome {

@@ -278,21 +278,39 @@ async fn a_person_s_sign_in_says_each_refusal_and_signs_their_own_login_in_again
   assert_eq!((taken["code"].as_str(), taken["field"].as_str()), (Some("name-taken"), Some("name")));
   assert_eq!(
     refusal(started(json!({ "name": "main" })).await.unwrap()).await,
-    (409, "node-not-attached".to_owned())
+    (409, "node-not-ready".to_owned())
   );
 
-  // Their isolation node's link was never heard here, whether they name the login or agency names it.
-  assert_eq!(
-    refusal(started(json!({ "name": "mine" })).await.unwrap()).await,
-    (409, "node-not-attached".to_owned())
-  );
-  assert_eq!(refusal(started(json!({})).await.unwrap()).await, (409, "node-not-attached".to_owned()));
-  assert_eq!(
-    refusal(started(json!({ "account": "seven" })).await.unwrap()).await,
-    (409, "node-not-attached".to_owned())
-  );
+  // A person just invited: their isolation node has no workplace yet, then one its setup left something missing on.
+  // No link stands on either, and both are said as a node being set up, never as one that is not attached, whether
+  // they name the login or agency names it.
+  let fresh = [json!({ "name": "mine" }), json!({}), json!({ "account": "seven" })];
 
-  // Its link heard now, with no ready workplace yet, as while it is first set up.
+  for start in &fresh {
+    assert_eq!(refusal(started(start.clone()).await.unwrap()).await, (409, "node-not-ready".to_owned()));
+  }
+
+  scratch
+    .run(
+      r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
+         VALUES ('account-7', '~/node-root', '/home/tester', 'missing', 0, 0)"#,
+      vec![],
+    )
+    .await;
+  assert_eq!(refusal(started(json!({})).await.unwrap()).await, (409, "node-not-ready".to_owned()));
+
+  // Ready, with its link not heard now, it is one that is not attached.
+  scratch
+    .run(r#"UPDATE "node_workplaces" SET "state" = 'ready' WHERE "node" = 'account-7'"#, vec![])
+    .await;
+
+  for start in &fresh {
+    assert_eq!(
+      refusal(started(start.clone()).await.unwrap()).await,
+      (409, "node-not-attached".to_owned())
+    );
+  }
+
   let node_dir = home.path().join("data/nodes/account-7");
 
   std::fs::create_dir_all(&node_dir).unwrap();
@@ -301,16 +319,8 @@ async fn a_person_s_sign_in_says_each_refusal_and_signs_their_own_login_in_again
     json!({ "state": "connected", "heard": agency_server::now_ms() }).to_string(),
   )
   .unwrap();
-  assert_eq!(refusal(started(json!({})).await.unwrap()).await, (409, "node-not-ready".to_owned()));
 
-  // Ready, a login of theirs that stands elsewhere is not signed in again there.
-  scratch
-    .run(
-      r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
-         VALUES ('account-7', '~/node-root', '/home/tester', 'ready', 0, 0)"#,
-      vec![],
-    )
-    .await;
+  // Its link heard, a login of theirs that stands elsewhere is not signed in again there.
   assert_eq!(
     refusal(started(json!({ "account": "seven" })).await.unwrap()).await,
     (409, "login-elsewhere".to_owned())

@@ -29,11 +29,13 @@ system_manager_mark = "/run/systemd/system"
 # folders, its scratch folder as its temporary folders, a shared-memory folder of its own, no new privileges, no
 # process but its own user's to see in /proc and none of the kernel's other files there, and the firewall below stood
 # as root before its program starts, so a sandbox whose firewall does not stand runs nothing. Standard input and
-# output are the caller's, and a program it leaves standing outlives the command that started it. {user} is the
+# output are the caller's, and a program it leaves standing outlives the command that started it. The command line
+# reaches the program as it is written: the system manager otherwise puts its own variables in place of every ${…} in
+# it, so a shell line or a program handed in whole would lose its own. {user} is the
 # account's user, {home} its home, {scratch} its scratch folder, {path} the search path its programs are handed,
 # {nft} the firewall's program and {firewall} the firewall below, filled in.
 sandbox = [
-  "sudo", "-n", "systemd-run", "--quiet", "--pipe", "--wait", "--collect",
+  "sudo", "-n", "systemd-run", "--quiet", "--pipe", "--wait", "--collect", "--expand-environment=no",
   "--uid={user}", "--gid={user}", "--working-directory={home}",
   "--setenv=HOME={home}", "--setenv=USER={user}", "--setenv=LOGNAME={user}", "--setenv=SHELL=/bin/bash",
   "--setenv=PATH={path}",

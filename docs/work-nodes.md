@@ -88,7 +88,8 @@ side of a remote agent, the rotation, and what a dropped node does.
   - Claude Code on a node runs on each account's token for the nodes, which this machine hands each
     run (「The logins on a node」 below); an account with no such token here needs a login made on the
     node in the node's directory for that account, and the setup names the command that makes the
-    token;
+    token; on an account's isolation node, where the person signs in on the node itself, a login not made yet
+    is said and is nothing missing (`docs/account-isolation.md`, 「Standing it up」);
   - pushing to the repository's remote is the node's own credential, and the setup tries it;
   - an endpoint account (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」) is
     not offered on a node at all: its key file is a credential file, it has no token for the nodes,

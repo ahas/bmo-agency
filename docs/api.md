@@ -1805,11 +1805,11 @@ the `field` `model`.
 turns off each Claude account, key and local AI of the person, revokes their call key and answers `{accounts,
 keys, localAis}`, how many it turned off. A person's own call is refused 403 `forbidden`.
 
-**A person's sign-in** (`POST /claude-logins` from a person's call) starts on the person's node, named by its
-record (「person-nodes」): a person with no node record is signed in on their isolation node, and one whose node
-is not attached now is refused 409 `node-not-attached`, one with no ready workplace yet 409 `node-not-ready`, and
-one whose workplace holds no Claude Code of its own yet 409 `no-cli`, the node's setup started to install it
-(`docs/supply.md`, 「Signing a person's login in」). It takes `account` or `name`, not both, 400 `account-or-name`:
+**A person's sign-in** (`POST /claude-logins` from a person's call) starts on the person's isolation node on this
+machine, whatever nodes their records name. One with no ready workplace there yet is refused 409 `node-not-ready`, the
+node's setup started where none runs; one whose workplace is ready and whose link is not heard now 409
+`node-not-attached`; and one whose workplace holds no Claude Code of its own yet 409 `no-cli`, the node's setup started
+to install it (`docs/supply.md`, 「Signing a person's login in」). It takes `account` or `name`, not both, 400 `account-or-name`:
 - `account` signs the person's own login in again in its directory on their node, and the code's answer lifts its
   mark of a login waiting for its person (`docs/supply.md`, 「Signing a person's login in」). An account that is not
   the person's own, or not there, is 404 `unknown-account`; an `api-key` account 422 `not-a-directory`; and a login

@@ -689,6 +689,7 @@ async fn stand(
     claude: local_version("claude", &["--version"], None).and_then(|said| claude_release_of(&said)),
     session: HERDR_SESSION.to_owned(),
     far_end: matches!(door, Door::Hub(_)).then(person_far_end),
+    signs_in_there: isolation.is_some(),
   };
   let hands: Box<dyn SetupHands + '_> = match &door {
     Door::Ssh(login) => Box::new(Hands {

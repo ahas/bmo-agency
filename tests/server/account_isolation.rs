@@ -132,7 +132,12 @@ fn the_sandbox_hides_other_users_processes_and_stands_its_user_s_network_rule_be
     policy::account_isolation::ACCOUNT_ISOLATION.user_programs.nft
   );
 
-  for property in ["--property=ProtectProc=invisible", "--property=ProcSubset=pid", stood.as_str()] {
+  for property in [
+    "--property=ProtectProc=invisible",
+    "--property=ProcSubset=pid",
+    "--expand-environment=no",
+    stood.as_str(),
+  ] {
     assert!(before_program.iter().any(|word| word == property), "{property} in {words:?}");
   }
 
@@ -317,6 +322,12 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
   let inside = door.run("echo inside >\"$HOME/inside\" && cat \"$HOME/inside\"").await;
 
   assert_eq!((inside.code, inside.stdout.trim()), (0, "inside"), "{}", inside.stderr);
+
+  // A command line reaches the program as it is written, the variables a program in it names its own: the setup lays
+  // the node's Claude Code with one.
+  let whole = door.run("printf %s '${base}/${release}/$$/%h'").await;
+
+  assert_eq!((whole.code, whole.stdout.as_str()), (0, "${base}/${release}/$$/%h"), "{}", whole.stderr);
 
   let reached = door.run(&format!("exec 3<>/dev/tcp/127.0.0.1/{tool_port}")).await;
 

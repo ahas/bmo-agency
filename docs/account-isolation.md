@@ -70,7 +70,8 @@ every node shares are `docs/work-nodes.md`.
     interface, or to a private, shared, link-local or multicast address, is refused at once, but for the tool
     host's port and the gateway's port on the loopback and the system's stub resolver.
 
-  The unit's words are the policy's. A program the sandbox started leaves it only by ending: the far end, the
+  The unit's words are the policy's. A command line reaches its program as it is written: the system manager is told
+  to put none of its own variables in place of what a shell line or a program in it names. A program the sandbox started leaves it only by ending: the far end, the
   herdr session and the agent host it starts, and every program in a pane of that session run inside it.
 - **The network rule is a firewall table of the account's own,** named after its user and keyed on that user, so
   it holds for every program the user runs, one left standing after the command that started it among them. The
@@ -111,7 +112,9 @@ every node shares are `docs/work-nodes.md`.
     writes inside the home, where a link the account's user laid could lead it elsewhere. A copy whose writing side
     ends before the stream does, a sandbox that runs nothing among them, fails at once with what that side said.
   - **The logins checked are the account's own,** the logins whose user is the account; the owner's are never
-    offered to it, and its run goes out on its own login's token for the work nodes, carried by the link.
+    offered to it, and its run goes out on its own login's token for the work nodes, carried by the link. A login not
+    signed in there is said and leaves the node ready: its person signs in on the node itself, through the link only a
+    ready node has (`docs/supply.md`, 「Signing a person's login in」).
 - **The setup refuses an account's user that holds more:** a user that is a member of any group but its own, or a
   link folder that is not the owner's own folder, leaves the node missing that, said, and nothing launched on it.
 - **A deployment syncs it** as it syncs every node whose copy is behind the deployed commit.
@@ -168,7 +171,8 @@ every node shares are `docs/work-nodes.md`.
     the hub's settings file, the data root's tokens and the system's secrets, and a write into the owner's folder,
     the system, beside the homes and into `/root`, as well as `sudo` and docker, a connection to a port on any
     address of this machine's loopback, and a sight of another user's process; it reads and writes its own home,
-    reaches the tool host's port, and its temporary folders are its scratch folder; while a program of the owner's
+    reaches the tool host's port, its temporary folders are its scratch folder, and a command line reaches it as it is
+    written; while a program of the owner's
     user still runs `sudo`, reaches the ports the account was refused and reads and writes what the account was
     refused;
   - an isolation node's link starts its far end as the account's user with no new privileges, mirrors a place both
