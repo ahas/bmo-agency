@@ -3674,8 +3674,10 @@ them run a browser, and whose a place is.
   so a supervisor inside one long turn is told once and not every minute. An ask whose item was taken, changed
   state or was put on hold, or whose seat no longer belongs to that place, is taken back: its question is
   withdrawn, its notice with it, and the seat asks the next item.
-- **`start` is carried out by the agency, at once.** It reads the item, its notes, its labels and its saved work
-  order from the job service itself, so a job the queue took starts on the same thing a job handed over by hand
+- **`start` is carried out by the agency's queue, on the same pass that reads the job service's events.** The
+  event of an answer reaches that pass within its `check_seconds`, so an answered ask is worked out by the next
+  pass and not by a wait of its own. It reads the item, its notes, its labels and its saved work order from the
+  job service itself, so a job the queue took starts on the same thing a job handed over by hand
   starts on, and takes the three steps a launch has always taken in that order: the item's lease in the job
   service, held on the seat's own name and naming the item's `assigneeName` where it has one, since an item
   with an assignee is taken only by a lease naming that assignee; then `POST /assignments`, which lends the
@@ -4247,16 +4249,25 @@ view and a person's room may not mend it alone.
     the next read with no deployment. The moment of the last flush is kept in the settings row `deploy_flush_last`
     (`docs/store.md`), so a restart keeps the count; the first read that finds none keeps its own moment and
     starts nothing.
-  - **What waits.** At a flush agency reads the job service's items under a close that have not ended
-    (`GET /items` with the label `close-phase` and the states `draft`, `open`, `leased` and `held`, every page
-    of it, since the items that ended outnumber them by far). A commit waits for a repository where such an
-    item carries that repository's pair `close-phase:<repository>` `waiting-batch` with
-    `close-commit:<repository>`; on an item that carries no repository's pair, the commit of `close-commit`
-    beside `close-phase` `waiting-batch` or an older close's `waiting-live` waits for the repository its
-    `assigneeName` names. A commit the repository's deployment record names as running, or holds as git answers
-    in the repository's checkout on this machine, is live and waits no longer, whatever its labels still read; a
-    commit whose deployment cannot be read waits as its labels say. The moment of the flush is kept before the first deployment starts; a read the job service does not answer keeps
+  - **What waits.** At a flush agency reads the job service's items whose record of closes stands at some phase
+    and that have not ended (`GET /items` with `close=open,testing,waiting-batch` and the states `draft`, `open`,
+    `leased` and `held`, every page of it, since the items that ended outnumber them by far). Only an entry at
+    `waiting-batch` is a commit that waits to go live: the record is the whole judgement of a merge, and a phase
+    of `open` or `testing` says nothing has merged, so a review that has not reached its close offers the flush
+    nothing and the flush deploys nothing of it. An item's entry names its repository, and one that names none —
+    an item closed before the record — waits for the repository its `assigneeName` names. A commit the
+    repository's deployment record names as running, or holds as git answers in the repository's checkout on this
+    machine, is live: its entry is taken back from the item's record on the supervisors' own caller, so the item
+    says only what still waits, and a commit whose deployment cannot be read waits as its record says. The moment
+    of the flush is kept before the first deployment starts; a read the job service does not answer keeps
     nothing, so the next read flushes.
+  - **An item's own change goes live in its order.** A record lists its repositories in the order the change
+    goes live, a base library before what builds against it, as the close that wrote them ordered them. The flush
+    offers a repository for an item only where every repository standing before it in that item's own record is
+    live, so a change spanning repositories is never half-live at one flush; the deployment watch that reads a run
+    ended live takes that entry back at once and the next repository of the same item is offered by the same read,
+    without waiting for the hour (「A deployment's start and its end are told」). A deployment that ends without
+    going live holds the repositories after it back, and is told once (`deploy_failures`).
   - **What it starts.** For each repository with a commit waiting, in the base checkout agency holds of it on
     this machine, agency asks git for the commit its remote's `main` stands on and starts the testbed's
     `deploy` verb with that commit and an English reason, `deploy_flush_why`, naming the items whose commits wait

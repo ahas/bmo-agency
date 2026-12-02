@@ -324,10 +324,8 @@ pub fn wait_ended(item: i64, title: &str, label: &str, waited: &[Value], orderer
     .iter()
     .map(|other| {
       let state = other["state"].as_str().unwrap_or_default();
-      let state = match other["labels"][MACHINE_TURN.close_label.as_str()].as_str() {
-        Some(phase) => format!("{state}, {} {phase}", MACHINE_TURN.close_label),
-        None => state.to_owned(),
-      };
+      let waits = crate::watches::closes::of(other).iter().any(|close| close.waiting().is_some());
+      let state = if waits { format!("{state}, waiting for its deployment") } else { state.to_owned() };
 
       fill_marks(
         &JOB_NOTICES.waited_item,

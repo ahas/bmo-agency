@@ -374,15 +374,20 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
   });
 
   let turn = ground.clone();
+  // A review waiting on its close turn, or on a stage that works on the live system, is read again at the same
+  // pace and handed over by itself (docs/job-review.md, 「The close's turn」).
+  let owed = front.sessions();
 
   tokio::spawn(async move {
     let period = Duration::from_secs(policy::machine_turn::MACHINE_TURN.read_seconds);
 
     every("machine's turn", Duration::ZERO, period, move || {
       let ground = turn.clone();
+      let sessions = owed.clone();
 
       async move {
         agency_server::watches::machine_turn::pass(&ground.db, ground.vars()).await;
+        agency_server::job_review::owed_turns(ground, sessions).await;
 
         Ok(())
       }

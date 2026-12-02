@@ -64,6 +64,12 @@ pub struct JobReview {
   pub last_stage: String,
   /// The turn asking for the final report.
   pub final_turn: String,
+  /// The turn asking for the close, once the examination reached it: `{permitted}` each repository and the commit
+  /// the review permitted, joined by a semicolon.
+  pub close_turn: String,
+  /// The stage that works on the live system, handed over once the item's commits stand live: `{stage}`,
+  /// `{stages}` and `{step}`.
+  pub live_turn: String,
   /// The review ends on a close that finished: `{stage}` the stage that last passed.
   pub closed_over: String,
   /// A question of the review.

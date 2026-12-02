@@ -29,10 +29,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **`reviewing`** stands between `running` and the job's end: a turn of the job ended answered, its report is
   written onto the item's review, and the job waits on its orderer's move. No turn runs, and the job keeps its
   agent's seat: the agent answers for the job until it ends, so no other job is let in on it meanwhile, however
-  long that job has waited for the agent (`docs/role-agents.md`, 「Which agent a run takes」). A review round is
-  work and keeps the agent busy; only a job whose handed-over commit is not yet live, under review or with its
-  close still waiting in its turn, leaves its agent free for another job beside it, still keeping its seat (`docs/role-agents.md`, 「When an
-  agent is busy」). The seat is the
+  long that job has waited for the agent (`docs/role-agents.md`, 「Which agent a run takes」). A job under review
+  runs no turn, so it holds no seat of its agent: it leaves its agent free for another job beside it, still
+  keeping its seat, as a job whose handed-over commit is not yet live or whose close still waits in its turn does
+  (`docs/role-agents.md`, 「When an agent is busy」). The seat is the
   job's slot lease, bound to none of its turns, so the end of the turn that reported does not give it back,
   and neither does a restart of agency while the job stands under review (`docs/role-slots.md`, 「The line」).
   The job's assignment keeps its checkout, every checkout lent to it stays lent (`docs/worker-slots.md`,
@@ -83,16 +83,18 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A stage passed hands the next one over** as a turn in the same session: the stage's number, how many there
   are, its step, and that this turn too ends with its report. The stage that holds the last step is said to be
   the last.
-- **Every stage is handed over, whatever an earlier one closed.** A stage that closed the change — the
-  implementation stage of the three-stage shape — passes into the next stage like any other, however the
-  item's close stands: its commit merged and waiting for its repository's batch deployment (`close-phase`
-  reading `waiting-batch` or `waiting-live`), or live at the merge. Only the last stage's pass asks for the
-  final report. One thing stops the chain: the work order itself finished. Where its standing state has
+- **No stage merges, and the close is a turn of the review's own.** A stage of the plan works; it does not
+  decide when the change reaches a main branch. The pass that finds every stage ahead of the merge behind it —
+  the stage before the first that works on the live system, or the last stage of a plan with none, or the one
+  stage of a job of one — looks at what the job's checkouts hold, and where one of them holds a commit its
+  remote's main does not, the examination has reached the close (「The close's turn」). Nothing is handed to the
+  next stage over a merge that has not been made and examined: a job of one stage closes before it ends, and a
+  rejection that sends work back to a passed stage brings the close turn round again over what the rework
+  committed.
+- **One thing stops the chain:** the work order itself finished. Where its standing state has
   reached `done` the plan holds no stage left to work, so the pass that finds it ends the review there —
   the item's review keeps the line, the stage is let go, the job ends told to its orderer — and no further
-  stage turn, the final report among them, goes out after a finished plan. A later stage whose check needs that commit live is never held for the deployment and never
-  skipped: it reports the check as not confirmed, and the orderer sends it back once the commit is live
-  (「What the orderer may do」).
+  stage turn, the final report among them, goes out after a finished plan.
 - **A rejection may send the work back to a stage already passed.** A stage's examination can find that an
   earlier stage's work falls short — a check that shows the implementation wrong sends it back to the stage
   that implemented it. The rejection names that stage, and the work goes back there: that stage is the one
@@ -104,6 +106,44 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **Once the last stage has passed, a job of more than one stage is asked for its final report** in one more
   turn: the account of the work whole, every stage in it. That report is examined as a stage's is, under no stage
   of its own; passed, the job ends. A job of one stage ends once that stage passes: its report is the final one.
+
+## The close's turn
+
+- **The close is the review's turn, not the worker's choice.** Once the examination reaches it, agency permits
+  the commit the stage passed — one entry per repository the job holds a checkout of, each naming the commit its
+  head stands at — and hands over a turn whose only work is the close. The permission is the job service's
+  `open` phase of the item's record of closes, and only the caller the settings mark as supervising writes it:
+  a job's own close merges nothing that no examination passed, whatever the job's own plan or its worker says
+  (the job service's `docs/api.md`, 「Where its closes stand」).
+- **The permission names what was examined,** and the close compares the checkout's head with it before it
+  fetches, rebases, prepares or checks anything. A head holding other commits is refused naming both, and is new
+  work: it goes back through the examination, and the close turn that follows permits the new commit. A clean
+  rebase onto a main that moved on while the close waited changes nothing of this, and the record's entry moves
+  to the commit that landed.
+- **The close's report is examined like any other report and holds nothing back.** The merged commit waits for
+  its deployment as soon as the record says `waiting-batch`; the deployment is never held for the reading of the
+  close's own words, and the review goes on from it to the marked live stage, the final report or the end.
+- **A close that is asked for before its turn is refused** by the job service with the sentence naming what it
+  waits for — the examination of the stages ahead of it — and the worker's turn reports that refusal rather than
+  going around it. A job's shell is refused a push onto a repository's main for the same reason
+  (`docs/live-claude-guard.md`).
+- **A commit mended after the deployment goes the same road:** examined by the stage that mended it, permitted,
+  closed in its own turn, then deployed. The review reaches the close again whenever a checkout of the job holds
+  a commit its remote's main does not.
+
+## A stage that works on the live system
+
+- **The plan marks it,** as its work order's `liveStage`: the number of the first stage that can only be worked
+  once the item's own change stands deployed, or none. Whoever runs the stages holds every stage from that mark
+  back; agency reads the item's record of closes every few seconds and hands the marked stage over on its own
+  when the record is empty, with the words that the item's commits are live (`docs/agent-control.md`, 「The
+  deploy queue is flushed」).
+- **A change that must go live in several repositories in order keeps that order:** the item's record lists its
+  repositories in the order the change goes live, and the deploy queue never offers a repository while an earlier
+  one of the same item still waits; the pass that reads a deployment's end takes the live entry back and offers
+  the next one at once, without waiting for the hourly flush.
+- **A job whose stage waits is not held on its agent:** it stays under review with no turn going out, and its
+  agent is free for other work until the stage is handed over (`docs/role-agents.md`, 「When an agent is busy」).
 
 ## The checks
 
@@ -170,10 +210,15 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   the review policy's ceiling, ten (`policy/job-review.toml`, `escalate_after`), `escalate` is refused 409
   `escalation-early`: the supervisor's only moves are to ask, to send it back or to pass it, and the manual
   holds it to send back whatever falls short.
-- **A check that needs the job's own commit live is the orderer's to make possible.** A job never deploys and
-  moves no state of its item, so such a check is reported as not confirmed, naming the commit; the orderer
-  puts that commit live while the job stays under review and sends the stage that holds the check back with
-  the words that it is live. The job is never held to wait on its own deployment.
+- **A stage that needs the job's own commit live is the plan's own mark, and the review hands it over.** The
+  orderer marks the first stage that can only be worked on the live system when it sets the steps, as the work
+  order's `liveStage`; the review holds every stage from that mark back until the item's record of closes is
+  empty — every commit it merged stands deployed — and hands the marked stage over by itself, saying that the
+  commits are live. Nothing is reported as not confirmed for want of a deployment, and the orderer sends nothing
+  back by hand for one. Where a plan holds no such mark and a check still needs the live system, a job never
+  deploys and moves no state of its item, so the check is reported as not confirmed naming the commit, and the
+  orderer puts the commit live and sends the stage back with the words that it is live. The job is never held to
+  wait on its own deployment.
 - **Past the ceiling the choice is the supervisor's own:** send it back again, or put it to the owner.
 - **An action that does not fit the job is refused:** a job not under review is 409 `not-reviewing`, an action
   outside the four 400 `bad-request`, an `ask`, `reject` or `escalate` without words 400 `bad-request`, a

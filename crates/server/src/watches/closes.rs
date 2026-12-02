@@ -1,82 +1,82 @@
-//! Where an item's closes stand (docs/role-agents.md, 「When an agent is busy」): a pair of labels for each
-//! repository the item's work was closed in, its phase and the commit that close handed over, summed up by the
-//! pair with no repository, which is read alone on an item that carries no repository's pair.
+//! Where an item's closes stand (the job service's docs/api.md, 「Where its closes stand」): the record the item
+//! carries, one entry per repository its work was closed in, in the order the change goes live. The record is the
+//! whole judgement of a merge — an entry reaches `waiting-batch` only through the `open` the review wrote — so
+//! every reader here judges a commit by its phase alone and reads no review of its own. Where a review reaches
+//! the close it permits the commit it examined through this module, under the supervisors' own caller; where a
+//! deployment puts a commit live, the entry that waited is taken back here.
 
-use policy::machine_turn::MACHINE_TURN;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::queue::orderer::JobService;
 
+/// The phase of a commit the review permitted to merge.
+pub const OPEN: &str = "open";
 /// The phase of a close while it checks.
 pub const TESTING: &str = "testing";
 /// The phase of a close whose commit is merged and waits for its repository's batch deployment.
 pub const WAITING_BATCH: &str = "waiting-batch";
-/// The phase an older close left, its commit waiting to go live.
-pub const WAITING_LIVE: &str = "waiting-live";
 
-/// One close on an item, as its pair of labels names it.
+/// Every phase an entry may stand at, as the list's `close` filter takes them.
+pub const PHASES: [&str; 3] = [OPEN, TESTING, WAITING_BATCH];
+
+/// One repository's entry of an item's record of closes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Close {
-  /// The repository the close ran in, by the name its testbed declaration gives; none for the summing pair.
+  /// The repository the entry is of, by the name its testbed declaration gives; none for an item closed in one
+  /// repository that names none.
   pub repository: Option<String>,
   pub phase: String,
+  /// The commit the entry stands at: the permitted one while it waits to merge, the one that landed once it is
+  /// on main.
   pub commit: Option<String>,
 }
 
 impl Close {
+  pub fn phase(&self) -> &str {
+    self.phase.as_str()
+  }
+
+  /// Whether a close of this repository stands permitted, or under way from that permission.
+  pub fn open(&self) -> bool {
+    self.phase == OPEN
+  }
+
   pub fn testing(&self) -> bool {
     self.phase == TESTING
   }
 
-  /// The commit this close handed over, where it waits for its deployment.
+  /// The commit this close merged and that waits for its deployment.
   pub fn waiting(&self) -> Option<&str> {
-    matches!(self.phase.as_str(), WAITING_BATCH | WAITING_LIVE)
-      .then_some(self.commit.as_deref())
-      .flatten()
+    (self.phase == WAITING_BATCH).then_some(self.commit.as_deref()).flatten()
+  }
+
+  /// The entry as the record reads it back.
+  fn value(&self) -> Value {
+    json!({ "repository": self.repository, "phase": self.phase, "commit": self.commit })
   }
 }
 
-/// Every close an item's labels name, by repository: each repository's pair, else the summing pair alone.
-pub fn of(labels: &Value) -> Vec<Close> {
-  let phase_label = MACHINE_TURN.close_label.as_str();
-  let commit_label = MACHINE_TURN.commit_label.as_str();
-  let text =
-    |key: &str| labels[key].as_str().map(str::trim).filter(|value| !value.is_empty()).map(str::to_owned);
-  let mut pairs: Vec<Close> = labels
-    .as_object()
+/// The closes an item's record carries, in its own order.
+pub fn of(item: &Value) -> Vec<Close> {
+  item["closeRecord"]
+    .as_array()
     .into_iter()
     .flatten()
-    .filter_map(|(key, _)| {
-      let repository = key
-        .strip_prefix(phase_label)?
-        .strip_prefix(':')
-        .filter(|repository| !repository.is_empty())?;
-
-      Some(Close {
-        repository: Some(repository.to_owned()),
-        phase: text(key)?,
-        commit: text(&format!("{commit_label}:{repository}")),
-      })
+    .map(|entry| Close {
+      repository: entry["repository"].as_str().map(str::to_owned),
+      phase: entry["phase"].as_str().unwrap_or_default().to_owned(),
+      commit: entry["commit"].as_str().map(str::to_owned),
     })
-    .collect();
-
-  if pairs.is_empty() {
-    return text(phase_label)
-      .map(|phase| Close {
-        repository: None,
-        phase,
-        commit: text(commit_label),
-      })
-      .into_iter()
-      .collect();
-  }
-
-  pairs.sort_by(|one, other| one.repository.cmp(&other.repository));
-  pairs
+    .collect()
 }
 
-/// The commit an item's closes leave waiting for `repository`'s deployment: that repository's pair's, or the summing
-/// pair's on an item that carries no repository's pair.
+/// The entry of `closes` that names `repository`.
+pub fn entry<'a>(closes: &'a [Close], repository: &str) -> Option<&'a Close> {
+  closes.iter().find(|close| close.repository.as_deref() == Some(repository))
+}
+
+/// The commit an item's record leaves waiting for `repository`'s deployment: that repository's entry's, or the
+/// one entry of an item that carries no repository's on an item of one repository.
 pub fn waiting_in<'a>(closes: &'a [Close], repository: &str) -> Option<&'a str> {
   closes
     .iter()
@@ -87,10 +87,80 @@ pub fn waiting_in<'a>(closes: &'a [Close], repository: &str) -> Option<&'a str> 
 /// The states of an item not ended, the only ones whose closes still stand.
 const UNENDED: &str = "draft,open,leased,held";
 
-/// The job service's items under a close that have not ended, the label naming a close's phase carried, every page
-/// of them: the items that ended outnumber them by far and would crowd them off a single page.
-pub async fn items(service: &JobService) -> Result<Vec<Value>, String> {
-  service
-    .every_page("/items", &[("label", MACHINE_TURN.close_label.as_str()), ("state", UNENDED)])
+/// The job service's items standing at any of `phases` and not ended, the record carried, every page of them: the
+/// items that ended outnumber them by far and would crowd them off a single page.
+pub async fn items(service: &JobService, phases: &[&str]) -> Result<Vec<Value>, String> {
+  service.every_page("/items", &[("close", &phases.join(",")), ("state", UNENDED)]).await
+}
+
+/// The items whose closes merged a commit that waits for its deployment, every page of them.
+pub async fn waiting_items(service: &JobService) -> Result<Vec<Value>, String> {
+  items(service, &[WAITING_BATCH]).await
+}
+
+/// Every item of the machine's that carries a record of any phase, every page of them.
+pub async fn every_recorded(service: &JobService) -> Result<Vec<Value>, String> {
+  items(service, &PHASES).await
+}
+
+/// A move of one repository's entry: the phase it moves to, and the commit it stands at where the phase names
+/// one. A phase of `None` takes the entry back.
+pub fn move_of(repository: &str, phase: Option<&str>, commit: Option<&str>) -> Value {
+  json!({ "repository": repository, "phase": phase, "commit": commit })
+}
+
+/// Permits each of `permitted` — a repository and the commit the review passed — on `item`, under the supervisors'
+/// own caller, which is the only caller the job service lets open a merge (docs/job-review.md, 「The close's
+/// turn」). The entries stand in the order given, which is the order the change goes live.
+pub async fn permitted(
+  supervisor: &JobService,
+  item: i64,
+  permitted: &[Close],
+) -> Result<Vec<Close>, String> {
+  let asked = json!({
+    "closes": permitted.iter().map(|close| move_of(
+      close.repository.as_deref().unwrap_or_default(),
+      Some(OPEN),
+      close.commit.as_deref(),
+    )).collect::<Vec<_>>(),
+  });
+  let answered: Value = crate::job_review::call(
+    supervisor,
+    reqwest::Method::POST,
+    &format!("/items/{item}/closes"),
+    Some(&asked),
+  )
+  .await?;
+
+  Ok(record_of(&answered))
+}
+
+/// Takes back `repositories`' entries of `item`'s record: the entries of commits that stand deployed, whose wait
+/// is over (docs/agent-control.md, 「The deploy queue is flushed」).
+pub async fn taken_back(
+  supervisor: &JobService,
+  item: i64,
+  repositories: &[Option<String>],
+) -> Result<(), String> {
+  if repositories.is_empty() {
+    return Ok(());
+  }
+
+  let asked = json!({
+    "closes": repositories
+      .iter()
+      .map(|repository| move_of(repository.as_deref().unwrap_or_default(), None, None))
+      .collect::<Vec<_>>(),
+  });
+
+  crate::job_review::call(supervisor, reqwest::Method::POST, &format!("/items/{item}/closes"), Some(&asked))
     .await
+    .map(drop)
+}
+
+/// The record as a move of it answered: the entries as they now stand.
+pub fn record_of(answered: &Value) -> Vec<Close> {
+  let item = json!({ "closeRecord": answered });
+
+  of(&item)
 }

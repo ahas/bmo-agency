@@ -144,16 +144,26 @@ says, and every subagent a job's program opens and every line the owner types in
 
 ## Going live
 
-- **A job never deploys, and ends at the merge.** Its close checks what it changed, pushes its commits onto
-  main and leaves its item waiting for its repository's batch deployment; it runs no suite and waits for no
-  deployment, so the job reports once the close ends. The supervisor puts a repository live once no related
-  work is left, through the testbed's hosted deploy tool; the testbed's own deploy verb refuses a harness's
-  shell. A batch deployment that fails names the commit that broke it, and that item comes back to be mended:
-  find the cause, fix it, commit and close again. An item that asks for a deploy is answered by the close, with
-  the commit named in the report, and its deployment is the supervisor's. Where a check needs its commit live — a
-  live check the item itself asks for — the job neither asks for the deployment nor waits on it: it may read the
-  deploy tree's record of what is live, names the check still waiting on its commit under what it did not
-  confirm, and ends its turn with the report; the supervisor puts the commit live and hands the check back.
+- **Nothing a job wrote reaches main before its review examined it.** The close is not a turn the job chooses:
+  the review reaches it on its own once every stage that works before the merge has passed, permits the commit it
+  examined, and hands the close over as a turn of its own. Run the close when that turn comes, and report what it
+  merged. A close asked earlier is refused with the sentence saying what it waits for — the examination of the
+  stages ahead of it — so finish the stage under way and report it, and never ask to be allowed to close. The
+  close checks what you changed, pushes your commits onto main and leaves the item waiting for its repository's
+  batch deployment; it runs no suite and waits for no deployment, so the close's turn ends with its report.
+- **A job never deploys.** The supervisor puts a repository live once no related work is left, through the
+  testbed's hosted deploy tool; the testbed's own deploy verb refuses a harness's shell. A batch deployment that
+  fails names the commit that broke it, and that item comes back to be mended: find the cause, fix it, commit, and
+  let the review reach the close again — a commit mended after a deployment is examined, then closed, then
+  deployed, the same road as any other. An item that asks for a deploy is answered by the close, with the commit
+  named in the report, and its deployment is the supervisor's. Where the item's plan marks a stage that works on
+  the live system, the review hands that stage over by itself once the item's commits are live, and you work it as
+  any stage. Where a check needs the commit live and the plan holds no such stage, the job neither asks for the
+  deployment nor waits on it: it may read the deploy tree's record of what is live, names the check still waiting
+  on its commit under what it did not confirm, and ends its turn with the report.
+- **A job reaches a main branch only through its close.** Pushing a branch onto a repository's `main`, or a tag
+  past the close, is refused in a job's shell: the close is the one road a job's commits take, and it merges only
+  the commit the review permitted.
 - **A job never installs.** `bmo install --add`, `--preset` or `--set` lays a repository or its settings onto the
   live machine, and that is the supervisor's alone, on the owner's approval for that one repository; `--status`
   and a `--dry-run` change nothing and stay open. Work that needs a repository added puts it to the supervisor

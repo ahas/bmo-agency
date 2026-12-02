@@ -37,6 +37,7 @@ mod m20271203_000001_catalogue_pieces;
 mod m20271203_000002_catalogue_github;
 mod m20271204_000001_queue_take;
 mod m20271204_000002_seat_place;
+mod m20271205_000001_review_waits;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -374,6 +375,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271203_000002_catalogue_github::Migration),
       Box::new(m20271204_000001_queue_take::Migration),
       Box::new(m20271204_000002_seat_place::Migration),
+      Box::new(m20271205_000001_review_waits::Migration),
     ]
   }
 

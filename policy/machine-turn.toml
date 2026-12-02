@@ -1,7 +1,4 @@
 # Which jobs stand in the machine's turn (docs/role-agents.md, 「When an agent is busy」): how often the runs
-# resting on their background work and the runs in a shell command of their turn are read; and the labels the
-# close writes on its item, its phase and the commit it handed over, which the watches of a close read. Each sums
-# up the labels of every repository's close, named as it is followed by a colon and the repository.
+# resting on their background work and the runs in a shell command of their turn are read, and how often the
+# standing jobs are read again against the items that carry a record of closes.
 read_seconds = 5
-close_label = "close-phase"
-commit_label = "close-commit"

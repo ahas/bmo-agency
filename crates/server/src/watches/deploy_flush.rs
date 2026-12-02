@@ -111,33 +111,51 @@ fn repository_of(close: &closes::Close, item: &Value) -> Option<String> {
   close.repository.clone().or_else(|| item["assigneeName"].as_str().map(str::to_owned))
 }
 
-// The commits waiting for each repository among `items`, those live as `checkouts` read them left out, each item
-// and commit once, lowest item first.
-async fn waiting(
-  items: Vec<Value>,
-  checkouts: &BTreeMap<String, PathBuf>,
-  home: &Path,
-) -> BTreeMap<String, Vec<Wait>> {
+// What one read of the items under a close leaves: the commits still waiting for each repository, and the entries
+// of the item's record whose commit stands deployed no more.
+pub struct Read {
+  /// The commits waiting for each repository, each item and commit once, lowest item first.
+  pub waiting: BTreeMap<String, Vec<Wait>>,
+  /// Per item, the repositories whose entry stands live and is taken back.
+  pub lived: Vec<(i64, Vec<Option<String>>)>,
+}
+
+// The commits waiting for each repository among `items`. An entry whose commit stands live as `checkouts` read
+// them is not a wait: it is taken back, and the item stops waiting on it. An item whose change spans repositories
+// waits on them in the order its record gives, so a repository is only offered where every repository before it
+// in that item's own change is live: one change goes live in its order, not all at once.
+async fn waiting(items: Vec<Value>, checkouts: &BTreeMap<String, PathBuf>, home: &Path) -> Read {
   let mut waiting: BTreeMap<String, Vec<Wait>> = BTreeMap::new();
+  let mut lived: Vec<(i64, Vec<Option<String>>)> = Vec::new();
 
   for item in items {
-    if item["id"].as_i64().is_none()
-      || matches!(item["state"].as_str(), Some("done" | "dropped" | "merged"))
-    {
+    let Some(id) = item["id"].as_i64() else { continue };
+
+    if matches!(item["state"].as_str(), Some("done" | "dropped" | "merged")) {
       continue;
     }
 
-    for close in closes::of(&item["labels"]) {
-      let (Some(commit), Some(repository)) = (close.waiting(), repository_of(&close, &item)) else {
-        continue;
-      };
+    let mut waited = false;
+    let mut lived_of = Vec::new();
+
+    for close in closes::of(&item) {
+      let Some(commit) = close.waiting() else { continue };
+      let Some(repository) = repository_of(&close, &item) else { continue };
 
       if let Some(checkout) = checkouts.get(&repository)
         && live(checkout, commit, home).await == Some(true)
       {
+        lived_of.push(close.repository.clone());
         continue;
       }
 
+      // Behind a repository of the same change that is not live yet: this one waits for the pass that reads the
+      // one before it live, which takes its entry back and offers this one.
+      if waited {
+        continue;
+      }
+
+      waited = true;
       let waits = waiting.entry(repository).or_default();
 
       if !waits.iter().any(|wait| wait.item["id"] == item["id"] && wait.commit == commit) {
@@ -147,13 +165,17 @@ async fn waiting(
         });
       }
     }
+
+    if !lived_of.is_empty() {
+      lived.push((id, lived_of));
+    }
   }
 
   for waits in waiting.values_mut() {
     waits.sort_by(|one, other| (one.id(), &one.commit).cmp(&(other.id(), &other.commit)));
   }
 
-  waiting
+  Read { waiting, lived }
 }
 
 // The progress record of the last run of the repository in `checkout` where that run was of `commit` and ended
@@ -228,10 +250,21 @@ pub async fn flush(
     Some(_) => {}
   }
 
-  let waiting = waiting(closes::items(&service).await?, checkouts, home).await;
+  let read = waiting(closes::waiting_items(&service).await?, checkouts, home).await;
+  let (waiting, lived) = (read.waiting, read.lived);
   let mut stalls: BTreeMap<String, Stall> = BTreeMap::new();
 
   settings::set(db, LAST_KEY, &now.to_string()).await.map_err(|why| why.detail)?;
+
+  // Every entry whose commit stands deployed is taken back before the next repository of the same change is
+  // asked for, so an item's record says only what still waits.
+  if let Some(supervisor) = JobService::of_supervisor(vars) {
+    for (item, repositories) in &lived {
+      if let Err(why) = closes::taken_back(&supervisor, *item, repositories).await {
+        eprintln!("deploy flush: item #{item}'s live closes were not taken back: {why}");
+      }
+    }
+  }
 
   for (repository, waits) in &waiting {
     let stall = flushed_one(repository, waits, checkouts, home, deployments).await;

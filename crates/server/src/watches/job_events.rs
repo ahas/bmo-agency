@@ -193,10 +193,7 @@ async fn deploy_told(
   let waiting: Vec<Close> = if data["state"] == "done" || crate::watches::queue_idle::notices_off(data) {
     vec![]
   } else {
-    closes::of(&data["labels"])
-      .into_iter()
-      .filter(|close| close.waiting().is_some())
-      .collect()
+    closes::of(data).into_iter().filter(|close| close.waiting().is_some()).collect()
   };
   let mark = waiting_mark(&waiting);
 
@@ -415,9 +412,9 @@ async fn told(
         None
       };
 
-      // An ask of the ordered take is answered here: `start` launches the item on the seat that asked, at once,
-      // so the queue's order moves in the seconds the answer takes and not at the next look (docs/agent-control.md,
-      // 「A free seat asks for the top item of its place」).
+      // An ask of the ordered take is answered on this pass: `start` launches the item on the seat that asked, so
+      // the queue's order moves with the event of the answer, which this pass reads every `check_seconds` and not
+      // on a clock of its own (docs/agent-control.md, 「A free seat asks for the top item of its place」).
       if let Err(why) = crate::queue::take::answered(
         db,
         vars,

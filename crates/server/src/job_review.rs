@@ -13,7 +13,9 @@ use policy::job_review::JOB_REVIEW;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use store::{one, run};
+use store::{all, one, run};
+
+use crate::watches::{closes, deploy_flush};
 
 use crate::control::work::{SPENT_ADDED, carry_review_turn, job, publish, written_end};
 use crate::control::{Call, Refused, Route, answer};
@@ -24,8 +26,18 @@ use crate::queue::orderer::JobService;
 use crate::road::Road;
 use crate::run_ledger::Spent;
 
-/// The kinds of turn a review runs: the work of a stage or a rework, a question, and the final report.
+/// The kinds of turn a review runs: the work of a stage or a rework, a question, the close, and the final report.
 const WORK: &str = "work";
+
+/// The turn the review asks for once its examination reached the close: the job runs its own close, and the
+/// permission the review wrote for the commit it passed is what lets it merge
+/// (docs/job-review.md, 「The close's turn」).
+const CLOSE: &str = "close";
+
+/// What a review under way waits on before its next turn goes out: the close turn whose permission is yet to be
+/// written or handed over, or the stage that works on the live system whose item is yet to go live.
+const WAIT_CLOSE: &str = "close";
+const WAIT_LIVE: &str = "live";
 const QUESTION: &str = "question";
 const FINAL: &str = "final";
 
@@ -80,12 +92,13 @@ struct Standing {
   words: Option<String>,
   session: Option<Resumed>,
   turn: Option<String>,
+  waits: Option<String>,
   assignment: i64,
 }
 
 const STANDING: &str = r#"SELECT "item_id", "worker_name", "state", "review_stages", "review_stage", "review_round",
   "review_check", "rejections", "review_question", "review_parked", "review_words", "review_session",
-  "review_turn", "assignment_id" FROM "jobs" WHERE "id" = $1"#;
+  "review_turn", "review_waits", "assignment_id" FROM "jobs" WHERE "id" = $1"#;
 
 async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused> {
   let Some(row) = one(db, STANDING, vec![id.into()]).await? else {
@@ -109,6 +122,7 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
     words: text("review_words"),
     session: text("review_session").and_then(|text| serde_json::from_str(&text).ok()),
     turn: text("review_turn"),
+    waits: text("review_waits"),
     assignment: row.try_get::<Option<i64>>("", "assignment_id")?.unwrap_or_default(),
   })
 }
@@ -133,7 +147,7 @@ pub fn value(row: &sea_orm::QueryResult) -> Result<Value, sea_orm::DbErr> {
 
 /// The columns `value` reads, for a job's read to name.
 pub const COLUMNS: &str = r#""review_stages", "review_stage", "review_round", "review_check", "rejections",
-  "review_question", "review_parked""#;
+  "review_question", "review_parked", "review_waits""#;
 
 // The reference every entry of a job's review is written under.
 fn reference(id: i64) -> String {
@@ -1132,8 +1146,8 @@ async fn stage_reopened(ground: &Ground, standing: &mut Standing, back: i64) {
   standing.stage = Some(back);
 }
 
-// A check passed: the next check told, or the stage passed and the next stage, the final report or the job's end
-// following.
+// A check passed: the next check told, or the stage passed and the next stage, the close the examination
+// reached, the wait for the live system, the final report or the job's end following.
 async fn passed(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
@@ -1163,6 +1177,15 @@ async fn passed(
 
   let stages = standing.stages.len() as i64;
 
+  // The close's own turn was answered: what it was reached for goes on. Its report is examined like any other
+  // and holds nothing back, for the record already says the merged commit waits for its batch
+  // (docs/job-review.md, 「The close's turn」).
+  if standing.turn.as_deref() == Some(CLOSE) {
+    standing.waits = None;
+
+    return past_close(ground, sessions, id, &mut standing).await;
+  }
+
   match standing.stage {
     Some(stage) if stages > 1 => {
       task_moved(ground.vars(), standing.item, stage, "done").await;
@@ -1173,15 +1196,25 @@ async fn passed(
         return end_on_close(&ground, id, &standing, stage).await;
       }
 
-      // Every stage is handed over in order, whatever an earlier one closed while the item's close still
-      // waited (docs/job-review.md, Stages); only the last stage's pass asks for the final report.
-      if stage < stages {
-        let next = stage + 1;
+      let next = (stage < stages).then_some(stage + 1);
+      let live = live_stage(ground.vars(), standing.item).await;
+
+      // The examination reached the close: what lies ahead of the stage that passed is the first stage that
+      // works on the live system, or nothing lies ahead of it.
+      if next.is_none_or(|next| Some(next) == live)
+        && close_turned(ground.clone(), sessions.clone(), id, &mut standing).await?
+      {
+        return Ok(());
+      }
+
+      // Every stage is handed over in order; only the last stage's pass asks for the final report.
+      if let Some(next) = next {
         standing.stage = Some(next);
         standing.round = 1;
         run(
           db,
-          r#"UPDATE "jobs" SET "review_stage" = $1, "review_round" = 1 WHERE "id" = $2"#,
+          r#"UPDATE "jobs" SET "review_stage" = $1, "review_round" = 1, "review_waits" = NULL
+               WHERE "id" = $2"#,
           vec![next.into(), id.into()],
         )
         .await?;
@@ -1218,16 +1251,380 @@ async fn passed(
 
       turn_out(ground.clone(), sessions, id, &standing, FINAL, JOB_REVIEW.final_turn.clone()).await
     }
-    _ => {
-      let words = standing.words.clone().unwrap_or_default();
+    Some(stage) => {
+      // A job of one stage reaches its close with its one stage passed, and ends once the close's report
+      // passed (docs/job-review.md, 「The close's turn」).
+      if close_turned(ground.clone(), sessions.clone(), id, &mut standing).await? {
+        return Ok(());
+      }
 
-      entry(ground.vars(), id, &standing, "accepted", &words, agent, json!({})).await;
-      println!("job {id}: its review took the work after {} rejections", standing.rejections);
-      written_end(&ground, id, "ended", None, Some(words), None).await;
+      ending(ground, id, &standing, agent).await
+    }
+    None => ending(ground, id, &standing, agent).await,
+  }
+}
 
-      Ok(())
+// The report of the last turn taken whole, and the job's end following.
+async fn ending(ground: Arc<Ground>, id: i64, standing: &Standing, agent: &str) -> Result<(), Refused> {
+  let words = standing.words.clone().unwrap_or_default();
+
+  entry(ground.vars(), id, standing, "accepted", &words, agent, json!({})).await;
+  println!("job {id}: its review took the work after {} rejections", standing.rejections);
+  written_end(&ground, id, "ended", None, Some(words), None).await;
+
+  Ok(())
+}
+
+/// What the review does once the close's report passed: the stage that works on the live system, held until the
+/// item's commits stand live, the final report of a job of several stages, or its end (docs/job-review.md,
+/// 「The close's turn」 and 「A stage that works on the live system」).
+async fn past_close(
+  ground: Arc<Ground>,
+  sessions: Option<crate::herdr_backend::Shared>,
+  id: i64,
+  standing: &mut Standing,
+) -> Result<(), Refused> {
+  let stages = standing.stages.len() as i64;
+  let live = live_stage(ground.vars(), standing.item).await;
+
+  if let Some(live) = live.filter(|live| *live <= stages) {
+    if waiting_lived(ground.clone(), sessions, id, standing, live).await? {
+      return Ok(());
+    }
+
+    standing.stage = Some(live);
+    standing.round = 1;
+    standing.waits = Some(WAIT_LIVE.to_owned());
+
+    run(
+      &ground.db,
+      r#"UPDATE "jobs" SET "review_stage" = $1, "review_round" = 1, "review_waits" = $2 WHERE "id" = $3"#,
+      vec![live.into(), WAIT_LIVE.into(), id.into()],
+    )
+    .await?;
+    task_moved(ground.vars(), standing.item, live, "current").await;
+    println!(
+      "job {id}: stage {live} works on the live system; it waits for item #{}'s deployment",
+      standing.item
+    );
+
+    return Ok(());
+  }
+
+  if stages > 1 {
+    standing.stage = None;
+    standing.round = 1;
+
+    run(
+      &ground.db,
+      r#"UPDATE "jobs" SET "review_stage" = NULL, "review_round" = 1, "review_waits" = NULL WHERE "id" = $1"#,
+      vec![id.into()],
+    )
+    .await?;
+
+    return turn_out(ground, sessions, id, standing, FINAL, JOB_REVIEW.final_turn.clone()).await;
+  }
+
+  standing.turn = None;
+
+  ending(ground, id, standing, &JOB_REVIEW.actor).await
+}
+
+// The live stage goes out at once where the item's record holds nothing waiting; else the wait stands and the
+// pass that reads what is live hands the turn (docs/job-review.md, 「A stage that works on the live system」).
+async fn waiting_lived(
+  ground: Arc<Ground>,
+  sessions: Option<crate::herdr_backend::Shared>,
+  id: i64,
+  standing: &mut Standing,
+  live: i64,
+) -> Result<bool, Refused> {
+  let waited = match standing_record(ground.vars(), standing.item).await {
+    Ok(closes) => !closes.is_empty(),
+    // A record that cannot be read is no proof that anything went live: the wait stands, and the pass that
+    // reads the item again hands the turn once the service answers.
+    Err(_) => true,
+  };
+
+  if waited {
+    return Ok(false);
+  }
+
+  standing.stage = Some(live);
+  standing.round = 1;
+
+  live_turn(ground, sessions, id, standing)
+    .await
+    .map(|handed| handed.then_some(true).unwrap_or(true))
+}
+
+/// Hands over the stage that works on the live system, said to be the review's own turn and told that the
+/// item's commits stand live.
+async fn live_turn(
+  ground: Arc<Ground>,
+  sessions: Option<crate::herdr_backend::Shared>,
+  id: i64,
+  standing: &mut Standing,
+) -> Result<bool, Refused> {
+  let stage = standing.stage.unwrap_or_default();
+  let words = fill_marks(
+    &JOB_REVIEW.live_turn,
+    &[
+      ("stage", &stage.to_string()),
+      ("stages", &standing.stages.len().to_string()),
+      ("step", step_of(standing, stage)),
+    ],
+  );
+
+  run(
+    &ground.db,
+    r#"UPDATE "jobs" SET "review_waits" = NULL, "review_round" = 1 WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await?;
+  standing.waits = None;
+  task_moved(ground.vars(), standing.item, stage, "current").await;
+  turn_out(ground, sessions, id, standing, WORK, words).await;
+
+  Ok(true)
+}
+
+/// The examination reached the close: the commits the job holds outside their main branches are permitted one
+/// per repository, under the supervisors' own caller, and the close's turn goes out. Answers whether it handed a
+/// turn over or left the wait standing; where the job holds nothing unmerged, nothing is permitted and no turn
+/// goes out (docs/job-review.md, 「The close's turn」).
+async fn close_turned(
+  ground: Arc<Ground>,
+  sessions: Option<crate::herdr_backend::Shared>,
+  id: i64,
+  standing: &mut Standing,
+) -> Result<bool, Refused> {
+  let owed = unmerged(&ground.db, standing.assignment).await;
+
+  if owed.is_empty() {
+    return Ok(false);
+  }
+
+  let Some(supervisor) = JobService::of_supervisor(ground.vars()) else {
+    eprintln!(
+      "job {id}: the close waits: no supervisors' token is named to permit the merge — name \
+       BMO_JOB_CHAT_TOKEN, or BMO_JOB_CHAT_TOKEN_FILE holding a file that does"
+    );
+    return Ok(stands_waiting(&ground.db, id, WAIT_CLOSE).await?);
+  };
+
+  if let Err(why) = closes::permitted(&supervisor, standing.item, &owed).await {
+    eprintln!("job {id}: the merge was not permitted: {why}");
+    return Ok(stands_waiting(&ground.db, id, WAIT_CLOSE).await?);
+  }
+
+  let listed = owed
+    .iter()
+    .map(|close| {
+      format!(
+        "{} at {}",
+        close.repository.as_deref().unwrap_or("the repository"),
+        close.commit.as_deref().unwrap_or_default()
+      )
+    })
+    .collect::<Vec<_>>()
+    .join("; ");
+  let words = fill_marks(&JOB_REVIEW.close_turn, &[("permitted", &listed)]);
+
+  standing.turn = Some(CLOSE.to_owned());
+  standing.waits = None;
+  run(
+    &ground.db,
+    r#"UPDATE "jobs" SET "review_waits" = NULL, "review_round" = 1 WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await?;
+  println!("job {id}: the review permitted {listed} to merge and handed the close over");
+  turn_out(ground, sessions, id, standing, CLOSE, words).await;
+
+  Ok(true)
+}
+
+// The wait a review stands in written, and answered as standing: the close turn is then owed by the pass that
+// reads the standing jobs again.
+async fn stands_waiting(db: &DatabaseConnection, id: i64, waits: &str) -> Result<bool, store::Fault> {
+  run(
+    db,
+    r#"UPDATE "jobs" SET "review_waits" = $1 WHERE "id" = $2"#,
+    vec![waits.into(), id.into()],
+  )
+  .await?;
+
+  Ok(true)
+}
+
+/// Every job standing under review and waiting on a turn it owes: the close turn whose permission could not be
+/// written, or the stage that works on the live system whose item is now deployed. Read every few seconds beside
+/// the machine's turn, so nothing is sent back by a supervisor's hand
+/// (docs/job-review.md, 「The close's turn」 and 「A stage that works on the live system」).
+pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>) {
+  let rows = match all(
+    &ground.db,
+    r#"SELECT "id" FROM "jobs" WHERE "state" = 'reviewing' AND "review_waits" IN ('close', 'live')"#,
+    vec![],
+  )
+  .await
+  {
+    Ok(rows) => rows,
+    Err(why) => {
+      eprintln!("job review: the waiting reviews were not read: {}", why.detail);
+      return;
+    }
+  };
+
+  for row in rows {
+    let Ok(id) = row.try_get::<i64>("", "id") else { continue };
+    let mut standing = match standing(&ground.db, id).await {
+      Ok(standing) if standing.state == "reviewing" => standing,
+      _ => continue,
+    };
+
+    match standing.waits.as_deref() {
+      Some(WAIT_CLOSE) => {
+        if let Err(why) = close_turned(ground.clone(), sessions.clone(), id, &mut standing).await {
+          eprintln!("job {id}: its close turn was not handed over: {}", why.error);
+        }
+      }
+      Some(WAIT_LIVE) => {
+        let live = standing.stage.unwrap_or_default();
+
+        match standing_record(ground.vars(), standing.item).await {
+          Ok(closes) if closes.is_empty() => {
+            if let Err(why) = live_turn(ground.clone(), sessions.clone(), id, &mut standing).await {
+              eprintln!("job {id}: its live stage was not handed over: {}", why.error);
+            }
+          }
+          Ok(_) => {}
+          Err(why) => eprintln!("job {id}: its item's record of closes was not read: {why}"),
+        }
+      }
+      _ => {}
     }
   }
+}
+
+// The stage of an item's work order that first works on the live system, where the order marks one.
+async fn live_stage(vars: &BTreeMap<String, String>, item: i64) -> Option<i64> {
+  let service = service_of(vars)?;
+  let order = call(&service, Method::GET, &format!("/items/{item}/work-order"), None)
+    .await
+    .map_err(|why| {
+      eprintln!("item #{item}: its work order was not read for its live stage: {why}");
+    })
+    .ok()?;
+
+  order["liveStage"].as_i64()
+}
+
+// Where the item's closes stand: its record, every entry of it.
+async fn standing_record(vars: &BTreeMap<String, String>, item: i64) -> Result<Vec<closes::Close>, String> {
+  let service = service_of(vars).ok_or("no job service is named")?;
+
+  call(&service, Method::GET, &format!("/items/{item}"), None)
+    .await
+    .map(|item| closes::of(&item))
+}
+
+// Where the job's change still stands outside the main branch of the repository it belongs to: each checkout it
+// holds whose head that main does not hold, by the name its close writes its record under. A git reading that
+// cannot be made holds no work back: the close is not owed, and a close the worker asks for is answered by the
+// job service's own refusal.
+async fn unmerged(db: &DatabaseConnection, assignment: i64) -> Vec<closes::Close> {
+  use crate::watches::deploy_flush::Deployments as _;
+
+  let mut owed = Vec::new();
+
+  for (repository, checkout) in held_checkouts(db, assignment).await {
+    let Ok(head) = read_head(&checkout).await else { continue };
+    let Ok(main) = deploy_flush::Testbed.main_commit(&checkout).await else { continue };
+
+    if crate::watches::machine_turn::held_by(&checkout, &head, &main).await == Some(true) {
+      continue;
+    }
+
+    owed.push(closes::Close {
+      repository: Some(repository),
+      phase: closes::OPEN.to_owned(),
+      commit: Some(head),
+    });
+  }
+
+  owed
+}
+
+// Every checkout the job holds — the one its assignment took and every one lent to it while it runs — each with
+// the repository name its close writes under: the name its testbed declaration gives, else the name of the
+// repository row its path stands on.
+async fn held_checkouts(db: &DatabaseConnection, assignment: i64) -> Vec<(String, std::path::PathBuf)> {
+  use std::path::PathBuf;
+
+  let Some(row) = one(
+    db,
+    r#"SELECT "holder_name" FROM "assignments" WHERE "id" = $1"#,
+    vec![assignment.into()],
+  )
+  .await
+  .ok()
+  .flatten() else {
+    return Vec::new();
+  };
+  let holder: String = match row.try_get("", "holder_name") {
+    Ok(holder) => holder,
+    Err(why) => {
+      eprintln!("assignment {assignment}: its holder was not read: {why}");
+      return Vec::new();
+    }
+  };
+  let rows = match all(
+    db,
+    r#"SELECT "worker_name" FROM "assignments"
+        WHERE "holder_name" = $1 AND "state" IN ('held', 'running')"#,
+    vec![holder.clone().into()],
+  )
+  .await
+  {
+    Ok(rows) => rows,
+    Err(why) => {
+      eprintln!("{holder}'s checkouts were not read: {}", why.detail);
+      return Vec::new();
+    }
+  };
+  let mut held = Vec::new();
+
+  for row in rows {
+    let Ok(name) = row.try_get::<String>("", "worker_name") else { continue };
+    let Ok(Some(path)) = crate::worker_session::records::checkout_path(db, &name).await else {
+      continue;
+    };
+    let path = PathBuf::from(&path);
+    let repository = crate::watches::machine_turn::declared_name(&path).unwrap_or_else(|| name.clone());
+
+    held.push((repository, path));
+  }
+
+  held
+}
+
+// The commit a checkout stands at.
+async fn read_head(checkout: &std::path::Path) -> Result<String, String> {
+  let output = tokio::process::Command::new("git")
+    .args(["rev-parse", "HEAD"])
+    .current_dir(checkout)
+    .stdin(std::process::Stdio::null())
+    .output()
+    .await
+    .map_err(|why| format!("git did not run: {why}"))?;
+
+  if !output.status.success() {
+    return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+  }
+
+  Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 // The review ended on a work order that finished: the item's review keeps the line, the stage column is

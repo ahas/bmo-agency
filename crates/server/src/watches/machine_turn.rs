@@ -259,10 +259,10 @@ async fn standing(db: &DatabaseConnection) -> Result<Vec<Standing>, Fault> {
 /// The items the job service holds under a close, each with where its closes stand.
 async fn closing(service: &JobService) -> Result<BTreeMap<i64, Vec<Close>>, String> {
   Ok(
-    closes::items(service)
+    closes::every_recorded(service)
       .await?
       .iter()
-      .filter_map(|item| Some((item["id"].as_i64()?, closes::of(&item["labels"]))))
+      .filter_map(|item| Some((item["id"].as_i64()?, closes::of(item))))
       .collect(),
   )
 }

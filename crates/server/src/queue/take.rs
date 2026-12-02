@@ -147,9 +147,12 @@ impl Failure {
     let standing = |wanted: &str| ask.is_some_and(|ask| ask.state == wanted);
 
     match self.step {
-      // The ask is up and was told since the look that could not put it.
+      // The ask is up and was told since the look that could not put it, or the item was set to wait: an item at
+      // wait has no ask left to put, so its failure and the owner's notice go with the wait rather than standing
+      // in place of why it waits.
       Step::Ask => {
-        ask.is_some_and(|ask| (ask.state == "open" || ask.state == PENDING) && ask.told_at >= self.at)
+        item.waiting_why.is_some()
+          || ask.is_some_and(|ask| (ask.state == "open" || ask.state == PENDING) && ask.told_at >= self.at)
       }
       // Nothing stands to be taken back any more, or the kept answer is no longer kept.
       Step::Withdraw => !standing("open") && !standing(PENDING),

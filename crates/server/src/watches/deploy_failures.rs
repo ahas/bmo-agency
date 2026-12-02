@@ -228,8 +228,8 @@ async fn carried(
 ) -> Result<Vec<Value>, String> {
   let mut carried = vec![];
 
-  for item in closes::items(service).await? {
-    let closes = closes::of(&item["labels"]);
+  for item in closes::waiting_items(service).await? {
+    let closes = closes::of(&item);
     let Some(handed) = closes::waiting_in(&closes, repository).filter(|_| item["state"] != "done") else {
       continue;
     };
