@@ -7530,6 +7530,11 @@ export interface components {
             /** @default [] */
             dependencies: string[];
             /**
+             * @description The members of a pack: other extensions installed with this one, each `<publisher>.<name>`.
+             * @default []
+             */
+            pack: string[];
+            /**
              * @description What it contributes, by contribution point: each a list of its bundle's paths.
              * @default {}
              */
