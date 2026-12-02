@@ -4899,7 +4899,7 @@ export interface components {
              * @description What a review under way waits on: `close` where the examination reached the close and the close's turn is
              *     owed, `live` where the stage worked on the live system waits for the deployment.
              */
-            waits: string | null;
+            reviewWaits: string | null;
             /**
              * @description Where a close or a deployment stands: the repository the record's entry names, or the one the item is
              *     assigned to where it names none.
@@ -4908,7 +4908,12 @@ export interface components {
             /** @description The commit that state stands on. */
             commit: string | null;
             /** @description Every commit of the item's change that is not live yet, in the order the change goes live. */
-            waiting: components["schemas"]["WaitingCommit"][];
+            waitingCommits: components["schemas"]["WaitingCommit"][];
+            /**
+             * @description What the item waits on, as whoever ordered it wrote it; none where it waits on nothing. Its words are the
+             *     orderer's, carried as the item holds them.
+             */
+            wait: components["schemas"]["Wait"] | null;
             /** @description The caller holding the item, as the job service names it. */
             heldBy: string | null;
             /**
@@ -4925,6 +4930,15 @@ export interface components {
         WaitingCommit: {
             repository: string | null;
             commit: string;
+        };
+        /**
+         * @description Wait: what an item waits on, as the item itself carries it. `named` is the thing a `wait` answer named, and
+         *     `reason` the words the orderer or the supervisor left for why it waits; each is null where none was written,
+         *     and both are the orderer's own words, which agency carries unchanged.
+         */
+        Wait: {
+            named: string | null;
+            reason: string | null;
         };
         /** @description Job: itemId and leaseId are the harness's references, kept as given: the harness renews the lease, and reports and closes the item in the job service from report and outcome. */
         Job: {

@@ -130,7 +130,7 @@ async fn one_read_joins_the_item_the_job_and_the_plan_s_mark() {
     (Some("bmo-agency"), Some("2-bmo-agency")),
     "the waiting commit is named, so the row can say what it waits for"
   );
-  assert_eq!(rows[2]["waiting"].as_array().unwrap().len(), 0);
+  assert_eq!(rows[2]["waitingCommits"].as_array().unwrap().len(), 0);
   assert_eq!(rows[4]["state"], "unread");
 
   // A plan marking no live stage leaves the job's work on the checkout.

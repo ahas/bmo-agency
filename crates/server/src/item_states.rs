@@ -126,13 +126,32 @@ fn row(item: i64, state: &str) -> Value {
     "stage": Value::Null,
     "stages": Value::Null,
     "liveStage": Value::Null,
-    "waits": Value::Null,
+    "reviewWaits": Value::Null,
     "repository": Value::Null,
     "commit": Value::Null,
-    "waiting": [],
+    "waitingCommits": [],
+    "wait": Value::Null,
     "heldBy": Value::Null,
     "at": Value::Null,
   })
+}
+
+/// What the item waits on, as whoever ordered it wrote it: the thing a `wait` answer named and the reason the
+/// orderer or the supervisor left under `waiting-why`. Both are the orderer's own words, carried as the item
+/// holds them and never agency's sentence, and an item waiting on nothing answers none. The consumer reads them
+/// here rather than the item's labels (docs/api.md, 「item states」).
+fn wait_of(member: &Value) -> Value {
+  let named = member["labels"][crate::queue::take::WAITING_FOR_LABEL]
+    .as_str()
+    .filter(|said| !said.trim().is_empty());
+  let reason = member["labels"][crate::watches::queue_idle::WAITING_WHY_LABEL]
+    .as_str()
+    .filter(|said| !said.trim().is_empty());
+
+  match (named, reason) {
+    (None, None) => Value::Null,
+    (named, reason) => json!({ "named": named, "reason": reason }),
+  }
 }
 
 /// Where an item stands, in one code and the facts of that code. `carried` holds every item the read has of the
@@ -144,6 +163,7 @@ pub fn answer(item: i64, standing: &Standing, carried: &BTreeMap<i64, Value>) ->
   let (mut answer, at) = judge(item, member, standing, carried);
 
   answer["at"] = at.or(moved).into();
+  answer["wait"] = wait_of(member);
   answer
 }
 
@@ -269,7 +289,7 @@ fn job_of(item: i64, standing: &Standing) -> Value {
   member["stage"] = job.stage.into();
   member["stages"] = (job.stages > 0).then_some(job.stages).into();
   member["liveStage"] = standing.live_stage.into();
-  member["waits"] = job.waits.clone().into();
+  member["reviewWaits"] = job.waits.clone().into();
 
   member
 }
@@ -285,7 +305,7 @@ fn works_on_the_live_system(job: &Job, live_stage: Option<i64>) -> bool {
 fn fill_close(member: &mut Value, item: &Value, close: &Close, record: &[Close]) {
   member["repository"] = repository_of(close, item).into();
   member["commit"] = close.commit.clone().into();
-  member["waiting"] = json!(waiting_of(item, record));
+  member["waitingCommits"] = json!(waiting_of(item, record));
 }
 
 /// Every commit of the change that is not live yet, each with the repository it waits for, in the order the change

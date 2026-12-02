@@ -251,6 +251,45 @@ fn a_dropped_item_and_a_done_one_say_when_they_ended() {
 }
 
 #[test]
+fn an_item_set_to_wait_says_what_it_waits_on_and_why() {
+  let waiting = judged(
+    1,
+    read(item(
+      1,
+      "open",
+      json!({
+        "labels": { "waiting-for": "bmo-job, its close landed", "waiting-why": "the change before this one goes live" },
+      }),
+    )),
+    &[],
+  );
+
+  assert_eq!(
+    (
+      waiting["state"].as_str(),
+      waiting["wait"]["named"].as_str(),
+      waiting["wait"]["reason"].as_str(),
+    ),
+    (
+      Some("waiting"),
+      Some("bmo-job, its close landed"),
+      Some("the change before this one goes live")
+    ),
+    "the orderer's own words are carried unchanged, so a screen reads them here and not off the labels"
+  );
+
+  // A wait named with no reason left says only the named thing, and an item set waiting on nothing says none.
+  let named = judged(1, read(item(1, "open", json!({ "labels": { "waiting-for": "#4483" } }))), &[]);
+  let plain = judged(1, read(item(1, "open", json!({}))), &[]);
+
+  assert_eq!(
+    (named["wait"]["named"].as_str(), named["wait"]["reason"].clone()),
+    (Some("#4483"), Value::Null)
+  );
+  assert_eq!(plain["wait"], Value::Null, "an item waiting on nothing carries no wait at all");
+}
+
+#[test]
 fn an_item_carried_by_work_still_going_is_not_finished() {
   let carried = vec![(12, item(12, "leased", json!({})))];
   let going = judged(11, read(item(11, "merged", json!({ "mergedInto": 12 }))), &carried);
@@ -365,7 +404,7 @@ fn a_close_names_its_repository_and_every_commit_the_change_waits_for() {
   assert_eq!(row["repository"], "bmo-chat");
   assert_eq!(row["commit"], "bmo-chat-1");
   assert_eq!(
-    row["waiting"],
+    row["waitingCommits"],
     json!([
       { "repository": "bmo-chat", "commit": "bmo-chat-1" },
       { "repository": "bmo-agency", "commit": "bmo-agency-1" },
@@ -385,7 +424,7 @@ fn a_close_names_its_repository_and_every_commit_the_change_waits_for() {
   );
 
   assert_eq!(
-    (unnamed["repository"].as_str(), unnamed["waiting"][0]["repository"].as_str()),
+    (unnamed["repository"].as_str(), unnamed["waitingCommits"][0]["repository"].as_str()),
     (Some("bmo-agency"), Some("bmo-agency")),
     "the item's assignee is the repository its one unnamed entry waits for"
   );
@@ -401,7 +440,11 @@ fn an_item_with_no_record_of_a_merge_says_nothing_of_a_commit() {
 
   assert_eq!(row["state"], "working");
   assert_eq!((row["repository"].as_str(), row["commit"].as_str()), (None, None));
-  assert_eq!(row["waiting"], json!([]), "nothing of the change waits, because none of it has merged");
+  assert_eq!(
+    row["waitingCommits"],
+    json!([]),
+    "nothing of the change waits, because none of it has merged"
+  );
 }
 
 #[test]
@@ -420,7 +463,7 @@ fn a_review_names_its_stage_and_what_it_waits_on() {
       row["state"].as_str(),
       row["stage"].as_i64(),
       row["stages"].as_i64(),
-      row["waits"].as_str(),
+      row["reviewWaits"].as_str(),
       row["liveStage"].as_i64()
     ),
     (Some("reviewing"), Some(2), Some(3), Some("close"), None),

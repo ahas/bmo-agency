@@ -1553,19 +1553,32 @@ pub struct ItemState {
   pub live_stage: Option<i64>,
   /// What a review under way waits on: `close` where the examination reached the close and the close's turn is
   /// owed, `live` where the stage worked on the live system waits for the deployment.
-  pub waits: Option<String>,
+  pub review_waits: Option<String>,
   /// Where a close or a deployment stands: the repository the record's entry names, or the one the item is
   /// assigned to where it names none.
   pub repository: Option<String>,
   /// The commit that state stands on.
   pub commit: Option<String>,
   /// Every commit of the item's change that is not live yet, in the order the change goes live.
-  pub waiting: Vec<WaitingCommit>,
+  pub waiting_commits: Vec<WaitingCommit>,
+  /// What the item waits on, as whoever ordered it wrote it; none where it waits on nothing. Its words are the
+  /// orderer's, carried as the item holds them.
+  pub wait: Option<Wait>,
   /// The caller holding the item, as the job service names it.
   pub held_by: Option<String>,
   /// epoch milliseconds: the moment the state was reached where agency reads one — an ended item's end, a hold's
   /// moment — else the moment the item last moved.
   pub at: Option<i64>,
+}
+
+/// Wait: what an item waits on, as the item itself carries it. `named` is the thing a `wait` answer named, and
+/// `reason` the words the orderer or the supervisor left for why it waits; each is null where none was written,
+/// and both are the orderer's own words, which agency carries unchanged.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Wait {
+  pub named: Option<String>,
+  pub reason: Option<String>,
 }
 
 /// WaitingCommit: one commit of an item's change that is not live yet, and the repository it waits for; none where

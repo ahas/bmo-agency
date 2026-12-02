@@ -2966,14 +2966,15 @@ words are agency's sentence, and always on `code`.
 
 A screen that shows an item shows one word for it, and `GET /item-states` is that word's one source, so a
 consumer never works an item's place out again. Agency reads what it already reads of the item — its state,
-its record of closes, the hold on it and the label that says a hold was made only until its change goes live,
-as the job service holds them; the job of it under way, its state, its review's stage and what that review
-waits on, from agency's own store; the stage of its plan that first works on the live system; and, in the
-deployment's own record, whether a run carries the commit that waits (`docs/job-review.md`, 「The close's
-turn」 and 「A stage that works on the live system」) — and answers one code per item, beside the facts that
-code needs. It answers no sentence of a person's language: as with a queue reason above, a consumer matches
-on the code and makes its own words, and the same answer serves the list, an item's page and a job's page, so
-the three cannot say different things about one item.
+its record of closes, the hold on it, the label that says a hold was made only until its change goes live and
+the two labels that say what it was set to wait on and why, as the job service holds them; the job of it under
+way, its state, its review's stage and what that review waits on, from agency's own store; the stage of its
+plan that first works on the live system; and, in the deployment's own record, whether a run carries the
+commit that waits (`docs/job-review.md`, 「The close's turn」 and 「A stage that works on the live system」)
+— and answers one code per item, beside the facts that code needs. It answers no sentence of a person's
+language: as with a queue reason above, a consumer matches on the code and makes its own words, and the
+same answer serves the list, an item's page and a job's page, so the three cannot say different things
+about one item.
 
 The query `itemIds` names the items, a comma between each two; a call naming none is refused 400
 `item-ids-unsaid`, one naming more than the 500 a page of the queue holds is refused 400 `too-many-items`,
@@ -3027,13 +3028,18 @@ The facts beside the code:
   the plan holds — both null where the job runs no plan of stages;
 - `liveStage`, the stage of the plan that first works on the live system, null where it marks none, its plan is
   not saved, or no job of the item is going;
-- `waits`, what a review under way waits on: `close` where the examination has reached the close and the
+- `reviewWaits`, what a review under way waits on: `close` where the examination has reached the close and the
   close's turn is owed, `live` where the stage that works on the live system waits for the deployment, and
   null at any other moment of the review;
 - `repository` and `commit`, where a close or a deployment stands: the repository the entry names, or the one
   the item is assigned to where its record names none, and the commit that state stands on;
-- `waiting`, every commit of the item's change that is not live yet, each with its `repository`, in the order
-  the change goes live — empty where nothing of it waits;
+- `waitingCommits`, every commit of the item's change that is not live yet, each with its `repository`, in the
+  order the change goes live — empty where nothing of it waits;
+- `wait`, what the item waits on where whoever ordered it set it waiting: `named`, the thing a `wait` answer
+  named, and `reason`, the words the orderer or the supervisor left for why. Both are the orderer's own words,
+  which agency carries unchanged and never rewrites, and each is null where none was written; the fact itself
+  is null where the item waits on nothing. A consumer reads these of the answer rather than of the item's
+  labels, and words them as it likes;
 - `heldBy`, the caller who holds it, named by the job service;
 - `at`, the moment the state was reached where agency reads one — an ended item's end, or a hold's moment —
   else the moment the item last moved, as the job service answers it, in epoch milliseconds.

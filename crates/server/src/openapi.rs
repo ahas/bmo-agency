@@ -5319,6 +5319,7 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "ItemFiled" => g.subschema_for::<ItemFiled>(),
     "ItemStates" => g.subschema_for::<ItemStates>(),
     "ItemState" => g.subschema_for::<ItemState>(),
+    "Wait" => g.subschema_for::<Wait>(),
     "WaitingCommit" => g.subschema_for::<WaitingCommit>(),
     "JobStopAsk" => g.subschema_for::<JobStopAsk>(),
     "JobReviewAsk" => g.subschema_for::<JobReviewAsk>(),
