@@ -1,0 +1,478 @@
+//! Where an item stands, answered as one code (docs/api.md, 「item states」): every place of the road the mapping
+//! knows, the order the places are judged in, and the facts each place carries beside its code.
+
+use agency_server::item_states::{self, CODES, Job, Standing};
+use serde_json::{Value, json};
+
+/// An item as the job service answers it, standing at `state`, with `extra` laid over what the read gives.
+fn item(id: i64, state: &str, extra: Value) -> Value {
+  let mut member = json!({
+    "id": id,
+    "state": state,
+    "labels": {},
+    "closeRecord": [],
+    "assigneeName": "bmo-agency",
+    "changedAt": 1_700,
+  });
+
+  for (key, value) in extra.as_object().into_iter().flatten() {
+    member[key] = value.clone();
+  }
+
+  member
+}
+
+/// A record of closes with one entry per pair of repository and phase, each standing at its own commit.
+fn record(entries: &[(&str, &str)]) -> Vec<Value> {
+  entries
+    .iter()
+    .map(|(repository, phase)| json!({ "repository": repository, "phase": phase, "commit": format!("{repository}-1") }))
+    .collect()
+}
+
+/// An item whose record of closes stands at the phases named.
+fn recorded(id: i64, state: &str, closes: &[(&str, &str)]) -> Value {
+  item(id, state, json!({ "closeRecord": record(closes) }))
+}
+
+/// The job of an item under way, as agency's own row holds it.
+fn job(id: i64, state: &str, stages: i64, stage: Option<i64>) -> Job {
+  Job {
+    id,
+    state: state.to_owned(),
+    stages,
+    stage,
+    waits: None,
+    held: false,
+  }
+}
+
+/// The job of an item under way that is held back before a turn goes out.
+fn held_job(id: i64, state: &str) -> Job {
+  Job {
+    held: true,
+    ..job(id, state, 0, None)
+  }
+}
+
+/// An item read, with nothing else beside it.
+fn read(member: Value) -> Standing {
+  Standing {
+    item: Some(member),
+    ..Default::default()
+  }
+}
+
+/// Where an item stands, with the items the read holds of the merge chains beside it.
+fn judged(id: i64, standing: Standing, carried: &[(i64, Value)]) -> Value {
+  item_states::answer(id, &standing, &carried.iter().cloned().collect())
+}
+
+#[test]
+fn an_item_that_was_not_read_says_nothing_but_that_it_was_not_read() {
+  let row = judged(7, Standing::default(), &[]);
+
+  assert_eq!(row["state"], "unread");
+  assert_eq!(
+    (
+      row["job"].as_i64(),
+      row["repository"].as_str(),
+      row["commit"].as_str(),
+      row["at"].as_i64()
+    ),
+    (None, None, None, None),
+    "a row of an item nothing was read of carries no fact"
+  );
+}
+
+/// One place of the road: what it is named by, the code it answers, what the read holds of the item, and the
+/// items it holds of the merge chains beside it.
+type Place = (&'static str, &'static str, Standing, Vec<(i64, Value)>);
+
+#[test]
+fn every_place_of_the_road_answers_its_own_code() {
+  let cases: Vec<Place> = vec![
+    ("the job service did not answer", "unread", Standing::default(), vec![]),
+    ("dropped", "dropped", read(item(1, "dropped", json!({}))), vec![]),
+    (
+      "carried by work still going",
+      "merged",
+      read(item(2, "merged", json!({ "mergedInto": 12 }))),
+      vec![(12, item(12, "open", json!({})))],
+    ),
+    (
+      "its report is going out",
+      "reporting",
+      {
+        let mut standing = read(item(3, "done", json!({})));
+
+        standing.job = Some(job(90, "running", 0, None));
+
+        standing
+      },
+      vec![],
+    ),
+    ("ended as done", "done", read(item(3, "done", json!({ "endedAt": 1_800 }))), vec![]),
+    (
+      "held, its job not yet ended",
+      "stopping",
+      {
+        let mut standing = read(item(5, "held", json!({ "hold": { "callerName": "bmo", "at": 1_650 } })));
+
+        standing.job = Some(job(91, "running", 0, None));
+
+        standing
+      },
+      vec![],
+    ),
+    (
+      "set aside",
+      "held",
+      read(item(6, "held", json!({ "hold": { "callerName": "bmo", "at": 1_650 } }))),
+      vec![],
+    ),
+    ("a draft", "awaiting-approval", read(item(8, "draft", json!({}))), vec![]),
+    (
+      "its close is under way",
+      "closing",
+      read(recorded(9, "open", &[("bmo-agency", "open")])),
+      vec![],
+    ),
+    (
+      "its commit waits for its deployment",
+      "awaiting-deploy",
+      read(recorded(10, "open", &[("bmo-agency", "waiting-batch")])),
+      vec![],
+    ),
+    (
+      "a run carries its commit",
+      "deploying",
+      {
+        let mut standing = read(recorded(13, "open", &[("bmo-agency", "waiting-batch")]));
+
+        standing.deploying = Some("bmo-agency".to_owned());
+
+        standing
+      },
+      vec![],
+    ),
+    (
+      "its job waits for its seat",
+      "waiting-seat",
+      {
+        let mut standing = read(item(14, "leased", json!({})));
+
+        standing.job = Some(held_job(92, "starting"));
+
+        standing
+      },
+      vec![],
+    ),
+    (
+      "its job waits for a road",
+      "waiting-model",
+      {
+        let mut standing = read(item(15, "leased", json!({})));
+
+        standing.job = Some(held_job(93, "running"));
+
+        standing
+      },
+      vec![],
+    ),
+    (
+      "its job is being launched",
+      "starting",
+      {
+        let mut standing = read(item(16, "leased", json!({})));
+
+        standing.job = Some(job(94, "starting", 0, None));
+
+        standing
+      },
+      vec![],
+    ),
+    (
+      "its report stands under examination",
+      "reviewing",
+      {
+        let mut standing = read(item(17, "leased", json!({})));
+
+        standing.job = Some(job(95, "reviewing", 3, Some(2)));
+
+        standing
+      },
+      vec![],
+    ),
+    (
+      "its job works on the live system",
+      "checking-live",
+      {
+        let mut standing = read(item(18, "leased", json!({})));
+
+        standing.job = Some(job(96, "running", 3, Some(3)));
+        standing.live_stage = Some(3);
+
+        standing
+      },
+      vec![],
+    ),
+    (
+      "its job's turn goes on",
+      "working",
+      {
+        let mut standing = read(item(19, "leased", json!({})));
+
+        standing.job = Some(job(97, "running", 3, Some(2)));
+        standing.live_stage = Some(3);
+
+        standing
+      },
+      vec![],
+    ),
+    ("nothing of it is going", "waiting", read(item(20, "open", json!({}))), vec![]),
+  ];
+  let answered: Vec<&str> = cases.iter().map(|(_, code, _, _)| *code).collect();
+
+  assert_eq!(answered, CODES.to_vec(), "every code is answered by a case here, and in its order");
+
+  for (name, code, standing, carried) in cases {
+    assert_eq!(judged(1, standing, &carried)["state"].as_str(), Some(code), "{name}");
+  }
+}
+
+#[test]
+fn a_dropped_item_and_a_done_one_say_when_they_ended() {
+  let dropped = judged(1, read(item(1, "dropped", json!({ "endedAt": 1_600 }))), &[]);
+  let done = judged(2, read(item(2, "done", json!({ "endedAt": 1_610 }))), &[]);
+
+  assert_eq!((dropped["state"].as_str(), dropped["at"].as_i64()), (Some("dropped"), Some(1_600)));
+  assert_eq!((done["state"].as_str(), done["at"].as_i64()), (Some("done"), Some(1_610)));
+}
+
+#[test]
+fn an_item_carried_by_work_still_going_is_not_finished() {
+  let carried = vec![(12, item(12, "leased", json!({})))];
+  let going = judged(11, read(item(11, "merged", json!({ "mergedInto": 12 }))), &carried);
+  let ended = judged(
+    11,
+    read(item(11, "merged", json!({ "mergedInto": 12, "endedAt": 1_620 }))),
+    &[(12, item(12, "done", json!({})))],
+  );
+  let unreachable = judged(11, read(item(11, "merged", json!({ "mergedInto": 12 }))), &[]);
+
+  assert_eq!(going["state"], "merged");
+  assert_eq!(ended["state"], "done");
+  assert_eq!(
+    unreachable["state"], "done",
+    "a carrier the read does not hold holds nothing back, as a screen reads a chain it cannot follow"
+  );
+}
+
+#[test]
+fn a_held_item_says_who_holds_it_and_when_it_was_held() {
+  let plain =
+    judged(1, read(item(1, "held", json!({ "hold": { "callerName": "bmo", "at": 1_650 } }))), &[]);
+  let mut stopping = read(item(2, "held", json!({ "hold": { "callerName": "owner", "at": 1_660 } })));
+
+  stopping.job = Some(job(90, "reviewing", 0, None));
+
+  let winding = judged(2, stopping, &[]);
+
+  assert_eq!(
+    (plain["state"].as_str(), plain["heldBy"].as_str(), plain["at"].as_i64()),
+    (Some("held"), Some("bmo"), Some(1_650))
+  );
+  assert_eq!(
+    (winding["state"].as_str(), winding["heldBy"].as_str(), winding["job"].as_i64()),
+    (Some("stopping"), Some("owner"), Some(90)),
+    "a hold the item came under while its job still goes is stopping, and says who holds it"
+  );
+}
+
+#[test]
+fn an_item_held_only_until_its_change_goes_live_says_where_its_change_stands() {
+  let member = item(
+    1,
+    "held",
+    json!({
+      "labels": { "hold-after-deploy": "its last check needs the commit live" },
+      "closeRecord": record(&[("bmo-agency", "waiting-batch")]),
+    }),
+  );
+  let row = judged(1, read(member), &[]);
+
+  assert_eq!(row["state"], "awaiting-deploy");
+  assert_eq!(row["heldBy"], Value::Null, "the hold says no place of its own");
+
+  // Once the commit is live the hold is what stands: with nothing left of the change to say, the item is held.
+  let held = judged(
+    1,
+    read(item(
+      1,
+      "held",
+      json!({ "labels": { "hold-after-deploy": "kept" }, "hold": { "callerName": "bmo", "at": 1 } }),
+    )),
+    &[],
+  );
+
+  assert_eq!(held["state"], "held");
+}
+
+#[test]
+fn where_the_change_stands_comes_before_what_the_job_is_doing() {
+  let mut standing = read(recorded(1, "open", &[("bmo-agency", "waiting-batch")]));
+
+  standing.job = Some(job(90, "reviewing", 2, Some(2)));
+
+  let row = judged(1, standing, &[]);
+
+  assert_eq!(row["state"], "awaiting-deploy");
+  assert_eq!(row["job"], Value::Null, "the row says the change's place, not two places at once");
+
+  // A close the examination opened is the close's work, though the job that asked for it still stands under
+  // review.
+  let mut opening = read(recorded(1, "open", &[("bmo-agency", "open")]));
+
+  opening.job = Some(job(90, "reviewing", 2, Some(2)));
+
+  let opening = judged(1, opening, &[]);
+
+  assert_eq!(opening["state"], "closing");
+  assert_eq!(
+    opening["job"],
+    Value::from(90),
+    "the close's turn is the job's own, and is named beside it"
+  );
+}
+
+#[test]
+fn a_close_names_its_repository_and_every_commit_the_change_waits_for() {
+  let mut standing = read(item(
+    1,
+    "open",
+    json!({
+      "assigneeName": Value::Null,
+      "closeRecord": record(&[("bmo-chat", "waiting-batch"), ("bmo-agency", "waiting-batch")]),
+    }),
+  ));
+
+  standing.deploying = Some("bmo-chat".to_owned());
+
+  let row = judged(1, standing, &[]);
+
+  assert_eq!(row["state"], "deploying");
+  assert_eq!(row["repository"], "bmo-chat");
+  assert_eq!(row["commit"], "bmo-chat-1");
+  assert_eq!(
+    row["waiting"],
+    json!([
+      { "repository": "bmo-chat", "commit": "bmo-chat-1" },
+      { "repository": "bmo-agency", "commit": "bmo-agency-1" },
+    ]),
+    "the commits stand in the order the change goes live, which is the order the record gives them"
+  );
+
+  // A change closed in one repository that named none is deployed where the item is assigned.
+  let unnamed = judged(
+    2,
+    read(item(
+      2,
+      "open",
+      json!({ "closeRecord": json!([{ "repository": Value::Null, "phase": "waiting-batch", "commit": "a1" }]) }),
+    )),
+    &[],
+  );
+
+  assert_eq!(
+    (unnamed["repository"].as_str(), unnamed["waiting"][0]["repository"].as_str()),
+    (Some("bmo-agency"), Some("bmo-agency")),
+    "the item's assignee is the repository its one unnamed entry waits for"
+  );
+}
+
+#[test]
+fn an_item_with_no_record_of_a_merge_says_nothing_of_a_commit() {
+  let mut standing = read(item(1, "leased", json!({ "closeRecord": [] })));
+
+  standing.job = Some(job(90, "running", 3, Some(1)));
+
+  let row = judged(1, standing, &[]);
+
+  assert_eq!(row["state"], "working");
+  assert_eq!((row["repository"].as_str(), row["commit"].as_str()), (None, None));
+  assert_eq!(row["waiting"], json!([]), "nothing of the change waits, because none of it has merged");
+}
+
+#[test]
+fn a_review_names_its_stage_and_what_it_waits_on() {
+  let mut waiting = read(item(1, "leased", json!({})));
+
+  waiting.job = Some(Job {
+    waits: Some("close".to_owned()),
+    ..job(90, "reviewing", 3, Some(2))
+  });
+
+  let row = judged(1, waiting, &[]);
+
+  assert_eq!(
+    (
+      row["state"].as_str(),
+      row["stage"].as_i64(),
+      row["stages"].as_i64(),
+      row["waits"].as_str(),
+      row["liveStage"].as_i64()
+    ),
+    (Some("reviewing"), Some(2), Some(3), Some("close"), None),
+    "the plan's live stage is read beside a job under way, and is none where the plan marks none"
+  );
+
+  // A job of no plan of stages says its stage is none, and its plan holds none.
+  let plain = {
+    let mut standing = read(item(2, "leased", json!({})));
+
+    standing.job = Some(job(91, "running", 0, None));
+
+    judged(2, standing, &[])
+  };
+
+  assert_eq!(
+    (plain["state"].as_str(), plain["stage"].as_i64(), plain["stages"].as_i64()),
+    (Some("working"), None, None)
+  );
+}
+
+#[test]
+fn the_live_stage_of_a_job_is_the_stage_it_stands_at_or_past() {
+  let mut before = read(item(1, "leased", json!({})));
+
+  before.job = Some(job(90, "running", 5, Some(2)));
+  before.live_stage = Some(3);
+
+  let mut at = read(item(2, "leased", json!({})));
+
+  at.job = Some(job(91, "running", 5, Some(3)));
+  at.live_stage = Some(3);
+
+  let mut past = read(item(3, "leased", json!({})));
+
+  past.job = Some(job(92, "running", 5, Some(4)));
+  past.live_stage = Some(3);
+
+  assert_eq!(judged(1, before, &[])["state"], "working");
+  assert_eq!(judged(2, at, &[])["state"], "checking-live");
+  assert_eq!(judged(3, past, &[])["state"], "checking-live");
+}
+
+#[test]
+fn the_document_lists_every_code_and_says_no_word_of_its_own() {
+  let document = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/api.md"))
+    .expect("the boundary document");
+  let stated =
+    &document[document.find("### item states").expect("the document states where items are answered")..];
+  let stated = &stated[..stated.find("### session-work").expect("the section ends where the next begins")];
+
+  for code in CODES {
+    assert!(stated.contains(&format!("`{code}`")), "the document does not list the code `{code}`");
+  }
+}

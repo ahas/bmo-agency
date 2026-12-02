@@ -964,6 +964,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/item-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where each item named stands on its whole road: one kebab-case code, and the facts of that state; the words a person reads are the consumer's. */
+        get: operations["readItemStates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/job-stops": {
         parameters: {
             query?: never;
@@ -4833,6 +4850,82 @@ export interface components {
             /** @description The mark the steps check answered with, once the steps were checked against it. */
             stepsCheck?: string | null;
         };
+        /**
+         * @description ItemStates: where items stand on their whole road, each named once, as one read of them answered it
+         *     (docs/api.md, 「item states」).
+         */
+        ItemStates: {
+            /**
+             * Format: int64
+             * @description epoch milliseconds: the moment this read was made.
+             */
+            readAt: number;
+            /** @description One row per item named, in the order they were named. */
+            items: components["schemas"]["ItemState"][];
+        };
+        /**
+         * @description ItemState: where one item stands, in one kebab-case code a consumer words as it likes, beside the facts of that
+         *     state. Every fact stands in every row and is null where the state names none, so a consumer reads the same
+         *     keys throughout (docs/api.md, 「item states」).
+         */
+        ItemState: {
+            /** Format: int64 */
+            item: number;
+            /** @description Where the item stands: one of the codes the document lists, never a sentence. */
+            state: string;
+            /**
+             * Format: int64
+             * @description The item's job under way; none where no job of it is going.
+             */
+            job: number | null;
+            /**
+             * Format: int64
+             * @description The stage of the item's plan that job stands in, counted from 1; none where it runs no plan of stages or the
+             *     review has left the stages behind for its final report.
+             */
+            stage: number | null;
+            /**
+             * Format: int64
+             * @description How many stages the plan holds; none where the job runs no plan of stages.
+             */
+            stages: number | null;
+            /**
+             * Format: int64
+             * @description The stage of the plan that first works on the live system; none where it marks none, its plan is not saved,
+             *     or no job of the item is going.
+             */
+            liveStage: number | null;
+            /**
+             * @description What a review under way waits on: `close` where the examination reached the close and the close's turn is
+             *     owed, `live` where the stage worked on the live system waits for the deployment.
+             */
+            waits: string | null;
+            /**
+             * @description Where a close or a deployment stands: the repository the record's entry names, or the one the item is
+             *     assigned to where it names none.
+             */
+            repository: string | null;
+            /** @description The commit that state stands on. */
+            commit: string | null;
+            /** @description Every commit of the item's change that is not live yet, in the order the change goes live. */
+            waiting: components["schemas"]["WaitingCommit"][];
+            /** @description The caller holding the item, as the job service names it. */
+            heldBy: string | null;
+            /**
+             * Format: int64
+             * @description epoch milliseconds: the moment the state was reached where agency reads one — an ended item's end, a hold's
+             *     moment — else the moment the item last moved.
+             */
+            at: number | null;
+        };
+        /**
+         * @description WaitingCommit: one commit of an item's change that is not live yet, and the repository it waits for; none where
+         *     the record names no repository and the item is assigned to none.
+         */
+        WaitingCommit: {
+            repository: string | null;
+            commit: string;
+        };
         /** @description Job: itemId and leaseId are the harness's references, kept as given: the harness renews the lease, and reports and closes the item in the job service from report and outcome. */
         Job: {
             /** Format: int64 */
@@ -8472,6 +8565,24 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description item-ids-not-numbers */
+        ItemIdsNotNumbers: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description item-ids-unsaid */
+        ItemIdsUnsaid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description label-taken */
         LabelTaken: {
             headers: {
@@ -9057,6 +9168,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description too-many-items */
+        TooManyItems: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description turn-working */
         TurnWorking: {
             headers: {
@@ -9122,6 +9242,15 @@ export interface components {
         };
         /** @description unknown-provider */
         UnknownProvider: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description unknown-query */
+        UnknownQuery: {
             headers: {
                 [name: string]: unknown;
             };
@@ -11310,6 +11439,30 @@ export interface operations {
             409: components["responses"]["NoTurn"];
             422: components["responses"]["AgentUnnamed"];
             502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    readItemStates: {
+        parameters: {
+            query: {
+                itemIds: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemStates"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     createJobStops: {

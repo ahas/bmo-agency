@@ -1,0 +1,561 @@
+//! Where items stand on their whole road, answered as one code each (docs/api.md, 「item states」): the one
+//! reading a screen takes an item's word from, so the list, an item's page and a job's page cannot say different
+//! things about it. Every part of the reading is one agency makes elsewhere for its own work — the item as the job
+//! service holds it, with its record of closes and the hold on it; the job of it under way, with where its review
+//! stands and what that review waits on; the plan's first stage worked on the live system; and the deployment
+//! record of a repository whose run carries a waiting commit — gathered here and judged in one place.
+//!
+//! The judgement is ordered: where an item's own change stands comes before what a job of it is doing, because a
+//! close's commit is merged while the review that follows it is still going (`docs/job-review.md`, 「The close's
+//! turn」). Nothing here is a sentence of a person's language: the code is kebab-case and the facts are commits,
+//! repositories, stages and moments; the words a person reads are the consumer's.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use futures_util::future::join_all;
+use sea_orm::DatabaseConnection;
+use serde_json::{Value, json};
+use store::all;
+
+use crate::places::Ground;
+use crate::queue::orderer::JobService;
+use crate::watches::closes::{self, Close};
+use crate::watches::deploy_failures::{Judgement, judged};
+use crate::watches::machine_turn::{deploy_root, held_by, local_checkouts, read_json};
+
+/// The item was not read: the job service did not answer for it, so nothing of it is known.
+pub const UNREAD: &str = "unread";
+/// Ended as dropped: finished, but never done.
+pub const DROPPED: &str = "dropped";
+/// Carried by the item it names, which holds its work.
+pub const MERGED: &str = "merged";
+/// Ended as done in the job service while its job still goes, its report on its way out.
+pub const REPORTING: &str = "reporting";
+/// Ended as done, no job of it going.
+pub const DONE: &str = "done";
+/// Held, and the job of it has yet to end.
+pub const STOPPING: &str = "stopping";
+/// Set aside, nothing of it going.
+pub const HELD: &str = "held";
+/// A draft, waiting on whoever approves it.
+pub const AWAITING_APPROVAL: &str = "awaiting-approval";
+/// Its close is under way: the examination passed and permitted the commit, or the close stands in its checks.
+pub const CLOSING: &str = "closing";
+/// Its commit stands on its repository's main and waits for that repository's batch deployment.
+pub const AWAITING_DEPLOY: &str = "awaiting-deploy";
+/// A deployment run carrying that commit is under way.
+pub const DEPLOYING: &str = "deploying";
+/// Its job has launched nothing yet and waits for its agent's seat.
+pub const WAITING_SEAT: &str = "waiting-seat";
+/// Its job waits for a road whose provider answers.
+pub const WAITING_MODEL: &str = "waiting-model";
+/// Its job is being launched.
+pub const STARTING: &str = "starting";
+/// Its report stands under its orderer's examination.
+pub const REVIEWING: &str = "reviewing";
+/// Its job works at or past the stage of its plan that first works on the live system.
+pub const CHECKING_LIVE: &str = "checking-live";
+/// Its job's turn goes on.
+pub const WORKING: &str = "working";
+/// In the queue with no job of it under way.
+pub const WAITING: &str = "waiting";
+
+/// Every code the answer gives out, in the order the judgement reaches them.
+pub const CODES: [&str; 18] = [
+  UNREAD,
+  DROPPED,
+  MERGED,
+  REPORTING,
+  DONE,
+  STOPPING,
+  HELD,
+  AWAITING_APPROVAL,
+  CLOSING,
+  AWAITING_DEPLOY,
+  DEPLOYING,
+  WAITING_SEAT,
+  WAITING_MODEL,
+  STARTING,
+  REVIEWING,
+  CHECKING_LIVE,
+  WORKING,
+  WAITING,
+];
+
+/// The progress record under a deploy root, naming the run it stands for (the testbed's docs/deploy.md,
+/// 「The places」).
+const PROGRESS: &str = "deploy-progress.json";
+
+/// The job of an item under way, as agency's own row holds it.
+#[derive(Clone, Debug)]
+pub struct Job {
+  pub id: i64,
+  /// `starting`, `running` or `reviewing`.
+  pub state: String,
+  /// How many stages the plan the job runs holds; 0 where it runs no plan of stages.
+  pub stages: i64,
+  /// The stage it stands in, counted from 1; none while its final report is taken or it runs no plan.
+  pub stage: Option<i64>,
+  /// What a review under way waits on: `close` or `live`; none at any other moment of the review.
+  pub waits: Option<String>,
+  /// Whether the job is held back before a turn goes out, for its agent's seat or for a road.
+  pub held: bool,
+}
+
+/// What one read holds of one item before it is judged.
+#[derive(Clone, Debug, Default)]
+pub struct Standing {
+  /// The item as the job service answered it; none where it did not answer, which is `unread`.
+  pub item: Option<Value>,
+  /// The job of the item under way, the newest where more than one stands.
+  pub job: Option<Job>,
+  /// The stage of the item's plan that first works on the live system, read beside a job under way alone.
+  pub live_stage: Option<i64>,
+  /// The repository whose deployment run carries one of the item's waiting commits, where one is under way.
+  pub deploying: Option<String>,
+}
+
+/// One row of the answer: the item and its code, with every fact beside it standing null until the judgement
+/// needs one, so a consumer reads the same keys of every row.
+fn row(item: i64, state: &str) -> Value {
+  json!({
+    "item": item,
+    "state": state,
+    "job": Value::Null,
+    "stage": Value::Null,
+    "stages": Value::Null,
+    "liveStage": Value::Null,
+    "waits": Value::Null,
+    "repository": Value::Null,
+    "commit": Value::Null,
+    "waiting": [],
+    "heldBy": Value::Null,
+    "at": Value::Null,
+  })
+}
+
+/// Where an item stands, in one code and the facts of that code. `carried` holds every item the read has of the
+/// merge chains, the ones asked for among them, which is what tells a merged item whose carrier still works from
+/// one whose work is finished.
+pub fn answer(item: i64, standing: &Standing, carried: &BTreeMap<i64, Value>) -> Value {
+  let Some(member) = standing.item.as_ref() else { return row(item, UNREAD) };
+  let moved = number(member, "changedAt").or_else(|| number(member, "endedAt"));
+  let (mut answer, at) = judge(item, member, standing, carried);
+
+  answer["at"] = at.or(moved).into();
+  answer
+}
+
+/// The item's place, and the moment that place was reached where the reading holds one; `answer` falls back to the
+/// moment the item last moved.
+fn judge(
+  item: i64,
+  member: &Value,
+  standing: &Standing,
+  carried: &BTreeMap<i64, Value>,
+) -> (Value, Option<i64>) {
+  let state = member["state"].as_str().unwrap_or_default();
+  let ended = number(member, "endedAt");
+
+  if state == "dropped" {
+    return (row(item, DROPPED), ended);
+  }
+
+  // An item carried by another holds its work there: it is finished only once that carrier has ended. A carrier
+  // the read does not hold, or a chain that comes back on itself, holds nothing back.
+  if is_merged(member) {
+    let code = match carrier_ended(member, carried) {
+      true => DONE,
+      false => MERGED,
+    };
+
+    return (row(item, code), ended);
+  }
+
+  if state == "done" {
+    let finished = row(item, DONE);
+
+    return match &standing.job {
+      Some(job) => {
+        let mut reporting = row(item, REPORTING);
+
+        reporting["job"] = job.id.into();
+
+        (reporting, ended)
+      }
+      None => (finished, ended),
+    };
+  }
+
+  // A hold made only until the item's own change goes live says no place of its own: that hold ends with the
+  // deployment, and where the change stands is the true word (docs/api.md, 「item states」).
+  if state == "held" && !held_until_live(member, &closes::of(member)) {
+    let mut held = match &standing.job {
+      Some(job) => {
+        let mut stopping = row(item, STOPPING);
+
+        stopping["job"] = job.id.into();
+
+        stopping
+      }
+      None => row(item, HELD),
+    };
+
+    held["heldBy"] = member["hold"]["callerName"].clone();
+
+    return (held, member["hold"]["at"].as_i64());
+  }
+
+  if state == "draft" {
+    return (row(item, AWAITING_APPROVAL), None);
+  }
+
+  let record = closes::of(member);
+
+  // Where the change stands comes before what a job of it is doing: a close the examination opened or that
+  // stands in its checks, then a commit on main waiting for its repository's deployment, then a run carrying it.
+  if let Some(close) = record.iter().find(|close| close.open() || close.testing()) {
+    let mut closing = row(item, CLOSING);
+
+    fill_close(&mut closing, member, close, &record);
+
+    if let Some(job) = &standing.job {
+      closing["job"] = job.id.into();
+    }
+
+    return (closing, None);
+  }
+
+  if let Some(close) = record.iter().find(|close| close.waiting().is_some()) {
+    let code = match &standing.deploying {
+      Some(_) => DEPLOYING,
+      None => AWAITING_DEPLOY,
+    };
+    let mut waits = row(item, code);
+
+    fill_close(&mut waits, member, close, &record);
+
+    return (waits, None);
+  }
+
+  (job_of(item, standing), None)
+}
+
+/// The job of the item under way, and the queue's waiting where none is: a job held back before a turn goes out
+/// waits for its agent's seat while it is still being launched and for a road once it runs; a job at or past the
+/// stage its plan marks as worked on the live system is worked there, on the running system. An item with no job
+/// under way waits, its lease notwithstanding: a launch leases its item before agency writes its job.
+fn job_of(item: i64, standing: &Standing) -> Value {
+  let Some(job) = &standing.job else {
+    return row(item, WAITING);
+  };
+  let mut member = if job.held {
+    match job.state.as_str() {
+      "starting" => row(item, WAITING_SEAT),
+      _ => row(item, WAITING_MODEL),
+    }
+  } else if job.state == "starting" {
+    row(item, STARTING)
+  } else if job.state == "reviewing" {
+    row(item, REVIEWING)
+  } else if works_on_the_live_system(job, standing.live_stage) {
+    row(item, CHECKING_LIVE)
+  } else {
+    row(item, WORKING)
+  };
+
+  member["job"] = job.id.into();
+  member["stage"] = job.stage.into();
+  member["stages"] = (job.stages > 0).then_some(job.stages).into();
+  member["liveStage"] = standing.live_stage.into();
+  member["waits"] = job.waits.clone().into();
+
+  member
+}
+
+/// Whether the job stands at or past the stage of its plan that first works on the live system. A plan marking
+/// none, a job running no plan of stages and a stage the review has not reached yet all say no.
+fn works_on_the_live_system(job: &Job, live_stage: Option<i64>) -> bool {
+  matches!((live_stage, job.stage), (Some(live), Some(stage)) if stage >= live)
+}
+
+/// The close's place in the answer: the repository its entry waits for and the commit it stands on, with every
+/// commit of the change that is not live yet, in the order the change goes live.
+fn fill_close(member: &mut Value, item: &Value, close: &Close, record: &[Close]) {
+  member["repository"] = repository_of(close, item).into();
+  member["commit"] = close.commit.clone().into();
+  member["waiting"] = json!(waiting_of(item, record));
+}
+
+/// Every commit of the change that is not live yet, each with the repository it waits for, in the order the change
+/// goes live.
+fn waiting_of(item: &Value, record: &[Close]) -> Vec<Value> {
+  record
+    .iter()
+    .filter(|close| close.waiting().is_some())
+    .map(|close| json!({ "repository": repository_of(close, item), "commit": close.waiting().unwrap_or_default() }))
+    .collect()
+}
+
+/// The repository a close's entry waits for: the one the entry names, else the one the item is assigned to, which
+/// is how a change in one repository that named none is deployed.
+fn repository_of(close: &Close, item: &Value) -> Option<String> {
+  close.repository.clone().or_else(|| item["assigneeName"].as_str().map(str::to_owned))
+}
+
+/// Whether the item is held only until its own change goes live: the hold names that deploy, and every commit of
+/// the change still waits for it.
+fn held_until_live(item: &Value, record: &[Close]) -> bool {
+  let named = item["labels"]["hold-after-deploy"].as_str().is_some_and(|said| !said.trim().is_empty());
+
+  named && !record.is_empty() && record.iter().all(Close::awaits)
+}
+
+/// Whether the item is carried by another: the job service ends an item as it merges it, so either saying is the
+/// other.
+fn is_merged(item: &Value) -> bool {
+  item["state"].as_str() == Some("merged") || item["mergedInto"].is_number()
+}
+
+/// Whether the item carrying `item` has ended, its chain followed through the items the read holds.
+fn carrier_ended(item: &Value, carried: &BTreeMap<i64, Value>) -> bool {
+  let mut seen = BTreeSet::new();
+  let mut at = item.clone();
+
+  while is_merged(&at) {
+    let Some(carrier) = number(&at, "mergedInto").filter(|carrier| seen.insert(*carrier)) else {
+      return true;
+    };
+    let Some(next) = carried.get(&carrier) else { return true };
+
+    at = next.clone();
+  }
+
+  matches!(at["state"].as_str(), Some("done") | Some("dropped"))
+}
+
+fn number(member: &Value, key: &str) -> Option<i64> {
+  member[key].as_i64()
+}
+
+/// Whether a deployment run of `repository` carries `commit`: its progress record holds no ending, and the commit
+/// the run was made at is that commit or holds it (`docs/agent-control.md`, 「A deployment's start and its end are
+/// told」). A repository with no checkout here, a record that cannot be read and git that cannot tell all say no:
+/// the commit then waits for its deployment, which is what it does until a run is read carrying it.
+pub async fn carried(
+  checkouts: &BTreeMap<String, PathBuf>,
+  home: &Path,
+  repository: &str,
+  commit: &str,
+) -> bool {
+  let Some(checkout) = checkouts.get(repository) else { return false };
+  let Some(record) = deploy_root(checkout, home).and_then(|root| read_json(&root.join(PROGRESS))) else {
+    return false;
+  };
+
+  if !matches!(judged(&record, repository, false), Judgement::Running) {
+    return false;
+  }
+
+  match record["commit"].as_str().filter(|run| !run.is_empty()) {
+    Some(run) if run == commit => true,
+    Some(run) => held_by(checkout, commit, run).await == Some(true),
+    None => false,
+  }
+}
+
+/// Where each of `items` stands, read as one answer (docs/api.md, 「item states」): the items from the job service,
+/// the jobs of them standing in agency's own store, the plan's live stage beside a job under way alone, and the
+/// deployment record of every repository with one of their commits waiting. An item the job service does not
+/// answer for stands as `unread`.
+pub async fn read(ground: &Ground, items: &[i64]) -> Value {
+  let read_at = crate::now_ms();
+  let service = JobService::of(ground.vars());
+  let (held, under_way) = tokio::join!(listed(service.as_ref(), items), under_ways(&ground.db, items));
+  let carried = carried_items(service.as_ref(), &held).await;
+  let checkouts = local_checkouts(&ground.db).await;
+
+  // What each row still needs of its own goes on at once, so a page is answered in one round of these reads
+  // rather than one per item.
+  let standings = join_all(
+    items
+      .iter()
+      .map(|id| standing(ground, &checkouts, *id, held.get(id), under_way.get(id))),
+  )
+  .await;
+  let rows: Vec<Value> = items
+    .iter()
+    .zip(standings)
+    .map(|(id, standing)| answer(*id, &standing, &carried))
+    .collect();
+
+  json!({ "readAt": read_at, "items": rows })
+}
+
+/// What is read of one item beside what the job service and agency's own store have already answered: the plan's
+/// mark and the deployment carrying one of its commits. The plan's mark is read beside a job under way alone: it
+/// is only such a job's work that is told apart from work on the live system, and a page of the queue is mostly
+/// items with no job of theirs going. The deployment read looks at the commits of the item's record that wait,
+/// and answers nothing where none does.
+async fn standing(
+  ground: &Ground,
+  checkouts: &BTreeMap<String, PathBuf>,
+  item: i64,
+  member: Option<&Value>,
+  job: Option<&Job>,
+) -> Standing {
+  let live_stage = match job {
+    Some(_) => crate::job_review::live_stage(ground.vars(), item).await,
+    None => None,
+  };
+  let deploying = match member {
+    Some(member) => {
+      let record = closes::of(member);
+
+      deploying(checkouts, &ground.roots.home, member, &record).await
+    }
+    None => None,
+  };
+
+  Standing {
+    item: member.cloned(),
+    job: job.cloned(),
+    live_stage,
+    deploying,
+  }
+}
+
+/// The items the job service answers for `items`, by their number; none where the deployment names no job service,
+/// and a read that failed leaves every item unread.
+async fn listed(service: Option<&JobService>, items: &[i64]) -> BTreeMap<i64, Value> {
+  match read_items(service, items).await {
+    Ok(held) => held,
+    Err(why) => {
+      eprintln!("item states: the items were not read: {why}");
+
+      BTreeMap::new()
+    }
+  }
+}
+
+/// Every item the read needs besides those asked for: the carriers of the merged ones. They are read once more,
+/// together, and an item that cannot be reached holds nothing back, which is what a screen makes of a chain it
+/// cannot follow.
+async fn carried_items(service: Option<&JobService>, held: &BTreeMap<i64, Value>) -> BTreeMap<i64, Value> {
+  let mut carried = held.clone();
+  let mut ahead: Vec<i64> = held.values().filter(|member| is_merged(member)).filter_map(carrier).collect();
+
+  while !ahead.is_empty() {
+    let next: Vec<i64> = ahead.into_iter().filter(|carrier| !carried.contains_key(carrier)).collect();
+
+    if next.is_empty() {
+      break;
+    }
+
+    match read_items(service, &next).await {
+      Ok(more) => {
+        ahead = more.values().filter(|member| is_merged(member)).filter_map(carrier).collect();
+        carried.extend(more);
+      }
+      Err(why) => {
+        eprintln!("item states: the items carrying these were not read: {why}");
+        break;
+      }
+    }
+  }
+
+  carried
+}
+
+/// The item `member` is carried by, where it is carried at all.
+fn carrier(member: &Value) -> Option<i64> {
+  is_merged(member).then(|| number(member, "mergedInto")).flatten()
+}
+
+/// The items named, read at the job service in one call.
+async fn read_items(service: Option<&JobService>, items: &[i64]) -> Result<BTreeMap<i64, Value>, String> {
+  let Some(service) = service else { return Ok(BTreeMap::new()) };
+  let asked = items.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+
+  Ok(
+    service
+      .read("/items", &[("ids", &asked), ("limit", "500")])
+      .await?
+      .as_object()
+      .and_then(|answer| answer["items"].as_array().cloned())
+      .unwrap_or_default()
+      .into_iter()
+      .filter_map(|member| Some((member["id"].as_i64()?, member)))
+      .collect(),
+  )
+}
+
+/// The job under way of each of `items`, the newest where more than one stands, from agency's own store.
+async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> BTreeMap<i64, Job> {
+  if items.is_empty() {
+    return BTreeMap::new();
+  }
+
+  let asked = items.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+
+  match all(
+    db,
+    r#"SELECT "id", "item_id", "state", "review_stages", "review_stage", "review_waits", "held_for"
+       FROM "jobs"
+       WHERE "state" IN ('starting', 'running', 'reviewing')
+         AND "item_id" IN (SELECT jsonb_array_elements($1::jsonb)::bigint)
+       ORDER BY "id""#,
+    vec![format!("[{asked}]").into()],
+  )
+  .await
+  {
+    Ok(rows) => rows
+      .iter()
+      .filter_map(|row| {
+        let stages: Vec<String> = row
+          .try_get::<Option<String>>("", "review_stages")
+          .ok()
+          .flatten()
+          .and_then(|stages| serde_json::from_str(&stages).ok())
+          .unwrap_or_default();
+
+        Some((
+          row.try_get::<i64>("", "item_id").ok()?,
+          Job {
+            id: row.try_get::<i64>("", "id").ok()?,
+            state: row.try_get::<String>("", "state").ok()?,
+            stages: stages.len() as i64,
+            stage: row.try_get::<Option<i64>>("", "review_stage").ok().flatten(),
+            waits: row.try_get::<Option<String>>("", "review_waits").ok().flatten(),
+            held: row.try_get::<Option<String>>("", "held_for").ok().flatten().is_some(),
+          },
+        ))
+      })
+      .collect(),
+    Err(why) => {
+      eprintln!("item states: the jobs were not read: {}", why.detail);
+
+      BTreeMap::new()
+    }
+  }
+}
+
+/// The repository whose deployment carries one of the item's waiting commits, where one is under way.
+async fn deploying(
+  checkouts: &BTreeMap<String, PathBuf>,
+  home: &Path,
+  item: &Value,
+  record: &[Close],
+) -> Option<String> {
+  for close in record.iter().filter(|close| close.waiting().is_some()) {
+    let Some(repository) = repository_of(close, item) else { continue };
+    let Some(commit) = close.waiting() else { continue };
+
+    if carried(checkouts, home, &repository, commit).await {
+      return Some(repository);
+    }
+  }
+
+  None
+}

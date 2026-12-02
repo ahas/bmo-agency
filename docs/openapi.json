@@ -145,6 +145,9 @@
       "name": "assignments-and-jobs"
     },
     {
+      "name": "item-states"
+    },
+    {
       "name": "road-blocks"
     },
     {
@@ -4105,6 +4108,52 @@
             }
           }
         }
+      }
+    },
+    "/item-states": {
+      "get": {
+        "operationId": "readItemStates",
+        "tags": [
+          "item-states"
+        ],
+        "summary": "Where each item named stands on its whole road: one kebab-case code, and the facts of that state; the words a person reads are the consumer's.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemStates"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "item-ids-unsaid",
+          "too-many-items",
+          "item-ids-not-numbers",
+          "unknown-query"
+        ],
+        "parameters": [
+          {
+            "name": "itemIds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the item numbers, a comma between each two, at most 500"
+            }
+          }
+        ]
       }
     },
     "/job-stops": {
@@ -17985,6 +18034,150 @@
         ],
         "description": "ItemFilingAsk: an item a supervisor files for the turn it carries now; the agent is the one its harness\nplugin was started for, and the item's room and whether the owner asked it are agency's to read."
       },
+      "ItemStates": {
+        "type": "object",
+        "properties": {
+          "readAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds: the moment this read was made."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemState"
+            },
+            "description": "One row per item named, in the order they were named."
+          }
+        },
+        "required": [
+          "readAt",
+          "items"
+        ],
+        "description": "ItemStates: where items stand on their whole road, each named once, as one read of them answered it\n(docs/api.md, 「item states」)."
+      },
+      "ItemState": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "description": "Where the item stands: one of the codes the document lists, never a sentence."
+          },
+          "job": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The item's job under way; none where no job of it is going."
+          },
+          "stage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The stage of the item's plan that job stands in, counted from 1; none where it runs no plan of stages or the\nreview has left the stages behind for its final report."
+          },
+          "stages": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many stages the plan holds; none where the job runs no plan of stages."
+          },
+          "liveStage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The stage of the plan that first works on the live system; none where it marks none, its plan is not saved,\nor no job of the item is going."
+          },
+          "waits": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a review under way waits on: `close` where the examination reached the close and the close's turn is\nowed, `live` where the stage worked on the live system waits for the deployment."
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where a close or a deployment stands: the repository the record's entry names, or the one the item is\nassigned to where it names none."
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commit that state stands on."
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingCommit"
+            },
+            "description": "Every commit of the item's change that is not live yet, in the order the change goes live."
+          },
+          "heldBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The caller holding the item, as the job service names it."
+          },
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "epoch milliseconds: the moment the state was reached where agency reads one — an ended item's end, a hold's\nmoment — else the moment the item last moved."
+          }
+        },
+        "required": [
+          "item",
+          "state",
+          "job",
+          "stage",
+          "stages",
+          "liveStage",
+          "waits",
+          "repository",
+          "commit",
+          "waiting",
+          "heldBy",
+          "at"
+        ],
+        "description": "ItemState: where one item stands, in one kebab-case code a consumer words as it likes, beside the facts of that\nstate. Every fact stands in every row and is null where the state names none, so a consumer reads the same\nkeys throughout (docs/api.md, 「item states」)."
+      },
+      "WaitingCommit": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "commit"
+        ],
+        "description": "WaitingCommit: one commit of an item's change that is not live yet, and the repository it waits for; none where\nthe record names no repository and the item is assigned to none."
+      },
       "Job": {
         "type": "object",
         "properties": {
@@ -27236,6 +27429,26 @@
           }
         }
       },
+      "ItemIdsNotNumbers": {
+        "description": "item-ids-not-numbers",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ItemIdsUnsaid": {
+        "description": "item-ids-unsaid",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "LabelTaken": {
         "description": "label-taken",
         "content": {
@@ -27886,6 +28099,16 @@
           }
         }
       },
+      "TooManyItems": {
+        "description": "too-many-items",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "TurnWorking": {
         "description": "turn-working",
         "content": {
@@ -27958,6 +28181,16 @@
       },
       "UnknownProvider": {
         "description": "unknown-provider",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnknownQuery": {
+        "description": "unknown-query",
         "content": {
           "application/json": {
             "schema": {

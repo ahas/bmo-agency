@@ -1521,6 +1521,62 @@ pub struct ItemFiled {
   pub work_order_refused: Option<String>,
 }
 
+/// ItemStates: where items stand on their whole road, each named once, as one read of them answered it
+/// (docs/api.md, 「item states」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemStates {
+  /// epoch milliseconds: the moment this read was made.
+  pub read_at: i64,
+  /// One row per item named, in the order they were named.
+  pub items: Vec<ItemState>,
+}
+
+/// ItemState: where one item stands, in one kebab-case code a consumer words as it likes, beside the facts of that
+/// state. Every fact stands in every row and is null where the state names none, so a consumer reads the same
+/// keys throughout (docs/api.md, 「item states」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemState {
+  pub item: i64,
+  /// Where the item stands: one of the codes the document lists, never a sentence.
+  pub state: String,
+  /// The item's job under way; none where no job of it is going.
+  pub job: Option<i64>,
+  /// The stage of the item's plan that job stands in, counted from 1; none where it runs no plan of stages or the
+  /// review has left the stages behind for its final report.
+  pub stage: Option<i64>,
+  /// How many stages the plan holds; none where the job runs no plan of stages.
+  pub stages: Option<i64>,
+  /// The stage of the plan that first works on the live system; none where it marks none, its plan is not saved,
+  /// or no job of the item is going.
+  pub live_stage: Option<i64>,
+  /// What a review under way waits on: `close` where the examination reached the close and the close's turn is
+  /// owed, `live` where the stage worked on the live system waits for the deployment.
+  pub waits: Option<String>,
+  /// Where a close or a deployment stands: the repository the record's entry names, or the one the item is
+  /// assigned to where it names none.
+  pub repository: Option<String>,
+  /// The commit that state stands on.
+  pub commit: Option<String>,
+  /// Every commit of the item's change that is not live yet, in the order the change goes live.
+  pub waiting: Vec<WaitingCommit>,
+  /// The caller holding the item, as the job service names it.
+  pub held_by: Option<String>,
+  /// epoch milliseconds: the moment the state was reached where agency reads one — an ended item's end, a hold's
+  /// moment — else the moment the item last moved.
+  pub at: Option<i64>,
+}
+
+/// WaitingCommit: one commit of an item's change that is not live yet, and the repository it waits for; none where
+/// the record names no repository and the item is assigned to none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingCommit {
+  pub repository: Option<String>,
+  pub commit: String,
+}
+
 /// JobReviewAsk: a supervisor's move on a job's report under review, for the turn it carries now; the agent is the
 /// one its harness plugin was started for (docs/job-review.md, 「What the orderer may do」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

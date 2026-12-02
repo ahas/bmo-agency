@@ -51,6 +51,7 @@ pub mod handoff;
 pub mod herdr_backend;
 pub mod hooks;
 pub mod host_run;
+pub mod item_states;
 pub mod job_end;
 pub mod job_handoff;
 pub mod job_leases;

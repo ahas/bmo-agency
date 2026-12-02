@@ -1030,8 +1030,6 @@ fn reviewed(member: &Value) -> Result<JobReviewed, Refused> {
 
 crate::moved!(ReviewJob);
 
-// The move made: refused where it does not fit the job, else written, and the turn it asks for started apart
-// from the answer.
 /// The words a move hands on: its own, the report the examiner wrote again where the move is a pass, and the stage
 /// a rejection sends the work back to.
 struct Handed<'a> {
@@ -1040,6 +1038,8 @@ struct Handed<'a> {
   back_to: Option<i64>,
 }
 
+// The move made: refused where it does not fit the job, else written, and the turn it asks for started apart
+// from the answer.
 async fn acted(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
@@ -1603,8 +1603,9 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backe
   }
 }
 
-// The stage of an item's work order that first works on the live system, where the order marks one.
-async fn live_stage(vars: &BTreeMap<String, String>, item: i64) -> Option<i64> {
+/// The stage of an item's work order that first works on the live system, where the order marks one; none where
+/// the order is not saved, marks none, or does not answer.
+pub(crate) async fn live_stage(vars: &BTreeMap<String, String>, item: i64) -> Option<i64> {
   let service = service_of(vars)?;
   let order = call(&service, Method::GET, &format!("/items/{item}/work-order"), None)
     .await

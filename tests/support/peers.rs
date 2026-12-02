@@ -45,6 +45,9 @@ pub struct Held {
   pub notes: BTreeMap<i64, Vec<Value>>,
   /// Each item's review entries, oldest first, as the job service keeps them.
   pub reviews: BTreeMap<i64, Vec<Value>>,
+  /// Each item's saved work order, as the job service keeps it; an item with none here is answered 404, which is
+  /// an order that was never saved.
+  pub work_orders: BTreeMap<i64, Value>,
   /// The questions asked, oldest first, as the job service keeps them.
   pub questions: Vec<Value>,
   /// The replies each question was given, by its number, as the job service keeps them.
@@ -257,10 +260,15 @@ async fn answer(
     ("GET", "/items") => {
       let states: Vec<&str> =
         query.get("state").map(|states| states.split(',').collect()).unwrap_or_default();
+      let asked: Vec<i64> = query
+        .get("ids")
+        .map(|ids| ids.split(',').filter_map(|id| id.trim().parse().ok()).collect())
+        .unwrap_or_default();
       let items: Vec<Value> = held
         .items
         .values()
         .filter(|item| states.is_empty() || states.contains(&item["state"].as_str().unwrap_or_default()))
+        .filter(|item| asked.is_empty() || asked.contains(&item["id"].as_i64().unwrap_or_default()))
         .cloned()
         .collect();
 
@@ -318,6 +326,18 @@ async fn answer(
       let notes = held.notes.get(&item).cloned().unwrap_or_default();
 
       axum::Json(json!({ "items": notes, "more": false })).into_response()
+    }
+    ("GET", path) if path.starts_with("/items/") && path.ends_with("/work-order") => {
+      let item: i64 = path
+        .trim_start_matches("/items/")
+        .trim_end_matches("/work-order")
+        .parse()
+        .unwrap_or_default();
+
+      match held.work_orders.get(&item) {
+        Some(order) => axum::Json(order.clone()).into_response(),
+        None => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not_found" }))).into_response(),
+      }
     }
     ("GET", path) if path.starts_with("/items/") => {
       let id: i64 = path.trim_start_matches("/items/").parse().unwrap_or_default();

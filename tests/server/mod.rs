@@ -78,6 +78,7 @@ mod control {
   mod gateway_members;
   mod harness;
   mod item_filings;
+  mod item_states;
   mod job_cut;
   mod job_end;
   mod job_log;
@@ -154,6 +155,7 @@ mod handoff;
 mod herdr_backend;
 mod hooks;
 mod host_run;
+mod item_states;
 mod job_handoff;
 
 // The job run members built so far; the reset stands beside this and is declared with its module.

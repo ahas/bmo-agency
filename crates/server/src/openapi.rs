@@ -1589,6 +1589,29 @@ pub const OPERATIONS: &[Operation] = &[
     ],
   },
   Operation {
+    method: "GET",
+    path: "/item-states",
+    id: "readItemStates",
+    tag: "item-states",
+    summary: "Where each item named stands on its whole road: one kebab-case code, and the facts of that state; the words a person reads are the consumer's.",
+    params: &[Param {
+      name: "itemIds",
+      place: "query",
+      required: true,
+      kind: "string",
+      description: "the item numbers, a comma between each two, at most 500",
+    }],
+    body: None,
+    answers: &[(200, Some("ItemStates"), false)],
+    codes: &[
+      "bad-request",
+      "item-ids-unsaid",
+      "too-many-items",
+      "item-ids-not-numbers",
+      "unknown-query",
+    ],
+  },
+  Operation {
     method: "POST",
     path: "/job-stops",
     id: "createJobStops",
@@ -5294,6 +5317,9 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "ItemFilingAsk" => g.subschema_for::<ItemFilingAsk>(),
     "FileItem" => g.subschema_for::<FileItem>(),
     "ItemFiled" => g.subschema_for::<ItemFiled>(),
+    "ItemStates" => g.subschema_for::<ItemStates>(),
+    "ItemState" => g.subschema_for::<ItemState>(),
+    "WaitingCommit" => g.subschema_for::<WaitingCommit>(),
     "JobStopAsk" => g.subschema_for::<JobStopAsk>(),
     "JobReviewAsk" => g.subschema_for::<JobReviewAsk>(),
     "ReviewJob" => g.subschema_for::<ReviewJob>(),
@@ -5551,7 +5577,13 @@ const ENTRY: &str = "A harness holding an item asks for a worker with agency_ass
 /// What a status and a kebab-case code come to.
 fn status_of(code: &str) -> u16 {
   match code {
-    "bad-request" | "account-or-name" | "agent-unknown" => 400,
+    "bad-request"
+    | "account-or-name"
+    | "agent-unknown"
+    | "item-ids-unsaid"
+    | "item-ids-not-numbers"
+    | "too-many-items"
+    | "unknown-query" => 400,
     "unauthorized" => 401,
     "forbidden" => 403,
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"

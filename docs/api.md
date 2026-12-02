@@ -2958,6 +2958,86 @@ service said of it and which stands before every other reason of that item's own
 `agents_busy`, `unusable`, `idle-for`, `at-rest` and `nothing-to-take`. A consumer never matches on `reason`, whose
 words are agency's sentence, and always on `code`.
 
+### item states
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/item-states` | Where each item named stands on its whole road: one code, and the facts of that state. |
+
+A screen that shows an item shows one word for it, and `GET /item-states` is that word's one source, so a
+consumer never works an item's place out again. Agency reads what it already reads of the item — its state,
+its record of closes, the hold on it and the label that says a hold was made only until its change goes live,
+as the job service holds them; the job of it under way, its state, its review's stage and what that review
+waits on, from agency's own store; the stage of its plan that first works on the live system; and, in the
+deployment's own record, whether a run carries the commit that waits (`docs/job-review.md`, 「The close's
+turn」 and 「A stage that works on the live system」) — and answers one code per item, beside the facts that
+code needs. It answers no sentence of a person's language: as with a queue reason above, a consumer matches
+on the code and makes its own words, and the same answer serves the list, an item's page and a job's page, so
+the three cannot say different things about one item.
+
+The query `itemIds` names the items, a comma between each two; a call naming none is refused 400
+`item-ids-unsaid`, one naming more than the 500 a page of the queue holds is refused 400 `too-many-items`,
+a name that is not an item's number is refused 400 `item-ids-not-numbers`, and a query this answer is not
+narrowed by is refused 400 `unknown-query`. Every item named is answered once, in the order asked for; one the
+job service does not answer stands as `unread` rather than being left out, so a screen says it read nothing
+instead of inventing a word. The answer carries `readAt`, the epoch milliseconds this read was made at, and
+`items`, each row naming its item under `item` beside its `state` and the facts below, every fact null where
+the state names none.
+
+`state` is the one place the item is at, and the table reads in the order the judgement asks: whether the item
+has ended, whether it is carried by another item, whether it is set aside, whether it is still a draft, where
+its own change stands, and last what a job of it is doing. The change's place comes before the job because a
+close's commit is merged while the examination that follows the close is still going
+(`docs/job-review.md`, 「The close's turn」):
+
+| Code | The item |
+|---|---|
+| `unread` | the job service did not answer for it, so nothing of it was read |
+| `dropped` | ended as dropped: finished, but never done |
+| `merged` | carried by the item it names, which holds its work |
+| `reporting` | ended as done in the job service while its job still goes, its report on its way out |
+| `done` | ended as done, no job of it going |
+| `stopping` | held, and the job of it has yet to end |
+| `held` | set aside, nothing of it going |
+| `awaiting-approval` | a draft, waiting on whoever approves it |
+| `closing` | its close is under way: its examination passed and permitted the commit, or the close stands in its checks |
+| `awaiting-deploy` | its commit stands on its repository's main and waits for that repository's batch deployment |
+| `deploying` | a deployment run carrying that commit is under way |
+| `waiting-seat` | its job has launched nothing yet and waits for its agent's seat |
+| `waiting-model` | its job waits for a road whose provider answers |
+| `starting` | its job is being launched |
+| `reviewing` | its report stands under its orderer's examination |
+| `checking-live` | its job works at or past the stage of its plan that first works on the live system |
+| `working` | its job's turn goes on |
+| `waiting` | in the queue with no job of it under way |
+
+An item carried by another is `merged` while its carrier still works and `done` once the carrier has ended.
+The read reaches the carriers themselves, beyond the items a call named; a chain it cannot follow, because a
+carrier the job service does not answer for or because it comes back on itself, says `done` rather than holding
+an item open forever.
+
+An item held only until its own change goes live is not `held`: its change's place is said, as it is for every
+other item, since that hold ends with the deployment. Such a hold is the console's own, carried on the item as
+its label `hold-after-deploy`, and agency reads that label and no word of the hold's reason.
+
+The facts beside the code:
+
+- `job`, the job of the item under way, and none where no job of it is going;
+- `stage` and `stages`, the stage of the item's plan that job stands in, counted from 1, and how many stages
+  the plan holds — both null where the job runs no plan of stages;
+- `liveStage`, the stage of the plan that first works on the live system, null where it marks none, its plan is
+  not saved, or no job of the item is going;
+- `waits`, what a review under way waits on: `close` where the examination has reached the close and the
+  close's turn is owed, `live` where the stage that works on the live system waits for the deployment, and
+  null at any other moment of the review;
+- `repository` and `commit`, where a close or a deployment stands: the repository the entry names, or the one
+  the item is assigned to where its record names none, and the commit that state stands on;
+- `waiting`, every commit of the item's change that is not live yet, each with its `repository`, in the order
+  the change goes live — empty where nothing of it waits;
+- `heldBy`, the caller who holds it, named by the job service;
+- `at`, the moment the state was reached where agency reads one — an ended item's end, or a hold's moment —
+  else the moment the item last moved, as the job service answers it, in epoch milliseconds.
+
 ### session-work and session-loads
 
 | Method | Path | Does |
@@ -3207,7 +3287,10 @@ each flush of the deploy queue (`docs/agent-control.md`, 「The deploy queue is 
 service's `GET /items` with `close` `waiting-batch`, and, in the base checkout of each repository with a commit
 waiting, `git ls-remote` for its remote's `main` and the testbed's verb `bmo-testbed deploy --commit <commit>
 --message <why>` (the testbed's `docs/boundary.md`, 「`deploy`」), which starts the deployment in a unit of its
-own and returns; and once an hour GitHub's search through
+own and returns; when a screen asks where items stand (`docs/api.md`, 「item states」), the job service's
+`GET /items` with `ids`, once for the items asked for and once more for the items carrying any of them that was
+merged, and `GET /items/{itemId}/work-order` beside each item whose job is under way, beside that progress record
+of every repository with one of that item's commits waiting; and once an hour GitHub's search through
 `gh api graphql`, a search for the owner's login (`user:`) (`docs/pull-request-reviews.md`). What the organisation says is
 asked of the authority when a judgement needs it and kept nowhere (「Who a caller acts for」 above): in a BMO
 deployment the web's account service, reached at `WEB_ADDRESS` with `WEB_TOKEN`, or the file `WEB_TOKEN_FILE`

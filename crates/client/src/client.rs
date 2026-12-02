@@ -311,6 +311,13 @@ pub struct ListAccountsQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReadItemStatesQuery {
+  /// the item numbers, a comma between each two, at most 500
+  pub item_ids: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GetUsageQuery {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub group_by: Option<String>,
@@ -771,6 +778,12 @@ impl AgencyClient {
   /// `POST /item-filings`: File an item in the job service for the turn an agent is carrying now.
   pub async fn create_item_filings(&self, body: &ItemFilingAsk) -> Answer<ItemFiled> {
     Self::answered(self.request(Method::POST, &["item-filings"]).json(body)).await
+  }
+
+  /// `GET /item-states`: Where each item named stands on its whole road: one kebab-case code, and the facts of that
+  /// state.
+  pub async fn read_item_states(&self, query: &ReadItemStatesQuery) -> Answer<ItemStates> {
+    Self::answered(self.request(Method::GET, &["item-states"]).query(query)).await
   }
 
   /// `POST /job-stops`: Stop a job, by its id or by its item, for the turn an agent is carrying now.
