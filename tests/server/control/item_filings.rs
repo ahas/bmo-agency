@@ -7,7 +7,7 @@ use agency_server::control::item_filings::{item_of, live_stage_of, steps_check, 
 use agency_server::mcp::tools;
 use agency_server::openapi::openapi;
 use agency_server::turn_marks::{self, Mark};
-use bmo_agency_client::ItemFilingAsk;
+use bmo_agency_client::{ItemFilingAsk, PlanStep, WrittenStep};
 use serde_json::{Value, json};
 
 use crate::support::scratch::Scratch;
@@ -25,6 +25,7 @@ fn ask(labels: &[(&str, &str)]) -> ItemFilingAsk {
     requester_name: Some("a member".to_owned()),
     labels: labels.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_owned())).collect(),
     steps: vec![],
+    open: None,
     live_stage: None,
     steps_check: None,
   }
@@ -242,7 +243,7 @@ async fn a_filing_s_steps_are_checked_against_the_agent_it_runs_on_and_its_mark_
   assert!(foreign.error.contains("filed under account 7"), "{}", foreign.error);
 
   let filing = ItemFilingAsk {
-    steps: vec!["Investigate the guard".to_owned()],
+    steps: vec![PlanStep::Line("Investigate the guard".to_owned())],
     ..ask(&[("agent", "coder-01")])
   };
   let (mark, words) = steps_check(&ground, &filing).await.unwrap();
@@ -255,7 +256,10 @@ async fn a_filing_s_steps_are_checked_against_the_agent_it_runs_on_and_its_mark_
 
   // The mark is the item's and its agent's, so the steps may move between the two filings.
   let moved = ItemFilingAsk {
-    steps: vec!["Investigate".to_owned(), "Implement".to_owned(), "Verify".to_owned()],
+    steps: vec!["Investigate", "Implement", "Verify"]
+      .into_iter()
+      .map(|step| PlanStep::Line(step.to_owned()))
+      .collect(),
     ..filing.clone()
   };
 
@@ -334,22 +338,74 @@ fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
 
 #[test]
 fn the_filing_writes_the_live_mark_into_its_work_order_with_the_steps() {
-  let steps = vec!["Investigate".to_owned(), "Verify on the live system".to_owned()];
-  let marked = work_order_of("Mend the guard", "The guard refuses a good command.", &steps, Some(2));
+  let marked =
+    work_order_of("Mend the guard", "The guard refuses a good command.", &plan(), Some(true), Some(2));
 
-  assert_eq!(marked["steps"], json!(steps));
+  assert_eq!(marked["steps"], json!(plan()), "each step is written as it was given");
   assert_eq!(marked["state"], "saved");
   assert_eq!(marked["liveStage"], 2);
+  assert_eq!(marked["open"], true, "the plan says it is not finished with");
 
-  // A plan with no live stage names none: the mark that would stand on a saved order is left to stand.
-  let plain = work_order_of("Mend the guard", "The guard refuses a good command.", &steps, None);
+  // A plan with no live stage names none and no `open` stands finished with: the marks that would stand on a
+  // saved order are left to stand.
+  let plain = work_order_of("Mend the guard", "The guard refuses a good command.", &plan(), None, None);
 
   assert!(plain.get("liveStage").is_none(), "{plain}");
+  assert!(plain.get("open").is_none(), "{plain}");
 }
 
-/// A plan of two steps, the second of them worked only once the change is live.
-fn plan() -> Vec<String> {
-  vec!["Investigate".to_owned(), "Verify on the live system".to_owned()]
+/// A plan of two steps, the second of them worked only once the change is live: one given whole, with the
+/// repository it changes and whether its work is examined, and one as its words alone.
+fn plan() -> Vec<PlanStep> {
+  vec![
+    PlanStep::Line("Investigate".to_owned()),
+    PlanStep::Written(WrittenStep {
+      title: "Verify on the live system".to_owned(),
+      repository: Some("bmo-agency".to_owned()),
+      examined: true,
+    }),
+  ]
+}
+
+#[test]
+fn a_step_s_fields_stand_in_the_order_and_its_words_are_what_names_its_task() {
+  let given: Vec<PlanStep> = serde_json::from_value(json!([
+    "Look at the guard",
+    { "title": "Mend the guard", "repository": "bmo-agency" },
+    { "title": "Check it live", "repository": null, "examined": false },
+  ]))
+  .expect("steps given as lines and whole");
+
+  assert_eq!(
+    given
+      .iter()
+      .map(|step| (step.words(), step.repository(), step.examined()))
+      .collect::<Vec<_>>(),
+    vec![
+      ("Look at the guard", None, true),
+      ("Mend the guard", Some("bmo-agency"), true),
+      ("Check it live", None, false),
+    ],
+    "a line changes nothing of itself and is examined as it ends"
+  );
+
+  let order = work_order_of("Mend the guard", "The guard refuses a good command.", &given, None, None);
+
+  assert_eq!(
+    order["steps"],
+    json!([
+      "Look at the guard",
+      { "title": "Mend the guard", "repository": "bmo-agency", "examined": true },
+      { "title": "Check it live", "examined": false },
+    ]),
+    "a step given as its words is saved as its words, and one given whole carries both its fields"
+  );
+
+  // A step left without words is no step, and the plan is saved without it.
+  let blanks = [PlanStep::Line("  ".to_owned()), PlanStep::Line("Mend the guard".to_owned())];
+  let taken: Vec<PlanStep> = blanks.iter().filter_map(PlanStep::trimmed).collect();
+
+  assert_eq!(taken, vec![PlanStep::Line("Mend the guard".to_owned())]);
 }
 
 #[test]

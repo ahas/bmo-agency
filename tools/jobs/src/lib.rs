@@ -1,11 +1,11 @@
-//! `jobs`: the supervisor's own filing, stopping and reviewing of work, served by the tool host for a supervisor
+//! `jobs`: the supervisor's own filing, stopping, reviewing and planning, served by the tool host for a supervisor
 //! whose program stands on a node, which holds neither agency's address nor its token (docs/tools.md, 「The job
 //! tools on a node」). Each call is one route of agency's server, asked at home for the supervisor the session's
 //! record is held by, as the supervisor's own server asks it for the agent it was started for.
 
 use bmo_agency_client::{
-  AgencyClient, ClientFailure, FILE_ITEM, FileItem, ItemFilingAsk, JobReviewAsk, JobStopAsk, REVIEW_JOB,
-  ReviewJob, STOP_JOB, StopJob,
+  AgencyClient, ClientFailure, FILE_ITEM, FileItem, ItemFilingAsk, ItemPlanAsk, JobReviewAsk, JobStopAsk,
+  PLAN_STEPS, PlanSteps, REVIEW_JOB, ReviewJob, STOP_JOB, StopJob,
 };
 use serde_json::{Value, json};
 use tool_call::{Answer, Asked, Control, Handed, Session};
@@ -26,7 +26,7 @@ pub struct Entry {
 }
 
 /// The entries the manifest declares, in its order.
-pub const ENTRIES: [Entry; 3] = [
+pub const ENTRIES: [Entry; 4] = [
   Entry {
     name: "file_item",
     title: "File an item",
@@ -44,6 +44,12 @@ pub const ENTRIES: [Entry; 3] = [
     title: "Review a job",
     description: REVIEW_JOB,
     input: "review_job.json",
+  },
+  Entry {
+    name: "plan_steps",
+    title: "Write an item's steps not begun",
+    description: PLAN_STEPS,
+    input: "plan_steps.json",
   },
 ];
 
@@ -90,6 +96,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           requester_name: item.requester_name,
           labels: item.labels,
           steps: item.steps,
+          open: item.open,
           live_stage: item.live_stage,
           steps_check: item.steps_check,
         };
@@ -120,9 +127,26 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           text: review.text,
           report: review.report,
           stage: review.stage,
+          steps: review.steps,
+          open: review.open,
+          live_stage: review.live_stage,
         };
 
         rendered(client.create_job_reviews(&ask).await)
+      }
+      Err(refused) => return refused,
+    },
+    Some("plan_steps") => match read::<PlanSteps>(arguments) {
+      Ok(plan) => {
+        let ask = ItemPlanAsk {
+          agent_name: agent,
+          item_id: plan.item_id,
+          steps: plan.steps,
+          open: plan.open,
+          live_stage: plan.live_stage,
+        };
+
+        rendered(client.create_item_plans(&ask).await)
       }
       Err(refused) => return refused,
     },

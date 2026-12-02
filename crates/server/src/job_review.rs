@@ -17,6 +17,7 @@ use store::{all, one, run};
 
 use crate::watches::{closes, deploy_flush};
 
+use crate::control::item_plans;
 use crate::control::work::{SPENT_ADDED, carry_review_turn, job, publish, written_end};
 use crate::control::{Call, Refused, Route, answer};
 use crate::job_notices::instruction;
@@ -1058,6 +1059,23 @@ impl Route for ReviewJob {
       return Err(bad(format!("a job's review: only reject names a stage, not {}", ask.action.trim())));
     }
 
+    // The steps behind a stage belong to the pass that lets that stage go: no other verdict writes the plan, and
+    // a `pass` naming none leaves the plan as it stands (docs/job-review.md, 「Stages」).
+    let naming = ask.steps.is_some() || ask.open.is_some() || ask.live_stage.is_some();
+
+    if naming && action != Action::Pass {
+      return Err(bad(format!(
+        "a job's review: only `pass` writes the steps behind the stage it passes, not {}",
+        ask.action.trim()
+      )));
+    }
+
+    let behind = naming.then(|| item_plans::Given {
+      steps: item_plans::Given::taken(ask.steps),
+      open: ask.open,
+      live_stage: ask.live_stage,
+    });
+
     let member = acted(
       ground,
       sessions,
@@ -1068,6 +1086,7 @@ impl Route for ReviewJob {
         text: &text,
         corrected: &corrected,
         back_to: ask.stage,
+        behind,
       },
     )
     .await?;
@@ -1100,12 +1119,13 @@ fn reviewed(member: &Value) -> Result<JobReviewed, Refused> {
 
 crate::moved!(ReviewJob);
 
-/// The words a move hands on: its own, the report the examiner wrote again where the move is a pass, and the stage
-/// a rejection sends the work back to.
+/// The words a move hands on: its own, the report the examiner wrote again where the move is a pass, the stage a
+/// rejection sends the work back to, and the plan the pass writes behind that stage where it names one.
 struct Handed<'a> {
   text: &'a str,
   corrected: &'a str,
   back_to: Option<i64>,
+  behind: Option<item_plans::Given>,
 }
 
 // The move made: refused where it does not fit the job, else written, and the turn it asks for started apart
@@ -1122,6 +1142,7 @@ async fn acted(
     text,
     corrected,
     back_to,
+    behind,
   } = handed;
   let db = &ground.db;
   let mut standing = standing(db, id).await?;
@@ -1207,10 +1228,10 @@ async fn acted(
       carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
     }
     Action::Pass => {
-      // The plan the pass goes on with is read and judged here, before anything of the verdict is written: a pass
-      // the plan refuses leaves no verdict beside the report it did not carry out (docs/job-review.md,
-      // 「Stages」).
-      if let Some(plan) = plan_for(&ground, id, &mut standing).await? {
+      // The plan the pass goes on with is read, and written where the pass names the steps behind this stage, and
+      // judged here, before anything of the verdict is written: a pass the plan refuses, or whose plan cannot be
+      // saved, leaves no verdict beside the report it did not carry out (docs/job-review.md, 「Stages」).
+      if let Some(plan) = plan_for(&ground, id, &mut standing, behind).await? {
         // The examiner's rewriting of the report stands in the record beside the worker's own words, which are kept
         // whole, and moves onto the job's own line, which is what a screen and a room are told
         // (docs/job-review.md, 「The checks」).
@@ -1403,10 +1424,16 @@ async fn passed(
 
 /// The plan a pass goes on with, read as it stands now rather than as the launch kept it: what the launch kept
 /// says where the work reached, not how far the plan reaches, and a step the orderer split, added or took out
-/// ahead of the work reaches the job at this pass. It is read and judged before the verdict is written, so a pass
-/// that goes nowhere records none, and it answers `None` where the job was called off while it was asked
-/// (docs/job-review.md, 「Stages」).
-async fn plan_for(ground: &Ground, id: i64, standing: &mut Standing) -> Result<Option<Plan>, Refused> {
+/// ahead of the work reaches the job at this pass. Where the pass names the steps that follow the stage, they are
+/// saved first and the plan answered is the plan as that save left it. It is read, written and judged before the
+/// verdict is written, so a pass that goes nowhere records none, and it answers `None` where the job was called off
+/// while the plan was asked (docs/job-review.md, 「Stages」).
+async fn plan_for(
+  ground: &Ground,
+  id: i64,
+  standing: &mut Standing,
+  behind: Option<item_plans::Given>,
+) -> Result<Option<Plan>, Refused> {
   let mut plan = match service_of(ground.vars()) {
     Some(service) => match work_order(ground, &service, id, standing.item, Asking::Passing).await {
       Read::Plan(plan) => plan,
@@ -1426,6 +1453,28 @@ async fn plan_for(ground: &Ground, id: i64, standing: &mut Standing) -> Result<O
       finished: false,
     },
   };
+
+  // Where the pass writes the steps behind the stage it passes, the plan is saved before anything else of the
+  // verdict is made: what the stage hands over and what this pass is judged on are the plan as that save leaves it,
+  // and where the job service refuses the save the pass changes nothing of the review (docs/job-review.md,
+  // 「Stages」).
+  if let Some(given) = behind {
+    let through = standing.stage.ok_or_else(|| {
+      refused(
+        StatusCode::BAD_REQUEST,
+        "bad-request",
+        format!("job {id} stands past every stage of its plan, where no step follows to be written"),
+      )
+    })?;
+    let saved = item_plans::save(ground, standing.item, Some(through), given).await?;
+
+    plan = Plan {
+      steps: saved.steps,
+      open: saved.open,
+      live: saved.live_stage,
+      finished: plan.finished,
+    };
+  }
 
   // An item holding no work order is no plan handed over: the job keeps the plan it stands on, so a reading that
   // came back with nothing is never the work's end. The plan as it now stands is what the job's turns name their
@@ -1719,7 +1768,7 @@ pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<crate::her
 
     // The plan is read and judged before the pass is recorded, as it is for the orderer's own pass: where it
     // cannot be read or stands open at its last step, this round leaves the row for the next.
-    let plan = match plan_for(&ground, id, &mut standing).await {
+    let plan = match plan_for(&ground, id, &mut standing, None).await {
       Ok(Some(plan)) => plan,
       Ok(None) => continue,
       Err(why) => {

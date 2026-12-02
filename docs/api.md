@@ -2425,6 +2425,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
 | POST | `/instruction-texts` | The work-order step's line composed from an instruction. |
 | POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, and `asked-by=owner` where every message of that turn is the owner's. |
+| POST | `/item-plans` | Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether the plan is finished with and its live mark, saved as its work order. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
 | POST | `/pane-deaths` | A head pane died: `agent` is the key its head stands under (`docs/agent-control.md`, 「A place's key」); where it is a checkout's, every job that checkout is running ends failed with the exit `code` and the `last` stderr line as its report, and a supervisor's head ends no job. |
@@ -2621,21 +2622,48 @@ service.
     checked against and the mark; an item naming a model is checked against the first of its candidates by
     name, its sentence naming them all. The mark is read off the item's title and brief and that agent, or
     the role and the model, alone, so the steps may change before the call that names it;
-  - `steps`, where it names any, are the stages the item's job runs in (`docs/job-review.md`, 「Stages」). A
+  - `steps`, where it names any, are the stages the item's job runs in (`docs/job-review.md`, 「Stages」). A step is
+    its words, or an object of `title`, `repository` and `examined`: the one repository its work changes, or null
+    where it changes none, and whether its work is examined as the step ends, true where left out (the job
+    service's `docs/api.md`, 「Work orders and tasks」). `open` says whether the plan is finished with: an item
+    filed with its investigation alone and `open` true stands that its next steps are still to be written
+    (`docs/job-review.md`, 「Stages」), and a filing naming no `open` files a plan that holds all of its steps. A
     filing that names steps must say the plan's `liveStage` outright: the number of the first stage that can only
     be worked once the item's own change stands deployed, or `null` where no stage is such. A filing that leaves
     the field out is refused 400 `live-stage-unsaid` and files nothing, and one naming a stage the steps hold no
     place for is refused 400 `live-stage-beyond-plan` — the mark is read as data, and the words of a step are read
     by nothing here (`docs/job-review.md`, 「A stage that works on the live system」). Once the item is raised, its
     work order is saved in the job service with the item's title as its purpose, its brief as its directive, these
-    steps and that mark, `saved` (`PUT /items/{itemId}/work-order`); a work order the job service refuses leaves
-    the item raised, and the answer's `workOrderRefused` carries the job service's sentence, null where the work
-    order was saved or no step was named.
+    steps, that mark and whether the plan is finished with, `saved` (`PUT /items/{itemId}/work-order`); a work
+    order the job service refuses leaves the item raised, and the answer's `workOrderRefused` carries the job
+    service's sentence, null where the work order was saved or no step was named.
   It answers 201 with the item's `id`, `state`, `scope` and `labels`, as the job service answered them. The
   job service's refusal of the item itself, a 4xx, keeps its status and its code with its sentence, a label
   naming what agency does not hold among them (422 `label_value_unknown`, `docs/agent-control.md`, 「A label
   agency does not hold is refused as it is set」); any other refusal of the job service's is 502
   `upstream-failed` with its sentence.
+
+- **An item's steps that the work has not begun are written at any time,** `POST /item-plans`
+  (`docs/job-review.md`, 「Stages」). It takes the `agentName` its harness plugin was started for, never one the
+  model names; `itemId`; `steps`, the steps that follow the work, each its words or an object of `title`,
+  `repository` and `examined` as a filing gives them; and `open` and `liveStage` where the orderer would move
+  either. A field the call leaves out stands as it stands, and a call naming neither steps nor either mark is
+  400 `bad-request`, which would change nothing. An agent carrying no turn now writes nothing: 409 `no-turn`.
+  - agency reads the item's tasks (`GET /items/{itemId}/work-order/tasks`) and saves the plan whole: first every
+    step the work has reached, with the `repository` and `examined` its task holds, then the steps the call names.
+    Where the item holds no work order the steps named are the plan whole, under the item's own title and brief as
+    its purpose and directive, and the order is made `saved` (`PUT /items/{itemId}/work-order`); where one stands it
+    is changed as a merge patch (`PATCH /items/{itemId}/work-order`), which is what lets a call name its steps
+    alone. A call naming its marks alone over an item holding no order is 400 `bad-request`, since such an order is
+    made whole with its steps;
+  - the job service is asked on the supervisors' own caller (`BMO_JOB_CHAT_TOKEN`), the one its settings mark as
+    supervising the work, since a leased item's steps move only from such a caller; none named is 502
+    `upstream-failed` saying what to set, and nothing saved;
+  - the service's refusal of the plan is the answer with its status, code and sentence and nothing changed: 409
+    `conflict` naming a step the work has reached, 403 `steps-supervisor`, or 400 `bad-request` for a mark naming no
+    step of the plan as it will stand, a step naming several repositories, or a plan ending on a step that is not
+    examined; any other refusal of the job service's is 502 `upstream-failed` with its sentence;
+  - it answers 200 with the plan as it now stands: `item`, `steps` (its titles, in order), `open` and `liveStage`.
 
 - **A supervisor stops a job on the owner's word,** `POST /job-stops`. It takes the `agentName` its harness
   plugin was started for, never one the model names; exactly one of `jobId`, the job, and `itemId`, the item
@@ -2651,9 +2679,11 @@ service.
   ends answered does not end the job: the job stands `reviewing`, its report is written onto the item's review
   in the job service, and its orderer is told the check due now (`job-review`). The call takes the `agentName`
   its harness plugin was started for, never one the model names; `jobId`; `action`, one of `ask`, `reject`,
-  `pass` and `escalate`; `text`, the words the action hands on, required for every action but `pass`; and, for
+  `pass` and `escalate`; `text`, the words the action hands on, required for every action but `pass`; `pass`
+  alone may also name `steps`, the steps that follow the stage it passes, with `open` and `liveStage`; and, for
   `reject` alone, `stage`, the stage counted from 1 the work goes back to, one the job has reached
-  (`docs/job-review.md`, 「Stages」), else 400 `bad-request`.
+  (`docs/job-review.md`, 「Stages」). `stage` beside any other action, or `steps`, `open` or `liveStage` beside
+  any action but `pass`, is 400 `bad-request`.
   - an agent carrying no turn now acts on nothing: 409 `no-turn`;
   - a job that is not `reviewing` is 409 `not-reviewing`, and one naming no job 404 `no-job`;
   - `escalate` while the job's work was sent back fewer times than the review policy's ceiling is 409
@@ -2661,6 +2691,16 @@ service.
   - a `pass` of the stage that holds the plan's last step, where the plan stands `open`, is 409 `plan-open`: its
     next steps are to be written, or the plan ended, and nothing of the review moves (`docs/job-review.md`,
     「Stages」);
+  - a `pass` naming `steps` saves them as the plan's tail before its verdict is written: every step the work has
+    reached stands where it stands, with its `repository` and `examined`, the steps named stand behind them, and the
+    stage handed over is the first of them. The plan judged for `plan-open` is the plan as this pass leaves it.
+    Where the job service refuses the save, its status and code are the answer with its sentence and nothing of the
+    review moved, no verdict written and the report still owed its examination (409 `conflict` naming a step the
+    work has reached, 403 `steps-supervisor` where the caller the deployment names does not supervise the work,
+    400 `bad-request` where the mark names no step of the plan as it will stand or the plan would end on a step that
+    is not examined); where it could not be asked at all, 502 `upstream-failed`, likewise with nothing moved. A
+    `pass` naming steps over an item that holds no work order is 400 `bad-request`, its plan written by
+    `POST /item-plans` first;
   - a `pass` whose item's plan cannot be read, asked again as at the launch, is 502 `upstream-failed`, with
     nothing of the review moved — a plan that cannot be read is never read as the work's end;
   - it answers 200 with where the job stands after the move (`JobReviewed`): its `id`, `itemId` and `state`,
@@ -3236,7 +3276,11 @@ tool is a thin call of one route through the agency's own client.
 - `stop_job` calls `POST /job-stops` the same way, naming the agent its server was started for, and is
   listed beside `file_item` only where the server was started for one.
 - `review_job` calls `POST /job-reviews` the same way, and is listed beside them on the same terms. Its
-  description names the four actions and that `escalate` is refused before the review policy's ceiling.
+  description names the four actions and that `escalate` is refused before the review policy's ceiling. Its `pass`
+  alone may name the `steps` that follow the stage it passes, with `open` and `liveStage`, which are saved before
+  the verdict is written (`docs/job-review.md`, 「Stages」).
+- `plan_steps` calls `POST /item-plans` the same way, and is listed beside them on the same terms: it writes the
+  steps of an item that the work has not begun, at any time that is not a verdict.
 - `assign_worker` calls `POST /assignments`, naming the repository and the role.
 - `release_worker` calls `PATCH /assignments/{assignmentId}` with `state` `released`, giving back a hold the
   harness will not run.

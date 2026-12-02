@@ -964,6 +964,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/item-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether the plan is finished with and its live mark, saved as its work order. */
+        post: operations["createItemPlans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/item-states": {
         parameters: {
             query?: never;
@@ -4840,7 +4857,12 @@ export interface components {
                 [key: string]: string;
             };
             /** @description The stages the item's job runs in, in order; written as its work order. */
-            steps?: string[];
+            steps?: components["schemas"]["PlanStep"][];
+            /**
+             * @description Whether the plan is finished with: true stands that steps are still to be written behind its last one. Left
+             *     out, the plan the filing writes holds all of its steps.
+             */
+            open?: boolean | null;
             /**
              * Format: int64
              * @description The stage of the first step that works on the live system: a number, or null where no step does. Left out
@@ -4849,6 +4871,64 @@ export interface components {
             liveStage?: number | null;
             /** @description The mark the steps check answered with, once the steps were checked against it. */
             stepsCheck?: string | null;
+        };
+        /**
+         * @description One step of an item's plan, as the job service's work order takes it (its `docs/api.md`, 「Work orders and
+         *     tasks」): its words, which are the question the job's agent is asked at that stage, or the words with the one
+         *     repository its work changes and whether its work is examined as it ends.
+         */
+        PlanStep: string | components["schemas"]["WrittenStep"];
+        /**
+         * @description A plan step given whole: its words, the one repository its work changes and whether the orderer examines the
+         *     work as the step ends.
+         */
+        WrittenStep: {
+            /** @description The question its agent is asked at that stage, in the orderer's words. */
+            title: string;
+            /** @description The one repository its work changes, or null where it changes none. */
+            repository?: string | null;
+            /**
+             * @description Whether the orderer examines the work as the step ends: true where left out.
+             * @default true
+             */
+            examined: boolean;
+        };
+        /** @description ItemPlanned: one item's plan as a save of it left it (docs/job-review.md, 「Stages」). */
+        ItemPlanned: {
+            /** Format: int64 */
+            item: number;
+            /** @description The plan's steps, in order, each its words. */
+            steps: string[];
+            /** @description Whether the plan is finished with. */
+            open: boolean;
+            /**
+             * Format: int64
+             * @description The stage that first works on the live system; none where the plan marks none.
+             */
+            liveStage: number | null;
+        };
+        /**
+         * @description ItemPlanAsk: an item's steps that the work has not begun, written at a time that is not a verdict
+         *     (docs/job-review.md, 「Stages」); the agent is the one its harness plugin was started for, and only a caller the
+         *     job service's settings mark as supervising changes the plan of a leased item.
+         */
+        ItemPlanAsk: {
+            agentName: string;
+            /** Format: int64 */
+            itemId: number;
+            /**
+             * @description The steps that follow the work, in order, as a filing gives them. Left out, the steps stand; an empty list
+             *     takes every step behind the work out, which ends the plan at the step the work stands on.
+             */
+            steps?: components["schemas"]["PlanStep"][] | null;
+            /** @description Whether the plan is finished with; left out, it stands as it stands. */
+            open?: boolean | null;
+            /**
+             * Format: int64
+             * @description The stage that first works on the live system, counted from 1, or null where no step does; left out, the mark
+             *     stands as it stands.
+             */
+            liveStage?: number | null;
         };
         /**
          * @description ItemStates: where items stand on their whole road, each named once, as one read of them answered it
@@ -5156,6 +5236,19 @@ export interface components {
              *     stage under way.
              */
             stage?: number | null;
+            /**
+             * @description For `pass` only: the steps that follow the stage it passes, as a filing gives them. The plan is saved with
+             *     them before the verdict is written, and the stage handed over is the first of them.
+             */
+            steps?: components["schemas"]["PlanStep"][] | null;
+            /** @description For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands. */
+            open?: boolean | null;
+            /**
+             * Format: int64
+             * @description For `pass` only, with `steps`: the stage that first works on the live system, or null where none does. Left
+             *     out, the mark stands as it stands.
+             */
+            liveStage?: number | null;
         };
         /** @description RoadBlockPage: */
         RoadBlockPage: {
@@ -8145,10 +8238,17 @@ export interface components {
             };
             /**
              * @description The stages the item's job runs in, in order, each examined before the next (docs/job-review.md): each one
-             *     the question its agent is asked at that stage, in your words. The job's worker cannot change them. No step
-             *     tells the job to close the change: the examination reaches the close of itself and hands that turn over.
+             *     its words, the question its agent is asked at that stage in your words, or an object of `title`, the one
+             *     `repository` its work changes and whether its work is `examined` as it ends. The job's worker changes none of
+             *     them. No step tells the job to close the change: the examination reaches the close of itself and hands that
+             *     turn over, and one step changes one repository or none.
              */
-            steps?: string[];
+            steps?: components["schemas"]["PlanStep"][];
+            /**
+             * @description Whether the plan is finished with: `true` stands that steps are still to be written behind its last one, which
+             *     is how an item is filed with its investigation alone. Left out, the plan holds all of its steps.
+             */
+            open?: boolean | null;
             /**
              * Format: int64
              * @description The number of the first step that can only be worked once the item's own change stands deployed, or `null`
@@ -8214,6 +8314,41 @@ export interface components {
              *     handed over again with `text` as what is to be done, and the stages after it follow again.
              */
             stage?: number | null;
+            /**
+             * @description For `pass` only: the steps that follow the stage it passes, in order, each its words or an object of `title`,
+             *     the one `repository` its work changes and whether its work is `examined` as it ends. Every step the work has
+             *     reached stands where it stands; these stand behind it, and the stage handed over is the first of them. Where
+             *     the job service refuses the plan, the pass changes nothing (docs/job-review.md, 「Stages」).
+             */
+            steps?: components["schemas"]["PlanStep"][] | null;
+            /** @description For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands. */
+            open?: boolean | null;
+            /**
+             * Format: int64
+             * @description For `pass` only, with `steps`: the number of the first step that can only be worked once the item's own change
+             *     stands deployed, or null where no step is such. Left out, the mark stands as it stands.
+             */
+            liveStage?: number | null;
+        };
+        /**
+         * @description PlanSteps: an item's steps that the work has not begun, as its orderer writes them, everything but the agent
+         *     its plugin was started for.
+         */
+        PlanSteps: {
+            /**
+             * Format: int64
+             * @description The item whose plan is written.
+             */
+            itemId: number;
+            /** @description The steps that follow the work; left out, the steps stand. */
+            steps?: components["schemas"]["PlanStep"][] | null;
+            /** @description Whether the plan is finished with; left out, it stands. */
+            open?: boolean | null;
+            /**
+             * Format: int64
+             * @description The stage that first works on the live system, or null where none does; left out, the mark stands.
+             */
+            liveStage?: number | null;
         };
         /** @description One road added to an agent's list (docs/role-agents.md, 「An agent's roads」). */
         AddRoad: {
@@ -8714,6 +8849,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-item */
+        NoItem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-job */
         NoJob: {
             headers: {
@@ -9139,6 +9283,15 @@ export interface components {
         };
         /** @description sign-in-refused */
         SignInRefused: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description steps-supervisor */
+        StepsSupervisor: {
             headers: {
                 [name: string]: unknown;
             };
@@ -11461,6 +11614,35 @@ export interface operations {
             404: components["responses"]["UnknownRepository"];
             409: components["responses"]["NoTurn"];
             422: components["responses"]["AgentUnnamed"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    createItemPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemPlanAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPlanned"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["NoTurn"];
+            422: components["responses"]["NoItem"];
             502: components["responses"]["UpstreamFailed"];
         };
     };

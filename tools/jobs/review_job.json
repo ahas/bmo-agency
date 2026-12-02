@@ -34,6 +34,55 @@
         "null"
       ],
       "description": "For `reject` only: the stage, counted from one, the work goes back to — one already passed whose work the\nreport shows falls short, or the stage under way; left out, the stage under way is sent back. Its step is\nhanded over again with `text` as what is to be done, and the stages after it follow again."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "The question its agent is asked at that stage, in your words."
+              },
+              "repository": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The one repository its work changes, or null where it changes none."
+              },
+              "examined": {
+                "type": "boolean",
+                "description": "Whether you examine the work as the step ends: true where left out."
+              }
+            }
+          }
+        ]
+      },
+      "description": "For `pass` only: the steps that FOLLOW the stage it passes, in order. The stage handed over is the first\nof them, and the job goes on into it in this same call. Every step the work has reached stands where it stands, with\nits words, its repository and its examination. Where the plan cannot be saved the pass changes nothing of the review."
+    },
+    "open": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands.\nTrue keeps the job under review when it passes the last of these steps, waiting for the next ones."
+    },
+    "liveStage": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "For `pass` only, with `steps`: the number of the first step that can only be worked once the item's\nown change stands deployed, counted over the whole plan, or null where no step is such. Left out, the mark stands."
     }
   }
 }

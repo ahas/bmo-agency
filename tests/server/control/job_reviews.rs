@@ -488,6 +488,9 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
       text: None,
       report: None,
       stage: None,
+      steps: None,
+      open: None,
+      live_stage: None,
     })
     .await
     .unwrap();
@@ -2148,4 +2151,290 @@ async fn a_question_goes_out_with_its_check_still_due_and_no_round_moved() {
 
   until_state(port, 49, "stopped").await;
   turn_marks::ended(agent, "run-j1");
+}
+
+// The steps that follow a stage are written by the pass that lets it go (docs/job-review.md, 「Stages」): the plan
+// is saved first, behind the step the work reached, and the stage handed over in this same call is the first of the
+// steps then named.
+#[tokio::test]
+async fn a_pass_writes_the_steps_behind_the_stage_and_hands_over_the_first_of_them() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "writing-pass-chat-agent";
+
+  carrying(agent, "run-w1");
+
+  // An open plan of two steps, its investigation the one under way: the steps behind it are what this pass writes.
+  peers.lock().unwrap().items.insert(90, item(90, "leased", json!({ "roomId": -5 })));
+  peers.lock().unwrap().work_orders.insert(
+    90,
+    json!({ "state": "saved", "steps": ["Investigate", "Implement"], "open": true, "liveStage": null }),
+  );
+  peers.lock().unwrap().tasks.insert(
+    90,
+    vec![json!({
+      "id": 1, "itemId": 90, "stage": 1, "title": "Investigate", "repository": null, "examined": true,
+      "state": "current", "assigneeName": "worker-w", "after": null,
+    })],
+  );
+  running(&scratch, "worker-w", 50, 90, &["Investigate", "Implement"]).await;
+  agency_server::job_review::reported(&ground, 50, "Investigated; the guard is not the problem.", None)
+    .await;
+
+  let (status, member) = call(
+    port,
+    reqwest::Method::POST,
+    "/job-reviews",
+    Some(json!({
+      "agentName": agent,
+      "jobId": 50,
+      "action": "pass",
+      "steps": [{ "title": "Mend the guard", "repository": "bmo-agency" }, "Check it over"],
+      "open": false,
+    })),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    (&member["review"]["stage"], &member["review"]["stages"]),
+    (&json!(2), &json!(3)),
+    "the stage under way is the first of the steps this pass wrote: {member}"
+  );
+  assert_eq!(
+    kept(&scratch, 50).await,
+    json!(["Investigate", "Mend the guard", "Check it over"]),
+    "the plan the job runs on moved with the pass"
+  );
+
+  let stood = owed_turn(&scratch, 50).await;
+
+  assert_eq!(stood[0], json!("work"), "{stood}");
+  assert!(
+    stood[1].as_str().is_some_and(|words| words.contains("Mend the guard")),
+    "the turn carries the step as this pass wrote it: {stood}"
+  );
+
+  let saved: Vec<Value> = peers
+    .lock()
+    .unwrap()
+    .calls
+    .iter()
+    .filter(|heard| heard.path == "/items/90/work-order" && heard.method.as_str() != "GET")
+    .map(|heard| heard.body.clone())
+    .collect();
+
+  assert_eq!(
+    saved,
+    vec![json!({
+      "steps": [
+        "Investigate",
+        { "title": "Mend the guard", "repository": "bmo-agency", "examined": true },
+        "Check it over",
+      ],
+      "open": false,
+    })],
+    "one save of the plan, the reached step standing before the steps named, in the same save as its marks"
+  );
+
+  until_state(port, 50, "stopped").await;
+  turn_marks::ended(agent, "run-w1");
+}
+
+// Where the job service refuses the plan a pass writes, the pass changes nothing of the review: no verdict stands
+// in the record, the stage stays under way and its report is still owed its examination
+// (docs/job-review.md, 「Stages」).
+#[tokio::test]
+async fn a_pass_whose_plan_is_refused_changes_nothing_of_the_review() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "refused-write-chat-agent";
+
+  carrying(agent, "run-w2");
+
+  // The work stands on the plan's second step, though this job's row says the first: the steps named would take
+  // the place the work reached, which the job service refuses naming it.
+  peers.lock().unwrap().items.insert(91, item(91, "leased", json!({ "roomId": -5 })));
+  peers.lock().unwrap().work_orders.insert(
+    91,
+    json!({ "state": "saved", "steps": ["Investigate", "Implement"], "open": true, "liveStage": null }),
+  );
+  peers.lock().unwrap().tasks.insert(
+    91,
+    vec![
+      json!({
+        "id": 1, "itemId": 91, "stage": 1, "title": "Investigate", "repository": null, "examined": true,
+        "state": "done", "assigneeName": "worker-y", "after": null,
+      }),
+      json!({
+        "id": 2, "itemId": 91, "stage": 2, "title": "Implement", "repository": null, "examined": true,
+        "state": "current", "assigneeName": "worker-y", "after": null,
+      }),
+    ],
+  );
+  running(&scratch, "worker-y", 51, 91, &["Investigate", "Implement"]).await;
+  agency_server::job_review::reported(&ground, 51, "Investigated.", None).await;
+
+  let (status, refused) = call(
+    port,
+    reqwest::Method::POST,
+    "/job-reviews",
+    Some(json!({ "agentName": agent, "jobId": 51, "action": "pass", "steps": ["Mend the guard"] })),
+  )
+  .await;
+
+  assert_eq!((status, refused["code"].as_str()), (409, Some("conflict")), "{refused}");
+  assert!(refused["error"].as_str().is_some_and(|why| why.contains("Implement")), "{refused}");
+
+  let stood = read(port, 51).await;
+
+  assert_eq!(
+    (&stood["state"], &stood["review"]["stage"], &stood["review"]["check"]),
+    (&json!("reviewing"), &json!(1), &json!("promises")),
+    "the report is still owed its verdict: {stood}"
+  );
+  assert_eq!(
+    stands(&scratch, 51).await["turn"],
+    Value::Null,
+    "no turn went out on a plan that was not saved"
+  );
+  assert_eq!(
+    kept(&scratch, 51).await,
+    json!(["Investigate", "Implement"]),
+    "the plan the job keeps did not move"
+  );
+
+  let entries = peers.lock().unwrap().reviews[&91].clone();
+  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+
+  assert!(!kinds.contains(&"pass"), "no verdict stands for a pass that went nowhere: {kinds:?}");
+  assert_eq!(
+    peers.lock().unwrap().work_orders[&91]["steps"],
+    json!(["Investigate", "Implement"]),
+    "the job service saved nothing"
+  );
+  assert_eq!(owed(scratch.db(), "job-review:91").await.unwrap().len(), 1, "the orderer is told again");
+
+  turn_marks::ended(agent, "run-w2");
+}
+
+// The plan belongs to the verdict that lets a stage go: no other action names steps or marks
+// (docs/job-review.md, 「What the orderer may do」).
+#[tokio::test]
+async fn the_steps_behind_a_stage_belong_to_a_pass_and_to_no_other_action() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "misfit-plan-chat-agent";
+
+  carrying(agent, "run-w3");
+  peers.lock().unwrap().items.insert(92, item(92, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-v", 52, 92, &["Investigate", "Implement"]).await;
+  agency_server::job_review::reported(&ground, 52, "Investigated.", None).await;
+
+  let (status, refused) = call(
+    port,
+    reqwest::Method::POST,
+    "/job-reviews",
+    Some(json!({
+      "agentName": agent,
+      "jobId": 52,
+      "action": "reject",
+      "text": "The finding names no ground.",
+      "steps": ["Mend the guard"],
+    })),
+  )
+  .await;
+
+  assert_eq!((status, refused["code"].as_str()), (400, Some("bad-request")), "{refused}");
+  assert!(refused["error"].as_str().is_some_and(|why| why.contains("only `pass`")), "{refused}");
+
+  let stood = read(port, 52).await;
+
+  assert_eq!(
+    (&stood["review"]["round"], &stood["review"]["rejections"], &stood["review"]["check"]),
+    (&json!(1), &json!(0), &json!("promises")),
+    "the refused verdict moved nothing: {stood}"
+  );
+  assert!(
+    peers
+      .lock()
+      .unwrap()
+      .calls
+      .iter()
+      .all(|heard| !heard.path.ends_with("/work-order") || heard.method.as_str() == "GET"),
+    "no plan was asked of the job service"
+  );
+
+  turn_marks::ended(agent, "run-w3");
+}
+
+// A job launched with one step is not held to the shape it launched with: the pass that writes the steps behind it
+// hands over the first of them and the job goes on (docs/job-review.md, 「Stages」).
+#[tokio::test]
+async fn a_job_launched_on_one_step_goes_on_into_the_plan_its_first_pass_writes() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "one-step-chat-agent";
+
+  carrying(agent, "run-w4");
+
+  peers.lock().unwrap().items.insert(99, item(99, "leased", json!({ "roomId": -5 })));
+  peers.lock().unwrap().work_orders.insert(
+    99,
+    json!({ "state": "saved", "steps": ["Investigate the guard"], "open": true, "liveStage": null }),
+  );
+  peers.lock().unwrap().tasks.insert(
+    99,
+    vec![json!({
+      "id": 1, "itemId": 99, "stage": 1, "title": "Investigate the guard", "repository": null, "examined": true,
+      "state": "current", "assigneeName": "worker-u", "after": null,
+    })],
+  );
+  running(&scratch, "worker-u", 53, 99, &["Investigate the guard"]).await;
+  agency_server::job_review::reported(&ground, 53, "Investigated it; here is what follows.", None).await;
+
+  let (status, member) = call(
+    port,
+    reqwest::Method::POST,
+    "/job-reviews",
+    Some(json!({
+      "agentName": agent,
+      "jobId": 53,
+      "action": "pass",
+      "steps": [{ "title": "Mend the guard", "repository": "bmo-agency" }, "Verify it whole"],
+    })),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    (&member["review"]["stage"], &member["review"]["stages"]),
+    (&json!(2), &json!(3)),
+    "{member}"
+  );
+  assert_eq!(
+    kept(&scratch, 53).await,
+    json!(["Investigate the guard", "Mend the guard", "Verify it whole"]),
+    "the plan written over a job of one stage is the plan it runs on"
+  );
+
+  let stood = owed_turn(&scratch, 53).await;
+
+  assert!(
+    stood[1]
+      .as_str()
+      .is_some_and(|words| words.contains("stage 2 of 3") && words.contains("Mend the guard")),
+    "the turn is told the stage as the plan now stands: {stood}"
+  );
+
+  until_state(port, 53, "stopped").await;
+  turn_marks::ended(agent, "run-w4");
 }

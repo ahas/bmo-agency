@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use bmo_agency_client::{ItemFiled, ItemFilingAsk};
+use bmo_agency_client::{ItemFiled, ItemFilingAsk, PlanStep};
 use policy::fill_marks;
 use policy::job_review::JOB_REVIEW;
 use policy::roles::ROLES;
@@ -271,15 +271,26 @@ pub async fn steps_check(ground: &Ground, ask: &ItemFilingAsk) -> Result<(String
 }
 
 /// The work order the filing writes for an item: the item's title and brief as its purpose and directive, the
-/// steps as its plan and the mark of the first one that works on the live system, `saved`
-/// (`docs/job-review.md`, 「Stages」).
-pub fn work_order_of(title: &str, brief: &str, steps: &[String], live_stage: Option<i64>) -> Value {
+/// steps as its plan, whether the plan is finished with and the mark of the first step that works on the live
+/// system, `saved` (`docs/job-review.md`, 「Stages」). A step is given as it was named, its words alone or whole
+/// with the repository it changes and whether its work is examined as it ends, and the job service reads both.
+pub fn work_order_of(
+  title: &str,
+  brief: &str,
+  steps: &[PlanStep],
+  open: Option<bool>,
+  live_stage: Option<i64>,
+) -> Value {
   let mut order = json!({
     "purpose": title,
     "directive": brief,
     "steps": steps,
     "state": "saved",
   });
+
+  if let Some(open) = open {
+    order["open"] = json!(open);
+  }
 
   if let Some(stage) = live_stage {
     order["liveStage"] = json!(stage);
@@ -292,7 +303,7 @@ pub fn work_order_of(title: &str, brief: &str, steps: &[String], live_stage: Opt
 /// step for, or none where the filing said none. Nothing here reads the words of a step — a plan is judged by the
 /// model that writes it and the model that examines its stages, and the order is kept at the close, which is
 /// refused without the examination's permission (docs/job-review.md, 「A stage that works on the live system」).
-pub fn live_stage_of(steps: &[String], said: Option<Option<i64>>) -> Result<Option<i64>, Refused> {
+pub fn live_stage_of(steps: &[PlanStep], said: Option<Option<i64>>) -> Result<Option<i64>, Refused> {
   if steps.is_empty() {
     return Ok(said.flatten());
   }
@@ -431,12 +442,7 @@ impl Route for FileItem {
 
     // The plan and its mark are read before anything is filed, so an item is never raised onto a plan it would
     // have to be mended off (docs/job-review.md, 「A stage that works on the live system」).
-    let steps: Vec<String> = ask
-      .steps
-      .iter()
-      .map(|step| step.trim().to_owned())
-      .filter(|step| !step.is_empty())
-      .collect();
+    let steps: Vec<PlanStep> = ask.steps.iter().filter_map(PlanStep::trimmed).collect();
     let live_stage = live_stage_of(&steps, ask.live_stage)?;
 
     let answered = crate::transport_road::client(&url)
@@ -473,7 +479,7 @@ impl Route for FileItem {
     let work_order_refused = if steps.is_empty() {
       None
     } else {
-      let order = work_order_of(&ask.title, &ask.brief, &steps, live_stage);
+      let order = work_order_of(&ask.title, &ask.brief, &steps, ask.open, live_stage);
       let saved = crate::transport_road::client(&url)
         .put(format!("{url}/items/{id}/work-order"))
         .bearer_auth(&bearer)

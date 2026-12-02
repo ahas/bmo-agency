@@ -46,8 +46,12 @@ pub struct Held {
   /// Each item's review entries, oldest first, as the job service keeps them.
   pub reviews: BTreeMap<i64, Vec<Value>>,
   /// Each item's saved work order, as the job service keeps it; an item with none here is answered 404, which is
-  /// an order that was never saved.
+  /// an order that was never saved. A save of the plan writes it again, as the service does.
   pub work_orders: BTreeMap<i64, Value>,
+  /// Each item's tasks, as the job service keeps them: their stage, title, repository, examination and state. A
+  /// save of the plan makes a task of every new step, keeps the state of one whose title stands again, and takes
+  /// out the task of a step gone. Where a test sets them, the work has reached every task not `waiting`.
+  pub tasks: BTreeMap<i64, Vec<Value>>,
   /// The questions asked, oldest first, as the job service keeps them.
   pub questions: Vec<Value>,
   /// The replies each question was given, by its number, as the job service keeps them.
@@ -158,6 +162,224 @@ impl Held {
       .map(|call| call.path.trim_start_matches("/instructions/").to_owned())
       .collect()
   }
+}
+
+/// The item a path names, with `tail` taken off it.
+fn number(path: &str, tail: &str) -> i64 {
+  path.trim_start_matches("/items/").trim_end_matches(tail).parse().unwrap_or_default()
+}
+
+/// One plan step as the service keeps it whole, given as its words or as an object of its fields.
+fn step_of(given: &Value) -> Value {
+  match given {
+    Value::String(words) => json!({ "title": words, "repository": null, "examined": true }),
+    given => json!({
+      "title": given["title"],
+      "repository": given["repository"].clone(),
+      "examined": given["examined"].as_bool().unwrap_or(true),
+    }),
+  }
+}
+
+/// The plan a save of a work order leaves, judged and written as the job service judges and writes it: a leased
+/// item's steps move only from the caller its settings mark as supervising and only ahead of the work (403
+/// `steps-supervisor` and 409 `conflict` naming a step the work reached), the plan's mark names a stage the plan
+/// holds, and the plan ends where its work is examined (400 `bad-request`). Answers the order as it now stands,
+/// with the status the service answers a save with, or the refusal that stopped it.
+fn save_plan(
+  held: &mut Held,
+  item: i64,
+  change: &Value,
+  whole: bool,
+  bearer: &str,
+) -> Result<(StatusCode, Value), (StatusCode, Value)> {
+  let refused =
+    |status: StatusCode, code: &str, error: String| Err((status, json!({ "code": code, "error": error })));
+  let standing = held.work_orders.get(&item).cloned();
+  let leased = held.items.get(&item).is_some_and(|item| item["state"] == "leased");
+  let given = change["steps"].as_array().cloned();
+
+  let plan: Vec<Value> = match &given {
+    Some(steps) => steps.iter().map(step_of).collect(),
+    None => standing
+      .as_ref()
+      .map(|order| order["steps"].as_array().cloned().unwrap_or_default().iter().map(step_of).collect())
+      .unwrap_or_default(),
+  };
+
+  if given.is_some() {
+    if leased && bearer != "supervisors-token" {
+      return refused(
+        StatusCode::FORBIDDEN,
+        "steps-supervisor",
+        "The steps of a leased item are a supervising caller's to change, and only ahead of the work."
+          .to_owned(),
+      );
+    }
+
+    let held_tasks = held.tasks.get(&item).cloned().unwrap_or_default();
+    let bounds = standing.as_ref().and_then(|order| order["steps"].as_array()).map_or(0, Vec::len) as i64;
+    let reached = held_tasks
+      .iter()
+      .filter(|task| task["state"].as_str() != Some("waiting"))
+      .filter_map(|task| task["stage"].as_i64())
+      .filter(|stage| *stage <= bounds)
+      .max()
+      .unwrap_or_default();
+
+    for stage in 1..=reached {
+      let place = match usize::try_from(stage - 1) {
+        Ok(place) if place < plan.len() => place,
+        _ => {
+          return refused(
+            StatusCode::CONFLICT,
+            "conflict",
+            format!("Step {stage} has been reached by the work, and the plan you name ends before it."),
+          );
+        }
+      };
+      let worked = match held_tasks.iter().find(|task| task["stage"].as_i64() == Some(stage)) {
+        Some(task) => task,
+        None => continue,
+      };
+      let alike = worked["title"] == plan[place]["title"]
+        && worked["repository"].clone() == plan[place]["repository"]
+        && worked["examined"].as_bool().unwrap_or(true)
+          == plan[place]["examined"].as_bool().unwrap_or(true);
+
+      if !alike {
+        return refused(
+          StatusCode::CONFLICT,
+          "conflict",
+          format!(
+            "Step {stage} ({}) has been reached by the work and stands where it is.",
+            worked["title"].as_str().unwrap_or_default()
+          ),
+        );
+      }
+    }
+
+    // A plan of no steps is judged by none: the step that ends it has no work to examine.
+    if let Some(last) = plan.last()
+      && !last["examined"].as_bool().unwrap_or(true)
+    {
+      return refused(
+        StatusCode::BAD_REQUEST,
+        "bad-request",
+        format!(
+          "The plan's last step, {} ({}), is not examined.",
+          plan.len(),
+          last["title"].as_str().unwrap_or_default()
+        ),
+      );
+    }
+  }
+
+  let standing = standing.unwrap_or(Value::Null);
+  let mark = match change.get("liveStage") {
+    Some(given) => given.clone(),
+    None => standing["liveStage"].clone(),
+  };
+  let open = match change.get("open") {
+    Some(given) => given.as_bool().unwrap_or(false),
+    None => standing["open"].as_bool().unwrap_or(false),
+  };
+
+  if mark.is_number() {
+    let stage = mark.as_i64().unwrap_or_default();
+
+    if stage < 1 || stage as usize > plan.len() {
+      return refused(
+        StatusCode::BAD_REQUEST,
+        "bad-request",
+        format!(
+          "The plan holds {} step{}, so no stage {stage} of it works on the live system.",
+          plan.len(),
+          if plan.len() == 1 { "" } else { "s" }
+        ),
+      );
+    }
+
+    if stage > 1 && !plan[usize::try_from(stage - 2).unwrap()]["examined"].as_bool().unwrap_or(true) {
+      return refused(
+        StatusCode::BAD_REQUEST,
+        "bad-request",
+        format!(
+          "Step {}, the step before the one that works on the live system, is not examined.",
+          stage - 1
+        ),
+      );
+    }
+  }
+
+  // A save naming no steps moves the plan's marks alone: every task stands where it stands, with its repository
+  // and its examination, as the service leaves them.
+  if given.is_none() {
+    let titles: Vec<Value> = plan.iter().map(|step| step["title"].clone()).collect();
+    let order = json!({
+      "itemId": item,
+      "purpose": standing["purpose"],
+      "directive": standing["directive"],
+      "steps": titles,
+      "liveStage": mark,
+      "open": open,
+      "state": standing["state"],
+      "changedAt": 2,
+    });
+
+    held.work_orders.insert(item, order.clone());
+
+    return Ok((StatusCode::OK, order));
+  }
+
+  let old = held.tasks.get(&item).cloned().unwrap_or_default();
+  let tasks: Vec<Value> = plan
+    .iter()
+    .enumerate()
+    .map(|(place, step)| {
+      let kept = old.iter().find(|task| task["title"] == step["title"]);
+
+      json!({
+        "id": kept.as_ref().and_then(|task| task["id"].as_i64()).unwrap_or(place as i64 + 1),
+        "itemId": item,
+        "stage": place as i64 + 1,
+        "title": step["title"],
+        "repository": step["repository"],
+        "examined": step["examined"],
+        "state": kept.and_then(|task| task["state"].as_str()).unwrap_or("waiting"),
+        "assigneeName": kept.and_then(|task| task["assigneeName"].as_str()),
+        "after": null,
+        "changedAt": 1,
+      })
+    })
+    .collect();
+  // A save names the head of the order only where it makes one; every other save leaves its purpose, its
+  // directive and its standing where they are.
+  let said = |field: &str, fallback: &str| {
+    [change.get(field), standing.get(field)]
+      .into_iter()
+      .flatten()
+      .filter_map(Value::as_str)
+      .next()
+      .unwrap_or(fallback)
+      .to_owned()
+  };
+  let titles: Vec<Value> = plan.iter().map(|step| step["title"].clone()).collect();
+  let order = json!({
+    "itemId": item,
+    "purpose": said("purpose", ""),
+    "directive": said("directive", ""),
+    "steps": titles,
+    "liveStage": mark,
+    "open": open,
+    "state": said("state", "saved"),
+    "changedAt": 2,
+  });
+
+  held.work_orders.insert(item, order.clone());
+  held.tasks.insert(item, tasks);
+
+  Ok((if whole && standing.is_null() { StatusCode::CREATED } else { StatusCode::OK }, order))
 }
 
 fn query_of(uri: &Uri) -> BTreeMap<String, String> {
@@ -326,6 +548,31 @@ async fn answer(
       let notes = held.notes.get(&item).cloned().unwrap_or_default();
 
       axum::Json(json!({ "items": notes, "more": false })).into_response()
+    }
+    ("GET", path) if path.ends_with("/work-order/tasks") => {
+      let item = number(path, "/work-order/tasks");
+
+      match held.work_orders.get(&item) {
+        Some(_) => axum::Json(json!({
+          "items": held.tasks.get(&item).cloned().unwrap_or_default(),
+          "more": false,
+        }))
+        .into_response(),
+        None => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response(),
+      }
+    }
+    (verb, path) if (verb == "PUT" || verb == "PATCH") && path.ends_with("/work-order") => {
+      let item = number(path, "/work-order");
+      let bearer = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or_default()
+        .to_owned();
+      match save_plan(&mut held, item, &body, verb == "PUT", &bearer) {
+        Ok((status, order)) => (status, axum::Json(order)).into_response(),
+        Err((status, refusal)) => (status, axum::Json(refusal)).into_response(),
+      }
     }
     ("GET", path) if path.starts_with("/items/") && path.ends_with("/work-order") => {
       let item: i64 = path

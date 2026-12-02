@@ -51,9 +51,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Stages
 
-- **The stages are the orderer's, written as the item is filed** (`docs/api.md`, 「assignments and jobs」), each
-  the question the job's agent is asked at that stage; the job's worker changes none of them. The item names
-  the agent it runs on, or the model and the role whose free agent its launch takes, which the orderer chooses
+- **The stages are the orderer's** (`docs/api.md`, 「assignments and jobs」), each the question the job's agent is
+  asked at that stage; the job's worker changes none of them. A step says more than its words: it names the one
+  repository its work changes, or none, and says whether its work is examined as it ends, and the plan says
+  whether it is finished with (`open`). The orderer writes the steps as the item is filed, again with the pass that
+  passes a stage, and at any other time through `agency/plan_steps`. The item names the agent it runs on, or the
+  model and the role whose free agent its launch takes, which the orderer chooses
   (`docs/repositories.md`, 「An agent an item names」); before it is filed its steps are checked against that
   agent, or the first of the role's agents on that model: the first filing is answered with that
   agent's skills and tools and what to check the steps against — the orderer's own lessons, and work those
@@ -61,14 +64,29 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   names the mark that answer gave. The shape the check names is three stages: one that finds the grounds the
   implementation stands on, ending with a document and its voice briefing for the owner where its findings
   are not simple, the work going on without waiting for him; one implementation stage however much it does;
-  and one that confirms what the implementation reported as not confirmed.
+  and one that confirms what the implementation reported as not confirmed. An item may be filed with its
+  investigation alone and its plan standing `open`, the steps behind it written once that investigation is in hand.
+- **The steps behind the work are written while the work runs.** The orderer names the steps that follow the work,
+  beside a `pass` that passes a stage or, at any other time, through `agency/plan_steps` (`docs/api.md`,
+  「assignments and jobs」). Each road saves the plan the same way: every step the work has reached stands where it
+  stands, with its words, its `repository` and its `examined`, and the steps the orderer names now stand behind
+  them, with whether the plan is finished with (`open`) and its live mark (`liveStage`) in the same save. Where a
+  pass carries steps, the stage it hands over is the first of them, said as this pass wrote it. A save that would
+  give a step the work has reached another place or another field is refused by the job service naming that step,
+  and a pass whose steps cannot be saved changes nothing of the review: no verdict is written, the stage stays
+  under way and its report stays owed its examination. A pass writes over a plan the item already holds; an item
+  holding no work order is given one by `agency/plan_steps` first.
+- **An item filed with one step goes on into a plan.** A filing that names no step leaves the job one stage: its
+  brief whole, examined once and ended. Where the plan stands `open` behind that one step, the orderer's first
+  verdict is the pass that writes what follows it, and the stage handed over with it is the first of the steps then
+  named; a job launched before any step was written is not held to the shape it launched with.
 - **The plan is read from the job service as the job is launched, and again as each stage passes,** before the
   next one is handed over: the steps of the item's work order (`GET /items/{itemId}/work-order`), in order, with
   the marks the order carries — whether the plan is finished with (`open`) and the stage that first works on the
   live system (`liveStage`). What the job keeps is the plan as it last stood, and it is from there that a turn's
   words name the stage its turn works. So a step the orderer splits, adds or takes out ahead of the work reaches
-  the job at the next pass, and a job launched with one step goes on where steps now stand behind it. The work
-  order's tasks are moved as the stages go: the stage under way is `current`, a stage its review passed is `done`.
+  the job at the next pass. The work order's tasks are moved as the stages go: the stage under way is `current`, a
+  stage its review passed is `done`.
 - **A work order that cannot be read is asked again, never read as none.** An item the job service answers
   404 for holds no work order, and its job is one stage; any other failure — the job service not answering,
   or answering an error — is asked again after a pause that doubles from the policy's first to its longest
@@ -95,7 +113,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the pass is answered 409 `plan-open` with the sentence that its next steps are to be written or the plan ended:
   nothing of the review moves, so the job stays under review with its check due and its worker is given no turn.
   Nobody is told of an idle or a stalled worker, and no wait is written on the job: where an open plan ends is
-  the orderer's to write, and it writes it by saving the plan.
+  the orderer's to write, and it writes it by saving the plan. The plan judged is the plan as this pass leaves it,
+  so the pass that names the steps behind this one goes on into them instead of being refused.
 - **No stage merges, and the close is a turn of the review's own.** A stage of the plan works; it does not
   decide when the change reaches a main branch. The pass that finds every stage ahead of the merge behind it —
   the stage before the first that works on the live system, or the last stage of a plan with none, or the one
@@ -154,9 +173,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 - **The plan marks it,** as its work order's `liveStage`: the number of the first stage that can only be worked
   once the item's own change stands deployed, or none. The filing sets it with the steps, and a plan already
-  saved takes or loses it afterward, a leased item's included. Whoever runs the stages holds every stage from
-  that mark back; agency reads the item's record of closes every few seconds and hands the marked stage over on
-  its own when the record is empty, with the words that the item's commits are live (`docs/agent-control.md`,
+  saved takes or loses it afterward, a leased item's included. The orderer moves it with the steps that follow the
+  work, beside a `pass` or through `agency/plan_steps`. A save that names neither mark leaves the one standing.
+  Whoever runs the stages holds every stage from that mark back; agency reads the item's record of closes every
+  few seconds and hands the marked stage over on its own when the record is empty, with the words that the item's
+  commits are live (`docs/agent-control.md`,
   「The deploy queue is flushed」). A stage that reads the running system to investigate an answer is no such
   stage: the mark stands at the first stage that cannot be worked before the change is live.
 - **The plan says its mark, and nothing reads its words.** A filing that names steps must say `liveStage`
@@ -252,7 +273,7 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 |---|---|---|
 | `ask` | A question for the worker on the check due | The question goes into the job's session as a turn; the worker's answer is written as the round's answer, and the orderer is told the same check again with the answer |
 | `reject` | Why the work goes back, and what is to be done; optionally the `stage` it goes back to | The rejection is counted and the words go into the job's session as a work turn — of the stage named where it names a stage already reached, of the stage under way otherwise; its report opens the next round |
-| `pass` | Optional: what the check found | The check passes and the stage with it: the next stage, the close the examination reached, the final report or the job's end follows |
+| `pass` | Optional: what the check found, the `steps` that follow this stage, `open` and `liveStage` | Where steps are named the plan is saved with them first, and the stage handed over is the first of them; the check passes and the stage with it: the next stage, the close the examination reached, the final report or the job's end follows |
 | `escalate` | What the owner is asked, and why | The work is put to the owner (「The owner's word」 below) |
 
 - **The call is the verdict, and the room's reply carries nothing for it:** no action's name and no account of
@@ -279,10 +300,17 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   deploys and moves no state of its item, so the check is reported as not confirmed naming the commit, and the
   orderer puts the commit live and sends the stage back with the words that it is live. The job is never held to
   wait on its own deployment.
+- **A `pass` may write the plan behind the stage it passes** (「Stages」): its `steps` are the steps that follow
+  this stage, and `open` and `liveStage` are said with them in the same save. The plan is saved before anything of
+  the verdict is written, so a save the job service refuses is the answer and nothing of the review moved: 409
+  `conflict` naming a step the work has reached, 403 `steps-supervisor` where the caller the deployment names does
+  not supervise the work, which is what `BMO_JOB_CHAT_TOKEN` names, 400 `bad-request` where the mark names no step
+  of the plan as it will stand or the plan would end on a step that is not examined, and 502 `upstream-failed`
+  where the job service could not be asked at all.
 - **Past the ceiling the choice is the supervisor's own:** send it back again, or put it to the owner.
 - **An action that does not fit the job is refused:** a job not under review is 409 `not-reviewing`, an action
-  outside the five 400 `bad-request`, any action but `pass` without words 400 `bad-request`, a `report` carried
-  by any action but `pass` 400 `bad-request`, a
+  outside the five 400 `bad-request`, any action but `pass` without words 400 `bad-request`, a `report`, `steps`,
+  `open` or `liveStage` carried by any action but `pass` 400 `bad-request`, a
   `reject` naming a stage the job has not reached, or a job of one stage, 400 `bad-request`, a job
   whose work waits on the owner's question 409 `awaits-owner` for every action but `reject` and `pass` once the
   owner has answered.

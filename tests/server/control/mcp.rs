@@ -87,6 +87,7 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
       "file_item",
       "stop_job",
       "review_job",
+      "plan_steps",
       "agent_road_add",
       "agent_road_set",
       "agent_road_remove",

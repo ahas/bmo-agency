@@ -780,6 +780,11 @@ impl AgencyClient {
     Self::answered(self.request(Method::POST, &["item-filings"]).json(body)).await
   }
 
+  /// `POST /item-plans`: Write an item's steps that the work has not begun, for the turn an agent is carrying now.
+  pub async fn create_item_plans(&self, body: &ItemPlanAsk) -> Answer<ItemPlanned> {
+    Self::answered(self.request(Method::POST, &["item-plans"]).json(body)).await
+  }
+
   /// `GET /item-states`: Where each item named stands on its whole road: one kebab-case code, and the facts of that
   /// state.
   pub async fn read_item_states(&self, query: &ReadItemStatesQuery) -> Answer<ItemStates> {

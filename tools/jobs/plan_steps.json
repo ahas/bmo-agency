@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "itemId"
+  ],
+  "properties": {
+    "itemId": {
+      "type": "integer",
+      "description": "The item whose plan is written."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "The question its agent is asked at that stage, in your words."
+              },
+              "repository": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The one repository its work changes, or null where it changes none. One step changes\none repository or none."
+              },
+              "examined": {
+                "type": "boolean",
+                "description": "Whether you examine the work as the step ends: true where left out. A step left\nunexamined runs on to the next by itself."
+              }
+            }
+          }
+        ]
+      },
+      "description": "The steps that FOLLOW THE WORK, in order: every step the work has reached stands where it stands, with\nits words, its repository and its examination, and these stand behind them. Where no work has begun they are the\nplan whole. Left out, the steps stand; an empty list takes every step behind the work out, which ends the plan at\nthe step the work stands on. A plan whose last step is not examined is refused."
+    },
+    "open": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether the plan is finished with: true stands that steps are still to be written behind\nits last one, which keeps a job under review when it passes an open plan's last step. Left out, it stands as it\nstands."
+    },
+    "liveStage": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "The number of the first step that can only be worked once the item's own change stands\ndeployed, or null where no step is such: the review holds that step and every one before it and hands the marked\nstep over by itself after the deployment. The number counts the whole plan, the steps that stand included. Left\nout, the mark stands as it stands."
+    }
+  }
+}

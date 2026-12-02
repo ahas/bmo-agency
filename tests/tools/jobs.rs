@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use axum::extract::Path as Route;
 use axum::http::StatusCode;
 use axum::{Json, Router};
-use bmo_agency_client::{FileItem, ReviewJob, StopJob};
+use bmo_agency_client::{FileItem, PlanSteps, ReviewJob, StopJob};
 use jobs_tool::{CAPABILITY, ENTRIES, NAMESPACE, call_with, full_name};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
@@ -86,6 +86,11 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
 
   assert!(stopped.contains("\"isError\":true") && stopped.contains("no such job"), "{stopped}");
 
+  let planned = json!({ "itemId": 9, "steps": ["Mend the guard"], "open": false });
+  let planned = text(&call_with(&control, &held, &full_name("plan_steps"), planned).await);
+
+  assert!(planned.contains("\"isError\":true") && planned.contains("no such job"), "{planned}");
+
   let misfit = text(&call_with(&control, &held, &full_name("review_job"), json!({ "jobId": "x" })).await);
 
   assert!(misfit.contains("not the shape this tool takes"), "{misfit}");
@@ -98,7 +103,7 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
 
   assert_eq!(
     asked.iter().map(|(route, _)| route.as_str()).collect::<Vec<_>>(),
-    ["item-filings", "item-filings", "job-stops"]
+    ["item-filings", "item-filings", "job-stops", "item-plans"]
   );
   assert!(asked.iter().all(|(_, body)| body["agentName"] == "member-supervisor"), "{asked:?}");
   assert_eq!(asked[0].1["repository"], "bmo-agency");
@@ -157,6 +162,7 @@ fn the_manifest_declares_each_entry_as_the_tool_answers_it_and_each_schema_is_it
     ("file_item.json", generated::<FileItem>()),
     ("stop_job.json", generated::<StopJob>()),
     ("review_job.json", generated::<ReviewJob>()),
+    ("plan_steps.json", generated::<PlanSteps>()),
   ] {
     let (properties, required) = shape(&file(name));
     let (typed, typed_required) = shape(&schema);

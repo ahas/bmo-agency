@@ -21,9 +21,10 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
-| `agency/file_item` | Files an item in the job service. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`brief`**, **`queueName`**, `repository`, `priority`, `assigneeName`, `requesterName`, `labels`, `steps`, `stepsCheck` |
+| `agency/file_item` | Files an item in the job service. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`brief`**, **`queueName`**, `repository`, `priority`, `assigneeName`, `requesterName`, `labels`, `steps`, `open`, `liveStage`, `stepsCheck` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
-| `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `stage` (for `reject`) |
+| `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `stage` (for `reject`), and for `pass` alone `steps`, `open`, `liveStage` |
+| `agency/plan_steps` | Writes an item's steps that its work has not begun, at a time that is no verdict. | **`itemId`**, `steps`, `open`, `liveStage` |
 | `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `brief`, `workOrder`, `notes`, `labels`, `scope`), `assigneeName`, `roleName` |
 | `mcp__agency__release_worker` | Frees a worker you will not run. | **`assignmentId`** |
 | `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
@@ -50,9 +51,13 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    where any agent on it will do. Code work in a repository runs as `coder`. A filing that names neither is
    answered `agent-unnamed` with the role's agents; a model no agent runs, `no-candidate`.
 5. Give `steps`, one self-contained English question per stage: investigate, implement, verify unless the work
-   calls for another shape; implementation is always one step. The first filing is refused `steps-unchecked`
-   with the agent's skills and tools and a mark: check the steps against them and your lessons, then file again
-   with `stepsCheck` set to that mark.
+   calls for another shape; implementation is always one step, and one step changes one repository or none. Give a
+   step whole (`title`, `repository`, `examined`) where either field matters; a step you leave unexamined runs on
+   to the next of itself, so the plan's last step is always examined. Where the work cannot be cut into stages
+   yet, file the investigation alone with `open` true and write the rest later, beside the `pass` that passes a
+   stage or with `agency/plan_steps`. The first filing is refused `steps-unchecked` with the agent's skills and
+   tools and a mark: check the steps against them and your lessons, then file again with `stepsCheck` set to that
+   mark.
 6. A problem you cannot settle in your turn (a design question, a stubborn bug, an analysis) is filed the same
    way with its whole context in the brief, naming a stronger model where it needs one. One more condition on
    work already filed goes onto that item as a note, never a second item.
@@ -249,9 +254,10 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `not-owner` | Only the owner stops a job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
-| `plan-open` | The plan is not finished with and the stage that passed holds its last step: write its next steps or end the plan, then pass it again. |
+| `plan-open` | The plan is not finished with and the stage that passed holds its last step: pass it again naming its next steps, or write them with `agency/plan_steps`, or end the plan. |
+| `steps-supervisor` | The plan of a leased item moves only from a caller the job service marks as supervising; `BMO_JOB_CHAT_TOKEN` is that caller. Tell whoever runs the machine; nothing was saved. |
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
-| `conflict`, `gone` | The job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
+| `conflict`, `gone` | Where a `conflict` names a step of the plan, that step's work has begun and stands where it is: write only the steps behind it, or send the stage back for a rework of that one. Otherwise the job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
 | `upstream-failed` | The job service did not answer; call again once it does. |
 | status 422 on a road | The road is one the agent already holds, or its account is not registered or not one its owner may use; name another road. |
 | status 404 on a road | The agent holds no road at that position; read the agent's `roads` and use a position it lists. |

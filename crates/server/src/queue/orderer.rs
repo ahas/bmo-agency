@@ -132,6 +132,29 @@ impl JobService {
     answer.json().await.map_err(|why| why.to_string())
   }
 
+  /// One call of the service at `path`, answered with its status and its body whatever they came to: a caller
+  /// that answers the service's own refusal, keeping its status, its code and its sentence for the one it answers,
+  /// reads the plan's refusals here (`docs/api.md`, 「assignments and jobs」).
+  pub async fn asked(
+    &self,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<&Value>,
+  ) -> Result<(u16, Value), String> {
+    let mut request = crate::transport_road::client(&self.url)
+      .request(method, format!("{}{path}", self.url))
+      .bearer_auth(&self.token);
+
+    if let Some(body) = body {
+      request = request.json(body);
+    }
+
+    let answer = request.send().await.map_err(|why| why.to_string())?;
+    let status = answer.status().as_u16();
+
+    Ok((status, answer.json().await.unwrap_or(Value::Null)))
+  }
+
   /// These items' labels merged at once: a key given `Some` value set to it, one given `None` taken off, every
   /// other key standing. The merge is the list route's alone, and its body is the job service's own
   /// `ItemsRelabel` type, so a merge cannot be shaped for the member route by mistake: `PATCH /items/{itemId}`

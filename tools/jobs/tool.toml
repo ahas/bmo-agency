@@ -1,4 +1,4 @@
-# The supervisor's own filing, stopping and reviewing of work, for a supervisor whose program stands on a node,
+# The supervisor's own filing, stopping, reviewing and planning, for a supervisor whose program stands on a node,
 # which holds neither agency's address nor its token (docs/tools.md, 「The job tools on a node」). Each entry is
 # shown under the name the supervisor's own server gives it at home, and each call asks agency's server here for
 # the supervisor the session's record is held by.
@@ -33,7 +33,16 @@ hints = { destructive = true }
 namespace = "agency"
 name = "review_job"
 title = "Review a job"
-description = "Answer the check due on a job's report under review: ask the worker, send the work back, pass it, or put it to the owner."
+description = "Answer the check due on a job's report under review: ask the worker, send the work back, pass it (with the steps that follow the stage, where they are still to be written), or put it to the owner."
 input = "review_job.json"
+manual = "manual.md"
+capabilities = ["jobs.file"]
+
+[[entry]]
+namespace = "agency"
+name = "plan_steps"
+title = "Write an item's steps not begun"
+description = "Write an item's steps that its work has not begun, at a time that is no verdict: the steps that follow the work, with whether the plan is finished with and the stage that first works on the live system."
+input = "plan_steps.json"
 manual = "manual.md"
 capabilities = ["jobs.file"]
