@@ -1119,8 +1119,10 @@ The owner's words:
     longer needs — a dev server, a stand-in — is stopped before the turn ends, since the round waits on a shell
     for as long as it runs.
   - **A stop is no end of the turn while a turn the round owes is still coming**, read with notices joined: a
-    background task's notice stands in the program's queue and has not been taken off it, or one was taken off
-    it — a notice, or words handed over — and none of the end lines the record holds covers the turn it opened.
+    background task's notice stands in the program's queue and has not been taken off it, or a taking off
+    opened a turn — of a notice, or of words handed over — and none of the end lines the record holds covers the
+    turns opened so far. Entries that waited together are taken off together and answered in one turn, so it is
+    the taking off that owes a turn, not every entry taken off with it.
     The program takes a queued notice up no sooner than its own turn has ended, and a notice stands queued
     across that end (measured), so the words the turn wrote before it are no answer to the caller: the door
     waits this stop out, the notice opens a turn of the program's own, and that turn's answer joins the round's
@@ -1131,7 +1133,7 @@ The owner's words:
     them went into has written its end; the turns the program opens on notices are not counted.
   - So the wait for the owed end lines has a floor under it: where the program reads at rest on two
     looks in a row, its record unchanged between them and its last line of the conversation the end
-    line of a turn the round is done with — no notice standing queued, and no take-off left uncovered —
+    line of a turn the round is done with — no notice standing queued, and no taking off left uncovered —
     the round is read as over, and the run log says what the count still expected. A program with words
     still queued takes them the moment a turn ends, so a record ending on a turn's end beside a program at
     rest has nothing still to come. A turn a failed request ended writes no

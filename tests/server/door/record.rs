@@ -443,7 +443,7 @@ fn turns_owed_count_stretches_words_taken_straight_and_words_pulled_back() {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      taken_off: 2
+      take_off_stretches: 2
     }
   );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
@@ -466,7 +466,7 @@ fn turns_owed_count_stretches_words_taken_straight_and_words_pulled_back() {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      taken_off: 0
+      take_off_stretches: 0
     }
   );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
@@ -490,7 +490,7 @@ fn turns_owed_count_stretches_words_taken_straight_and_words_pulled_back() {
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      taken_off: 0
+      take_off_stretches: 0
     }
   );
   assert_eq!(read_round(&pulled, Notices::Joined).state, RoundState::Ended);
@@ -920,6 +920,7 @@ fn a_command_s_closing_and_the_compacted_marker_are_read_after_the_point_named()
 
 const NOTICE: &str = "<task-notification>\n<task-id>a60</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/s/tasks/a60.output</output-file>\n<status>completed</status>\n<summary>Agent \"Split\" finished</summary>\n<result>Six sets made.\nAll owned.</result>\n</task-notification>";
 
+const OTHER: &str = "<task-notification>\n<task-id>a61</task-id>\n<tool-use-id>toolu_2</tool-use-id>\n<status>completed</status>\n<summary>the second run finished</summary>\n</task-notification>";
 fn queued(operation: &str, content: &str) -> Value {
   json!({ "type": "queue-operation", "operation": operation, "content": content })
 }
@@ -1006,11 +1007,81 @@ fn a_notice_queued_twice_under_one_task_stands_queued_once() {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      taken_off: 1
+      take_off_stretches: 1
     }
   );
   assert_eq!(read_round(&twice, Notices::Joined).state, RoundState::Ended);
   assert!(at_round_end(&twice, Notices::Joined));
+}
+
+/// entries the program queued together and took off its queue together are answered in one turn, so the
+/// taking off owes one turn and not one per entry: once the turn they opened has written its end line nothing
+/// is coming, the round is read as ended, and the record ends the round
+#[test]
+fn entries_taken_off_together_owe_one_turn_and_not_one_each() {
+  let waiting = vec![
+    words("the round"),
+    response("a", "the answer"),
+    queued("enqueue", NOTICE),
+    queued("enqueue", OTHER),
+    queued("dequeue", ""),
+    queued("dequeue", ""),
+    end(),
+  ];
+
+  assert!(
+    turn_coming(&waiting, Notices::Joined),
+    "the turn the taking off opened has written no end line yet"
+  );
+  assert!(
+    !turn_coming(&waiting, Notices::Apart),
+    "a line carrying its background apart owes the notice's turn nothing"
+  );
+
+  let answered = [waiting, vec![words(NOTICE), words(OTHER), response("b", "both are in"), end()]].concat();
+
+  assert_eq!(
+    turns_owed(&answered, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 2,
+      queued_notices: 0,
+      take_off_stretches: 1
+    },
+    "one taking off opened the turn both notices answered"
+  );
+  assert_eq!(read_round(&answered, Notices::Joined).state, RoundState::Ended);
+  assert!(
+    !turn_coming(&answered, Notices::Joined),
+    "two entries answered in one turn owe one end line"
+  );
+  assert!(at_round_end(&answered, Notices::Joined));
+}
+
+/// the same read of words handed over queued together and taken off together
+#[test]
+fn words_taken_off_together_owe_one_turn_and_not_one_each() {
+  let waiting = vec![
+    words("the round"),
+    response("a", "the answer"),
+    queued("enqueue", "the first word"),
+    queued("enqueue", "the second word"),
+    queue("dequeue"),
+    queue("dequeue"),
+    end(),
+  ];
+
+  assert!(turn_coming(&waiting, Notices::Joined));
+
+  let answered = [
+    waiting,
+    vec![words("the first word"), words("the second word"), response("b", "both answered"), end()],
+  ]
+  .concat();
+
+  assert_eq!(read_round(&answered, Notices::Joined).state, RoundState::Ended);
+  assert!(!turn_coming(&answered, Notices::Joined));
+  assert!(at_round_end(&answered, Notices::Joined));
 }
 
 /// a notice queued before a reader's floor, as that reader keeps it: its mark names the task, so the notice

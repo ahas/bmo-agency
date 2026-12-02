@@ -118,7 +118,7 @@ statements below about either are kept for a rollback to the road a deployment l
       「What a round owes, read off the record」), and the count can expect one none is coming for, so a turn
       attached to there is read with the door's rest rule as well: its program read at rest by herdr on two
       looks in a row, the transcript unchanged between them and ending on a turn's end the round is done with
-      — no notice standing queued, and no take-off left uncovered — with no background work of the round
+      — no notice standing queued, and no taking off left uncovered — with no background work of the round
       still going, has ended, and the run is closed for its end to be read.
       A program on a node names the node's path for it, which this machine does not hold, so for a place
       on a node the record read is that session's under the configuration directory and folder of the
