@@ -1262,15 +1262,9 @@ async fn passed(
 
   let stages = standing.stages.len() as i64;
 
-  // The close's own turn was answered: what it was reached for goes on. Its report is examined like any other
-  // and holds nothing back, for the record already says the merged commit waits for its batch
-  // (docs/job-review.md, 「The close's turn」).
-  if standing.turn.as_deref() == Some(CLOSE) {
-    standing.waits = None;
-
-    return past_close(ground, sessions, id, &mut standing).await;
-  }
-
+  // What this round answered is not kept as a mark on the turn, which the report itself lets go: what is owed
+  // next is read from what stands owed — the job's checkouts against their mains, the item's record of closes,
+  // and the plan's own mark (docs/job-review.md, 「The close's turn」).
   match standing.stage {
     Some(stage) if stages > 1 => {
       task_moved(ground.vars(), standing.item, stage, "done").await;
@@ -1288,6 +1282,16 @@ async fn passed(
       // works on the live system, or nothing lies ahead of it.
       if next.is_none_or(|next| Some(next) == live)
         && close_turned(ground.clone(), sessions.clone(), id, &mut standing).await?
+      {
+        return Ok(());
+      }
+
+      // The examination has reached the stage the plan marks for the live system: the stage before it passed, or
+      // the marked stage's own round was answered. That stage goes out only once nothing of the change still waits
+      // to go live; the wait is written here, and the pass that reads the deployment hands the turn
+      // (docs/job-review.md, 「A stage that works on the live system」).
+      if let Some(live) = live.filter(|live| *live <= stages && next.is_none_or(|next| next >= *live))
+        && live_owed(ground.clone(), sessions.clone(), id, &mut standing, live).await?
       {
         return Ok(());
       }
@@ -1343,6 +1347,15 @@ async fn passed(
         return Ok(());
       }
 
+      // A plan of one stage that marks that stage for the live system holds it the same way: the record says
+      // whether anything of the change still waits to go live.
+      if let Some(live) =
+        live_stage(ground.vars(), standing.item).await.filter(|live| *live <= stages.max(1))
+        && live_owed(ground.clone(), sessions.clone(), id, &mut standing, live).await?
+      {
+        return Ok(());
+      }
+
       ending(ground, id, &standing, agent).await
     }
     None => ending(ground, id, &standing, agent).await,
@@ -1360,23 +1373,27 @@ async fn ending(ground: Arc<Ground>, id: i64, standing: &Standing, agent: &str) 
   Ok(())
 }
 
-/// What the review does once the close's report passed: the stage that works on the live system, held until the
-/// item's commits stand live, the final report of a job of several stages, or its end (docs/job-review.md,
-/// 「The close's turn」 and 「A stage that works on the live system」).
-async fn past_close(
+/// What the examination owes the stage the plan marks for the live system, standing where it stands. While the
+/// item's record still holds a commit waiting to go live, the wait is written and the pass that reads what is live
+/// hands the turn. Where nothing waits, a stage that still lies ahead goes out at once; a stage whose own round
+/// was just answered is owed nothing further and the examination goes on past it (docs/job-review.md,
+/// 「A stage that works on the live system」). Answers whether it took the round.
+async fn live_owed(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
   id: i64,
   standing: &mut Standing,
-) -> Result<(), Refused> {
-  let stages = standing.stages.len() as i64;
-  let live = live_stage(ground.vars(), standing.item).await;
+  live: i64,
+) -> Result<bool, Refused> {
+  let worked = standing.stage == Some(live);
+  let waiting = match standing_record(ground.vars(), standing.item).await {
+    Ok(closes) => !closes.is_empty(),
+    // A record that cannot be read is no proof that anything went live: the wait stands, and the pass that
+    // reads the item again hands the turn once the service answers.
+    Err(_) => true,
+  };
 
-  if let Some(live) = live.filter(|live| *live <= stages) {
-    if waiting_lived(ground.clone(), sessions, id, standing, live).await? {
-      return Ok(());
-    }
-
+  if waiting {
     standing.stage = Some(live);
     standing.round = 1;
     standing.waits = Some(WAIT_LIVE.to_owned());
@@ -1393,45 +1410,10 @@ async fn past_close(
       standing.item
     );
 
-    return Ok(());
+    return Ok(true);
   }
 
-  if stages > 1 {
-    standing.stage = None;
-    standing.round = 1;
-
-    run(
-      &ground.db,
-      r#"UPDATE "jobs" SET "review_stage" = NULL, "review_round" = 1, "review_waits" = NULL WHERE "id" = $1"#,
-      vec![id.into()],
-    )
-    .await?;
-
-    return turn_out(ground, sessions, id, standing, FINAL, JOB_REVIEW.final_turn.clone()).await;
-  }
-
-  standing.turn = None;
-
-  ending(ground, id, standing, &JOB_REVIEW.actor).await
-}
-
-// The live stage goes out at once where the item's record holds nothing waiting; else the wait stands and the
-// pass that reads what is live hands the turn (docs/job-review.md, 「A stage that works on the live system」).
-async fn waiting_lived(
-  ground: Arc<Ground>,
-  sessions: Option<crate::herdr_backend::Shared>,
-  id: i64,
-  standing: &mut Standing,
-  live: i64,
-) -> Result<bool, Refused> {
-  let waited = match standing_record(ground.vars(), standing.item).await {
-    Ok(closes) => !closes.is_empty(),
-    // A record that cannot be read is no proof that anything went live: the wait stands, and the pass that
-    // reads the item again hands the turn once the service answers.
-    Err(_) => true,
-  };
-
-  if waited {
+  if worked {
     return Ok(false);
   }
 

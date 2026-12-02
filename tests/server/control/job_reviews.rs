@@ -1,7 +1,9 @@
 //! A job's review (docs/job-review.md): an answered turn puts the job under review rather than ending it, its
 //! checkout and lease kept; the orderer's moves refused where they do not fit — no turn, a job not under review,
 //! the owner asked before the ceiling; the checks passed one at a time, a job of one stage ending once its last
-//! check passes, a job of several going on to its next stage, even once its close merged its commit; a move's
+//! check passes, a job of several going on to its next stage, even once its close merged its commit, and the stage
+//! a plan marks for the live system held while its item still waits to go live and handed by the pass that reads
+//! the deployment; a move's
 //! answer read through the agency's own client while the job stays under review; and a rejection counted, its
 //! round moved on and its rework turned out; the owner asked once for one question, an escalation made again taking the question that
 //! waits, which stays open until a reply settles it; and the seat a job holds kept through its review and across
@@ -135,6 +137,20 @@ async fn running(scratch: &Scratch, worker: &str, job: i64, item: i64, stages: &
 
 async fn read(port: u16, job: i64) -> Value {
   call(port, reqwest::Method::GET, &format!("/jobs/{job}"), None).await.1
+}
+
+// What the job's review holds itself to be waiting on, as its row keeps it.
+async fn waits(scratch: &Scratch, job: i64) -> Value {
+  store::one(
+    scratch.db(),
+    r#"SELECT "review_waits" AS "w" FROM "jobs" WHERE "id" = $1"#,
+    vec![job.into()],
+  )
+  .await
+  .unwrap()
+  .and_then(|row| row.try_get::<Option<String>>("", "w").ok().flatten())
+  .map(Value::from)
+  .unwrap_or(Value::Null)
 }
 
 async fn review(port: u16, agent: &str, job: i64, action: &str, text: Option<&str>) -> (u16, Value) {
@@ -449,6 +465,136 @@ async fn a_stage_passed_after_the_close_merged_hands_the_next_stage_over_rather_
   // The third stage goes out as a turn, which fails on this ground of no places; it is waited out.
   until_state(port, 27, "stopped").await;
   turn_marks::ended(agent, "run-v1");
+}
+
+#[tokio::test]
+async fn the_stage_marked_for_the_live_system_waits_for_its_deployment_and_the_pass_hands_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "holding-chat-agent";
+
+  carrying(agent, "run-h1");
+
+  // Three stages with its third marked as the one that works on the live system, the second under way, and the
+  // item's close already merged its commit, which still waits for its batch deployment.
+  peers.lock().unwrap().items.insert(
+    68,
+    item(
+      68,
+      "leased",
+      json!({ "roomId": -5, "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "1a2b3c4d" }] }),
+    ),
+  );
+  peers
+    .lock()
+    .unwrap()
+    .work_orders
+    .insert(68, json!({ "state": "saved", "liveStage": 3 }));
+  running(&scratch, "worker-h", 28, 68, &["Investigate", "Implement", "Check it once it is live"]).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 28"#, vec![]).await;
+  agency_server::job_review::reported(&ground, 28, "Implemented, committed and closed.", None).await;
+  review(port, agent, 28, "pass", None).await;
+
+  let (status, member) = review(port, agent, 28, "pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  // The examination reached the mark: the stage stands, the wait is written, and no turn went out. The job is held
+  // under review for its deployment rather than handed a stage it cannot yet work, with nothing sent back by hand.
+  assert_eq!((&member["review"]["stage"], &member["review"]["round"]), (&json!(3), &json!(1)));
+  assert_eq!(member["state"], json!("reviewing"), "{member}");
+  assert_eq!(waits(&scratch, 28).await, json!("live"));
+
+  // The commit goes live and its entry is taken back: the pass that reads the waiting reviews hands the stage, so
+  // no word goes back to the supervisor.
+  peers.lock().unwrap().items.insert(68, item(68, "leased", json!({ "roomId": -5 })));
+  agency_server::job_review::owed_turns(ground.clone(), None).await;
+
+  assert_eq!(waits(&scratch, 28).await, Value::Null, "the wait is let go as the stage goes out");
+  assert_eq!(read(port, 28).await["review"]["stage"], json!(3));
+
+  // The turn went out and found no seat on this ground; it is waited out so nothing of it stands when the test's
+  // database is dropped.
+  until_state(port, 28, "stopped").await;
+  turn_marks::ended(agent, "run-h1");
+}
+
+#[tokio::test]
+async fn a_mend_merged_at_the_stage_marked_for_the_live_system_holds_it_again() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "mending-chat-agent";
+
+  carrying(agent, "run-m1");
+
+  // The marked stage's own round is answered while the item's record still holds a commit waiting to go live: the
+  // stage is owed again over that commit, and not the final report.
+  peers.lock().unwrap().items.insert(
+    69,
+    item(
+      69,
+      "leased",
+      json!({ "roomId": -5, "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "9f8e7d6c" }] }),
+    ),
+  );
+  peers
+    .lock()
+    .unwrap()
+    .work_orders
+    .insert(69, json!({ "state": "saved", "liveStage": 3 }));
+  running(&scratch, "worker-m", 29, 69, &["Investigate", "Implement", "Check it once it is live"]).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 3 WHERE "id" = 29"#, vec![]).await;
+  agency_server::job_review::reported(
+    &ground,
+    29,
+    "Checked live, and one commit more was needed and closed.",
+    None,
+  )
+  .await;
+  review(port, agent, 29, "pass", None).await;
+
+  let (status, member) = review(port, agent, 29, "pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(member["state"], json!("reviewing"), "{member}");
+  assert_eq!(
+    waits(&scratch, 29).await,
+    json!("live"),
+    "the marked stage waits for the new commit to go live"
+  );
+
+  // The new commit goes live, the pass hands the stage again, and its round — answered with nothing left waiting —
+  // goes on past the mark instead of holding there.
+  peers.lock().unwrap().items.insert(69, item(69, "leased", json!({ "roomId": -5 })));
+  agency_server::job_review::owed_turns(ground.clone(), None).await;
+  until_state(port, 29, "stopped").await;
+
+  // This ground stands no seat, so the stage's turn ends the job as it goes out. The work it asked for is played
+  // as the job's own turn: the job at work again, its report carried in as any report is.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "state" = 'running', "outcome" = NULL, "ended_at" = NULL WHERE "id" = 29"#,
+      vec![],
+    )
+    .await;
+  agency_server::job_review::reported(&ground, 29, "Checked live over the mended commit.", None).await;
+  review(port, agent, 29, "pass", None).await;
+
+  let (status, member) = review(port, agent, 29, "pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    waits(&scratch, 29).await,
+    Value::Null,
+    "nothing waits, so the examination goes on from the marked stage"
+  );
+
+  // What it goes on to is the final report, asked for as a turn that finds no seat and is waited out.
+  until_state(port, 29, "stopped").await;
+  turn_marks::ended(agent, "run-m1");
 }
 
 #[tokio::test(flavor = "multi_thread")]

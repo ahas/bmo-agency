@@ -122,7 +122,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   to the commit that landed.
 - **The close's report is examined like any other report and holds nothing back.** The merged commit waits for
   its deployment as soon as the record says `waiting-batch`; the deployment is never held for the reading of the
-  close's own words, and the review goes on from it to the marked live stage, the final report or the end.
+  close's own words. The review goes on from that report as it goes on from any other: to the stage the plan marks
+  for the live system, which stands held there until the record is empty; to the final report; or to the end. What
+  the round answered is read from what stands owed, not from a mark left on the turn: the examination looks at the
+  job's checkouts and at the item's record, and those say on their own whether a close is owed, whether a
+  deployment is, or whether nothing is.
 - **A close that is asked for before its turn is refused** by the job service with the sentence naming what it
   waits for — the examination of the stages ahead of it — and the worker's turn reports that refusal rather than
   going around it. A job's shell is refused a push onto a repository's main for the same reason
