@@ -15,14 +15,14 @@ work_order_longest_ms = 60000
 work_order_wait = "it waits for item #{item}'s work order, which could not be read: {why}"
 # What the orderer is told: `{job}`, `{item}`, `{worker}`, `{stage}`, `{round}`, `{rejections}`, `{language}`,
 # `{check}`, `{requirement}`, `{heading}`, `{words}` and `{moves}`.
-review_order = "The job {job} of item #{item} on {worker} is under review: {stage}, round {round}, its work sent back {rejections} times so far. {language}\n\nThe check due now is {check}: {requirement}\n\n{heading}\n\n{words}\n\nGive the verdict by calling review_job on job {job} with one of its actions: {moves}. The call alone is the verdict, and the room's reply says nothing of it, neither an action's name nor an account of the verdict. Where this instruction came into a turn that already wrote a reply, answer <<KEEP>> after the call to keep that reply as it is, never an empty answer, which reads as no answer at all; words the round carries from the room are answered as they would be without this instruction. Where it came in a round of its own and nothing is for the room, answer <<SKIP: <why>>>."
+review_order = "The job {job} of item #{item} on {worker} is under review: {stage}, round {round}, its work sent back {rejections} times so far. {language}\n\nThe check due now is {check}: {requirement}\n\n{heading}\n\n{words}\n\nWhere all that is missing is a thing you can do yourself, pass the check and do it in this turn, saying what you did in `text`: the wording of anything the work wrote for a person (a `pass` may carry `report`, the report written again in the language the brief names, which is then what a person is shown), a sentence of the product (`correct` hands the job the sentences to put in word for word), a document of the archive to bring to what was decided, a check on the live system your own tools reach, and the items the work found to file. None of that is a sending back, and none counts as one. Code and its tests go back to the job, however small the change: you write no patch for it.\n\nGive the verdict by calling review_job on job {job} with one of its actions: {moves}. The call alone is the verdict, and the room's reply says nothing of it, neither an action's name nor an account of the verdict. Where this instruction came into a turn that already wrote a reply, answer <<KEEP>> after the call to keep that reply as it is, never an empty answer, which reads as no answer at all; words the round carries from the room are answered as they would be without this instruction. Where it came in a round of its own and nothing is for the room, answer <<SKIP: <why>>>."
 # The language the run writes its results for a person in, as the order names it (docs/job-review.md, 「The
 # checks」): on a registration that names the languages it writes, `{model}` the registration and `{languages}`
 # its languages; on every other road, the brief's language.
 result_language_listed = "It ran on {model}, which writes a result for a person in {languages} alone: where the brief names a language outside these, its results for a person are written in English and the person reads them through a translation, so an English report is no reason to send the work back."
 result_language_brief = "Its results for a person are written in the language its brief names."
-moves_early = "`ask`, `reject` or `pass`"
-moves_open = "`ask`, `reject`, `pass` or `escalate`"
+moves_early = "`ask`, `correct`, `reject` or `pass`"
+moves_open = "`ask`, `correct`, `reject`, `pass` or `escalate`"
 report_heading = "The worker's report:"
 # What a later check of a round examining the same report is told in the report's place, its words told once a
 # round with the first check (docs/job-review.md, 「The checks」): `{item}`.
@@ -66,6 +66,8 @@ closed_over = "The item's close finished as stage {stage} passed, so no further 
 # A question of the review: `{check}` and `{words}`.
 question_turn = "The supervisor examining your report asks, on its check {check}:\n\n{words}\n\nAnswer it in this turn. Where the question shows work missing, do that work before you answer, and say what you did."
 # The work sent back: `{words}`.
+# The product's own sentences the examiner wrote right, handed to the job to put in word for word.
+correction_turn = "The supervisor examining your report put sentences of the product right and asks you to put them in, word for word: this is a correction, not a sending back.\n\n{words}\n\nWrite each sentence where it names its file and key, mend the tests and the records that quote the sentence it replaces, commit, and end this turn naming the commit."
 rejection_turn = "The supervisor examining your report sent the work back:\n\n{words}\n\nDo what it asks now, in this checkout, then end this turn with your report of the work as it stands after it."
 # The work sent back to a stage already passed: `{words}`, `{stage}`, `{stages}` and `{step}`.
 rejection_back_turn = "The supervisor examining your report sent the work back to stage {stage} of {stages}: {step}\n\nWhat is to be done:\n\n{words}\n\nDo it now, in this checkout, then end this turn with your report of stage {stage} as it stands after it. The stages after it are handed to you again, in order, once it passes."

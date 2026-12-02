@@ -1528,11 +1528,15 @@ pub struct ItemFiled {
 pub struct JobReviewAsk {
   pub agent_name: String,
   pub job_id: i64,
-  /// `ask`, `reject`, `pass` or `escalate`.
+  /// `ask`, `correct`, `reject`, `pass` or `escalate`.
   pub action: String,
   /// The words the action hands on; required for every action but `pass`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub text: Option<String>,
+  /// For `pass` only: the worker's report written again in the language the brief names, where its wording needed
+  /// mending. It stands beside the worker's own words, which are never overwritten, and is what a person is shown.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub report: Option<String>,
   /// For `reject`: the stage, counted from one, the work goes back to; one already reached. None sends back the
   /// stage under way.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1546,13 +1550,19 @@ pub struct JobReviewAsk {
 pub struct ReviewJob {
   /// The job under review, as its review instruction names it.
   pub job_id: i64,
-  /// `ask` puts a question to the worker on the check due; `reject` sends the work back with why and what is to
-  /// be done; `pass` passes the check due; `escalate` puts the work to the owner, refused until the work was sent
-  /// back as often as the review's ceiling.
+  /// `ask` puts a question to the worker on the check due; `correct` hands the job the exact sentences of the
+  /// product to put in word for word, a correction and no sending back; `reject` sends the work back with why and
+  /// what is to be done; `pass` passes the check due; `escalate` puts the work to the owner, refused until the work
+  /// was sent back as often as the review's ceiling.
   pub action: String,
-  /// The question, the reason and the rework, what the check found, or what the owner is asked and why.
+  /// The question, the sentences to be put in, the reason and the rework, what the check found, or what the owner
+  /// is asked and why.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub text: Option<String>,
+  /// For `pass` only: the worker's report written again in the language the brief names, which is what a person is
+  /// then shown. The worker's own words stand on, unoverwritten.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub report: Option<String>,
   /// For `reject` only: the stage, counted from one, the work goes back to — one already passed whose work the
   /// report shows falls short, or the stage under way; left out, the stage under way is sent back. Its step is
   /// handed over again with `text` as what is to be done, and the stages after it follow again.

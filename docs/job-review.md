@@ -162,6 +162,22 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   2. `decisions`: every matter the report leaves to the owner, or calls the owner's to decide, stands on a
      ground that makes it the owner's: a decision only the owner can give. A matter the worker could settle
      from the work, the rules and the documents is not the owner's.
+- **What the orderer can do itself is never sent back.** Where the work is whole and only these are missing, the
+  check is passed and the orderer does them, in the same turn where it can, and writes what it did with the pass:
+  the wording of anything the work wrote for a person, in whatever language that is; a sentence of the product a
+  repository holds; a document of the archive to be brought to what was decided; a check on the live system its own
+  tools reach; the items the work found, filed; and a list whose decisions are the orderer's own, sorted. A report
+  whose words are mixed, thin or badly written is written again by the orderer on the pass: `pass` takes a `report`,
+  the same report in the language the brief names, kept in the item's review as a `correction` entry beside the
+  worker's own words, which are never overwritten, and carried onto the job's own line, which is what a screen and
+  a room are told. The correction changes wording alone: numbers, commits, paths, results and what is said as not
+  done stand as the worker wrote them. Sentences of the product go to the job by `correct`, which hands the exact
+  words with the file and key each stands in or the sentence it replaces; the job puts them in word for word, mends
+  what quotes them, commits, and answers with the commit. A `correction` entry is never a sending back and counts in
+  none of the times the work was sent back. What stays the work's own: code and its tests, however small the change,
+  for the orderer writes no patch — and a sentence that is wrong because the behaviour behind it is wrong, which is
+  the work and not its wording. Where a passage is so garbled that what was done cannot be told, the orderer asks
+  the worker that one fact and still writes the report itself.
 - **The orderer is told one check at a time:** an instruction naming the job, the item, the stage and its step,
   the round, the rejections so far, the check due now and what it requires, the language the run writes its
   results for a person in, and the words to examine — the report, the answer to its last question, or the

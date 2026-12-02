@@ -308,6 +308,7 @@ async fn a_move_answers_where_the_job_stands_and_the_round_s_next_check_names_th
     job_id: 26,
     action: "pass".to_owned(),
     text: None,
+    report: None,
     stage: None,
   };
   let job = client.create_job_reviews(&ask).await.unwrap();
@@ -442,6 +443,8 @@ async fn a_stage_passed_after_the_close_merged_hands_the_next_stage_over_rather_
 
   assert_eq!(status, 200, "{member}");
   assert_eq!((&member["review"]["stage"], &member["review"]["round"]), (&json!(3), &json!(1)));
+  // A turn handed over is no sending back: neither the close's turn nor a later stage's moves the count.
+  assert_eq!(member["review"]["rejections"], json!(0), "{member}");
 
   // The third stage goes out as a turn, which fails on this ground of no places; it is waited out.
   until_state(port, 27, "stopped").await;
@@ -824,11 +827,154 @@ async fn a_check_owed_across_a_cut_receiver_and_a_restart_names_the_run_s_result
   // answer, which reads as no answer at all.
   assert!(
     order.contains(
-      "Give the verdict by calling review_job on job 27 with one of its actions: `ask`, `reject` or `pass`. \
-       The call alone is the verdict, and the room's reply says nothing of it"
+      "Give the verdict by calling review_job on job 27 with one of its actions: `ask`, `correct`, `reject` or \
+       `pass`. The call alone is the verdict, and the room's reply says nothing of it"
     ),
     "{order}"
   );
   assert!(order.contains("answer <<KEEP>> after the call to keep that reply as it is"), "{order}");
   assert!(!order.contains("<<SKIP>>"), "{order}");
+}
+
+// A pass may carry the report written again for the person it is for: it stands beside the worker's own words in
+// the item's review, moves onto the job's own line, and overwrites nothing
+// (docs/job-review.md, 「The checks」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_may_carry_the_report_written_again_for_the_person_it_is_for() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "rewording-chat-agent";
+
+  carrying(agent, "run-w1");
+  running(&scratch, "worker-w", 41, 81, &["Change the screen", "Check it live"]).await;
+  agency_server::job_review::reported(&ground, 41, "Done. The guard refuses it now.", None).await;
+
+  let (status, member) = call(
+    port,
+    reqwest::Method::POST,
+    "/job-reviews",
+    Some(json!({
+      "agentName": agent,
+      "jobId": 41,
+      "action": "pass",
+      "report": "The work is done: the guard refuses a good command.",
+    })),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{member}");
+
+  let entries = peers.lock().unwrap().reviews[&81].clone();
+  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+  let of = |kind: &str| -> Vec<&Value> { entries.iter().filter(|entry| entry["kind"] == kind).collect() };
+
+  assert!(kinds.ends_with(&["correction", "pass"]), "{kinds:?}");
+  assert_eq!(kinds.iter().filter(|kind| **kind == "correction").count(), 1, "{kinds:?}");
+  assert_eq!(of("correction")[0]["body"], "The work is done: the guard refuses a good command.");
+  assert_eq!(of("correction")[0]["labels"]["corrects"], "report");
+  assert_eq!(
+    of("report")[0]["body"],
+    "Done. The guard refuses it now.",
+    "the worker's own words stand"
+  );
+  assert_eq!(read(port, 41).await["report"], "The work is done: the guard refuses a good command.");
+
+  turn_marks::ended(agent, "run-w1");
+}
+
+// A correction hands the job the sentences and moves the round on, and the count of times the work was sent back
+// does not move with it (docs/job-review.md, 「The checks」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_correction_goes_to_the_job_and_sends_the_work_back_no_further() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "correcting-chat-agent";
+
+  carrying(agent, "run-k1");
+  running(&scratch, "worker-k", 42, 82, &[]).await;
+  agency_server::job_review::reported(&ground, 42, "Done, with the row saying its words.", None).await;
+
+  let (status, member) = call(
+    port,
+    reqwest::Method::POST,
+    "/job-reviews",
+    Some(json!({
+      "agentName": agent,
+      "jobId": 42,
+      "action": "correct",
+      "text": "i18n/locales/ko.yaml todo.state.awaiting: the row is to say the words of the queue, not its own.",
+    })),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!((&member["review"]["rejections"], &member["review"]["round"]), (&json!(0), &json!(2)));
+
+  // The sentences go out as a turn of the job. This ground stands no places, so the turn fails as it goes out;
+  // that it went out is what is read.
+  until_state(port, 42, "stopped").await;
+
+  let entries = peers.lock().unwrap().reviews[&82].clone();
+  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+
+  assert!(kinds.ends_with(&["correction"]), "{kinds:?}");
+  assert!(!kinds.contains(&"rejection"), "{kinds:?}");
+  assert_eq!(
+    entries
+      .iter()
+      .rev()
+      .find(|entry| entry["kind"] == "correction")
+      .expect("the correction")["labels"]["corrects"],
+    "sentences"
+  );
+
+  turn_marks::ended(agent, "run-k1");
+}
+
+// A report handed with any other action is refused before anything is written: the verdict that lets the worker's
+// words stand as they were is the pass's alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_report_written_again_belongs_to_a_pass_and_to_no_other_action() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "refusing-chat-agent";
+
+  carrying(agent, "run-m1");
+  running(&scratch, "worker-m", 43, 83, &[]).await;
+  agency_server::job_review::reported(&ground, 43, "Done.", None).await;
+
+  let (status, body) = call(
+    port,
+    reqwest::Method::POST,
+    "/job-reviews",
+    Some(json!({
+      "agentName": agent,
+      "jobId": 43,
+      "action": "reject",
+      "text": "Go on: the checks are not run.",
+      "report": "The work is whole.",
+    })),
+  )
+  .await;
+
+  assert_eq!(status, 400, "{body}");
+  assert_eq!(body["code"], "bad-request");
+  assert!(
+    body["error"].as_str().is_some_and(|said| said.contains("only `pass` carries")),
+    "{body}"
+  );
+
+  let held = peers.lock().unwrap();
+  let kinds: Vec<&str> = held.reviews[&83].iter().filter_map(|entry| entry["kind"].as_str()).collect();
+
+  assert_eq!(kinds, ["report"], "a refusal writes nothing: {kinds:?}");
+  drop(held);
+
+  turn_marks::ended(agent, "run-m1");
 }

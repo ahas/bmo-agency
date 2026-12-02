@@ -18448,7 +18448,7 @@
           },
           "action": {
             "type": "string",
-            "description": "`ask`, `reject`, `pass` or `escalate`."
+            "description": "`ask`, `correct`, `reject`, `pass` or `escalate`."
           },
           "text": {
             "type": [
@@ -18456,6 +18456,13 @@
               "null"
             ],
             "description": "The words the action hands on; required for every action but `pass`."
+          },
+          "report": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `pass` only: the worker's report written again in the language the brief names, where its wording needed\nmending. It stands beside the worker's own words, which are never overwritten, and is what a person is shown."
           },
           "stage": {
             "type": [
@@ -26635,14 +26642,21 @@
           },
           "action": {
             "type": "string",
-            "description": "`ask` puts a question to the worker on the check due; `reject` sends the work back with why and what is to\nbe done; `pass` passes the check due; `escalate` puts the work to the owner, refused until the work was sent\nback as often as the review's ceiling."
+            "description": "`ask` puts a question to the worker on the check due; `correct` hands the job the exact sentences of the\nproduct to put in word for word, a correction and no sending back; `reject` sends the work back with why and\nwhat is to be done; `pass` passes the check due; `escalate` puts the work to the owner, refused until the work\nwas sent back as often as the review's ceiling."
           },
           "text": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The question, the reason and the rework, what the check found, or what the owner is asked and why."
+            "description": "The question, the sentences to be put in, the reason and the rework, what the check found, or what the owner\nis asked and why."
+          },
+          "report": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `pass` only: the worker's report written again in the language the brief names, which is what a person is\nthen shown. The worker's own words stand on, unoverwritten."
           },
           "stage": {
             "type": [

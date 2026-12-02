@@ -48,15 +48,21 @@ Answer: the job, with its `id`, `itemId`, `state`, `outcome`, `report` and the r
 Answers the check due on a job's report under review, the job a job-review instruction names.
 
 - `jobId` (required): the job under review.
-- `action` (required): `ask`, `reject`, `pass` or `escalate`.
+- `action` (required): `ask`, `correct`, `reject`, `pass` or `escalate`.
   - `ask`: `text` is your question; it goes to the worker in the job's own session, and its answer comes back to
     you on the same check.
+  - `correct`: `text` is the exact sentences of the product you would have put right, each with the file and key it
+    stands in or the sentence it replaces. The job puts them in word for word, mends what quotes them and commits.
+    It is a correction, not a sending back: the count of times the work was sent back does not move.
   - `reject`: `text` is why and what is to be done. `stage`, counted from one, sends the work back to an earlier
     stage it has reached; default: the stage under way. That stage's step is handed over again and the stages after
     it follow again.
-  - `pass`: `text` (optional) is what the check found.
+  - `pass`: `text` (optional) is what the check found. `report` (optional) is the worker's report written again in
+    the language the brief names, where its wording needed mending: it stands beside the worker's own words, which
+    are never overwritten, and is what a person is shown.
   - `escalate`: `text` is what the owner is asked and why, written for someone who knows nothing of the work.
 - `text`: required for every action but `pass`.
+- `report`: for `pass` only.
 - `stage`: for `reject` only.
 
 ```

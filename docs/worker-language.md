@@ -167,6 +167,11 @@ screens, the rooms — is read in the owner's language by the units that show it
   result and in its run record (`docs/run-records.md`). Agency renders nothing of it into the owner's language and
   sends it to nobody: the caller that started the job reads it, and telling the owner is the chat
   agent's.
+- **A report whose words are mixed, thin or badly written is not a reason to send the work back.** The orderer
+  examining it writes the report again on the pass, in the language the brief names, and that rewriting is what a
+  person is shown; the worker's own words stand on in the item's review, unoverwritten. What is said, with its
+  numbers, commits, paths and results, is the worker's and is not changed by the rewriting
+  (`docs/job-review.md`, 「The checks」).
 - **What a worker writes onto an item** goes through the job unit's verbs, which keep the English and
   render it for people to read (the job unit's `todo.md`). Agency's tools hand those verbs the
   worker's text as written.

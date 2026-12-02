@@ -5034,10 +5034,15 @@ export interface components {
             agentName: string;
             /** Format: int64 */
             jobId: number;
-            /** @description `ask`, `reject`, `pass` or `escalate`. */
+            /** @description `ask`, `correct`, `reject`, `pass` or `escalate`. */
             action: string;
             /** @description The words the action hands on; required for every action but `pass`. */
             text?: string | null;
+            /**
+             * @description For `pass` only: the worker's report written again in the language the brief names, where its wording needed
+             *     mending. It stands beside the worker's own words, which are never overwritten, and is what a person is shown.
+             */
+            report?: string | null;
             /**
              * Format: int64
              * @description For `reject`: the stage, counted from one, the work goes back to; one already reached. None sends back the
@@ -8079,13 +8084,22 @@ export interface components {
              */
             jobId: number;
             /**
-             * @description `ask` puts a question to the worker on the check due; `reject` sends the work back with why and what is to
-             *     be done; `pass` passes the check due; `escalate` puts the work to the owner, refused until the work was sent
-             *     back as often as the review's ceiling.
+             * @description `ask` puts a question to the worker on the check due; `correct` hands the job the exact sentences of the
+             *     product to put in word for word, a correction and no sending back; `reject` sends the work back with why and
+             *     what is to be done; `pass` passes the check due; `escalate` puts the work to the owner, refused until the work
+             *     was sent back as often as the review's ceiling.
              */
             action: string;
-            /** @description The question, the reason and the rework, what the check found, or what the owner is asked and why. */
+            /**
+             * @description The question, the sentences to be put in, the reason and the rework, what the check found, or what the owner
+             *     is asked and why.
+             */
             text?: string | null;
+            /**
+             * @description For `pass` only: the worker's report written again in the language the brief names, which is what a person is
+             *     then shown. The worker's own words stand on, unoverwritten.
+             */
+            report?: string | null;
             /**
              * Format: int64
              * @description For `reject` only: the stage, counted from one, the work goes back to — one already passed whose work the

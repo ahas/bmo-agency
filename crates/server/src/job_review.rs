@@ -917,6 +917,7 @@ pub async fn reported(ground: &Ground, id: i64, words: &str, spent: Option<Spent
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
   Ask,
+  Correct,
   Reject,
   Pass,
   Escalate,
@@ -926,6 +927,7 @@ impl Action {
   fn read(word: &str) -> Option<Self> {
     match word {
       "ask" => Some(Self::Ask),
+      "correct" => Some(Self::Correct),
       "reject" => Some(Self::Reject),
       "pass" => Some(Self::Pass),
       "escalate" => Some(Self::Escalate),
@@ -950,12 +952,26 @@ impl Route for ReviewJob {
     let ask: JobReviewAsk =
       serde_json::from_value(call.body().await?).map_err(|why| bad(format!("a job's review: {why}")))?;
     let Some(action) = Action::read(ask.action.trim()) else {
-      return Err(bad(format!("a job's review takes ask, reject, pass or escalate, not {}", ask.action)));
+      return Err(bad(format!(
+        "a job's review takes ask, correct, reject, pass or escalate, not {}",
+        ask.action
+      )));
     };
     let text = ask.text.as_deref().map(str::trim).unwrap_or_default().to_owned();
 
     if action != Action::Pass && text.is_empty() {
       return Err(bad(format!("a job's review: {} names its words in text", ask.action.trim())));
+    }
+
+    // A report written again belongs to the pass that ends the examination of it: nothing else carries a verdict
+    // that lets the work's own words stand as they were (docs/job-review.md, 「The checks」).
+    let corrected = ask.report.as_deref().map(str::trim).unwrap_or_default().to_owned();
+
+    if !corrected.is_empty() && action != Action::Pass {
+      return Err(bad(format!(
+        "a job's review: only `pass` carries a `report` written again; {} names its verdict in text",
+        ask.action.trim()
+      )));
     }
 
     if crate::turn_marks::of(&ask.agent_name).is_none() {
@@ -972,7 +988,19 @@ impl Route for ReviewJob {
       return Err(bad(format!("a job's review: only reject names a stage, not {}", ask.action.trim())));
     }
 
-    let member = acted(ground, sessions, &ask.agent_name, ask.job_id, action, &text, ask.stage).await?;
+    let member = acted(
+      ground,
+      sessions,
+      &ask.agent_name,
+      ask.job_id,
+      action,
+      Handed {
+        text: &text,
+        corrected: &corrected,
+        back_to: ask.stage,
+      },
+    )
+    .await?;
 
     Ok(answer(StatusCode::OK, json!(reviewed(&member)?)))
   }
@@ -1004,15 +1032,27 @@ crate::moved!(ReviewJob);
 
 // The move made: refused where it does not fit the job, else written, and the turn it asks for started apart
 // from the answer.
+/// The words a move hands on: its own, the report the examiner wrote again where the move is a pass, and the stage
+/// a rejection sends the work back to.
+struct Handed<'a> {
+  text: &'a str,
+  corrected: &'a str,
+  back_to: Option<i64>,
+}
+
 async fn acted(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
   agent: &str,
   id: i64,
   action: Action,
-  text: &str,
-  back_to: Option<i64>,
+  handed: Handed<'_>,
 ) -> Result<Value, Refused> {
+  let Handed {
+    text,
+    corrected,
+    back_to,
+  } = handed;
   let db = &ground.db;
   let mut standing = standing(db, id).await?;
 
@@ -1053,6 +1093,30 @@ async fn acted(
 
       turn_out(ground.clone(), sessions, id, &standing, QUESTION, words).await?;
     }
+    // A correction is the examiner's own sentence put into the work's hands: the round moves on and a turn goes
+    // out, and the count of times the work was sent back does not (docs/job-review.md, 「The checks」).
+    Action::Correct => {
+      entry(
+        ground.vars(),
+        id,
+        &standing,
+        "correction",
+        text,
+        agent,
+        json!({ "corrects": "sentences" }),
+      )
+      .await;
+      standing.round += 1;
+      run(
+        db,
+        r#"UPDATE "jobs" SET "review_round" = $1, "review_stage" = $2 WHERE "id" = $3"#,
+        vec![standing.round.into(), standing.stage.into(), id.into()],
+      )
+      .await?;
+      let words = fill_marks(&JOB_REVIEW.correction_turn, &[("words", text)]);
+
+      turn_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
+    }
     Action::Reject => {
       let back = sent_back_to(id, &standing, back_to)?;
 
@@ -1085,6 +1149,28 @@ async fn acted(
       turn_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
     }
     Action::Pass => {
+      // The examiner's rewriting of the report stands in the record beside the worker's own words, which are kept
+      // whole, and moves onto the job's own line, which is what a screen and a room are told
+      // (docs/job-review.md, 「The checks」).
+      if !corrected.is_empty() {
+        entry(
+          ground.vars(),
+          id,
+          &standing,
+          "correction",
+          corrected,
+          agent,
+          json!({ "corrects": "report" }),
+        )
+        .await;
+        run(
+          db,
+          r#"UPDATE "jobs" SET "report" = $1 WHERE "id" = $2 AND "state" = 'reviewing'"#,
+          vec![corrected.to_owned().into(), id.into()],
+        )
+        .await?;
+      }
+
       entry(ground.vars(), id, &standing, "pass", text, agent, json!({ "check": check })).await;
       passed(ground.clone(), sessions, agent, id, standing, &check).await?;
     }

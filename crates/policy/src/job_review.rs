@@ -74,6 +74,8 @@ pub struct JobReview {
   pub closed_over: String,
   /// A question of the review.
   pub question_turn: String,
+  /// The product's own sentences the examiner would have put in word for word.
+  pub correction_turn: String,
   /// The work sent back.
   pub rejection_turn: String,
   /// The work sent back to a stage already passed.

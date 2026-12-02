@@ -118,6 +118,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           job_id: review.job_id,
           action: review.action,
           text: review.text,
+          report: review.report,
           stage: review.stage,
         };
 

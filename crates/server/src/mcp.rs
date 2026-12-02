@@ -186,6 +186,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
           job_id: review.job_id,
           action: review.action,
           text: review.text,
+          report: review.report,
           stage: review.stage,
         };
 
