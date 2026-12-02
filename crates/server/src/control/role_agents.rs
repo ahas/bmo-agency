@@ -743,7 +743,9 @@ crate::moved!(RoleAgentDelete);
 pub fn queue_told(call: &Call) {
   let ground = call.shared_ground();
 
-  tokio::spawn(async move { crate::watches::queue_idle::agents_changed(&ground.db, ground.vars()).await });
+  tokio::spawn(async move {
+    crate::watches::queue_idle::agents_changed(&ground.db, ground.peers.node.as_ref(), ground.vars()).await;
+  });
 }
 
 /// A road a body names, judged as every road is, its account against the agent's owner (docs/role-agents.md, 「An

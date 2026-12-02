@@ -84,6 +84,11 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   `Owner-Role`, `administrator` or `member`, the same headers it sets on every call it relays.
 - **A caller carrying neither header is the deployment's own** — a unit, a tool, a job, the shell — and keeps
   every route's present behaviour. It alone is the platform's call, which reaches every row.
+- **A call the server makes on its own boundary is that platform call,** made on the control token it answers its
+  callers with and judged as any outside caller's would be. Its refusal comes back with the machine-read code the
+  route answered by, beside its sentence, so the calling module can act on which rule stopped it — the ordered take
+  telling a block that will pass from an answer that cannot be taken (`docs/agent-control.md`, 「A kept answer is
+  carried out when the block has passed」).
 - **A call carrying a key is the person it names, `Owner-Role: administrator` included.** `Owner-Role` widens no
   reach on any route this section governs. Whether that person is the administrator is agency's own record of
   the administrator's account, the store's `users_administrator` (`docs/account-isolation.md`, 「The scope」):
@@ -2446,15 +2451,17 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   naming the assignee and, where they are few, the repositories' names, else pointing at `GET /repositories`;
   a repository of another side than its holder's — the account of the supervisor or the seat the holder is
   (「repositories」, 「A repository takes the work of its own side alone」) — is refused 403
-  `foreign-repository`, nothing held. A repository on this machine answers 201 with its lowest-numbered support
-  checkout nothing holds, recorded where it was not (`docs/worker-slots.md`, 「A checkout for every launch」),
-  and refuses only 422 `machine-room-held` where the machine has no room, its sentence naming each reason; which
+  `foreign-repository`, nothing held. A repository on this machine answers 201 with a support checkout nothing
+  holds — the holder's own last free slot of it, else its lowest-numbered free one — recorded where it was not
+  (`docs/worker-slots.md`, 「A checkout for every launch」), and refuses only 422 `machine-room-held` where the
+  machine has no room — its own readings beside any launcher's notice of launches held, the one reading the queue
+  asks the same question of — its sentence naming each reason; which
   agent carries the job is the launch's to judge (`POST /jobs`). An assignee naming one
   checkout takes that one, and a repository whose base stands on a work node the first of its free checkouts,
   each refused 422 `checkout-held` where nothing is free, naming what it holds. A checkout is held now while
   an assignment of it is `held` or `running` or a job is in it, `starting`, `running` or `reviewing`; the
-  queue's notices count a checkout free by the same
-  reading (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」).
+  queue's standing and the ordered take count a checkout free by the same
+  reading (`docs/agent-control.md`, 「A free seat asks for the top item of its place」).
 - **An assignment naming no `assigneeName` goes where its item goes,** never to a checkout of another
   repository: the `assigneeName` of the `item` it hands over, else the item's `assigneeName` as the job
   service answers it by `itemId`, and the repository marked `host` for an item naming no repository. A job
@@ -2929,9 +2936,12 @@ queue's standing」).
 
 `code` is the reason as one word, for a screen that has fixed words for it: `supervisor-answer`, an item an open
 ask holds; `launch-refused`, an item whose `start` answer could not be carried out, which keeps its place in the
-order and is asked about again once the span an unanswered ask is told of over has passed; `seat-wait`, an item
-whose `wait` answer has not come; `server-concurrency`, a seat or a job held because its engine serves all of its
-runs at once; `no-seat-of-place`, an item whose place holds no seat of its
+order and is asked about again once the span an unanswered ask is told of over has passed; `machine-room-held`, a
+seat held from asking, or an item whose kept answer waits, while the machine has no room for a launch, each reason
+with its figure; `checkout-held`, an item whose kept answer waits for a checkout of its repository to free;
+`start-kept`, an item whose kept answer is being carried out on this very look; `seat-wait`, an item whose `wait`
+answer has not come; `server-concurrency`, a seat or a job held because its engine serves all of its runs at once;
+`no-seat-of-place`, an item whose place holds no seat of its
 role and model; and, beside these, `paused`, `unlaunchable`, `no_host`, `role_unknown`, `agent_refused`,
 `no_checkout`, `could_start`, `agents_unusable`, `agents_busy`, `unusable`, `idle-for` and `nothing-to-take`. A
 consumer never matches on `reason`, whose words are agency's sentence, and always on `code`.
@@ -3118,9 +3128,6 @@ tool is a thin call of one route through the agency's own client.
 - Where the server was started for an agent, `assign_worker` and `run_job` name that agent as `holderName`,
   whatever the call names: a supervisor's tools hold and launch as that supervisor alone, so its launches
   take only its own seats (`docs/role-agents.md`, 「Which agent a run takes」).
-- `queue_decide` calls `POST /queue/decisions`, naming the agent its server was started for as `agentName` where
-  it was started for one: a decision on the recommendation an idle agent's notice made for an item
-  (`docs/agent-control.md`, 「A notice's recommendation is answered with a decision」).
 - `agent_road_add`, `agent_road_set`, `agent_road_remove` and `agent_road_move` call `POST
   /role-agents/{agentName}/roads`, `PATCH /role-agents/{agentName}/roads/{position}`, `DELETE
   /role-agents/{agentName}/roads/{position}` and `POST .../roads/{position}/move`, each naming the agent, and answer

@@ -1,11 +1,11 @@
 -- The place a seat takes work of its own from, and whether it rests (docs/role-agents.md, 「The place a seat
 -- belongs to」 and 「A seat at rest」).
-ALTER TABLE "role_agents" ADD COLUMN "place" text;
+ALTER TABLE "role_agents" ADD COLUMN "place" text DEFAULT 'todo';
 ALTER TABLE "role_agents" ADD COLUMN "rest" bigint NOT NULL DEFAULT 1;
 
--- Every seat that was a candidate for a launch naming no agent stands in the global place; a seat held for the
--- runs that named it takes no place of its own, and a declaration takes none.
-UPDATE "role_agents" SET "place" = 'todo' WHERE "named_only" = 0 AND "declared" = 0;
+-- Every seat that was a candidate for a launch naming no agent stands in the global place, which the column's own
+-- default gives it; a seat held for the runs that named it takes no place of its own, and a declaration takes none.
+UPDATE "role_agents" SET "place" = NULL WHERE "named_only" = 1 OR "declared" = 1;
 ALTER TABLE "role_agents" DROP COLUMN "named_only";
 
 -- Why each waiting item and each free agent does not start, as one word a screen has fixed words for.
@@ -25,10 +25,15 @@ CREATE TABLE "queue_asks" (
   "asked_at" bigint NOT NULL,
   "told_at" bigint NOT NULL,
   "answered_at" bigint,
-  "outcome" text
+  "outcome" text,
+  -- The moment the item last changed when an answer `start` was kept for its block to pass: the answer lapses
+  -- where the item moves again (docs/agent-control.md, 「A kept answer is carried out when the block has passed」).
+  "item_changed" bigint
 );
 CREATE UNIQUE INDEX "queue_asks_open_item" ON "queue_asks" ("item_id") WHERE "state" = 'open';
 CREATE UNIQUE INDEX "queue_asks_open_agent" ON "queue_asks" ("agent") WHERE "state" = 'open';
+CREATE UNIQUE INDEX "queue_asks_kept_item" ON "queue_asks" ("item_id") WHERE "state" = 'pending';
+CREATE UNIQUE INDEX "queue_asks_kept_agent" ON "queue_asks" ("agent") WHERE "state" = 'pending';
 CREATE UNIQUE INDEX "queue_asks_question" ON "queue_asks" ("question_id");
 
 -- The recommendation an idle agent's notice carried and the decision it was answered with are gone: an ask of the

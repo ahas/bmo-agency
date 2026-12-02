@@ -27,14 +27,18 @@
 
 ## A checkout for every launch
 
-- **A launch on this machine always has a checkout.** `POST /assignments` holds the lowest-numbered job
-  checkout of the repository that nothing holds, recorded or not, and records it where it was not; its folder
-  is made at the launch (「Names and places」). Nothing is refused for want of a checkout, and nothing waits
-  for one.
+- **A launch on this machine always has a checkout.** `POST /assignments` holds a job checkout of the
+  repository that nothing holds, recorded or not, and records it where it was not: the checkout its holder last
+  worked in of that repository comes first where it still stands free, so a seat goes back to the folder whose
+  prompt prefix the engine still holds warm, and beside a holder that worked elsewhere since, the
+  lowest-numbered free one; its folder is made at the launch (「Names and places」). Nothing is refused for want
+  of a checkout, and nothing waits for one.
 - **Only the machine's room holds a checkout back.** The same judgement the launcher reads before every launch
-  (`docs/agent-control.md`, 「Room on the machine」), the memory the jobs at work are still to grow into among
-  it: where it holds, the hold is refused 422 `machine-room-held`, its sentence naming each reason with its
-  figure, and the item waits for the room.
+  (`docs/agent-control.md`, 「A launch waits for room」) — the machine's own reasons, the memory the jobs at work are
+  still to grow into among them, beside any notice a launcher left of the launches it holds: where it holds, the
+  hold is refused 422 `machine-room-held`, its sentence naming each reason with its figure, and the item waits for
+  the room. The queue reads that one judgement the same way, so no seat asks for an item while it stands
+  (`docs/agent-control.md`, 「A free seat asks for the top item of its place」).
 - **Which agent carries the job is its launch's to judge,** as every launch does (`docs/role-slots.md`;
   `docs/role-agents.md`, 「Which agent a run takes」, 「When an agent is busy」): a launch whose agent carries a
   run at work is refused 409 `agent-busy`, and one naming no agent is refused for that, while the checkout held

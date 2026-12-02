@@ -1,7 +1,7 @@
 //! A support checkout held for every launch (docs/worker-slots.md, 「A checkout for every launch」): a repository
-//! whose base stands on this machine holds its lowest-numbered support checkout nothing holds for the item,
-//! recording it where it was not, bounded by the machine's room and by nothing else. Which agent carries the job
-//! is its launch's to judge.
+//! whose base stands on this machine holds a support checkout nothing holds for the item — the one its holder last
+//! worked in where that still stands free, else its lowest-numbered one — recording it where it was not, bounded
+//! by the machine's room and by nothing else. Which agent carries the job is its launch's to judge.
 
 use axum::http::StatusCode;
 use policy::workers::WORKERS;
@@ -16,6 +16,10 @@ use crate::places::Ground;
 use crate::queue::holds::is_free;
 use crate::queue::workers::{Worker, support_name, support_worker};
 use crate::repositories::Repository;
+
+/// How far back a holder's own last checkouts are read for its seat's path. A prompt prefix is warm for minutes,
+/// not days, and a holder that worked elsewhere since then takes the lowest free slot as any new seat does.
+const LAST_SLOTS: i64 = 12;
 
 /// The hold a support checkout is taken under.
 pub(crate) struct Holding<'a> {
@@ -36,8 +40,15 @@ pub(crate) enum Growth {
   Not,
 }
 
-// The lowest slot from the first that nothing holds, recorded or not, and whether it is recorded.
-async fn next_slot<C: sea_orm::ConnectionTrait>(db: &C, repository: &str) -> Result<(i64, bool), Refused> {
+// The slot a launch takes of its own repository: the one this holder last worked in where its checkout stands
+// free, else the lowest-numbered slot nothing holds. A path belongs to its slot, and the slot's folder stands in
+// every agent prompt's prefix, so a seat coming back to the folder it last worked in begins on a prefix the
+// engine still holds warm (docs/worker-slots.md, 「A checkout for every launch」).
+async fn next_slot<C: sea_orm::ConnectionTrait>(
+  db: &C,
+  repository: &str,
+  holder: &str,
+) -> Result<(i64, bool), Refused> {
   let recorded: Vec<i64> = all(
     db,
     r#"SELECT "slot" FROM "support_checkouts" WHERE "repository" = $1"#,
@@ -47,6 +58,23 @@ async fn next_slot<C: sea_orm::ConnectionTrait>(db: &C, repository: &str) -> Res
   .iter()
   .filter_map(|row| row.try_get::<i64>("", "slot").ok())
   .collect();
+
+  let worked = all(
+    db,
+    r#"SELECT "worker_name" FROM "assignments" WHERE "holder_name" = $1 ORDER BY "id" DESC LIMIT $2"#,
+    vec![holder.into(), LAST_SLOTS.into()],
+  )
+  .await?;
+
+  for row in &worked {
+    let Ok(checkout) = row.try_get::<String>("", "worker_name") else { continue };
+    let Some(slot) = slot_of(&checkout, repository) else { continue };
+
+    if is_free(db, &checkout).await? {
+      return Ok((slot, recorded.contains(&slot)));
+    }
+  }
+
   let mut slot = WORKERS.first_support_slot;
 
   while !is_free(db, &support_name(repository, slot)).await? {
@@ -56,9 +84,20 @@ async fn next_slot<C: sea_orm::ConnectionTrait>(db: &C, repository: &str) -> Res
   Ok((slot, recorded.contains(&slot)))
 }
 
-/// The lowest-numbered support checkout of a repository on this machine that nothing holds, recorded where it was
-/// not and held for the item; none where the repository's base stands on a node. Refused 422 `machine-room-held`
-/// where the machine has no room, naming each reason, said on the error stream too.
+/// The slot a checkout's name says it is, where it is `repository`'s support checkout of a made slot at all.
+fn slot_of(checkout: &str, repository: &str) -> Option<i64> {
+  let (base, slot) = checkout.rsplit_once("-w")?;
+
+  (base == repository)
+    .then(|| slot.parse::<i64>().ok())
+    .flatten()
+    .filter(|slot| *slot >= WORKERS.first_support_slot)
+}
+
+/// A support checkout of a repository on this machine that nothing holds, recorded where it was not and held for
+/// the item; none where the repository's base stands on a node. The holder's own last free slot of the repository
+/// comes first, else the lowest-numbered free one. Refused 422 `machine-room-held` where the machine has no room,
+/// naming each reason, said on the error stream too.
 pub(crate) async fn grow(
   ground: &Ground,
   repository: &Repository,
@@ -69,13 +108,13 @@ pub(crate) async fn grow(
   }
 
   let db = &ground.db;
-  let room = crate::watches::machine::room(db, ground.peers.node.as_ref()).await?;
+  let room = crate::watches::machine::launch_room(db, ground.peers.node.as_ref()).await?;
 
-  if !room.held.is_empty() {
+  if room.held {
     let error = format!(
       "No checkout of {} is held while the machine is short: {}",
       repository.name,
-      room.held.join("; ")
+      room.reasons.join("; ")
     );
 
     eprintln!(
@@ -96,7 +135,7 @@ pub(crate) async fn grow(
   )
   .await?;
 
-  let (slot, recorded) = next_slot(&written, &repository.name).await?;
+  let (slot, recorded) = next_slot(&written, &repository.name, holding.holder).await?;
 
   if !recorded {
     run(

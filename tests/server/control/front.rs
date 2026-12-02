@@ -58,8 +58,7 @@ fn the_harness_plugin_lists_exactly_the_document_s_tools() {
       "supervisor_account_remove",
       "assign_worker",
       "release_worker",
-      "run_job",
-      "queue_decide"
+      "run_job"
     ]
   );
   assert_eq!(listed, stated);

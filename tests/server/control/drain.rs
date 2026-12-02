@@ -22,7 +22,8 @@ async fn an_open_stream_ends_with_its_stopping_frame_and_the_serving_ends_with_t
   let ground: Arc<Ground> = Arc::new(seeded(scratch.db(), home.path()).await);
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let served = tokio::spawn(serve(listener, Front::new(TOKEN.to_owned(), ground.clone()).unwrap()));
+  let served =
+    tokio::spawn(serve(listener, Arc::new(Front::new(TOKEN.to_owned(), ground.clone()).unwrap())));
   let stream = reqwest::Client::new()
     .get(format!("http://127.0.0.1:{port}/events"))
     .bearer_auth(TOKEN)

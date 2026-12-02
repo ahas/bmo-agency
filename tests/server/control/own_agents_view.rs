@@ -73,7 +73,7 @@ async fn read(port: u16, person: &str, path: &str) -> (u16, Value) {
 async fn front(ground: Ground) -> u16 {
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let app = router(Front::new(TOKEN.to_owned(), Arc::new(ground)).unwrap());
+  let app = router(Arc::new(Front::new(TOKEN.to_owned(), Arc::new(ground)).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 

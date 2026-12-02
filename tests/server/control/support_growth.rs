@@ -62,6 +62,82 @@ async fn helper(scratch: &Scratch, home: &std::path::Path) {
   .await;
 }
 
+// An assignment of an item of `helper` made on behalf of `holder`, whose own last checkout the launch looks for.
+async fn assign_as(port: u16, item_id: i64, holder: &str) -> (u16, Value) {
+  let answer = reqwest::Client::new()
+    .post(format!("http://127.0.0.1:{port}/assignments"))
+    .bearer_auth(TOKEN)
+    .json(&json!({
+      "itemId": item_id,
+      "holderName": holder,
+      "assigneeName": "helper",
+      "item": {
+        "title": "A harmless item",
+        "brief": "Answer that nothing is to be done.",
+        "notes": [],
+        "labels": { "model": "claude-opus-5", "role": "worker" },
+      },
+    }))
+    .send()
+    .await
+    .unwrap();
+
+  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+}
+
+// An assignment let go, so its checkout stands free again for the next launch.
+async fn release(port: u16, assignment: i64) {
+  let answer = reqwest::Client::new()
+    .patch(format!("http://127.0.0.1:{port}/assignments/{assignment}"))
+    .bearer_auth(TOKEN)
+    .json(&json!({ "state": "released" }))
+    .send()
+    .await
+    .unwrap();
+
+  assert_eq!(answer.status().as_u16(), 200, "assignment {assignment} is let go");
+}
+
+// The seat of a launch goes back to the checkout it last worked in of that repository while that stands free, so
+// the engine still holds the prefix of its folder warm; a seat that never worked there takes the lowest free slot,
+// and a seat whose last slot is at work takes the next free one
+// (docs/worker-slots.md, 「A checkout for every launch」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seat_goes_back_to_the_checkout_it_last_worked_in() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  helper(&scratch, home.path()).await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+
+  // One seat holds two checkouts in turn, the second because the first was still its own.
+  let (first, one) = assign_as(server.port, 71, "seat-a").await;
+  let (second, other) = assign_as(server.port, 72, "seat-a").await;
+
+  assert_eq!(
+    (first, one["workerName"].as_str(), second, other["workerName"].as_str()),
+    (201, Some("helper-w2"), 201, Some("helper-w3")),
+    "{one} {other}"
+  );
+
+  let (own, also) = (one["id"].as_i64().unwrap(), other["id"].as_i64().unwrap());
+  release(server.port, own).await;
+  release(server.port, also).await;
+
+  // Both stand free, so the lower one is free beside the one this seat last worked in — and it goes back there.
+  let (third, back) = assign_as(server.port, 73, "seat-a").await;
+
+  assert_eq!((third, back["workerName"].as_str()), (201, Some("helper-w3")), "{back}");
+
+  // A seat that never worked in this repository takes the lowest free slot, which its own last one is not.
+  let (fourth, fresh) = assign_as(server.port, 74, "seat-b").await;
+
+  assert_eq!((fourth, fresh["workerName"].as_str()), (201, Some("helper-w2")), "{fresh}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn every_launch_holds_a_support_checkout_of_its_own_and_never_the_base() {
   let scratch = Scratch::new().await;

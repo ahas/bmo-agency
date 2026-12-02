@@ -3,9 +3,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::os::unix::fs::PermissionsExt;
+use std::sync::Arc;
 
 use agency_server::Service;
 use agency_server::config::Config;
+use agency_server::control::Front;
 use agency_server::control::claude_accounts::{CREDENTIAL_FILE, machine_config_dir};
 use agency_server::order_run::dispatch;
 use agency_server::places::Ground;
@@ -104,10 +106,27 @@ pub fn signed_in(home: &std::path::Path) {
   std::fs::write(home.join(CREDENTIAL_FILE), "{}").unwrap();
 }
 
+/// The control token a test's own server answers its callers with, the one a ground of the test's own stands on
+/// when its configuration names none.
+pub const FRONT_TOKEN: &str = "secret";
+
+/// The server's own front over a ground of the test's own: the road a pass takes when it carries an answer across
+/// the boundary it answers its callers on (docs/agent-control.md, 「The answer `start` is carried out by the
+/// agency」). The home is the test's, and stands for as long as the pass does.
+pub fn front_on(db: &DatabaseConnection, home: &std::path::Path) -> Arc<Front> {
+  Arc::new(Front::new(FRONT_TOKEN.to_owned(), Arc::new(ground_on(db.clone(), home))).unwrap())
+}
+
 /// A ground seeded as the deployment seeds its store, the machine's own Claude login signed in and DeepSeek's
 /// road standing on it.
 pub async fn seeded(db: &DatabaseConnection, home: &std::path::Path) -> Ground {
   seeded_with(db, home, &BTreeMap::new()).await
+}
+
+/// The server's own front over a seeded ground: the road a launch taken by the queue itself goes out on, judged
+/// and written as one handed over by a person is.
+pub async fn front_seeded(db: &DatabaseConnection, home: &std::path::Path) -> Arc<Front> {
+  Arc::new(Front::new(FRONT_TOKEN.to_owned(), Arc::new(seeded(db, home).await)).unwrap())
 }
 
 /// A ground seeded as `seeded` seeds it, with these variables beside its own.

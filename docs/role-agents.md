@@ -211,10 +211,13 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A seat of no place takes only the runs that name it.** It asks for nothing and is no launch's candidate; a
   start, a job or a turn naming it by its key is let in on it. That is what a personal seat, a supervisor's own
   coder, and every seat somebody keeps back are.
-- **Where the place comes from.** A seat added on the console, by the command or by a tool defaults to the global
-  place and is moved to a project's by changing its `place`; a project's worker is made with that project's place,
-  which is what keeps a project's items to its own seats. A declaration takes no place. The place is a queue's name
-  as the job service holds queues; agency keeps no queue of its own and asks nothing whether one stands.
+- **Where the place comes from.** The store's own default for the column is the global place, so every seat written
+  without one — added on the console, by the command or by a tool, or seeded for a role on an install — stands in
+  the global queue, and is moved to a project's by changing its `place`. A project's worker is made with that
+  project's place, which is what keeps a project's items to its own seats. A seat that takes no place says so itself
+  by a null `place`: a declaration is seeded that way, and so is a seat somebody keeps back for the runs that name
+  it. The place is a queue's name as the job service holds queues; agency keeps no queue of its own and asks nothing
+  whether one stands.
 
 ## A seat at rest
 
@@ -319,8 +322,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
 - **An agent is busy while a turn of one of its jobs goes out on the model, and takes no new job then,**
   unless that job's item already carries a close that merged its commit (below). That is the whole rule, and
-  one reading of it answers every place that asks: the queue's standing and the idle agent's notice
-  (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could take」), a job's
+  one reading of it answers every place that asks: the queue's standing and a seat's ask
+  (`docs/agent-control.md`, 「A free seat asks for the top item of its place」), a job's
   launch (`docs/repositories.md`, 「An agent an item names」;
   `docs/worker-slots.md`), each reading the jobs' rows and the slot requests as they stand at that moment.
   What an agent carries at work is its jobs whose turn is on the model and the slot requests let in on it that

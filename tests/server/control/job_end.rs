@@ -353,11 +353,16 @@ async fn a_test_ground_reaches_no_peer_even_one_it_names() {
 
   delivered_with(scratch.db(), &vars, &member(Some("The work is done."), None)).await;
   assert!(agency_server::job_leases::pass(scratch.db(), &vars).await.unwrap().is_empty());
+  let house = tempfile::TempDir::new().unwrap();
+  let own = crate::support::grounds::front_on(scratch.db(), house.path());
+
   agency_server::watches::queue_idle::pass(
     scratch.db(),
     &vars,
     &crate::support::gates::none(),
     std::path::Path::new("/nonexistent"),
+    &agency_server::peers::node::NoNodeService,
+    &own,
   )
   .await
   .unwrap();

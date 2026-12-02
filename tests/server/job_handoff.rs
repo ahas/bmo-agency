@@ -96,7 +96,7 @@ async fn a_session_that_cannot_be_asked_leaves_its_run_log_s_last_lines_oldest_f
 async fn front(ground: Arc<agency_server::places::Ground>) -> u16 {
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let app = router(Front::new(TOKEN.to_owned(), ground).unwrap());
+  let app = router(Arc::new(Front::new(TOKEN.to_owned(), ground).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 

@@ -198,9 +198,13 @@ async fn a_running_job_s_item_waits_on_no_free_worker() {
     title: format!("item {id}"),
     ..Default::default()
   };
-  let standing = agency_server::watches::queue_idle::held(scratch.db(), vec![open(21), open(23), open(30)])
-    .await
-    .unwrap();
+  let standing = agency_server::watches::queue_idle::held(
+    scratch.db(),
+    &agency_server::peers::node::NoNodeService,
+    vec![open(21), open(23), open(30)],
+  )
+  .await
+  .unwrap();
   let ids: Vec<i64> = standing.open.iter().map(|item| item.id).collect();
 
   assert_eq!(ids, [23, 30], "item 21's job is still at work: {ids:?}");

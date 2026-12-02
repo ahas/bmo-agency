@@ -159,6 +159,10 @@ pub struct Standing {
   /// The ask standing open on each item, by its number (docs/agent-control.md, 「A free seat asks for the top
   /// item of its place」).
   pub asks: BTreeMap<i64, crate::queue::take::Ask>,
+  /// Why a launch stands held for the machine's room, each reason with its figure; empty where the machine has
+  /// room. While it is not, no seat asks for an item and no kept answer is carried out
+  /// (docs/agent-control.md, 「A launch waits for room」).
+  pub machine_held: Vec<String>,
   /// The deployment's own launcher, whose seats the queue offers and its launch takes (docs/role-agents.md,
   /// 「Which agent a run takes」).
   pub launcher: crate::role_agents::Launcher,
@@ -969,9 +973,13 @@ async fn setting_number(db: &DatabaseConnection, key: &str) -> Result<Option<i64
   )
 }
 
-/// What agency itself holds of the queue's standing: its checkouts, its jobs and the alarm's own rows, the open
-/// items split by whether their queue gives a lease.
-pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, Refusal> {
+/// What agency itself holds of the queue's standing: its checkouts, its jobs, the machine's room a launch is
+/// judged by and the alarm's own rows, the open items split by whether their queue gives a lease.
+pub async fn held(
+  db: &DatabaseConnection,
+  nodes: &dyn crate::peers::node::NodeService,
+  open: Vec<Open>,
+) -> Result<Standing, Refusal> {
   // An item a job of agency's is still at work on waits on nothing, its lease run out or not.
   let working: Vec<i64> = all(
     db,
@@ -1012,10 +1020,13 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
     .filter(|worker| worker.takes_jobs() && !busy.contains(&worker.name))
     .map(|worker| worker.name)
     .collect();
-  // A launch held for the machine holds no checkout, so no repository counts as making one while it stands.
-  let growing = match crate::watches::machine::launch_held(db).await? {
-    Some(_) => vec![],
-    None => crate::repositories::every(db)
+  // The machine's room, read once for the whole standing. A launch held for it holds no checkout, so no
+  // repository counts as making one while it stands, and this is the one reading a launch is refused by
+  // (docs/agent-control.md, 「A launch waits for room」).
+  let room = crate::watches::machine::launch_room(db, nodes).await?;
+  let growing = match room.held {
+    true => vec![],
+    false => crate::repositories::every(db)
       .await?
       .into_iter()
       .filter(crate::repositories::Repository::grows)
@@ -1036,6 +1047,7 @@ pub async fn held(db: &DatabaseConnection, open: Vec<Open>) -> Result<Standing, 
     unusable: BTreeMap::new(),
     limited: BTreeSet::new(),
     asks: BTreeMap::new(),
+    machine_held: room.reasons,
     launcher: crate::role_agents::Launcher::deployment_own(db).await?,
   })
 }
@@ -1301,7 +1313,7 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
   // What the take holds the item for: the seat's open ask, the answer that could not be carried out, or the
   // `wait` answer its orderer or the supervisor gave it. The wait's own sentence is worded as the catalogue words
   // an orderer's wait; the other two say themselves.
-  if let Some((code, said)) = crate::queue::take::held_by(item, standing.asks.get(&item.id)) {
+  if let Some((code, said)) = crate::queue::take::held_by(standing, item, standing.asks.get(&item.id)) {
     return match code {
       crate::queue::take::CODE_WAIT => Why {
         kind: code,
@@ -1339,6 +1351,16 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     return Why::system(
       crate::queue::take::CODE_NO_SEAT,
       fill_marks(&why.no_candidate, &[("role", item.role()), ("model", model)]),
+    );
+  }
+
+  // The machine has no room for a launch, so nothing is asked for and nothing carried out until it has. A screen
+  // has fixed words of its own for this code; the figure each reason names stands in the sentence (docs/
+  // agent-control.md, 「A launch waits for room」).
+  if !standing.machine_held.is_empty() {
+    return Why::system(
+      crate::queue::take::CODE_ROOM,
+      format!("the machine has no room for a launch: {}", standing.machine_held.join("; ")),
     );
   }
 
@@ -1474,6 +1496,7 @@ pub async fn pass(
   vars: &BTreeMap<String, String>,
   gate: &Arc<dyn Gate>,
   data: &std::path::Path,
+  nodes: &dyn crate::peers::node::NodeService,
   front: &Arc<crate::control::Front>,
 ) -> Result<(), String> {
   let Some(service) = JobService::of(vars) else { return Ok(()) };
@@ -1483,7 +1506,7 @@ pub async fn pass(
   }
 
   let open = open_items(&service).await?;
-  let mut standing = held(db, open).await.map_err(|why| why.detail)?;
+  let mut standing = held(db, nodes, open).await.map_err(|why| why.detail)?;
   // A free agent the system knows cannot be used now is no idle agent (docs/agent-control.md, 「An agent that
   // cannot be used now」).
   let reading = crate::watches::availability::read(db, data, &standing.agents, &standing.carrying).await;
@@ -1508,7 +1531,7 @@ pub async fn pass(
     }
   };
 
-  if let Err(why) = crate::queue::take::pass(db, vars, &standing, now).await {
+  if let Err(why) = crate::queue::take::pass(db, vars, front, &standing, now).await {
     eprintln!("queue: the ordered take did not run: {why}");
   }
 
@@ -1558,7 +1581,11 @@ pub async fn pass(
 /// (docs/agent-control.md, 「A label agency does not hold is refused as it is set」): the label values published
 /// and the open items read and told as the minute pass tells them. A deployment naming no job service tells
 /// nothing.
-pub async fn agents_changed(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
+pub async fn agents_changed(
+  db: &DatabaseConnection,
+  nodes: &dyn crate::peers::node::NodeService,
+  vars: &BTreeMap<String, String>,
+) {
   let Some(service) = JobService::of(vars) else { return };
 
   if let Err(why) = crate::label_values::publish(db, &service).await {
@@ -1566,7 +1593,7 @@ pub async fn agents_changed(db: &DatabaseConnection, vars: &BTreeMap<String, Str
   }
 
   let standing = match open_items(&service).await {
-    Ok(open) => held(db, open).await.map_err(|why| why.detail),
+    Ok(open) => held(db, nodes, open).await.map_err(|why| why.detail),
     Err(why) => Err(why),
   };
 

@@ -3603,11 +3603,18 @@ them run a browser, and whose a place is.
   figure.
 - **A held launch is no refusal of the item:** it keeps its place, its approval and its launch wait
   untouched, and no run is counted against it.
+- **While the room is held, no seat asks.** The ordered take reads the machine's room by this same reading — the
+  machine's own reasons beside any notice a launcher left (`launch_room`) — and a seat puts no ask while it is
+  held, so no supervisor's answer is spent on a launch that could not start. Each waiting item's reason in the
+  queue's standing then says the machine has no room, with each reason and its figure, under the code
+  `machine-room-held` (「A free seat asks for the top item of its place」).
 - **A launcher's hold is kept, and its end published.** A launcher may tell agency the launches it held and
   why (`PATCH /launch-room`); agency keeps the notice and reads the room while it stands. Once nothing is held
   it lets the notice go and publishes `launch-room.changed` on its event stream. A notice the launcher
-  withdraws is let go without a word. While a hold stands no checkout is counted free for the queue (「An idle
-  agent is told to the orderers of the items it could take」).
+  withdraws is let go without a word. The launcher's read — the machine's own reasons beside the notice it left —
+  is the one the queue stands by: while it is held no repository counts as making a support checkout
+  (`docs/worker-slots.md`, 「A checkout for every launch」), a checkout asked for is refused `machine-room-held`,
+  and no seat puts an ask.
 - **The machine's room is told to the owner as it changes.** The same watch reads the room every
   `held_watch_seconds` whether or not a launcher held anything. A machine whose limits come to be met is told
   once to the owner's private room as `machine-room-held`, with each reason and its figure; one whose limits
@@ -3623,8 +3630,9 @@ them run a browser, and whose a place is.
 - **The queue's order is its priority.** A seat of a place takes the top open item of that place it could
   take, the order being the job service's own: the highest priority, then the earliest place, then the lowest
   number. Nothing is launched because a seat is free: the seat asks first, and the supervisor answers.
-- **A seat asks where all of these hold.** It is switched on, a seat the deployment's own launch may take (of
-  no account or of the administrator's), and its road names a provider and a model; it can be used now
+- **A seat asks where all of these hold.** The machine has room for a launch (「A launch waits for room」 above); it
+  is switched on, a seat the deployment's own launch may take (of no account or of the administrator's), and its
+  road names a provider and a model; it can be used now
   (「An agent that cannot be used now」 below) and is not held back by its engine serving all of its runs at once
   (「A seat whose engine is full asks for nothing」); it is free, carrying no run at work, read as the launch
   reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not at rest
@@ -3658,18 +3666,16 @@ them run a browser, and whose a place is.
 - **`start` is carried out by the agency, at once.** It reads the item, its notes, its labels and its saved work
   order from the job service itself, so a job the queue took starts on the same thing a job handed over by hand
   starts on, and takes the three steps a launch has always taken in that order: the item's lease in the job
-  service, held for the item's `assigneeName` where it names one, since only such a holder may lease such an
-  item; then `POST /assignments`, which lends the lowest free support checkout of that repository, preferring the
-  seat's own last slot of it so its prompt prefix stays warm (`docs/worker-slots.md`, 「A checkout for every
-  launch」); then `POST /jobs`, with the item's `agent` label set to the seat, so the run goes out on that seat
-  alone. These three calls are the agency's own boundary calls, made on its control token, so a launch the queue
-  took is judged and written exactly as one a person handed over. Where any of them refuses — the machine's room
-  holding the repository's room, a checkout gone, a road or a login missing, or an answer that was not read —
-  what the launch had already taken is let go before the sentence is given back: a checkout lent is lent no longer
-  and the item's lease is given back, so a launch that never started leaves neither behind. The ask records the
-  sentence and tells it once to the orderer; the item keeps its place in the order and is asked about again once
-  `ask_again_seconds` has passed since the answer, so a launch that keeps failing does not put a fresh question to
-  the supervisor every look.
+  service, held on the seat's own name and naming the item's `assigneeName` where it has one, since an item
+  with an assignee is taken only by a lease naming that assignee; then `POST /assignments`, which lends the
+  lowest-numbered support checkout of that repository that nothing holds, its repository read against the
+  seat's own side (`docs/worker-slots.md`, 「A checkout for every launch」); then `POST /jobs`, with the item's
+  `agent` label set to the seat, so the run goes out on that seat alone. These three calls are the agency's own
+  boundary calls, made on its control token, so a launch the queue took is judged and written exactly as one a
+  person handed over. Where any of them refuses, what the launch had already taken is let go before the sentence
+  is given back: a checkout lent is lent no longer and the item's lease is given back, so a launch that never
+  started leaves neither behind.
+
 - **`wait` needs a reason and names what it waits for, as data.** The reason goes on the item as its
   `waiting-why` label and what it waits for as its `waiting-for` label, a list of parts: `#<number>` for that
   item's end, `#<number>:deploy` for its going live, `@<seat>` for that seat freeing, and epoch milliseconds for
@@ -3694,6 +3700,22 @@ them run a browser, and whose a place is.
 - **Judgement is not in the code.** Which seat may take which item, how the seats of an engine that serves two at
   once are shared, and what work is never given to which seat are the supervisor's, applied in the answer. The
   code knows the order, the conditions above, and nothing else.
+
+### A kept answer is carried out when the block has passed
+
+- **A `start` stopped only by the machine's room or a checkout still at work is kept, not refused.** Those two
+  blocks pass by themselves, and neither is the supervisor's to answer twice. The answer stands kept, with the
+  sentence of what stopped it and the moment the item last changed, and nothing is held meanwhile: no lease, no
+  checkout, no seat taken up. The take carries it out on its own next look, once the room has returned and a
+  checkout of the item's repository stands free, and puts no question again. Any other refusal — a road or a login
+  missing, an answer that was not read, the item gone — is refused as an answer that could not be taken: the ask
+  records the sentence, tells it once to the orderer, and the item is asked about again once `ask_again_seconds` has
+  passed since the answer, so a launch that keeps failing does not put a fresh question to the supervisor every
+  look.
+- **A kept answer lapses, and then the item is asked about again,** where the item changed, was taken or was put on
+  hold, or where its seat rests, is switched off, has gone or has moved to another place. A lapse takes the ask
+  back without touching the question the supervisor already answered; the seat asks on its next look, in the
+  queue's order.
 
 ### An agent that cannot be used now
 
@@ -3745,8 +3767,8 @@ them run a browser, and whose a place is.
   project together, since one engine is one thing whatever seat reaches it. A seat whose road runs a model with
   all of those runs at work asks for nothing of its own: asking would spend the supervisor's answer on a launch
   that cannot go out, and would hold an engine slot reserved for a seat with no room on it. The queue's standing
-  names the reason as `server-concurrency`, and a screen whose wording is fixed says 서버 동접 한계 도달 (the web's
-  WORDING).
+  names the reason as `server-concurrency`, and a screen has fixed words of its own for that code (the console's
+  `WORDING.md`).
 - **A job already going that meets the ceiling waits, and keeps everything.** It is not failed, not sent back and
   not moved to another model: one job never changes the road it was launched on. It holds its lease, its
   checkout, its assignment and its session, and its `heldFor` carries the server's concurrency as its reason; the
@@ -3781,8 +3803,9 @@ them run a browser, and whose a place is.
 ### Every queue notice says its next step
 
 - **Every queue notice's order says the next step its kind calls for,** in one line under the order, from the
-  policy's line for its event (`policy/job-notices.toml`, `[next]`): an idle agent's says to launch the first item it
-  can take on it now or to say why that item waits, a draft's to approve it on the supervisor's own judgement or say
+  policy's line for its event (`policy/job-notices.toml`, `[next]`): a seat's ask says to answer it in the same turn,
+  `start` to let that seat take the item or `wait` to name why it waits and what it waits for, an answer that could
+  not be carried out says nothing is to be launched for it now, a draft's to approve it on the supervisor's own judgement or say
   why it waits for the owner, a job's end to relay its end and close its item once nothing of it waits to go live, a failed deployment's to name the commit that broke it, and every other kind
   its own. The next step is the whole of how the kind is judged: who decides, what may and may not be done and what
   is said where, so no procedure document stands behind it. A notice carries the change's data, its next step and
@@ -3852,7 +3875,7 @@ view and a person's room may not mend it alone.
   the orderer's room (null for the owner's private room), with a `kind` of its row and the item's, the
   question's or the agent's name, so a newer notice of the same kind replaces one still pending there, and,
   for a row of an item or a question, one event of its row, `<event>:#<number>`. The data of every order
-  stands in `policy/job-notices.toml`, beside the idle agent's and the draft's orders of
+  stands in `policy/job-notices.toml`, beside the owner's unused-agents' and the draft's orders of
   `policy/queue-idle.toml`: an order carries that data, a short marker and the one-line next step its kind calls
   for (「Every queue notice says its next step」), and how the queue's tools are called is the job service's and
   agency's skills, handed with a tool's first call (「The tool brief」). The one order
@@ -3900,8 +3923,8 @@ view and a person's room may not mend it alone.
   - **kept** with the instruction's id until what it tells of has moved on, then withdrawn with the receiver's
     `DELETE /instructions/{id}`, and never told again while it is kept: a job's question, withdrawn once a
     settling reply comes; a job's commit waiting for its repository's batch deployment, withdrawn once the
-    item no longer waits for it; an idle agent,
-    withdrawn once it is no longer idle or a room has no item left it could take; an ended job's item left
+    item no longer waits for it; a seat's ask,
+    withdrawn once its supervisor answers or the item leaves the open state; an ended job's item left
     leased, withdrawn once its lease ends or its commit waits for its deployment; and a job's turn that makes no
     progress, withdrawn once it makes progress again or its turn ends;
   - **standing**, owed for as long as its condition holds, until the orderer acts or the condition ends: told
@@ -3915,7 +3938,7 @@ view and a person's room may not mend it alone.
   notice's row is its own mark. The mark is written with the notice's row, not when the receiver takes it,
   and let go once the item, the job or the question has moved on, so neither a restart nor the next pass
   owes a notice twice, and a transition that comes again is owed again. No clock decides whether a
-  notice is owed beyond the idle agent's own minute and a job's stall span: every other one is keyed by the
+  notice is owed beyond a seat's own ask span (`ask_again_seconds`) and a job's stall span: every other one is keyed by the
   transition it tells. A job's stall is owed by its turn's own watch, not by the minute pass, and its row is its
   mark: one standing for the item is not owed again.
 - **The job service's events.** In the same minute pass agency reads the job service's events as a page
@@ -3941,7 +3964,8 @@ view and a person's room may not mend it alone.
 
 | Transition | Who is told | Through | Kind and event |
 |---|---|---|---|
-| An agent idle a minute: switched on, free, and able to take one open item at least (「An idle agent is told to the orderers of the items it could take」) | the orderer of each item it could take, one instruction to each room | instruction, kept while it stays idle, owed again where the room's items it could take change; withdrawn once it is busy or no item is left | `agent-idle:<agent>@<room>` |
+| An open item a free seat of its place asks its supervisor to launch (「A free seat asks for the top item of its place」) | the orderer | instruction, kept while the ask stands open, owed again once `ask_again_seconds` passes with no answer, withdrawn once the ask is answered, lapses or the item leaves the open state | `queue-ask:<item>@<seat>` |
+| An answer to such an ask that could not be carried out, for a reason that neither the machine's room nor a checkout freeing will pass by itself (「A kept answer is carried out when the block has passed」) | the orderer | instruction, told once for each answer that fails, replacing any copy of the same ask still pending | `queue-ask:<item>@<seat>` |
 | An open item whose `model` label names a model no agent of its role, switched on, runs, or, as its launch is refused, none its launch may take, each such agent named with why | the orderer | instruction, from the minute pass, at once as the owner changes an agent, and as a launch is refused; once until the item gains a candidate or names another role or model | `item-no-candidate:<item>`, `item-no-candidate:#<item>` |
 | An open item in a queue paused or under a hold | the orderer | instruction | `item-queue-paused:<item>`, `item-queue-paused:#<item>` |
 | An open item whose assignee is no checkout and no repository agency holds, so no launch ever takes it | the orderer | instruction | `item-unlaunchable:<item>`, `item-unlaunchable:#<item>` |
@@ -4011,10 +4035,11 @@ view and a person's room may not mend it alone.
   job service's notice switch on that item, which takes a written reason and keeps it on the item with who
   switched it and when (the job service's API document, 「Items」); a switch-off without a reason is refused
   there, and the console shows the reason beside the item. While an item's notices are off, agency tells
-  nothing of the item's standing: it is left out of every idle agent's items, and its `item-no-candidate`,
-  `item-unlaunchable`, `item-agent-refused`, `item-role-unknown`, `item-queue-paused`, `item-awaits-approval`,
-  `item-wait-ended`, `item-awaits-deploy` and `job-awaits-close` are neither owed nor kept, a copy kept being
-  withdrawn. What happens once, a job's end, failure, wait and review, a question, an item moved under its
+  nothing of the item's standing: it leaves the queue's reading whole, so no seat asks its supervisor for it and
+  it is taken only by a launch named for it, and it is left out of every idle agent's items, and its
+  `item-no-candidate`, `item-unlaunchable`, `item-agent-refused`, `item-role-unknown`, `item-queue-paused`,
+  `item-awaits-approval`, `item-wait-ended`, `item-awaits-deploy` and `job-awaits-close` are neither owed nor
+  kept, a copy kept being withdrawn. What happens once, a job's end, failure, wait and review, a question, an item moved under its
   job or closed by another, and a deployment, is told whatever the switch says, since it is the one telling
   of that event. Switched on again, the item is read afresh at the next pass and told as its standing calls
   for. No other switch silences a notice of the queue.

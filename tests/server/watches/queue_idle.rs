@@ -18,7 +18,7 @@ use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
 use agency_server::watches::queue_idle::{
   DRAFT_TOLD_PREFIX, Draft, Open, Standing, approval_instruction, brief_head, catalogue, draft_of,
-  drafts_due, held, idle_agents, reasons, room_of, unlaunchable,
+  drafts_due, held, idle_agents, reasons, unlaunchable,
 };
 use axum::body::Bytes;
 use axum::extract::State;
@@ -32,16 +32,22 @@ use crate::support::rows::{repository, seats, supports};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
 
-// The pass with no gate deployed, so a word for a job goes as written.
+// The pass with no gate deployed and no node service to read the machine by, so a word for a job goes as written
+// and the machine is never short. The front stands on a home of the pass's own, taken down with it.
 async fn pass(
   db: &sea_orm::DatabaseConnection,
   vars: &std::collections::BTreeMap<String, String>,
 ) -> Result<(), String> {
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, home.path());
+
   agency_server::watches::queue_idle::pass(
     db,
     vars,
     &crate::support::gates::none(),
     std::path::Path::new("/nonexistent"),
+    &agency_server::peers::node::NoNodeService,
+    &front,
   )
   .await
 }
@@ -171,6 +177,37 @@ fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_
   assert_eq!(kinds, ["item", "idle", "agent"]);
 }
 
+// While the machine holds launches, an item nothing else stops says the machine has no room for a launch, with
+// each reason's own figure, under a code of its own that a screen has fixed words for
+// (docs/agent-control.md, 「A launch waits for room」).
+#[test]
+fn an_item_waits_on_the_machine_s_room_with_each_figure_under_its_own_code() {
+  use agency_server::watches::queue_idle::why_waiting;
+
+  let mut held = Standing {
+    agents: vec![coder("coder-a", "opus")],
+    roles: vec!["coder".to_owned()],
+    machine_held: vec!["available memory 3GB < 4GB".to_owned(), "jobs 8 >= 8".to_owned()],
+    ..standing(vec![for_coder(1)], &["w1"])
+  };
+  let short = why_waiting(&held, &held.open[0], &[]);
+
+  assert_eq!(short.kind, agency_server::queue::take::CODE_ROOM, "{short:?}");
+  assert!(
+    short.text.contains("available memory 3GB < 4GB") && short.text.contains("jobs 8 >= 8"),
+    "{}",
+    short.text
+  );
+
+  held.machine_held.clear();
+
+  assert_ne!(
+    why_waiting(&held, &held.open[0], &[]).kind,
+    agency_server::queue::take::CODE_ROOM,
+    "the room having returned, the item is not said to wait on it"
+  );
+}
+
 // Each idle agent by name with the items it could take, in the order they are told.
 fn idle(standing: &Standing) -> Vec<(String, Vec<i64>)> {
   idle_agents(standing)
@@ -219,7 +256,9 @@ async fn a_checkout_a_hold_stands_on_is_not_free() {
     )
     .await;
 
-  let standing = held(db, vec![open(1, Some("w1"))]).await.unwrap();
+  let standing = held(db, &agency_server::peers::node::NoNodeService, vec![open(1, Some("w1"))])
+    .await
+    .unwrap();
 
   assert_eq!(standing.free, ["w1-w2"], "the base held, the support worktree's hold let go");
   assert!(standing.free_for(Some("w1")));
@@ -243,7 +282,7 @@ async fn a_repository_on_this_machine_counts_as_free_until_launches_are_held_for
     )
     .await;
 
-  let standing = held(db, vec![]).await.unwrap();
+  let standing = held(db, &agency_server::peers::node::NoNodeService, vec![]).await.unwrap();
 
   assert!(standing.free_for(Some("grown")) && !standing.free_for(Some("noded")));
 
@@ -257,9 +296,15 @@ async fn a_repository_on_this_machine_counts_as_free_until_launches_are_held_for
   .await
   .unwrap();
 
-  let standing = held(db, vec![]).await.unwrap();
+  let standing = held(db, &agency_server::peers::node::NoNodeService, vec![]).await.unwrap();
 
   assert!(!standing.free_for(Some("grown")), "a launch held for the machine grows nothing");
+  assert_eq!(
+    standing.machine_held,
+    ["available memory 3GB < 4GB".to_owned()],
+    "the standing carries the machine's own reason with its figure, which is what an item's line says while the
+     machine is short"
+  );
 }
 
 #[test]
@@ -341,7 +386,6 @@ fn an_idle_agent_s_items_stand_in_the_queue_s_order_and_an_item_naming_no_agent_
   );
 }
 
-#[test]
 #[test]
 fn an_item_whose_assignee_is_no_checkout_is_unlaunchable_and_no_agent_could_take_it() {
   let stuck = Standing {
@@ -1131,7 +1175,7 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
   scratch
     .run(r#"UPDATE "role_agents" SET "enabled" = 0 WHERE "name" = $1"#, vec![names(1).into()])
     .await;
-  agents_changed(db, &vars).await;
+  agents_changed(db, &agency_server::peers::node::NoNodeService, &vars).await;
 
   assert_eq!(refused(&peers)[5], ("item-agent-refused:144".to_owned(), json!(-1440)));
 }

@@ -203,9 +203,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   and the idle agent's notice read it, from the same rows. An
   agent whose every job waits — under review, resting on its own background work or in a shell command of its turn
   — is free, and the launch goes through (`docs/role-agents.md`, 「When an agent is busy」). A busy
-  agent's next job is launched by the supervisor once the agent, or for a model any candidate, is free, as the
-  idle agent's notice tells it (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it
-  could take」).
+  agent's next job is launched once that agent, or for a model any candidate, is free: the free seat asks its
+  supervisor and launches on the answer (`docs/agent-control.md`, 「A free seat asks for the top item of its
+  place」), or the supervisor names the seat and launches it itself.
 - **A model with no candidate is refused** 422 `no-candidate`, at the filing (`docs/api.md`,
   「assignments and jobs」) and at the launch alike, its sentence naming the role, the model and the role's agents
   with their roads; the item is never launched on another agent in its place, and its orderer is told

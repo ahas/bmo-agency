@@ -590,6 +590,13 @@ impl Front {
     self.sessions.clone()
   }
 
+  /// The ground the front stands on: its store, configuration, peers, events and trees. The ordered take reads the
+  /// queue's standing on it and launches on the front itself, so both are the server's own (docs/agent-control.md,
+  /// 「The answer `start` is carried out by the agency」).
+  pub fn ground(&self) -> &Arc<Ground> {
+    &self.ground
+  }
+
   /// One call this server makes to its own boundary, on the control token it answers its callers with: the
   /// route takes it exactly as it takes an outside caller's, judgement and all (docs/api.md, 「Who a caller
   /// acts for」). The ordered take launches an item this way, so a job the queue takes itself is judged and
@@ -626,9 +633,19 @@ impl Front {
     let read: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
 
     if !status.is_success() {
-      let said = read["error"].as_str().unwrap_or_default();
+      let mut refused = Refused::failed(format!(
+        "{path} answered {}: {}",
+        status.as_u16(),
+        read["error"].as_str().unwrap_or_default()
+      ));
 
-      return Err(Refused::failed(format!("{path} answered {}: {said}", status.as_u16())));
+      // The machine-read code the route answered by is carried across, so a caller can tell which rule stopped it
+      // (docs/api.md, 「Who a caller acts for」).
+      if let Some(code) = read["code"].as_str().filter(|code| !code.is_empty()) {
+        refused = refused.with_code(code);
+      }
+
+      return Err(refused);
     }
 
     Ok(read)

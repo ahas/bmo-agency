@@ -1714,7 +1714,10 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
     "id": 11, "kind": "note.created", "at": 11,
     "data": { "id": 5, "itemId": 1, "text": note, "actorName": "chat-agent", "labels": {}, "createdAt": now_ms() },
   })];
-  agency_server::watches::job_events::pass(scratch.db(), &vars, &crate::support::gates::none())
+  let house = tempfile::TempDir::new().unwrap();
+  let own = crate::support::grounds::front_on(scratch.db(), house.path());
+
+  agency_server::watches::job_events::pass(scratch.db(), &vars, &crate::support::gates::none(), &own)
     .await
     .unwrap();
 

@@ -19,12 +19,16 @@ use crate::support::peers::{item, stand};
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 
-// The pass with no gate deployed, so a word for a job goes as written.
+// The pass with no gate deployed, so a word for a job goes as written. The front stands on a home of the pass's
+// own, taken down with it: an ask's answer is carried across the server's own boundary.
 async fn pass(
   db: &sea_orm::DatabaseConnection,
   vars: &std::collections::BTreeMap<String, String>,
 ) -> Result<(), String> {
-  agency_server::watches::job_events::pass(db, vars, &crate::support::gates::none()).await
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, home.path());
+
+  agency_server::watches::job_events::pass(db, vars, &crate::support::gates::none(), &front).await
 }
 
 fn event(id: i64, kind: &str, data: Value) -> Value {
@@ -884,7 +888,10 @@ async fn an_item_s_title_is_asked_of_the_gate_as_it_is_raised_or_its_fields_chan
     event(6, "item.created", titled(84, "Repair the queue", None)),
   ];
 
-  agency_server::watches::job_events::pass(db, &vars, &gate).await.unwrap();
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, home.path());
+
+  agency_server::watches::job_events::pass(db, &vars, &gate, &front).await.unwrap();
 
   // The titles are asked in tasks of their own, which run once the pass lets the runtime go.
   for _ in 0..100 {

@@ -7,7 +7,6 @@
 //! source of it is walked.
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
 use std::sync::{Arc, Mutex};
 
 use agency_server::control::{Front, router};

@@ -33,12 +33,16 @@ use crate::support::peers::{Peers, item, stand};
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
 
-// The pass with no gate deployed, so a word for a job goes as written.
+// The pass with no gate deployed, so a word for a job goes as written. The front stands on a home of the pass's
+// own, taken down with it: an ask's answer is carried across the server's own boundary.
 async fn pass(
   db: &sea_orm::DatabaseConnection,
   vars: &std::collections::BTreeMap<String, String>,
 ) -> Result<(), String> {
-  agency_server::watches::job_events::pass(db, vars, &crate::support::gates::none()).await
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, home.path());
+
+  agency_server::watches::job_events::pass(db, vars, &crate::support::gates::none(), &front).await
 }
 
 const TOKEN: &str = "secret";
@@ -79,7 +83,7 @@ async fn ground_on_peers(
 async fn front(ground: Arc<Ground>) -> u16 {
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let app = router(Front::new(TOKEN.to_owned(), ground).unwrap());
+  let app = router(Arc::new(Front::new(TOKEN.to_owned(), ground).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 

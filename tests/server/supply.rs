@@ -190,7 +190,7 @@ impl Drop for Serving {
 
 /// The agency front over a ground, on a port of its own.
 pub async fn front(ground: Arc<Ground>) -> Serving {
-  Serving::stand(router(Front::new(TOKEN.to_owned(), ground).unwrap())).await
+  Serving::stand(router(Arc::new(Front::new(TOKEN.to_owned(), ground).unwrap()))).await
 }
 
 /// A call of the deployment's own to the front: its status and what it answered.

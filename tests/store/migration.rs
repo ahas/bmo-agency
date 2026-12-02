@@ -279,6 +279,7 @@ fn every_run() -> Vec<String> {
       DECLARATION_EDITABLE.to_owned(),
       CATALOGUE_PIECES.to_owned(),
       CATALOGUE_GITHUB.to_owned(),
+      QUEUE_TAKE.to_owned(),
     ])
     .collect()
 }

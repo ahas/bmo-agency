@@ -130,7 +130,8 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let places = Places::new(seeded(scratch.db(), home.path()).await, Arc::default());
-  let front = Front::new(TOKEN.to_owned(), places.ground.clone()).unwrap().with_places(places, None);
+  let front =
+    Arc::new(Front::new(TOKEN.to_owned(), places.ground.clone()).unwrap().with_places(places, None));
   let session = role_session(&front.sessions().unwrap(), home.path()).await;
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();

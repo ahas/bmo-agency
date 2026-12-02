@@ -10,6 +10,11 @@
 //! launch of the item has always taken: the item's lease, its checkout, its job. `wait` leaves the item where it
 //! stands in the order, with its reason and what it waits for, and asks again once that has come.
 //!
+//! A machine with no room for a launch stops the take as it stops a launch: while the room is held no seat asks,
+//! and an answer `start` already given for the machine's room or a checkout still at work is kept, its lease and
+//! its checkout let go, and carried out by itself once the block has passed — the supervisor is not asked twice.
+//! Any other answer that cannot be carried out is refused, said once, and asked about again later.
+//!
 //! What may run alongside what is never settled here: the seat asks, the supervisor answers, and the judgement is
 //! in the answer.
 
@@ -53,6 +58,15 @@ pub const CODE_LIMIT: &str = "server-concurrency";
 pub const CODE_NO_SEAT: &str = "no-seat-of-place";
 /// An answer `start` could not be carried out, so the launch never started; the item keeps its place in the order.
 pub const CODE_LAUNCH: &str = "launch-refused";
+/// The machine has no room for a launch: no seat asks, and a kept answer waits (docs/agent-control.md, 「A launch
+/// waits for room」). A screen has fixed words of its own for this code.
+pub const CODE_ROOM: &str = "machine-room-held";
+/// The answer `start` stands kept for a checkout of the item's repository to free.
+pub const CODE_CHECKOUT: &str = "checkout-held";
+/// The answer `start` stands kept and is carried out on the take's own next look.
+pub const CODE_KEPT: &str = "start-kept";
+/// The state an ask whose `start` answer waits for the machine's room or a free checkout stands in.
+pub const PENDING: &str = "pending";
 
 /// What a `wait` answer names the item waits for. An item's `waiting-for` label keeps each one as a part of a
 /// comma-separated list: `#<number>` for that item's end, `#<number>:deploy` for its going live, `@<seat>` for
@@ -163,7 +177,8 @@ pub struct Ask {
   pub agent: String,
   pub place: String,
   pub question: i64,
-  /// `open` while the supervisor holds it; then `launched`, `waiting`, `refused` or `withdrawn`.
+  /// `open` while the supervisor holds it, `pending` while a `start` answer waits for the machine's room or a free
+  /// checkout; then `launched`, `waiting`, `refused` or `withdrawn`.
   pub state: String,
   pub decision: Option<String>,
   pub why: Option<String>,
@@ -171,6 +186,9 @@ pub struct Ask {
   pub told_at: i64,
   pub answered_at: Option<i64>,
   pub outcome: Option<String>,
+  /// The moment the item last changed when a `start` answer was kept: the answer lapses where it moves, and the
+  /// item is asked about again.
+  pub item_changed: Option<i64>,
 }
 
 impl Ask {
@@ -194,6 +212,7 @@ fn shown(row: &QueryResult) -> Result<Ask, crate::Refusal> {
     told_at: row.try_get::<i64>("", "told_at")?,
     answered_at: row.try_get::<Option<i64>>("", "answered_at")?,
     outcome: row.try_get::<Option<String>>("", "outcome")?,
+    item_changed: row.try_get::<Option<i64>>("", "item_changed")?,
   })
 }
 
@@ -201,7 +220,20 @@ fn shown(row: &QueryResult) -> Result<Ask, crate::Refusal> {
 pub async fn open(db: &impl ConnectionTrait) -> Result<Vec<Ask>, crate::Refusal> {
   let held = all(
     db,
-    r#"SELECT * FROM "queue_asks" WHERE "state" = 'open' ORDER BY "item_id", "id"#,
+    r#"SELECT * FROM "queue_asks" WHERE "state" = 'open' ORDER BY "item_id", "id""#,
+    vec![],
+  )
+  .await?;
+
+  held.iter().map(shown).collect()
+}
+
+/// Every ask the take has work to do on: one the supervisor still holds, and one whose `start` answer stands kept
+/// for the block that stopped its launch to pass.
+pub async fn standing_asks(db: &impl ConnectionTrait) -> Result<Vec<Ask>, crate::Refusal> {
+  let held = all(
+    db,
+    r#"SELECT * FROM "queue_asks" WHERE "state" IN ('open', 'pending') ORDER BY "item_id", "id""#,
     vec![],
   )
   .await?;
@@ -228,13 +260,13 @@ pub async fn holding(db: &impl ConnectionTrait, now: i64) -> Result<BTreeMap<i64
     .collect()
 }
 
-/// Whether the ask last written for an item holds it: it stands open, or its answer could not be taken and the
-/// moment has not passed since.
+/// Whether the ask last written for an item holds it: it stands open, its `start` answer stands kept for its
+/// block to pass, or its answer could not be taken and the moment has not passed since.
 fn holds_item(row: &QueryResult, now: i64, again: i64) -> bool {
   let Ok(state) = row.try_get::<String>("", "state") else { return false };
 
   match state.as_str() {
-    "open" => true,
+    "open" | PENDING => true,
     "refused" => row
       .try_get::<Option<i64>>("", "answered_at")
       .ok()
@@ -293,7 +325,8 @@ async fn settled(
   Ok(())
 }
 
-/// The open ask taken back: its item moved, its seat went, or its notice never reached anybody.
+/// The ask taken back: its item moved, its seat went, or its notice never reached anybody. An answer already
+/// given is withdrawn beside its question's being settled, so both the open ask and the kept one come off.
 async fn let_go(
   db: &impl ConnectionTrait,
   ask: i64,
@@ -303,9 +336,42 @@ async fn let_go(
   run(
     db,
     r#"UPDATE "queue_asks" SET "state" = 'withdrawn', "outcome" = 'withdrawn',
-         "why" = COALESCE($2, "why"), "answered_at" = $3
-       WHERE "id" = $1 AND "state" = 'open'"#,
+         "why" = COALESCE($2, "why"), "answered_at" = COALESCE("answered_at", $3)
+       WHERE "id" = $1 AND "state" IN ('open', 'pending')"#,
     vec![ask.into(), why.into(), now.into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
+/// The answer `start` kept for its block to pass: the ask stands `pending`, holds no lease and no checkout, and
+/// remembers the moment the item last changed, from which its lapse is read.
+async fn kept_answer(
+  db: &impl ConnectionTrait,
+  ask: i64,
+  said: &str,
+  item_changed: i64,
+  now: i64,
+) -> Result<(), crate::Refusal> {
+  run(
+    db,
+    r#"UPDATE "queue_asks" SET "state" = 'pending', "why" = $2, "item_changed" = $3,
+         "answered_at" = COALESCE("answered_at", $4)
+       WHERE "id" = $1 AND "state" = 'open'"#,
+    vec![ask.into(), said.into(), item_changed.into(), now.into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
+/// The kept answer still holds: its block has not passed, and the sentence says what stands in the way.
+async fn held_on(db: &impl ConnectionTrait, ask: i64, said: &str) -> Result<(), crate::Refusal> {
+  run(
+    db,
+    r#"UPDATE "queue_asks" SET "why" = $2 WHERE "id" = $1 AND "state" = 'pending'"#,
+    vec![ask.into(), said.into()],
   )
   .await?;
 
@@ -345,34 +411,40 @@ async fn retold(db: &impl ConnectionTrait, ask: i64, now: i64) -> Result<(), cra
   Ok(())
 }
 
-/// Whether a seat may ask for work of its own: switched on, free here, able to be used now, of a place, not at
-/// rest, and not held back by its engine serving all of its runs at once (docs/role-agents.md, 「A seat at
-/// rest」, and docs/agent-control.md, 「A seat whose engine is full asks for nothing」).
+/// Whether a seat may ask for work of its own: the machine has room for a launch, and the seat is switched on,
+/// free here, able to be used now, of a place, not at rest, and not held back by its engine serving all of its
+/// runs at once (docs/role-agents.md, 「A seat at rest」, docs/agent-control.md, 「A seat whose engine is full
+/// asks for nothing」 and 「A launch waits for room」).
 pub fn may_ask(standing: &Standing, agent: &RoleAgent) -> bool {
-  standing.free_agent(agent)
+  standing.machine_held.is_empty()
+    && standing.free_agent(agent)
     && agent.place.is_some()
     && !agent.rest
     && !standing.limited.contains(&agent.name)
 }
 
-/// What holds an item from being asked about now, where it is held at all: another seat's open ask, or the
-/// `wait` answer its orderer or the supervisor gave it. One answer spares the same question from every seat.
-pub fn held_by(item: &Open, ask: Option<&Ask>) -> Option<(&'static str, String)> {
+/// What holds an item from being asked about now, where it is held at all: another seat's open ask, a `start`
+/// answer kept for the machine's room or a free checkout, or the `wait` answer its orderer or the supervisor gave
+/// it. One answer spares the same question from every seat.
+pub fn held_by(standing: &Standing, item: &Open, ask: Option<&Ask>) -> Option<(&'static str, String)> {
   if let Some(ask) = ask {
-    return Some(match ask.state.as_str() {
-      "refused" => (
+    return match ask.state.as_str() {
+      "open" => Some((
+        CODE_ANSWER,
+        format!("the seat {} asks for it, waiting on the supervisor's answer", ask.agent),
+      )),
+      PENDING => Some(kept_held(standing, item, ask)),
+      "refused" => Some((
         CODE_LAUNCH,
         format!(
           "the seat {} asked for it and the answer could not be taken: {}",
           ask.agent,
           ask.why.as_deref().unwrap_or_default()
         ),
-      ),
-      _ => (
-        CODE_ANSWER,
-        format!("the seat {} asks for it, waiting on the supervisor's answer", ask.agent),
-      ),
-    });
+      )),
+      // An ask carried out, answered `wait` or taken back holds nothing of itself.
+      _ => None,
+    };
   }
 
   let why = item.waiting_why.as_deref()?;
@@ -385,6 +457,27 @@ pub fn held_by(item: &Open, ask: Option<&Ask>) -> Option<(&'static str, String)>
       false => format!("{why}; waits for {}", waits_said(&waits)),
     },
   ))
+}
+
+/// What is said of an answer `start` that stands kept: which block holds it, with the machine's own figure where
+/// it is the machine's room (docs/agent-control.md, 「A kept answer is carried out when the block has passed」).
+fn kept_held(standing: &Standing, item: &Open, ask: &Ask) -> (&'static str, String) {
+  let seat = format!("the seat {} holds the supervisor's answer `start`", ask.agent);
+
+  if !standing.machine_held.is_empty() {
+    return (
+      CODE_ROOM,
+      format!("{seat}; the machine has no room for a launch: {}", standing.machine_held.join("; ")),
+    );
+  }
+
+  if !standing.free_for(item.assignee.as_deref()) {
+    let repository = item.assignee.as_deref().unwrap_or("its repository");
+
+    return (CODE_CHECKOUT, format!("{seat}; no checkout of {repository} is free yet"));
+  }
+
+  (CODE_KEPT, format!("{seat}; its launch is being carried out"))
 }
 
 /// The item `agent` would ask about now: the top of its place, in the queue's order, that it could take and that
@@ -403,36 +496,48 @@ pub fn top_item<'a>(
     .collect();
 
   askable.sort_by_key(|item| item.ordered());
-  askable.into_iter().find(|item| held_by(item, held.get(&item.id)).is_none())
+  askable.into_iter().find(|item| held_by(standing, item, held.get(&item.id)).is_none())
 }
 
-/// The whole of one look at the take: every open ask whose item or seat moved is taken back, every one still
-/// standing is kept told, every wait whose named thing has come is taken off its item, and every seat that may ask
+/// The whole of one look at the take: every ask whose item or seat moved is taken back, every open one still
+/// standing is kept told, every `start` answer kept for the machine's room or a free checkout is carried out once
+/// its block has passed, every wait whose named thing has come is taken off its item, and every seat that may ask
 /// is given the top item of its place.
 pub async fn pass(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
+  front: &Arc<Front>,
   standing: &Standing,
   now: i64,
 ) -> Result<(), String> {
   let Some(service) = JobService::of(vars) else { return Ok(()) };
 
-  let asks = open(db).await.map_err(|why| why.detail)?;
+  let asks = standing_asks(db).await.map_err(|why| why.detail)?;
   let mut held = holding(db, now).await.map_err(|why| why.detail)?;
   let items: BTreeMap<i64, &Open> = standing.open.iter().map(|item| (item.id, item)).collect();
   let seats: BTreeMap<&str, &RoleAgent> =
     standing.agents.iter().map(|agent| (agent.name.as_str(), agent)).collect();
   let asking: BTreeSet<&str> = asks.iter().map(|ask| ask.agent.as_str()).collect();
+  let mut kept: Vec<Ask> = Vec::new();
 
   for ask in &asks {
     let item = items.get(&ask.item).copied();
     let seat = seats.get(ask.agent.as_str()).copied();
     let moved = item.is_none_or(|item| item.queue != ask.place);
     let gone = seat.is_none_or(|seat| seat.place.as_deref() != Some(ask.place.as_str()));
+    // A kept answer holds only while the item stands as it did when the answer was given and the seat still
+    // waits to carry it: an item changed or put on hold, or a seat resting or switched off, is asked about again.
+    let lapsed = ask.state == PENDING
+      && (item.is_some_and(|item| item.changed_at != ask.item_changed.unwrap_or_default())
+        || seat.is_some_and(|seat| seat.rest || !seat.enabled));
 
-    if !moved && !gone {
-      if now - ask.told_at >= QUEUE_IDLE.ask_again_seconds.saturating_mul(1000) {
-        tell(db, vars, &service, ask, seat, item).await?;
+    if !moved && !gone && !lapsed {
+      match ask.state.as_str() {
+        PENDING => kept.push(ask.clone()),
+        "open" if now - ask.told_at >= QUEUE_IDLE.ask_again_seconds.saturating_mul(1000) => {
+          tell(db, vars, &service, ask, seat, item).await?;
+        }
+        _ => {}
       }
 
       continue;
@@ -443,10 +548,19 @@ pub async fn pass(
       vars,
       &service,
       ask,
-      "the item was taken, changed state or was put on hold, or the seat moved",
+      if ask.state == PENDING {
+        "the item changed, was taken or was put on hold, or the seat rests, is gone or has moved, so its kept \
+         answer is asked about again"
+      } else {
+        "the item was taken, changed state or was put on hold, or the seat moved"
+      },
     )
     .await?;
     held.remove(&ask.item);
+  }
+
+  for ask in &kept {
+    carried_out(db, vars, front, &service, ask, standing, now).await?;
   }
 
   for id in ends_over(db, &service, standing, now).await? {
@@ -469,6 +583,61 @@ pub async fn pass(
         held.insert(ask.item, ask);
       }
       Err(why) => eprintln!("queue: the seat {} did not ask for item #{}: {why}", agent.name, item.id),
+    }
+  }
+
+  Ok(())
+}
+
+/// The kept answers carried out by themselves: where the machine has room again and a checkout of the item's
+/// repository stands free, the launch the supervisor agreed to is taken up on the seat it named, with no question
+/// put again. A block still standing leaves it kept; a refusal no block explains is refused as an answer that
+/// could not be taken at all (docs/agent-control.md, 「A kept answer is carried out when the block has passed」).
+async fn carried_out(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  front: &Arc<Front>,
+  service: &JobService,
+  ask: &Ask,
+  standing: &Standing,
+  now: i64,
+) -> Result<(), String> {
+  let seat = match crate::role_agents::named(db, &ask.agent).await.map_err(|why| why.detail)? {
+    Some(seat) if seat.place.as_deref() == Some(ask.place.as_str()) => seat,
+    // Its seat went or moved to another place between this look's reading and this answer: the next look takes
+    // the ask back with it.
+    _ => return Ok(()),
+  };
+
+  let Some(item) = service.item(ask.item).await? else { return Ok(()) };
+
+  // The item was taken, changed state or was put on hold since this look read the queue: nothing is launched on a
+  // kept answer that no longer stands, and the next look takes the ask back, after which it is asked about again.
+  if item["state"] != "open" {
+    return Ok(());
+  }
+
+  // The block still stands: the answer is kept as it is, and which block it is says itself on the item's line.
+  let assignee = item["assigneeName"].as_str().filter(|name| !name.is_empty());
+
+  if !standing.machine_held.is_empty() || !standing.free_for(assignee) {
+    return Ok(());
+  }
+
+  match launched(service, front, &seat, &item).await {
+    Ok(()) => {
+      carried(db, ask.id, outcome::LAUNCHED, None, now).await.map_err(|why| why.detail)?;
+      println!(
+        "queue: item #{} launched on {}: the block that held the supervisor's answer has passed",
+        ask.item, seat.name
+      );
+    }
+    Err(stop) if stop.will_pass() => {
+      held_on(db, ask.id, &stop.said).await.map_err(|why| why.detail)?;
+      println!("queue: item #{} is kept a while longer: {}", ask.item, stop.said);
+    }
+    Err(stop) => {
+      refused(db, vars, service, ask, &stop.said, now).await?;
     }
   }
 
@@ -612,20 +781,29 @@ fn waiting_said(item: &Open) -> String {
   }
 }
 
-/// The jobs of `repository` that run now, the item's own left out.
+/// The jobs of `repository` that run now, the item's own left out. A job names the checkout it works in and no
+/// repository, so its repository is read off the store's checkout of that name (docs/worker-slots.md, 「Names and
+/// places」).
 async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> Result<String, String> {
   let rows = all(
     db,
-    r#"SELECT "id", "item_agent", "state" FROM "jobs"
-       WHERE "state" IN ('starting', 'running', 'reviewing') AND "repository_name" = $1 AND "item_id" <> $2
+    r#"SELECT "id", "item_agent", "state", "worker_name" FROM "jobs"
+       WHERE "state" IN ('starting', 'running', 'reviewing') AND "item_id" <> $1
        ORDER BY "id""#,
-    vec![repository.into(), item.into()],
+    vec![item.into()],
   )
   .await
   .map_err(|why| why.detail)?;
+  let of = checkout_repositories(db).await?;
   let lines: Vec<String> = rows
     .iter()
     .filter_map(|row| {
+      let checkout = row.try_get::<String>("", "worker_name").ok()?;
+
+      if repository_of(&of, &checkout) != repository {
+        return None;
+      }
+
       Some(fill_marks(
         &QUEUE_IDLE.ask_running_job,
         &[
@@ -640,7 +818,7 @@ async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> R
   Ok(if lines.is_empty() { "nothing".to_owned() } else { lines.join("\n") })
 }
 
-/// An ask taken back, with its question and its notice.
+/// An ask taken back, with its question where the supervisor has not answered it yet, and its notice.
 async fn withdraw(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -648,7 +826,9 @@ async fn withdraw(
   ask: &Ask,
   why: &str,
 ) -> Result<(), String> {
-  service.withdraw(ask.question).await;
+  if ask.state == "open" {
+    service.withdraw(ask.question).await;
+  }
   outbox::let_go(db, vars, &ask.owed()).await?;
   let_go(db, ask.id, Some(why), crate::now_ms()).await.map_err(|why| why.detail)?;
   println!("queue: the seat {}'s ask for item #{} is taken back: {why}", ask.agent, ask.item);
@@ -722,7 +902,19 @@ async fn started(
 
       Ok(true)
     }
-    Err(why) => refused(db, vars, service, ask, &why, now).await,
+    // The machine's room or a checkout every member of which is at work stopped it, and nothing else: the answer
+    // is kept, its lease and its checkout already let go, and carried out by itself once the block has passed.
+    // The supervisor is asked once, not once for every look the machine takes (docs/agent-control.md, 「A kept
+    // answer is carried out when the block has passed」).
+    Err(stop) if stop.will_pass() => {
+      kept_answer(db, ask.id, &stop.said, item["changedAt"].as_i64().unwrap_or_default(), now)
+        .await
+        .map_err(|why| why.detail)?;
+      println!("queue: item #{} is kept on the supervisor's answer: {}", ask.item, stop.said);
+
+      Ok(true)
+    }
+    Err(stop) => refused(db, vars, service, ask, &stop.said, now).await,
   }
 }
 
@@ -954,24 +1146,42 @@ async fn running(
     Some(_) => r#""ended_at" >= $1"#,
     None => r#""state" IN ('starting', 'running', 'reviewing')"#,
   };
-  let held = one(
+  let rows = all(
     db,
     &format!(
-      r#"SELECT count(*) AS "count" FROM "jobs"
-         WHERE {lived}
-           AND (COALESCE($2, '') = '' OR "repository_name" = $2)
-           AND (COALESCE($3, '') = '' OR "item_agent" = $3)"#
+      r#"SELECT "worker_name", "item_agent" FROM "jobs"
+         WHERE {lived} AND (COALESCE($2, '') = '' OR "item_agent" = $2)"#
     ),
-    vec![
-      since.unwrap_or_default().into(),
-      repository.unwrap_or_default().to_owned().into(),
-      seat.unwrap_or_default().to_owned().into(),
-    ],
+    vec![since.unwrap_or_default().into(), seat.unwrap_or_default().to_owned().into()],
   )
   .await
   .map_err(|why| why.detail)?;
 
-  Ok(held.and_then(|held| held.try_get::<i64>("", "count").ok()).unwrap_or_default() > 0)
+  let Some(repository) = repository else { return Ok(!rows.is_empty()) };
+  let of = checkout_repositories(db).await?;
+
+  Ok(rows.iter().any(|row| {
+    repository_of(&of, &row.try_get::<String>("", "worker_name").unwrap_or_default()) == repository
+  }))
+}
+
+/// Each checkout the store holds and the repository its work is in.
+async fn checkout_repositories(db: &DatabaseConnection) -> Result<BTreeMap<String, String>, String> {
+  Ok(
+    crate::queue::workers::workers(db)
+      .await
+      .map_err(|why| why.detail)?
+      .iter()
+      .map(|checkout| (checkout.name.clone(), checkout.repository().to_owned()))
+      .collect(),
+  )
+}
+
+/// The repository a job's checkout belongs to: the store's answer where it holds the checkout, and the name
+/// itself besides, which is a base's own repository (docs/worker-slots.md, 「The base checkout and the support
+/// checkouts」).
+fn repository_of<'a>(of: &'a BTreeMap<String, String>, checkout: &'a str) -> &'a str {
+  of.get(checkout).map_or(checkout, String::as_str)
 }
 
 /// The lease, the checkout and the job of `item`, on `seat` alone, in the order a launch handed over by hand takes
@@ -982,29 +1192,77 @@ async fn launched(
   front: &Arc<Front>,
   seat: &RoleAgent,
   item: &Value,
-) -> Result<(), String> {
-  let id = item["id"].as_i64().ok_or("the item carries no number")?;
-  let assignee = item["assigneeName"].as_str().filter(|name| !name.is_empty());
-  let holder = assignee.unwrap_or(seat.name.as_str()).to_owned();
-  let queue = item["queueName"].as_str().unwrap_or_default().to_owned();
+) -> Result<(), Stop> {
+  let id = item["id"].as_i64().ok_or_else(|| Stop::from("the item carries no number".to_owned()))?;
+  // The seat the answer named holds all three of what the launch takes, so its repository is read against the
+  // seat's own side and the run goes out on that seat and no other.
+  let holder = seat.name.clone();
+  let mut asked = json!({
+    "queueName": item["queueName"].as_str().unwrap_or_default(),
+    "itemId": id,
+    "holderName": holder,
+    "ttlMs": LEASE_TTL_MS,
+  });
+
+  // An item with an assignee is taken only by a lease naming that assignee (the job service's docs/api.md,
+  // 「Leases」).
+  if let Some(assignee) = item["assigneeName"].as_str().filter(|name| !name.is_empty()) {
+    asked["assigneeName"] = json!(assignee);
+  }
+
   let lease = service
-    .lease(
-      &json!({ "queueName": queue, "itemId": id, "holderName": holder, "ttlMs": LEASE_TTL_MS }),
-      &format!("item #{id}"),
-    )
-    .await?
-    .ok_or_else(|| format!("item #{id} was taken by another hand first"))?;
-  let lease_id = lease["id"].as_i64().ok_or("the lease came back with no number")?;
+    .lease(&asked, &format!("item #{id}"))
+    .await
+    .map_err(Stop::from)?
+    .ok_or_else(|| Stop::from(format!("item #{id} was taken by another hand first")))?;
+  let lease_id = lease["id"]
+    .as_i64()
+    .ok_or_else(|| Stop::from("the lease came back with no number".to_owned()))?;
 
   if let Err(why) = taken_up(service, front, seat, item, lease_id, &holder).await {
     // The item is held no longer, whatever stopped the launch: an answer that was not carried out never leaves a
-    // lease behind, and the item is asked about again once the span has passed.
+    // lease behind, and a kept answer waits with nothing held.
     service.give_back(lease_id).await;
 
     return Err(why);
   }
 
   Ok(())
+}
+
+/// A launch that did not start: the sentence that says what stopped it, and the code the boundary answered by
+/// where it carries one.
+pub struct Stop {
+  pub said: String,
+  pub code: Option<String>,
+}
+
+impl Stop {
+  /// A route of this server's own boundary refused the launch: its sentence, with the code it answered by, so the
+  /// supervisor and the screen are told which rule stopped it.
+  fn of(item: i64, seat: &RoleAgent, why: crate::control::Refused) -> Self {
+    let code = why.code.clone();
+
+    Self {
+      said: match code.as_deref() {
+        Some(code) => format!("item #{item} was not launched on {}: {code}: {}", seat.name, why.error),
+        None => format!("item #{item} was not launched on {}: {}", seat.name, why.error),
+      },
+      code,
+    }
+  }
+
+  /// Whether the answer is kept for this: the machine's room, or every checkout of the item's repository standing
+  /// at work. Both pass by themselves, and neither is the supervisor's to answer twice.
+  pub fn will_pass(&self) -> bool {
+    matches!(self.code.as_deref(), Some(CODE_ROOM) | Some(CODE_CHECKOUT))
+  }
+}
+
+impl From<String> for Stop {
+  fn from(said: String) -> Self {
+    Self { said, code: None }
+  }
 }
 
 /// The checkout and the run of an item whose lease the take holds. Where either is refused — the machine's room
@@ -1018,17 +1276,22 @@ async fn taken_up(
   item: &Value,
   lease_id: i64,
   holder: &str,
-) -> Result<(), String> {
-  let id = item["id"].as_i64().ok_or("the item carries no number")?;
-  let held = job_item(service, item, &seat.name).await?;
+) -> Result<(), Stop> {
+  let id = item["id"].as_i64().ok_or_else(|| Stop::from("the item carries no number".to_owned()))?;
+  let held = job_item(service, item, &seat.name).await.map_err(Stop::from)?;
   let assignment = match front
-    .posted("/assignments", &json!({ "item": id, "holder": holder, "role": seat.role }))
+    .posted(
+      "/assignments",
+      &json!({ "itemId": id, "holderName": holder, "roleName": seat.role, "item": held }),
+    )
     .await
   {
     Ok(assignment) => assignment,
-    Err(why) => return Err(refused_to_launch(id, seat, why)),
+    Err(why) => return Err(Stop::of(id, seat, why)),
   };
-  let assignment_id = assignment["id"].as_i64().ok_or("the assignment came back with no number")?;
+  let assignment_id = assignment["id"]
+    .as_i64()
+    .ok_or_else(|| Stop::from("the assignment came back with no number".to_owned()))?;
 
   match front
     .posted(
@@ -1047,20 +1310,9 @@ async fn taken_up(
     Err(why) => {
       released(front, assignment_id).await;
 
-      Err(refused_to_launch(id, seat, why))
+      Err(Stop::of(id, seat, why))
     }
   }
-}
-
-/// A route of this server's own boundary refused the launch: its sentence, with the code it answered by where it
-/// carries one, so the supervisor is told which rule stopped it.
-fn refused_to_launch(item: i64, seat: &RoleAgent, why: crate::control::Refused) -> String {
-  let said = match why.code {
-    Some(code) => format!("{} ({code})", why.error),
-    None => why.error,
-  };
-
-  format!("item #{item} was not launched on {}: {said}", seat.name)
 }
 
 /// The checkout a launch took up is lent no longer, so its slot and its path stand free for the next launch. Where
@@ -1141,12 +1393,15 @@ pub async fn retold_now(
 /// One look at the take on its own clock: the queue read afresh and every seat given its turn at asking. Answers
 /// and the queue's own changes move the take at once, through the job service's events; this is what catches what
 /// none of them reached, a seat that freed when its last job ended above all.
-pub async fn look(ground: &Arc<crate::places::Ground>) -> Result<(), String> {
+pub async fn look(front: &Arc<Front>) -> Result<(), String> {
+  let ground = front.ground();
   let vars = ground.vars();
   let Some(service) = JobService::of(vars) else { return Ok(()) };
 
   let open = crate::watches::queue_idle::open_items(&service).await?;
-  let mut standing = crate::watches::queue_idle::held(&ground.db, open).await.map_err(|why| why.detail)?;
+  let mut standing = crate::watches::queue_idle::held(&ground.db, ground.peers.node.as_ref(), open)
+    .await
+    .map_err(|why| why.detail)?;
   let reading = crate::watches::availability::read(
     &ground.db,
     &ground.roots.data,
@@ -1154,10 +1409,11 @@ pub async fn look(ground: &Arc<crate::places::Ground>) -> Result<(), String> {
     &standing.carrying,
   )
   .await;
+  let now = crate::now_ms();
 
   standing.unusable = reading.unusable.clone();
   standing.limited = reading.limited.clone();
-  standing.asks = holding(&ground.db, crate::now_ms()).await.map_err(|why| why.detail)?;
+  standing.asks = holding(&ground.db, now).await.map_err(|why| why.detail)?;
 
-  pass(&ground.db, vars, &standing, crate::now_ms()).await
+  pass(&ground.db, vars, front, &standing, now).await
 }

@@ -269,6 +269,6 @@ fn an_agent_held_for_named_runs_is_no_candidate_for_a_model_launch() {
   assert!(!held.candidate_for("coder", "bong-q38fn", &person));
   assert_eq!(
     held.untaken_for("coder", "bong-q38fn", &person).as_deref(),
-    Some("held for the runs that name it")
+    Some("of no place, so it takes only the runs that name it")
   );
 }

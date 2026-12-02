@@ -1459,7 +1459,7 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
       queue: "todo".to_owned(),
       ..Open::default()
     };
-    let standing = held(db, vec![open]).await.unwrap();
+    let standing = held(db, &agency_server::peers::node::NoNodeService, vec![open]).await.unwrap();
     let agent = standing.agents.iter().find(|agent| agent.name == AGENT).unwrap();
     let free = standing.free_agent(agent);
     let offered = idle_agents(&standing)

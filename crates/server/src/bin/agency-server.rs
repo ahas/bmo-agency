@@ -487,6 +487,7 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
   });
 
   let taking = front.clone();
+  let minute = front.clone();
   let idle = ground.clone();
 
   // The ordered take looks at the queue on its own short clock, so a seat that freed and the top item of its
@@ -497,13 +498,7 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
     every("ordered take", period, period, move || {
       let ground = taking.clone();
 
-      async move {
-        let front = ground.clone();
-
-        if let Err(why) = agency_server::queue::take::look(&front.ground).await {
-          eprintln!("queue: the ordered take did not run: {why}");
-        }
-      }
+      async move { agency_server::queue::take::look(&ground).await }
     })
     .await
   });
@@ -513,7 +508,7 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
 
     every("queue's minute pass", period, period, move || {
       let ground = idle.clone();
-      let front = taking.clone();
+      let front = minute.clone();
 
       async move {
         agency_server::watches::queue_idle::pass(
@@ -521,6 +516,7 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
           ground.vars(),
           &ground.peers.gate,
           &ground.roots.data,
+          ground.peers.node.as_ref(),
           &front,
         )
         .await

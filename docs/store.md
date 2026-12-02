@@ -206,14 +206,16 @@ seeds. The other crates and the server reach the store only through it.
     many tries it took and the last one's failure, and, for a notice told once, whether it waits for the receiver to
     say a turn carried it, when the receiver first took it and how often it was told again — written as a notice is
     owed and sent until the receiver takes it (`docs/agent-control.md`, 「An item's change is told to its orderer」);
-  - the queue's reasons and recommendations (`docs/agent-control.md`, 「Every queue notice carries the queue's
-    standing」 and 「A notice's recommendation is answered with a decision」): `queue_reasons`, one row a waiting item
+  - the queue's reasons and its asks (`docs/agent-control.md`, 「Every queue notice carries the queue's
+    standing」 and 「A free seat asks for the top item of its place」): `queue_reasons`, one row a waiting item
     (`item:<number>`) or a free agent (`agent:<name>`, its kind `idle` where it is idle) — its reason as the standing
-    says it, whose
+    says it, the one word a screen has fixed words of its own for, whose
     it is (`system` or `orderer`), since when the same reason holds and when the minute pass last read it —, written
-    whole by each pass; and `queue_asks`, one row an ask a free seat put to its supervisor over one item, with the seat, its place, the question the answer came on, what it came to and when it was told (docs/agent-control.md, 「A free seat asks for the top item of its place」)
-    agent — the room told, when it was told and when its decision falls due, and its outcome once it has one
-    (`start`, `defer`, `other`, `ignored` or `lapsed`), when, the agent decided on, who decided and why;
+    whole by each pass; and `queue_asks`, one row an ask a seat put to its supervisor over one item — the seat, the
+    place it belongs to, the job service's question it was answered on, its state (`open` while the supervisor holds
+    it, `pending` while a `start` answer waits for the machine's room or a free checkout to pass, then `launched`,
+    `waiting`, `refused` or `withdrawn`), the answer it got, the sentence of why, when it was last told, and for a
+    kept answer the moment the item last changed, from which its lapse is read;
   - what the store of extensions holds beside the tool host's catalogue: `catalogue_pieces`, one row an instruction
     piece an installed content item left with an account — the item's key, whether it is that item's persona or its
     system prompt, the text, the version it came with and when it was stood (`docs/person-nodes.md`, 「Shared
@@ -289,9 +291,10 @@ seeds. The other crates and the server reach the store only through it.
   - the machine watch's notes: `doctor_standing_failure`, `herdr_leftovers_told`;
   - the logins watch's notes: `claude_node_token_gone:*` and its notice keys;
   - a job's road and its stop: `job_route_block:*`, `job_stop:*`;
-  - the queue's notices (`docs/agent-control.md`, 「An idle agent is told to the orderers of the items it could
-    take」 and 「An item's change is told to its orderer」): the moment an agent was first seen idle,
-    `queue_agent_idle:*` by the agent; the label values last published to the job service, `label_values:*`
+  - the queue's notices (`docs/agent-control.md`, 「A free seat asks for the top item of its place」,
+    「An idle agent with nothing to take is told to the owner」 and 「An item's change is told to its
+    orderer」): the moment a free agent was first seen with nothing it could take,
+    `queue_agent_unused:*` by the agent; the label values last published to the job service, `label_values:*`
     by the label (「A label agency does not hold is refused as it is set」); the marks of a notice owed once, by
     the item or the job it tells of, `queue_paused_told:*`, `queue_unlaunchable_told:*`, `queue_agent_told:*`
     (the item's refused `agent` label), `queue_role_told:*` (the item's unknown `role` label),

@@ -103,6 +103,44 @@ async fn a_role_is_given_once_with_its_order_cap_line_threshold_and_provider_pro
   assert_eq!(maker.try_get::<i64>("", "position").unwrap(), 1);
 }
 
+// Every seat of a role seeded on an install stands in the global queue, so a run that names no seat finds a
+// candidate; a role's declaration stands in no place and is let in only on a run that names it
+// (docs/role-agents.md, 「The place a seat belongs to」).
+#[tokio::test]
+async fn a_seeded_seat_stands_in_the_global_place_and_its_declaration_in_none() {
+  let scratch = Scratch::blank().await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT count(*) FROM "role_agents" WHERE "declared" = 0 AND "place" = 'todo'"#,
+        vec![]
+      )
+      .await,
+    3,
+    "every agent of a capped role is seeded into the global place"
+  );
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT count(*) FROM "role_agents" WHERE "declared" = 0 AND "place" IS DISTINCT FROM 'todo'"#,
+        vec![]
+      )
+      .await,
+    0,
+    "no seeded seat stands outside a place, where a launch naming no seat would never find it"
+  );
+  assert_eq!(
+    scratch
+      .count(r#"SELECT count(*) FROM "role_agents" WHERE "declared" = 1 AND "place" IS NULL"#, vec![])
+      .await,
+    1,
+    "the role's declaration takes no place"
+  );
+}
+
 #[tokio::test]
 async fn what_the_owner_removed_stays_removed_and_what_the_owner_set_stands() {
   let scratch = Scratch::blank().await;

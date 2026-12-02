@@ -4423,105 +4423,6 @@
         ]
       }
     },
-    "/queue/decisions": {
-      "get": {
-        "operationId": "listQueueDecisions",
-        "tags": [
-          "queue"
-        ],
-        "summary": "The counts of the recommendations' outcomes over a span, and the latest rows.",
-        "responses": {
-          "200": {
-            "description": "Answered.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QueueDecisions"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          }
-        },
-        "x-codes": [
-          "unauthorized",
-          "bad-request"
-        ],
-        "parameters": [
-          {
-            "name": "since",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "description": "The start of the span over the rows' told time, in epoch milliseconds; the last seven days where none is named."
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "description": "The latest rows answered, 50 where none is named, at most 500."
-            }
-          }
-        ]
-      },
-      "post": {
-        "operationId": "createQueueDecisions",
-        "tags": [
-          "queue"
-        ],
-        "summary": "Answer the recommendation standing for an item with a decision.",
-        "responses": {
-          "200": {
-            "description": "Answered.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QueueRecommendation"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "404": {
-            "$ref": "#/components/responses/NoRecommendation"
-          },
-          "502": {
-            "$ref": "#/components/responses/JobServiceUnreached"
-          }
-        },
-        "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "agent-unknown",
-          "no-recommendation",
-          "job-service-unreached"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QueueDecisionAsk"
-              }
-            }
-          }
-        }
-      }
-    },
     "/accounts": {
       "get": {
         "operationId": "listAccounts",
@@ -18716,6 +18617,10 @@
             "type": "string",
             "description": "`item`, `agent` for a free agent that is not idle, or `idle` for an idle agent."
           },
+          "code": {
+            "type": "string",
+            "description": "Why it is, as one word a screen has fixed words for: `supervisor-answer`, `seat-wait`,\n`server-concurrency`, `no-seat-of-place` and the rest."
+          },
           "reason": {
             "type": "string"
           },
@@ -18732,163 +18637,12 @@
         "required": [
           "subject",
           "kind",
+          "code",
           "reason",
           "source",
           "since"
         ],
         "description": "One reason the queue's minute pass kept: why a waiting item or a free agent does not start."
-      },
-      "QueueDecisions": {
-        "type": "object",
-        "properties": {
-          "since": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The start of the span, in epoch milliseconds."
-          },
-          "counts": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "integer",
-              "format": "int64"
-            },
-            "description": "One figure for each outcome, and `open` for the rows with none yet."
-          },
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QueueRecommendation"
-            }
-          }
-        },
-        "required": [
-          "since",
-          "counts",
-          "rows"
-        ],
-        "description": "The counts of the recommendations' outcomes over a span, and the latest rows."
-      },
-      "QueueRecommendation": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "item": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "agent": {
-            "type": "string",
-            "description": "The agent it was recommended on."
-          },
-          "room": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "The room it was told to; null for the owner's private room."
-          },
-          "toldAt": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "dueAt": {
-            "type": "integer",
-            "format": "int64",
-            "description": "When its decision falls due."
-          },
-          "outcome": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`start`, `defer`, `other`, `ignored` or `lapsed`; null while it stands open."
-          },
-          "decidedAt": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "decidedAgent": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The agent the item went to."
-          },
-          "decidedBy": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Who decided."
-          },
-          "why": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "item",
-          "agent",
-          "room",
-          "toldAt",
-          "dueAt",
-          "outcome",
-          "decidedAt",
-          "decidedAgent",
-          "decidedBy",
-          "why"
-        ],
-        "description": "The step an idle agent's notice recommended, and the decision it was answered with."
-      },
-      "QueueDecisionAsk": {
-        "type": "object",
-        "properties": {
-          "item": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The item's number."
-          },
-          "decision": {
-            "type": "string",
-            "description": "`start`, `defer` or `other`."
-          },
-          "why": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why the item waits; required for `defer`."
-          },
-          "agent": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits\nfor one, written as its `agent` label so that agent's idle notice lists it once it is free."
-          },
-          "agentName": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The agent that decides, where the control token's holder speaks for one."
-          }
-        },
-        "required": [
-          "item",
-          "decision"
-        ],
-        "description": "A decision answering the recommendation standing for an item."
       },
       "AccountPage": {
         "type": "object",
@@ -22405,9 +22159,16 @@
             "type": "boolean",
             "description": "whether the session its last answered run kept is pinged before its cache cools"
           },
-          "namedOnly": {
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the queue it takes work of its own from, by its name; null for a seat of no place, which asks for nothing and takes only the runs that name it"
+          },
+          "rest": {
             "type": "boolean",
-            "description": "held for the runs that name it: no launch naming a model and no run naming no agent takes it",
+            "description": "whether it rests: a resting seat asks for no item of its own, and still takes a run that names it",
             "default": false
           },
           "declared": {
@@ -22518,7 +22279,7 @@
           "advisor",
           "enabled",
           "keepsCache",
-          "namedOnly",
+          "rest",
           "declared",
           "editable",
           "sessions",
@@ -23332,11 +23093,19 @@
               "null"
             ]
           },
-          "namedOnly": {
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the queue the seat takes work of its own from; null for a seat of no place"
+          },
+          "rest": {
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "whether the seat rests: it asks for no item of its own while it does"
           },
           "declared": {
             "type": [
@@ -23471,11 +23240,19 @@
               "null"
             ]
           },
-          "namedOnly": {
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the queue the seat takes work of its own from; null for a seat of no place"
+          },
+          "rest": {
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "whether the seat rests: it asks for no item of its own while it does"
           },
           "declared": {
             "type": [
@@ -23707,11 +23484,19 @@
               "null"
             ]
           },
-          "namedOnly": {
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the queue the seat takes work of its own from; null for a seat of no place"
+          },
+          "rest": {
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "whether the seat rests: it asks for no item of its own while it does"
           },
           "declared": {
             "type": [
@@ -27138,39 +26923,6 @@
           "assignmentId"
         ],
         "description": "The body that releases an assignment the harness will not run."
-      },
-      "QueueDecide": {
-        "type": "object",
-        "properties": {
-          "item": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The item's number."
-          },
-          "decision": {
-            "type": "string",
-            "description": "`start`, `defer` or `other`."
-          },
-          "why": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why the item waits; required for `defer`."
-          },
-          "agent": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The agent the item goes to instead, required for `other`; for `defer`, the agent it waits for, where it waits\nfor one, written as its `agent` label so that agent's idle notice lists it once it is free."
-          }
-        },
-        "required": [
-          "item",
-          "decision"
-        ],
-        "description": "QueueDecide: a decision as the supervisor answers a recommendation, everything but the agent its server was\nstarted for."
       }
     },
     "responses": {
@@ -27226,16 +26978,6 @@
       },
       "AgentNamesNoRoad": {
         "description": "agent-names-no-road",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "AgentUnknown": {
-        "description": "agent-unknown",
         "content": {
           "application/json": {
             "schema": {
@@ -27464,16 +27206,6 @@
           }
         }
       },
-      "JobServiceUnreached": {
-        "description": "job-service-unreached",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
       "LabelTaken": {
         "description": "label-taken",
         "content": {
@@ -27666,16 +27398,6 @@
       },
       "NoPort": {
         "description": "no-port",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "NoRecommendation": {
-        "description": "no-recommendation",
         "content": {
           "application/json": {
             "schema": {
@@ -28447,17 +28169,6 @@
         "$ref": "#/components/schemas/Job"
       },
       "route": "POST /jobs"
-    },
-    {
-      "name": "queue_decide",
-      "description": "Answer the recommendation an idle agent's notice made for an item: defer with the reason it waits, naming as agent the agent it waits for where it waits for one so that agent's idle notice brings it back, other with the agent it goes to instead, or start where you launch it yourself; a launch with run_job answers it too.",
-      "input": {
-        "$ref": "#/components/schemas/QueueDecide"
-      },
-      "output": {
-        "$ref": "#/components/schemas/QueueRecommendation"
-      },
-      "route": "POST /queue/decisions"
     }
   ],
   "webhooks": {

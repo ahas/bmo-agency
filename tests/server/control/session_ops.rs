@@ -681,9 +681,9 @@ async fn a_roles_run_that_names_no_slot_goes_out_on_the_seat_and_road_its_role_g
   scratch
     .run(r#"UPDATE "role_agents" SET "effort" = 'high' WHERE "name" = 'worker-02'"#, vec![])
     .await;
-  // The last seat is held for the runs that name it outright.
+  // The last seat is held for the runs that name it outright, being of no place.
   scratch
-    .run(r#"UPDATE "role_agents" SET "named_only" = 1 WHERE "name" = 'worker-03'"#, vec![])
+    .run(r#"UPDATE "role_agents" SET "place" = NULL WHERE "name" = 'worker-03'"#, vec![])
     .await;
 
   let names_a_seat = start(json!({ "agentName": "worker-02" }));
