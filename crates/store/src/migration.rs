@@ -36,6 +36,7 @@ mod m20271202_000003_declaration_editable;
 mod m20271203_000001_catalogue_pieces;
 mod m20271203_000002_catalogue_github;
 mod m20271204_000001_queue_take;
+mod m20271204_000002_seat_place;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -137,6 +138,8 @@ pub const CATALOGUE_GITHUB: &str = m20271203_000002_catalogue_github::NAME;
 /// The migration that gives a seat its place and its rest switch and makes the asks' table, and takes away the
 /// seat's held-for-named mark and the recommendations' table.
 pub const QUEUE_TAKE: &str = m20271204_000001_queue_take::NAME;
+/// The migration that gives a slot request the place whose seats it takes where it names no agent.
+pub const SEAT_PLACE: &str = m20271204_000002_seat_place::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
@@ -370,6 +373,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271203_000001_catalogue_pieces::Migration),
       Box::new(m20271203_000002_catalogue_github::Migration),
       Box::new(m20271204_000001_queue_take::Migration),
+      Box::new(m20271204_000002_seat_place::Migration),
     ]
   }
 

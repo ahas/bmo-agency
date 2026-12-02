@@ -1583,3 +1583,72 @@ async fn a_registrations_most_runs_count_the_turns_on_the_model_and_not_the_jobs
     assert_eq!(now.state, "active", "{whose} goes on: a most met cuts no run");
   }
 }
+
+// A run naming no agent is let in only on a seat of the place it is for, and a seat at rest is let in all the
+// same: rest stops a seat asking for items, never a line seating a run on it
+// (docs/role-agents.md, 「The place a seat belongs to」, 「A seat at rest」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_naming_no_agent_takes_only_the_seat_of_the_place_it_is_for() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  deepseek_balance(&ground, 5.0).await;
+  // One seat of the role in the global place, one in a project's, both on the same road.
+  crate::support::rows::seats(scratch.db(), "worker", &[("deepseek", "deepseek-flash")]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "place")
+         VALUES ('worker-p7', 'worker', 'deepseek', 'deepseek-flash', 'project-7')"#,
+      vec![],
+    )
+    .await;
+
+  let global = ask(&ground, "worker", "global").await;
+
+  assert!(admitted(&ground, &global).await, "an ask naming no place is for the global place");
+  assert_eq!(
+    the_seat(&ground, &global).await.as_deref(),
+    Some("worker-01"),
+    "and is never let in on another place's seat"
+  );
+
+  let project = enqueue(
+    &ground,
+    &Asked {
+      seat_place: Some("project-7"),
+      ..asked("worker", "project")
+    },
+    "job",
+    async |_, _| Ok(()),
+  )
+  .await
+  .unwrap();
+
+  assert!(admitted(&ground, &project).await, "an ask of a project's place is let in");
+  assert_eq!(
+    the_seat(&ground, &project).await.as_deref(),
+    Some("worker-p7"),
+    "on that project's seat alone"
+  );
+
+  // The same seat, resting and free again: it asks for nothing of its own, and the line still seats a run on
+  // it. The two asks above give their slots back first, since an agent at work takes no second run.
+  for held in [&global, &project] {
+    assert!(finish(&ground.db, &ground.events, &held.token, "done", false).await.unwrap());
+  }
+
+  scratch
+    .run(r#"UPDATE "role_agents" SET "rest" = 1 WHERE "name" = 'worker-01'"#, vec![])
+    .await;
+
+  let resting = ask(&ground, "worker", "resting").await;
+
+  assert!(admitted(&ground, &resting).await, "rest is no bar to being let in on a run");
+  assert_eq!(the_seat(&ground, &resting).await.as_deref(), Some("worker-01"));
+}
+
+// The seat one request was let in on, as the line now keeps it.
+async fn the_seat(ground: &Ground, held: &dispatch::Request) -> Option<String> {
+  dispatch::request(&ground.db, &held.token).await.unwrap().unwrap().seat
+}

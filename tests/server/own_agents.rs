@@ -159,6 +159,15 @@ async fn the_supplied_set_is_the_declarations_with_each_seat_s_origin_and_the_pe
   assert_eq!(agent.owner_account, Some(7));
   assert_eq!(agent.declared_from.as_deref(), Some("making-01"));
   assert!(!agent.declared);
+  assert_eq!(
+    agent.place.as_deref(),
+    Some("todo"),
+    "a seat supplied to a person stands in the global place, so an unnamed run of its role is let in on it"
+  );
+  assert!(
+    agent.rest,
+    "and at rest, so it asks for no item of its own until somebody sets its switch"
+  );
   assert_eq!(agent.prompt.as_deref(), Some("The making template's own words."));
   assert!(own_agents::as_supplied(&agent, seat));
 

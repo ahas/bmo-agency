@@ -119,7 +119,8 @@ seeds. The other crates and the server reach the store only through it.
     (`docs/person-nodes.md`, 「An organisation's nodes」);
   - the role slots: `role_slot_requests`, one row a slot request with its lease — the account it belongs to or
     none, which says the seats it may take and the cap it counts, the one agent it asks to be
-    let in on, `agent_wanted`, where its asker named one, its title and the supervisor that asked it where its
+    let in on, `agent_wanted`, where its asker named one, the place whose seats it takes where it names none,
+    `seat_place`, its title and the supervisor that asked it where its
     asker named them, the agent it was let in on, its `seat`, what it is
     bound to, the role session among it, whether the line has seen its bound run standing, and who gave it
     back —;

@@ -143,7 +143,7 @@ pub async fn filed_agent(
     .await?
     .and_then(|supervisor| supervisor.owner_account);
 
-  match crate::role_agents::item_seats(ground, label, model, &role, account).await? {
+  match crate::role_agents::item_seats(ground, label, model, &role, account, &ask.queue_name).await? {
     Ok(ItemSeats::Named(agent)) => {
       let called = agent.name.clone();
 

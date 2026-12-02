@@ -143,6 +143,7 @@ impl Route for SlotAsk {
       yielding: body.get("yielding").and_then(Value::as_bool).unwrap_or(false),
       token: optional(&body, "token"),
       place_key: optional(&body, "placeKey"),
+      seat_place: optional(&body, "seatPlace"),
       session: optional(&body, "session"),
       title: optional(&body, "title"),
       asked_by,

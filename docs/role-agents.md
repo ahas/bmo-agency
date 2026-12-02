@@ -284,12 +284,20 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   start later, and no turn of work goes out unless a supervisor's launch or review move asks for it now. When
   the agent, or one of the candidates, comes free its supervisor is told, and the supervisor launches
   (`docs/agent-control.md`, 「An item's change is told to its orderer」).
-- **A run that names no agent is let in on any agent of its role that is switched on, held for no named runs
-  alone, that its account may take, is free, and whose road can answer now,** taken by name where several are free; the agents hold no
+- **A run that names no agent is let in on a free seat of its role that is switched on, that its account may
+  take, that stands in the place the run is for, and whose road can answer now,** taken by name where several
+  are free; the agents hold no
   order of priority. A run a
   supervisor asks may take an agent that names no road, or one that follows its asker, on that supervisor's
   road, and a run no supervisor asks passes the agents that hold no road over and takes one that follows its
   asker on that agent's own roads.
+- **One rule says which seats take a run that names no agent.** Every run is for one place: an item's launch,
+  its review and each of its turns are for the place the item stands in, and every other run — a session
+  started with no slot, a run that carries no item, a translation — is for the global place. A seat takes such
+  a run only where it belongs to that place, so a project's seat never answers a run of the global queue and a
+  global seat never answers one of a project's, and a seat of no place answers none (「The place a seat belongs
+  to」). The line's ask, a start naming no seat and the candidates an item's `model` label is read from all
+  judge it in that one rule, so no path lets an unnamed run reach another place's seat.
 - **A run that names a road takes an agent of that road alone.** An ask naming a provider and a model, or a
   model alone, is let in only on an agent whose road is that one, and waits for such an agent however long
   it takes; where no agent of the role stands on that road it is let in on an agent that names none, and
@@ -301,8 +309,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   never waited for. Naming the seat fixes its road: the run goes out on that road alone or is refused, and never
   moves to another; a seat that names no road follows the supervisor that asks the run, and a run started with
   no slot asks no supervisor, so such a seat answers no start. Where the start names no agent, the seat is the agent the road the
-  run goes out on was taken from, its role's order walked in its own order, and an agent held for the runs that
-  name it answers no run that names none. The seat holds nothing against another run: no lease stands on it
+  run goes out on was taken from, its role's order walked in its own order, of the place that start is for —
+  a start is no item's launch, so the global place — and a seat of another place, or of none, answers no run
+  that names none. The seat holds nothing against another run: no lease stands on it
   (「When an agent is busy」 below).
 - **A translation holds no seat.** It is asked of no slot and waits in no line: it goes out on the first road of
   its role's agents that can answer, with the effort and advisor of the agent that road was taken from — the
@@ -442,7 +451,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **`POST /composed-agents/{ownerAccount}`**, the deployment's own call, makes them as the account is made ready (the
   web's `docs/web.md`, 「The join page」): for each role the person holds no agent of and that does not stand off, one
   agent of each declaration that stands, named `<role>-u<user>` and then numbered in the declarations' order, each
-  carrying the declaration's settings and road and naming it as `declaredFrom`. A road the role's line refuses is said
+  carrying the declaration's settings and road and naming it as `declaredFrom`. Each stands in the global place, at
+rest, so an unnamed run of its role may be let in on it while it asks for no item of its own
+(「The place a seat belongs to」, 「A seat at rest」). A road the role's line refuses is said
   to the log and left out. It answers the agents made; asked again, it makes none twice.
 - **A role off for a person takes no agent of theirs:** a member's `POST /role-agents` for it is refused 403
   `role-off`. Where the account service does not answer, the role stands on.

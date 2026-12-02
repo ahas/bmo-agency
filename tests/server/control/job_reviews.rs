@@ -28,7 +28,7 @@ use harness_providers::Machine;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::support::grounds::{deepseek_balance, seeded};
+use crate::support::grounds::{deepseek_balance, let_in_seat, seeded};
 use crate::support::peers::{Peers, item, stand};
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
@@ -645,7 +645,7 @@ async fn a_job_under_review_lets_a_waiting_job_in_on_its_agent_and_its_next_stag
   // The first job's first stage is let in on the agent its item names.
   running(&scratch, "worker-first", 31, 71, &["Implement", "Verify"]).await;
 
-  let first = work::job_seat(&ground, 31, &turn_ask(31, 1, agent)).await.unwrap().unwrap();
+  let first = let_in_seat(work::job_seat(&ground, 31, &turn_ask(31, 1, agent))).await;
 
   assert_eq!(first.seat.as_deref(), Some(agent));
 
@@ -685,7 +685,7 @@ async fn a_job_under_review_lets_a_waiting_job_in_on_its_agent_and_its_next_stag
   );
 
   // The first job's next stage goes out on the seat it holds, asking nothing, beside the second.
-  let next = work::job_seat(&ground, 31, &turn_ask(31, 2, agent)).await.unwrap().unwrap();
+  let next = let_in_seat(work::job_seat(&ground, 31, &turn_ask(31, 2, agent))).await;
 
   assert_eq!(next.token, first.token, "the next stage runs on the seat its first stage held");
   assert_eq!(

@@ -205,7 +205,10 @@ fn given(mut agent: RoleAgent) -> RoleAgent {
   agent.owner_unit = None;
   agent.editable = true;
   agent.label = None;
-  agent.place = None;
+  // A seat supplied to a person stands in the global place, at rest: an unnamed run of its role is let in on it
+  // as it was before, and it asks for no item of its own until somebody places it or rests it off
+  // (docs/role-agents.md, 「The place a seat belongs to」, 「A seat at rest」).
+  agent.place = Some(crate::queue::take::GLOBAL_PLACE.to_owned());
   agent.rest = true;
   agent
 }

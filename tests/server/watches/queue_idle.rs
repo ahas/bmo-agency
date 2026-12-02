@@ -1,11 +1,9 @@
-//! The queue's minute pass (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could
-//! take」 and 「An item's change is told to its orderer」): an agent switched on, free and able to take an open
-//! item told to the orderer of each item it could take, one instruction a room, once its launch seconds pass,
-//! again where a room's items change, and withdrawn once it is busy; an open item whose `agent` or `role` label no
-//! launch takes told once for each label, at once as the owner changes an agent; a draft awaiting approval told
-//! once to the supervisor that ordered it, in its room or its parent's up the `raised-by` chain; a held item every
-//! item it waits on has ended told once to its orderer while it stays held; and an item whose notices are
-//! switched off told of by none of these.
+//! The queue's minute pass (docs/agent-control.md, 「An item's change is told to its orderer」, 「Every queue
+//! notice carries the queue's standing」): an open item whose `agent` or `role` label no launch takes told once
+//! for each label, at once as the owner changes an agent; a draft awaiting approval told once to the supervisor
+//! that ordered it, in its room or its parent's up the `raised-by` chain; a held item every item it waits on has
+//! ended told once to its orderer while it stays held; the standing's reasons, which say why each waiting item
+//! and each free seat does not start; and an item whose notices are switched off told of by none of these.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -1019,12 +1017,6 @@ async fn an_item_whose_model_no_agent_runs_is_told_once_and_let_go_once_an_agent
 fn switched_off() -> Value {
   json!({ "reason": "the owner sees to it", "by": "owner", "at": 1 })
 }
-
-// The agent-idle instructions the stand-in was handed, in order.
-
-// The recommended step is owed on the carrying read again at the moment it is sent: the standing the pass held
-// can call an agent idle while a job has meanwhile come to stand at work on it, and a notice is then owed nothing
-// (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could take」).
 
 #[tokio::test]
 async fn an_item_whose_notices_are_switched_off_is_owed_no_notice_of_its_standing() {

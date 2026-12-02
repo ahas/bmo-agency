@@ -89,6 +89,9 @@ pub struct Request {
   pub agent_name: Option<String>,
   /// The one agent of its role it asks to be let in on, where its asker named one.
   pub agent_wanted: Option<String>,
+  /// The queue whose seats it takes where it names no agent, none for the global place
+  /// (docs/role-agents.md, 「The place a seat belongs to」).
+  pub seat_place: Option<String>,
   /// The agent of its role it was let in on, its seat (docs/role-agents.md); none until it is let in.
   pub seat: Option<String>,
   /// Why it waits where no provider of its road has quota, or none.
@@ -96,6 +99,14 @@ pub struct Request {
   /// Who gave it back — the token's holder, its owner, or the line on evidence its run ended — or none while
   /// it stands.
   pub ended_by: Option<String>,
+}
+
+impl Request {
+  /// The queue whose seats this request takes where it names no agent: its own place, or the global one
+  /// (docs/role-agents.md, 「The place a seat belongs to」).
+  pub fn run_place(&self) -> &str {
+    self.seat_place.as_deref().unwrap_or(crate::queue::take::GLOBAL_PLACE)
+  }
 }
 
 /// Who gave a request back (docs/role-slots.md, 「The line」).
@@ -225,6 +236,7 @@ pub fn request_of(row: &QueryResult) -> Result<Request, Fault> {
       .try_get::<Option<String>>("", "agent_wanted")
       .map_err(get)?
       .filter(|name| !name.is_empty()),
+    seat_place: row.try_get("", "seat_place").map_err(get)?,
     seat: row.try_get("", "seat").map_err(get)?,
     held_for: row.try_get("", "held_for").map_err(get)?,
     ended_by: row.try_get("", "ended_by").map_err(get)?,
@@ -282,6 +294,9 @@ pub struct Asked<'a> {
   pub yielding: bool,
   pub token: Option<&'a str>,
   pub place_key: Option<&'a str>,
+  /// The queue whose seats this run takes where it names no agent: none for the global place, which is where
+  /// every run that is no item's launch stands (docs/role-agents.md, 「The place a seat belongs to」).
+  pub seat_place: Option<&'a str>,
   pub session: Option<&'a str>,
   pub title: Option<&'a str>,
   pub asked_by: Option<&'a str>,
@@ -484,8 +499,8 @@ pub async fn enqueue(
     &written,
     r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "path", "provider",
          "model", "effort", "capacity", "state", "enqueued_at", "class", "place_key", "session", "title",
-         "asked_by", "agent_wanted", "account")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'waiting', $11, $12, $13, $14, $15, $16, $17, $18)
+         "asked_by", "agent_wanted", "account", "seat_place")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'waiting', $11, $12, $13, $14, $15, $16, $17, $18, $19)
        ON CONFLICT ("request_key") DO NOTHING"#,
     vec![
       uuid::Uuid::new_v4().to_string().into(),
@@ -506,6 +521,7 @@ pub async fn enqueue(
       asked.asked_by.map(str::to_owned).into(),
       asked.wanted.agent.map(str::to_owned).into(),
       account.clone().into(),
+      asked.seat_place.map(str::to_owned).into(),
     ],
   )
   .await
@@ -654,7 +670,7 @@ async fn seats_on(
       && held
         .agent_wanted
         .as_deref()
-        .map_or(agent.place.is_some(), |wanted| wanted == agent.name)
+        .map_or_else(|| agent.open_to_unnamed(held.run_place()), |wanted| wanted == agent.name)
   });
   let mut seats: Vec<Seat> = vec![];
 
@@ -1221,6 +1237,7 @@ fn unasked(asked: &Asked<'_>, source: &str, role: &AgentRole, account: Option<St
     account,
     agent_name: None,
     agent_wanted: asked.wanted.agent.map(str::to_owned),
+    seat_place: asked.seat_place.map(str::to_owned),
     seat: None,
     held_for: None,
     ended_by: None,

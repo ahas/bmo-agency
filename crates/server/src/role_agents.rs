@@ -238,6 +238,26 @@ impl RoleAgent {
     self.role == role && self.runs(model) && self.untaken_for(role, model, launcher).is_none()
   }
 
+  /// Why this seat takes no run that names no agent: it belongs to another place than the one the run is for,
+  /// or to no place at all. None where it stands in the place the run is for (docs/role-agents.md, 「The place
+  /// a seat belongs to」, 「Which agent a run takes」). Every path that lets in a run naming no agent — the
+  /// role's line, a start naming no seat, the candidates an item's `model` label is read from — asks this and
+  /// no other, so a run of one place never reaches another place's seat.
+  pub fn closed_to_unnamed(&self, for_place: &str) -> Option<String> {
+    match self.place.as_deref() {
+      None => Some("of no place, so it takes only the runs that name it".to_owned()),
+      Some(place) if place != for_place => {
+        Some(format!("of the place {place}, which takes no run of {for_place}"))
+      }
+      Some(_) => None,
+    }
+  }
+
+  /// Whether this seat takes a run that names no agent, judged by `closed_to_unnamed`.
+  pub fn open_to_unnamed(&self, for_place: &str) -> bool {
+    self.closed_to_unnamed(for_place).is_none()
+  }
+
   /// Why an agent of the role on the model is no candidate for this launcher, none where it is one or where it
   /// is of another role or road, which the refusal names apart.
   pub fn untaken_for(&self, role: &str, model: &str, launcher: &Launcher) -> Option<String> {
@@ -247,8 +267,8 @@ impl RoleAgent {
     if !self.enabled {
       return Some("switched off".to_owned());
     }
-    if self.place.is_none() {
-      return Some("of no place, so it takes only the runs that name it".to_owned());
+    if let Some(why) = self.closed_to_unnamed(launcher.run_place()) {
+      return Some(why);
     }
     if self.launch_may_take(launcher) {
       return None;
@@ -351,26 +371,28 @@ impl Unseated {
 }
 
 /// The one way a run takes an agent from what its item names (docs/role-agents.md, 「Which agent a run takes」):
-/// `agent` and `model` as the item's labels name them, `auto` and blank read as none, for the role it runs as and
-/// a launch of `account`. A named agent is seated only on a seat the launch may take; a model's candidates are
-/// those the launch may take, possibly none.
+/// `agent` and `model` as the item's labels name them, `auto` and blank read as none, for the role it runs as,
+/// a launch of `account` and a run of `for_place` — the place its item stands in. A named agent is seated only
+/// on a seat the launch may take; a model's candidates are those the launch may take and that place lets a run
+/// naming no agent in on, possibly none.
 pub async fn item_seats(
   ground: &crate::places::Ground,
   agent: Option<&str>,
   model: Option<&str>,
   role: &str,
   account: Option<i64>,
+  for_place: &str,
 ) -> Result<Result<ItemSeats, Unseated>, Fault> {
   if let Some(name) = agent {
     if let Some(held) = named(&ground.db, name).await? {
-      let launcher = Launcher::of(ground, account).await?;
+      let launcher = Launcher::of(ground, account).await?.for_place(for_place);
 
       return Ok(launcher.seat(held).map(|seated| ItemSeats::Named(Box::new(seated))));
     }
 
     // No key: a label, read among the agents whose seats this launch may take, case aside.
     let held = every(&ground.db).await?;
-    let launcher = Launcher::of(ground, account).await?;
+    let launcher = Launcher::of(ground, account).await?.for_place(for_place);
     let wanted = name.to_lowercase();
     let mut alike: Vec<RoleAgent> = held
       .into_iter()
@@ -392,7 +414,7 @@ pub async fn item_seats(
     return Ok(Err(Unseated::Unnamed));
   };
   let held = of_role(&ground.db, role).await?;
-  let launcher = Launcher::of(ground, account).await?;
+  let launcher = Launcher::of(ground, account).await?.for_place(for_place);
 
   Ok(Ok(ItemSeats::Model {
     model: model.to_owned(),
@@ -401,22 +423,40 @@ pub async fn item_seats(
 }
 
 /// Who launches a job, as the seats its launch may take are judged (docs/role-agents.md, 「Which agent a run
-/// takes」): the launching supervisor's account, none for the deployment's own; and the administrator's account, whose seats the deployment's own launch takes as the platform's own.
+/// takes」): the launching supervisor's account, none for the deployment's own; the administrator's account, whose seats the deployment's own launch takes as the platform's own;
+/// and the place the launch is for, whose seats a run of it naming no agent takes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Launcher {
   pub account: Option<i64>,
   pub administrator: Option<i64>,
+  /// The place the launch is for, none for the global one (docs/role-agents.md, 「The place a seat belongs
+  /// to」): an item's launch is for the place its item stands in, and every other run for the global place.
+  pub run_place: Option<String>,
 }
 
 impl Launcher {
-  /// The launcher of this account, the administrator read from the store.
+  /// The launcher of this account, the administrator read from the store, for the global place.
   pub async fn of(ground: &crate::places::Ground, account: Option<i64>) -> Result<Self, Fault> {
     let administrator = administrator(&ground.db).await?;
 
     Ok(Self {
       account,
       administrator,
+      run_place: None,
     })
+  }
+
+  /// The same launcher for a run of one place: the item's `queue` for an item's launch, and every launch that
+  /// carries no item the global place.
+  pub fn for_place(mut self, place: &str) -> Self {
+    self.run_place = (place != crate::queue::take::GLOBAL_PLACE).then(|| place.to_owned());
+
+    self
+  }
+
+  /// The place a run of this launch is for, whose seats an unnamed run of it takes.
+  pub fn run_place(&self) -> &str {
+    self.run_place.as_deref().unwrap_or(crate::queue::take::GLOBAL_PLACE)
   }
 
   /// The agent seated where this launch may take its seat, whatever else it is: one named runs alone may take,

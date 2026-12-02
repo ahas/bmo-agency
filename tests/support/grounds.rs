@@ -144,6 +144,19 @@ pub async fn seeded_with(
   ground
 }
 
+/// A seat asked of the role's line, waited on with a bound: the line lets a job's turn in whenever its agent
+/// comes free, however long that takes, so a test that asks for one would otherwise stand there for good when a
+/// seat never opens (`CLAUDE.md`, 「A test takes down every process it starts」).
+pub async fn let_in_seat(
+  asked: impl std::future::Future<Output = Result<Option<dispatch::Request>, String>>,
+) -> dispatch::Request {
+  tokio::time::timeout(std::time::Duration::from_secs(30), asked)
+    .await
+    .expect("the seat never opened within its bound")
+    .expect("the seat ask was refused")
+    .expect("the seat was not given")
+}
+
 /// DeepSeek's balance as its reader last kept it.
 pub async fn deepseek_balance(ground: &Ground, amount: f64) {
   provider_balance(ground, "deepseek", amount).await;

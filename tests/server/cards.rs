@@ -247,6 +247,7 @@ fn seat(token: &str) -> Request {
     account: None,
     agent_name: None,
     agent_wanted: None,
+    seat_place: None,
     seat: None,
     held_for: None,
     ended_by: None,

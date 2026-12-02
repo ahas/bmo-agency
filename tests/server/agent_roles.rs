@@ -159,6 +159,7 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
   let deployment = |administrator: Option<i64>| Launcher {
     account: None,
     administrator,
+    run_place: None,
   };
   let owners = filed("owners", Some(1), None);
   let platform = filed("platform", None, None);
@@ -177,6 +178,7 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
   let persons = Launcher {
     account: Some(60),
     administrator: Some(1),
+    run_place: None,
   };
 
   assert!(!owners.candidate_for("coder", "bong-q38fn", &persons));
@@ -222,10 +224,12 @@ fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration()
   let administrators = Launcher {
     account: Some(1),
     administrator: Some(1),
+    run_place: None,
   };
   let deployment = Launcher {
     account: None,
     administrator: Some(1),
+    run_place: None,
   };
 
   assert!(seat.candidate_for("coder", "bong-q38fn", &administrators));
@@ -240,35 +244,71 @@ fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration()
   }
 }
 
+// A seat takes a run that names no agent only from the place that run is for, and a seat of no place takes no
+// unnamed run at all; naming the seat is what lets a run take it whatever place it stands in, and resting stops
+// a seat asking and nothing else (docs/role-agents.md, 「The place a seat belongs to」, 「A seat at rest」,
+// 「Which agent a run takes」).
 #[test]
-fn an_agent_held_for_named_runs_is_no_candidate_for_a_model_launch() {
+fn a_seat_takes_a_run_naming_no_agent_only_from_its_own_place() {
   use agency_server::role_agents::Launcher;
 
-  let held = agency_server::role_agents::RoleAgent {
+  let seat = |name: &str, place: Option<&str>| agency_server::role_agents::RoleAgent {
     role: "coder".to_owned(),
     provider: Some("registered".to_owned()),
     owner_account: Some(60),
-    place: None,
+    place: place.map(str::to_owned),
     rest: false,
-    ..advised("project-coder", "bong-q38fn", "none")
+    ..advised(name, "bong-q38fn", "none")
   };
-  let free = agency_server::role_agents::RoleAgent {
-    place: Some("todo".to_owned()),
-    rest: false,
-    declared: false,
-    editable: true,
-    declared_from: None,
-    ..held.clone()
-  };
-  let person = Launcher {
+  let global = Launcher {
     account: Some(60),
     administrator: Some(1),
+    run_place: None,
   };
+  let project = global.clone().for_place("project-7");
+  let nowhere = seat("kept-back", None);
+  let here = seat("global-coder", Some("todo"));
+  let there = seat("project-coder", Some("project-7"));
 
-  assert!(free.candidate_for("coder", "bong-q38fn", &person));
-  assert!(!held.candidate_for("coder", "bong-q38fn", &person));
+  assert!(
+    here.candidate_for("coder", "bong-q38fn", &global),
+    "a seat of the place is a candidate for its run"
+  );
+  assert!(
+    there.candidate_for("coder", "bong-q38fn", &project),
+    "and a project's seat for its project's run"
+  );
+  assert!(
+    !there.candidate_for("coder", "bong-q38fn", &global),
+    "a project's seat answers no global run"
+  );
+  assert!(
+    !here.candidate_for("coder", "bong-q38fn", &project),
+    "nor a global seat a project's run"
+  );
+  assert!(
+    !nowhere.candidate_for("coder", "bong-q38fn", &global),
+    "a seat of no place answers none"
+  );
   assert_eq!(
-    held.untaken_for("coder", "bong-q38fn", &person).as_deref(),
+    nowhere.untaken_for("coder", "bong-q38fn", &global).as_deref(),
     Some("of no place, so it takes only the runs that name it")
   );
+  assert_eq!(
+    there.untaken_for("coder", "bong-q38fn", &global).as_deref(),
+    Some("of the place project-7, which takes no run of todo")
+  );
+  assert!(global.seat(nowhere).is_ok(), "a run that names its seat takes one of no place");
+  assert!(global.seat(there).is_ok(), "and one of another place, naming being what takes it");
+
+  let resting = agency_server::role_agents::RoleAgent {
+    rest: true,
+    ..here.clone()
+  };
+
+  assert!(
+    resting.candidate_for("coder", "bong-q38fn", &global),
+    "a resting seat is still a candidate"
+  );
+  assert!(global.seat(resting).is_ok(), "and still seated by a run that names it");
 }

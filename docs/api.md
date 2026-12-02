@@ -778,8 +778,9 @@ none is refused 400. The run goes out as one of that role's agents, its seat, on
 home node, read from the role's own configuration (`docs/role-agents.md`, 「Which agent a run takes」). The seat
 is the agent the start names as `agent` (`agentName`), by its key, and that agent's own road is then walked
 alone and never left for another; where the start names no agent, the role's own order is walked, the roads of
-its agents carrying no run first, and the seat is the agent the road the run goes out on was taken from, never
-a seat of no place, which takes only the runs that name it. Such a run asks no place in the role's line and binds no
+its agents carrying no run first, and the seat is the agent the road the run goes out on was taken from, of the
+place the start is for — a start is no item's launch, so the global place — and never a seat of another place,
+or of none, which take only the runs that name them. Such a run asks no place in the role's line and binds no
 lease: it is counted against no cap and makes no agent busy, and what bounds it is its road and the cards the
 arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The cap」; `docs/role-agents.md`,
 「When an agent is busy」; `docs/own-llm.md`, 「An engine the arbiter stands」).
@@ -1245,7 +1246,9 @@ goes out on: it is let in on an agent of the role that stands on that road alone
 the roads the role's agents hold where none does (`docs/role-agents.md`, 「Which agent a run takes」); or
 `model` alone, whose
 provider is that of the role's first agent naming that model; a `provider` named alone is refused 400. It
-may name `placeKey`, the key only one active request holds at once. A slot let in on an agent that names no
+may name `placeKey`, the key only one active request holds at once, and `seatPlace`, the queue whose seats an
+ask naming no agent may be let in on: an ask naming none is for the global place, and a run of a project's queue
+names that project (`docs/role-agents.md`, 「The place a seat belongs to」). A slot let in on an agent that names no
 road goes out on the road of the supervisor its `askedBy` names; asked under no supervisor the store holds,
 it is refused 422
 `unprocessable-entity` saying the role follows the supervisor that asks it. A request answers `seat`, the

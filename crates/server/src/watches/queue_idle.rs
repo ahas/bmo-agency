@@ -1,6 +1,6 @@
-//! The queue's minute pass (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could
-//! take」): an agent switched on, free and able to take an open item, told to the orderer of every item it could
-//! take once for each stretch it stays so. The same pass owes each item's orderer what calls for its judgement
+//! The queue's minute pass (docs/agent-control.md, 「An item's change is told to its orderer」, 「Every queue
+//! notice carries the queue's standing」): what a free seat asks for itself is another pass
+//! (「A free seat asks for the top item of its place」); this one owes each item's orderer what calls for its judgement
 //! (「An item's change is told to its orderer」), each in agency's outbox and each once: an open item its paused
 //! queue holds, one whose assignee no checkout is of, one whose `agent` or `role` label no launch takes, one whose
 //! model no agent of its role runs, a draft awaiting approval, and a held item every item it waits on has ended;
@@ -251,8 +251,9 @@ pub struct Idle<'a> {
   pub items: Vec<&'a Open>,
 }
 
-/// Every idle agent: free, and able to take one open item at least (docs/agent-control.md, 「An idle agent is told
-/// to the orderers of the items it could take」), by role and then by name.
+/// Every idle agent: free, and able to take one open item at least, by role and then by name — what the
+/// standing says of it, which is read for its reason line and for no notice of its own
+/// (docs/agent-control.md, 「Every queue notice carries the queue's standing」).
 pub fn idle_agents(standing: &Standing) -> Vec<Idle<'_>> {
   standing
     .agents

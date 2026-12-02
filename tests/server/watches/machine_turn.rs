@@ -13,7 +13,7 @@ use agency_server::watches::queue_idle::{Open, held, idle_agents};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
-use crate::support::grounds::{deepseek_balance, seeded};
+use crate::support::grounds::{deepseek_balance, let_in_seat, seeded};
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
 
@@ -155,10 +155,9 @@ async fn one_agent_carries_two_jobs_and_is_offered_its_next_item_only_while_ever
 
   job(&scratch, 41, 51, "first", "running", agent).await;
 
-  let first = agency_server::control::work::job_seat(&ground, 41, &ask(41, "/checkouts/first", agent))
-    .await
-    .unwrap()
-    .unwrap();
+  let first =
+    let_in_seat(agency_server::control::work::job_seat(&ground, 41, &ask(41, "/checkouts/first", agent)))
+      .await;
 
   assert_eq!(first.seat.as_deref(), Some(agent));
 
@@ -231,10 +230,8 @@ async fn a_launch_is_refused_while_a_turn_is_on_the_model_and_goes_through_while
   let agent = agents[0].name.as_str();
 
   job(&scratch, 71, 81, "first", "running", agent).await;
-  agency_server::control::work::job_seat(&ground, 71, &ask(71, "/checkouts/first", agent))
-    .await
-    .unwrap()
-    .unwrap();
+  let_in_seat(agency_server::control::work::job_seat(&ground, 71, &ask(71, "/checkouts/first", agent)))
+    .await;
 
   // Its turn is on the model: no reading names the job, and a launch onto the agent is refused.
   assert!(mark(db, &Reading::default()).await.unwrap().is_empty());
@@ -317,10 +314,8 @@ async fn a_job_whose_commit_is_merged_frees_its_agent_while_its_verify_turn_is_o
   let agent = agents[0].name.as_str();
 
   job(&scratch, 91, 101, "first", "running", agent).await;
-  agency_server::control::work::job_seat(&ground, 91, &ask(91, "/checkouts/first", agent))
-    .await
-    .unwrap()
-    .unwrap();
+  let_in_seat(agency_server::control::work::job_seat(&ground, 91, &ask(91, "/checkouts/first", agent)))
+    .await;
   assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, BUSY);
 
   // Its close merged its commit, and its verify turn is on the model: the agent is free.

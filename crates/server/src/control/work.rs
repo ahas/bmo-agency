@@ -2857,8 +2857,15 @@ async fn item_seat(
   let labels = &item["labels"];
   let label = named_by(labels, AGENT_LABEL);
   let called = format!("Item #{item_id}");
+  // The place the item stands in, whose seats a candidate taken for its model alone belongs to
+  // (docs/role-agents.md, 「The place a seat belongs to」).
+  let place = item["queueName"]
+    .as_str()
+    .filter(|place| !place.is_empty())
+    .unwrap_or(crate::queue::take::GLOBAL_PLACE);
   let seats =
-    crate::role_agents::item_seats(ground, label, named_by(labels, MODEL_LABEL), role, account).await?;
+    crate::role_agents::item_seats(ground, label, named_by(labels, MODEL_LABEL), role, account, place)
+      .await?;
 
   let (sentence, code) = match seats {
     Ok(ItemSeats::Model { model, candidates }) if !candidates.is_empty() => {

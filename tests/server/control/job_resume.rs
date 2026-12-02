@@ -22,7 +22,7 @@ use harness_providers::Machine;
 use serde_json::json;
 use tokio::net::TcpListener;
 
-use crate::support::grounds::seeded;
+use crate::support::grounds::{let_in_seat, seeded};
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
 
@@ -178,7 +178,7 @@ async fn a_job_s_slot_request_still_waiting_in_the_line_is_taken_up_again_rather
   assert_eq!(waiting.state, "waiting");
 
   // The launch again asks under a key of its own, and is let in on the request that waited.
-  let seat = job_seat(&ground, 77, &asked("job-77-2-1")).await.unwrap().expect("let in");
+  let seat = let_in_seat(job_seat(&ground, 77, &asked("job-77-2-1"))).await;
 
   assert_eq!(seat.token, waiting.token, "the request that waited is the one let in");
   assert_eq!(
