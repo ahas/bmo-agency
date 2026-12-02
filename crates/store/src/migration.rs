@@ -141,6 +141,9 @@ pub const CATALOGUE_GITHUB: &str = m20271203_000002_catalogue_github::NAME;
 pub const QUEUE_TAKE: &str = m20271204_000001_queue_take::NAME;
 /// The migration that gives a slot request the place whose seats it takes where it names no agent.
 pub const SEAT_PLACE: &str = m20271204_000002_seat_place::NAME;
+/// The migration that stands what a review under way waits on before its next turn goes out: the close's turn, or
+/// the stage that works on the live system.
+pub const REVIEW_WAITS: &str = m20271205_000001_review_waits::NAME;
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).

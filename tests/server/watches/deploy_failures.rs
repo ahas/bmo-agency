@@ -88,7 +88,10 @@ fn waiting(id: i64, room: &str, commit: &str) -> Value {
   item(
     id,
     "leased",
-    json!({ "scope": room, "labels": { "close-phase": "waiting-batch", "close-commit": commit } }),
+    json!({
+      "scope": room,
+      "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": commit }],
+    }),
   )
 }
 
@@ -172,10 +175,10 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
       item(
         74,
         "leased",
-        json!({ "scope": "-700", "labels": {
-          "close-phase": "waiting-batch", "close-commit": "0123456789abcdef0123456789abcdef01234567",
-          "close-phase:web": "waiting-batch", "close-commit:web": handed,
-          "close-phase:drive": "waiting-batch", "close-commit:drive": "0123456789abcdef0123456789abcdef01234567" } }),
+        json!({ "scope": "-700", "closeRecord": [
+          { "repository": "drive", "phase": "waiting-batch", "commit": "0123456789abcdef0123456789abcdef01234567" },
+          { "repository": "web", "phase": "waiting-batch", "commit": handed },
+        ] }),
       ),
     );
     // Another repository's pair, whatever commit it names, is no commit of this repository's.
@@ -184,7 +187,7 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
       item(
         75,
         "leased",
-        json!({ "scope": "-700", "labels": { "close-phase:drive": "waiting-batch", "close-commit:drive": handed } }),
+        json!({ "scope": "-700", "closeRecord": [{ "repository": "drive", "phase": "waiting-batch", "commit": handed }] }),
       ),
     );
   }

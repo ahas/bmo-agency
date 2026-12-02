@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 use policy::fill_marks;
 use policy::job_notices::JOB_NOTICES;
-use policy::machine_turn::MACHINE_TURN;
 use serde_json::{Value, json};
 
 use crate::outbox::{self, Keep, Notice};
@@ -324,7 +323,7 @@ pub fn wait_ended(item: i64, title: &str, label: &str, waited: &[Value], orderer
     .iter()
     .map(|other| {
       let state = other["state"].as_str().unwrap_or_default();
-      let waits = crate::watches::closes::of(other).iter().any(|close| close.waiting().is_some());
+      let waits = crate::watches::closes::of(other).iter().any(crate::watches::closes::Close::awaits);
       let state = if waits { format!("{state}, waiting for its deployment") } else { state.to_owned() };
 
       fill_marks(

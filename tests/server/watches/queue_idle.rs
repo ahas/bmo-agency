@@ -949,25 +949,23 @@ fn a_held_item_names_what_it_waits_on_and_an_item_waited_on_ends_once_done_or_me
 
   assert!(wait_over(&json!({ "state": "done" })));
   assert!(wait_over(
-    &json!({ "state": "done", "labels": { "close-phase": "live", "close-commit": "abc" } })
+    &json!({ "state": "done", "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "abc" }] })
   ));
   assert!(
-    wait_over(&json!({ "state": "done", "labels": { "close-phase": "testing" } })),
+    wait_over(&json!({ "state": "done", "closeRecord": [{ "repository": null, "phase": "testing", "commit": "abc" }] })),
     "no commit waits"
   );
   assert!(
-    wait_over(
-      &json!({ "state": "done", "labels": { "close-phase": "waiting-live", "close-commit": "abc" } })
-    ),
-    "done is past its deployment, whatever the close label still reads"
+    !wait_over(&json!({ "state": "leased", "closeRecord": [{ "repository": null, "phase": "open", "commit": "abc" }] })),
+    "permitted to merge is not yet merged"
   );
   assert!(
     wait_over(
-      &json!({ "state": "leased", "labels": { "close-phase": "waiting-batch", "close-commit": "abc" } })
+      &json!({ "state": "leased", "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "abc" }] })
     ),
     "merged, its work on main, waiting only for its batch deployment"
   );
-  assert!(!wait_over(&json!({ "state": "leased", "labels": { "close-phase": "testing" } })));
+  assert!(!wait_over(&json!({ "state": "leased", "closeRecord": [{ "repository": null, "phase": "testing", "commit": "abc" }] })));
   assert!(!wait_over(&json!({ "state": "leased" })));
   assert!(!wait_over(&json!({ "state": "open" })));
 }
@@ -977,7 +975,7 @@ fn a_held_item_whose_wait_ended_is_told_with_what_it_waited_on_and_no_instructio
   let waited = [
     json!({ "id": 2649, "title": "the first", "state": "done" }),
     json!({ "id": 2651, "title": "the second", "state": "done",
-            "labels": { "close-phase": "live", "close-commit": "abc" } }),
+            "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "abc" }] }),
   ];
   let told =
     agency_server::job_notices::wait_ended(2650, "after", "follows=2649,2651", &waited, &room(Some(-9100)));
@@ -989,7 +987,7 @@ fn a_held_item_whose_wait_ended_is_told_with_what_it_waited_on_and_no_instructio
   );
   assert_eq!(told["events"], json!(["item-wait-ended:#2650"]));
 
-  for word in ["#2650", "after", "follows=2649,2651", "#2649", "the first", "#2651", "close-phase live"] {
+  for word in ["#2650", "after", "follows=2649,2651", "#2649", "the first", "#2651", "waiting for its deployment"] {
     assert!(order.contains(word), "{word}: {order}");
   }
 
@@ -1018,12 +1016,12 @@ async fn a_held_item_is_told_once_its_wait_ends_and_let_go_once_it_is_no_longer_
       item(
         102,
         "leased",
-        json!({ "labels": { "close-phase": "waiting-live", "close-commit": "abc" } }),
+        json!({ "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "abc" }] }),
       ),
     );
     held.items.insert(
       103,
-      item(103, "done", json!({ "labels": { "close-phase": "live", "close-commit": "def" } })),
+      item(103, "done", json!({ "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "def" }] })),
     );
     // The held items waiting on them, and one open item naming a done one.
     let follows =

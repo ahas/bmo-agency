@@ -502,7 +502,10 @@ async fn a_commit_waiting_to_go_live_stays_owed_until_its_item_no_longer_waits()
       item(
         90,
         "leased",
-        json!({ "previousState": "leased", "labels": { "close-phase": "waiting-live", "close-commit": commit } }),
+        json!({
+          "previousState": "leased",
+          "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": commit }],
+        }),
       ),
     )
   };
@@ -519,7 +522,7 @@ async fn a_commit_waiting_to_go_live_stays_owed_until_its_item_no_longer_waits()
   peers.lock().unwrap().events.push(event(
     54,
     "item.changed",
-    item(90, "leased", json!({ "previousState": "leased", "labels": {} })),
+    item(90, "leased", json!({ "previousState": "leased", "closeRecord": [] })),
   ));
   pass(db, &vars).await.unwrap();
 
@@ -528,46 +531,25 @@ async fn a_commit_waiting_to_go_live_stays_owed_until_its_item_no_longer_waits()
 }
 
 #[tokio::test]
-async fn a_merged_commit_waiting_for_its_batch_deployment_is_owed_like_one_waiting_to_go_live() {
+async fn work_closed_in_two_repositories_is_owed_for_every_waiting_entry_until_none_waits() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let (peers, vars) = stand().await;
-
-  settings::set(db, CURSOR_KEY, "60").await.unwrap();
-  peers.lock().unwrap().events = vec![event(
-    61,
-    "item.changed",
-    item(
-      91,
-      "leased",
-      json!({ "previousState": "leased", "labels": { "close-phase": "waiting-batch", "close-commit": "abc" } }),
-    ),
-  )];
-  pass(db, &vars).await.unwrap();
-
-  assert_eq!(agency_server::outbox::owed(db, DEPLOY_OWED).await.unwrap()["91"].mark, "abc");
-  assert_eq!(peers.lock().unwrap().instructed().len(), 1);
-}
-
-#[tokio::test]
-async fn work_closed_in_two_repositories_is_owed_for_every_waiting_pair_until_none_waits() {
-  let scratch = Scratch::new().await;
-  let db = scratch.db();
-  let (peers, vars) = stand().await;
-  let changed = |id: i64, labels: Value| {
+  let changed = |id: i64, record: Value| {
     event(
       id,
       "item.changed",
-      item(95, "leased", json!({ "previousState": "leased", "labels": labels })),
+      item(95, "leased", json!({ "previousState": "leased", "closeRecord": record })),
     )
   };
 
   settings::set(db, CURSOR_KEY, "70").await.unwrap();
   peers.lock().unwrap().events = vec![changed(
     71,
-    json!({ "close-phase": "waiting-batch", "close-commit": "def",
-            "close-phase:web": "waiting-batch", "close-commit:web": "abc",
-            "close-phase:drive": "waiting-batch", "close-commit:drive": "def" }),
+    json!([
+      { "repository": "drive", "phase": "waiting-batch", "commit": "def" },
+      { "repository": "web", "phase": "waiting-batch", "commit": "abc" },
+    ]),
   )];
   pass(db, &vars).await.unwrap();
 
@@ -580,11 +562,10 @@ async fn work_closed_in_two_repositories_is_owed_for_every_waiting_pair_until_no
     assert!(said.contains(part), "{part} in {said}");
   }
 
-  // The web batch went live and its pair was taken off: the drive commit alone is owed afresh.
+  // The web batch went live and its entry was taken back: the drive commit alone is owed afresh.
   peers.lock().unwrap().events.push(changed(
     72,
-    json!({ "close-phase": "waiting-batch", "close-commit": "def",
-            "close-phase:drive": "waiting-batch", "close-commit:drive": "def" }),
+    json!([{ "repository": "drive", "phase": "waiting-batch", "commit": "def" }]),
   ));
   pass(db, &vars).await.unwrap();
 
@@ -605,7 +586,10 @@ fn deploy_waiting(id: i64, item_id: i64, commit: &str) -> Value {
     item(
       item_id,
       "leased",
-      json!({ "previousState": "leased", "labels": { "close-phase": "waiting-batch", "close-commit": commit } }),
+      json!({
+        "previousState": "leased",
+        "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": commit }],
+      }),
     ),
   )
 }

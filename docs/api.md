@@ -3193,13 +3193,13 @@ kind, event and code); the question a reply settled on its recommendation is rea
 /items/{itemId}`, by their `raisedBy` field, else their `raised-by` label, up the chain; and for pull request reviews the job service's `GET /items` by the `pr` label,
 `POST /items`, `POST /items/{itemId}/notes` and `PATCH /items/{itemId}`; every few seconds, for the jobs whose
 item's close merged its commit (`docs/role-agents.md`, 「When an agent is busy」), the job service's `GET /items`
-with `label` `close-phase`; every few seconds, for a deployment that did not go live
+with `close` `waiting-batch` and every state not ended; every few seconds, for a deployment that did not go live
 (`docs/agent-control.md`, 「A deployment's start and its end are told」), the progress record under the deploy
 root of every repository agency holds on this machine, the user manager's `systemctl --user is-active` for a
 run's unit, and that unit's journal through `journalctl --user`, its last lines and the testbed's event line
 for an event no hook took, and, for a run that went live, the deployment record `deployed.json` beside it; at
 each flush of the deploy queue (`docs/agent-control.md`, 「The deploy queue is flushed every hour」), the job
-service's `GET /items` with `label` `close-phase`, and, in the base checkout of each repository with a commit
+service's `GET /items` with `close` `waiting-batch`, and, in the base checkout of each repository with a commit
 waiting, `git ls-remote` for its remote's `main` and the testbed's verb `bmo-testbed deploy --commit <commit>
 --message <why>` (the testbed's `docs/boundary.md`, 「`deploy`」), which starts the deployment in a unit of its
 own and returns; and once an hour GitHub's search through

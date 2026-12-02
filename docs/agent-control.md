@@ -3717,6 +3717,17 @@ them run a browser, and whose a place is.
 - **The take runs on a clock of its own** (`policy/queue-idle.toml`, `take_seconds`) and on the job service's
   events, so a seat that freed and the top item of its place come together in seconds; an answer launches in the
   seconds the answer takes. The minute pass reads the queue whole and catches what no event reached.
+- **An answered ask is carried out by the shorter road.** The take reads the answer of every open ask of its own at
+  each look, and the event of the reply carries the same answer on the pass that reads the job service's events.
+  Whichever comes first writes the answer to the ask and carries it out; the other finds it written and does
+  nothing, so one answer is never taken up twice. A writing that stands on an ask still open past
+  `ask_again_seconds` is taken up again, so an answer written by a road that ended before carrying it out is not
+  lost.
+- **An ask is put on the item as it stands at the moment it is put.** The look reads the queue whole, and an answer
+  carried out between that reading and the ask — by the take's own reading of it, or by the event of its reply —
+  has already moved the item. The item is read again before its question is asked, and one no longer open, no
+  longer in that place, or set to wait is asked about no more; the next look reads the order afresh. One answer
+  never meets two questions.
 - **Judgement is not in the code.** Which seat may take which item, how the seats of an engine that serves two at
   once are shared, and what work is never given to which seat are the supervisor's, applied in the answer. The
   code knows the order, the conditions above, and nothing else.
@@ -4070,7 +4081,7 @@ view and a person's room may not mend it alone.
 | Items the ordered take could not work, and beside them a look that has stood stopped for `take_stall_seconds` (「A take that cannot work an item says so」) | the owner's private room | instruction, kept while any stands so, owed again where what it tells changes, withdrawn once none does | `queue-take-failed` |
 | An item held, dropped or merged, or its lease taken by another holder, while a job of agency's runs on it | the orderer; for a merge, the carrying item's orderer too where that is another room | instruction, from the lease pass | `item-moved-under-job:<item>`, `item-moved-under-job:#<item>` |
 | An item moved to `done` by a caller other than its orderer | the orderer | instruction, from the events | `item-closed:<item>`, `item-closed:#<item>` |
-| A job's close that merged its commit, its item carrying a pair `close-phase:<repository>` `waiting-batch` with `close-commit:<repository>` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), or, on an item that carries no repository's pair, `close-phase` `waiting-batch` (or an older close's `waiting-live`) with `close-commit` — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told once for each set of waiting commits and kept until no pair of the item waits, then withdrawn, whether or not a job of agency's still runs on it; another item's change, a restart or a later event of the item naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
+| A job's close that merged its commit, its item's record of closes carrying an entry `waiting-batch` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), an entry naming no repository standing for the one repository of a change that named none — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told once for each set of waiting commits and kept until no entry of the item waits, then withdrawn, whether or not a job of agency's still runs on it; another item's change, a restart or a later event of the item naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
 | A deployment of any repository, whoever started it, that ended without going live — failed, rolled back, stopped by its own judgement other than a refusal, or cut off — (「A deployment's start and its end are told」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-failed:<unit>`, `deploy-failed:#<item>` for each item it carries, `deploy-failed` where it carries none |
 | A deployment of any repository, whoever started it, that went live, judged by its progress record (「The deploy queue is flushed every hour」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-live:<unit>`, `deploy-live:#<item>` for each item it carries, `deploy-live` where it carries none |
 | A deployment of any repository, whoever started it, first seen running | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-started:<unit>`, `deploy-started:#<item>` for each item it carries, `deploy-started` where it carries none |
@@ -4148,8 +4159,8 @@ view and a person's room may not mend it alone.
   `follows` and `waiting-on`), one item's number or several separated by commas. In the same minute pass
   agency reads the job service's items with `state` `held` and, for each that carries such a label and is not
   told yet, the items it names with `GET /items/{itemId}`. Once every one of them has ended — it stands `done`,
-  or its close merged its commit and it waits only for its repository's batch deployment (its `close-phase`
-  reading `waiting-batch` or an older close's `waiting-live`), since its work stands on main and only the
+  or its close merged its commit and it waits only for its repository's batch deployment (an entry of its
+  record of closes reading `waiting-batch`), since its work stands on main and only the
   deployment, which no follower's work waits on, is left —, agency queues one instruction for its orderer,
   carrying the item's number and title, the label, and each item it waited on with its title and state, a merged
   one said to be merged and waiting to go live, so the orderer judges whether the follower needs it live first. Agency never lifts the hold or starts the item
@@ -4231,8 +4242,8 @@ view and a person's room may not mend it alone.
   the owner hears of a failure in a room he may not read.
 - **An ended job's item left unclosed is told once for its lease.** An ended job keeps its item's lease for
   the close; the first lease pass that finds the lease still standing marks it, and each later pass that still
-  finds it standing reads the item. An item whose close merged its commit, its label `close-phase` reading
-  `waiting-batch` or an older close's `waiting-live`, is not told: it stays leased until its repository's batch
+  finds it standing reads the item. An item whose close merged its commit, an entry of its record of closes
+  reading `waiting-batch`, is not told: it stays leased until its repository's batch
   deployment closes it, and the notice of its commit awaiting its deployment already tells it; a notice of it
   told before is let go. Any other item is owed to its orderer once, the notice marked with the lease, to close
   the item or give the lease back, and kept, never told again for the same lease. The mark and the notice are
@@ -4340,11 +4351,10 @@ view and a person's room may not mend it alone.
     run stopped in (the last it entered), the reason, the last `deployJournalLines` lines (agency's setting, twenty unless the owner sets another) the unit's own
     processes wrote to the journal, its event lines left out, and the items it carries, each with its title.
   - **The items it carries.** The job service's items under a close whose waiting commit of that repository
-    the failed commit is or holds, as git answers in the repository's checkout: the commit of the item's pair
-    `close-phase:<repository>` `waiting-batch` with `close-commit:<repository>`, the repository named as the
-    record names it, else as the testbed declaration in its checkout does, else by its row; on an item that
-    carries no repository's pair, the commit of `close-commit` beside `close-phase` `waiting-batch` or an
-    older close's `waiting-live` (`docs/role-agents.md`, 「When an agent is busy」); for a start or a live run, the
+    the failed commit is or holds, as git answers in the repository's checkout: the commit of the entry
+    `waiting-batch` of that repository in the item's record of closes, the repository named as the record names
+    it, else as the testbed declaration in its checkout does, else by its row; on an item whose entry names no
+    repository, that entry's commit (`docs/role-agents.md`, 「When an agent is busy」); for a start or a live run, the
     run's commit read the same way. Each instruction goes to each such item's orderer, one instruction a room
     naming the items of that room; one that carries none, or one read while the job service does not answer, goes
     to the owner's private room. A failure's next step says to name the commit that broke it and send that item

@@ -279,16 +279,21 @@ async fn a_launch_is_refused_while_a_turn_is_on_the_model_and_goes_through_while
 
 #[test]
 fn an_item_stands_merged_only_while_no_close_of_it_tests() {
-  let close =
-    |phase: &str| closes::of(&json!({ "close-phase:first": phase, "close-commit:first": "0123abcd" }));
+  let close = |phase: &str| {
+    closes::of(&json!({
+      "closeRecord": [{ "repository": "first", "phase": phase, "commit": "0123abcd" }],
+    }))
+  };
   let closes = [
     (1, close("waiting-batch")),
     (2, close("testing")),
     (
       3,
       closes::of(&json!({
-        "close-phase:first": "waiting-batch", "close-commit:first": "0123abcd",
-        "close-phase:second": "testing", "close-commit:second": "4567cdef",
+        "closeRecord": [
+          { "repository": "first", "phase": "waiting-batch", "commit": "0123abcd" },
+          { "repository": "second", "phase": "testing", "commit": "4567cdef" },
+        ],
       })),
     ),
   ]

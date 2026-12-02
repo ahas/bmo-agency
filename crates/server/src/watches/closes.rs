@@ -45,15 +45,16 @@ impl Close {
     self.phase == TESTING
   }
 
+  /// Whether this close's commit has merged and waits for its repository's deployment, whatever its entry names.
+  pub fn awaits(&self) -> bool {
+    self.phase == WAITING_BATCH
+  }
+
   /// The commit this close merged and that waits for its deployment.
   pub fn waiting(&self) -> Option<&str> {
     (self.phase == WAITING_BATCH).then_some(self.commit.as_deref()).flatten()
   }
 
-  /// The entry as the record reads it back.
-  fn value(&self) -> Value {
-    json!({ "repository": self.repository, "phase": self.phase, "commit": self.commit })
-  }
 }
 
 /// The closes an item's record carries, in its own order.
@@ -70,18 +71,20 @@ pub fn of(item: &Value) -> Vec<Close> {
     .collect()
 }
 
-/// The entry of `closes` that names `repository`.
+/// The entry of `closes` that `repository`'s close is: the entry naming it, or — where the record names no
+/// repository at all — its one unnamed entry, which is a close of a change in one repository that named none.
 pub fn entry<'a>(closes: &'a [Close], repository: &str) -> Option<&'a Close> {
-  closes.iter().find(|close| close.repository.as_deref() == Some(repository))
+  let named = closes.iter().any(|close| close.repository.is_some());
+
+  closes.iter().find(|close| match &close.repository {
+    Some(held) => held == repository,
+    None => !named,
+  })
 }
 
-/// The commit an item's record leaves waiting for `repository`'s deployment: that repository's entry's, or the
-/// one entry of an item that carries no repository's on an item of one repository.
+/// The commit an item's record leaves waiting for `repository`'s deployment.
 pub fn waiting_in<'a>(closes: &'a [Close], repository: &str) -> Option<&'a str> {
-  closes
-    .iter()
-    .find(|close| close.repository.as_deref().is_none_or(|named| named == repository))?
-    .waiting()
+  entry(closes, repository).and_then(Close::waiting)
 }
 
 /// The states of an item not ended, the only ones whose closes still stand.
@@ -105,7 +108,7 @@ pub async fn every_recorded(service: &JobService) -> Result<Vec<Value>, String> 
 
 /// A move of one repository's entry: the phase it moves to, and the commit it stands at where the phase names
 /// one. A phase of `None` takes the entry back.
-pub fn move_of(repository: &str, phase: Option<&str>, commit: Option<&str>) -> Value {
+pub fn move_of(repository: Option<&str>, phase: Option<&str>, commit: Option<&str>) -> Value {
   json!({ "repository": repository, "phase": phase, "commit": commit })
 }
 
@@ -119,7 +122,7 @@ pub async fn permitted(
 ) -> Result<Vec<Close>, String> {
   let asked = json!({
     "closes": permitted.iter().map(|close| move_of(
-      close.repository.as_deref().unwrap_or_default(),
+      close.repository.as_deref(),
       Some(OPEN),
       close.commit.as_deref(),
     )).collect::<Vec<_>>(),
@@ -149,7 +152,7 @@ pub async fn taken_back(
   let asked = json!({
     "closes": repositories
       .iter()
-      .map(|repository| move_of(repository.as_deref().unwrap_or_default(), None, None))
+      .map(|repository| move_of(repository.as_deref(), None, None))
       .collect::<Vec<_>>(),
   });
 

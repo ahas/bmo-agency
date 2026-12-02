@@ -1,9 +1,10 @@
 //! The deploy queue flushed every hour (docs/agent-control.md, 「The deploy queue is flushed every hour」), read on a
 //! clock the test sets: nothing started before the flush minutes have passed since the last flush, and then every
-//! repository with a commit waiting put live at its main's commit, related work still open or not; the minutes the
-//! reader brings setting the pace; a commit its repository's deployment holds waiting no more; a main its last run failed
-//! at left for its mend; a repository nothing here deploys told once for each set of its waiting commits; and a
-//! commit waiting past the stale minutes told once, with why it is not going live.
+//! repository whose close record stands `waiting-batch` put live at its main's commit; the minutes the reader brings
+//! setting the pace; a commit its repository's deployment holds waiting no more; a main its last run failed at left
+//! for its mend; a repository of a change whose one before it is not live yet held for the next pass; a repository
+//! nothing here deploys told once for each set of its waiting commits; and a commit waiting past the stale minutes
+//! told once, with why it is not going live.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -59,14 +60,15 @@ impl Deployments for StandIn {
   }
 }
 
-/// An item whose close in `repository` left `commit` waiting.
+/// An item whose close in `repository` left `commit` waiting for that repository's deployment.
 fn waiting(id: i64, repository: &str, commit: &str) -> Value {
   item(
     id,
     "leased",
-    json!({ "scope": "-700", "labels": {
-      "close-phase": "waiting-batch", "close-commit": commit,
-      format!("close-phase:{repository}"): "waiting-batch", format!("close-commit:{repository}"): commit } }),
+    json!({
+      "scope": "-700",
+      "closeRecord": [{ "repository": repository, "phase": "waiting-batch", "commit": commit }],
+    }),
   )
 }
 

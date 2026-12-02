@@ -431,8 +431,7 @@ async fn work_order(ground: &Ground, service: &JobService, id: i64, item: i64) -
 }
 
 // Whether the item's work order has finished: its standing state is `done`, so every stage the plan
-// holds has been taken and no stage turn has anything left to work on. While the order stands `running`
-// the stages go on however a stage's close waits (`close-phase`), and a read that fails says it is not
+// holds has been taken and no stage turn has anything left to work on. A read that fails says it is not
 // finished, so a service that is quiet stops no stage (docs/job-review.md, Stages).
 async fn order_finished(vars: &BTreeMap<String, String>, item: i64) -> bool {
   let Some(service) = service_of(vars) else { return false };
@@ -1251,7 +1250,7 @@ async fn passed(
 
       turn_out(ground.clone(), sessions, id, &standing, FINAL, JOB_REVIEW.final_turn.clone()).await
     }
-    Some(stage) => {
+    Some(_) => {
       // A job of one stage reaches its close with its one stage passed, and ends once the close's report
       // passed (docs/job-review.md, 「The close's turn」).
       if close_turned(ground.clone(), sessions.clone(), id, &mut standing).await? {
@@ -1353,9 +1352,7 @@ async fn waiting_lived(
   standing.stage = Some(live);
   standing.round = 1;
 
-  live_turn(ground, sessions, id, standing)
-    .await
-    .map(|handed| handed.then_some(true).unwrap_or(true))
+  live_turn(ground, sessions, id, standing).await.map(|()| true)
 }
 
 /// Hands over the stage that works on the live system, said to be the review's own turn and told that the
@@ -1365,7 +1362,7 @@ async fn live_turn(
   sessions: Option<crate::herdr_backend::Shared>,
   id: i64,
   standing: &mut Standing,
-) -> Result<bool, Refused> {
+) -> Result<(), Refused> {
   let stage = standing.stage.unwrap_or_default();
   let words = fill_marks(
     &JOB_REVIEW.live_turn,
@@ -1384,9 +1381,15 @@ async fn live_turn(
   .await?;
   standing.waits = None;
   task_moved(ground.vars(), standing.item, stage, "current").await;
-  turn_out(ground, sessions, id, standing, WORK, words).await;
 
-  Ok(true)
+  if let Err(why) = turn_out(ground.clone(), sessions, id, standing, WORK, words).await {
+    eprintln!("job {id}: the live stage's turn was not carried to its seat: {}", why.error);
+    // The stage stands owed again: the pass that reads the waiting reviews hands it once the seat takes it.
+    standing.waits = Some(WAIT_LIVE.to_owned());
+    stands_waiting(&ground.db, id, WAIT_LIVE).await?;
+  }
+
+  Ok(())
 }
 
 /// The examination reached the close: the commits the job holds outside their main branches are permitted one
@@ -1439,8 +1442,18 @@ async fn close_turned(
     vec![id.into()],
   )
   .await?;
+
+  if let Err(why) = turn_out(ground.clone(), sessions, id, standing, CLOSE, words).await {
+    eprintln!("job {id}: the close's turn was not carried to its seat: {}", why.error);
+    // The permission stands, so the close turn is owed again: the pass that reads the waiting reviews hands it.
+    standing.turn = None;
+    standing.waits = Some(WAIT_CLOSE.to_owned());
+    stands_waiting(&ground.db, id, WAIT_CLOSE).await?;
+
+    return Ok(true);
+  }
+
   println!("job {id}: the review permitted {listed} to merge and handed the close over");
-  turn_out(ground, sessions, id, standing, CLOSE, words).await;
 
   Ok(true)
 }
@@ -1490,19 +1503,15 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backe
           eprintln!("job {id}: its close turn was not handed over: {}", why.error);
         }
       }
-      Some(WAIT_LIVE) => {
-        let live = standing.stage.unwrap_or_default();
-
-        match standing_record(ground.vars(), standing.item).await {
-          Ok(closes) if closes.is_empty() => {
-            if let Err(why) = live_turn(ground.clone(), sessions.clone(), id, &mut standing).await {
-              eprintln!("job {id}: its live stage was not handed over: {}", why.error);
-            }
+      Some(WAIT_LIVE) => match standing_record(ground.vars(), standing.item).await {
+        Ok(closes) if closes.is_empty() => {
+          if let Err(why) = live_turn(ground.clone(), sessions.clone(), id, &mut standing).await {
+            eprintln!("job {id}: its live stage was not handed over: {}", why.error);
           }
-          Ok(_) => {}
-          Err(why) => eprintln!("job {id}: its item's record of closes was not read: {why}"),
         }
-      }
+        Ok(_) => {}
+        Err(why) => eprintln!("job {id}: its item's record of closes was not read: {why}"),
+      },
       _ => {}
     }
   }

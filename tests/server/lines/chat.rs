@@ -394,7 +394,8 @@ fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
   // tool; a batch that fails comes back to the item whose commit broke it.
   let rules = std::fs::read_to_string(trees.join("prompts/agents/worker/standing-rules.md")).unwrap();
 
-  assert!(rules.contains("A job never deploys, and ends at the merge."));
+  assert!(rules.contains("Nothing a job wrote reaches main before its review examined it."));
+  assert!(rules.contains("A job never deploys."));
   assert!(rules.contains("that item comes back to be mended"));
 }
 

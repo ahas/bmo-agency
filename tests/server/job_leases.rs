@@ -431,7 +431,7 @@ async fn an_ended_job_s_item_whose_commit_waits_for_its_deployment_is_never_told
 
   {
     let mut held = peers.lock().unwrap();
-    let labels = json!({ "labels": { "close-phase": "waiting-batch", "close-commit": "c1" } });
+    let labels = json!({ "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "c1" }] });
 
     held.items.insert(105, item(105, "leased", labels));
     held.leases = [15].into();

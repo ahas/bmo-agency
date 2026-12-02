@@ -424,7 +424,7 @@ async fn a_stage_passed_after_the_close_merged_hands_the_next_stage_over_rather_
   // the batch deployment.
   peers.lock().unwrap().items.insert(
     67,
-    item(67, "leased", json!({ "roomId": -5, "labels": { "close-phase": "waiting-batch" } })),
+    item(67, "leased", json!({ "roomId": -5, "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": null }] })), 
   );
   running(
     &scratch,

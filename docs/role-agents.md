@@ -391,19 +391,20 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   read every few seconds (`policy/machine-turn.toml`): the runs resting on their own background work, as each
   round's watch names them, and the runs whose every open call is a shell command, as the turn's watch reads
   its open calls off the turn's record, a picked-up turn's included. A merged close is read at the same beat
-  off the job service's items carrying the label `close-phase`, under a close in any repository, and a reading
+  off the job service's items whose record of closes stands at `waiting-batch` in any repository, and a reading
   of them that fails marks no job merged. Each job's mark is kept on its row until the next reading, and every
   turn of a mark is told in one line of the service's log, naming the job, its item, its run and the part of
   the reading that holds it, so the journal alone answers why an agent stood free or busy at a moment. A job
   no reading names is at work, and a job that is not running is never marked.
-- **An item carries a pair of labels for each repository its work was closed in** (the job service's
-  `docs/cli.md`, 「`bmo-job job close`」): `close-phase:<repository>`, which the close writes `testing` while it
-  checks and `waiting-batch` once its commit is merged and waits for that repository's batch deployment, and
-  `close-commit:<repository>`, that commit. The repository is the name its testbed declaration gives. The pair
-  `close-phase` and `close-commit` with no repository sums them up, and is read alone only on an item that
-  carries no repository's pair, where `waiting-live` stands for a commit an older close left. A pair reading
-  `waiting-batch` or `waiting-live` marks its job merged, and one reading `testing` keeps it unmarked whatever
-  the others read; the close itself, while it runs, is a shell command of the job's turn and is read as one.
+- **An item carries the record of its closes** (the job service's `docs/api.md`, 「Where its closes stand」): one
+  entry per repository its work was closed in, each `repository`, `phase` and `commit`, in the order the change
+  goes live, the repository the name its testbed declaration gives and none for a change closed in one repository
+  that named none. Its phases are `open`, the commit the examination permitted to merge, `testing`, a close under
+  way with its checks, and `waiting-batch`, a commit on that repository's main waiting for that repository's
+  batch deployment; an entry reaches `waiting-batch` only through the `open` the review wrote, so the record is
+  its own proof that what merged was examined. An entry reading `waiting-batch` marks its job merged, and one
+  reading `testing` keeps it unmarked whatever the others read; the close itself, while it runs, is a shell
+  command of the job's turn and is read as one.
 
 ## Changing the agents
 
