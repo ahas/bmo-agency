@@ -31,6 +31,7 @@ use crate::control::Front;
 use crate::job_notices;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::queue::orderer::JobService;
+use crate::queue::settings;
 use crate::role_agents::RoleAgent;
 use crate::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL};
 
@@ -65,6 +66,11 @@ pub const CODE_ROOM: &str = "machine-room-held";
 pub const CODE_CHECKOUT: &str = "checkout-held";
 /// The answer `start` stands kept and is carried out on the take's own next look.
 pub const CODE_KEPT: &str = "start-kept";
+/// A look at the take could not work this item at all, so the queue says nothing else about it until a look can
+/// (docs/agent-control.md, 「A take that cannot work an item says so」). A screen has fixed words for this code.
+pub const CODE_FAILED: &str = "take-failed";
+/// The settings key prefix each failed item's sentence is kept under, by its number.
+pub const FAILED_PREFIX: &str = "queue_take_failed:";
 /// The state an ask whose `start` answer waits for the machine's room or a free checkout stands in.
 pub const PENDING: &str = "pending";
 
@@ -520,6 +526,8 @@ pub async fn pass(
   let asking: BTreeSet<&str> = asks.iter().map(|ask| ask.agent.as_str()).collect();
   let mut kept: Vec<Ask> = Vec::new();
 
+  let mut failed: BTreeMap<i64, String> = BTreeMap::new();
+
   for ask in &asks {
     let item = items.get(&ask.item).copied();
     let seat = seats.get(ask.agent.as_str()).copied();
@@ -532,58 +540,80 @@ pub async fn pass(
         || seat.is_some_and(|seat| seat.rest || !seat.enabled));
 
     if !moved && !gone && !lapsed {
-      match ask.state.as_str() {
-        PENDING => kept.push(ask.clone()),
-        "open" if now - ask.told_at >= QUEUE_IDLE.ask_again_seconds.saturating_mul(1000) => {
-          tell(db, vars, &service, ask, seat, item).await?;
-        }
-        _ => {}
+      if ask.state == PENDING {
+        kept.push(ask.clone());
+      } else if ask.state == "open"
+        && now - ask.told_at >= QUEUE_IDLE.ask_again_seconds.saturating_mul(1000)
+        && let Err(why) = tell(db, vars, &service, ask, seat, item).await
+      {
+        eprintln!("queue: item #{} was not asked about again: {why}", ask.item);
+        failed.insert(ask.item, format!("its ask would not be told again: {why}"));
       }
 
       continue;
     }
 
-    withdraw(
-      db,
-      vars,
-      &service,
-      ask,
-      if ask.state == PENDING {
-        "the item changed, was taken or was put on hold, or the seat rests, is gone or has moved, so its kept \
-         answer is asked about again"
-      } else {
-        "the item was taken, changed state or was put on hold, or the seat moved"
-      },
-    )
-    .await?;
-    held.remove(&ask.item);
+    let said = if ask.state == PENDING {
+      "the item changed, was taken or was put on hold, or the seat rests, is gone or has moved, so its kept \
+       answer is asked about again"
+    } else {
+      "the item was taken, changed state or was put on hold, or the seat moved"
+    };
+
+    match withdraw(db, vars, &service, ask, said).await {
+      Ok(()) => {
+        held.remove(&ask.item);
+      }
+      // This ask could not be taken back. The next look tries again, and the item says so on its row meanwhile;
+      // no other item waits on it.
+      Err(why) => {
+        eprintln!("queue: item #{}'s ask was not taken back: {why}", ask.item);
+        failed.insert(ask.item, format!("its ask would not be taken back: {why}"));
+      }
+    }
   }
 
   for ask in &kept {
-    carried_out(db, vars, front, &service, ask, standing, now).await?;
+    if let Err(why) = carried_out(db, vars, front, &service, ask, standing, now).await {
+      eprintln!("queue: the answer kept for item #{} did not go out: {why}", ask.item);
+      failed.insert(ask.item, format!("its kept answer would not go out: {why}"));
+    }
   }
 
-  for id in ends_over(db, &service, standing, now).await? {
+  let (ended, ends) = ends_over(db, &service, standing, now).await;
+
+  for id in ended {
     println!("queue: item #{id} has waited for what its answer named, and is asked about again");
   }
 
-  if Receiver::of(vars).is_none() {
-    return Ok(());
+  failed.extend(ends);
+
+  if Receiver::of(vars).is_some() {
+    for agent in standing.agents.iter().filter(|agent| may_ask(standing, agent)) {
+      if asking.contains(agent.name.as_str()) {
+        continue;
+      }
+
+      let Some(item) = top_item(standing, agent, &standing.open, &held) else { continue };
+
+      match asked(db, vars, &service, agent, item, now).await {
+        Ok(ask) => {
+          held.insert(ask.item, ask);
+        }
+        // One seat that could not put its ask holds nothing up: the next seat asks, and the item says on its own
+        // row that the queue could not work it.
+        Err(why) => {
+          eprintln!("queue: the seat {} did not ask for item #{}: {why}", agent.name, item.id);
+          failed.insert(item.id, format!("its ask would not be put: {why}"));
+        }
+      }
+    }
   }
 
-  for agent in standing.agents.iter().filter(|agent| may_ask(standing, agent)) {
-    if asking.contains(agent.name.as_str()) {
-      continue;
-    }
-
-    let Some(item) = top_item(standing, agent, &standing.open, &held) else { continue };
-
-    match asked(db, vars, &service, agent, item, now).await {
-      Ok(ask) => {
-        held.insert(ask.item, ask);
-      }
-      Err(why) => eprintln!("queue: the seat {} did not ask for item #{}: {why}", agent.name, item.id),
-    }
+  // What this look could not work is kept whole, so the minute pass reads it back onto each item's row and lets
+  // go of it the moment a look works the item again.
+  if let Err(why) = kept_failures(db, &failed).await {
+    return Err(format!("what the take could not work was not kept: {why}"));
   }
 
   Ok(())
@@ -949,7 +979,9 @@ async fn waited(
       return refused(db, vars, service, ask, &said, now).await;
     }
 
-    if wait_come(db, service, part, now).await? {
+    // The wait has not been given yet, so what has come at all has come already: this look reads the
+    // named item's whole past, while the standing's look reads only what ends after the wait was given.
+    if wait_come(db, service, part, 0, now).await? {
       let said = format!("the answer named {}, which has already come", part.said());
 
       return refused(db, vars, service, ask, &said, now).await;
@@ -977,7 +1009,7 @@ async fn waited(
   }
 
   service
-    .merge_labels(ask.item, &json!({ WAITING_WHY_LABEL: why, WAITING_FOR_LABEL: kept(&named) }))
+    .merge_labels(&[ask.item], &json!({ WAITING_WHY_LABEL: why, WAITING_FOR_LABEL: kept(&named) }))
     .await?;
   carried(db, ask.id, outcome::WAITING, Some(&why), now).await.map_err(|why| why.detail)?;
   println!("queue: item #{} waits, on the supervisor's answer: {why}", ask.item);
@@ -1034,6 +1066,7 @@ async fn wait_come(
   db: &DatabaseConnection,
   service: &JobService,
   part: &Wait,
+  since: i64,
   now: i64,
 ) -> Result<bool, String> {
   match part {
@@ -1054,7 +1087,7 @@ async fn wait_come(
     Wait::ItemEnd(id) => Ok(match service.item(*id).await?.as_ref() {
       None => true,
       Some(item) if ended(item) => true,
-      Some(_) => job_ended(db, *id).await?,
+      Some(_) => job_ended(db, *id, since).await?,
     }),
     Wait::ItemDeploy(id) => {
       let Some(item) = service.item(*id).await? else { return Ok(true) };
@@ -1071,19 +1104,27 @@ fn ended(item: &Value) -> bool {
   matches!(item["state"].as_str(), Some("done") | Some("dropped") | Some("merged"))
 }
 
-/// Whether a job of the item has ended: the other way its `end` comes, whichever of the two comes first.
-async fn job_ended(db: &DatabaseConnection, item: i64) -> Result<bool, String> {
+/// Whether the item's work is over the other way its `end` comes: a job of it ended at or after `since`, the
+/// moment its wait was given, and no job of it stands open. A job that ended before the wait is no end of work
+/// nobody had yet asked anybody to wait for, and a job still open is no end at all however many of its item's
+/// earlier runs closed — a job handed to another session or relaunched goes on working, and a wait for the item's
+/// work waits with it.
+async fn job_ended(db: &DatabaseConnection, item: i64, since: i64) -> Result<bool, String> {
   Ok(
     one(
       db,
-      r#"SELECT count(*) AS "count" FROM "jobs" WHERE "item_id" = $1 AND "state" IN ('ended', 'stopped')"#,
-      vec![item.into()],
+      r#"SELECT
+           count(*) FILTER (WHERE "state" NOT IN ('ended', 'stopped')) AS "open",
+           count(*) FILTER (WHERE "state" IN ('ended', 'stopped') AND "ended_at" >= $2) AS "closed"
+         FROM "jobs" WHERE "item_id" = $1"#,
+      vec![item.into(), since.into()],
     )
     .await
     .map_err(|why| why.detail)?
-    .and_then(|row| row.try_get::<i64>("", "count").ok())
-    .unwrap_or_default()
-      > 0,
+    .is_some_and(|row| {
+      row.try_get::<i64>("", "open").unwrap_or(1) == 0
+        && row.try_get::<i64>("", "closed").unwrap_or_default() > 0
+    }),
   )
 }
 
@@ -1095,42 +1136,121 @@ fn awaiting_deploy(item: &Value) -> bool {
 /// The waits that have come to an end, their two labels taken off their items: an item every named thing has come
 /// for, or one whose wait named nothing and has seen a job of its repository or of the seat its `agent` label
 /// names end since the item last changed. A `waiting-why` written by hand with nothing named reads the same way.
+/// One item the service would not answer for is left standing with the sentence of why under its number and the
+/// rest go on: a queue that cannot work one item still works every other, and the failed one says so on its own
+/// row (docs/agent-control.md, 「A take that cannot work an item says so」).
 async fn ends_over(
   db: &DatabaseConnection,
   service: &JobService,
   standing: &Standing,
   now: i64,
-) -> Result<Vec<i64>, String> {
-  let mut ended = Vec::new();
+) -> (Vec<i64>, BTreeMap<i64, String>) {
+  let mut over = Vec::new();
+  let mut failed = BTreeMap::new();
 
   for item in standing.open.iter().filter(|item| item.waiting_why.is_some()) {
-    let over = match item.waiting_for.is_empty() {
-      true => running(db, item.assignee.as_deref(), item.agent.as_deref(), Some(item.changed_at)).await?,
-      false => {
-        let mut left = false;
-
-        for part in &item.waiting_for {
-          if !wait_come(db, service, part, now).await? {
-            left = true;
-            break;
-          }
-        }
-
-        !left
-      }
+    let comes = match item.waiting_for.is_empty() {
+      true => running(db, item.assignee.as_deref(), item.agent.as_deref(), Some(item.changed_at))
+        .await
+        .map_err(|why| format!("its wait could not be read: {why}")),
+      false => named_over(db, service, item, now)
+        .await
+        .map_err(|why| format!("its wait could not be read: {why}")),
     };
 
-    if !over {
-      continue;
-    }
+    match comes {
+      Ok(false) => {}
+      Ok(true) => {
+        let cleared = service
+          .merge_labels(
+            &[item.id],
+            &json!({ WAITING_WHY_LABEL: Value::Null, WAITING_FOR_LABEL: Value::Null }),
+          )
+          .await;
 
-    service
-      .merge_labels(item.id, &json!({ WAITING_WHY_LABEL: Value::Null, WAITING_FOR_LABEL: Value::Null }))
-      .await?;
-    ended.push(item.id);
+        match cleared {
+          Ok(()) => over.push(item.id),
+          Err(why) => {
+            failed.insert(item.id, format!("its wait would not come off the item: {why}"));
+          }
+        }
+      }
+      Err(why) => {
+        failed.insert(item.id, why);
+      }
+    }
   }
 
-  Ok(ended)
+  (over, failed)
+}
+
+/// Whether every thing one item's answer named has come. Its wait was given when its `waiting-why` label went onto
+/// it, which was the item's last change then, so that is the moment its own jobs are read from.
+async fn named_over(
+  db: &DatabaseConnection,
+  service: &JobService,
+  item: &Open,
+  now: i64,
+) -> Result<bool, String> {
+  for part in &item.waiting_for {
+    if !wait_come(db, service, part, item.changed_at, now).await? {
+      return Ok(false);
+    }
+  }
+
+  Ok(true)
+}
+
+/// Which items the take's last look could not work, by their numbers, and what it said of each: the minute pass
+/// reads this for the standing, so a failure stands on the item's row until a look works the item again.
+pub async fn failures(db: &DatabaseConnection) -> Result<BTreeMap<i64, String>, String> {
+  let mut held = BTreeMap::new();
+
+  for number in settings::numbered(db, FAILED_PREFIX).await.map_err(|why| why.detail)? {
+    let key = format!("{FAILED_PREFIX}{number}");
+
+    if let Some(said) = settings::get(db, &key).await.map_err(|why| why.detail)? {
+      held.insert(number, said);
+    }
+  }
+
+  Ok(held)
+}
+
+/// The failures of this look kept whole: each new one written, each the look worked over let go.
+async fn kept_failures(db: &DatabaseConnection, failed: &BTreeMap<i64, String>) -> Result<(), String> {
+  for number in settings::numbered(db, FAILED_PREFIX).await.map_err(|why| why.detail)? {
+    if !failed.contains_key(&number) {
+      settings::forget(db, &format!("{FAILED_PREFIX}{number}"))
+        .await
+        .map_err(|why| why.detail)?;
+    }
+  }
+
+  for (number, said) in failed {
+    settings::set(db, &format!("{FAILED_PREFIX}{number}"), said)
+      .await
+      .map_err(|why| why.detail)?;
+  }
+
+  Ok(())
+}
+
+/// The answer that could not be carried out kept as its item's failure, so the item says so on its row and the
+/// next look takes it up again. An answer comes on an event, outside any look's own set of items, so it is added
+/// to what stands rather than written over it (docs/agent-control.md, 「A take that cannot work an item says so」).
+pub async fn answer_failed(db: &DatabaseConnection, question: i64, why: &str) -> Result<(), String> {
+  let Some(ask) = by_question(db, question).await.map_err(|fault| fault.detail)? else {
+    return Ok(());
+  };
+
+  settings::set(
+    db,
+    &format!("{FAILED_PREFIX}{}", ask.item),
+    &format!("its answer would not be carried out: {why}"),
+  )
+  .await
+  .map_err(|fault| fault.detail)
 }
 
 /// Whether a job of the item's repository, or of `seat`, runs now — or, where `since` names a moment, ended at or

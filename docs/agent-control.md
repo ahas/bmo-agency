@@ -3682,7 +3682,12 @@ them run a browser, and whose a place is.
   item's end, `#<number>:deploy` for its going live, `@<seat>` for that seat freeing, and epoch milliseconds for
   a moment. Several named means all of them. Where nothing is named, the wait ends when a job of the item's
   repository, or of the seat its `agent` label names, ends. An item's end is its standing `done`, `dropped` or
-  `merged`, or a job of it having ended, whichever comes first; its going live is its commit no longer waiting for
+  `merged`, or its work being over the other way: no job of it stands open and one of them ended at or after the
+  moment the wait was given, whichever of the two comes first. A job of it that ended before the wait was given is
+  no end of work nobody had yet asked anybody to wait for, and a job of it still open is no end at all however many
+  of its earlier runs closed — a job handed to another session or relaunched is that work going on, and the wait
+  waits with it. The answer's own look reads the whole past instead, for it asks whether the thing has already come
+  before the wait is given at all. An item's going live is its commit no longer waiting for
   its repository's batch deployment. Until every part has come no seat asks about the item, so one answer spares
   the same question from every seat; the moment they have come the agency takes both labels off and the item is
   asked about again in its place in the order. A `waiting-why` written by hand with no `waiting-for` is read as a
@@ -3717,6 +3722,32 @@ them run a browser, and whose a place is.
   hold, or where its seat rests, is switched off, has gone or has moved to another place. A lapse takes the ask
   back without touching the question the supervisor already answered; the seat asks on its next look, in the
   queue's order.
+
+### A take that cannot work an item says so
+
+- **One look works each item on its own.** A look that cannot work one item — the job service would not answer for
+  it, an ask would not be put or taken back, a kept answer would not go out — leaves that item as it stands and
+  goes on with every other item and seat. Nothing waits behind a failure, and no seat is held from asking because
+  another item is stuck.
+- **The failure is the item's reason until a look works it.** Each look writes whole, as the settings rows
+  `queue_take_failed:<item>` (`docs/store.md`), which items it could not work and the sentence of why; the minute
+  pass reads those rows back into the queue's standing, and an item standing so says so on its row under the code
+  `take-failed` (`docs/api.md`, 「queue」), before any other reason of its own — until a look works the item, when
+  the row is let go. An item whose wait could not be taken off keeps its wait and its reason, so the queue is never
+  silent about work it has stopped launching.
+- **A take that cannot work its items is never only a line in a log.** While any item stands so, the owner's
+  private room is told one instruction, `queue-take-failed`, naming each item with the sentence and the next step,
+  kept while any stands so, owed again when the set of items changes, and withdrawn once none does. The one who can
+  mend what the service refused is told, not the log.
+- **Labels are merged on one road.** Every part of an item's labels agency writes — the `waiting-why` and
+  `waiting-for` a `wait` answer leaves on an item, and those two taken off again once the wait fills — goes through
+  one function, the job service's `PATCH /items`, which takes `ids` and a merge of `labels`: a key given a
+  value is set, a key given null comes off, every other label stands, and the 200 answer carries each item it would
+  not change under `refused`, which is read as the failure it is. `PATCH /items/{itemId}` is never that road: it
+  takes `labels` as the whole set of them and their values as text, so a merge sent there is answered 400 where it
+  names a null and wipes every label it does not name where it does not (bmo-job's `docs/api.md`, 「items」).
+- **The change that reads the queue whole goes on.** Where the standing itself cannot be read, the look ends and
+  the next one tries again; the failure of one item is never the reason the queue stops looking.
 
 ### An agent that cannot be used now
 
@@ -3989,6 +4020,7 @@ view and a person's room may not mend it alone.
 | An open item told as waiting on its paused queue whose queue gives leases again | the orderer | instruction, from the minute pass | `item-queue-resumed:<item>`, `item-queue-resumed:#<item>` |
 | An open item with candidates and no room for `room_wait_seconds` (「A waiting item that has candidates and no room is told to its orderer」) | the orderer | instruction, from the minute pass, once for each reason | `item-waits-for-room:<item>`, `item-waits-for-room:#<item>` |
 | Free agents that can be used and could take no open item for `unused_seconds` (「An idle agent with nothing to take is told to the owner」) | the owner's private room | instruction, kept while any stands so, owed again where the set changes | `agents-unused` |
+| Items the ordered take could not work (「A take that cannot work an item says so」) | the owner's private room | instruction, kept while any stands so, owed again where the set of items changes, withdrawn once none does | `queue-take-failed` |
 | An item held, dropped or merged, or its lease taken by another holder, while a job of agency's runs on it | the orderer; for a merge, the carrying item's orderer too where that is another room | instruction, from the lease pass | `item-moved-under-job:<item>`, `item-moved-under-job:#<item>` |
 | An item moved to `done` by a caller other than its orderer | the orderer | instruction, from the events | `item-closed:<item>`, `item-closed:#<item>` |
 | A job's close that merged its commit, its item carrying a pair `close-phase:<repository>` `waiting-batch` with `close-commit:<repository>` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), or, on an item that carries no repository's pair, `close-phase` `waiting-batch` (or an older close's `waiting-live`) with `close-commit` — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told once for each set of waiting commits and kept until no pair of the item waits, then withdrawn, whether or not a job of agency's still runs on it; another item's change, a restart or a later event of the item naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |

@@ -15,6 +15,9 @@ use crate::job_end::{address, token};
 /// The label naming the item whose job raised an item, by its number.
 pub const RAISED_BY: &str = "raised-by";
 
+/// The service's list of items, the one road that changes several at once and merges their labels.
+const LIST_PATH: &str = "/items";
+
 /// Whom a change of an item is told to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Orderer {
@@ -120,16 +123,37 @@ impl JobService {
     answer.json().await.map_err(|why| why.to_string())
   }
 
-  /// One item's labels merged: a key given a value set to it, one given null taken off, every other standing
-  /// (the job service's docs/api.md, `PATCH /items/{itemId}`).
-  pub async fn merge_labels(&self, id: i64, labels: &Value) -> Result<(), String> {
-    self.change_item(id, &serde_json::json!({ "labels": labels })).await
+  /// These items' labels merged at once: a key given a value set to it, one given null taken off, every other
+  /// key standing. The merge is the list route's alone: `PATCH /items/{itemId}` takes `labels` as the whole set
+  /// of labels and its values as text, so a merge sent there is answered 400 where it names a null and would
+  /// take off every label it does not name where it does not, and the answer's 200 carries each item it would
+  /// not change under `refused`, which is read beside the status (the job service's docs/api.md, `PATCH /items`).
+  pub async fn merge_labels(&self, ids: &[i64], labels: &Value) -> Result<(), String> {
+    let answer = self.patched(LIST_PATH, &serde_json::json!({ "ids": ids, "labels": labels })).await?;
+
+    // The list route changes every item it can and answers the rest under `refused`, all of it at 200, so the
+    // body is read as well as the status: a refusal is the failure of this call, not a silence.
+    match answer["refused"].as_array().and_then(|held| held.first()) {
+      Some(one) => Err(format!(
+        "the job service refused item #{}: {} {}",
+        one["itemId"].as_i64().unwrap_or_default(),
+        one["code"].as_str().unwrap_or_default(),
+        one["error"].as_str().unwrap_or_default()
+      )),
+      None => Ok(()),
+    }
   }
 
   /// One item changed as a merge patch, the fields `change` names (the job service's docs/api.md, `PATCH
-  /// /items/{itemId}`).
+  /// /items/{itemId}`). Its `labels` are the whole set of labels, not a merge: labels are merged with
+  /// `merge_labels` alone.
   pub async fn change_item(&self, id: i64, change: &Value) -> Result<(), String> {
-    let path = format!("/items/{id}");
+    self.patched(&format!("/items/{id}"), change).await.map(|_| ())
+  }
+
+  /// One change sent to the service at `path`, its answer's body: an answer that is no success is the failure,
+  /// named by the path it was given to.
+  async fn patched(&self, path: &str, change: &Value) -> Result<Value, String> {
     let answer = crate::transport_road::client(&self.url)
       .patch(format!("{}{path}", self.url))
       .bearer_auth(&self.token)
@@ -142,7 +166,7 @@ impl JobService {
       return Err(format!("the job service answered {} to {path}", answer.status().as_u16()));
     }
 
-    Ok(())
+    answer.json().await.map_err(|why| why.to_string())
   }
 
   /// Every page of a list of the service's at `path` with `query`, past `after` while it says more stand.

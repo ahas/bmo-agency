@@ -21,6 +21,10 @@ pub struct QueueIdle {
   pub agents_unused_order: String,
   /// One agent with nothing to take: `{agent}`, `{role}`, `{provider}`, `{model}` and `{minutes}`.
   pub agents_unused_agent: String,
+  /// What the owner is told of a take that cannot work its items: `{items}`, each as `take_failed_item` gives it.
+  pub take_failed_order: String,
+  /// One item the take could not work: `{item}` and `{why}`.
+  pub take_failed_item: String,
   /// How long an open item with candidates stands under the same reason that none can take it now before its
   /// orderer is told, in seconds.
   pub room_wait_seconds: i64,

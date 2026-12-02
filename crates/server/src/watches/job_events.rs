@@ -430,6 +430,12 @@ async fn told(
       .await
       {
         eprintln!("queue: the answer to question #{question} was not carried out: {why}");
+
+        // The item the answer was for says so on its row: an answer that could not be carried out is never only a
+        // line in a log (docs/agent-control.md, 「A take that cannot work an item says so」).
+        if let Err(kept) = crate::queue::take::answer_failed(db, question, &why).await {
+          eprintln!("queue: what the answer could not do was not kept: {kept}");
+        }
       }
 
       crate::job_review::ruled(db, vars, data).await;

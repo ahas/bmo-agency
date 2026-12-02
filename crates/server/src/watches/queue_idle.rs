@@ -51,6 +51,8 @@ pub const WAIT_TOLD_PREFIX: &str = "queue_wait_told:";
 pub const UNUSED_SEEN_PREFIX: &str = "queue_agent_unused:";
 /// The key the owner's notice of the agents with nothing to take is owed under.
 pub const UNUSED_OWED: &str = "agents-unused";
+/// The key the owner's notice of a take that cannot work its items is owed under.
+pub const TAKE_FAILED_OWED: &str = "queue-take-failed";
 /// The settings rows, one an item by its number, of the kind of reason its orderer was told it waits for room under.
 pub const ROOM_TOLD_PREFIX: &str = "queue_room_told:";
 
@@ -159,6 +161,10 @@ pub struct Standing {
   /// The ask standing open on each item, by its number (docs/agent-control.md, 「A free seat asks for the top
   /// item of its place」).
   pub asks: BTreeMap<i64, crate::queue::take::Ask>,
+  /// Why the ordered take could not work each item it tried, by the item's number: the look that failed wrote it,
+  /// this look reads it back, and it stands on the item's row until a look works the item again
+  /// (docs/agent-control.md, 「A take that cannot work an item says so」).
+  pub failed: BTreeMap<i64, String>,
   /// Why a launch stands held for the machine's room, each reason with its figure; empty where the machine has
   /// room. While it is not, no seat asks for an item and no kept answer is carried out
   /// (docs/agent-control.md, 「A launch waits for room」).
@@ -637,6 +643,55 @@ pub async fn tell_unused(
   Ok(())
 }
 
+/// The items the ordered take could not work, told to the owner's private room as one instruction kept while any
+/// stands so and owed again when the set of them changes (docs/agent-control.md, 「A take that cannot work an item
+/// says so」). A queue that cannot work an item asks nothing about it, never clears the wait written on it and
+/// launches nothing of it, so this is never only a line in a log.
+pub async fn tell_take_failures(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  standing: &Standing,
+) -> Result<(), String> {
+  if Receiver::of(vars).is_none() {
+    return Ok(());
+  }
+
+  let owed = outbox::owed(db, TAKE_FAILED_OWED).await?.remove("");
+  let failed: Vec<(&i64, &String)> = standing.failed.iter().collect();
+
+  if failed.is_empty() {
+    if let Some(owed) = owed {
+      outbox::let_go_as_read(db, vars, TAKE_FAILED_OWED, &owed).await?;
+    }
+
+    return Ok(());
+  }
+
+  let mark: Vec<String> = failed.iter().map(|(id, _)| id.to_string()).collect();
+  let mark = mark.join(",");
+
+  if owed.is_some_and(|owed| owed.mark == mark) {
+    return Ok(());
+  }
+
+  let listed: Vec<String> = failed
+    .iter()
+    .map(|(id, why)| fill_marks(&QUEUE_IDLE.take_failed_item, &[("item", &id.to_string()), ("why", why)]))
+    .collect();
+  let order = fill_marks(&QUEUE_IDLE.take_failed_order, &[("items", &listed.join("\n"))]);
+  let body = crate::watches::availability::owner_instruction(
+    TAKE_FAILED_OWED,
+    TAKE_FAILED_OWED,
+    format!("{} items the queue could not work", failed.len()),
+    order,
+  );
+
+  outbox::owe(db, vars, Notice::instruction(body, Keep::Kept).marked(mark.clone())).await?;
+  println!("queue: the take cannot work items {mark}, owed to the owner");
+
+  Ok(())
+}
+
 /// Each open item agents could take and none can now, standing under that same reason for `room_wait_seconds`,
 /// told to its orderer once for that kind of reason (docs/agent-control.md, 「A waiting item that has candidates and
 /// no room is told to its orderer」); the mark let go once the item stands under no such reason. `since` holds since
@@ -1038,6 +1093,7 @@ pub async fn held(
       .collect(),
   };
   Ok(Standing {
+    failed: BTreeMap::new(),
     open,
     paused,
     free,
@@ -1314,6 +1370,13 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
   let why = &JOB_NOTICES.catalogue.why;
   let assignee = item.assignee.clone().unwrap_or_else(|| JOB_NOTICES.any_worker.clone());
 
+  // A look that could not work this item says so before anything else does: the queue's own road for the item is
+  // broken, and no other reason on its line is worth reading until that is mended
+  // (docs/agent-control.md, 「A take that cannot work an item says so」).
+  if let Some(said) = standing.failed.get(&item.id) {
+    return Why::system(crate::queue::take::CODE_FAILED, said.clone());
+  }
+
   // What the take holds the item for: the seat's open ask, the answer that could not be carried out, or the
   // `wait` answer its orderer or the supervisor gave it. The wait's own sentence is worded as the catalogue words
   // an orderer's wait; the other two say themselves.
@@ -1539,6 +1602,13 @@ pub async fn pass(
     eprintln!("queue: the standing asks were not read: {}", why.detail);
     BTreeMap::new()
   });
+  // What the take's own look could not work, kept since then: each such item says that on its row, and none of
+  // the queue's other reasons is worth reading over it (docs/agent-control.md, 「A take that cannot work an item
+  // says so」).
+  standing.failed = crate::queue::take::failures(db).await.unwrap_or_else(|why| {
+    eprintln!("queue: what the take could not work was not read: {why}");
+    BTreeMap::new()
+  });
 
   crate::job_notices::read_catalogue_settings(db).await;
   crate::job_notices::hold_catalogue(now, catalogue(&standing, now));
@@ -1557,6 +1627,10 @@ pub async fn pass(
 
   if let Err(why) = tell_unused(db, vars, &standing, now).await {
     eprintln!("queue: the agents with nothing to take were not told: {why}");
+  }
+
+  if let Err(why) = tell_take_failures(db, vars, &standing).await {
+    eprintln!("queue: what the take could not work was not told: {why}");
   }
 
   if let Err(why) = tell_room_waits(db, vars, &standing, &since, now).await {
