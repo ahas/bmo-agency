@@ -306,21 +306,41 @@ fn full_match_refusal(program: &str, args: &[String]) -> Option<String> {
   ))
 }
 
-/// `git push` onto the main branch, or every branch at once: a job's commits reach main through its close alone,
-/// which checks them first (the job service's `docs/cli.md`, `bmo job close`); a step's commits stay on its own
-/// branch.
+/// `git push` onto the main branch or every branch at once: a job's commits reach main through its close alone,
+/// which the examination permits first (the job service's `docs/cli.md`, `bmo job close`); a step's commits stay
+/// on its own branch. The subcommand is read as a subcommand — the first word that is neither a git option nor the
+/// value of one that takes a value — so a command that only carries the word `push` somewhere else is no push, and
+/// the close's own push runs inside `bmo job close`, which is no git call this reads.
 fn main_push_refusal(program: &str, args: &[String]) -> Option<String> {
   if program != "git" {
     return None;
   }
 
-  let mut words = args.iter().skip_while(|arg| arg.as_str() != "push");
+  let mut at = 0;
 
-  words.next()?;
+  while at < args.len() {
+    let word = args[at].as_str();
 
-  let rest: Vec<&String> = words.collect();
+    if matches!(word, "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--exec-path") {
+      at += 2;
+      continue;
+    }
+
+    if word.starts_with('-') {
+      at += 1;
+      continue;
+    }
+
+    break;
+  }
+
+  if args.get(at).map(String::as_str) != Some("push") {
+    return None;
+  }
+
+  let rest = &args[at + 1..];
   let every = rest.iter().any(|arg| matches!(arg.as_str(), "--all" | "--mirror"));
-  let onto_main = rest.iter().filter(|arg| !arg.starts_with('-')).skip(1).any(|spec| {
+  let onto_main = rest.iter().map(String::as_str).filter(|arg| !arg.starts_with('-')).skip(1).any(|spec| {
     let target = spec.trim_start_matches('+').rsplit(':').next().unwrap_or_default();
 
     matches!(target.trim_start_matches("refs/heads/"), "main" | "master")

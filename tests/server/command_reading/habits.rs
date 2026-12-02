@@ -74,8 +74,13 @@ fn a_push_onto_main_is_refused_and_one_onto_the_job_s_branch_is_not() {
     "git push origin main",
     "git push origin HEAD:main",
     "git push -f origin +HEAD:refs/heads/main",
+    "git push origin +refs/heads/work/4531:refs/heads/main",
+    "git push origin :main",
     "git push origin master",
     "git push --all origin",
+    "git push --mirror origin",
+    "git -C /tmp/checkout push origin main",
+    "git -c push.default=current push origin main",
     "cd ../w2 && git push origin work/12:main",
   ] {
     assert!(habit(command).is_some_and(|refused| refused.contains("bmo job close")), "{command}");
@@ -86,7 +91,16 @@ fn a_push_onto_main_is_refused_and_one_onto_the_job_s_branch_is_not() {
     "git push origin work/12-fix",
     "git push -u origin HEAD",
     "git push origin HEAD:work/12-fix",
+    "git push origin :work/12-fix",
+    "git push origin v1.2.3",
+    "git push --dry-run -q origin HEAD:refs/heads/bmo-node-check",
+    "git log --grep push",
+    "git rebase origin/main",
+    "git fetch origin main",
     "git log main",
+    // The close pushes its own checkouts onto main inside itself: that road is the rule, not a worker's push.
+    "bmo job close --item 4531 --checkout /tmp/checkout",
+    "bmo-testbed deploy --commit abc --message x",
   ] {
     assert_eq!(habit(command), None, "{command}");
   }
