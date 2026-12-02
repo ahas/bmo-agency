@@ -21,6 +21,8 @@ pub struct Notes {
   pub not_taken: String,
   pub enter_pressed: String,
   pub overrun_unasked: String,
+  /// The words put into a working turn when the record shows the session was compacted.
+  pub compacted: String,
   pub herdr_silent: String,
   pub herdr_back: String,
   pub quiet: String,

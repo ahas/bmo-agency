@@ -390,6 +390,12 @@ impl Watch {
     self.progress.take_repeated()
   }
 
+  /// The alike-call run, where a pair has changed it since this was last asked: for the caller to keep for
+  /// the job's next turn.
+  pub fn take_call_run(&mut self) -> Option<super::stall::CallRun> {
+    self.progress.take_call_run()
+  }
+
   /// The subagents' own records beside the turn's `record` read, at most once a look: one grown is progress.
   pub fn subagent_records(&mut self, record: &Path, now: i64) {
     if now - self.subagents_read_at < self.clock.look_ms {

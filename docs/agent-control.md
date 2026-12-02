@@ -1609,9 +1609,17 @@ it names a job.
     times in a row (`policy/tool-clock.toml`, `repeat_say`, five), each answered alike, is told so in the turn
     itself, once a run, where its provider takes words while a turn works: that the answer will not change, to
     read it and do something else or say what blocks it. A call is keyed by its tool and its input less its
-    description, an answer as the stall reads lines. A run that goes on to the stop count (`repeat_stop`,
-    twenty) ends the job's turn and stops the job, its reason the loop, so its end tells the orderer why: a loop
-    the words did not break is no work going on.
+    description, an answer as the stall reads lines, and each answer is tied to its own call, so calls made
+    side by side count as themselves. A run that goes on to the stop count (`repeat_stop`, twenty) ends the
+    job's turn and stops the job, its reason the loop, so its end tells the orderer why: a loop the words did
+    not break is no work going on. The count is the job's, not the turn's: where its caller keeps one, the run
+    of alike calls is kept between the job's turns and taken up again across a restart, so work spread over
+    turns reaches the counts the same way one long turn does, and it is let go when the job ends. The live
+    turn and a turn picked up across a restart are held to this alike.
+  - **Words put into a working turn are kept in the record.** Every word the platform puts into a turn from
+    outside it — the alike-call telling, a cut call's words, the reading-again words put in when the program
+    compacted its session — is written to the run's record beside the fact that it went in, or beside the
+    refusal that kept it out, so what a job was told stands in its record beside what it did.
   - **When nothing is told.** While a call of the turn stands under an overtime ask, a keep, or a wait on the
     job's own question, the supervisor already holds that wait, so no stall is told; one that outlasts them is
     told at the next read. A turn picked up across a restart counts its last progress from the time of the
@@ -1624,7 +1632,14 @@ it names a job.
     again or ends; a turn that then stalls again is told again. A notice already owed for the item when a
     stall begins, as after a restart in the middle of one, is not told twice.
   - **Where it holds.** The turns the call clock reads, a live one and one picked up across a restart. A job
-    whose turn goes out on another provider's road is not watched for it.
+    whose turn goes out on another provider's road is not watched for it. Where a program compacts its own
+    session mid-turn, the record's compact boundary is the mark the turn reads the same way: the words to
+    read cited results again go in once a boundary, and a line of the record says so wherever the turn takes
+    no words mid-turn.
+- **A new job of an item ends the item's earlier live jobs.** A launch of an item stops every job of it
+  still `starting`, `running` or `reviewing` (docs/api.md, 「assignments and jobs」): one job of an item
+  works at a time, so a loop or a stalled job is never left running beside the job launched over it, and
+  the stopped one ends told why it was stopped.
 - **A turn picked up across a restart is held to the same clock.** The turn `turn_pickup` attaches to
   reads its calls from the record its program writes and holds them to the same call clock, stop and
   bound. A blocked call is cut there as it is in the door, a silent and idle call is asked about and

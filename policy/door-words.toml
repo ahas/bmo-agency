@@ -31,6 +31,9 @@ not_ready = "The program did not come to wait for input"
 not_taken = "The program did not take the words put in"
 enter_pressed = "The words put in stayed on the input line unsubmitted, so Enter was pressed again"
 overrun_unasked = "The turn ran past its clock and nothing could be asked about it, so it goes on and is asked again: {why}"
+# Put into a working turn when the program compacted its session: the detail of earlier turns may
+# stand outside what the compacted context kept, so a result is read again rather than remembered.
+compacted = "Your session was compacted: the detail of earlier turns may no longer stand in what you kept. Before you cite any result, read it again from where it stands — its file, log, diff, check output or record — and go on from what the reading says, not from what you remember of it."
 herdr_silent = "herdr is not answering the question about the pane, so the turn waits reading the record ({cause})"
 herdr_back = "herdr answered again after {seconds} seconds; the pane is {state}"
 quiet = "The program is at rest and its record ends on a turn's end, so the round is read as ended. Counted from the record: {queued} waiting, {owed} turns owed, {ended} turns ended"

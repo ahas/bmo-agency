@@ -33,6 +33,7 @@ use crate::door::record::{
   CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answered_since,
   background_going, ends_on_turn_end, prompted_since, read_round, read_turn, turn_closed_since, turn_error,
 };
+use crate::door::stall::CallRun;
 use crate::door::tool_clock::{CallVerdict, ClockNote, InProcessCut, ToolClock, Watch as ToolWatch};
 use crate::door::turn::{AsideOutcome, RoundRest, takes_words_mid_turn};
 use crate::herdr_backend::{RoadWalked, TurnEnded, close_turn_run, spent_of};
@@ -1203,7 +1204,20 @@ async fn followed(
   let mut in_process_cut: Option<InProcessCut> = None;
   // A job whose loop reached the stop count: the job and how many alike calls it made.
   let mut looped: Option<(i64, usize)> = None;
-  let mut tools = clocked.then(|| ToolWatch::taken_up(clock));
+  // The alike-call run the job's turn left before the restart, so the loop watch counts on from where it
+  // stood rather than from nothing.
+  let carried = match turn.job {
+    Some(job) => settings::get(&ground.db, &crate::job_run::claude::turn::job_clock_key(job))
+      .await
+      .ok()
+      .flatten()
+      .as_deref()
+      .and_then(CallRun::read),
+    None => None,
+  };
+  let progress =
+    crate::door::stall::Progress::taken_up_carried(crate::door::stall::StallClock::policy(), carried);
+  let mut tools = clocked.then(|| ToolWatch::stalling(clock, progress));
   // The rest rule a turn read off its place's hooks is ended by where their stop left its run open.
   let mut rest = RoundRest::default();
   let mut following = Following::of(ground, turn, place, pane).await;
@@ -1321,6 +1335,17 @@ async fn followed(
         }
       }
 
+      // The alike-call run goes back to its job whenever a pair moved it, so a later turn or a further
+      // restart counts on from it.
+      if let Some(run) = watch.take_call_run()
+        && let Some(job) = turn.job
+        && let Some(words) = run.words()
+        && let Err(why) =
+          settings::set(&ground.db, &crate::job_run::claude::turn::job_clock_key(job), &words).await
+      {
+        eprintln!("{}: the job's alike-call run was not kept: {}", turn.run, why.detail);
+      }
+
       // A run of alike tool calls is told in the turn itself, where its provider takes words mid-turn
       // (docs/agent-control.md, 「A call made again and again is told in the turn」).
       while let Some(count) = watch.take_repeated() {
@@ -1372,6 +1397,7 @@ async fn followed(
 
       println!("{}: {}", turn.run, why);
       following.log.write(&ground.db, Line::note(&why)).await;
+      let _ = settings::forget(&ground.db, &crate::job_run::claude::turn::job_clock_key(job)).await;
       surface_interrupt(ground, &turn.run, own).await;
       following.feed(ground, turn, place, pane).await;
 

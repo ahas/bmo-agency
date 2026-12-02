@@ -63,6 +63,8 @@ pub struct PoolWords {
 #[serde(deny_unknown_fields)]
 pub struct StopWords {
   pub not_ended: String,
+  /// Why a job is stopped when a new job of its item launches over it: `{item}` names the item.
+  pub superseded: String,
 }
 
 /// What a job's end left open in herdr.

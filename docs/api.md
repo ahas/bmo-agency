@@ -2798,6 +2798,11 @@ service.
   read. The job answers `chosenBy` `item`, its agent having
   chosen its provider and model; a job row that holds `forced`, `pin` or `order` answers it as it stands, and
   no job is given one now.
+- **A launch of an item stops the item's earlier live jobs.** Every job of the item still `starting`,
+  `running` or `reviewing` when a new one launches is stopped with the reason that the launch went over it,
+  each ending told as any stop's is: one job of an item works at a time, so a loop or a stalled job is
+  never left running beside the job launched over it (docs/agent-control.md, 「A new job of an item ends the
+  item's earlier live jobs」).
 - **A job is never refused for quota:** where its agent's road has no quota or cannot answer, `POST /jobs` takes the job all the same and answers 201. The job
   is written `starting`, holds its assignment, its checkout and its item's lease, and waits, answering
   `heldFor`, its sentence naming every provider's reason — the owner's switch, a spent balance or quota,

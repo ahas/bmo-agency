@@ -35,7 +35,7 @@ use crate::door::apart::{self, new_session};
 use crate::door::confirm::{Asking, Confirmation};
 use crate::door::execution::{cancelled, execution_root};
 use crate::door::record::Reply;
-use crate::door::stall::StallChange;
+use crate::door::stall::{CallRun, StallChange};
 use crate::door::tool_clock::{CallVerdict, ClockNote, SilentCall, ToolClock};
 use crate::door::turn::{Ending, Overrun, Overtime, Turn, Watch, put};
 use crate::job_stall::JobStall;
@@ -1138,6 +1138,12 @@ pub struct WorkClocks {
   pub bound: Option<Duration>,
 }
 
+/// The settings row a job's alike-call run stands under between its turns, so the loop watch counts on
+/// across them (docs/agent-control.md, 「A call made again and again is told in the turn」).
+pub fn job_clock_key(job: i64) -> String {
+  format!("job_clock:{job}")
+}
+
 /// The clocks of a turn of the job named, or of a role session's turn where none is.
 pub fn work_clocks(job: Option<JobMark>) -> WorkClocks {
   use policy::tool_clock::TOOL_CLOCK;
@@ -1240,6 +1246,58 @@ impl Watch for WorkWatch<'_> {
       "{}: the call {tool} did not take its cut, so job {} is marked stopped and the turn is ended",
       self.run, job.job
     );
+
+    Some(why)
+  }
+
+  // The alike-call run of the job's turns stands in one settings row between them, so a loop counted over
+  // one turn or one life of the pane is counted on by the next.
+  async fn carried_calls(&self) -> Option<CallRun> {
+    let job = self.job?;
+
+    crate::queue::settings::get(&self.ground.db, &job_clock_key(job.job))
+      .await
+      .ok()
+      .flatten()
+      .as_deref()
+      .and_then(CallRun::read)
+  }
+
+  async fn leave_calls(&mut self, run: &CallRun) {
+    let Some(job) = self.job else { return };
+    let Some(words) = run.words() else { return };
+
+    if let Err(why) = crate::queue::settings::set(&self.ground.db, &job_clock_key(job.job), &words).await {
+      eprintln!("{}: the job's alike-call run was not kept: {}", self.run, why.detail);
+    }
+  }
+
+  // A loop the words put into its turn did not break: the job is marked stopped, its end names the loop as
+  // its cause, and the run it was counting is let go, so what follows is the orderer's call and not
+  // another silent round of the same calls.
+  async fn looped(&mut self, count: usize) -> Option<String> {
+    let job = self.job?;
+    use policy::tool_clock::TOOL_CLOCK;
+
+    let why = policy::fill_marks(&TOOL_CLOCK.stall.repeat_stop_why, &[("count", &count.to_string())]);
+
+    if let Err(refused) = crate::queue::stops::mark_job_stopped(&self.ground.db, job.job, &why).await {
+      eprintln!("{}: job {} was not marked stopped for its loop: {}", self.run, job.job, refused.detail);
+    }
+
+    if let Err(kept) = store::run(
+      &self.ground.db,
+      r#"UPDATE "jobs" SET "end_cause" = 'loop' WHERE "id" = $1"#,
+      vec![job.job.into()],
+    )
+    .await
+    {
+      eprintln!("{}: job {}'s loop was not kept as why it ended: {}", self.run, job.job, kept.detail);
+    }
+
+    let _ = crate::queue::settings::forget(&self.ground.db, &job_clock_key(job.job)).await;
+
+    println!("{}: {}", self.run, why);
 
     Some(why)
   }

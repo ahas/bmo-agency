@@ -15,6 +15,10 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::Value;
 
+/// How many calls begun and unanswered the clock keeps its answers against at most: a turn's parallel
+/// calls, with room; beyond it the oldest wait for the next turn's reads.
+const PENDING_CALLS: usize = 64;
+
 /// The numbers a turn's stall is judged by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StallClock {
@@ -114,6 +118,47 @@ impl Recent {
   }
 }
 
+/// Where a job's alike-call run stood when a turn of it last ended, kept by its caller so the count goes on
+/// across the job's turns and restarts (docs/agent-control.md, 「A call made again and again is told in the
+/// turn」). Its two keys are the clock's own hashes, held as text between turns of a job.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CallRun {
+  /// The key of the last call of the run, as text; none before the first pair.
+  pub call: Option<String>,
+  /// The key of the answer that last came to it, as text.
+  pub answer: Option<String>,
+  /// How many alike pairs in a row the run holds so far.
+  pub repeats: usize,
+  /// Whether the run's tell and stop were already said, so a later session of the same job says each
+  /// once and not again for the same crossing.
+  #[serde(default)]
+  pub told_say: bool,
+  #[serde(default)]
+  pub told_stop: bool,
+}
+
+impl CallRun {
+  /// The run's words, as its caller keeps them between turns: JSON, or none where nothing has been read.
+  pub fn words(&self) -> Option<String> {
+    (self.repeats > 0 || self.call.is_some()).then(|| serde_json::to_string(self).unwrap_or_default())
+  }
+
+  /// The run its caller's words carry, none where they name none or read as none.
+  pub fn read(words: &str) -> Option<Self> {
+    serde_json::from_str(words).ok()
+  }
+}
+
+// The key's text form: a hash as the caller may hold it across turns.
+fn keyed(key: u64) -> String {
+  key.to_string()
+}
+
+// A key read back, none where its text is not one.
+fn unkeyed(text: Option<&String>) -> Option<u64> {
+  text.and_then(|text| text.parse().ok())
+}
+
 /// A turn's progress over its reads.
 #[derive(Debug)]
 pub struct Progress {
@@ -132,9 +177,18 @@ pub struct Progress {
   // The last tool call and its answer, how many times in a row they came alike, and the runs to tell.
   last_call: Option<u64>,
   last_answer: Option<u64>,
-  pending_call: Option<u64>,
+  // The calls begun and not yet answered, by the id that ties each answer to its call: a program that
+  // makes several calls at once answers them in its own order, and each answer is counted against its
+  // own call, never against whichever one was written last.
+  pending: VecDeque<(String, u64)>,
   repeats: usize,
   repeated: VecDeque<usize>,
+  // Whether this run's tell and stop have been said: once each, however far one read leaves the count —
+  // a watch carried or taken up reads a whole record at once and can cross a threshold between reads.
+  told_say: bool,
+  told_stop: bool,
+  // The alike-call run as its caller last took it; asked again only once a pair has changed it.
+  kept: Option<CallRun>,
 }
 
 impl Progress {
@@ -151,9 +205,30 @@ impl Progress {
       changes: VecDeque::new(),
       last_call: None,
       last_answer: None,
-      pending_call: None,
+      pending: VecDeque::new(),
       repeats: 0,
       repeated: VecDeque::new(),
+      told_say: false,
+      told_stop: false,
+      kept: None,
+    }
+  }
+
+  /// A watch that carries on the alike-call run an earlier turn of the same job left, so a loop of alike
+  /// calls spread over the job's turns still reaches its counts. The run it starts on is its caller's own,
+  /// so it is offered back only once a pair has moved it.
+  pub fn carried(clock: StallClock, run: Option<CallRun>) -> Self {
+    match run {
+      Some(run) => Self {
+        last_call: unkeyed(run.call.as_ref()),
+        last_answer: unkeyed(run.answer.as_ref()),
+        repeats: run.repeats,
+        told_say: run.told_say,
+        told_stop: run.told_stop,
+        kept: Some(run),
+        ..Self::new(clock)
+      },
+      None => Self::new(clock),
     }
   }
 
@@ -164,6 +239,37 @@ impl Progress {
       maybe_told: true,
       ..Self::new(clock)
     }
+  }
+
+  /// A taken-up watch that also carries the alike-call run its job left, as after a restart.
+  pub fn taken_up_carried(clock: StallClock, run: Option<CallRun>) -> Self {
+    let mut progress = Self::carried(clock, run);
+
+    progress.maybe_told = true;
+
+    progress
+  }
+
+  /// The alike-call run as it stands, for its caller to keep between the job's turns.
+  pub fn call_run(&self) -> CallRun {
+    CallRun {
+      call: self.last_call.map(keyed),
+      answer: self.last_answer.map(keyed),
+      repeats: self.repeats,
+      told_say: self.told_say,
+      told_stop: self.told_stop,
+    }
+  }
+
+  /// The alike-call run, where a pair has changed it since this was last asked.
+  pub fn take_call_run(&mut self) -> Option<CallRun> {
+    let run = self.call_run();
+
+    (self.kept.as_ref() != Some(&run)).then(|| {
+      self.kept = Some(run.clone());
+
+      run
+    })
   }
 
   /// The numbers it judges by.
@@ -221,25 +327,47 @@ impl Progress {
   }
 
   // The tool calls and answers of one record line counted: a call alike the last, answered alike the last, makes
-  // a run one longer, and a run reaching the policy's count is told once, where `tells`.
+  // a run one longer, and a run reaching the policy's count is told once, where `tells`. Each answer is tied to
+  // its own call by the id the program gives both, so calls made side by side pair as they should and a run is
+  // not broken by an answer arriving for a call other than the last written.
   fn count_calls(&mut self, record: &Value, tells: bool) {
-    for (call, key) in call_keys(record) {
+    for (call, id, key) in call_keys(record) {
       if call {
-        self.pending_call = Some(key);
+        self.pending.push_back((id, key));
+
+        while self.pending.len() > PENDING_CALLS {
+          self.pending.pop_front();
+        }
+
         continue;
       }
 
-      let Some(made) = self.pending_call.take() else { continue };
+      let Some(at) = self.pending.iter().position(|(held, _)| *held == id) else { continue };
+      let Some((_, made)) = self.pending.remove(at) else { continue };
+
       let alike = self.last_call == Some(made) && self.last_answer == Some(key);
 
       self.repeats = if alike { self.repeats + 1 } else { 1 };
       self.last_call = Some(made);
       self.last_answer = Some(key);
+      // The run moved, so its caller is owed it again.
+      self.kept = None;
 
-      if tells
-        && (self.repeats == TOOL_CLOCK.stall.repeat_say || self.repeats == TOOL_CLOCK.stall.repeat_stop)
-      {
-        self.repeated.push_back(self.repeats);
+      if !alike {
+        self.told_say = false;
+        self.told_stop = false;
+      }
+
+      // Each threshold of a run is said once, whatever count a read left it standing at: a telling read
+      // that finds the run past a threshold it has not told tells it there and then.
+      if tells && !self.told_say && self.repeats >= TOOL_CLOCK.stall.repeat_say {
+        self.told_say = true;
+        self.repeated.push_back(TOOL_CLOCK.stall.repeat_say);
+      }
+
+      if tells && !self.told_stop && self.repeats >= TOOL_CLOCK.stall.repeat_stop {
+        self.told_stop = true;
+        self.repeated.push_back(TOOL_CLOCK.stall.repeat_stop);
       }
     }
   }
@@ -343,8 +471,9 @@ fn said_keys(record: &Value) -> Vec<u64> {
 }
 
 // The tool calls and answers a record line holds, in order: true for a call keyed by its tool and what it does,
-// false for an answer keyed by what it answered.
-fn call_keys(record: &Value) -> Vec<(bool, u64)> {
+// false for an answer keyed by what it answered, each with the id that ties an answer to its call. A block
+// without the id its kind must carry names nothing and is passed over.
+fn call_keys(record: &Value) -> Vec<(bool, String, u64)> {
   let kind = record.get("type").and_then(Value::as_str);
   let Some(blocks) = record.pointer("/message/content").and_then(Value::as_array) else {
     return vec![];
@@ -355,6 +484,7 @@ fn call_keys(record: &Value) -> Vec<(bool, u64)> {
     .filter_map(|block| match (kind, block.get("type").and_then(Value::as_str)) {
       (Some("assistant"), Some("tool_use")) => Some((
         true,
+        block.get("id").and_then(Value::as_str)?.to_owned(),
         alike(&format!(
           "{} {}",
           block.get("name").and_then(Value::as_str).unwrap_or_default(),
@@ -363,6 +493,7 @@ fn call_keys(record: &Value) -> Vec<(bool, u64)> {
       )),
       (Some("user"), Some("tool_result")) => Some((
         false,
+        block.get("tool_use_id").and_then(Value::as_str)?.to_owned(),
         alike(&match block.get("content") {
           Some(Value::String(text)) => text.clone(),
           Some(other) => other.to_string(),

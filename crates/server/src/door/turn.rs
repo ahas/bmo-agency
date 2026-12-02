@@ -294,6 +294,24 @@ pub trait Watch {
     async {}
   }
 
+  /// The alike-call run an earlier turn of the caller's job left, so the clock counts on from it across the
+  /// job's turns and its restarts; none where the caller keeps no job.
+  fn carried_calls(&self) -> impl Future<Output = Option<super::stall::CallRun>> + Send {
+    async { None }
+  }
+
+  /// The turn's clock leaves its alike-call run behind for the job's next turn.
+  fn leave_calls(&mut self, _run: &super::stall::CallRun) -> impl Future<Output = ()> + Send {
+    async {}
+  }
+
+  /// A run of alike calls the words did not break has reached the stop count: the caller marks its job
+  /// stopped for the loop with the reason its end tells, where it keeps one; none where the turn is only
+  /// stopped.
+  fn looped(&mut self, _count: usize) -> impl Future<Output = Option<String>> + Send {
+    async { None }
+  }
+
   /// A call that held no process of its own did not take its cut within the grace: the reason a caller
   /// marks its job stopped by, where it keeps one; none where the turn is only stopped.
   fn held_by_processless_call(
@@ -1858,6 +1876,17 @@ async fn open_pane(
   Ok(pane)
 }
 
+// How many compaction boundaries the record holds: the program's own marker that it folded its session.
+fn compact_boundaries(records: &[serde_json::Value]) -> usize {
+  records
+    .iter()
+    .filter(|event| {
+      event.get("type").and_then(serde_json::Value::as_str) == Some("system")
+        && event.get("subtype").and_then(serde_json::Value::as_str) == Some("compact_boundary")
+    })
+    .count()
+}
+
 // Whether the provider's standing program takes words put in while a turn works into that turn.
 pub(crate) fn takes_words_mid_turn(provider: &str) -> bool {
   harness_providers::provider(provider)
@@ -1882,8 +1911,11 @@ async fn watch_turn<W: Watch>(
   let stop_bound_ms = tool_policy.as_ref().map(|clock| clock.stop_bound_ms);
   let in_process_grace_ms = tool_policy.as_ref().map_or(i64::MAX, |clock| clock.in_process_grace_ms);
   let stall_clock = door.watch.stall_clock();
-  let mut tools = tool_policy
-    .map(|clock| super::tool_clock::Watch::stalling(clock, super::stall::Progress::new(stall_clock)));
+  // The alike-call run the job's last turn left, so a loop counted over one turn is not begun again.
+  let carried = door.watch.carried_calls().await;
+  let mut tools = tool_policy.map(|clock| {
+    super::tool_clock::Watch::stalling(clock, super::stall::Progress::carried(stall_clock, carried))
+  });
   // Where this turn's own lines begin in the record, read again as the prompt goes in: a program
   // started again for this turn writes lines of its own on the way up.
   let mut from = opened_from;
@@ -2102,6 +2134,8 @@ async fn watch_turn<W: Watch>(
   let mut stop_seen_at: Option<i64> = None;
   let mut stop_cut = false;
   let mut in_process_cut: Option<super::tool_clock::InProcessCut> = None;
+  // How many compaction boundaries of the record have been answered with words.
+  let mut compact_said = 0usize;
   let mut silent_since: Option<i64> = None;
   // The answers typed to a plugin offer while the turn is watched.
   let mut offers = OwnAnswers::new(timings.redraw);
@@ -2130,25 +2164,59 @@ async fn watch_turn<W: Watch>(
         door.watch.clock(&sentence, note).await;
       }
 
-      // A call with no process of its own is cut by words put into the working turn: the program ends the
-      // waiting call on them and hands the model a failed result, and the turn goes on.
-      while let Some(cut) = watching.take_in_process_cut() {
-        let said = format!("{}: the call {} was cut, its words put into the turn", turn.name, cut.tool);
+      // A compaction mid-turn leaves what the turn may cite next outside the context it kept: the words
+      // to read such results again rather than remember them go in beside the boundary, once a boundary
+      // (docs/agent-control.md, 「Words put into a working turn are kept in the record」).
+      let boundaries = compact_boundaries(records);
 
-        println!("{said}");
-        door.watch.note(&said).await;
+      if boundaries > compact_said {
+        compact_said = boundaries;
 
         if takes_words_mid_turn(&turn.provider) {
-          if let Err(fault) = prompt_with_lead(door.herdr, pane, &turn.lead, &cut.words).await {
-            let said = format!(
+          let words = DOOR_WORDS.notes.compacted.clone();
+          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &words).await {
+            Ok(_) => format!("{}: its session was compacted, its words put into the turn", turn.name),
+            Err(fault) => format!(
+              "{}: the compaction words did not go in: {}: {}",
+              turn.name, fault.code, fault.message
+            ),
+          };
+
+          println!("{said}");
+          door.watch.note(&said).await;
+        } else {
+          let said = format!("{}: its session was compacted; its turn takes no words mid-turn", turn.name);
+
+          println!("{said}");
+          door.watch.note(&said).await;
+        }
+      }
+      // A call with no process of its own is cut by words put into the working turn: the program ends the
+      // waiting call on them and hands the model a failed result, and the turn goes on. The words stand in
+      // the record as they went in.
+      while let Some(cut) = watching.take_in_process_cut() {
+        if takes_words_mid_turn(&turn.provider) {
+          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &cut.words).await {
+            Ok(_) => format!(
+              "{}: the call {} was cut, its words put into the turn: {}",
+              turn.name, cut.tool, cut.words
+            ),
+            Err(fault) => format!(
               "{}: the call {}'s cut words did not go in: {}: {}",
               turn.name, cut.tool, fault.code, fault.message
-            );
+            ),
+          };
 
-            println!("{said}");
-            door.watch.note(&said).await;
-          }
+          println!("{said}");
+          door.watch.note(&said).await;
         } else {
+          let said = format!(
+            "{}: the call {} was cut, its words kept from a turn that takes none",
+            turn.name, cut.tool
+          );
+
+          println!("{said}");
+          door.watch.note(&said).await;
           door.interrupt(pane, &turn.interrupt).await;
         }
 
@@ -2176,12 +2244,17 @@ async fn watch_turn<W: Watch>(
 
         if let Some(words) = answered.words
           && takes_words_mid_turn(&turn.provider)
-          && let Err(fault) = prompt_with_lead(door.herdr, pane, &turn.lead, &words).await
         {
-          let said = format!(
-            "{}: the cut words of the call {} did not go in: {}: {}",
-            turn.name, silent.tool, fault.code, fault.message
-          );
+          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &words).await {
+            Ok(_) => format!(
+              "{}: the call {} was cut on its ask, its words put into the turn: {words}",
+              turn.name, silent.tool
+            ),
+            Err(fault) => format!(
+              "{}: the cut words of the call {} did not go in: {}: {}",
+              turn.name, silent.tool, fault.code, fault.message
+            ),
+          };
 
           println!("{said}");
           door.watch.note(&said).await;
@@ -2194,6 +2267,54 @@ async fn watch_turn<W: Watch>(
 
       while let Some(change) = watching.take_stall() {
         door.watch.stalled(&change).await;
+      }
+
+      // The alike-call run goes back to its job whenever a pair moved it, so the count stands across the
+      // job's turns and across a restart taken up.
+      if let Some(run) = watching.take_call_run() {
+        door.watch.leave_calls(&run).await;
+      }
+
+      // A run of alike tool calls is told in the turn itself, where its provider takes words mid-turn, and a
+      // loop the words did not break ends the job's turn and stops the job (docs/agent-control.md, 「A call
+      // made again and again is told in the turn」).
+      while let Some(count) = watching.take_repeated() {
+        if count >= policy::tool_clock::TOOL_CLOCK.stall.repeat_stop {
+          let why = door.watch.looped(count).await;
+          let said = match &why {
+            Some(reason) => format!("{}: {reason}", turn.name),
+            None => {
+              format!("{}: {count} alike tool calls in a row, so the turn is stopped", turn.name)
+            }
+          };
+
+          println!("{said}");
+          door.watch.note(&said).await;
+          door.interrupt(pane, &turn.interrupt).await;
+          *ending = End::Cancelled;
+
+          let shown = door.screen(pane).await;
+          let screen = door.kept_screen(&said, shown).await;
+
+          return Ok(if why.is_some() { Ending::Overran { screen } } else { Ending::Stopped { screen } });
+        }
+
+        if takes_words_mid_turn(&turn.provider) {
+          let words = policy::fill_marks(
+            &policy::tool_clock::TOOL_CLOCK.stall.repeat_words,
+            &[("count", &count.to_string())],
+          );
+          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &words).await {
+            Ok(_) => format!("{}: {count} alike tool calls in a row told in its turn: {words}", turn.name),
+            Err(fault) => format!(
+              "{}: the alike-call words did not go in: {}: {}",
+              turn.name, fault.code, fault.message
+            ),
+          };
+
+          println!("{said}");
+          door.watch.note(&said).await;
+        }
       }
     }
 

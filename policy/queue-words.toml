@@ -51,6 +51,7 @@ new_files_unread = "The list of new files could not be read."
 # Why a stop of several runs is not over: the {units} still standing.
 [stops]
 not_ended = "The runs were asked to stop but are not yet confirmed ended: {units}"
+superseded = "Stopped: a new job of item #{item} launched over this one, so its work and its item moved to that job."
 
 # What a job's end left open in herdr, as the leftovers event says it: each workspace's {label} and its
 # {panes}, marked where nothing of this system's is known to be there, and the whole as one sentence of the

@@ -1078,6 +1078,32 @@ impl Route for CreateJob {
     crate::watches::queue_idle::agent_told_let_go(db, item_id).await;
     crate::watches::queue_idle::no_candidate_told_let_go(db, item_id).await;
 
+    // A new job of the item ends every job of it still live (docs/api.md, 「assignments and jobs」): one
+    // job of an item works at a time, so a loop or a stalled job is never left running beside its
+    // replacement, and its item and checkout move to the job that launched.
+    let earlier = all(
+      db,
+      r#"SELECT "id" FROM "jobs"
+         WHERE "item_id" = $1 AND "id" <> $2 AND "state" IN ('starting', 'running', 'reviewing')"#,
+      vec![item_id.into(), id.into()],
+    )
+    .await?;
+
+    for row in earlier {
+      let Ok(old) = row.try_get::<i64>("", "id") else { continue };
+      let why = policy::fill_marks(
+        &policy::queue_words::QUEUE_WORDS.stops.superseded,
+        &[("item", &item_id.to_string())],
+      );
+
+      if let Err(refused) = stop_job(call.ground(), &call.stops(), old, &why).await {
+        eprintln!(
+          "job of item #{item_id}: the job {old} it launched over was not stopped: {}",
+          refused.error
+        );
+      }
+    }
+
     // A launch of an item a recommendation stands open for is its decision (docs/agent-control.md, 「A notice's
     // recommendation is answered with a decision」).
     if let Err(why) =
@@ -1540,6 +1566,9 @@ pub async fn job_turn_ended(ground: &Ground, id: i64, end: agent_session::TurnEn
 async fn finish(ground: &Ground, id: i64, ended: Result<Option<Ended>, String>) {
   let stop = crate::queue::stops::job_stop_reason(&ground.db, id).await.ok().flatten();
   let _ = crate::queue::stops::clear_job_stop(&ground.db, id).await;
+  // The alike-call run the job's turns shared is let go with the job.
+  let _ =
+    crate::queue::settings::forget(&ground.db, &crate::job_run::claude::turn::job_clock_key(id)).await;
 
   if ended_outside(ground, id).await {
     return;

@@ -279,3 +279,94 @@ fn a_run_of_alike_calls_is_told_once_at_the_policy_s_count() {
   progress.records(&records, 0, 99_000);
   assert_eq!(progress.take_repeated(), None);
 }
+
+#[test]
+fn the_alike_call_run_carries_from_one_turn_to_the_next_and_across_a_restart() {
+  let count = policy::tool_clock::TOOL_CLOCK.stall.repeat_say;
+  let mut records = vec![];
+  let mut told = vec![];
+
+  // One turn counts part of the run and leaves it. The first read only learns, so the record begins empty
+  // and the pairs are read as they come.
+  let mut first = Progress::new(clock());
+
+  for step in 0..(count as i64 - 2) {
+    let now = step * 1_000;
+
+    records.push(called("ls src", now));
+    records.push(answered("a.rs", now));
+    first.records(&records, 0, now);
+    told.extend(std::iter::from_fn(|| first.take_repeated()));
+  }
+
+  assert!(told.is_empty(), "short of the count nothing is told");
+
+  let left = first.take_call_run().expect("the run the turn leaves for its job");
+
+  assert_eq!(left.repeats, count - 2);
+  assert!(first.take_call_run().is_none(), "asked again, nothing moved");
+
+  // The next turn carries it, and the run reaching the count there is told.
+  let mut next = Progress::carried(clock(), Some(left.clone()));
+
+  for step in (count as i64 - 2)..(count as i64 + 1) {
+    let now = step * 1_000;
+
+    records.push(called("ls src", now));
+    records.push(answered("a.rs", now));
+    next.records(&records, 0, now);
+    told.extend(std::iter::from_fn(|| next.take_repeated()));
+  }
+
+  assert_eq!(told, [count], "the run counted on from the turn before");
+
+  // A restart takes the turn up on the run its job left. The first read only learns the record, and what
+  // the run had reached before is told no second time; it is the stop count the carried run goes on to.
+  let left = next.take_call_run().expect("the run the turn left");
+  let mut taken = Progress::taken_up_carried(clock(), Some(left));
+  let stop = policy::tool_clock::TOOL_CLOCK.stall.repeat_stop;
+
+  for step in (count as i64 + 2)..=(stop as i64 + 2) {
+    let now = step * 1_000;
+
+    records.push(called("ls src", now));
+    records.push(answered("a.rs", now));
+    taken.records(&records, 0, now);
+    told.extend(std::iter::from_fn(|| taken.take_repeated()));
+  }
+
+  assert_eq!(told, [count, stop], "the run went on across the restart to its stop count");
+}
+
+#[test]
+fn calls_made_side_by_side_pair_with_their_own_answers() {
+  let count = policy::tool_clock::TOOL_CLOCK.stall.repeat_say;
+  let mut progress = Progress::new(clock());
+  let mut records = vec![];
+  let mut told = vec![];
+
+  // Two alike calls at once, answered in the other order: each answer counts against its own call, so one
+  // round moves the run by two, and the count is reached in half the rounds.
+  for step in 0..(count as i64 / 2 + 1) {
+    let now = step * 1_000;
+
+    records.push(json!({
+      "type": "assistant", "timestamp": stamp(now),
+      "message": { "content": [
+        { "type": "tool_use", "id": format!("a{now}"), "name": "Bash", "input": { "command": "ls src" } },
+        { "type": "tool_use", "id": format!("b{now}"), "name": "Bash", "input": { "command": "ls src" } },
+      ] }
+    }));
+    records.push(json!({
+      "type": "user", "timestamp": stamp(now),
+      "message": { "content": [
+        { "type": "tool_result", "tool_use_id": format!("b{now}"), "content": "a.rs" },
+        { "type": "tool_result", "tool_use_id": format!("a{now}"), "content": "a.rs" },
+      ] }
+    }));
+    progress.records(&records, 0, now);
+    told.extend(std::iter::from_fn(|| progress.take_repeated()));
+  }
+
+  assert_eq!(told, [count], "both pairs counted, so the run reaches the count at once");
+}
