@@ -508,6 +508,15 @@ fn app(pc: &Path, name: &str, said: &str) {
   std::fs::write(dir.join("main.py"), "print('{}')").unwrap();
 }
 
+// The same app with a `bmo-extension.toml` at its root, so the manifest's publisher and dependencies reach the
+// version as the bundle is read on the share.
+fn app_with(pc: &Path, name: &str, said: &str, extension: &str) {
+  app(pc, name, said);
+
+  std::fs::write(pc.join(node_link::runner::MY_APPS).join(name).join("bmo-extension.toml"), extension)
+    .unwrap();
+}
+
 async fn stood() -> Stood {
   stood_with(BTreeMap::new()).await
 }
@@ -582,6 +591,21 @@ fn a_review_is_handed_what_the_manifest_asks_and_every_file_under_its_path() {
   assert!(
     catalogue::review_input("app", &Asks::default(), 0, &json!({})).contains("It carries no memory pack.")
   );
+
+  // A content kind is described to the reviewer as itself, never as a tool run on a receiver's PC.
+  for (kind, word) in [
+    ("persona", "persona"),
+    ("system-prompt", "system prompt"),
+    ("memory-pack", "memory pack"),
+  ] {
+    let said = catalogue::review_input(kind, &Asks::default(), 0, &json!({}));
+
+    assert!(said.to_lowercase().contains(word), "a {kind} is named as one: {said}");
+    assert!(
+      !said.contains("built and run on each receiver's PC"),
+      "a {kind} places nothing on a PC: {said}"
+    );
+  }
   assert!(input.contains("=== main.py ===\nprint('{}')"));
   assert!(input.find("=== main.py ===") < input.find("=== tool.toml ==="));
   assert!(
@@ -1657,4 +1681,90 @@ fn only_a_brain_newly_made_keeps_its_owners_copies_again() {
   for birth in [BrainBirth::Kept, BrainBirth::None, BrainBirth::Failed] {
     assert_eq!(catalogue::kept_on_birth(birth, Some(17)), None);
   }
+}
+
+#[tokio::test]
+async fn an_app_installs_its_dependencies_and_refuses_a_missing_member_and_a_cycle() {
+  let set = stood().await;
+  let ground = &set.ground;
+  let maker_pc = set.pc(MAKER).await;
+  let _teammate_pc = set.pc(TEAMMATE).await;
+  let maker = reader(&set, MAKER).await;
+  let teammate = reader(&set, TEAMMATE).await;
+
+  // The dependency, published as `team-tools.calendar`, is placed and shared before the app that needs it.
+  app_with(
+    &maker_pc,
+    "calendar",
+    "A month of days.",
+    "name = \"calendar\"\npublisher = \"team-tools\"\n",
+  );
+  personal_apps::put(ground, &MAKER.to_string(), "calendar").await.unwrap();
+  catalogue::share(ground, &maker, "calendar", &[], (None, None)).await.unwrap();
+
+  // The app needing it, `team-tools.weekly`, naming that one dependency.
+  app_with(
+    &maker_pc,
+    "weekly",
+    "Sums up the week.",
+    "name = \"weekly\"\npublisher = \"team-tools\"\ndependencies = [\"team-tools.calendar\"]\n",
+  );
+  personal_apps::put(ground, &MAKER.to_string(), "weekly").await.unwrap();
+  catalogue::share(ground, &maker, "weekly", &[], (None, None)).await.unwrap();
+
+  // Installing the one app pulls its dependency in with it, and its own copy stands for the reader.
+  let installed = catalogue::install(ground, &teammate, "17-weekly").await.unwrap();
+
+  assert!(installed.installed.is_some(), "the app itself is installed");
+  assert!(
+    catalogue::entry(ground, &teammate, "17-calendar").await.unwrap().installed.is_some(),
+    "the dependency is installed with the app that needs it"
+  );
+
+  // A dependency no copy of which is shared with the reader refuses the whole, naming it, and places nothing.
+  let lonely = stood().await;
+  let lonely_pc = lonely.pc(MAKER).await;
+  app_with(
+    &lonely_pc,
+    "orphan",
+    "Needs a friend.",
+    "name = \"orphan\"\npublisher = \"team-tools\"\ndependencies = [\"team-tools.missing\"]\n",
+  );
+  personal_apps::put(&lonely.ground, &MAKER.to_string(), "orphan").await.unwrap();
+  catalogue::share(&lonely.ground, &reader(&lonely, MAKER).await, "orphan", &[], (None, None))
+    .await
+    .unwrap();
+  let refused = catalogue::install(&lonely.ground, &reader(&lonely, TEAMMATE).await, "17-orphan").await;
+
+  assert!(
+    matches!(&refused, Err(Fault::DependencyMissing(why)) if why.contains("team-tools.missing")),
+    "the member that is no item shared with the reader is named: {refused:?}"
+  );
+
+  // Two apps naming one another are a ring, refused as a cycle rather than walked forever.
+  let ring = stood().await;
+  let ring_pc = ring.pc(MAKER).await;
+  app_with(
+    &ring_pc,
+    "aa",
+    "Needs bb.",
+    "name = \"aa\"\npublisher = \"team-tools\"\ndependencies = [\"team-tools.bb\"]\n",
+  );
+  app_with(
+    &ring_pc,
+    "bb",
+    "Needs aa.",
+    "name = \"bb\"\npublisher = \"team-tools\"\ndependencies = [\"team-tools.aa\"]\n",
+  );
+  personal_apps::put(&ring.ground, &MAKER.to_string(), "aa").await.unwrap();
+  personal_apps::put(&ring.ground, &MAKER.to_string(), "bb").await.unwrap();
+  let ring_maker = reader(&ring, MAKER).await;
+
+  catalogue::share(&ring.ground, &ring_maker, "aa", &[], (None, None)).await.unwrap();
+  catalogue::share(&ring.ground, &ring_maker, "bb", &[], (None, None)).await.unwrap();
+
+  assert!(matches!(
+    catalogue::install(&ring.ground, &reader(&ring, TEAMMATE).await, "17-aa").await,
+    Err(Fault::DependencyCycle(_))
+  ));
 }

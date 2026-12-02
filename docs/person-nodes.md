@@ -549,6 +549,12 @@ reaches another company.
   --app <key>` so the copy stands for the shared app, and pointed at; then the receiver's own link of the app's `on`
   is turned on in their name and the copy recorded as theirs. A refusal anywhere leaves the PC's pointer where it
   stood.
+- **Its dependencies and pack install with it:** each extension the item's manifest names under `dependencies` or
+  `pack` — and, of those, each they in turn name — is read as the receiver sees it and installed for them beside the
+  item. The whole set is resolved and checked before any copy is placed, so an item that is not shared with the
+  receiver, has no version, was withdrawn, waits for approval or is not offered refuses the install with a reason
+  naming the item and that member, and nothing is left placed; members that name one another in a ring are refused as
+  a cycle. A member the receiver already holds is left as it stands rather than placed again.
   A skill's copy is written into the receiver's skills at home instead, checked against the same hash, with no PC
   (「Skills at home」); an MCP server's place carries what its version asks for (「MCP servers」).
 - **A receiver's copy is theirs to drop or adopt:** dropping it removes it as a personal app is removed — a skill's

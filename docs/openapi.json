@@ -25242,6 +25242,14 @@
             },
             "default": []
           },
+          "pack": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The members of a pack: other extensions installed with this one, each `<publisher>.<name>`.",
+            "default": []
+          },
           "contributes": {
             "type": "object",
             "additionalProperties": {
@@ -25263,6 +25271,7 @@
           "repository",
           "engines",
           "dependencies",
+          "pack",
           "contributes"
         ],
         "description": "CatalogueVersion: one version of a shared app: when it was shared, its source hash, what it asks for beyond its\nCatalogueExtension: the newest version's extension manifest as the tool host read it (the tool host's\n`docs/catalogue.md`, 「The extension manifest」), its texts standing as the entry's title and description."

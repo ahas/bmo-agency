@@ -67,6 +67,12 @@ pub enum Fault {
   Withdrawn(String),
   AwaitingApproval(String),
   NotOffered(String),
+  /// A dependency or pack member named by an item has no copy of its own shared with the reader.
+  DependencyMissing(String),
+  /// A dependency or pack member the reader sees cannot be installed for them, said whole.
+  DependencyWithheld(String),
+  /// Dependencies or pack members that name one another in a ring, so none could be placed first.
+  DependencyCycle(String),
   NameTaken(String),
   Skill(crate::skills::Fault),
   Locked(String),
@@ -126,6 +132,13 @@ impl From<Fault> for Refused {
         format!("the person's organisation does not offer the app {id} to them"),
       )
       .with_code("not-offered"),
+      Fault::DependencyMissing(why) => {
+        Refused::new(StatusCode::CONFLICT, why).with_code("dependency-missing")
+      }
+      Fault::DependencyWithheld(why) => {
+        Refused::new(StatusCode::FORBIDDEN, why).with_code("dependency-withheld")
+      }
+      Fault::DependencyCycle(why) => Refused::new(StatusCode::CONFLICT, why).with_code("dependency-cycle"),
       Fault::NameTaken(why) => Refused::new(StatusCode::CONFLICT, why).with_code("name-taken"),
       Fault::Skill(fault) => fault.into(),
       Fault::Locked(why) => Refused::new(StatusCode::CONFLICT, why).with_code("locked"),
@@ -632,7 +645,9 @@ async fn view(
     may.install = copy.is_none() && app.maker != account && open && install && offered;
     may.update = update_waiting && latest.approved();
     may.uninstall = copy.is_some();
-    may.clone = copy.is_some();
+    // A content item — a persona, a system prompt, a memory pack — has no copy of one's own to adopt: nothing of it
+    // stands on a PC or as a home skill, so there is nothing to take as one's own once the shared copy is let go.
+    may.clone = copy.is_some() && !CONTENT.contains(&app.kind.as_str());
   }
 
   if !administrator {
@@ -1011,6 +1026,7 @@ async fn builtins(
         repository: one.repository.clone(),
         engines: one.engines.clone(),
         dependencies: one.dependencies.clone(),
+        pack: Vec::new(),
         contributes: one.contributes.clone(),
       }),
       maker: one.service.clone(),
@@ -1457,6 +1473,18 @@ pub fn review_input(kind: &str, asks: &Asks, lessons: usize, files: &Value) -> S
   let (first, whose) = match kind {
     SKILL => ("The item is a skill: instructions an agent's program reads.", "skill"),
     MCP => ("The item is an MCP server: a server an agent's program reaches as tools.", "server"),
+    PERSONA => (
+      "The item is a persona: an agent's character, stood in the brain of whoever installs it and taken away with their copy.",
+      "persona",
+    ),
+    SYSTEM_PROMPT => (
+      "The item is a system prompt: words added to the installer's own instruction layer while their copy stands.",
+      "prompt",
+    ),
+    MEMORY_PACK => (
+      "The item is a memory pack: lessons stood in the brains of whoever installs it, and let go with their copy.",
+      "pack",
+    ),
     _ => (
       "The item is an app: a personal tool built and run on each receiver's PC.",
       "app's manifest",
@@ -1620,7 +1648,9 @@ async fn own_is_open(ground: &Ground, app: &Kept, person: i64) -> Result<(), Fau
   Ok(())
 }
 
-/// The app's newest version installed for the reader.
+/// The app's newest version installed for the reader, with everything it stands for: its declared dependencies and
+/// the members of its pack, each resolved as the reader sees it and placed for them, the whole refused with a clear
+/// reason where one of them cannot be installed (docs/person-nodes.md, 「Installing one」).
 pub async fn install(ground: &Ground, reader: &Reader, id: &str) -> Result<CatalogueApp, Fault> {
   let Some(place) = reader.member() else {
     return Err(Fault::Forbidden(
@@ -1657,10 +1687,165 @@ pub async fn install(ground: &Ground, reader: &Reader, id: &str) -> Result<Catal
 
   let account = reader.account();
 
+  // Resolve every dependency and pack member before any copy is placed, so a member that cannot be installed leaves
+  // nothing of the item behind. Each is named `<publisher>.<name>` and found among the apps the reader sees by that
+  // publisher and name — a shared app carries the `{account}-{name}` id, not the `{publisher}-{name}` a built-in
+  // shares, so the publisher a dependency names is read off the target's own manifest.
+  let resolver = members_of(ground, reader).await?;
+  let members = needing(&resolver, ground, &mut asked, place.person, &account, &app).await?;
+
+  for member in &members {
+    let Some(version) = member.latest() else {
+      continue;
+    };
+
+    install_version(ground, &account, member, &version.version, "self", place.company).await?;
+    settle_one(ground, &account, place.company, &member.id).await;
+    write_own(ground, member, place.person, Value::Bool(true)).await?;
+  }
+
   install_version(ground, &account, &app, &latest.version, "self", place.company).await?;
   settle_one(ground, &account, place.company, &app.id).await;
   write_own(ground, &app, place.person, Value::Bool(true)).await?;
   entry(ground, reader, id).await
+}
+
+/// The apps the reader sees, indexed by the `publisher` and `name` a dependency names. A dependency is
+/// `<publisher>.<name>`, the publisher being the name an item's own manifest gives it — not the account the record
+/// answers to, which is what a shared app's id carries — so this is how a named member is found. An item naming no
+/// publisher is indexed under none and so named by no dependency.
+async fn members_of(ground: &Ground, reader: &Reader) -> Result<BTreeMap<(String, String), Kept>, Fault> {
+  let account = reader.account();
+  let (apps, _) = listed(ground, reader.company(), Some(&account)).await?;
+  let mut resolver = BTreeMap::new();
+
+  for kept in apps {
+    let publisher = kept
+      .latest()
+      .and_then(|version| version.extension.as_ref())
+      .and_then(|one| one.publisher.clone());
+
+    if let Some(publisher) = publisher {
+      resolver.insert((publisher, kept.name.clone()), kept);
+    }
+  }
+
+  Ok(resolver)
+}
+
+/// Every dependency and pack member `app` stands for, and each of theirs in turn, in an order that names a needed
+/// item before the item that needs it, leaving out the ones the reader already holds. Each member is looked up in
+/// `resolver` by its `<publisher>` and `name`: an item no copy of which is shared with the reader, has no version,
+/// was withdrawn, waits for approval or is not offered refuses the whole before anything is placed; members that
+/// name one another in a ring — an item naming itself among them — are refused as a cycle (docs/person-nodes.md,
+/// 「Installing one」).
+async fn needing(
+  resolver: &BTreeMap<(String, String), Kept>,
+  ground: &Ground,
+  asked: &mut Asked,
+  person: i64,
+  account: &str,
+  app: &Kept,
+) -> Result<Vec<Kept>, Fault> {
+  // A post-order walk over the need-graph: `Enter` reads one item's members and queues them, `Exit` adds the item to
+  // the answer once its members are added, so a member stands before its dependent. `open` holds the items on the
+  // path now walked, so a member leading back onto it is a cycle; `done` holds every item queued, so a member shared
+  // by two dependents (a diamond) is walked once.
+  enum Walk {
+    Enter(Kept),
+    Exit(Kept),
+  }
+
+  let mut order = Vec::new();
+  let mut done: BTreeSet<String> = BTreeSet::new();
+  let mut open: BTreeSet<String> = BTreeSet::new();
+  let mut stack = vec![Walk::Exit(app.clone()), Walk::Enter(app.clone())];
+
+  while let Some(walk) = stack.pop() {
+    match walk {
+      Walk::Exit(one) => {
+        open.remove(&one.id);
+
+        if one.id != app.id && !one.installs.contains_key(account) {
+          order.push(one);
+        }
+      }
+      Walk::Enter(one) => {
+        open.insert(one.id.clone());
+        let Some(extension) = one.latest().and_then(|version| version.extension.as_ref()) else {
+          continue;
+        };
+
+        for member in extension.dependencies.iter().chain(extension.pack.iter()) {
+          let (publisher, name) = match member.split_once('.') {
+            Some((publisher, name)) => (publisher.to_owned(), name.to_owned()),
+            None => {
+              return Err(Fault::DependencyMissing(format!(
+                "the app {} names the member {member}, which is no <publisher>.<name>",
+                one.id
+              )));
+            }
+          };
+
+          // Found among the apps the reader sees, or it is no item shared with them and cannot be installed.
+          let Some(seen) = resolver.get(&(publisher, name)).cloned() else {
+            return Err(Fault::DependencyMissing(format!(
+              "the app {} needs {member}, which is no item shared with you",
+              one.id
+            )));
+          };
+
+          if open.contains(&seen.id) {
+            return Err(Fault::DependencyCycle(format!(
+              "the app {} needs {member}, which leads back to an app that needs it",
+              one.id
+            )));
+          }
+
+          if done.contains(&seen.id) {
+            continue;
+          }
+
+          done.insert(seen.id.clone());
+
+          if !seen.installs.contains_key(account) {
+            let Some(version) = seen.latest() else {
+              return Err(Fault::DependencyMissing(format!(
+                "the app {} needs {member}, which has no version",
+                one.id
+              )));
+            };
+
+            if seen.withdrawn.is_some() {
+              return Err(Fault::DependencyWithheld(format!(
+                "the app {} needs {member}, which was withdrawn",
+                one.id
+              )));
+            }
+
+            if !version.approved() {
+              return Err(Fault::DependencyWithheld(format!(
+                "the app {} needs {member}, whose newest version waits for a head's approval",
+                one.id
+              )));
+            }
+
+            if !asked.flag(ground, person, &seen.setting("offered"), true).await {
+              return Err(Fault::DependencyWithheld(format!(
+                "the app {} needs {member}, which is not offered to you",
+                one.id
+              )));
+            }
+          }
+
+          stack.push(Walk::Exit(seen.clone()));
+          stack.push(Walk::Enter(seen));
+        }
+      }
+    }
+  }
+
+  Ok(order)
 }
 
 /// The reader's copy moved onto the newest version, what it asks for confirmed by asking.
@@ -1726,6 +1911,11 @@ pub async fn adopt(ground: &Ground, reader: &Reader, id: &str) -> Result<Catalog
 
   if !app.installs.contains_key(&account) {
     return Err(Fault::NotFound(format!("the person holds no copy of {id}")));
+  }
+
+  // Nothing of a content item stands on a PC or as a home skill, so there is no copy to take as one's own.
+  if CONTENT.contains(&app.kind.as_str()) {
+    return Err(Fault::Forbidden(format!("a {} has no copy to adopt as one's own", app.kind)));
   }
 
   own_is_open(ground, &app, place.person).await?;

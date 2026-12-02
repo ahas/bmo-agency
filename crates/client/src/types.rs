@@ -4806,6 +4806,9 @@ pub struct CatalogueExtension {
   pub engines: BTreeMap<String, String>,
   #[serde(default)]
   pub dependencies: Vec<String>,
+  /// The members of a pack: other extensions installed with this one, each `<publisher>.<name>`.
+  #[serde(default)]
+  pub pack: Vec<String>,
   /// What it contributes, by contribution point: each a list of its bundle's paths.
   #[serde(default)]
   pub contributes: BTreeMap<String, Vec<String>>,
