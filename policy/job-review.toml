@@ -86,19 +86,24 @@ run_on_unplaced = "- Agency stood no places of its own to carry the next stage's
 # The bundle an examined report brings: every step since the last examination, each with the report it ended on
 # and the commits standing in the repository it changes (docs/job-review.md, 「A bundle and its one verdict」).
 bundle_heading = "The worker's reports, every step since the last examination:"
-# One step of the bundle: `{stage}`, `{step}`, `{state}`, `{report}` and `{commits}`.
-bundle_step = "### Step {stage} ({step}){state}\n\n{report}\n\n{commits}"
+# One step of the bundle: `{stage}`, `{step}` and `{state}`. Its report and its commits follow it, each where it
+# has one to tell.
+bundle_step = "### Step {stage} ({step}){state}"
 # What is said of a step of the bundle: its work stands under examination now, it ran on unexamined, or it was
 # sent back and worked again.
 bundle_now = ", under examination now"
 bundle_ran_on = ", ran on unexamined"
 bundle_mended = ", sent back and worked again"
-# The commits of a step's repository: `{commits}`, each `{repository}@{commit}`; and where it holds none.
+# The commits a step added: `{commits}`, each `{repository}@{commit}`; and where it added none.
 bundle_commits = "Its commits: {commits}"
 bundle_commit = "{repository}@{commit}"
 bundle_no_commits = "Its commits: none."
 # Said of the steps a rework did not name, so the orderer knows what is not before them again: `{steps}`.
 bundle_unchanged = "Steps {steps} were not sent back: their reports above stand as they were, and nothing of them is worked again."
+# Said over the report of the turn that worked the steps a rejection named: `{steps}`.
+bundle_worked = "This turn worked steps {steps} again."
+# Said of a step's commits where the commit the report before it stood at no longer stands in the branch.
+bundle_rebased = " (its branch was rewritten since the report before it, so every commit outside its main branch is told)"
 
 question_turn = "The supervisor examining your report asks, on its check {check}:\n\n{words}\n\nAnswer it in this turn. Where the question shows work missing, do that work before you answer, and say what you did."
 # The work sent back: `{words}`.

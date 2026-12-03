@@ -126,6 +126,10 @@ pub struct JobReview {
   pub bundle_no_commits: String,
   /// What is said of the bundle's steps a rework did not name.
   pub bundle_unchanged: String,
+  /// What names the report of the turn that worked the steps a rejection named.
+  pub bundle_worked: String,
+  /// What is said of a step's commits where the commit the report before it stood at is gone from the branch.
+  pub bundle_rebased: String,
   /// A turn's prompt where the job's session could not be resumed.
   pub carried: String,
   /// What a supervisor filing an item is answered with before the item is filed.

@@ -1049,6 +1049,11 @@ async fn a_pass_whose_way_on_the_store_refuses_leaves_the_check_due_and_the_next
     (&json!("reviewing"), &json!(1), &json!("promises")),
     "the report is still owed its verdict: {stood}"
   );
+  assert!(
+    peers.lock().unwrap().reviews[&71].iter().all(|entry| entry["kind"] != json!("pass")),
+    "a pass the store refused wrote no verdict: {:?}",
+    peers.lock().unwrap().reviews[&71]
+  );
   assert_eq!(owed(scratch.db(), "job-review:71").await.unwrap().len(), 1, "the orderer is told again");
 
   // The store takes it again: the next verdict carries the stage on and lets the check go with it.
@@ -1548,7 +1553,7 @@ async fn a_pass_may_carry_the_report_written_again_for_the_person_it_is_for() {
   let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
   let of = |kind: &str| -> Vec<&Value> { entries.iter().filter(|entry| entry["kind"] == kind).collect() };
 
-  assert!(kinds.ends_with(&["correction", "pass", "accepted"]), "{kinds:?}");
+  assert!(kinds.ends_with(&["correction", "accepted", "pass"]), "{kinds:?}");
   assert_eq!(kinds.iter().filter(|kind| **kind == "correction").count(), 1, "{kinds:?}");
   assert_eq!(of("correction")[0]["body"], "The work is done: the guard refuses a good command.");
   assert_eq!(of("correction")[0]["labels"]["corrects"], "report");
@@ -2960,13 +2965,12 @@ async fn an_examined_report_brings_the_steps_that_ran_on_before_it() {
     110,
     worker,
     &[
-      ("Cut the guard", false, worker),
-      ("Mend the guard", false, worker),
+      ("Cut the guard", false, ""),
+      ("Mend the guard", false, ""),
       ("Verify the guard", true, ""),
     ],
   );
   running(&scratch, worker, 70, 110, &["Cut the guard", "Mend the guard", "Verify the guard"]).await;
-  checkout_of(&scratch, home.path(), worker, true, false).await;
   peers.lock().unwrap().reviews.insert(
     110,
     ran_before(
@@ -2996,17 +3000,13 @@ async fn an_examined_report_brings_the_steps_that_ran_on_before_it() {
   assert!(order.contains("The guard is mended."), "{order}");
   assert!(order.contains("The guard holds."), "{order}");
   assert!(
+    !order.contains("Its commits"),
+    "a step naming no repository is told no commits: {order}"
+  );
+  assert!(
     !order.contains(agency_server::job_review::RUNS_ON),
     "the mark a turn ended on is no part of a report: {order}"
   );
-  assert!(order.contains("Its commits: "), "the step names its commits: {order}");
-  assert!(order.contains(&format!("{worker}@")), "named in the repository they stand in: {order}");
-  assert_eq!(
-    order.matches("Its commits: ").count(),
-    2,
-    "only the steps naming a repository are told with commits: {order}"
-  );
-
   turn_marks::ended(agent, "run-b1");
 }
 
@@ -3285,4 +3285,378 @@ async fn a_rejection_names_only_steps_the_job_has_reached_and_each_once() {
   );
 
   turn_marks::ended(agent, "run-b5");
+}
+
+// A verdict the store refused is entered nowhere: the steps it named keep the count they had, and the same verdict
+// made again writes one entry each (docs/job-review.md, 「A bundle and its one verdict」).
+#[tokio::test]
+async fn a_rejection_the_store_refuses_counts_on_no_step_until_it_is_made_again() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "refusing-rejection-chat-agent";
+
+  carrying(agent, "run-b6");
+  running_over(
+    &peers,
+    115,
+    "worker-f9",
+    &[
+      ("Cut the guard", false, ""),
+      ("Mend the guard", false, ""),
+      ("Verify the guard", true, ""),
+    ],
+  );
+  running(&scratch, "worker-f9", 75, 115, &["Cut the guard", "Mend the guard", "Verify the guard"]).await;
+  peers.lock().unwrap().reviews.insert(
+    115,
+    ran_before(115, 75, &[("The guard is cut.", 1, true), ("The guard is mended.", 2, true)]),
+  );
+  standing_at(&scratch, 75, 3).await;
+
+  // The two steps that ran on stand done on the work order, as their run-ons left them.
+  {
+    let mut held = peers.lock().unwrap();
+    let tasks = held.tasks.get_mut(&115).unwrap();
+    tasks[0]["state"] = json!("done");
+    tasks[1]["state"] = json!("done");
+  }
+
+  agency_server::job_review::reported(&ground, 75, "The guard holds.", None, true).await;
+
+  scratch
+    .run(
+      r#"ALTER TABLE "jobs" ADD CONSTRAINT refuse_rework CHECK
+           (NOT ("review_turn" = 'work' AND "review_round" = 2))"#,
+      vec![],
+    )
+    .await;
+
+  let mends = json!([
+    { "stage": 1, "words": "Cut it where you were told." },
+    { "stage": 3, "words": "Run the verify test." },
+  ]);
+  let verdict = |port: u16, mends: Value| {
+    call(
+      port,
+      reqwest::Method::POST,
+      "/job-reviews",
+      Some(
+        json!({ "agentName": agent, "jobId": 75, "action": "reject", "text": "Mend both.", "mends": mends }),
+      ),
+    )
+  };
+
+  let (status, refused) = verdict(port, mends.clone()).await;
+
+  assert_eq!((status, refused["code"].as_str()), (400, Some("bad-request")), "{refused}");
+
+  let stood = read(port, 75).await;
+
+  assert_eq!(
+    (&stood["review"]["rejections"], &stood["review"]["round"], &stood["review"]["stage"]),
+    (&json!(0), &json!(1), &json!(3)),
+    "the refused verdict moved nothing: {stood}"
+  );
+  assert!(
+    peers.lock().unwrap().reviews[&115]
+      .iter()
+      .all(|entry| entry["kind"] != json!("rejection")),
+    "no step was counted for a rejection that never happened"
+  );
+  assert_eq!(
+    tasks_of(&peers, 115),
+    vec![json!("done"), json!("done"), json!("waiting")],
+    "no task moved for a rejection that never happened"
+  );
+
+  scratch.run(r#"ALTER TABLE "jobs" DROP CONSTRAINT refuse_rework"#, vec![]).await;
+
+  let (status, member) = verdict(port, mends).await;
+
+  assert_eq!(status, 200, "{member}");
+
+  {
+    let held = peers.lock().unwrap();
+    let back: Vec<&Value> =
+      held.reviews[&115].iter().filter(|entry| entry["kind"] == json!("rejection")).collect();
+
+    assert_eq!(back.len(), 2, "the verdict made again counted each step once: {:?}", held.reviews[&115]);
+    assert_eq!(
+      (back[0]["body"].as_str(), back[1]["body"].as_str()),
+      (Some("Cut it where you were told."), Some("Run the verify test.")),
+      "{back:?}"
+    );
+  }
+
+  until_state(port, 75, "stopped").await;
+  turn_marks::ended(agent, "run-b6");
+}
+
+// A job launched anew over an item whose first steps passed under another run begins its bundle behind that pass:
+// the settled steps are not brought again, and the step that ran on under the earlier run is in the bundle now.
+#[tokio::test]
+async fn a_bundle_is_read_from_the_whole_record_behind_a_pass_another_run_wrote() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let agent = "relaunching-bundle-chat-agent";
+
+  carrying(agent, "run-b7");
+  running_over(
+    &peers,
+    116,
+    "worker-l9",
+    &[("Investigate", false, ""), ("Write it up", false, ""), ("Verify", true, "")],
+  );
+  running(&scratch, "worker-l9", 76, 116, &["Investigate", "Write it up", "Verify"]).await;
+
+  let mut record = ran_before(116, 9, &[("The ground was read.", 1, true)]);
+  record.push(passed_at(116, 9, 1));
+  record.extend(ran_before(116, 76, &[("The finding is written up.", 2, true)]));
+  peers.lock().unwrap().reviews.insert(116, record);
+  standing_at(&scratch, 76, 3).await;
+
+  agency_server::job_review::reported(&ground, 76, "It all holds.", None, true).await;
+
+  let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
+  let order = told["said"]["order"].as_str().unwrap_or_default();
+
+  assert!(!order.contains("Step 1"), "the step another run settled is not brought again: {order}");
+  assert!(order.contains("Step 2 (Write it up), ran on unexamined"), "{order}");
+  assert!(
+    order.contains("The finding is written up."),
+    "the earlier run's report is read too: {order}"
+  );
+  assert!(order.contains("Step 3 (Verify), under examination now"), "{order}");
+
+  turn_marks::ended(agent, "run-b7");
+}
+
+// One turn works the steps a rejection named, so its report is told once and named for those steps; which steps
+// were sent back is read from the rejections written after the last pass, and of those the newest verdict's.
+#[tokio::test]
+async fn the_rework_report_is_told_once_and_named_for_the_steps_it_worked() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let agent = "reworking-once-chat-agent";
+
+  carrying(agent, "run-b8");
+  running_over(
+    &peers,
+    117,
+    "worker-g9",
+    &[
+      ("Cut the guard", false, ""),
+      ("Mend the guard", false, ""),
+      ("Verify the guard", true, ""),
+    ],
+  );
+  running(&scratch, "worker-g9", 77, 117, &["Cut the guard", "Mend the guard", "Verify the guard"]).await;
+
+  // An earlier bundle was sent back twice and settled; this one was sent back once, at its first round.
+  let mut record = sent_back_at(117, 77, &[(1, "The ground is thin.")]);
+  record[0]["round"] = json!(3);
+  record.push(passed_at(117, 77, 1));
+  record[1]["round"] = json!(3);
+  record.extend(ran_before(117, 77, &[("The guard is mended.", 2, true)]));
+  record.extend(sent_back_at(117, 77, &[(2, "Mend it where you were told.")]));
+  peers.lock().unwrap().reviews.insert(117, record);
+  standing_at(&scratch, 77, 3).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_round" = 2 WHERE "id" = 77"#, vec![]).await;
+
+  let rework = "The guard is mended where it was told, and its test runs.";
+  agency_server::job_review::reported(&ground, 77, rework, None, true).await;
+
+  let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
+  let order = told["said"]["order"].as_str().unwrap_or_default();
+  let sections: Vec<&str> = order.split("### Step").collect();
+  let (s1, s2) = (sections[1], sections[2]);
+
+  assert_eq!(sections.len(), 3, "the bundle is the two steps after that pass: {order}");
+  assert!(sections[1].contains("2 (Mend the guard), sent back and worked again"), "{order}");
+  assert!(!sections[1].contains("The guard is mended."), "its old words stand no more: {s1}");
+  assert!(sections[2].contains("3 (Verify the guard), under examination now"), "{order}");
+  assert!(
+    sections[2].contains("This turn worked steps 2 again."),
+    "the report is named for its steps: {s2}"
+  );
+  assert!(order.contains(rework), "the rework's words stand once: {order}");
+  assert_eq!(order.matches(rework).count(), 1, "and only once: {order}");
+  assert!(!order.contains("were not sent back"), "nothing of this bundle was left alone: {order}");
+
+  turn_marks::ended(agent, "run-b8");
+}
+
+// A step sent back from behind the last pass is told with the bundle, belongs to what the next verdict settles
+// and stands done again when it lets the work go.
+#[tokio::test]
+async fn a_step_sent_back_from_behind_the_bundle_is_told_and_settled_with_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "behind-bundle-chat-agent";
+
+  carrying(agent, "run-b9");
+  running_over(&peers, 118, "worker-h9", &[("Investigate", true, ""), ("Write it up", true, "")]);
+  running(&scratch, "worker-h9", 78, 118, &["Investigate", "Write it up"]).await;
+
+  let mut record = vec![passed_at(118, 78, 1)];
+  record.extend(ran_before(118, 78, &[("The ground was read.", 1, false)]));
+  record.extend(sent_back_at(118, 78, &[(1, "The finding names no ground.")]));
+  peers.lock().unwrap().reviews.insert(118, record);
+  standing_at(&scratch, 78, 2).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_round" = 2 WHERE "id" = 78"#, vec![]).await;
+
+  agency_server::job_review::reported(&ground, 78, "The ground is named now.", None, true).await;
+
+  let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
+  let order = told["said"]["order"].as_str().unwrap_or_default();
+
+  assert!(
+    order.contains("Step 1 (Investigate), sent back and worked again"),
+    "the step behind the pass is told: {order}"
+  );
+  assert!(order.contains("This turn worked steps 1 again."), "{order}");
+  assert!(order.contains("Step 2 (Write it up), under examination now"), "{order}");
+
+  let (status, member) = review(port, agent, 78, "pass", Some("Both steps hold.")).await;
+
+  assert_eq!(status, 200, "{member}");
+
+  {
+    let held = peers.lock().unwrap();
+    let passed = held.reviews[&118]
+      .iter()
+      .rev()
+      .find(|entry| entry["kind"] == json!("pass"))
+      .expect("a pass");
+
+    assert_eq!(
+      passed["labels"]["bundle"],
+      json!([1, 2]),
+      "the verdict settles the sent-back step too: {passed}"
+    );
+  }
+
+  until_state(port, 78, "stopped").await;
+
+  assert_eq!(
+    tasks_of(&peers, 118),
+    vec![json!("done"), json!("done")],
+    "no sent-back step is left standing at work"
+  );
+
+  turn_marks::ended(agent, "run-b9");
+}
+
+// A step is told with the commits between the report before it and its own: what its repository stood at when the
+// earlier report was written, and where its own was. Where the earlier commit is gone from the branch, everything
+// outside the main branch is told and said to be so.
+#[tokio::test]
+async fn a_step_is_told_with_the_commits_its_own_report_added() {
+  use crate::support::git::{at, git};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let agent = "committing-bundle-chat-agent";
+  let worker = "worker-n9";
+
+  carrying(agent, "run-c0");
+  running_over(
+    &peers,
+    119,
+    worker,
+    &[
+      ("Cut the guard", false, worker),
+      ("Mend the guard", false, worker),
+      ("Verify the guard", true, worker),
+    ],
+  );
+  running(&scratch, worker, 79, 119, &["Cut the guard", "Mend the guard", "Verify the guard"]).await;
+  checkout_of(&scratch, home.path(), worker, true, false).await;
+
+  let base = home.path().join(worker);
+  let first = git(&["-C", &at(&base), "rev-parse", "--short", "HEAD"]);
+
+  std::fs::write(base.join("note.txt"), "more\n").unwrap();
+  git(&["-C", &at(&base), "add", "note.txt"]);
+  git(&["-C", &at(&base), "commit", "-q", "-m", "note"]);
+
+  let second = git(&["-C", &at(&base), "rev-parse", "--short", "HEAD"]);
+  let second_full = git(&["-C", &at(&base), "rev-parse", "HEAD"]);
+
+  let mut record = vec![reported_with(119, 79, "The guard is cut.", 1, "ffffffffffffffff")];
+  record.push(reported_with(119, 79, "The guard is mended.", 2, &second_full));
+  peers.lock().unwrap().reviews.insert(119, record);
+  standing_at(&scratch, 79, 3).await;
+
+  agency_server::job_review::reported(&ground, 79, "It all holds.", None, true).await;
+
+  let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
+  let order = told["said"]["order"].as_str().unwrap_or_default();
+  let sections: Vec<&str> = order.split("### Step").collect();
+  let (s1, s2, s3) = (sections[1], sections[2], sections[3]);
+
+  assert_eq!(sections.len(), 4, "{order}");
+  assert!(
+    !sections[1].contains("Its commits"),
+    "a commit that cannot be read is told as nothing: {s1}"
+  );
+  assert!(
+    sections[2].contains(&format!("{worker}@{first}")),
+    "all of it, since its base is gone: {s2}"
+  );
+  assert!(sections[2].contains("its branch was rewritten"), "{s2}");
+  assert!(sections[3].contains("Its commits: none."), "a step that added nothing says so: {s3}");
+  assert!(!sections[3].contains(&format!("{worker}@{second}")), "{s3}");
+
+  turn_marks::ended(agent, "run-c0");
+}
+
+// One entry of the item's review: a pass that settled a step, and a report written where the job's checkouts stood.
+fn passed_at(item: i64, job: i64, stage: i64) -> Value {
+  json!({
+    "id": 0,
+    "itemId": item,
+    "kind": "pass",
+    "body": "Whole.",
+    "actorName": "supervisor",
+    "ref": format!("job:{job}"),
+    "stage": stage,
+    "round": 1,
+    "labels": json!({ "check": "promises" }),
+  })
+}
+
+fn reported_with(item: i64, job: i64, words: &str, stage: i64, head: &str) -> Value {
+  json!({
+    "id": 0,
+    "itemId": item,
+    "kind": "report",
+    "body": words,
+    "actorName": "worker",
+    "ref": format!("job:{job}"),
+    "stage": stage,
+    "round": 1,
+    "labels": json!({ "heads": { "worker-n9": head } }),
+  })
+}
+
+// The states the item's work order holds for its steps, in order.
+fn tasks_of(peers: &Peers, item: i64) -> Vec<Value> {
+  peers
+    .lock()
+    .unwrap()
+    .tasks
+    .get(&item)
+    .cloned()
+    .unwrap_or_default()
+    .iter()
+    .map(|task| task["state"].clone())
+    .collect()
 }

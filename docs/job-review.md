@@ -181,20 +181,37 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **An examined step brings its bundle.** The steps that ran on since the last examination were examined by
   nobody: their reports come to the orderer with the report of the examined step that ends the bundle. The
   instruction names every step of the bundle by its number, with the report that step ended on and the commits that
-  stand in the repository that step changes, and **one verdict settles the bundle whole**: the orderer's `pass`
+  step added in the repository its work changes, and **one verdict settles the bundle whole**: the orderer's `pass`
   lets all of them go and hands over the next stage as one move, and its `reject` sends back the steps it names.
   A plan that marks every step examined makes bundles of one, and the examination reads and answers exactly as it
-  did before: the bundle is what unexamined steps leave behind, nothing a plan has to ask for. A job running no
-  plan of steps is examined on one bundle of one, its report alone.
+  did before: the bundle is what unexamined steps leave behind, nothing a plan has to ask for. A job running no plan
+  of steps is examined on one bundle of one, its report alone, and a lone report is told as it always was, with no
+  bundle framed around it.
+- **The bundle is read off the item's whole record, whichever run wrote it.** A job launched anew over an item
+  whose first steps passed under an earlier one begins its bundle behind the pass that ended that one: the earlier
+  steps are already settled and are not brought again, and a step that ran on unexamined under the earlier run is
+  in the bundle now, with the report it ended on there. What ends a bundle is a `pass` and nothing else, and what
+  belongs to one is every report written behind it.
+- **A step is told with the commits its own work added.** Every report keeps the commit each checkout the job held
+  stood at as it was written, and a step is named the commits between the report before it and its own — not the
+  whole branch, and not another step's work. Where that earlier commit no longer stands in the branch, as after a
+  rebase, everything outside the main branch is told instead and said to be so.
 - **A rejection names the steps that are wrong, each with what is to be mended.** `reject` takes the steps it
   sends back, each with its number and the words of what is to be mended there, beside the `text` that says why the
   bundle fell short. **One turn works those steps alone**: the steps not named stand as their reports say, no later
   step is begun again, and nothing already passed waits afresh — what a rejection moves is the work of the steps it
   names, nothing else. Where it names no step, the step under way is the one sent back.
-- **The next round shows the reports of the mended steps and says the rest is unchanged.** The report the rework
-  turn ends on is the bundle's again: the instruction carries each step of it, holds the new report under each step
-  that was sent back, and says which steps stand unchanged. The examination goes on over the same bundle until one
-  verdict lets it go.
+- **The next round shows the rework's report once, named as the report of the steps it worked.** The report the
+  rework turn ends on is the bundle's again. One turn works the steps a rejection named, so its words stand once,
+  named as the report of those steps; each step sent back is told without the words it was rejected for, and every
+  step left alone keeps the report it had, the step under examination among them. Which steps were sent back is
+  read from the rejections written **after** the last pass, of which the newest verdict's are the ones before the
+  orderer now: a sending back settled by an earlier pass counts no longer, and a bundle nobody sent back is not
+  told as though somebody had.
+- **A step sent back from behind the bundle waits for the verdict that covers it.** A rejection may name a step an
+  earlier pass settled, or any step while the job stands at its final report. Such a step is shown in the next
+  round like the rest of the bundle, belongs to what the next verdict settles, and stands done again when that
+  verdict lets the work go: no sent-back step is left standing at work on the item's order.
 - **The count of sendings back stands on each step named.** A rejection writes one entry of the item's review
   under every step it names, holding the words it gave for that step, so each step shows how often its own work
   went back — including a step that ran on unexamined and was sent back only when its bundle came to be examined.
@@ -455,11 +472,12 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 ## The record
 
 - **Every move is an entry of the item's review in the job service** (the job service's `docs/api.md`,
-  「Reviews」), written by agency as the move is made, its `ref` `job:<jobId>`, its stage the stage's number or
-  none for the final report, and its round:
+  「Reviews」), written by agency once the writing that carries the move out has moved the job's row — a verdict
+  the store refused leaves no entry and no task move behind, and the same verdict made again counts once —, its
+  `ref` `job:<jobId>`, its stage the stage's number or none for the final report, and its round:
   - `opened` as the job is launched, naming the stages;
   - `report` for each report, the worker's words whole, its label saying where a stage ran on to the next
-    unexamined;
+    unexamined and holding the commit each checkout the job held stood at as the report was written;
   - `question` and `answer` for each question and its answer;
   - `rejection` once under each step a verdict sends back, holding the words given for that step, so a step's own
     sendings back are read off the record;

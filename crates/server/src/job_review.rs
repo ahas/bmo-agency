@@ -616,7 +616,7 @@ async fn ran_out(
     "report",
     words,
     &standing.worker,
-    json!({ "ran_on": "whole" }),
+    ran_on_labels(&ground.db, id, standing).await,
   )
   .await;
 
@@ -1134,17 +1134,18 @@ impl Told {
   }
 }
 
-// The check due now owed to the orderer, with the words it examines under their heading: a standing notice, told
-// again until the orderer moves (docs/job-review.md, 「The checks」).
 /// One step of the bundle an examined report brings: what became of it, the report it ended on and the commits
 /// standing in the repository its work changes (docs/job-review.md, 「A bundle and its one verdict」).
 struct Bundled {
   stage: i64,
   ran_on: bool,
   report: String,
-  /// Its repository's commits outside its main branch, each as the policy writes one, or none where the checkout
-  /// holds none and nothing where the repository its step names cannot be read.
+  /// The commits its own report added, each as the policy writes one.
   commits: Vec<String>,
+  /// Where the commit the report before it stood at no longer stands in the branch, so what lies outside the main
+  /// branch is told in its place.
+  rebased: bool,
+  /// Whether the repository its step names and the commit its report was written at were both read.
   known: bool,
 }
 
@@ -1172,45 +1173,92 @@ struct Bundle {
 }
 
 impl Bundle {
-  fn numbers(&self) -> Vec<i64> {
-    self.steps.iter().map(|step| step.stage).collect()
+  /// What the verdict before the orderer settles: every step of the bundle, and every step sent back from behind
+  /// it, which that same verdict covers (docs/job-review.md, 「A bundle and its one verdict」).
+  fn settled(&self) -> Vec<i64> {
+    let mut stages: Vec<i64> =
+      self.steps.iter().map(|step| step.stage).chain(self.sent.iter().copied()).collect();
+
+    stages.sort_unstable();
+    stages.dedup();
+    stages
   }
 
-  // The bundle as the orderer is shown it: each step by its number with its state, its report and its commits,
-  // and which steps the last verdict left alone. `now` is the report standing under examination, told with what
-  // was found where a step that was to run on came short.
+  // The bundle as the orderer is shown it: each step by its number with its state and the commits its own report
+  // added. One turn works the steps a rejection named, so its words are told once, named as the report of the steps
+  // it worked; those steps stand without the words they were rejected for, and every step left alone keeps the
+  // report it had, the step under examination among them. `now` is the report standing under examination, told
+  // with what was found where a step that was to run on came short.
   fn body(&self, now: &str) -> String {
     let mut parts = vec![JOB_REVIEW.bundle_heading.clone()];
+    let worked = fill_marks(
+      &JOB_REVIEW.bundle_worked,
+      &[(
+        "steps",
+        crate::text::listed(&self.sent.iter().map(|stage| stage.to_string()).collect::<Vec<_>>()).as_str(),
+      )],
+    );
 
     for step in &self.steps {
-      let state = if Some(step.stage) == self.under {
+      let sent = self.sent.contains(&step.stage);
+      let under = Some(step.stage) == self.under;
+      let state = if under {
         &JOB_REVIEW.bundle_now
-      } else if step.ran_on && !self.sent.contains(&step.stage) {
+      } else if step.ran_on && !sent {
         &JOB_REVIEW.bundle_ran_on
       } else {
         &JOB_REVIEW.bundle_mended
       };
+
+      let mut told = String::new();
+
+      if !self.sent.is_empty() {
+        if under {
+          told = format!("{worked}\n\n{now}");
+        } else if !sent {
+          told = whole(&step.report);
+        }
+      } else if under {
+        told = now.to_owned();
+      } else {
+        told = whole(&step.report);
+      }
+
       let commits = if !step.known {
         String::new()
-      } else if step.commits.is_empty() {
+      } else if step.commits.is_empty() && !step.rebased {
         JOB_REVIEW.bundle_no_commits.clone()
       } else {
-        fill_marks(&JOB_REVIEW.bundle_commits, &[("commits", step.commits.join(", ").as_str())])
+        let mut line =
+          fill_marks(&JOB_REVIEW.bundle_commits, &[("commits", step.commits.join(", ").as_str())]);
+
+        if step.rebased {
+          line.push_str(&JOB_REVIEW.bundle_rebased);
+        }
+
+        line
       };
 
       let title = self.title(step.stage);
-      let told = if Some(step.stage) == self.under { now.to_owned() } else { whole(&step.report) };
-
-      parts.push(fill_marks(
+      let mut section = fill_marks(
         &JOB_REVIEW.bundle_step,
-        &[
-          ("stage", &step.stage.to_string()),
-          ("step", title.as_str()),
-          ("state", state),
-          ("report", told.as_str()),
-          ("commits", &commits),
-        ],
-      ));
+        &[("stage", &step.stage.to_string()), ("step", title.as_str()), ("state", state)],
+      );
+
+      for part in [told.as_str(), commits.as_str()] {
+        if !part.is_empty() {
+          section.push_str("\n\n");
+          section.push_str(part);
+        }
+      }
+
+      parts.push(section);
+    }
+
+    // A rejection of the final report worked steps of the plan the job has left behind: its words are told as the
+    // report of those steps over the bundle that carries them.
+    if self.under.is_none() && !self.sent.is_empty() {
+      parts.push(format!("{worked}\n\n{now}"));
     }
 
     // The steps a rework did not name are said to stand, so the orderer is not left wondering where they went.
@@ -1237,26 +1285,30 @@ impl Bundle {
 }
 
 // The bundle a report stands under: every step of the job's plan since the last one examined, read off the item's
-// own review record — each step's report is the last entry of it, a step that ran on carries the mark of it, and
-// the steps the last verdict sent back are the rejections of the round the newest ones were written in. Where the
-// job runs no plan of steps, or the record cannot be read, there is no bundle to bring: the report stands alone.
+// own review record whole — whichever run wrote it, since a `pass` ends a bundle wherever it was written and every
+// report behind that pass belongs to the bundle now before the orderer. Each step's report is the last entry written
+// of it, a step that ran on carries the mark of it, and the steps sent back are the rejections written after that
+// pass, of the newest verdict among them. Where the record cannot be read there is no bundle to bring: the report
+// stands alone (docs/job-review.md, 「A bundle and its one verdict」).
 async fn bundle_of(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   id: i64,
   standing: &Standing,
 ) -> Option<Bundle> {
-  let current = standing.stage?;
+  use crate::watches::deploy_flush::Deployments as _;
 
   if standing.stages.is_empty() {
     return None;
   }
 
+  let plan = i64::try_from(standing.stages.len()).unwrap_or_default();
+  let current = standing.stage.unwrap_or(plan);
   let service = service_of(vars)?;
   let record = match call(
     &service,
     reqwest::Method::GET,
-    &format!("/items/{}/reviews?ref={}&limit=500", standing.item, reference(id)),
+    &format!("/items/{}/reviews?limit=500", standing.item),
     None,
   )
   .await
@@ -1267,22 +1319,15 @@ async fn bundle_of(
       return None;
     }
   };
-  let held: Vec<Value> = record
-    .into_iter()
-    .filter(|entry| entry["ref"].as_str() == Some(&reference(id)))
-    .collect();
-  let passed_last = held
-    .iter()
-    .filter(|entry| entry["kind"].as_str() == Some("pass"))
-    .filter_map(|entry| entry["stage"].as_i64())
-    .max()
-    .unwrap_or_default();
-  let last_round = held
+  let ended = record.iter().rposition(|entry| entry["kind"].as_str() == Some("pass"));
+  let behind = ended.map(|at| at + 1).unwrap_or_default();
+  let settled = ended.and_then(|at| record[at]["stage"].as_i64()).unwrap_or_default();
+  let last_round = record[behind..]
     .iter()
     .filter(|entry| entry["kind"].as_str() == Some("rejection"))
     .filter_map(|entry| entry["round"].as_i64())
     .max();
-  let sent: BTreeSet<i64> = held
+  let sent: BTreeSet<i64> = record[behind..]
     .iter()
     .filter(|entry| entry["kind"].as_str() == Some("rejection"))
     .filter(|entry| entry["round"].as_i64() == last_round)
@@ -1297,25 +1342,66 @@ async fn bundle_of(
   .await
   .unwrap_or(Value::Null);
   let tasks = orders["items"].as_array().cloned().unwrap_or_default();
-  let ahead = commits_ahead(db, id, standing).await;
+  let checkouts: BTreeMap<String, std::path::PathBuf> =
+    held_checkouts(db, id, standing.assignment).await.into_iter().collect();
+  let mut stages: Vec<i64> = ((settled + 1)..=current).collect();
+
+  // A step sent back from behind the last pass, or from the final report, is settled and told with the rest.
+  stages.extend(sent.iter().copied());
+  stages.sort_unstable();
+  stages.dedup();
+
   let mut steps = Vec::new();
 
-  for stage in (passed_last + 1)..=current {
-    let entry = held
-      .iter()
-      .rev()
-      .find(|entry| entry["kind"].as_str() == Some("report") && entry["stage"].as_i64() == Some(stage));
+  for stage in stages {
+    let at = record.iter().rposition(|entry| {
+      entry["kind"].as_str() == Some("report") && entry["stage"].as_i64() == Some(stage)
+    });
+    let entry = at.map(|at| &record[at]);
     let repository = tasks
       .iter()
       .find(|task| task["stage"].as_i64() == Some(stage))
       .and_then(|task| task["repository"].as_str());
+    let checkout = repository.and_then(|name| checkouts.get(name));
+    let head = entry.and_then(|entry| head_of(entry, repository.unwrap_or_default()));
+    let base = at.filter(|_| repository.is_some()).and_then(|at| {
+      record[..at].iter().rev().find_map(|entry| {
+        entry["kind"]
+          .as_str()
+          .is_some_and(|kind| kind == "report")
+          .then_some(head_of(entry, repository.unwrap_or_default()))
+          .flatten()
+      })
+    });
+    let mut commits = Vec::new();
+    let mut rebased = false;
+    let mut read = false;
+
+    if let (Some(checkout), Some(head)) = (checkout, head.as_deref()) {
+      let main = deploy_flush::Testbed.main_commit(checkout).await.ok();
+
+      if let Some((listed, fell)) = added(checkout, base.as_deref(), head, main.as_deref()).await {
+        rebased = fell;
+        commits = listed
+          .iter()
+          .map(|sha| {
+            fill_marks(
+              &JOB_REVIEW.bundle_commit,
+              &[("repository", repository.unwrap_or_default()), ("commit", sha)],
+            )
+          })
+          .collect();
+        read = true;
+      }
+    }
 
     steps.push(Bundled {
       stage,
       ran_on: entry.is_some_and(|entry| entry["labels"]["ran_on"].is_string()),
       report: entry.and_then(|entry| entry["body"].as_str()).unwrap_or_default().to_owned(),
-      commits: repository.and_then(|name| ahead.get(name)).cloned().unwrap_or_default(),
-      known: repository.is_some_and(|name| ahead.contains_key(name)),
+      commits,
+      rebased,
+      known: read,
     });
   }
 
@@ -1324,54 +1410,89 @@ async fn bundle_of(
   }
 
   Some(Bundle {
-    under: Some(current),
+    under: standing.stage,
     titles: standing.stages.iter().enumerate().map(|(at, title)| (at + 1, title.clone())).collect(),
     steps,
     sent,
   })
 }
 
-// The commits standing outside the main branch of each repository the job holds a checkout of, by the name its
-// close writes under, oldest first. A checkout git will not answer for holds no entry, so its step is told with
-// no line of commits rather than with a false one.
-async fn commits_ahead(
-  db: &DatabaseConnection,
-  id: i64,
-  standing: &Standing,
-) -> BTreeMap<String, Vec<String>> {
-  use crate::watches::deploy_flush::Deployments as _;
-
-  let mut ahead = BTreeMap::new();
-
-  for (repository, checkout) in held_checkouts(db, id, standing.assignment).await {
-    let Ok(main) = deploy_flush::Testbed.main_commit(&checkout).await else { continue };
-    let output = tokio::process::Command::new("git")
-      .args(["log", "--reverse", "--format=%h", &format!("{main}..HEAD")])
-      .current_dir(&checkout)
-      .stdin(std::process::Stdio::null())
-      .output()
-      .await;
-
-    let Ok(output) = output else { continue };
-
-    if !output.status.success() {
-      continue;
-    }
-
-    let commits = String::from_utf8_lossy(&output.stdout)
-      .lines()
-      .filter(|sha| !sha.trim().is_empty())
-      .map(|sha| {
-        fill_marks(&JOB_REVIEW.bundle_commit, &[("repository", &repository), ("commit", sha.trim())])
-      })
-      .collect();
-
-    ahead.insert(repository, commits);
-  }
-
-  ahead
+// The commit a report entry holds for one repository: where its checkout stood as that report was written.
+fn head_of(entry: &Value, repository: &str) -> Option<String> {
+  entry["labels"]["heads"][repository].as_str().map(str::to_owned)
 }
 
+// The commits a step added: those between where its repository stood at the report before it and where its own
+// report was written. Where that earlier commit no longer stands in the branch, as after a rebase, everything
+// outside the main branch is told instead, and said to be so.
+async fn added(
+  checkout: &std::path::Path,
+  base: Option<&str>,
+  head: &str,
+  main: Option<&str>,
+) -> Option<(Vec<String>, bool)> {
+  if let Some(base) = base
+    && let Some(shas) = shown(checkout, &format!("{base}..{head}")).await
+  {
+    return Some((shas, false));
+  }
+
+  let main = main?;
+
+  shown(checkout, &format!("{main}..{head}")).await.map(|shas| (shas, base.is_some()))
+}
+
+// What git answers for a range of commits, oldest first; nothing where the range answers it no range.
+async fn shown(checkout: &std::path::Path, range: &str) -> Option<Vec<String>> {
+  let output = tokio::process::Command::new("git")
+    .args(["log", "--reverse", "--format=%h", range])
+    .current_dir(checkout)
+    .stdin(std::process::Stdio::null())
+    .output()
+    .await
+    .ok()?;
+
+  if !output.status.success() {
+    return None;
+  }
+
+  Some(
+    String::from_utf8_lossy(&output.stdout)
+      .lines()
+      .filter(|sha| !sha.trim().is_empty())
+      .map(|sha| sha.trim().to_owned())
+      .collect(),
+  )
+}
+
+// What a stage that ran on whole is entered with: the mark, and where each checkout stood.
+async fn ran_on_labels(db: &DatabaseConnection, id: i64, standing: &Standing) -> Value {
+  let mut labels = json!({ "ran_on": "whole" });
+  let heads = held_heads(db, id, standing).await;
+
+  if !heads.is_empty() {
+    labels["heads"] = json!(heads);
+  }
+
+  labels
+}
+
+// Where each checkout the job holds stood as the report was written: the commit the next step's commits are told
+// from, and what its own report stands on.
+async fn held_heads(db: &DatabaseConnection, id: i64, standing: &Standing) -> BTreeMap<String, String> {
+  let mut heads = BTreeMap::new();
+
+  for (repository, checkout) in held_checkouts(db, id, standing.assignment).await {
+    if let Ok(head) = read_head(&checkout).await {
+      heads.insert(repository, head);
+    }
+  }
+
+  heads
+}
+
+// The check due now owed to the orderer, with the words it examines under their heading: a standing notice, told
+// again until the orderer moves (docs/job-review.md, 「The checks」).
 async fn tell_check(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -1617,6 +1738,13 @@ pub async fn reported(
     if asked { "an answer" } else { "a report" },
     standing.round
   );
+  let mut labels = json!({});
+  let heads = held_heads(db, id, &standing).await;
+
+  if !heads.is_empty() {
+    labels["heads"] = json!(heads);
+  }
+
   entry(
     ground.vars(),
     id,
@@ -1624,7 +1752,7 @@ pub async fn reported(
     if asked { "answer" } else { "report" },
     words,
     &standing.worker,
-    json!({}),
+    labels,
   )
   .await;
 
@@ -1839,29 +1967,26 @@ async fn acted(
 
   match action {
     Action::Ask => {
-      entry(ground.vars(), id, &standing, "question", text, agent, json!({ "check": check })).await;
       let words = fill_marks(&JOB_REVIEW.question_turn, &[("check", &check), ("words", text)]);
+      let told = standing.clone();
 
       carried_out(ground.clone(), sessions, id, &standing, QUESTION, words).await?;
+
+      // The record follows the row: a question the store refused is entered nowhere and asked once.
+      entry(ground.vars(), id, &told, "question", text, agent, json!({ "check": check })).await;
     }
     // A correction is the examiner's own sentence put into the work's hands: the round moves on and a turn goes
     // out, and the count of times the work was sent back does not (docs/job-review.md, 「The checks」).
     Action::Correct => {
-      entry(
-        ground.vars(),
-        id,
-        &standing,
-        "correction",
-        text,
-        agent,
-        json!({ "corrects": "sentences" }),
-      )
-      .await;
+      let told = standing.clone();
       standing.round += 1;
       standing.check = None;
       let words = fill_marks(&JOB_REVIEW.correction_turn, &[("words", text)]);
 
       carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
+
+      // The correction stands under the round it was made in, and only once the row moved.
+      entry(ground.vars(), id, &told, "correction", text, agent, json!({ "corrects": "sentences" })).await;
     }
     Action::Reject => {
       // A rejection names the steps that are wrong, each with what is to be mended there, and one turn works those
@@ -1869,21 +1994,7 @@ async fn acted(
       // (docs/job-review.md, 「A bundle and its one verdict」).
       let plain = mends.is_empty();
       let named = sent_back(id, &standing, mends, text)?;
-
-      // The count of sendings back stands on each step named, in the record as on the item's work order.
-      for (step, mend) in &named {
-        let mut labels = json!({ "check": check });
-
-        if !plain {
-          labels["reason"] = json!(text);
-        }
-
-        entry_at(ground.vars(), id, &standing, *step, "rejection", mend, agent, labels).await;
-
-        if let Some(step) = step {
-          task_moved(ground.vars(), item, *step, "current").await;
-        }
-      }
+      let told = standing.clone();
 
       standing.rejections += 1;
       standing.round += 1;
@@ -1918,6 +2029,22 @@ async fn acted(
       };
 
       carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
+
+      // The count of sendings back stands on each step named, in the record as on the item's work order — written
+      // once the row has moved, so a rejection the store refused counts nowhere twice.
+      for (step, mend) in &named {
+        let mut labels = json!({ "check": check });
+
+        if !plain {
+          labels["reason"] = json!(text);
+        }
+
+        entry_at(ground.vars(), id, &told, *step, "rejection", mend, agent, labels).await;
+
+        if let Some(step) = step {
+          task_moved(ground.vars(), item, *step, "current").await;
+        }
+      }
     }
     Action::Pass => {
       // The plan the pass goes on with is read, and written where the pass names the steps behind this stage, and
@@ -1928,6 +2055,12 @@ async fn acted(
         // whole, and moves onto the job's own line, which is what a screen and a room are told
         // (docs/job-review.md, 「The checks」).
         if !corrected.is_empty() {
+          run(
+            db,
+            r#"UPDATE "jobs" SET "report" = $1 WHERE "id" = $2 AND "state" = 'reviewing'"#,
+            vec![corrected.to_owned().into(), id.into()],
+          )
+          .await?;
           entry(
             ground.vars(),
             id,
@@ -1938,12 +2071,6 @@ async fn acted(
             json!({ "corrects": "report" }),
           )
           .await;
-          run(
-            db,
-            r#"UPDATE "jobs" SET "report" = $1 WHERE "id" = $2 AND "state" = 'reviewing'"#,
-            vec![corrected.to_owned().into(), id.into()],
-          )
-          .await?;
 
           // What the job is ended with is the report its line carries, which the examiner just wrote again.
           standing.words = Some(corrected.to_owned());
@@ -1953,7 +2080,7 @@ async fn acted(
         // work order once the pass carried the job on (docs/job-review.md, 「A bundle and its one verdict」).
         let settled = bundle_of(db, ground.vars(), id, &standing)
           .await
-          .map(|bundle| bundle.numbers())
+          .map(|bundle| bundle.settled())
           .unwrap_or_default();
         let under = standing.stage;
         let mut labels = json!({ "check": check });
@@ -1962,8 +2089,12 @@ async fn acted(
           labels["bundle"] = json!(settled);
         }
 
-        entry(ground.vars(), id, &standing, "pass", text, agent, labels).await;
+        let told = standing.clone();
         standing = passed(ground.clone(), sessions, agent, id, standing, plan).await?;
+
+        // A pass the store refused leaves no verdict on the record, so the same pass made again reads the very
+        // bundle it was refused on.
+        entry(ground.vars(), id, &told, "pass", text, agent, labels).await;
 
         for step in settled.iter().filter(|step| **step != under.unwrap_or_default()) {
           task_moved(ground.vars(), item, *step, "done").await;
