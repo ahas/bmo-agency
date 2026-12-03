@@ -2537,7 +2537,7 @@ async fn checkout_of(
   }
 
   if open {
-    std::fs::write(home.join(worker).join("scratch.txt"), "left out\n").unwrap();
+    std::fs::write(home.join(worker).join("its guard note.txt"), "left out\n").unwrap();
   }
 
   scratch
@@ -2591,6 +2591,19 @@ async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the
   );
   assert_eq!(waits(&scratch, 61).await, Value::Null, "no wait is written where a stage ran on");
   assert_eq!(owed_turn(&scratch, 61).await[0], json!("work"), "the turn that went out is a work turn");
+  assert_eq!(
+    stood["report"],
+    json!("The guard is cut to size.\n<<RUN ON>>"),
+    "the report of the turn that ended stands in the job's own words: {stood}"
+  );
+
+  let kept = owed_turn(&scratch, 61).await[1].as_str().unwrap_or_default().to_owned();
+
+  assert!(kept.contains("stage 2 of 3"), "the next stage's words are what its turn keeps: {kept}");
+  assert!(
+    !kept.contains("The guard is cut to size"),
+    "no report of the stage that ran on stands in a turn's words: {kept}"
+  );
 
   let held = peers.lock().unwrap();
   let kinds: Vec<&str> = held.reviews[&101].iter().filter_map(|one| one["kind"].as_str()).collect();
@@ -2708,7 +2721,7 @@ async fn a_step_running_on_over_files_no_commit_took_is_told_with_what_was_found
   let text = told["said"]["order"].as_str().unwrap_or_default();
 
   assert!(text.contains("files no commit took"), "{text}");
-  assert!(text.contains("scratch.txt"), "the file is named: {text}");
+  assert!(text.contains("its guard note.txt"), "the whole name is told, space and all: {text}");
 
   turn_marks::ended(agent, "run-r4");
 }
@@ -2780,4 +2793,91 @@ async fn a_step_running_on_without_places_to_carry_its_next_stage_is_told_instea
   assert!(text.contains("no places of its own"), "{text}");
 
   turn_marks::ended(agent, "run-r6");
+}
+
+// A job stopped between its turn's end and the run-on's writing is handed nothing: no task moves, no report of a
+// run-on stands on the record, and no turn goes out (docs/job-review.md, 「A stage that is not examined runs on」).
+#[tokio::test]
+async fn a_job_stopped_while_its_stage_ran_on_is_handed_no_next_stage() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "stopped-running-on-chat-agent";
+
+  carrying(agent, "run-r7");
+  running_on(&peers, 107, "worker-k", &[("Cut the guard", false), ("Verify the guard", true)]);
+  running(&scratch, "worker-k", 67, 107, &["Cut the guard", "Verify the guard"]).await;
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'stopped' WHERE "id" = 67"#, vec![]).await;
+
+  let handed =
+    agency_server::job_review::reported(&ground, 67, "Cut to size.\n<<RUN ON>>", None, true).await;
+
+  assert!(handed.is_none(), "a job stopped meanwhile is handed no turn");
+
+  let stood = read(port, 67).await;
+  assert_eq!(
+    (&stood["state"], &stood["review"]["stage"], &stood["review"]["check"]),
+    (&json!("stopped"), &json!(1), &Value::Null),
+    "the stop stands as it was, with no check raised: {stood}"
+  );
+
+  let held = peers.lock().unwrap();
+  assert!(
+    held.reviews.get(&107).is_none_or(|entries| entries.is_empty()),
+    "nothing was written of a run-on that never happened: {:?}",
+    held.reviews.get(&107)
+  );
+  assert_eq!(
+    held.tasks[&107].iter().map(|one| one["state"].clone()).collect::<Vec<_>>(),
+    vec![json!("current"), json!("waiting")],
+    "no task moved for a job that was stopped",
+  );
+
+  turn_marks::ended(agent, "run-r7");
+}
+
+// What a turn that ran on cost stands on the job, as it does for a report that came due for examination.
+#[tokio::test]
+async fn a_stage_that_ran_on_keeps_what_its_turn_cost() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let agent = "costed-running-on-chat-agent";
+
+  carrying(agent, "run-r8");
+  running_on(&peers, 108, "worker-c", &[("Cut the guard", false), ("Verify the guard", true)]);
+  running(&scratch, "worker-c", 68, 108, &["Cut the guard", "Verify the guard"]).await;
+
+  let spent = agency_server::run_ledger::Spent {
+    input_tokens: 100,
+    output_tokens: 50,
+    cache_read_tokens: 0,
+    cache_write_tokens: 0,
+    cost_micros: 4000,
+  };
+
+  agency_server::job_review::reported(&ground, 68, "Cut to size.\n<<RUN ON>>", Some(spent), true)
+    .await
+    .expect("the stage ran on");
+
+  let kept = store::one(
+    scratch.db(),
+    r#"SELECT "cost_micros" AS "cost", "token_count" AS "tokens" FROM "jobs" WHERE "id" = $1"#,
+    vec![68.into()],
+  )
+  .await
+  .unwrap()
+  .map(|row| {
+    json!({
+      "cost": row.try_get::<Option<i64>>("", "cost").ok().flatten(),
+      "tokens": row.try_get::<Option<i64>>("", "tokens").ok().flatten(),
+    })
+  })
+  .unwrap_or(Value::Null);
+
+  assert_eq!(kept["tokens"], json!(150), "the turn's tokens stand: {kept}");
+  assert_eq!(kept["cost"], json!(4000), "and so does what it cost: {kept}");
+
+  turn_marks::ended(agent, "run-r8");
 }

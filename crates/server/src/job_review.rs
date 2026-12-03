@@ -478,7 +478,7 @@ async fn open_work(ground: &Ground, id: i64, standing: &Standing, named: Option<
 /// The files a checkout holds outside any commit, by the path each stands at.
 async fn open_files(checkout: &std::path::Path) -> Result<Vec<String>, String> {
   let output = tokio::process::Command::new("git")
-    .args(["status", "--porcelain"])
+    .args(["status", "--porcelain", "-z"])
     .current_dir(checkout)
     .stdin(std::process::Stdio::null())
     .output()
@@ -489,14 +489,21 @@ async fn open_files(checkout: &std::path::Path) -> Result<Vec<String>, String> {
     return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
   }
 
-  Ok(
-    String::from_utf8_lossy(&output.stdout)
-      .lines()
-      .map(str::trim)
-      .filter(|line| !line.is_empty())
-      .map(|line| line.rsplit(' ').next().unwrap_or(line).to_owned())
-      .collect(),
-  )
+  // Each record is `XY <path>` ended by a null, so a name is told whole; a moved or copied file names where it
+  // came from in the record that follows its own, which is no file of its own.
+  let said = String::from_utf8_lossy(&output.stdout);
+  let mut records = said.split('\0').filter(|record| !record.is_empty());
+  let mut files = Vec::new();
+
+  while let Some(record) = records.next() {
+    files.push(record.get(3..).unwrap_or(record).to_owned());
+
+    if matches!(record.chars().next(), Some('R') | Some('C')) {
+      records.next();
+    }
+  }
+
+  Ok(files)
 }
 
 /// The next stage of a job that ran on, kept on its row and handed to the caller that stands the places to carry
@@ -506,6 +513,16 @@ pub struct Handover {
   pub words: String,
   /// The session the job's last turn worked in, where its row keeps one.
   pub session: Option<Resumed>,
+}
+
+/// Where the writing that runs a stage on came to.
+enum RanOut {
+  /// The row moved: the next stage is handed to the caller that stands the places to carry its turn.
+  Handed(Handover),
+  /// The job no longer stood `starting` or `running`: nothing was written, nothing is told and no task moved.
+  Stopped,
+  /// The store would not take the writing: the report goes on to its examination, as an examined stage's would.
+  Unwritten,
 }
 
 // The report of a stage that ran on written with the next stage handed over, in one writing: the row stands at the
@@ -520,18 +537,7 @@ async fn ran_out(
   spent: Option<Spent>,
   next: i64,
   stages: &[String],
-) -> Option<Handover> {
-  entry(
-    ground.vars(),
-    id,
-    standing,
-    "report",
-    words,
-    &standing.worker,
-    json!({ "ran_on": "whole" }),
-  )
-  .await;
-
+) -> RanOut {
   let moved = Standing {
     stage: Some(next),
     stages: stages.to_vec(),
@@ -550,7 +556,7 @@ async fn ran_out(
       ("step", step_of(&moved, next)),
     ],
   );
-  let words = asked_on(ground.vars(), standing.item, next, handed).await;
+  let turned = asked_on(ground.vars(), standing.item, next, handed).await;
 
   let written = run(
     &ground.db,
@@ -563,7 +569,7 @@ async fn ran_out(
     vec![
       serde_json::to_string(stages).unwrap_or_default().into(),
       next.into(),
-      words.clone().into(),
+      turned.clone().into(),
       spent.as_ref().map_or(0, Spent::total).into(),
       words.to_owned().into(),
       id.into(),
@@ -575,11 +581,29 @@ async fn ran_out(
   )
   .await;
 
-  if let Err(why) = written {
-    eprintln!("job {id}: its report ran on no further: {}", why.detail);
+  match written {
+    Err(why) => {
+      eprintln!("job {id}: its report ran on no further: {}", why.detail);
 
-    return None;
+      return RanOut::Unwritten;
+    }
+    // No row changed: the job was stopped while its turn's end was being heard, so it is handed no next stage,
+    // its tasks stand where they stood, and nobody is told of a run-on that did not happen.
+    Ok(0) => return RanOut::Stopped,
+    Ok(_) => {}
   }
+
+  crate::control::work::add_job_cost(&ground.db, id, spent, None).await;
+  entry(
+    ground.vars(),
+    id,
+    standing,
+    "report",
+    words,
+    &standing.worker,
+    json!({ "ran_on": "whole" }),
+  )
+  .await;
 
   if standing.stages.len() > 1 {
     task_moved(ground.vars(), standing.item, standing.stage.unwrap_or_default(), "done").await;
@@ -588,8 +612,8 @@ async fn ran_out(
 
   println!("job {id}: stage {} ran on to stage {next}", standing.stage.unwrap_or_default());
 
-  Some(Handover {
-    words,
+  RanOut::Handed(Handover {
+    words: turned,
     session: moved.session,
   })
 }
@@ -1281,11 +1305,13 @@ pub async fn reported(
     match runs_on(ground, id, &standing, words, carries).await {
       Ran::Examined => {}
       Ran::Short(why) => standing.found = why,
-      Ran::On { next, stages } => {
-        if let Some(handed) = ran_out(ground, id, &standing, words, spent, next, &stages).await {
-          return Some(handed);
-        }
-      }
+      Ran::On { next, stages } => match ran_out(ground, id, &standing, words, spent, next, &stages).await {
+        RanOut::Handed(handed) => return Some(handed),
+        // A job stopped meanwhile is examined by nobody and its report was not written: the turn ends here.
+        RanOut::Stopped => return None,
+        // The row would not move: the report is examined as an examined stage's would, and the orderer is told.
+        RanOut::Unwritten => {}
+      },
     }
 
     standing.check = Some(JOB_REVIEW.check.name.clone());
