@@ -549,6 +549,20 @@ async fn answer(
 
       axum::Json(json!({ "items": notes, "more": false })).into_response()
     }
+    ("PATCH", path) if path.contains("/work-order/tasks/") => {
+      let task = path.rsplit('/').next().unwrap_or_default().parse::<i64>().unwrap_or_default();
+      let item = number(path, &format!("/work-order/tasks/{task}"));
+      let Some(tasks) = held.tasks.get_mut(&item) else {
+        return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" }))).into_response();
+      };
+      let Some(moved) = tasks.iter_mut().find(|one| one["id"].as_i64() == Some(task)) else {
+        return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" }))).into_response();
+      };
+
+      moved["state"] = body["state"].clone();
+
+      (StatusCode::OK, axum::Json(moved.clone())).into_response()
+    }
     ("GET", path) if path.ends_with("/work-order/tasks") => {
       let item = number(path, "/work-order/tasks");
 

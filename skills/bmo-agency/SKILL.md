@@ -53,7 +53,9 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 5. Give `steps`, one self-contained English question per stage: investigate, implement, verify unless the work
    calls for another shape; implementation is always one step, and one step changes one repository or none. Give a
    step whole (`title`, `repository`, `examined`) where either field matters; a step you leave unexamined runs on
-   to the next of itself, so the plan's last step is always examined. Where the work cannot be cut into stages
+   to the next of itself, so the plan's last step is always examined. It runs on only where its turn ends with
+   `<<RUN ON>>` on its last line and every checkout of the job is clean with its commit standing in the repository
+   the step names; otherwise you are told at once, with what was found. Where the work cannot be cut into stages
    yet, file the investigation alone with `open` true and write the rest later, beside the `pass` that passes a
    stage or with `agency/plan_steps`. The first filing is refused `steps-unchecked` with the agent's skills and
    tools and a mark: check the steps against them and your lessons, then file again with `stepsCheck` set to that

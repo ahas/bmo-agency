@@ -2676,8 +2676,12 @@ service.
   The stop is the one below, and its answer is that stop's.
 
 - **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's turn that
-  ends answered does not end the job: the job stands `reviewing`, its report is written onto the item's review
-  in the job service, and its orderer is told the check due now (`job-review`). The call takes the `agentName`
+  ends answered does not end the job: its report is written onto the item's review in the job service, and where
+  its stage is examined the job stands `reviewing` and its orderer is told the check due now (`job-review`). Where
+  the stage's step is not examined, its turn ended with the mark that stage is asked for, and what its checkouts
+  hold is that step's own committed work, no check comes due: the report stands on the record with no verdict
+  beside it, the stage's task is `done`, and the next stage's turn goes out in the same session, with nothing told
+  to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The call takes the `agentName`
   its harness plugin was started for, never one the model names; `jobId`; `action`, one of `ask`, `reject`,
   `pass` and `escalate`; `text`, the words the action hands on, required for every action but `pass`; `pass`
   alone may also name `steps`, the steps that follow the stage it passes, with `open` and `liveStage`; and, for
@@ -2703,11 +2707,12 @@ service.
     `POST /item-plans` first;
   - a `pass` whose item's plan cannot be read, asked again as at the launch, is 502 `upstream-failed`, with
     nothing of the review moved — a plan that cannot be read is never read as the work's end;
-  - it answers 200 with where the job stands after the move (`JobReviewed`): its `id`, `itemId` and `state`,
-    and `review`, its review's position — `stage`, `stages` (how many there are), `round`, `check`,
-    `rejections` and `question` as below — and nothing of its report, its steps or its spend, which the
-    review's instruction told or a read of the job answers; a turn the move asks for runs apart from the
-    answer, as a launch does.
+  - it answers 200 with the move it made (`JobReviewed`): its `id`, `itemId` and the state the move left the job
+    in, and `review`, its review's position as that one writing put it — `stage`, `stages` (how many there are),
+    `round`, `check`, `rejections` and `question` as below — and nothing of its report, its steps or its spend,
+    which the review's instruction told or a read of the job answers; a turn the move asks for runs apart from the
+    answer, as a launch does, so what that turn brings back, or an end it came to, is told by the next instruction
+    or by the job's own end and moves nothing of the answer already given.
   Every job answers `review`: `stages`, the steps it runs in order as its plan last stood, read again as each
   stage passes, empty for a job of one stage; `stage`, the stage under way counted from 1, or null for the final
   report; `round`; `check`, the check due now, kept

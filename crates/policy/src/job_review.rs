@@ -79,6 +79,25 @@ pub struct JobReview {
   pub live_turn: String,
   /// The review ends on a close that finished: `{stage}` the stage that last passed.
   pub closed_over: String,
+  /// What the turn of a stage that is not examined is asked to end with, alone on its last line, where its step
+  /// is done whole.
+  pub run_on_ask: String,
+  /// The heading of what was found where a stage that was to run on could not.
+  pub run_on_heading: String,
+  /// Its turn ended with nothing of the mark on its last line.
+  pub run_on_unmarked: String,
+  /// A checkout holds files no commit took: `{checkout}` and `{files}`.
+  pub run_on_uncommitted: String,
+  /// A checkout holds a commit outside the repository the step changes: `{checkout}`, `{repository}`, `{commit}`.
+  pub run_on_foreign: String,
+  /// The stage's task, or its plan, could not be read.
+  pub run_on_unread: String,
+  /// The work order has finished, so no stage stands behind this one.
+  pub run_on_finished: String,
+  /// The next stage works on the live system, which the review holds.
+  pub run_on_live: String,
+  /// No places stood to carry the next stage's turn on.
+  pub run_on_unplaced: String,
   /// A question of the review.
   pub question_turn: String,
   /// The product's own sentences the examiner would have put in word for word.

@@ -1375,10 +1375,14 @@ impl Drop for Carrying {
 // end is written, so no pass that ends a job left running takes it in between.
 async fn launch<S: Sessions + 'static>(ground: Arc<Ground>, sessions: Option<Arc<S>>, id: i64) {
   let _carried = Carrying::of(id);
-  let ended = launched(&ground, sessions, id, None).await;
+  let ended = launched(&ground, sessions.clone(), id, None).await;
+  let handed = finish(&ground, sessions.clone(), id, ended).await;
 
-  finish(&ground, id, ended).await;
   crate::places::base_mains::after_turn(&ground);
+
+  if let (Some(sessions), Some(handed)) = (sessions, handed) {
+    crate::job_review::carried_on(ground, sessions, id, handed).await;
+  }
 }
 
 /// A turn a job's review asks for (docs/job-review.md, 「The turns the review asks for」): carried as the job's
@@ -1391,10 +1395,14 @@ pub async fn carry_review_turn<S: Sessions + 'static>(
   turn: crate::job_review::Turn,
 ) {
   let _carried = Carrying::of(id);
-  let ended = launched(&ground, sessions, id, Some(turn)).await;
+  let ended = launched(&ground, sessions.clone(), id, Some(turn)).await;
+  let handed = finish(&ground, sessions.clone(), id, ended).await;
 
-  finish(&ground, id, ended).await;
   crate::places::base_mains::after_turn(&ground);
+
+  if let (Some(sessions), Some(handed)) = (sessions, handed) {
+    crate::job_review::carried_on(ground, sessions, id, handed).await;
+  }
 }
 
 /// The words of the turn a job carries, kept on its row until that turn comes back from its session, or let go
@@ -1547,12 +1555,17 @@ pub async fn job_turn_ended(ground: &Ground, id: i64, end: agent_session::TurnEn
   noted_cause(ground, id, &end).await;
   let ended = ended_of(ground, ledger, end).await;
 
-  finish(ground, id, Ok(Some(ended))).await;
+  let _ = finish(ground, Option::<crate::herdr_backend::Shared>::None, id, Ok(Some(ended))).await;
 }
 
 // A job's end written whole, however its turn came to it: a job a stop marked ends stopped with the stop's
 // reason, and nothing is written where the job was ended from outside, while it waited for a road or after.
-async fn finish(ground: &Ground, id: i64, ended: Result<Option<Ended>, String>) {
+async fn finish<S: Sessions + 'static>(
+  ground: &Ground,
+  sessions: Option<Arc<S>>,
+  id: i64,
+  ended: Result<Option<Ended>, String>,
+) -> Option<crate::job_review::Handover> {
   let stop = crate::queue::stops::job_stop_reason(&ground.db, id).await.ok().flatten();
   let _ = crate::queue::stops::clear_job_stop(&ground.db, id).await;
   // The alike-call run the job's turns shared is let go with the job.
@@ -1560,7 +1573,7 @@ async fn finish(ground: &Ground, id: i64, ended: Result<Option<Ended>, String>) 
     crate::queue::settings::forget(&ground.db, &crate::job_run::claude::turn::job_clock_key(id)).await;
 
   if ended_outside(ground, id).await {
-    return;
+    return None;
   }
 
   let (state, outcome, report, spent) = match (stop, ended) {
@@ -1586,7 +1599,7 @@ async fn finish(ground: &Ground, id: i64, ended: Result<Option<Ended>, String>) 
       ("stopped".to_owned(), Some("stopped".to_owned()), Some(why), spent)
     }
     (None, Ok(Some(end))) => end,
-    (None, Ok(None)) => return,
+    (None, Ok(None)) => return None,
     (None, Err(why)) => ("stopped".to_owned(), Some("failed".to_owned()), Some(why), None),
   };
 
@@ -1600,14 +1613,23 @@ async fn finish(ground: &Ground, id: i64, ended: Result<Option<Ended>, String>) 
     }
   };
 
-  // An answered turn ends no job: its report goes to the job's review (docs/job-review.md).
+  // An answered turn ends no job: its report goes to the job's review (docs/job-review.md), and where the stage
+  // it reports ran on, the next stage's turn is handed back here for the caller that stands the places to carry it
+  // (docs/job-review.md, 「A stage that is not examined runs on」).
   if state == "ended" && outcome.is_none() {
-    crate::job_review::reported(ground, id, report.as_deref().unwrap_or_default(), spent).await;
-
-    return;
+    return crate::job_review::reported(
+      ground,
+      id,
+      report.as_deref().unwrap_or_default(),
+      spent,
+      sessions.is_some(),
+    )
+    .await;
   }
 
   written_end(ground, id, &state, outcome, report, spent).await;
+
+  None
 }
 
 // A handoff noted on the item of the job it was written for.

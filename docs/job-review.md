@@ -1,11 +1,13 @@
 # A job's review
 
-A job does not end on its worker's word. Every turn of a job that answers is a report, and the report is
-examined by the supervisor that ordered the work before the job goes on or ends: the supervisor questions the
-worker, sends the work back, or passes it, one report at a time, as often as it takes. A job whose item's work
-order holds steps runs them one stage at a time, each stage examined before the next is handed over, and the
-work whole is examined once more at the end. Every move of the examination is written onto the item's review in
-the job service, in order.
+A job does not end on its worker's word. Every turn of a job that answers is a report, and where its stage is
+examined the report is examined by the supervisor that ordered the work before the job goes on or ends: the
+supervisor questions the worker, sends the work back, or passes it, one report at a time, as often as it takes.
+A job whose item's work order holds steps runs them one stage at a time: a stage whose step is examined is
+examined before the next is handed over, and a stage whose step is not examined runs on of itself, its work
+carried to the next stage by a mark of its own («A stage that is not examined runs on»). The work whole is
+examined once more at the end. Every move of the examination, and every report that ran on, is written onto the
+item's review in the job service, in order.
 
 This document states how a job goes through its review: its stages, the checks, what the supervisor may do at
 each, the ceiling past which the work may be put to the owner, the owner's word, and the record. How a job is
@@ -141,6 +143,38 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   turn: the account of the work whole, every stage in it. That report is examined as a stage's is, under no stage
   of its own; passed, the job ends. A job of one stage ends once that stage passes: its report is the final one.
 
+## A stage that is not examined runs on
+
+- **The step says so, and its turn is asked for a mark.** A step whose task holds `examined` false is worked by
+  one turn that is not examined as it ends (the job service's `docs/api.md`, 「Work orders and tasks」). The turn
+  handed that stage is asked to end with `<<RUN ON>>` alone on its last line, and only there, where the step is
+  done whole. A stage whose step is examined is asked for no mark, and a mark stands in no report that was asked
+  for none: what a turn ended on is its report, mark included.
+- **With the mark the stage runs on.** Where the turn ends with that line, every checkout the job holds is clean
+  of uncommitted files, and every commit those checkouts hold stands in the repository the step names — or the
+  step names none, and no commit stands outside the checkout the job was launched on — then the report is written
+  onto the item's review as any report is, with no verdict beside it since none was given, the stage's task is
+  `done`, and the next stage is handed over in the same session at once. No check comes due, no instruction goes to
+  the orderer, and no wait is written: the job goes on running while nobody is told of it. A plan never ends on a
+  step that is not examined, so a stage running on always has a stage behind it to hand over.
+- **Where the work is not whole, the orderer is told at once.** Without the mark, where a checkout holds files no
+  commit took, where a commit stands in a repository other than the step's own, where the stage's task cannot be
+  read to say what it examines, or where the job's work order has finished, the report is examined as an examined
+  stage's report is: the check comes due and its instruction goes to the orderer at once, carrying what was found
+  with the report. The orderer's moves are the same as at any other report, and its pass hands the next stage over
+  as it would have.
+- **The judgement is made once, and what a restart leaves uncarried goes out again from what the row keeps.** It
+  is made as the turn's end is heard, from the report's last line, the stage's task and the job's checkouts, and it
+  is the same road whether the end came back in the running process or was read off the record. Where a restart
+  falls between that judgement and the next stage's turn going out, the row stands at the next stage with its turn
+  kept and its words, and the pass that launches again what a restart left uncarried carries it from those words
+  (`docs/api.md`, 「assignments and jobs」) — no second report is heard and no orderer is told twice. Where agency
+  hears a turn's end with no places of its own to carry the next stage's turn on, it tells the orderer at once,
+  with that finding, rather than leaving a stage handed to nobody.
+- **What ran on is still looked at, upstream.** Nothing a stage committed reaches a main branch but through the
+  examination's permission, which no run-on gives: the close is reached only by a pass, and the stage before it is
+  examined. A rejection that sends the work back to a stage that ran on examines it then, like any stage.
+
 ## The close's turn
 
 - **The close is the review's turn, not the worker's choice.** Once the examination reaches it, agency permits
@@ -196,8 +230,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## The checks
 
-- **Every report is examined by one check,** `promises`, and costs its orderer one instruction and one verdict.
-  It requires both of these together:
+- **Every report of an examined stage is examined by one check,** `promises`, and costs its orderer one
+  instruction and one verdict; a stage that is not examined runs on instead, its report written with no check owed
+  («A stage that is not examined runs on»). The check requires both of these together:
   - every item the work committed to — the brief, the stage's step, a rework the review sent back, each thing the
     report itself says it would do — was carried out, and nothing of it was left for later;
   - every matter the report leaves to the owner, or calls the owner's to decide, stands on a ground that makes it
@@ -222,7 +257,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The orderer is told one check at a time:** an instruction naming the job, the item, the stage and its step,
   the round, the rejections so far, the check due now and what it requires, the language the run writes its
   results for a person in, and the words to examine — the report, the answer to its last question, or the
-  owner's word. It closes by naming the actions open on the check and saying that the verdict is the
+  owner's word. Where the stage was one that was to run on and did not, the words carry what was found with the
+  report: the mark its turn was asked for and did not end on, the files no commit took, the commit standing in a
+  repository the step does not name, or the reading that could not be made. It closes by naming the actions open on the check and saying that the verdict is the
   `review_job` call alone, so nothing is written in the room's reply for it (「What the orderer may do」). The
   supervisor writes its own questions from what it read; nothing composes them for it.
 - **A report's words are told with the check that comes due,** once a round. An answer to a question and the
@@ -284,9 +321,12 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   empty answer, which a turn's door reads as a turn that wrote no answer, and never a mark that sends
   nothing, which would drop that reply; and, where the instruction came in a round of its own with nothing for
   the room, a skip naming why.
-- **The call answers where the job now stands, and nothing of its report:** the job's id, its item, its state
-  and its review's position — the stage, how many stages there are, the round, the check due, the rejections
-  and the owner's question — so the verdict's answer never carries the words the instruction already told.
+- **The call answers the move it made, and nothing of its report:** the job's id, its item, the state the move
+  left it in and the review's position as that one writing put it — the stage, how many stages there are, the
+  round, the check due, the rejections and the owner's question — so the verdict's answer never carries the words
+  the instruction already told. The turn a verdict asks for goes out apart from the answer, as a launch does: what
+  it brings back, and any end it came to, are told by the next instruction or by the job's own end and change
+  nothing of the answer already given.
 - **Any reason to send the work back sends it back.** While the job's work has been sent back fewer times than
   the review policy's ceiling, ten (`policy/job-review.toml`, `escalate_after`), `escalate` is refused 409
   `escalation-early`: the supervisor's only moves are to ask, to send it back or to pass it, and the manual

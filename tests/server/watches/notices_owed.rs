@@ -465,7 +465,9 @@ async fn a_review_check_cut_off_by_a_restart_before_its_row_is_told_until_the_or
   let telling = {
     let ground = ground.clone();
 
-    tokio::spawn(async move { reported(&ground, 23, "The screen is changed.", None).await })
+    tokio::spawn(async move {
+      reported(&ground, 23, "The screen is changed.", None, true).await;
+    })
   };
 
   stopped_mid_call(&jobs, telling).await;
