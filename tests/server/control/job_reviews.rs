@@ -1627,7 +1627,7 @@ async fn a_report_written_again_belongs_to_a_pass_and_to_no_other_action() {
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
   let port = front(ground.clone()).await;
-  let agent = "refusing-chat-agent";
+  let agent = "repeating-report-chat-agent";
 
   carrying(agent, "run-m1");
   running(&scratch, "worker-m", 43, 83, &[]).await;
