@@ -1124,8 +1124,8 @@ The owner's words:
     behind it (measured, over the records of this machine's programs: of 893 removals of a notice, 513 stand
     after a turn's end line with no taking off of words between them, 278 before any end line, inside the
     round's own turn, and 102 after an end line a taking off of words followed). The round would be read as
-    over within a second of that turn beginning were the going off counted for nothing. A notice gone off while a turn the round already owes still works is
-    answered inside that turn and opens none, as above.
+    over within a second of that turn beginning were the going off counted for nothing. A notice gone off while a
+    turn the round already owes still works is answered inside that turn and opens none, as above.
   - A background task's notice queued twice under one task id is kept once: the later notice
     replaces the earlier, and the record has two entries enqueued, one taken off and no removal
     (measured). The queue holds one entry of that notice, so the one take-off leaves nothing standing
@@ -4126,12 +4126,15 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   queue's tools is their manuals', handed with a tool's first call (「The tool brief」).
 - **A notice about work going in the background says to check that work, not to note that it lives.** The kinds
   told while a job waits on a run of its own — `job-stalled`, `job-woken` and `job-run-failing`, and the overtime
-  ask on a command its round rests on — each carry the same step: open the run's own log, see whether results still come and how many fail, whether the failures share one cause, and whether what the run waits for can still come at all; then let the run go on, tell the job what
-  is wrong, or stop it. A run whose log grows and whose processes burn processor time can be failing every case it
-  runs, so the run being alive answers nothing (「A command the round rests on is held to the same clock」). Where a
-  supervisor is told of such a wait by the queue's standing rather than a notice of its own, the same rule stands in
-  agency's own line in every agent's brain (`deploy/brain-holder.toml`) and in the supervisor's manual
-  (`skills/bmo-agency/SKILL.md`), so it reaches whoever the notice or the standing reaches.
+  ask on a command its round rests on — each carry the same step: open the run's own log, see whether results
+  still come and how many fail, whether the failures share one cause, and whether what the run waits for can
+  still come at all; then let the run go on, tell the job what is wrong, or stop it. A run whose log grows and
+  whose processes burn processor time can be failing every case it runs, so the run being alive answers nothing
+  (「A command the round rests on is held to the same clock」). Two roads carry that step to whoever is told: the
+  notice's own next step, and agency's standing line in every agent's brain (`deploy/brain-holder.toml`), which
+  is what reaches a supervisor told of such a wait by the queue's standing rather than by a notice of its own.
+  `skills/bmo-agency/SKILL.md` states the same rule for whoever reads the supervisor's manual, and is none of
+  what a session is handed (`docs/supervisors.md`, 「What a turn is given」).
 
 ### The queue's standing, and which notices carry it
 
