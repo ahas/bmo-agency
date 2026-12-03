@@ -48,13 +48,14 @@ use super::place_run::{
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Owed, Reply, ReplyWindow, RoundState, Tail, answered_since,
   at_round_end, background_going, command_closing_since, command_words, compacted_since, duration_ends,
-  ended_on_error, last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures,
-  turn_closed_since, turn_coming, turn_ended_since, turn_error, turns_owed, word_written_down,
-  words_handed_over,
+  ended_on_error, last_activity, prompted_since, read_round, read_turn, rests_on_error, shells_left,
+  status_figures, turn_closed_since, turn_coming, turn_ended_since, turn_error, turns_owed,
+  word_written_down, words_handed_over,
 };
 use super::stand::{
   Interrupt, end_program, interrupt_program, person_turn_done, stand_resident, stood_again,
 };
+use super::tool_clock::{RestCall, RestClock};
 use crate::control::claude_accounts;
 use crate::lines::place::{Place, resident_of};
 use crate::now_ms;
@@ -2123,8 +2124,11 @@ async fn watch_turn<W: Watch>(
   let stall_clock = door.watch.stall_clock();
   // The alike-call run the job's last turn left, so a loop counted over one turn is not begun again.
   let carried = door.watch.carried_calls().await;
+  // The same numbers, kept for the commands the round may come to rest on after this turn's own calls are all
+  // answered (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
+  let rest_clock = tool_policy.clone();
   let mut tools = tool_policy.map(|clock| {
-    super::tool_clock::Watch::stalling(clock, super::stall::Progress::carried(stall_clock, carried))
+    super::tool_clock::Watch::stalling(clock, super::stall::Progress::carried(stall_clock.clone(), carried))
   });
   // Where this turn's own lines begin in the record, read again as the prompt goes in: a program
   // started again for this turn writes lines of its own on the way up.
@@ -2964,12 +2968,22 @@ async fn watch_turn<W: Watch>(
     let mut rest = RoundRest::default();
     let wake_after = Some(wake_looks(every));
     let kill_after = kill_looks(every);
+    // The same call clock the turn's working calls were held to, kept over the commands this round rests on.
+    let mut resting = rest_clock.map(|clock| RestClock::taken_up(clock, stall_clock.clone()));
 
     loop {
       let notices = door.notices;
-      let (working, count, at_end, coming, owed, ended, going) = {
+      let program = door.program.as_ref().map(|program| program.pid);
+      let (working, count, at_end, coming, owed, ended, going, shells) = {
         let records = door.lines();
         let round = records.get(from..).unwrap_or_default();
+        let going = notices == Notices::Joined && background_going(round);
+
+        // The commands of the round's own that still go, read off its record, and its last progress read into
+        // the resting clock so the stall spans count from the turn's last line.
+        if let (true, Some(resting)) = (going, resting.as_mut()) {
+          resting.note_records(records, from, now_ms());
+        }
 
         (
           read_round(round, notices).state == RoundState::Working,
@@ -2978,7 +2992,8 @@ async fn watch_turn<W: Watch>(
           turn_coming(round, notices),
           turns_owed(round, notices),
           duration_ends(round),
-          notices == Notices::Joined && background_going(round),
+          going,
+          if going { rest_shells(round) } else { vec![] },
         )
       };
 
@@ -3032,6 +3047,18 @@ async fn watch_turn<W: Watch>(
         door.take_word(pane, from, listening.as_ref()).await?;
       } else if let Some(listening) = &listening {
         listening.answer_standing(standing_outcome(now.is("blocked")));
+      }
+
+      // What the round rests on is watched by the same rules as a call the turn works: a command that writes
+      // nothing and stands idle across the silent window opens the same ask on its orderer, and a round that
+      // makes no progress for the stall span is told as stalled. Nothing is cut here but what a verdict cuts,
+      // whose words go into the resting program (docs/agent-control.md, 「A command the round rests on is held
+      // to the same clock」).
+      if going
+        && now.at_rest()
+        && let (Some(resting), Some(program)) = (resting.as_mut(), program)
+      {
+        rest_watch(door, pane, &turn.name, from, program, &shells, resting).await;
       }
 
       // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it
@@ -3281,6 +3308,83 @@ async fn watch_turn<W: Watch>(
     reply: Box::new(reply),
     records: records.len(),
   })
+}
+
+// The commands of the round's own that still go, as its record names them: each shell it left running in the
+// program's background, with the command it runs and the moment the call moved it there.
+fn rest_shells(round: &[Value]) -> Vec<RestCall> {
+  shells_left(round)
+    .into_iter()
+    .map(|shell| RestCall {
+      task: shell.task,
+      command: shell.command,
+      started_at: shell.at,
+    })
+    .collect()
+}
+
+// The round's background commands read once, and what came of it carried out: its lines to the log, each
+// command due for an ask handed to the caller's overtime policy, the verdict answered, and the round's stall
+// told to whoever the caller tells. A cut on an ask is the only thing here that ends a command, and the words
+// it gives go into the resting program, which takes words while its round waits (docs/agent-control.md,
+// 「Words for a running job」).
+async fn rest_watch<W: Watch>(
+  door: &mut Door<'_, W>,
+  pane: &str,
+  name: &str,
+  from: usize,
+  program: i32,
+  calls: &[RestCall],
+  resting: &mut RestClock,
+) {
+  let mut now = now_ms();
+  let record = door.tail.path().to_path_buf();
+
+  resting.note_subagents(&record, now);
+
+  for note in resting.look(name, program, calls, now).await {
+    let sentence = note.sentence();
+
+    println!("{sentence}");
+    door.watch.clock(&sentence, &note).await;
+  }
+
+  while let Some(silent) = resting.take_silent() {
+    now = now_ms();
+
+    let verdict = door.watch.silent_call(&silent).await;
+    let answered = resting.answer(name, &silent.id, verdict, now).await;
+
+    for note in &answered.lines {
+      let sentence = note.sentence();
+
+      println!("{sentence}");
+      door.watch.clock(&sentence, note).await;
+    }
+
+    if let Some(words) = answered.words {
+      let said = match door.push_word(pane, from, &words).await {
+        Ok(_) => {
+          format!("{name}: its background command was cut on its ask, its words put into the program")
+        }
+        Err(fault) => format!(
+          "{name}: the cut words for its background command did not go in: {}: {}",
+          fault.code, fault.message
+        ),
+      };
+
+      println!("{said}");
+      door.watch.note(&said).await;
+    }
+  }
+
+  for ended in resting.take_closed_asks() {
+    door.watch.call_ended(Some(&ended)).await;
+  }
+
+  while let Some(change) = resting.take_stall() {
+    door.watch.stalled(&change).await;
+  }
 }
 
 // A job stopped while its program rests on background work of its round: this wait still holds the turn, so

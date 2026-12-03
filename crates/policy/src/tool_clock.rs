@@ -65,9 +65,18 @@ pub struct SilentCallClock {
   pub awaited_question: String,
   /// The last activity an ask names for a call that has written nothing.
   pub nothing_written: String,
+  /// What an ask says of a command the program left running in its own background and its round rests on;
+  /// the marks of `what`.
+  pub what_background: String,
+  /// What such an ask says where the command's silence counts from the job's own work it waited on; the marks
+  /// of `what`, and `{awaited}`.
+  pub what_background_awaited: String,
   /// The words put into the working turn when the supervisor cuts such a call; `{tool}`, `{seconds}` and
   /// `{why}` are filled.
   pub cut: String,
+  /// The words put into a program resting on the background command its round waits on when the supervisor
+  /// cuts that command; `{tool}`, `{seconds}` and `{why}` are filled.
+  pub cut_background: String,
 }
 
 #[derive(Debug, Deserialize)]

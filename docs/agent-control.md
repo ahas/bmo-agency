@@ -1231,7 +1231,9 @@ The owner's words:
   (`docs/live-claude-guard.md`, 「The same hook refuses the shell habits that stall a job」).
 - **What depends on a moved command waits for its notice.** A job that moved its check or its tests commits
   nothing until the notice has been read. The resting is a wait the round's watch reads, not an end: a round is
-  not over while a shell it moved is still going (「Words that arrive while a turn is working」).
+  not over while a shell it moved is still going (「Words that arrive while a turn is working」), the shell is
+  held to the same clock as a call the turn works (「A command the round rests on is held to the same clock」),
+  and a word for the job goes into the resting program while it runs (「Words for a running job」).
 
 ### Background work on a line that carries it apart
 
@@ -1745,6 +1747,55 @@ it names a job.
   assignment are released and the queue behind it moves. A role session's turn and a supervisor's turn
   picked up are held to the call clock and the stop the same way, with no ask and no bound, as their live
   turns are.
+
+### A command the round rests on is held to the same clock
+
+A turn that ends its answer while a shell of its own still runs leaves its round waiting: the program rests, the
+record writes nothing, and the reads above stand idle, since they hold the calls a record leaves open and a
+background command's call was answered the moment it moved. What the round waits on is therefore read on its own
+terms, by the same numbers (`policy/tool-clock.toml`), on both roads that wait out a rest: the live round's watch
+and a turn picked up across a restart.
+
+- **Which commands are read.** Each shell the round's record left running in its program's background that no
+  notice has ended, found in the program's tree by the output file the program writes for the task. A subagent or
+  a workflow the round launched is no command of this reading: each writes into a record of its own while it
+  goes, and that record, read beside the turn's on the same looks, is what says the round has moved. A place
+  standing on a node runs its commands there, out of this machine's process tree: nothing of them is read here,
+  and nothing is asked about.
+- **A command gone silent and idle is asked about as a call is.** Past the call's minimum, a command whose output
+  has not grown for the silent window and whose tree burned under the idle share of one processor across it opens
+  the same overtime ask on its orderer, kept, answered and re-asked the same way (「A clock asks, it never
+  cuts」). The ask names it as the background command its resting turn waits on, and carries the same facts: the
+  command, how long it has run, how long it has stood silent and idle, what its last lines say, the share of one
+  processor it burned, and the job's own work it waits on where it waits on any.
+- **A command at rest is never cut by the clock.** A call the turn works is stopped when its tree burns no
+  processor time, begins no process and writes no output for its stall; nothing at rest is stopped so. Only a cut
+  on its ask reaches a resting command: its processes are signalled, and words go into the resting program — which
+  takes words while its round waits — saying the supervisor cut the command, that its notice will come or has
+  come, and to read what it wrote rather than start the same wait again.
+- **A wait whose own work still moves is left alone,** as in the foreground: where the command's line names, by
+  its whole path, a file a living process of the program's tree writes, its window counts from the last read that
+  saw that work alive. A command that names no such file, and a wait on work outside the program's tree, are asked
+  about as any silent command.
+- **A server the job merely keeps up is asked about by nobody.** A command whose processes hold a socket listened
+  on — a dev server, a stand-in bot, a watcher the job leaves up — writes nothing and burns next to nothing once
+  it is up, and its stillness is what keeping it up looks like. It opens no ask, however long it stands so; what
+  the orderer is told of such a rest is the stall below. The reading that finds a listened socket is `lsof`'s own
+  field output over that command's processes, which this repository already reads the same way for a checkout's
+  dev server, and a reading that fails holds nothing: the command is asked about as any silent one.
+- **A round that makes no progress is told as stalled,** the way a working turn is (`[stall]` above): the same
+  reads keep the round's last progress as one moment — a line of the record the model wrote, the command's own
+  output grown with a new last line, its tree burning over the idle share, and the file of the job's own work it
+  waits on grown or the process writing it burning — and a round standing past the span is told once to its
+  item's orderer as `job-stalled`, carrying each command it waits on with its last lines. It is a notice, never a
+  cut. A stall the turn's own clock told before the rest began is not told twice: the rest takes up that telling,
+  and the first progress after it lets the notice go. Where a command of the round stands under an ask, a keep or
+  a wait on the job's own question, the supervisor already holds that wait, so no stall is told.
+- **Its ask is closed as ended** once the command's notice comes, once the round is over, or once the turn ends,
+  so no orderer is left holding a question about work that finished.
+- **The lines are kept.** A command first read at rest writes its start line with its pid, its age as the record
+  named it and its command, and every ask, keep, cut and verdict line follows as the call clock writes them; the
+  command's end is its notice's own line of the record, not a line of this clock.
 
 ### What standing costs
 
@@ -3942,6 +3993,29 @@ them run a browser, and whose a place is.
   nothing to take, and a resting seat keeps a reason row of its own, `at-rest`, whichever of these reasons it may
   also carry (`docs/role-agents.md`, 「A seat at rest」).
 
+### When an agent is idle with a job of its own resting
+
+A seat freed by a job of its own that waits is free for one more job and is no idle agent (`docs/role-agents.md`,
+「When an agent is busy」). What its own job waits on is said with it, wherever the queue tells the seat, so
+nothing recommends a launch on a seat by leaving out the work that seat holds.
+
+- **What is read.** The job's own row carries the mark of standing in the machine's turn, and which part of that
+  reading holds it is read off this server's watches: its program resting on its own background work, its turn
+  waiting on shell commands alone, or, where no watch of this process names it (a mark written before this server
+  stood), standing in the machine's turn simply.
+- **The queue's standing names it under its own heading.** A free agent holding such a job is not listed among
+  the idle agents: it stands under its own heading with the job, its item and the words for what it waits on. Its
+  row of `queue_reasons` carries that same reason under the code `job-resting` rather than an idle one, so
+  `GET /queue/standing` answers the same telling a notice carries. The seat is still counted among those an item
+  could start on, and nothing about a launch changes: this is a telling, not a holding back.
+- **A seat's ask says it too.** The ask a free seat files names the jobs of the same repository already running;
+  one of them that stands in the machine's turn is named with what it waits on, so the supervisor answers the ask
+  knowing the seat holds a job resting on a run of its own rather than a seat with nothing going on.
+- **What it does not change.** An idle agent with nothing to take is still told to the owner (below): a seat
+  holding a resting job can take an item, so it is never among those. The console's face of the same fact, a job
+  shown as at work when it waits on its own test, is the item that carries the job's waiting state into its answer
+  and the screens.
+
 ### An idle agent with nothing to take is told to the owner
 
 - **A free agent that can be used and could take no open item is idle with nothing to take.** Once it has stayed
@@ -4041,7 +4115,9 @@ elsewhere, so it goes only where reading it is the point of the notice.
   nothing, which is the safe reading of a new kind: the standing answers 「what starts next, and why not the
   rest?」, and a notice that asks neither spends the orderer's tokens on a list they cannot act on.
 - **What it lists is what the orderer can act on,** as the minute pass last read it: the agents idle now, each with
-  its role and model; the free agents that cannot be used now, each with its reason (「An agent that cannot be used
+  its role and model; the free agents holding a job of their own that stands in the machine's turn, each named
+  with that job, its item and what it waits on (「When an agent is idle with a job of its own resting」); the free
+  agents that cannot be used now, each with its reason (「An agent that cannot be used
   now」); and the waiting items the orderer could move, in the queue's order, the items of a queue giving no lease
   after them, each with why it does not start — a look could not work it, one seat's open ask stands on it waiting
   for the answer, a kept answer waits for the machine's room or a free checkout, an answer could not be taken, its

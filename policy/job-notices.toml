@@ -210,6 +210,11 @@ changed_none = "- nothing has moved in the queue since the notice above"
 idle_heading = "Idle agents:"
 idle_none = "- none"
 idle_agent = "- {agent} ({role}, {model})"
+# A seat whose own job stands in the machine's turn is no idle agent: it is free for one more job because the
+# one it holds waits on something of its own, and the line says what (docs/agent-control.md, 「The queue's
+# standing, and which notices carry it」). `{wait}` is one of the `[catalogue.why]` resting lines.
+resting_heading = "Free agents whose own jobs are waiting:"
+resting_agent = "- {agent} ({role}, {model}): its job {job} of item #{item} {wait}, so its seat is free for one more"
 unusable_heading = "Agents that cannot be used now:"
 unusable_agent = "- {agent} ({role}, {model}): {why}"
 waiting_heading = "Waiting items an orderer could move, and why each does not start:"
@@ -243,6 +248,13 @@ at_rest = "it is at rest, so it asks for nothing of its own"
 nothing_to_take = "it can be used and could take no open item"
 # Why an idle agent's row says it is idle: `{items}`, the items it could take.
 idle_for = "it is idle and could take {items}"
+# Why a free agent keeps a row of its own instead of an idle one while a job of its own stands in the
+# machine's turn (docs/agent-control.md, 「When an agent is idle with a job of its own resting」): `{job}`,
+# `{item}` and `{wait}`, one of the three lines below, which are what the machine's turn reads of that job.
+job_resting = "its job {job} of item #{item} {wait}"
+resting_work = "resting on its own background work"
+resting_command = "standing in a shell command of its turn"
+resting_marked = "standing in the machine's turn"
 
 # Why an agent cannot be used now (docs/agent-control.md, 「An agent that cannot be used now」), each with its marks.
 [catalogue.unusable]

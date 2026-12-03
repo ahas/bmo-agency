@@ -15,7 +15,7 @@ use agency_server::queue::settings;
 use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
 use agency_server::watches::queue_idle::{
-  DRAFT_TOLD_PREFIX, Draft, Open, Standing, approval_instruction, brief_head, catalogue, draft_of,
+  DRAFT_TOLD_PREFIX, Draft, Open, Resting, Standing, approval_instruction, brief_head, catalogue, draft_of,
   drafts_due, held, idle_agents, reasons, unlaunchable,
 };
 use axum::body::Bytes;
@@ -1790,4 +1790,73 @@ fn a_seat_held_off_asks_for_nothing_while_another_seat_still_may() {
     ),
     "a seat no wait names asks as it did before"
   );
+}
+
+// "A seat freed by a job that waits is told with that job": free for one more job it is, and no idle agent. The
+// standing names the job and what it waits on under a heading of its own, keeps that reason on its row, and the
+// seat is still one an item could start on (docs/agent-control.md, 「When an agent is idle with a job of its own
+// resting」).
+#[test]
+fn a_seat_holding_a_resting_job_is_told_with_that_job_and_never_as_idle() {
+  let held = Standing {
+    agents: vec![coder("coder-rest", "opus"), coder("coder-free", "opus")],
+    roles: vec!["coder".to_owned()],
+    resting: BTreeMap::from([(
+      "coder-rest".to_owned(),
+      Resting {
+        job: 908538,
+        item: 4483,
+        holding: agency_server::watches::machine_turn::HOLDING_WORK,
+      },
+    )]),
+    ..standing(vec![for_coder(1)], &["w1"])
+  };
+  let text = catalogue(&held, 0).text(None);
+  let lines: Vec<&str> = text.lines().collect();
+
+  assert!(
+    !lines.contains(&"- coder-rest (coder, opus)"),
+    "a resting seat keeps no idle line: {text}"
+  );
+  assert!(lines.contains(&"- coder-free (coder, opus)"), "an idle seat keeps its own: {text}");
+  assert!(text.contains("Free agents whose own jobs are waiting:"), "{text}");
+  assert!(
+    lines.iter().any(|line| {
+      line.starts_with(
+        "- coder-rest (coder, opus): its job 908538 of item #4483 resting on its own background work",
+      )
+    }),
+    "the seat is named with its job and what it waits on: {text}"
+  );
+  assert!(
+    lines.iter().any(|line| line.starts_with("- #1 ") && line.contains("coder-rest")),
+    "the item still reads the seat as one it could start on: {text}"
+  );
+
+  let kept = reasons(&held);
+  let reason = kept.iter().find(|one| one.subject == "agent:coder-rest").expect("its reason");
+
+  assert_eq!((reason.kind.as_str(), reason.code.as_str()), ("agent", "job-resting"));
+  assert!(reason.reason.contains("resting on its own background work"), "{}", reason.reason);
+  assert_eq!(
+    kept.iter().find(|one| one.subject == "agent:coder-free").map(|one| one.code.as_str()),
+    Some("idle-for"),
+    "a seat with nothing resting still reads idle"
+  );
+
+  // A seat whose turn stands in a shell command of its turn is named as one.
+  let command = Standing {
+    resting: BTreeMap::from([(
+      "coder-rest".to_owned(),
+      Resting {
+        job: 7,
+        item: 9,
+        holding: agency_server::watches::machine_turn::HOLDING_COMMAND,
+      },
+    )]),
+    ..held
+  };
+  let text = catalogue(&command, 0).text(None);
+
+  assert!(text.contains("its job 7 of item #9 standing in a shell command of its turn"), "{text}");
 }

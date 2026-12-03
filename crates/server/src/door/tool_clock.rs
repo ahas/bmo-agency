@@ -29,6 +29,11 @@
 //! output grown with a new last line, and the processor time each call's tree, and the job's own work a call
 //! waits on, burned. A turn that stands still past the stall span is handed to the caller once a stall.
 //!
+//! The same reads hold a command the round rests on, read while its program waits on a shell its own record
+//! left running: `rest` keeps them, with the clock's cut of a stalled call standing aside and a command holding a
+//! listened socket asked about by nobody (docs/agent-control.md, 「A command the round rests on is held to the
+//! same clock」).
+//!
 //! The notes this writes go to the run's log and to the unit's own log, so a hang is readable while it is
 //! happening: the call's start with its pid and a one-line summary, a still-running line past a threshold,
 //! and its end with its duration and outcome. Each is a `ClockNote`, its facts kept beside its sentence.
@@ -44,10 +49,12 @@ use policy::tool_clock::CallClock;
 use serde_json::Value;
 
 pub mod notes;
+pub mod rest;
 
 use super::stall::{Progress, StallChange, StallClock, Waits};
 
 pub use notes::{ClockEvent, ClockNote, Cut, Outcome};
+pub use rest::{RestCall, RestClock};
 
 /// How far before a call's record line a process may have begun and still be the call's own: the kernel's
 /// start time is kept to the second, and the record is written a moment before the process starts.
@@ -90,6 +97,9 @@ pub struct SilentClock {
   pub ask_chars: usize,
   /// The words put into the turn when the supervisor cuts it: `{tool}`, `{seconds}` and `{why}` filled.
   pub cut: String,
+  /// The words put into a program resting on the background command its round waits on, where the supervisor
+  /// cuts that command: the same marks.
+  pub cut_background: String,
 }
 
 impl From<&CallClock> for ToolClock {
@@ -113,6 +123,7 @@ impl From<&CallClock> for ToolClock {
         idle_cpu_percent: call.silent.idle_cpu_percent,
         ask_chars: call.silent.ask_chars,
         cut: call.silent.cut.clone(),
+        cut_background: call.silent.cut_background.clone(),
       },
     }
   }
@@ -229,6 +240,12 @@ struct Call {
   work: Option<WaitedWork>,
   // Until when the supervisor kept it.
   kept_until: i64,
+  // A command the program left running in its own background, read while its round rests on it rather than
+  // while the turn works it: an ask on it is named as one, and its cut's words are the resting program's.
+  background: bool,
+  // Its processes hold a socket listened on: a server or a stand-in the job keeps up, which no one is asked
+  // about however silent and idle it stands.
+  serves: bool,
   // The moment of the read before and the processor time its tree had burned by then; the same of the tree
   // of the job's own work it waits on.
   burned_read: Option<(i64, u64)>,
@@ -298,6 +315,9 @@ pub struct SilentCall {
   /// The share of one processor its processes burned across the window, in percent.
   pub cpu_percent: f64,
   pub window_ms: i64,
+  /// A command the program left running in its own background, handed over while its round rests on it: its
+  /// ask says so, since what a cut reaches is not a call the model is waiting on.
+  pub background: bool,
 }
 
 /// The caller's answer on a silent call.
@@ -436,6 +456,7 @@ impl Watch {
   pub async fn answer(&mut self, name: &str, id: &str, verdict: CallVerdict, now: i64) -> Answered {
     let window_ms = self.clock.silent.window_ms;
     let cut_words = self.clock.silent.cut.clone();
+    let background_words = self.clock.silent.cut_background.clone();
     let Some(call) = self.calls.get_mut(id) else { return Answered::default() };
     let opened = !matches!(call.asking, Asking::Due { open: true });
     let elapsed = (now - call.started_at).max(0);
@@ -476,9 +497,10 @@ impl Watch {
         call.cut = true;
 
         let seconds = u64::try_from(elapsed / 1_000).unwrap_or_default();
+        let said = if call.background { &background_words } else { &cut_words };
 
         answered.words = Some(policy::fill_marks(
-          &cut_words,
+          said,
           &[("tool", &call.words()), ("seconds", &seconds.to_string()), ("why", why.trim())],
         ));
         answered
@@ -737,7 +759,10 @@ impl Watch {
     for used in uses {
       let Some(call) = self.calls.get_mut(&used.id) else { continue };
 
-      if call.cut || call.pids.is_empty() {
+      // A command the program keeps up as a server is no wait that can never end: what it holds is a port, and
+      // nobody is asked whether to wait on it (docs/agent-control.md, 「A command the round rests on is held to
+      // the same clock」).
+      if call.cut || call.serves || call.pids.is_empty() {
         continue;
       }
 
@@ -777,6 +802,7 @@ impl Watch {
         last_line: if open { None } else { last_line(call, clock.silent.ask_chars) },
         cpu_percent: idle.unwrap_or_default(),
         window_ms: clock.silent.window_ms,
+        background: call.background,
       });
     }
   }
@@ -1066,6 +1092,37 @@ fn written_files(pid: i32) -> Vec<String> {
     .filter_map(|entry| std::fs::read_link(entry.path()).ok())
     .map(|path| path.to_string_lossy().into_owned())
     .collect()
+}
+
+// Whether any process of a call's tree stands on a socket listened on, asked of `lsof` over that tree alone:
+// a server or a stand-in the job keeps up. Field output (`-F n`) is lsof's own form for programs, one field to
+// a line behind its letter, which no library reads, and the reading this repository already makes of it for a
+// checkout's dev server gives `host:port` for a listened socket and `local->remote` for a connected one: a name
+// holding no arrow is a socket listened on. A reading that fails holds nothing, so the command is asked about as
+// any other silent one.
+fn holds_listener(pids: &[i32]) -> bool {
+  if pids.is_empty() {
+    return false;
+  }
+
+  let listed = std::process::Command::new("lsof")
+    .args([
+      "-a",
+      "-i",
+      "-F",
+      "n",
+      "-p",
+      &pids.iter().map(i32::to_string).collect::<Vec<_>>().join(","),
+    ])
+    .stdin(std::process::Stdio::null())
+    .output();
+
+  let Ok(listed) = listed else { return false };
+
+  String::from_utf8_lossy(&listed.stdout)
+    .lines()
+    .filter_map(|one| one.strip_prefix('n'))
+    .any(|name| !name.contains("->"))
 }
 
 // The share of one processor a call's processes burned across the silent window, in percent, where the

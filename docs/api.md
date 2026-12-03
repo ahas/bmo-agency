@@ -3058,8 +3058,10 @@ switch and no lack of room; `take-failed`, an item the ordered take could not wo
 service said of it and which stands before every other reason of that item's own
 (`docs/agent-control.md`, 「A take that cannot work an item says so」); and, beside these, `paused`,
 `unlaunchable`, `no_host`, `role_unknown`, `agent_refused`, `no_checkout`, `could_start`, `agents_unusable`,
-`agents_busy`, `unusable`, `idle-for`, `at-rest` and `nothing-to-take`. A consumer never matches on `reason`, whose
-words are agency's sentence, and always on `code`.
+`agents_busy`, `unusable`, `idle-for`, `at-rest` and `nothing-to-take`; and `job-resting`, a free seat holding a
+job of its own that stands in the machine's turn, whose `reason` names that job, its item and what it waits on
+(`docs/agent-control.md`, 「When an agent is idle with a job of its own resting」). A consumer never matches on
+`reason`, whose words are agency's sentence, and always on `code`.
 
 ### item states
 

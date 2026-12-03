@@ -1164,7 +1164,7 @@ fn waiting_said(item: &Open) -> String {
 async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> Result<String, String> {
   let rows = all(
     db,
-    r#"SELECT "id", "item_agent", "state", "worker_name" FROM "jobs"
+    r#"SELECT "id", "item_agent", "state", "worker_name", "machine_turn", "run_name" FROM "jobs"
        WHERE "state" IN ('starting', 'running', 'reviewing') AND "item_id" <> $1
        ORDER BY "id""#,
     vec![item.into()],
@@ -1181,14 +1181,35 @@ async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> R
         return None;
       }
 
-      Some(fill_marks(
-        &QUEUE_IDLE.ask_running_job,
-        &[
-          ("job", &row.try_get::<i64>("", "id").ok()?.to_string()),
-          ("agent", &row.try_get::<Option<String>>("", "item_agent").ok()?.unwrap_or_default()),
-          ("state", &row.try_get::<String>("", "state").ok()?),
-        ],
-      ))
+      // A seat asks for a job of its own only while the one it holds waits on something of its own. What it
+      // waits on is said with it, so an ask never reads as a seat with nothing going on
+      // (docs/agent-control.md, 「When an agent is idle with a job of its own resting」).
+      let holding = row.try_get::<bool>("", "machine_turn").unwrap_or(false).then(|| {
+        row
+          .try_get::<Option<String>>("", "run_name")
+          .ok()
+          .flatten()
+          .as_deref()
+          .and_then(crate::watches::machine_turn::holding)
+          .unwrap_or(crate::watches::machine_turn::HOLDING_MARKED)
+      });
+      let mut marks: Vec<(&str, String)> = vec![
+        ("job", row.try_get::<i64>("", "id").ok()?.to_string()),
+        ("agent", row.try_get::<Option<String>>("", "item_agent").ok()?.unwrap_or_default()),
+        ("state", row.try_get::<String>("", "state").ok()?),
+      ];
+      let wait = holding.map(crate::watches::queue_idle::resting_words);
+      let line = match wait {
+        Some(wait) => {
+          marks.push(("wait", wait.to_owned()));
+
+          &QUEUE_IDLE.ask_running_resting
+        }
+        None => &QUEUE_IDLE.ask_running_job,
+      };
+      let filled: Vec<(&str, &str)> = marks.iter().map(|(key, value)| (*key, value.as_str())).collect();
+
+      Some(fill_marks(line, &filled))
     })
     .collect();
 

@@ -31,12 +31,14 @@ use crate::door::inbox::{
 use crate::door::place_run::{HookRecord, end_run, latest_failure, read_hooks, read_run, transcript_since};
 use crate::door::record::{
   CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answered_since, at_round_end,
-  background_going, duration_ends, prompted_since, read_round, read_turn, turn_closed_since, turn_coming,
-  turn_error, turns_owed,
+  background_going, duration_ends, prompted_since, read_round, read_turn, shells_left, turn_closed_since,
+  turn_coming, turn_error, turns_owed,
 };
 use crate::door::stall::CallRun;
 use crate::door::stand::end_program;
-use crate::door::tool_clock::{CallVerdict, ClockNote, InProcessCut, ToolClock, Watch as ToolWatch};
+use crate::door::tool_clock::{
+  CallVerdict, ClockNote, InProcessCut, RestCall, RestClock, ToolClock, Watch as ToolWatch,
+};
 use crate::door::turn::{
   AsideOutcome, RestStep, RoundLook, RoundRest, kill_line, kill_looks, rest_end_line, takes_words_mid_turn,
 };
@@ -1288,7 +1290,10 @@ async fn followed(
   };
   let progress =
     crate::door::stall::Progress::taken_up_carried(crate::door::stall::StallClock::policy(), carried);
-  let mut tools = clocked.then(|| ToolWatch::stalling(clock, progress));
+  let mut tools = clocked.then(|| ToolWatch::stalling(clock.clone(), progress));
+  // The same clock, kept for the commands this round may come to rest on once the turn's own calls are all
+  // answered (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
+  let mut resting = clocked.then(|| RestClock::taken_up(clock, crate::door::stall::StallClock::policy()));
   // The rest rule a turn read off its place's hooks is ended by where their stop left its run open.
   let mut rest = RoundRest::default();
   let mut following = Following::of(ground, turn, place, pane).await;
@@ -1356,9 +1361,9 @@ async fn followed(
     // A call with no process of its own is cut by words put into the working turn, as the door cuts one:
     // the program ends the waiting call on them and hands the model a failed result. A program that does
     // not take them is ended at the cut's grace.
-    if let Some(watch) = tools.as_mut() {
-      let target = target_of(place, own);
+    let target = target_of(place, own);
 
+    if let Some(watch) = tools.as_mut() {
       while let Some(cut) = watch.take_in_process_cut() {
         let said = format!("{}: the call {} was cut, its words put into the turn", turn.run, cut.tool);
 
@@ -1535,6 +1540,52 @@ async fn followed(
       continue;
     }
 
+    // A round resting on a command of its own holds that command to the same clock as its calls before its own
+    // rest rule is read: the ask, the stall telling, and nothing cut but what a verdict cuts (docs/agent-control.md,
+    // 「A command the round rests on is held to the same clock」).
+    if let (Some(resting), Some(program)) = (resting.as_mut(), program) {
+      let waited = looked
+        .as_ref()
+        .is_some_and(|looked| looked.at_rest())
+        .then(|| hooked_round(place, turn))
+        .flatten()
+        .filter(|(_, lines, notices)| work_going(lines, *notices));
+
+      if let Some((_, lines, _)) = waited {
+        let shells: Vec<RestCall> = shells_left(&lines)
+          .into_iter()
+          .map(|shell| RestCall {
+            task: shell.task,
+            command: shell.command,
+            started_at: shell.at,
+          })
+          .collect();
+
+        resting.note_records(&lines, 0, now);
+
+        if let Some(record) = following.tail.as_ref().map(Tail::path) {
+          resting.note_subagents(record, now);
+        }
+
+        rest_tools(
+          ground,
+          turn,
+          program,
+          &shells,
+          resting,
+          &mut RestTold {
+            asks: asks.as_deref_mut(),
+            stall: stall.as_deref_mut(),
+            log: &mut following.log,
+            target: target.as_deref(),
+            provider,
+          },
+          now,
+        )
+        .await;
+      }
+    }
+
     // A round whose count expects a turn none is coming for is over on the door's rest rule: the place's run is
     // closed, and the next look reads the turn's end from it. A turn the record says is still coming holds that
     // rule off, up to its bound.
@@ -1687,6 +1738,69 @@ pub async fn cut_tools(
   let notes = watch.cut_for_stop(&turn.run, records, 0, program, now).await;
 
   keep_notes(ground, &notes, log).await
+}
+
+// What a picked-up round's resting commands are answered and told through: the job's asks, its stall notice,
+// the log the clock's lines go to, and where words are put when a cut ends a command.
+struct RestTold<'a> {
+  asks: Option<&'a mut CallAsks>,
+  stall: Option<&'a mut JobStall>,
+  log: &'a mut RunLog,
+  target: Option<&'a str>,
+  provider: &'a str,
+}
+
+// The commands a picked-up round rests on read once, and what came of it carried out as a live round's are
+// (docs/agent-control.md, 「A command the round rests on is held to the same clock」). Nothing here ends a
+// command but a cut on its ask; the words it gives go into the resting program where its provider takes words
+// mid-turn, and stand in the log wherever they cannot go.
+async fn rest_tools(
+  ground: &Ground,
+  turn: &InFlight,
+  program: i32,
+  shells: &[RestCall],
+  resting: &mut RestClock,
+  told: &mut RestTold<'_>,
+  now: i64,
+) {
+  let said = resting.look(&turn.run, program, shells, now).await;
+
+  keep_notes(ground, &said, told.log).await;
+
+  while let Some(silent) = resting.take_silent() {
+    let verdict = match told.asks.as_deref_mut() {
+      Some(asks) => asks.hear(&ground.db, &ground.events, &silent).await,
+      None => CallVerdict::NotAsked,
+    };
+    let answered = resting.answer(&turn.run, &silent.id, verdict, now).await;
+
+    keep_notes(ground, &answered.lines, told.log).await;
+
+    if let Some(words) = answered.words {
+      let line = format!("{}: its background command was cut on its ask", turn.run);
+
+      println!("{line}");
+      told.log.write(&ground.db, Line::note(&line)).await;
+
+      if takes_words_mid_turn(told.provider)
+        && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
+      {
+        let _ = herdr.call("agent.prompt", json!({ "target": target, "text": words }), None).await;
+      }
+    }
+  }
+
+  for ended in resting.take_closed_asks() {
+    if let Some(asks) = told.asks.as_deref_mut() {
+      asks.ended(&ground.db, &ground.events, Some(&ended)).await;
+    }
+  }
+
+  while let Some(change) = resting.take_stall() {
+    if let Some(stall) = told.stall.as_deref_mut() {
+      stall.heard(&ground.db, ground.vars(), &change).await;
+    }
+  }
 }
 
 // The clock's notes kept as a live turn's are: each sentence in the unit's log, and each note with its fields

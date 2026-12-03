@@ -1,0 +1,213 @@
+//! A command the round rests on, held to the same clock as a call the turn is working (docs/agent-control.md,
+//! 「A command the round rests on is held to the same clock」). A turn that ends its answer while a shell of its
+//! own still runs leaves the round waiting: the program rests, the record writes nothing, and the call clock's
+//! own reads stand idle, since they read the calls a record holds open and a background command's call was
+//! answered the moment it moved. So this reads what the round waits on — the shells its record left running,
+//! each found in the program's tree by the output file the program writes for it — and holds it to the same two
+//! readings: a command that writes no output and burns under the idle share across the silent window is asked
+//! about, and a round that makes no progress for the stall span is told as stalled.
+//!
+//! Two readings of the working clock stand aside here. A command is never cut for its stall or its silence:
+//! nothing at rest is cut by a clock, and only a verdict on its ask stops its processes, with words put into
+//! the resting program. And a command that holds a socket listened on — a dev server or a stand-in the job
+//! merely keeps up — is asked about by nobody, however still it stands: its stillness is what keeping it up
+//! looks like, and the stall telling is where the orderer learns the round has not moved.
+//!
+//! What moves the round's progress is read the same way as for a working turn: the command's own output grown
+//! with a new last line, its tree burning over the idle share, and, where the command waits on the job's own
+//! work in the background, that work's file grown or the process writing it burning. A wait on work that still
+//! moves is therefore left alone, exactly as a wait in the foreground is.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use super::super::stall::{StallChange, StallClock};
+use super::{
+  Answered, Call, CallVerdict, ClockEvent, ClockNote, Progress, SilentCall, ToolClock, ToolUse,
+  awaited_work, holds_listener, idle_percent, made_progress, on_output, read_activity, scan, work_progress,
+};
+
+/// Every background command of a program is its command line, run by its shell.
+const SHELL: &str = "Bash";
+
+/// One command a resting round waits on, as its record names it: the task the program runs it under, the
+/// command it runs, and the moment the call that moved it into the background was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestCall {
+  pub task: String,
+  pub command: String,
+  pub started_at: i64,
+}
+
+impl RestCall {
+  /// Where the command stands in the clock, beside the calls of the record it shares a program with: no record
+  /// holds its call open, so it is keyed by the task the program named it under.
+  pub fn id(&self) -> String {
+    format!("rest/{}", self.task)
+  }
+
+  /// The command as the clock reads a call: its tool, and its command line as the call's own input.
+  fn as_use(&self) -> ToolUse {
+    ToolUse {
+      id: self.id(),
+      name: SHELL.to_owned(),
+      input: json!({ "command": self.command }),
+      started_at: Some(self.started_at),
+    }
+  }
+}
+
+/// The round's background commands, held to the call clock while its program rests on them. The ask, its
+/// verdict and the round's progress stand in the same reads a working turn's calls are kept by, so a command is
+/// asked about in the same words and a stall is told once in the same notice.
+#[derive(Debug)]
+pub struct RestClock {
+  // The working clock's own state, held for these commands alone: its call map, its silent queue, the asks to
+  // close and the round's progress as one moment.
+  watch: super::Watch,
+}
+
+impl RestClock {
+  /// A rest read over a round whose stall the turn's own clock may already have told: the first movement then
+  /// is said as a move after a stall, so the standing notice is let go and nothing is told twice. `stall` is the
+  /// span the round's progress is judged by, the same its caller holds its working calls to.
+  pub fn taken_up(clock: ToolClock, stall: StallClock) -> Self {
+    Self {
+      watch: super::Watch::stalling(clock, Progress::taken_up(stall)),
+    }
+  }
+
+  /// The round's record read at `now`, so its last progress is the moment its last line says rather than the
+  /// moment the rest began. A line of a turn the resting program opened on a notice is progress and moves the
+  /// stall span along with everything else.
+  pub fn note_records(&mut self, records: &[Value], from: usize, now: i64) {
+    self.watch.progress.records(records, from, now);
+  }
+
+  /// The subagents' own records beside the round's record read, at most once a look: a subagent the round
+  /// launched writes into a record of its own while it goes, and the round's own record says nothing of it, so
+  /// one grown is the round's progress and a round waiting on one is not standing still.
+  pub fn note_subagents(&mut self, record: &Path, now: i64) {
+    self.watch.subagent_records(record, now);
+  }
+
+  /// The commands read against the program's tree once, and the round judged with them: what the clock has to
+  /// say, as the lines a log keeps. [`RestClock::note_records`] is called with the round's record before this.
+  pub async fn look(&mut self, name: &str, program: i32, calls: &[RestCall], now: i64) -> Vec<ClockNote> {
+    let uses: Vec<ToolUse> = calls.iter().map(RestCall::as_use).collect();
+
+    self.watch.calls.retain(|id, call| {
+      if uses.iter().any(|used| used.id == *id) {
+        return true;
+      }
+
+      // The command's notice came, or its round is over: whatever stood asked about on it is closed as ended,
+      // and what it wrote is no longer read as the round's progress.
+      if call.asked {
+        self.watch.closed_asks.push(id.clone());
+      }
+
+      for path in call.outputs.keys() {
+        self.watch.progress.forget(path);
+      }
+
+      false
+    });
+
+    for (used, handed) in uses.iter().zip(calls) {
+      self.watch.calls.entry(used.id.clone()).or_insert_with(|| Call {
+        name: SHELL.to_owned(),
+        summary: used.summary(),
+        asked_as: format!("{SHELL} {}", used.summary_of(self.watch.clock.silent.ask_chars))
+          .trim_end()
+          .to_owned(),
+        started_at: handed.started_at,
+        output_changed_at: handed.started_at,
+        last_progress_at: now,
+        background: true,
+        ..Call::default()
+      });
+    }
+
+    if now.saturating_sub(self.watch.last_look) < self.watch.clock.look_ms {
+      return vec![];
+    }
+
+    self.watch.last_look = now;
+
+    let procs = scan();
+    let mut lines = vec![];
+
+    for (used, handed) in uses.iter().zip(calls) {
+      let Some(call) = self.watch.calls.get_mut(&used.id) else { continue };
+      let owned = on_output(&procs, program, &handed.task);
+
+      // Nothing of the command stands in the tree: its processes have gone and its notice is on its way, and
+      // with nothing to read there is nothing to judge.
+      if owned.is_empty() {
+        continue;
+      }
+
+      for proc in &owned {
+        if call.cpu.get(&proc.pid).is_none_or(|cpu| proc.cpu > *cpu) {
+          call.last_progress_at = now;
+        }
+
+        call.cpu.insert(proc.pid, proc.cpu);
+      }
+
+      call.pids = owned.iter().map(|proc| proc.pid).collect();
+      read_activity(call, &owned, now, self.watch.clock.silent.window_ms);
+      made_progress(&mut self.watch.progress, call, now);
+
+      if let Some((path, writer)) = awaited_work(&procs, program, &owned, used) {
+        call.awaited_at = now;
+        work_progress(&mut self.watch.progress, call, &procs, &path, writer, now);
+        call.work = Some(super::WaitedWork {
+          path,
+          moved_at: now,
+        });
+      }
+
+      // A command gone silent and idle is asked whether it is a server before it is handed over: the reading
+      // looks at the machine's sockets, so it is made only where an ask would otherwise open.
+      if idle_percent(call, now, &self.watch.clock).is_some() {
+        call.serves = holds_listener(&call.pids);
+      }
+
+      if !call.started_said {
+        call.started_said = true;
+        call.still_said_at = now;
+        lines.push(call.note(name, &used.id, Some(now - call.started_at), ClockEvent::Started));
+      }
+    }
+
+    self.watch.hand_over_silent(&uses, now);
+    self.watch.judge_stall(&uses, now);
+
+    lines
+  }
+
+  /// A command gone silent and idle, or one whose ask stands, to hand to the caller's overtime policy; its
+  /// answer goes back through [`RestClock::answer`].
+  pub fn take_silent(&mut self) -> Option<SilentCall> {
+    self.watch.take_silent()
+  }
+
+  /// What became of the round's progress since this was last asked: a stall past the span, or a move after one.
+  pub fn take_stall(&mut self) -> Option<StallChange> {
+    self.watch.take_stall()
+  }
+
+  /// The commands whose asks are to close as ended: its notice came, or its round is over.
+  pub fn take_closed_asks(&mut self) -> Vec<String> {
+    self.watch.take_closed_asks()
+  }
+
+  /// The caller's answer on a command handed over: a keep holds it, and a cut stops its processes and gives the
+  /// words for the resting program. Nothing else this clock reads ends a command at rest.
+  pub async fn answer(&mut self, name: &str, id: &str, verdict: CallVerdict, now: i64) -> Answered {
+    self.watch.answer(name, id, verdict, now).await
+  }
+}

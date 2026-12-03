@@ -79,6 +79,7 @@ fn clock() -> ToolClock {
       idle_cpu_percent: 5,
       ask_chars: 400,
       cut: "The tool call {tool} was cut on the supervisor's call: {why}.".to_owned(),
+      cut_background: "Your background command {tool} was cut after {seconds} seconds: {why}.".to_owned(),
     },
   }
 }

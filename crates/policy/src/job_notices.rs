@@ -223,6 +223,10 @@ pub struct Catalogue {
   pub idle_none: String,
   /// One idle agent: `{agent}`, `{role}` and `{model}`.
   pub idle_agent: String,
+  /// The heading over the free agents holding a job of their own that stands in the machine's turn, and one
+  /// such agent: `{agent}`, `{role}`, `{model}`, `{job}`, `{item}` and `{wait}`.
+  pub resting_heading: String,
+  pub resting_agent: String,
   /// The heading over the agents that cannot be used now.
   pub unusable_heading: String,
   /// One agent that cannot be used now: `{agent}`, `{role}`, `{model}` and `{why}`.
@@ -300,6 +304,15 @@ pub struct CatalogueWhy {
   pub nothing_to_take: String,
   /// Why an idle agent's kept reason says it is idle: `{items}`.
   pub idle_for: String,
+  /// Why a free agent keeps a row of its own while a job of its own stands in the machine's turn: `{job}`,
+  /// `{item}` and `{wait}`.
+  pub job_resting: String,
+  /// What the machine's turn reads of a job a free agent holds: each fills no mark, and the three stand for
+  /// the one reading a seat's resting job gives (`docs/agent-control.md`, 「When an agent is idle with a job of
+  /// its own resting」).
+  pub resting_work: String,
+  pub resting_command: String,
+  pub resting_marked: String,
   /// An idle agent could take it now: `{agents}`.
   pub could_start: String,
 }

@@ -49,4 +49,8 @@ A `wait` that names this seat itself — `@{agent}` — means the seat takes not
 {answered}"""
 ask_run_answer = "The answer you gave the seat's ask for item #{item} stands for this run: it waits, because {why}."
 ask_running_job = "- job {job} on {agent} ({state})"
+# One of those jobs that stands in the machine's turn, so the seat asks while it holds it: `{wait}` is one of
+# the `[catalogue.why]` resting lines (docs/agent-control.md, 「When an agent is idle with a job of its own
+# resting」).
+ask_running_resting = "- job {job} on {agent} ({state}, {wait})"
 ask_choices = ["start", "wait"]

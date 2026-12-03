@@ -51,6 +51,9 @@ pub struct QueueIdle {
   pub ask_run_answer: String,
   /// One job of the same repository already running, as `{running}` lists it: `{job}`, `{agent}` and `{state}`.
   pub ask_running_job: String,
+  /// One of those jobs that stands in the machine's turn, so the seat asks while it holds it: `{job}`,
+  /// `{agent}`, `{state}` and `{wait}`, the last one of the `[catalogue.why]` resting lines.
+  pub ask_running_resting: String,
   /// The ask's two answers, as the notice gives them.
   pub ask_choices: [String; 2],
 }

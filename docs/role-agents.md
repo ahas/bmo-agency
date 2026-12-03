@@ -396,6 +396,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   turn of a mark is told in one line of the service's log, naming the job, its item, its run and the part of
   the reading that holds it, so the journal alone answers why an agent stood free or busy at a moment. A job
   no reading names is at work, and a job that is not running is never marked.
+- **A seat freed by a job that waits is told with that job.** Free for one more job it is, and no idle agent:
+  wherever the queue tells the seat, the telling names the job of its own that waits, its item and which part of
+  the machine's turn holds it (`docs/agent-control.md`, 「When an agent is idle with a job of its own resting」).
+  A seat may still be offered work and a launch still goes out on it; the telling only says what the seat holds.
 - **An item carries the record of its closes** (the job service's `docs/api.md`, 「Where its closes stand」): one
   entry per repository its work was closed in, each `repository`, `phase` and `commit`, in the order the change
   goes live, the repository the name its testbed declaration gives and none for a change closed in one repository

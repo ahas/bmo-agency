@@ -657,7 +657,15 @@ impl CallAsks {
       ("awaited", awaited.clone().unwrap_or_default()),
     ];
     let marks: Vec<(&str, &str)> = marks.iter().map(|(mark, value)| (*mark, value.as_str())).collect();
-    let what = fill_marks(if awaited.is_some() { &silent.what_awaited } else { &silent.what }, &marks);
+    // The call is named as the kind of call it is: a command the program left running in its own background and
+    // its round rests on says so, since a cut on it reaches nothing the model waits on.
+    let said = match (call.background, awaited.is_some()) {
+      (true, true) => &silent.what_background_awaited,
+      (true, false) => &silent.what_background,
+      (false, true) => &silent.what_awaited,
+      (false, false) => &silent.what,
+    };
+    let what = fill_marks(said, &marks);
     let clocked = Clocked {
       run: self.run_of(&call.id),
       parent: Some(self.turn.clone()),

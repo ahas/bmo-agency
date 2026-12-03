@@ -117,16 +117,50 @@ impl Reading {
     self.source(run).is_some()
   }
 
-  /// The part of the reading that holds a running job of run `run`, named as the line telling a mark's turn says
-  /// it; none where the reading leaves the job's turn on the model.
-  pub fn source(&self, run: &str) -> Option<&'static str> {
+  /// Which part of the reading holds a running job of run `run`, as the code every line telling it puts words
+  /// to: `work` where its program rests on its own background work, `command` where its turn waits on shell
+  /// commands alone; none where the reading leaves the job's turn on the model.
+  fn code(&self, run: &str) -> Option<&'static str> {
     if self.parked.contains(run) {
-      Some("resting on its own background work")
+      Some(HOLDING_WORK)
     } else if self.in_command.contains(run) {
-      Some("in a shell command of its turn")
+      Some(HOLDING_COMMAND)
     } else {
       None
     }
+  }
+
+  /// The same part, named as the line telling a mark's turn says it.
+  pub fn source(&self, run: &str) -> Option<&'static str> {
+    match self.code(run) {
+      Some(HOLDING_WORK) => Some("resting on its own background work"),
+      Some(HOLDING_COMMAND) => Some("in a shell command of its turn"),
+      _ => None,
+    }
+  }
+}
+
+/// Which part of the machine's turn holds a run, as the code a line telling it puts words to: its program
+/// resting on its own background work, its turn waiting on shell commands alone, or, marked with nothing of
+/// this process naming it (a turn taken up across a restart, or a mark left by one before it), standing in the
+/// machine's turn simply.
+pub const HOLDING_WORK: &str = "work";
+pub const HOLDING_COMMAND: &str = "command";
+pub const HOLDING_MARKED: &str = "marked";
+
+/// Which part of this process's reading holds the run `run`, by its code; none where no part names it. A queue
+/// reading a seat's own job asks this beside the job's stored mark, so a seat is told as resting only while a
+/// watch of this server names the part that rests.
+pub fn holding(run: &str) -> Option<&'static str> {
+  let rests =
+    |set: &Mutex<BTreeSet<String>>| set.lock().unwrap_or_else(PoisonError::into_inner).contains(run);
+
+  if rests(&PARKED) {
+    Some(HOLDING_WORK)
+  } else if rests(&IN_COMMAND) {
+    Some(HOLDING_COMMAND)
+  } else {
+    None
   }
 }
 

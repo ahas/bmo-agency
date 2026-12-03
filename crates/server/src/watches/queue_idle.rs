@@ -173,6 +173,11 @@ pub struct Standing {
   /// room. While it is not, no seat asks for an item and no kept answer is carried out
   /// (docs/agent-control.md, 「A launch waits for room」).
   pub machine_held: Vec<String>,
+  /// The agents holding a job of their own that stands in the machine's turn — its program resting on its own
+  /// background work, or its turn waiting on shell commands alone — by the agent's name. Such a seat is free for
+  /// one more job and is no idle agent: the tellings that name what is idle say what its job waits on instead
+  /// (docs/agent-control.md, 「When an agent is idle with a job of its own resting」).
+  pub resting: BTreeMap<String, Resting>,
   /// The seats an ask of their own was answered `wait` naming themselves — `@<seat>` carried out on the item
   /// they asked about, which still stands open and carries it — while a job of theirs stands, and which
   /// therefore asks for nothing more until the job it holds ends. The items behind keep their place in the
@@ -259,6 +264,28 @@ impl Standing {
   /// (`docs/role-agents.md`, 「A seat at rest」).
   pub fn free_agent(&self, agent: &RoleAgent) -> bool {
     self.free_now(agent) && !self.unusable.contains_key(&agent.name) && !agent.rest
+  }
+}
+
+/// A job a free agent holds that stands in the machine's turn: its number, the item it works, and which part of
+/// the machine's turn holds it, by the code `machine_turn` gives it. The standing tells the oldest such job of a
+/// seat, which is the one its rest outlives the others of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Resting {
+  pub job: i64,
+  pub item: i64,
+  pub holding: &'static str,
+}
+
+// What the machine's turn reads of a job, as the standing's line says it: the words the policy holds for each
+// of its codes.
+pub fn resting_words(holding: &str) -> &'static str {
+  let why = &JOB_NOTICES.catalogue.why;
+
+  match holding {
+    crate::watches::machine_turn::HOLDING_WORK => &why.resting_work,
+    crate::watches::machine_turn::HOLDING_COMMAND => &why.resting_command,
+    _ => &why.resting_marked,
   }
 }
 
@@ -1136,6 +1163,42 @@ pub async fn held(
   let busy = crate::queue::holds::held_checkouts(db).await?;
   // Busy as a launch reads it, from the same rows (docs/role-agents.md, 「When an agent is busy」).
   let carrying = crate::agent_capacity::carried(db, None).await?.full();
+  // The seats holding a job of their own that stands in the machine's turn. Such a seat is free for one more
+  // job — it asks, and an item may start on it — and it is no idle agent: what its own job waits on is told
+  // with it instead (docs/agent-control.md, 「When an agent is idle with a job of its own resting」). Which part
+  // of the machine's turn holds it is read off this server's own watches, as the mark on its row was written
+  // by them; a mark no watch of this process names stands as the machine's turn simply.
+  let resting: BTreeMap<String, Resting> = all(
+    db,
+    r#"SELECT "id", "item_id", "item_agent", "run_name" FROM "jobs"
+         WHERE "machine_turn" AND "state" = 'running'
+           AND "item_agent" IS NOT NULL AND "item_agent" <> ''
+         ORDER BY "id""#,
+    vec![],
+  )
+  .await?
+  .iter()
+  .filter_map(|row| {
+    Some((
+      row.try_get::<String>("", "item_agent").ok()?,
+      Resting {
+        job: row.try_get("", "id").ok()?,
+        item: row.try_get("", "item_id").ok()?,
+        holding: row
+          .try_get::<Option<String>>("", "run_name")
+          .ok()
+          .flatten()
+          .as_deref()
+          .and_then(crate::watches::machine_turn::holding)
+          .unwrap_or(crate::watches::machine_turn::HOLDING_MARKED),
+      },
+    ))
+  })
+  .fold(BTreeMap::new(), |mut held, (agent, one)| {
+    held.entry(agent).or_insert(one);
+
+    held
+  });
 
   let agents = crate::role_agents::every(db).await?;
   let roles = crate::agent_roles::names(db).await?;
@@ -1187,6 +1250,7 @@ pub async fn held(
     limited: BTreeSet::new(),
     asks: BTreeMap::new(),
     machine_held: room.reasons,
+    resting,
     held_off,
     launcher: crate::role_agents::Launcher::deployment_own(db).await?,
   })
@@ -1346,17 +1410,43 @@ pub fn catalogue(standing: &Standing, at: i64) -> crate::job_notices::Catalogue 
   let mut lines = vec![fill_marks(&words.heading, &[("at", &minute)]), words.idle_heading.clone()];
   let idle: Vec<&RoleAgent> = standing.agents.iter().filter(|agent| standing.free_agent(agent)).collect();
 
-  if idle.is_empty() {
+  // A seat holding a job of its own that stands in the machine's turn is told under its own heading, with what
+  // its job waits on: it is free for one more job, and calling it idle would say a seat has nothing going on
+  // when its own job is waiting on a run it left.
+  let (resting, idle_now): (Vec<&&RoleAgent>, Vec<&&RoleAgent>) =
+    idle.iter().partition(|agent| standing.resting.contains_key(&agent.name));
+
+  if idle_now.is_empty() {
     lines.push(words.idle_none.clone());
   }
 
-  for agent in &idle {
+  for agent in &idle_now {
     lines.push(fill_marks(
       &words.idle_agent,
       &[
         ("agent", &agent.name),
         ("role", &agent.role),
         ("model", agent.model.as_deref().unwrap_or_default()),
+      ],
+    ));
+  }
+
+  if !resting.is_empty() {
+    lines.push(words.resting_heading.clone());
+  }
+
+  for agent in &resting {
+    let one = &standing.resting[&agent.name];
+
+    lines.push(fill_marks(
+      &words.resting_agent,
+      &[
+        ("agent", &agent.name),
+        ("role", &agent.role),
+        ("model", agent.model.as_deref().unwrap_or_default()),
+        ("job", &one.job.to_string()),
+        ("item", &one.item.to_string()),
+        ("wait", resting_words(one.holding)),
       ],
     ));
   }
@@ -1652,6 +1742,21 @@ pub fn reasons(standing: &Standing) -> Vec<crate::queue::reasons::Reason> {
       ("agent", "at-rest", JOB_NOTICES.catalogue.why.at_rest.clone())
     } else if let Some(why) = standing.unusable.get(&agent.name) {
       ("agent", "unusable", why.clone())
+    } else if let Some(one) = standing.resting.get(&agent.name) {
+      // A seat whose own job stands in the machine's turn keeps a row of its own before any idle reading: it
+      // could take an item, and it is no agent with nothing going on.
+      (
+        "agent",
+        "job-resting",
+        fill_marks(
+          &JOB_NOTICES.catalogue.why.job_resting,
+          &[
+            ("job", &one.job.to_string()),
+            ("item", &one.item.to_string()),
+            ("wait", resting_words(one.holding)),
+          ],
+        ),
+      )
     } else if let Some(one) = idle_now.iter().find(|one| one.agent.name == agent.name) {
       let lines: Vec<String> = one.items.iter().map(|item| format!("#{}", item.id)).collect();
 

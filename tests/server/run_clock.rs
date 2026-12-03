@@ -168,6 +168,7 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
     last_line: Some("waiting for the other job to close".to_owned()),
     cpu_percent: 0.4,
     window_ms: 300_000,
+    background: false,
   };
 
   assert_eq!(asks.hear(db, &bus, &call).await, CallVerdict::Waiting);
@@ -274,6 +275,7 @@ async fn a_silent_call_is_not_asked_about_while_the_job_s_question_waits_and_is_
     last_line: None,
     cpu_percent: 0.1,
     window_ms: 300_000,
+    background: false,
   };
 
   // The item's own question still waits: the call waits on it, seen now, and nothing is asked.
@@ -387,6 +389,7 @@ async fn a_call_due_for_its_stall_is_found_waiting_on_the_job_s_question_and_hel
     last_line: None,
     cpu_percent: 0.1,
     window_ms: 300_000,
+    background: false,
   };
   let CallVerdict::Awaiting(seen) = asks.hear(db, &bus, &call).await else {
     panic!("the settled question still holds the call");
@@ -394,4 +397,72 @@ async fn a_call_due_for_its_stall_is_found_waiting_on_the_job_s_question_and_hel
 
   assert!(seen >= now, "held from when the stall found it waiting");
   assert!(asked_events.ready().is_none(), "nothing is asked");
+}
+
+/// A command the program left running in its own background is asked about in words that say so: the supervisor
+/// judging it is deciding whether to stop a run the resting job waits on, not a call the model is holding its
+/// turn for (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
+#[tokio::test]
+async fn an_ask_on_a_resting_background_command_names_it_as_one() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let bus = Bus::default();
+  let mut asked_events = bus.subscribe::<ClockAsked>();
+  let now = now_ms();
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "started_at", "prompt")
+         VALUES (17, 2900, 1, 'runner', 1, 'worker-one', 'running', 1000, 'the work')"#,
+      vec![],
+    )
+    .await;
+
+  let mut asks = CallAsks::new("job-run-17", "worker-one", 17, None);
+  let call = SilentCall {
+    id: "rest/bcheck".to_owned(),
+    tool: "Bash bmo-testbed cargo test --workspace".to_owned(),
+    started_at: now - 1_200_000,
+    output_changed_at: now - 600_000,
+    quiet_since: now - 600_000,
+    work: None,
+    last_line: Some("1 step waiting on another machine".to_owned()),
+    cpu_percent: 0.2,
+    window_ms: 300_000,
+    background: true,
+  };
+
+  assert_eq!(asks.hear(db, &bus, &call).await, CallVerdict::Waiting);
+
+  let ask = asked_events.ready().expect("the ask was published");
+
+  assert_eq!(ask.run.as_str(), "job-run-17/call/rest/bcheck", "one clocked run of its own");
+  assert!(
+    ask.what.contains("the background command") && ask.what.contains("its resting turn waits on"),
+    "the ask says what kind of call it is: {}",
+    ask.what
+  );
+  assert!(
+    ask.what.contains("job 17 (item #2900)"),
+    "and the job and item it belongs to: {}",
+    ask.what
+  );
+
+  // A call the turn works is still named as one.
+  let working = SilentCall {
+    id: "toolu_working".to_owned(),
+    background: false,
+    ..call.clone()
+  };
+
+  assert_eq!(asks.hear(db, &bus, &working).await, CallVerdict::Waiting);
+
+  let second = asked_events.ready().expect("its ask was published");
+
+  assert!(
+    second.what.contains("the tool call") && !second.what.contains("background command"),
+    "the working road's words stand as they were: {}",
+    second.what
+  );
 }

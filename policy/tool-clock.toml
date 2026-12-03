@@ -82,9 +82,22 @@ awaited_question = "the job's own question #{question} was last seen waiting at 
 # The last activity the ask names for a call that has written nothing.
 nothing_written = "it has written nothing"
 
+# What the ask says where the call is a command the program left running in its own background and its round
+# rests waiting on it: the marks of `what`. The same window and the same idle share hold it as a call the turn
+# is working (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
+what_background = "job {job} (item #{item}): the background command {tool} its resting turn waits on has gone silent and idle for {minutes} minutes, with no new output and {cpu}% of one processor"
+
+# What the ask says of such a command where its silence counts from the job's own work it waited on, not from
+# its own output: the marks of `what`, and `{awaited}`.
+what_background_awaited = "job {job} (item #{item}): the background command {tool} its resting turn waits on has gone silent and idle for {minutes} minutes since {awaited}, with no new output and {cpu}% of one processor"
+
 # The words put into the working turn when the supervisor cuts such a call. `{tool}` is the call, `{seconds}`
 # its age at the cut and `{why}` the supervisor's reason.
 cut = "The tool call {tool} was cut on the supervisor's call after {seconds} seconds with no new output: {why}. Do not start the same wait again. Go on with the work without its result, and where the work cannot go on without it, say so in your report."
+
+# The words put into a program resting on the background command its round waits on when the supervisor cuts
+# that command: `{tool}`, `{seconds}` and `{why}` as above.
+cut_background = "Your background command {tool} was cut on the supervisor's call after {seconds} seconds with no new output: {why}. It is ended, so its notice will come or has come: read what it wrote and go on from there, and do not start the same wait again."
 
 [turn]
 # A job turn past this clock is cut and its item released, so a turn held by something the call clock
