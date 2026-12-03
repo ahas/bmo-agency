@@ -119,6 +119,7 @@ async fn a_round_at_rest_is_told_with_the_log_its_command_really_writes() {
     "its log /tmp/runs/cargo-908572.log last written",
     "122 passed, 1 failed",
     "test result: FAILED. 122 passed; 1 failed",
+    "\nNext: read for yourself what each thing it waits on says",
   ] {
     assert!(order.contains(said), "{said:?} in {order}");
   }

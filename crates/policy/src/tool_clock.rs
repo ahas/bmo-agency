@@ -82,6 +82,9 @@ pub struct SilentCallClock {
   pub ask_log: String,
   /// The counts a resting command's log line carries; `{passed}` and `{failed}` are filled.
   pub ask_counts: String,
+  /// What the ask on a command the round rests on says the supervisor is to do with it; the mark `{next}` of the
+  /// two background sentences, and nothing for a call the turn works.
+  pub ask_next: String,
 }
 
 #[derive(Debug, Deserialize)]

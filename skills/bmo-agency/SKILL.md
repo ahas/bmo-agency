@@ -125,6 +125,27 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 6. A run that ended in an error is analysed and its cause repaired before anything else moves on: a cause
    outside the item's work is a repair item of its own, put first; a cause you cannot name goes to the owner.
 
+## A notice about work running in the background
+
+A job waiting on a run of its own is told about it three ways: the overtime ask on a command its resting round
+waits on (answered `keep` or `cut` with `bmo-agency overtime`), `job-stalled`, and `job-run-failing`. Each already
+names the command, how long it has run, the log its output really reaches, when that log last grew, its last lines
+and what the runner counted. The rule is the same for all three, and it is never just that the run is alive:
+
+1. Open the log the notice names. A run put under the testbed writes a log of its own; the file the job's own
+   command names often holds nothing but what its wrapper echoed.
+2. Read whether results still come and how many fail. Counts standing in a notice are the runner's words, not a
+   verdict, and a log with no passing line proves nothing until you know what that runner prints.
+3. Where cases fail, see whether they share one cause: the same timeout, the same missing row, the same step that
+   never answers.
+4. See whether what the run waits for can still come at all. The process writing the log has to live, and the line
+   it waits for has to be one that is printed.
+5. Then act: let it go on, say a word to the job about what is wrong, or stop the run and file its repair.
+
+The same holds where you are told only that an agent stands idle while its job is open on a run of its own: read
+that run before you answer, and never answer by its being alive. A run can grow its log and burn processor time
+while it fails every case it runs.
+
 ## A job's end and its close
 
 - Relay a run's end in a few lines in the item's room, in the asker's language: its outcome, the commit or

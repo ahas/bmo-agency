@@ -95,3 +95,22 @@ fn the_outbox_sends_often_waits_longer_after_each_failure_and_retells_a_standing
     "a change's own path is given longer than one try to owe its notice"
   );
 }
+
+// Every kind told while a job waits on a run of its own carries the check of that run, and says what is no answer
+// (docs/agent-control.md, 「Every queue notice says its next step」): a reader who has only the notice has to be
+// sent to the log, since a run can grow it while failing every case.
+#[test]
+fn a_notice_about_work_running_in_the_background_says_to_check_that_work() {
+  for kind in ["job-stalled", "job-woken", "job-run-failing"] {
+    let next = JOB_NOTICES
+      .next
+      .get(kind)
+      .unwrap_or_else(|| panic!("{kind} is told of a waiting job and says no next step"));
+
+    assert!(next.starts_with("Next: "), "{kind}: {next}");
+
+    for said in ["log", "fail", "alive"] {
+      assert!(next.contains(said), "{kind} says no {said}: {next}");
+    }
+  }
+}

@@ -70,6 +70,7 @@ async fn a_run_that_keeps_failing_is_told_whole_before_it_ends_and_let_go_as_the
     "/tmp/runs/cargo-908572.log",
     "test result: FAILED. 122 passed; 1 failed; 0 ignored",
     "error: some tests failed",
+    "\nNext: open that log and read the failures themselves",
   ] {
     assert!(order.contains(said), "{said:?} in {order}");
   }

@@ -1779,7 +1779,9 @@ and a turn picked up across a restart.
   command, how long it has run, how long it has stood silent and idle, what its last lines say, the share of one
   processor it burned, and the job's own work it waits on where it waits on any. Where the command's output reaches
   a log of its own, the ask names that log, the moment it last grew and what the runner counted: whether the run is
-  answering anything is what the supervisor weighs, and silence alone says nothing of it.
+  answering anything is what the supervisor weighs, and silence alone says nothing of it. The ask closes with the
+  step to take on it, in the same words as the notices below: read that log, then keep the run, cut it or tell the
+  job what is wrong, and never the run's being alive by itself.
 - **A command at rest is never cut by the clock.** A call the turn works is stopped when its tree burns no
   processor time, begins no process and writes no output for its stall; nothing at rest is stopped so. Only a cut
   on its ask reaches a resting command: its processes are signalled, and words go into the resting program — which
@@ -1811,7 +1813,8 @@ and a turn picked up across a restart.
   let go as it ends: the job, its item and its worker, the command and how long it has run, which log says so and
   when it last grew, its last lines and how many passed and failed. The resting program is put the same facts with
   the ask to open that log, judge whether the run can still tell it anything, and stop it where it cannot. Neither
-  the notice nor the words ends the run: the orderer's word, or the program's own, does. One command is told once
+  the notice nor the words ends the run: the orderer's word, or the program's own, does. The notice says that step
+  too, so its reader is not left to guess what the counts are for. One command is told once
   over a turn however far its failures go on growing, and two commands of one job are told apart because the
   notice's kind carries the task beside its item.
 - **Its ask is closed as ended** once the command's notice comes, once the round is over, or once the turn ends,
@@ -4121,6 +4124,14 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   is said where, so no procedure document stands behind it. A notice carries the change's data and its next step,
   and the queue's standing under those where its kind carries one (below); how a step is carried out with the
   queue's tools is their manuals', handed with a tool's first call (「The tool brief」).
+- **A notice about work going in the background says to check that work, not to note that it lives.** The kinds
+  told while a job waits on a run of its own — `job-stalled`, `job-woken` and `job-run-failing`, and the overtime
+  ask on a command its round rests on — each carry the same step: open the run's own log, see whether results still come and how many fail, whether the failures share one cause, and whether what the run waits for can still come at all; then let the run go on, tell the job what
+  is wrong, or stop it. A run whose log grows and whose processes burn processor time can be failing every case it
+  runs, so the run being alive answers nothing (「A command the round rests on is held to the same clock」). Where a
+  supervisor is told of such a wait by the queue's standing rather than a notice of its own, the same rule stands in
+  agency's own line in every agent's brain (`deploy/brain-holder.toml`) and in the supervisor's manual
+  (`skills/bmo-agency/SKILL.md`), so it reaches whoever the notice or the standing reaches.
 
 ### The queue's standing, and which notices carry it
 

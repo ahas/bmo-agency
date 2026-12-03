@@ -461,7 +461,13 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
     ask.what
   );
 
-  for said in ["its own log /tmp/runs/cargo-908572.log", "last grew at", "122 passed, 1 failed"] {
+  for said in [
+    "its own log /tmp/runs/cargo-908572.log",
+    "last grew at",
+    "122 passed, 1 failed",
+    "open the log its output really reaches",
+    "The run being alive is never an answer by itself",
+  ] {
     assert!(
       ask.what.contains(said),
       "the ask carries what its reader has to check: {said:?} in {}",
@@ -486,8 +492,8 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
     second.what
   );
   assert!(
-    !second.what.contains("/tmp/runs/cargo-908572.log"),
-    "a call the turn works is told by no log: {}",
+    !second.what.contains("/tmp/runs/cargo-908572.log") && !second.what.contains("The run being alive"),
+    "a call the turn works is told by no log and by no step of its own: {}",
     second.what
   );
 }

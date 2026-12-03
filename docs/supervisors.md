@@ -675,6 +675,12 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - **The persona** closes it: the persona its settings hold, else its own prompt folder's `persona.md`;
     none where the delegation chain chose none for the person it serves, so it keeps only its name and its
     picture.
+- **Beyond its prompt it is handed three things, and no more:** the memories its brain recalls for the turn, each
+  tool's manual with its first call of that tool in the session, and the next step each notice carries. A skill
+  folder a repository ships beside its own code is none of these: only the skills repository's bundles are placed as
+  a plugin directory, and only for the roles that run a job (`docs/launch-lines.md`, the skills handed over as a
+  plugin directory), so a rule meant for every supervisor travels by a notice's next step and by agency's standing
+  line in every agent's brain (`deploy/brain-holder.toml`), never by a file of its own.
 - **Its turn** is the round the receiver composes, the same for either shape: its new words, the room's block
   and the draft process's first question, as the session it goes on in keeps the conversation (「A session in
   each room」 above). The round then runs that process to its end — its questions, its review and a revision a

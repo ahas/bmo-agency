@@ -1,0 +1,53 @@
+//! What agency declares as its standing line in every agent's brain (`deploy/brain-holder.toml`), checked as the
+//! file the deployment declares: every memory says when it is recalled and what to do, and the line about work
+//! running in the background is there, since a notice about such work is worth nothing to its reader without the
+//! check it sends them to (docs/agent-control.md, 「Every queue notice says its next step」).
+
+use std::path::Path;
+
+const FILE: &str = "deploy/brain-holder.toml";
+
+fn memories() -> Vec<toml::Value> {
+  let read =
+    std::fs::read_to_string(Path::new(FILE)).unwrap_or_else(|why| panic!("{FILE} was not read: {why}"));
+  let held: toml::Value = read.parse().unwrap_or_else(|why| panic!("{FILE} does not read: {why}"));
+
+  held["memory"].as_array().unwrap_or_else(|| panic!("{FILE} holds no memories")).clone()
+}
+
+#[test]
+fn every_held_memory_says_when_it_is_recalled_and_what_to_do() {
+  let held = memories();
+
+  assert!(!held.is_empty(), "{FILE} declares no memory");
+
+  for one in &held {
+    let key = one["key"].as_str().unwrap_or_default();
+
+    for field in ["key", "type", "recall_condition", "text"] {
+      let said = one[field].as_str().unwrap_or_default();
+
+      assert!(!said.is_empty(), "{key} declares no {field}");
+    }
+
+    assert!(key.starts_with("agency."), "{key} is not named for this service");
+  }
+}
+
+#[test]
+fn the_held_line_sends_its_reader_to_the_background_run_s_own_log() {
+  let found = memories()
+    .into_iter()
+    .filter(|one| one["recall_condition"].as_str().is_some_and(|said| said.contains("background")))
+    .collect::<Vec<_>>();
+
+  assert_eq!(found.len(), 1, "the line about background work stands once: {found:?}");
+
+  let one = &found[0];
+  let text = one["text"].as_str().unwrap_or_default();
+
+  // "alive" stands for what is not an answer, which is the mistake the line exists to stop.
+  for said in ["log", "fail", "alive"] {
+    assert!(text.contains(said), "{said} in {text}");
+  }
+}

@@ -26,3 +26,9 @@ key = "agency.secret"
 type = "tip"
 recall_condition = "work needs a key, a token, a password or a login"
 text = "Ask bmo/secret_request first: it names a saved secret to use by its name, or gives the console link to send; never ask for a value in a room."
+
+[[memory]]
+key = "agency.background-run"
+type = "tip"
+recall_condition = "a notice, an overtime ask or the queue's standing about a job or an agent waiting on work running in its own background"
+text = "Never answer a notice about background work by the run being alive: open the log its output really reaches (a run under bmo-testbed writes a log of its own, not the file its command names), read whether results still come and how many fail, whether the failures share one cause, and whether what the run waits for can still come at all, then let it go on, tell the job what is wrong, or stop the run."

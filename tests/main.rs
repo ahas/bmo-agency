@@ -6,6 +6,7 @@
 mod support;
 
 mod agent_host;
+mod brain_holder;
 mod cache_siren;
 mod deploy_quiet;
 mod first_lessons;
