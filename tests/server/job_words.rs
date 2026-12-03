@@ -241,16 +241,26 @@ async fn a_note_added_to_a_running_job_s_item_reaches_its_next_turn_and_is_never
     note(8, "bmo-job", "record"),
     handoff,
   ] {
-    job_words::note_added(&db, &gates::none(), passed).await.unwrap();
+    job_words::note_added(&db, &gates::none(), &Default::default(), passed).await.unwrap();
   }
 
   // A note the orderer added while the job runs is kept for it, once however often its event is read.
-  job_words::note_added(&db, &gates::none(), note(5, "harness", "Also cover the console's screen."))
-    .await
-    .unwrap();
-  job_words::note_added(&db, &gates::none(), note(5, "harness", "Also cover the console's screen."))
-    .await
-    .unwrap();
+  job_words::note_added(
+    &db,
+    &gates::none(),
+    &Default::default(),
+    note(5, "harness", "Also cover the console's screen."),
+  )
+  .await
+  .unwrap();
+  job_words::note_added(
+    &db,
+    &gates::none(),
+    &Default::default(),
+    note(5, "harness", "Also cover the console's screen."),
+  )
+  .await
+  .unwrap();
 
   until(|| {
     let db = db.clone();
@@ -263,7 +273,11 @@ async fn a_note_added_to_a_running_job_s_item_reaches_its_next_turn_and_is_never
   let prompt = kept.behind("Do stage 2 now.");
 
   assert!(prompt.starts_with("Do stage 2 now."), "{prompt}");
-  assert!(prompt.contains("item #8 by harness"), "{prompt}");
+  assert!(
+    prompt.contains("Item #8,"),
+    "the note opens with the head the job's words carry: {prompt}"
+  );
+  assert!(prompt.contains("A note was added to this item by harness"), "{prompt}");
   assert_eq!(prompt.matches("Also cover the console's screen.").count(), 1, "{prompt}");
   assert!(
     !prompt.contains("old")

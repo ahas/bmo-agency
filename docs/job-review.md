@@ -51,6 +51,26 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A stop reaches a job under review as it reaches any job:** no turn carries it, so it is written stopped at
   once, its assignment released and its lease given back.
 
+## The head every word opens with
+
+- **One head, made in one place, opens every word agency hands out.** Each turn a worker is given opens with it: the
+  step carried in the first prompt, the next step a pass hands over, the step a stage runs on to, a question, a
+  correction, a rejection, the close's turn, the step that works on the live system and the final report; so does
+  every note pushed into a job already working, and so do the orders and notices a supervisor is told. It holds two
+  things and nothing else: the item's number and its title, and where the work stands in the plan — the step's
+  number of how many, with the step's own words. A job running no plan of steps is at its one stage, and a job whose
+  stages are all behind it is at its final report; where the item's title cannot be read the head names the number
+  alone.
+- **The head is not written again inside those texts.** A turn says to do *this* stage, never to do stage three of
+  eleven, and an order names the round and the check without naming the item a second time: what the head above has
+  said once, a text below could say differently. Every text of the review's policy is gone over by a test that holds
+  to this, so a new text cannot repeat the head by accident. The words a refusal answers with are outside it: they
+  stand alone, to a caller who asked about one item and was told nothing else.
+- **The head is composed as the words go out,** from the same reading of the job's row its other words are composed
+  from, and it stands in the words kept for a turn: a job launched again after a restart opens with the head of the
+  stage it was carried on to, and a turn whose session could not be resumed carries the head with its own words
+  above the record of the review so far.
+
 ## Stages
 
 - **The stages are the orderer's** (`docs/api.md`, 「assignments and jobs」), each the question the job's agent is

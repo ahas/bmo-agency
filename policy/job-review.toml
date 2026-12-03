@@ -21,7 +21,7 @@ work_order_wait = "it waits for item #{item}'s work order, which could not be re
 plan_open = "Item #{item}'s plan stands open and stage {stage} was its last of {stages}: its next steps are to be written, or the plan ended, before this pass goes on. The job stays under review; nothing was handed over."
 # What the orderer is told: `{job}`, `{item}`, `{worker}`, `{stage}`, `{round}`, `{rejections}`, `{language}`,
 # `{check}`, `{requirement}`, `{heading}`, `{words}` and `{moves}`.
-review_order = "The job {job} of item #{item} on {worker} is under review: {stage}, round {round}, its work sent back {rejections} times so far. {language}\n\nThe check due now is {check}: {requirement}\n\n{heading}\n\n{words}\n\nWhere all that is missing is a thing you can do yourself, pass the check and do it in this turn, saying what you did in `text`: the wording of anything the work wrote for a person (a `pass` may carry `report`, the report written again in the language the brief names, which is then what a person is shown), a sentence of the product (`correct` hands the job the sentences to put in word for word), a document of the archive to bring to what was decided, a check on the live system your own tools reach, and the items the work found to file. None of that is a sending back, and none counts as one. Code and its tests go back to the job, however small the change: you write no patch for it.\n\nGive the verdict by calling review_job on job {job} with one of its actions: {moves}. The call alone is the verdict, and the room's reply says nothing of it, neither an action's name nor an account of the verdict. Where this instruction came into a turn that already wrote a reply, answer <<KEEP>> after the call to keep that reply as it is, never an empty answer, which reads as no answer at all; words the round carries from the room are answered as they would be without this instruction. Where it came in a round of its own and nothing is for the room, answer <<SKIP: <why>>>."
+review_order = "The job {job} on {worker} is under review: round {round}, its work sent back {rejections} times so far. {language}\n\nThe check due now is {check}: {requirement}\n\n{heading}\n\n{words}\n\nWhere all that is missing is a thing you can do yourself, pass the check and do it in this turn, saying what you did in `text`: the wording of anything the work wrote for a person (a `pass` may carry `report`, the report written again in the language the brief names, which is then what a person is shown), a sentence of the product (`correct` hands the job the sentences to put in word for word), a document of the archive to bring to what was decided, a check on the live system your own tools reach, and the items the work found to file. None of that is a sending back, and none counts as one. Code and its tests go back to the job, however small the change: you write no patch for it.\n\nGive the verdict by calling review_job on job {job} with one of its actions: {moves}. The call alone is the verdict, and the room's reply says nothing of it, neither an action's name nor an account of the verdict. Where this instruction came into a turn that already wrote a reply, answer <<KEEP>> after the call to keep that reply as it is, never an empty answer, which reads as no answer at all; words the round carries from the room are answered as they would be without this instruction. Where it came in a round of its own and nothing is for the room, answer <<SKIP: <why>>>."
 # The language the run writes its results for a person in, as the order names it (docs/job-review.md, 「The
 # checks」): on a registration that names the languages it writes, `{model}` the registration and `{languages}`
 # its languages; on every other road, the brief's language.
@@ -38,11 +38,17 @@ ruling_heading = "The owner's word on it:"
 # The stage named in an order and on the owner's question: `{stage}`, `{stages}` and `{step}`.
 stage_one = "its one stage"
 stage_of = "stage {stage} of {stages} ({step})"
-stage_final = "its final report, every stage passed"
+stage_final = "its final report"
+
+# The head every word agency hands to a worker, an orderer or the owner opens with, made in one place: `{item}`,
+# `{title}` and `{stage}`, which is where the work stands in the plan (docs/job-review.md, 「The head every word
+# opens with」). No other text of this file names the item or numbers the step: the head has already said it.
+turn_head = "Item #{item} ({title}), {stage}."
+turn_head_untitled = "Item #{item}, {stage}."
 # A job that gave its checkout up while the owner's question waits: `{job}`, `{item}`, `{question}` and `{worker}`.
-parked_order = "The job {job} of item #{item} waits on the owner's question #{question}, past its due time, so it gave its checkout {worker} up; the item stays leased. Launch the work that can go now."
+parked_order = "The job {job} waits on the owner's question #{question}, past its due time, so it gave its checkout {worker} up; the item stays leased. Launch the work that can go now."
 # The owner's question: `{words}`, `{job}`, `{item}`, `{stage}` and `{rejections}`.
-question_text = "{words}\n\nWhat this asks: a job working on item #{item} (job {job}, {stage}) reports its work, and the supervisor examines each report before the job goes on. It sent this work back {rejections} times and another round would not settle it, so it asks you. Sending the work back hands the job the words above to work on, and it reports again. Taking it as it stands lets the job go on to its next stage, or finish, without what the words above find missing."
+question_text = "{words}\n\nWhat this asks: a job working on this item (job {job}) reports its work, and the supervisor examines each report before the job goes on. It sent this work back {rejections} times and another round would not settle it, so it asks you. Sending the work back hands the job the words above to work on, and it reports again. Taking it as it stands lets the job go on to its next stage, or finish, without what the words above find missing."
 send_back = "Send the work back: the job works on what the review found missing and reports again"
 take_it = "Take the work as it stands: the job goes on without those fixes"
 # The review opened as the job is launched: `{stages}`, how many, and `{plan}`, the steps a line each.
@@ -50,12 +56,11 @@ opened = "The work runs in {stages} stage(s), each examined before the next:\n{p
 # What the first turn of a job of several stages is told after its prompt: `{stages}`, `{plan}`, `{stage}`
 # the stage it opens on (a job launched again over work already passed opens on the first one not passed)
 # and `{step}`.
-first_stage = "## Stages\n\nThis job runs in {stages} stages, one at a time. Each stage ends with your report, which the supervisor that ordered the work examines before the next stage is handed to you in this same session:\n{plan}\n\nDo stage {stage} alone now: {step}\n\nEnd this turn with your report of stage {stage}."
+first_stage = "## Stages\n\nThis job runs the stages below, one at a time. Each stage ends with your report, which the supervisor that ordered the work examines before the next stage is handed to you in this same session:\n{plan}\n\nDo this stage alone now: {step}\n\nEnd this turn with your report of it."
 # What every turn of a job of one stage is told after its prompt.
 one_stage = "## Review\n\nEnd this turn with your report. The supervisor that ordered the work examines it, and may question you, send the work back or pass it, each as a new turn in this same session."
 # A stage handed over once the one before passed: `{passed}`, `{stage}`, `{stages}`, `{last}` and `{step}`.
-next_stage = "The review passed stage {passed}. Do stage {stage} of {stages} now{last}: {step}\n\nEnd this turn with your report of stage {stage}."
-last_stage = ", the last stage"
+next_stage = "The review passed the stage before this one. Do this stage now: {step}\n\nEnd this turn with your report of it."
 # The turn asking for the final report once every stage passed.
 final_turn = "Every stage passed its review. Write the final report of the whole job now: every stage, what each changed and how it was checked, the commits, and every matter left to the owner with why it is the owner's. Do no further work in this turn."
 # The turn the review hands over once its examination reached the close (docs/job-review.md, 「The close's
@@ -66,7 +71,7 @@ close_turn = "The review passed every stage that works before the merge and perm
 # The stage that works on the live system, handed over once the item's commits stand live (docs/job-review.md,
 # 「A stage that works on the live system」): `{stage}`, `{stages}` and `{step}`. The review hands it over by
 # itself; no supervisor sends anything back.
-live_turn = "The item's commits are live. Do stage {stage} of {stages} now, which works on the live system: {step}\n\nEnd this turn with your report of stage {stage}."
+live_turn = "The item's commits are live. Do this stage now, which works on the live system: {step}\n\nEnd this turn with your report of it."
 # The review ends without another turn once the item's close has finished: `{stage}` the stage that last passed.
 closed_over = "The item's close finished as stage {stage} passed, so no further stage turn is asked and the review ends on the close."
 # A question of the review: `{check}` and `{words}`.

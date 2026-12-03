@@ -341,7 +341,7 @@ async fn told(
     // (docs/agent-control.md, 「Words for a running job」); a note on any other item tells nobody.
     "note.created" => {
       if let Some(note) = crate::job_words::Note::of(data) {
-        crate::job_words::note_added(db, gate, note).await?;
+        crate::job_words::note_added(db, gate, vars, note).await?;
       }
     }
     "question.created" => {

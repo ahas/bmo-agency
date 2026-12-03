@@ -159,20 +159,80 @@ fn reference(id: i64) -> String {
   format!("job:{id}")
 }
 
-// The stage as an order and the owner's question name it.
-fn stage_words(standing: &Standing) -> String {
-  match (standing.stages.len(), standing.stage) {
+// Where the work stands in the plan, as the head of every word agency hands out names it.
+fn stands(stage: Option<i64>, stages: &[String]) -> String {
+  match (stages.len(), stage) {
     (0 | 1, _) => JOB_REVIEW.stage_one.clone(),
-    (stages, Some(stage)) => fill_marks(
+    (count, Some(stage)) => fill_marks(
       &JOB_REVIEW.stage_of,
       &[
         ("stage", &stage.to_string()),
-        ("stages", &stages.to_string()),
-        ("step", step_of(standing, stage)),
+        ("stages", &count.to_string()),
+        (
+          "step",
+          usize::try_from(stage - 1)
+            .ok()
+            .and_then(|at| stages.get(at))
+            .map(String::as_str)
+            .unwrap_or_default(),
+        ),
       ],
     ),
     (_, None) => JOB_REVIEW.stage_final.clone(),
   }
+}
+
+/// The head every word agency hands to a worker, an orderer or the owner opens with, made here and nowhere else:
+/// the item's number and title, and where the work stands in the plan (docs/job-review.md, 「The head every word
+/// opens with」). Where the item's title cannot be read the head names the number alone.
+pub async fn head(
+  vars: &BTreeMap<String, String>,
+  item: i64,
+  stage: Option<i64>,
+  stages: &[String],
+) -> String {
+  let stands = stands(stage, stages);
+
+  match item_title(vars, item).await {
+    Some(title) if !title.trim().is_empty() => fill_marks(
+      &JOB_REVIEW.turn_head,
+      &[("item", &item.to_string()), ("title", title.trim()), ("stage", stands.as_str())],
+    ),
+    _ => fill_marks(
+      &JOB_REVIEW.turn_head_untitled,
+      &[("item", &item.to_string()), ("stage", stands.as_str())],
+    ),
+  }
+}
+
+/// The head of the words handed to a job already working, read from its own row: what a note carried to it opens
+/// with, where only its id and item are at hand.
+pub async fn head_of_job(
+  vars: &BTreeMap<String, String>,
+  db: &DatabaseConnection,
+  job: i64,
+  item: i64,
+) -> String {
+  let standing = standing(db, job).await.unwrap_or_default();
+
+  head(vars, item.max(standing.item), standing.stage, &standing.stages).await
+}
+
+// The head above the words that go out with it.
+fn under(head: String, words: String) -> String {
+  format!("{head}\n\n{words}")
+}
+
+// The item's own title, as its record gives it; nothing where the record cannot be read.
+async fn item_title(vars: &BTreeMap<String, String>, item: i64) -> Option<String> {
+  let service = service_of(vars)?;
+
+  call(&service, reqwest::Method::GET, &format!("/items/{item}"), None)
+    .await
+    .ok()?
+    .get("title")?
+    .as_str()
+    .map(str::to_owned)
 }
 
 fn step_of(standing: &Standing, stage: i64) -> &str {
@@ -561,17 +621,9 @@ async fn ran_out(
     check: None,
     ..standing.clone()
   };
-  let handed = fill_marks(
-    &JOB_REVIEW.next_stage,
-    &[
-      ("passed", &standing.stage.unwrap_or_default().to_string()),
-      ("stage", &next.to_string()),
-      ("stages", &i64::try_from(stages.len()).unwrap_or(1).to_string()),
-      ("last", if next == stages.len() as i64 { JOB_REVIEW.last_stage.as_str() } else { "" }),
-      ("step", step_of(&moved, next)),
-    ],
-  );
+  let handed = fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(&moved, next))]);
   let turned = asked_on(ground.vars(), standing.item, next, handed).await;
+  let turned = under(head(ground.vars(), standing.item, Some(next), stages).await, turned);
 
   let written = run(
     &ground.db,
@@ -678,7 +730,7 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
       None => false,
     };
 
-    return Some(opening(&standing, ask));
+    return Some(opening(ground.vars(), &standing, ask).await);
   }
 
   let stages = match service_of(ground.vars()) {
@@ -738,26 +790,25 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
 
   let ask = asks_mark(ground.vars(), standing.item, seed).await;
 
-  Some(opening(&standing, ask))
+  Some(opening(ground.vars(), &standing, ask).await)
 }
 
 // The words a job's first prompt closes with, from the stages its review keeps, asked for the mark of a step that
 // is not examined only where that is the step its first turn works.
-fn opening(standing: &Standing, ask: bool) -> String {
+async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool) -> String {
+  let stage = standing.stage.unwrap_or(1);
+  let head = head(vars, standing.item, Some(stage), &standing.stages).await;
+
   if standing.stages.len() < 2 {
-    return JOB_REVIEW.one_stage.clone();
+    return under(head, JOB_REVIEW.one_stage.clone());
   }
 
-  let stage = standing.stage.unwrap_or(1);
-
-  let words = fill_marks(
-    &JOB_REVIEW.first_stage,
-    &[
-      ("stages", &standing.stages.len().to_string()),
-      ("plan", &plan_of(&standing.stages)),
-      ("stage", &stage.to_string()),
-      ("step", step_of(standing, stage)),
-    ],
+  let words = under(
+    head,
+    fill_marks(
+      &JOB_REVIEW.first_stage,
+      &[("plan", &plan_of(&standing.stages)), ("step", step_of(standing, stage))],
+    ),
   );
 
   if ask {
@@ -1532,9 +1583,7 @@ async fn tell_check(
     &JOB_REVIEW.review_order,
     &[
       ("job", &id.to_string()),
-      ("item", &standing.item.to_string()),
       ("worker", member["workerName"].as_str().unwrap_or_default()),
-      ("stage", &stage_words(standing)),
       ("round", &standing.round.to_string()),
       ("rejections", &standing.rejections.to_string()),
       ("language", &language),
@@ -1545,6 +1594,7 @@ async fn tell_check(
       ("moves", moves),
     ],
   );
+  let order = under(head(vars, standing.item, standing.stage, &standing.stages).await, order);
   let body = instruction(
     "job-review",
     standing.item,
@@ -2233,17 +2283,7 @@ async fn passed(
         standing.round = 1;
         standing.waits = None;
         task_moved(ground.vars(), standing.item, next, "current").await;
-        let last = if next == stages { JOB_REVIEW.last_stage.as_str() } else { "" };
-        let words = fill_marks(
-          &JOB_REVIEW.next_stage,
-          &[
-            ("passed", &stage.to_string()),
-            ("stage", &next.to_string()),
-            ("stages", &stages.to_string()),
-            ("last", last),
-            ("step", step_of(&standing, next)),
-          ],
-        );
+        let words = fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(&standing, next))]);
 
         let words = asked_on(ground.vars(), standing.item, next, words).await;
 
@@ -2457,14 +2497,7 @@ async fn live_turn(
   // the wait, and the examination that reached the mark sets it before handing the turn. The writing that carries
   // the turn stands it on the row with it.
   let stage = standing.stage.unwrap_or_default();
-  let words = fill_marks(
-    &JOB_REVIEW.live_turn,
-    &[
-      ("stage", &stage.to_string()),
-      ("stages", &standing.stages.len().to_string()),
-      ("step", step_of(standing, stage)),
-    ],
-  );
+  let words = fill_marks(&JOB_REVIEW.live_turn, &[("step", step_of(standing, stage))]);
 
   let words = asked_on(ground.vars(), standing.item, stage, words).await;
 
@@ -2854,6 +2887,8 @@ async fn carried_out(
   kind: &str,
   words: String,
 ) -> Result<(), Refused> {
+  let words = under(head(ground.vars(), standing.item, standing.stage, &standing.stages).await, words);
+
   run(
     &ground.db,
     r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = $3, "rejections" = $4,
@@ -3014,20 +3049,19 @@ async fn escalated(
         .to_owned(),
     ));
   };
+  let ask = fill_marks(
+    &JOB_REVIEW.question_text,
+    &[
+      ("words", text),
+      ("job", &id.to_string()),
+      ("rejections", &standing.rejections.to_string()),
+    ],
+  );
   let question = json!({
     "askerName": JOB_REVIEW.actor,
     "itemId": standing.item,
     "addressee": "person",
-    "text": fill_marks(
-      &JOB_REVIEW.question_text,
-      &[
-        ("words", text),
-        ("job", &id.to_string()),
-        ("item", &standing.item.to_string()),
-        ("stage", &stage_words(standing)),
-        ("rejections", &standing.rejections.to_string()),
-      ],
-    ),
+    "text": under(head(ground.vars(), standing.item, standing.stage, &standing.stages).await, ask),
     "choices": [JOB_REVIEW.send_back, JOB_REVIEW.take_it],
     "waitMs": JOB_REVIEW.owner_wait_seconds * 1000,
   });
@@ -3145,11 +3179,11 @@ pub async fn question_due(
     &JOB_REVIEW.parked_order,
     &[
       ("job", &id.to_string()),
-      ("item", &standing.item.to_string()),
       ("question", &question.to_string()),
       ("worker", &standing.worker),
     ],
   );
+  let order = under(head(vars, standing.item, standing.stage, &standing.stages).await, order);
   let body = instruction(
     "job-review-parked",
     standing.item,

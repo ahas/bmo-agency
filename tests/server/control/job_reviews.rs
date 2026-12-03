@@ -3660,3 +3660,71 @@ fn tasks_of(peers: &Peers, item: i64) -> Vec<Value> {
     .map(|task| task["state"].clone())
     .collect()
 }
+
+// One head, made in one place, opens every word agency hands out, and no text under it says the item's number or
+// numbers the step again. The head's own pieces are the only texts that carry them, beside the sentences a refusal
+// answers a caller with, which stand alone with no head above them
+// (docs/job-review.md, 「The head every word opens with」).
+#[test]
+fn no_text_of_the_review_repeats_the_head_it_opens_with() {
+  let said =
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/policy/job-review.toml")).unwrap();
+  let texts: Vec<&str> = said.lines().filter(|line| line.contains(" = \"")).collect();
+  const ONCE: &[&str] = &[
+    "turn_head",
+    "turn_head_untitled",
+    "stage_one",
+    "stage_of",
+    "stage_final",
+    "work_order_unread",
+    "work_order_wait",
+    "plan_open",
+    "unheld_pass",
+    "agent_unnamed",
+    "no_candidate",
+    "no_candidate_untaken",
+  ];
+
+  assert!(texts.len() > 40, "the policy's texts were read: {}", texts.len());
+
+  for line in texts {
+    let (key, text) = line.split_once(" = \"").expect("a key and its text");
+    let key = key.trim();
+
+    if ONCE.contains(&key) {
+      continue;
+    }
+
+    for marker in ["#{item}", "Item #", "item #", "of {stages}"] {
+      assert!(!text.contains(marker), "`{key}` says the head's `{marker}` again: {text}");
+    }
+  }
+}
+
+// The head names the item by its number and title, and where the work stands; with no title to read it names the
+// number alone, and a job of one stage is at its one stage.
+#[test]
+fn the_head_names_the_item_and_where_the_work_stands() {
+  let fills = [
+    ("item", "4541"),
+    ("title", "Break the task steps into smaller pieces"),
+    ("stage", "stage 3 of 11 (Verify the guard)"),
+  ];
+
+  let head = policy::fill_marks(
+    &policy::job_review::JOB_REVIEW.turn_head,
+    &fills.iter().map(|(name, value)| (*name, *value)).collect::<Vec<_>>(),
+  );
+
+  assert_eq!(
+    head,
+    "Item #4541 (Break the task steps into smaller pieces), stage 3 of 11 (Verify the guard)."
+  );
+
+  let stands = policy::fill_marks(
+    &policy::job_review::JOB_REVIEW.turn_head_untitled,
+    &[("item", "4541"), ("stage", &policy::job_review::JOB_REVIEW.stage_one)],
+  );
+
+  assert_eq!(stands, "Item #4541, its one stage.");
+}

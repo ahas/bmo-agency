@@ -306,7 +306,14 @@ async fn a_work_order_whose_service_drops_the_connection_is_asked_again_and_the_
 
   let words = agency_server::job_review::opened(&ground, 30).await.expect("the review opens");
 
-  assert!(words.contains("Do stage 1 alone now: find the cause"), "{words}");
+  assert!(
+    words.contains("Item #3, stage 1 of 2 (find the cause)."),
+    "the head names the item and the step: {words}"
+  );
+  assert!(
+    words.contains("Do this stage alone now: find the cause"),
+    "the step is told once: {words}"
+  );
 
   {
     let seen = seen.lock().unwrap();

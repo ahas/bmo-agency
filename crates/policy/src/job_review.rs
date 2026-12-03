@@ -51,6 +51,10 @@ pub struct JobReview {
   pub stage_of: String,
   /// The final report of a job of several stages.
   pub stage_final: String,
+  /// The head every word agency hands out opens with, the item's title read.
+  pub turn_head: String,
+  /// The head every word agency hands out opens with, where the item's title could not be read.
+  pub turn_head_untitled: String,
   /// A job that gave its checkout up while the owner's question waits.
   pub parked_order: String,
   /// The owner's question.
@@ -67,8 +71,6 @@ pub struct JobReview {
   pub one_stage: String,
   /// A stage handed over.
   pub next_stage: String,
-  /// The mark of the last stage.
-  pub last_stage: String,
   /// The turn asking for the final report.
   pub final_turn: String,
   /// The turn asking for the close, once the examination reached it: `{permitted}` each repository and the commit

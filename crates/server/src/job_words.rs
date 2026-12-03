@@ -6,7 +6,7 @@
 //! between stages or a restart. A word is kept as said and goes into a turn in the worker's language
 //! (docs/worker-language.md, 「What agency translates on the way in」).
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use policy::fill_marks;
@@ -447,7 +447,12 @@ impl Note {
 /// The note is kept before this answers, so the pass reading the events moves its cursor past it only once it
 /// stands; a note kept already is kept once. The offer to the job's working turn goes on apart, so the pass never
 /// waits on a turn's look.
-pub async fn note_added(db: &DatabaseConnection, gate: &Arc<dyn Gate>, note: Note) -> Result<(), String> {
+pub async fn note_added(
+  db: &DatabaseConnection,
+  gate: &Arc<dyn Gate>,
+  vars: &BTreeMap<String, String>,
+  note: Note,
+) -> Result<(), String> {
   let Some(job) = running_on(db, note.item).await.map_err(|why| why.detail)? else {
     return Ok(());
   };
@@ -456,9 +461,14 @@ pub async fn note_added(db: &DatabaseConnection, gate: &Arc<dyn Gate>, note: Not
     return Ok(());
   }
 
-  let text = fill_marks(
-    &WORKER_WORDS.job.note,
-    &[("item", &note.item.to_string()), ("actor", &note.actor), ("note", note.text.trim())],
+  // The head the job's other words open with stands above the note too: it says which item and which step the
+  // note has joined (docs/job-review.md, 「The head every word opens with」).
+  let head = crate::job_review::head_of_job(vars, db, job.id, note.item).await;
+  let said = fill_marks(&WORKER_WORDS.job.note, &[("actor", &note.actor), ("note", note.text.trim())]);
+  let text = format!(
+    "{head}
+
+{said}"
   );
   let Some(word) = keep(db, job.id, &text, &note.actor, Some(note.id)).await.map_err(|why| why.detail)?
   else {
