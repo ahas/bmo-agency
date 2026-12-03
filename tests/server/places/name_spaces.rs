@@ -105,6 +105,7 @@ async fn a_supervisors_own_records_leave_a_checkout_of_its_name_out() {
     round: None,
     message_id: None,
     title: None,
+    stage: None,
     carried: false,
   };
   let owner = |id: i64| {

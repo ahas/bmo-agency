@@ -15015,6 +15015,15 @@
             "format": "int64",
             "description": "The message the run's answer went out as once attached, the message the turn answered until then.",
             "default": null
+          },
+          "stage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The 1-upward stage of the item's work order a job turn's run works; null on every run that works no\nstage, and on a job's turn opened before the stage stood kept.",
+            "default": null
           }
         },
         "required": [
@@ -15039,7 +15048,8 @@
           "counts",
           "roomId",
           "round",
-          "messageId"
+          "messageId",
+          "stage"
         ],
         "description": "Run:"
       },

@@ -43,6 +43,39 @@ const WAIT_LIVE: &str = "live";
 const QUESTION: &str = "question";
 const FINAL: &str = "final";
 
+/// The stage of the item's work order a job's next turn works, as its row stands (docs/run-records.md, 「The
+/// run ledger」): the stage under way, which every turn the review asks for keeps, the rework, the answer to a
+/// question, the correction's work and the close's turn among them; the final report's turn stands past every
+/// stage and works the plan's last one, or its one where the item holds no plan of steps. None where the row
+/// stands at no stage and no final report, which no turn going out does.
+pub async fn stage_worked(db: &DatabaseConnection, id: i64) -> Option<i64> {
+  let Ok(Some(row)) = one(
+    db,
+    r#"SELECT "review_stage" AS "stage", "review_turn" AS "turn", "review_stages" AS "stages"
+         FROM "jobs" WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await
+  else {
+    return None;
+  };
+
+  match row.try_get::<Option<i64>>("", "stage").ok().flatten() {
+    Some(stage) => Some(stage),
+    None if row.try_get::<Option<String>>("", "turn").ok().flatten().as_deref() == Some(FINAL) => {
+      let stages: Vec<String> = row
+        .try_get::<Option<String>>("", "stages")
+        .ok()
+        .flatten()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+
+      Some(i64::try_from(stages.len()).unwrap_or_default().max(1))
+    }
+    None => None,
+  }
+}
+
 /// The session a job's last turn answered on, the road it stands on, the effort it answered at and the key of
 /// the command it went out under, where its line read one.
 #[derive(Clone, Debug, Serialize, Deserialize)]

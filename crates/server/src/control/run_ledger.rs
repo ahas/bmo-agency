@@ -54,6 +54,7 @@ fn member(run: &run_ledger::Run) -> Value {
     })),
     "counts": run.tools.map_or_else(|| json!({}), |tools| json!({ "tools": tools })),
     "roomId": run.chat_id,
+    "stage": run.stage,
     "round": run.round.clone(),
     "messageId": run.message_id,
   })

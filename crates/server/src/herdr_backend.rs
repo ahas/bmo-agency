@@ -4745,6 +4745,7 @@ impl CarriedRun {
       round: context.round.clone(),
       message_id: context.answers.iter().max().copied(),
       title: self.title,
+      stage: None,
       carried: true,
     };
 

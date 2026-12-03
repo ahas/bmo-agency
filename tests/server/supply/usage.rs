@@ -34,6 +34,7 @@ async fn spent_run(scratch: &Scratch, agent: &str, input: i64, cost_micros: i64,
     round: None,
     message_id: None,
     title: None,
+    stage: None,
     carried: false,
   };
   let id = run_ledger::open(scratch.db(), &opening).await.unwrap();

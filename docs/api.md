@@ -1092,7 +1092,9 @@ turn's run, which agency opens as the turn starts and closes as it ends. Each
 answers `title`, what the run was asked to do: a role session's turn's title, or the title the body opening
 it named, else null; `roomId`, the room it ran for; `round`, the round the receiver named in the turn's context; and
 `messageId`, the message its answer went out as once the receiver attaches it, the latest message the
-turn answers until then, or null where the turn named neither. A chat turn's, a role session's turn's and a
+turn answers until then, or null where the turn named neither; and `stage`, the 1-upward stage of the item's
+work order a job turn's run works (`docs/run-records.md`, 「The run ledger」), null on every other kind of run
+and on a job's turn opened before the stage stood kept. A chat turn's, a role session's turn's and a
 job turn's run answer
 what the turn spent once it is closed: `usage`, its `inputTokens`, `outputTokens`, `cacheReadTokens` and
 `cacheWriteTokens` summed over the models that answered, and `spentTokens`, the four together; both are
@@ -1112,7 +1114,7 @@ value that does not read as its filter's kind, is refused 400. Each run answers 
 the owners its agent was seated on when it opened, and `unitName`, the name its log lines are written under —
 its work unit, which names no organisation unit. A change naming `messageId` alone attaches the message, on an open or a closed run alike, and
 leaves the run's closing as it stands. A closed run answers `counts.tools`, how many tool calls its log
-lines held as it closed; an open run's `counts` is empty.
+lines held within its span as it closed; an open run's `counts` is empty.
 
 ### background-work
 

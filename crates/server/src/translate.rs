@@ -428,6 +428,7 @@ async fn recorded(
       round: None,
       message_id: None,
       title: None,
+      stage: None,
       carried: false,
     },
   )

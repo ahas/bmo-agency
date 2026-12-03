@@ -116,7 +116,9 @@ about a message is not agency's: the judgement records belong to the units that 
   lines are written under, a job's run name or a turn's unit, which names work and is no organisation's unit —,
   its title where its opener names one, its room, its depth, when it started and finished in epoch
   milliseconds, its outcome, the tokens its context carried as it ended, how many tool calls its log lines
-  held under its unit as it closed, every `tool` line under that name, a branch's among them, and whether it
+  held under its unit within its own span as it closed, every `tool` line under that name written between the
+  run's start and its close, a branch's among them, so the runs of one unit divide its lines by their spans,
+  the stage of the item's work order its turn works where the run is a job's turn, and whether it
   is the run of a turn agency carries. A run keeps the first closing it was given (`docs/api.md`, 「runs」).
 - **A run says what kind of place its agent is,** in `agent_kind`, as a log line does: `supervisor` for a chat
   turn into a room, `checkout` for a job's run, `role` for a translation, none for a run opened across the
@@ -148,7 +150,13 @@ about a message is not agency's: the judgement records belong to the units that 
   tokens, each summed over the models that answered it, and none where its road reported no figures.
 - **A job's turn is a run opened by agency's job runner** (`docs/api.md`, 「assignments and jobs」) as the
   turn goes out: its role the job's role, its unit the job's run name, the one its log lines are written
-  under, and its room the job's. It is closed as the turn ends, with how it ended, the tokens its context
+  under, its room the job's, and its `stage`, the stage of the item's work order the turn works as the job's
+  row stands at it, counted from 1 (the same number the item's review writes its entries under,
+  `docs/job-review.md`, 「The record」). The rework a rejection asks for, the answer to a question, the
+  correction's work and the close's turn keep the stage the row stands at; the final report's turn, which
+  the review runs past every stage, keeps the plan's last one, or its one where the item holds no plan of
+  steps; a run opened before the stage stood kept names none, and no other kind of run names one. It is
+  closed as the turn ends, with how it ended, the tokens its context
   carried and what it spent, as a chat turn's is, and the job keeps the run and the same four figures.
 - **A role session's turn is a run opened by agency** as the turn goes out, wherever the turn is no job's
   and no gate's: a worker ask and any other turn a caller sends into a role's session. Its role

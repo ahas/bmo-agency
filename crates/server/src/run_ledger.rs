@@ -67,6 +67,10 @@ pub struct Opening {
   /// What the run was asked to do, where its opener names it.
   #[serde(default)]
   pub title: Option<String>,
+  /// The stage of the item's work order the turn works, kept where the run is a job's turn
+  /// (docs/run-records.md, 「The run ledger」); none where it works no stage.
+  #[serde(default)]
+  pub stage: Option<i64>,
   /// Whether the run is the run of a turn agency carries, which the pass over the runs left behind reads; a
   /// run opened across the boundary is never one.
   #[serde(skip)]
@@ -128,8 +132,11 @@ pub struct Run {
   pub spent: Option<Spent>,
   pub round: Option<String>,
   pub message_id: Option<i64>,
-  /// How many tool calls its log lines held as it closed; none on an open run.
+  /// How many tool calls its log lines held within its span as it closed; none on an open run.
   pub tools: Option<i64>,
+  /// The stage of the item's work order the turn works; none where the run works no stage
+  /// (docs/run-records.md, 「The run ledger」).
+  pub stage: Option<i64>,
 }
 
 impl Run {
@@ -151,6 +158,7 @@ impl Run {
       round: row.try_get("", "round")?,
       message_id: row.try_get("", "message_id")?,
       tools: row.try_get("", "tool_count")?,
+      stage: row.try_get("", "stage")?,
     })
   }
 
@@ -223,8 +231,8 @@ pub async fn open<C: ConnectionTrait>(db: &C, opening: &Opening) -> Result<i64, 
          ("agent", "chat_id", "work_unit", "owner_account", "owner_unit", "depth", "cap_ms", "started_at",
           "started_by", "search_id", "round",
           "message_id",
-          "title", "carried", "agent_kind")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING "id""#,
+          "title", "stage", "carried", "agent_kind")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING "id""#,
     vec![
       opening.agent.clone().into(),
       opening.chat_id.into(),
@@ -239,6 +247,7 @@ pub async fn open<C: ConnectionTrait>(db: &C, opening: &Opening) -> Result<i64, 
       opening.round.clone().into(),
       opening.message_id.into(),
       opening.title.clone().into(),
+      opening.stage.into(),
       opening.carried.into(),
       opening.kind.column().into(),
     ],
@@ -257,7 +266,8 @@ pub async fn close<C: ConnectionTrait>(db: &C, id: i64, closing: &Closing) -> Re
          "input_tokens" = $5, "output_tokens" = $6, "cache_read_tokens" = $7, "cache_write_tokens" = $8,
          "cost_micros" = $9,
          "tool_count" = (SELECT COUNT(*) FROM "agent_log" l
-                          WHERE l."agent" = "runs"."agent" AND l."run" = "runs"."work_unit" AND l."kind" = 'tool')
+                          WHERE l."agent" = "runs"."agent" AND l."run" = "runs"."work_unit" AND l."kind" = 'tool'
+                            AND l."at" >= "runs"."started_at" AND l."at" <= $2)
        WHERE "id" = $1 AND "finished_at" IS NULL"#,
     vec![
       id.into(),
@@ -288,7 +298,7 @@ pub async fn close<C: ConnectionTrait>(db: &C, id: i64, closing: &Closing) -> Re
 const RUN_FIELDS: &str = r#""id", "agent", "chat_id", "work_unit", "owner_account", "owner_unit", "title", "depth",
   "started_at", "finished_at", "outcome",
   "context_tokens", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cost_micros", "round",
-  "message_id", "tool_count""#;
+  "message_id", "tool_count", "stage""#;
 
 /// A run by its id, or none where the ledger holds no row of it.
 pub async fn read<C: ConnectionTrait>(db: &C, id: i64) -> Result<Option<Run>, Refusal> {

@@ -28,6 +28,7 @@ async fn seeded(scratch: &Scratch) -> Vec<i64> {
         round: Some(format!("round:{}", at % 2)),
         message_id: None,
         title: None,
+        stage: None,
         carried: false,
       },
     )

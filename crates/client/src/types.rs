@@ -515,6 +515,10 @@ pub struct Run {
   /// The message the run's answer went out as once attached, the message the turn answered until then.
   #[serde(default)]
   pub message_id: Option<i64>,
+  /// The 1-upward stage of the item's work order a job turn's run works; null on every run that works no
+  /// stage, and on a job's turn opened before the stage stood kept.
+  #[serde(default)]
+  pub stage: Option<i64>,
 }
 
 /// RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered.

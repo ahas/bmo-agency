@@ -253,6 +253,7 @@ mod rooms;
 mod run_clock;
 mod run_groups;
 mod run_list;
+mod run_stages;
 mod run_sweep;
 mod seeds;
 mod session_output;

@@ -981,6 +981,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/item-rewrites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a further instruction on an item filed already: its background and goal rewritten, this turn's messages added to its conversation and the steps its work has not begun written again, in one save. */
+        post: operations["createItemRewrites"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/item-states": {
         parameters: {
             query?: never;
@@ -3756,6 +3773,13 @@ export interface components {
              * @default null
              */
             messageId: number | null;
+            /**
+             * Format: int64
+             * @description The 1-upward stage of the item's work order a job turn's run works; null on every run that works no
+             *     stage, and on a job's turn opened before the stage stood kept.
+             * @default null
+             */
+            stage: number | null;
         };
         /**
          * @description One of the values the API accepts.
@@ -4831,6 +4855,25 @@ export interface components {
             /** @description The item's labels, each a string. */
             labels: unknown;
             /**
+             * @description The words the item was asked in, as the filing wrote them: the pieces named, or the turn's own messages read
+             *     off the receiver, in the order they were said. Empty where neither came.
+             * @default []
+             */
+            conversation: components["schemas"]["ConversationPiece"][];
+            /**
+             * @description Where `conversation` came back empty, the one piece the item was raised from: the filing itself, under the
+             *     filing supervisor's name at the moment of the filing. Null where any piece was written, and nothing of it
+             *     stands in the item.
+             * @default null
+             */
+            raisedFrom: components["schemas"]["ConversationPiece"] | null;
+            /**
+             * @description The sentence saying why the turn's messages could not be read; null where none was to be read or they all
+             *     came. The item is filed either way, with an empty conversation.
+             * @default null
+             */
+            wordsRefused: string | null;
+            /**
              * @description The job service's sentence where the work order the steps make was refused; null where it was saved or no
              *     step was named.
              * @default null
@@ -4838,13 +4881,40 @@ export interface components {
             workOrderRefused: string | null;
         };
         /**
+         * @description One piece of an item's conversation: a word the item was asked in, with who said it and when. An item's own
+         *     words are three — this conversation, its background and its goal — and only the goal is ever handed to the work
+         *     (bmo-job's `docs/api.md`, Items, 「Its three texts」).
+         */
+        ConversationPiece: {
+            /**
+             * Format: int64
+             * @description The message the piece was copied from, where the room numbered it.
+             */
+            messageId?: number | null;
+            /** @description Who said it: the sender's own name, or the agent an answer stands under where the receiver archived it itself. */
+            speakerName: string;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds; the moment it was said.
+             */
+            at?: number | null;
+            /** @description What was said, as it was said, in the language the speaker used. */
+            text: string;
+        };
+        /**
          * @description ItemFilingAsk: an item a supervisor files for the turn it carries now; the agent is the one its harness
-         *     plugin was started for, and the item's room and whether the owner asked it are agency's to read.
+         *     plugin was started for, and the item's room, whose words asked for it and which messages the turn answers are
+         *     agency's to read.
          */
         ItemFilingAsk: {
             agentName: string;
             title: string;
-            brief: string;
+            /** @description What the work is to reach, in the language the asker used. */
+            goal: string;
+            /** @description What stands around the work; left out, the item has no background. */
+            background?: string | null;
+            /** @description The words the item was asked in, in the order they were said; left out, the turn's own messages stand. */
+            conversation?: components["schemas"]["ConversationPiece"][];
             queueName: string;
             /** @description The repository the work is in, written as the item's `assigneeName`; none for host work. */
             repository?: string | null;
@@ -4921,6 +4991,62 @@ export interface components {
              * @description The steps that follow the work, in order, as a filing gives them. Left out, the steps stand; an empty list
              *     takes every step behind the work out, which ends the plan at the step the work stands on.
              */
+            steps?: components["schemas"]["PlanStep"][] | null;
+            /** @description Whether steps are still to be written behind the plan's last one; left out, it stands as it stands. */
+            open?: boolean | null;
+            /**
+             * Format: int64
+             * @description The stage that first works on the live system, counted from 1, or null where no step does; left out, the mark
+             *     stands as it stands.
+             */
+            liveStage?: number | null;
+        };
+        /**
+         * @description ItemRewritten: an item's further instruction as its one save left the item, and the judgement the orderer owes
+         *     it before it moves anything else (docs/api.md, 「assignments and jobs」).
+         */
+        ItemRewritten: {
+            /** Format: int64 */
+            item: number;
+            title: string;
+            /** @description What the work is to reach, as the save left it. */
+            goal: string;
+            /** @description What stands around the work; none where the item says nothing. */
+            background: string | null;
+            /**
+             * @description The words the item was asked in, whole as it now holds them: what stood, and this instruction's pieces behind
+             *     them. The words a rewrite took out of the item stand in its history and are answered nowhere a job is launched
+             *     from.
+             */
+            conversation: components["schemas"]["ConversationPiece"][];
+            /** @description The plan as the same save left it. */
+            plan: components["schemas"]["ItemPlanned"];
+            /**
+             * @description Where the item stood leased before the save, `run-to-end`: the words reached the item and the work under way
+             *     was stopped by nothing.
+             */
+            runningWork?: string | null;
+            /** @description Where the turn's messages could not be read, why; null where they came or none was to be read. */
+            wordsRefused?: string | null;
+            /** @description The judgements the save leaves to the orderer, said with the goal as it now stands. */
+            owes: string;
+        };
+        /**
+         * @description ItemRewriteAsk: a further instruction put on an item filed already (docs/api.md, 「assignments and jobs」) —
+         *     its own words rewritten, the words this instruction was said in added to its conversation, and the steps its
+         *     work has not begun written again, all in one save. The agent is the one its harness plugin was started for.
+         */
+        ItemRewriteAsk: {
+            agentName: string;
+            /** Format: int64 */
+            itemId: number;
+            /** @description What the work is to reach, rewritten; left out, the goal stands as it stood. */
+            goal?: string | null;
+            /** @description What stands around the work, rewritten; left out, the background stands as it stood. */
+            background?: string | null;
+            /** @description The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand. */
+            conversation?: components["schemas"]["ConversationPiece"][];
+            /** @description The steps that follow the work, as a filing gives them; left out, the steps stand. */
             steps?: components["schemas"]["PlanStep"][] | null;
             /** @description Whether steps are still to be written behind the plan's last one; left out, it stands as it stands. */
             open?: boolean | null;
@@ -5957,12 +6083,24 @@ export interface components {
             /** @description The role the item's job runs as, a role the store holds; `worker` where it names none. */
             roleName?: string | null;
         };
-        /** @description JobItem: The item's content as the harness read it from the job service; the agency reads nothing there. */
+        /**
+         * @description JobItem: the item as the harness read it from the job service: its name, what its work is to reach and the
+         *     stage of the plan it stands on, with the labels, the room and the repository a launch reads. Of the words an
+         *     item holds of itself only the goal is handed: its conversation, its background and the rewrites a further
+         *     instruction left behind stand where the job service keeps them and reach no launch.
+         */
         JobItem: {
             title: string;
-            brief: string;
-            workOrder: unknown;
-            notes: unknown[];
+            /**
+             * @description What the work is to reach: the item's goal, or the one text of an item raised before a goal was one of its
+             *     fields.
+             */
+            goal: string;
+            /**
+             * @description The stage the job works: the words of the plan's step it stands on, empty where the item holds no plan and
+             *     its job runs on its goal alone.
+             */
+            stage: string;
             /** @description the caller's own metadata */
             labels: {
                 [key: string]: string;
@@ -8281,8 +8419,18 @@ export interface components {
         FileItem: {
             /** @description The item's name in the queue: a short line in the asker's language. */
             title: string;
-            /** @description The run's whole instruction, in English. */
-            brief: string;
+            /**
+             * @description What the work is to reach, in the language the person who asked wrote in. It holds no step, no file name and
+             *     no repository: what is to be done is said in `steps`.
+             */
+            goal: string;
+            /** @description What stands around the work, where the goal cannot hold it all; left out, the item has no background. */
+            background?: string | null;
+            /**
+             * @description The words the item was asked in. Leave it out: agency writes the messages of the turn you call in, each with
+             *     who said it and when, as they were said. Name it only for words standing in no message of that turn.
+             */
+            conversation?: components["schemas"]["ConversationPiece"][];
             /** @description The queue it is filed in. */
             queueName: string;
             /**
@@ -8333,6 +8481,37 @@ export interface components {
              *     they then stand and this set to the mark that refusal named.
              */
             stepsCheck?: string | null;
+        };
+        /**
+         * @description ItemRewrite: a further instruction to put on an item filed already, everything but the agent its plugin was
+         *     started for. The words it names move the item's own texts; the plan it names stands behind the steps the work
+         *     has reached, which are out of every such write's reach.
+         */
+        ItemRewrite: {
+            /**
+             * Format: int64
+             * @description The item the instruction is put on.
+             */
+            itemId: number;
+            /** @description What the work is to reach, in the language the person who asked wrote in. Left out, the goal stands. */
+            goal?: string | null;
+            /** @description What stands around the work; left out, the background stands. */
+            background?: string | null;
+            /**
+             * @description The words this instruction was said in. Leave it out: agency adds the messages of the turn you call in, each
+             *     with who said it and when, as they were said.
+             */
+            conversation?: components["schemas"]["ConversationPiece"][];
+            /** @description The steps that follow the work, in order, each as a filing gives them; left out, the steps stand. */
+            steps?: components["schemas"]["PlanStep"][] | null;
+            /** @description Whether steps are still to be written behind the plan's last one; left out, it stands. */
+            open?: boolean | null;
+            /**
+             * Format: int64
+             * @description The number, over the whole plan, of the first step that can only be worked once the item's own change stands
+             *     deployed, or `null` to clear the mark; left out, the mark stands.
+             */
+            liveStage?: number | null;
         };
         /** @description StopJob: a job to stop as the supervisor asks it, everything but the agent its plugin was started for. */
         StopJob: {
@@ -11705,6 +11884,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemPlanned"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["NoTurn"];
+            422: components["responses"]["NoItem"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    createItemRewrites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemRewriteAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemRewritten"];
                 };
             };
             400: components["responses"]["BadRequest"];
