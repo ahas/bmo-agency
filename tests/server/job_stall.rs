@@ -97,7 +97,7 @@ async fn a_round_at_rest_is_told_with_the_log_its_command_really_writes() {
     resting: Some(RestingWait {
       minutes: 26,
       log: Some(LogRead {
-        path: "/tmp/runs/cargo-908572.log".to_owned(),
+        path: "/tmp/runs/cargo-suite.log".to_owned(),
         grew_at: SINCE,
         lines: vec!["test result: FAILED. 122 passed; 1 failed".to_owned()],
         counts: Some(Counts {
@@ -116,7 +116,7 @@ async fn a_round_at_rest_is_told_with_the_log_its_command_really_writes() {
   for said in [
     "the background command bmo-testbed cargo test --workspace",
     "running 26 minutes",
-    "its log /tmp/runs/cargo-908572.log last written",
+    "its log /tmp/runs/cargo-suite.log last written",
     "122 passed, 1 failed",
     "test result: FAILED. 122 passed; 1 failed",
     "\nNext: read for yourself what each thing it waits on says",

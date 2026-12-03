@@ -435,7 +435,7 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
     window_ms: 300_000,
     background: true,
     log: Some(LogRead {
-      path: "/tmp/runs/cargo-908572.log".to_owned(),
+      path: "/tmp/runs/cargo-suite.log".to_owned(),
       grew_at: now - 600_000,
       lines: vec!["test result: FAILED. 122 passed; 1 failed".to_owned()],
       counts: Some(Counts {
@@ -462,7 +462,7 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
   );
 
   for said in [
-    "its own log /tmp/runs/cargo-908572.log",
+    "its own log /tmp/runs/cargo-suite.log",
     "last grew at",
     "122 passed, 1 failed",
     "open the log its output really reaches",
@@ -492,7 +492,7 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
     second.what
   );
   assert!(
-    !second.what.contains("/tmp/runs/cargo-908572.log") && !second.what.contains("The run being alive"),
+    !second.what.contains("/tmp/runs/cargo-suite.log") && !second.what.contains("The run being alive"),
     "a call the turn works is told by no log and by no step of its own: {}",
     second.what
   );

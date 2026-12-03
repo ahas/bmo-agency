@@ -20,7 +20,7 @@ fn failing(minutes: i64, task: &str) -> FailingCommand {
     command: "bmo-testbed cargo test --workspace".to_owned(),
     minutes,
     log: LogRead {
-      path: "/tmp/runs/cargo-908572.log".to_owned(),
+      path: "/tmp/runs/cargo-suite.log".to_owned(),
       grew_at: GREW,
       lines: vec![
         "test result: FAILED. 122 passed; 1 failed; 0 ignored".to_owned(),
@@ -67,7 +67,7 @@ async fn a_run_that_keeps_failing_is_told_whole_before_it_ends_and_let_go_as_the
     "9 minutes",
     "1 failed",
     "122 passed",
-    "/tmp/runs/cargo-908572.log",
+    "/tmp/runs/cargo-suite.log",
     "test result: FAILED. 122 passed; 1 failed; 0 ignored",
     "error: some tests failed",
     "\nNext: open that log and read the failures themselves",
