@@ -102,6 +102,7 @@ mod control {
   mod owner_removal;
   mod pane_death;
   mod path_params;
+  mod person_ground_routes;
   mod person_node_routes;
   mod personal_models;
   mod personal_supply;

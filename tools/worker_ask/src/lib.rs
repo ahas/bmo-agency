@@ -165,7 +165,7 @@ fn workspace(session: &Session, folder: Option<&str>) -> Result<PathBuf, String>
     .get(tool_call::AGENT_VARIABLE)
     .cloned()
     .unwrap_or_else(|| "chat".to_owned());
-  let path = session.data_root().join("agent-workspaces").join(agent).join("scratch");
+  let path = tool_call::agent_workspace(&session.data_root(), &agent);
 
   std::fs::create_dir_all(&path).map_err(|why| format!("{} could not be made: {why}", path.display()))?;
 

@@ -12,6 +12,12 @@ use serde_json::Value;
 /// The variable naming the data root the record's tools read.
 pub const DATA_ROOT_VARIABLE: &str = "BMO_DATA_DIR";
 
+/// The folder under the data root holding every agent's own work folder, each under the agent's name.
+const WORKSPACES: &str = "agent-workspaces";
+
+/// The folder inside an agent's workspace a run is set to work in when nothing is named.
+const SCRATCH: &str = "scratch";
+
 /// The turn variable naming the agent the turn is.
 pub const AGENT_VARIABLE: &str = "BMO_TURN_AGENT";
 
@@ -23,6 +29,14 @@ pub const CHAT_VARIABLE: &str = "BMO_TURN_CHAT";
 
 /// The turn variable naming the road the turn answers its room on.
 pub const VIA_VARIABLE: &str = "BMO_TURN_VIA";
+
+/// The work folder kept for one agent alone, under a data root: the scratch workspace its runs work in
+/// where a call names no folder (docs/agent-control.md, 「Asking a worker directly」). An account's own
+/// ground holds the work folder of every agent whose owner account it is, so the unit answering that
+/// ground and the tool making the folder name it the same way, from here.
+pub fn agent_workspace(data_root: &std::path::Path, agent: &str) -> PathBuf {
+  data_root.join(WORKSPACES).join(agent).join(SCRATCH)
+}
 
 /// The issuer's own values, which the host hands on and never reads, as agency's tools read them.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]

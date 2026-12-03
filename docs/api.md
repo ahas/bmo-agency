@@ -2167,6 +2167,25 @@ where the shell stands in an agent's program, else the owner.
   its node checkouts name only a node that takes jobs (「repositories, prefix-checks and room-holdings」).
 - **A node service that cannot answer** is 502 `upstream-failed`.
 
+### person-ground
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/person-ground/{ownerAccount}` | `account` and `folders`: the account's own ground as agency keeps it, the home its isolation node runs as and the work folder kept for every agent whose owner account it is. |
+
+- **These are the folders agency's own word names** (`docs/account-isolation.md`, 「A hosted entry's path」): the
+  home stands where the isolation policy's base and user prefix put it (`policy/account-isolation.toml`), and an
+  agent's work folder is the scratch workspace under the data root its runs work in
+  (`docs/agent-control.md`, 「Asking a worker directly」), named as the tool that makes it names it, so the folder
+  an agent is set to work in and the folder answered as its ground are never two different places. The home is
+  answered whether or not that node has been stood up yet: the ground says where an account's work may stand, not
+  that a folder already does.
+- **What the account's rooms hold is not answered here.** Those folders are the receiving unit's own, and it
+  answers them beside these, so a unit opening a path a caller names is handed the whole ground by one asking
+  (the receiver's `docs/api.md`, 「Supervisors」).
+- **Who may ask:** a caller acting for a person asks their own account alone, and the deployment's own hand asks
+  any account; another person's account is refused 403.
+
 ### person-nodes
 
 | Method | Path | Does |

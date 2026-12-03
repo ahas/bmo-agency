@@ -15,5 +15,6 @@ pub use control::Control;
 pub use handed::{Asked, Handed, PROTOCOL, answer_standard_io, read_handed};
 pub use session::{
   AGENT_VARIABLE, BEGAN_VARIABLE, CHAT_VARIABLE, DATA_ROOT_VARIABLE, Labels, Session, Turn, VIA_VARIABLE,
+  agent_workspace,
 };
 pub use tree::prompts_tree;
