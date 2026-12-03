@@ -44,8 +44,11 @@ pub struct QueueIdle {
   pub ask_again_seconds: i64,
   /// What the supervisor is told of an ask: `{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`, `{item}`,
   /// `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{running}`, `{work_order}`, `{limit}`,
-  /// `{waiting}` and `{asked}`.
+  /// `{waiting}`, `{asked}` and `{answered}`, the answer standing for the seat's run as `ask_run_answer` gives it,
+  /// nothing where none stands.
   pub ask_order: String,
+  /// The answer that stands for the seat's run of asks: `{item}` and `{why}`.
+  pub ask_run_answer: String,
   /// One job of the same repository already running, as `{running}` lists it: `{job}`, `{agent}` and `{state}`.
   pub ask_running_job: String,
   /// The ask's two answers, as the notice gives them.

@@ -3639,8 +3639,10 @@ them run a browser, and whose a place is.
 - **The machine's room is told to the owner as it changes.** The same watch reads the room every
   `held_watch_seconds` whether or not a launcher held anything. A machine whose limits come to be met is told
   once to the owner's private room as `machine-room-held`, with each reason and its figure; one whose limits
-  are all clear again after that is told once as `machine-room-returned`, with the queue's standing under it,
-  so the supervisor launches what waited for the room. The last state told is kept as the settings row
+  are all clear again after that is told once as `machine-room-returned`. Neither carries the queue's standing:
+  the room's own change is the whole of what they tell, and nothing is launched by hand once the room returns —
+  each free seat asks for the top item of its place again on its own, and the items that waited say themselves
+  on the next ask (「A free seat asks for the top item of its place」). The last state told is kept as the settings row
   `machine_room_told`, so a restart tells neither again, and the first read after none was kept tells only a
   machine that is short.
 - **The start of a work order is held the same way;** the stages its runner launches after it are
@@ -3686,14 +3688,26 @@ them run a browser, and whose a place is.
   running now with the seat each runs on; the item's `role`, `model` and `agent` labels; whether the item has a
   saved work order and how many steps it holds; how many runs at once its engine's registration serves and how
   many are at work; and what the item already waits for. Nothing of it is a list of every item the seat could
-  take: the seat asks about one.
-- **The ask is told once and replaced, never added to.** Its notice stands in the orderer's room under the kind
-  `queue-ask:<item>@<seat>` and is kept while the ask is open. Where the supervisor has not answered, the job
-  service's question wait returns the question to the same supervisor and tells `question.due`; the notice is put
-  again only past `ask_again_seconds` (`policy/queue-idle.toml`, ten minutes), in place of the one not yet read,
-  so a supervisor inside one long turn is told once and not every minute. An ask whose item was taken, changed
-  state or was put on hold, or whose seat no longer belongs to that place, is taken back: its question is
-  withdrawn, its notice with it, and the seat asks the next item.
+  take: the seat asks about one. Where the ask is not the seat's first of its run, its words say whose answer the
+  orderer already gave that seat and what it was (below), so the run is read from one notice.
+- **The ask is told once and replaced, never added to.** Its notice stands in the orderer's room under a kind of the seat's own, naming the
+  seat and that room and not the item, and is kept while the ask is open; agency keeps one row of its outbox per ask,
+  under the item and the seat, so an ask taken back lets go its own row and no other notice. The asks a seat puts
+  one after another are thus one notice of the room, and the room is woken once for each ask the orderer must answer and
+  no more: where the notice of the seat's earlier ask has still to reach a turn there, the next ask takes that
+  notice's place in it, and where the earlier one was carried, the next ask says only the item now asked for and
+  what has moved in the standing since it (「The queue's standing, and which notices carry it」).
+- **A seat's run of asks stands under the answer already given it.** While the seat works down the queue it holds no
+  job of its own, and each ask it puts is told with the `wait` answer the orderer gave the ask before it — the item
+  waited and the reason it gave — which holds for the whole run, so the orderer reads one continuing stretch of work
+  down the queue rather than a fresh question out of nowhere per item. A `start` that put a job on the seat, or a job
+  of it started by hand, ends the run, and an ask taken back with no answer carries nothing onward.
+- **An unanswered ask is told again on its own span, and taken back when its item moved.** Where the supervisor has
+  not answered, the job service's question wait returns the question to the same supervisor and tells
+  `question.due`; the notice is put again only past `ask_again_seconds` (`policy/queue-idle.toml`, ten minutes), in
+  place of the one not yet read, so a supervisor inside one long turn is told once and not every minute. An ask whose
+  item was taken, changed state or was put on hold, or whose seat no longer belongs to that place, is taken back: its
+  question is withdrawn, its seat's notice with it, and the seat asks the next item.
 - **`start` is carried out by the agency's queue, on the same pass that reads the job service's events.** The
   event of an answer reaches that pass within its `check_seconds`, so an answered ask is worked out by the next
   pass and not by a wait of its own. It reads the item, its notes, its labels and its saved work order from the
@@ -3877,7 +3891,8 @@ them run a browser, and whose a place is.
 - **A free agent that can be used and could take no open item is idle with nothing to take.** Once it has stayed
   so for `unused_seconds` (`policy/queue-idle.toml`, fifteen minutes), the owner's private room is told one
   instruction, `agents-unused`, naming every agent standing so that long, each with its role, provider and model,
-  with the queue's standing under it, which says of each waiting item why it does not start. The notice is kept,
+  with the queue's standing under it, which says of each item the orderer could move why it does not go to them.
+  The notice is kept,
   owed again where the set of agents changes, and withdrawn once none stands so; an agent that is given work, or
   can no longer be used, leaves it, and begins a new stretch when it comes back. A seat at rest is never in this
   notice: it has nothing to take because the owner chose so, and telling it would name as idle the very seats the
@@ -3887,7 +3902,8 @@ them run a browser, and whose a place is.
 
 - **Only a reason the queue cannot clear itself is told.** An item that has stood for `room_wait_seconds`
   (`policy/queue-idle.toml`, ten minutes) under one reason is told to its orderer once for that reason as
-  `item-waits-for-room`, with its sentence, where the reason is one nobody outside can leave unmended and no other
+  `item-waits-for-room`, with its sentence and the queue's standing under it, where the reason is one nobody
+  outside can leave unmended and no other
   notice has named: no checkout it may go to can come, or every seat that could take it cannot be used now. The mark
   is the reason's kind, kept as the settings row `queue_room_told:<item>`, and let go once the item starts or stands
   under another reason.
@@ -3949,34 +3965,63 @@ them run a browser, and whose a place is.
   not be carried out says nothing is to be launched for it now, a draft's to approve it on the supervisor's own judgement or say
   why it waits for the owner, a job's end to relay its end and close its item once nothing of it waits to go live, a failed deployment's to name the commit that broke it, and every other kind
   its own. The next step is the whole of how the kind is judged: who decides, what may and may not be done and what
-  is said where, so no procedure document stands behind it. A notice carries the change's data, its next step and
-  the queue's standing under that (below); how a step is carried out with the queue's tools is their manuals',
-  handed with a tool's first call (「The tool brief」).
+  is said where, so no procedure document stands behind it. A notice carries the change's data and its next step,
+  and the queue's standing under those where its kind carries one (below); how a step is carried out with the
+  queue's tools is their manuals', handed with a tool's first call (「The tool brief」).
 
-### Every queue notice carries the queue's standing
+### The queue's standing, and which notices carry it
 
-- **Every order a queue notice carries has the queue's standing under it,** as the queue's minute pass last read
-  it: the agents idle now, each with its role and model; the free agents that cannot be used now, each with its
-  reason (「An agent that cannot be used now」); and every waiting item in the queue's order, the items of
-  a queue giving no lease after them, each with why it does not start — its orderer's own reason first, where it said
-  one with the job service's `todo_wait` or by answering a seat's ask `wait` (the item's `waiting-why` label), else its queue
-  gives no lease, no checkout agency holds is of its assignee, its role is none agency holds, its `agent` label
-  takes no launch, no agent of its role switched on runs its model, no checkout it may go to is free, every agent
-  that could take it cannot be used now (naming each with its reason), every seat that could take it is at rest
-  (naming them, and met before the busy ones, since a resting seat carries no run: `docs/role-agents.md`,
-  「A seat at rest」), every agent that could take it is busy
-  (naming them: the agents of its role the deployment's own launch may take, switched on, held for no named
-  run and carrying a run at work as the launch reads it, none of them a seat at rest), or it can start now on the
-  idle agents naming them. The orderer reads the whole queue beside the
-  one change the notice tells, so an idle agent and the item it could take are never seen apart.
+The queue's standing is the read of what is idle, what waits and why each waits, taken by the queue's minute pass
+and set under a notice's order. It is the dearest part of a notice and the part an orderer can usually read
+elsewhere, so it goes only where reading it is the point of the notice.
+
+- **Only a notice that asks the orderer something about the queue carries it.** Its kinds stand in
+  `policy/job-notices.toml` (`[catalogue] carries`): a seat's ask (`queue-ask`), the idle agents with nothing to
+  take (`agents-unused`), an item whose queue gives no lease (`item-queue-paused`) and the items whose launch
+  cannot go out (`item-unlaunchable`, `item-agent-refused`, `item-role-unknown`, `item-no-candidate`,
+  `item-waits-for-room`). Every other notice carries its order and its next step alone — a machine's room, a job's
+  start, wait, stall, end or failure, a question, a review's check, a deployment, a registration's or a node's
+  change, an item's own move or close, a take that cannot work its items. A kind the policy names nothing carries
+  nothing, which is the safe reading of a new kind: the standing answers 「what starts next, and why not the
+  rest?」, and a notice that asks neither spends the orderer's tokens on a list they cannot act on.
+- **What it lists is what the orderer can act on,** as the minute pass last read it: the agents idle now, each with
+  its role and model; the free agents that cannot be used now, each with its reason (「An agent that cannot be used
+  now」); and the waiting items the orderer could move, in the queue's order, the items of a queue giving no lease
+  after them, each with why it does not start — a look could not work it, one seat's open ask stands on it waiting
+  for the answer, a kept answer waits for the machine's room or a free checkout, an answer could not be taken, its
+  queue gives no lease, no checkout agency holds is of its
+  assignee, it names no repository and none takes host work, its role is none agency holds, its `agent` label
+  takes no launch, no agent of its role switched on runs its model, the machine has no room for a launch, no
+  checkout it may go to is free, every seat that could take it cannot be used now (naming each with its reason),
+  every seat that could take it is at rest (naming them, and met before the busy ones, since a resting seat carries
+  no run: `docs/role-agents.md`, 「A seat at rest」), every seat that could take it is busy (naming them: the agents
+  of its role the deployment's own launch may take, switched on, held for no named run and carrying a run at work as
+  the launch reads it, none of them a seat at rest), or it can start now on the idle agents naming them. The reasons
+  are read in that order, the first that holds being the one its line says. An idle agent and the item it could take
+  are never seen apart.
+- **An item its own orderer let wait is counted, never listed.** Where the reason is the orderer's own word — the
+  item's `waiting-why` label, said with the job service's `todo_wait`, by answering a seat's ask `wait`, or by a
+  kept wait of their own — the standing gives it no line of its own: reading that back to the one who wrote it
+  costs tokens and tells them nothing. Every such item stands counted in one line under the listed ones. The most
+  an orderer sets, agency's setting `standingMostItems`, cuts the listed items only, and the line counting what that
+  cut leaves out counts those alone. The two counts stand apart, and neither line stands where it would count
+  nothing.
+- **A notice of a kind that room has already been told says the change alone.** The standing a room is told for a
+  kind is what it has not been told yet: the first notice of a kind in a room carries it whole, and every later one
+  of that same kind in that room, while the room's run of that kind holds, carries only the lines it did not carry
+  there before — an agent that came to be idle, an item that joined the standing or moved to another reason — under
+  its own heading, or one line saying nothing moved. The run holds for `run_seconds`
+  (`policy/job-notices.toml`, `[catalogue]`) from the notice that last carried a standing to that room under that
+  kind; past it a notice carries the standing whole again, so an orderer waking after a long silence reads the queue
+  and not a trail of half-lines. A notice carrying the change alone is a shorter order, not an empty one: its own
+  data and its next step stand as ever, and a notice that carries no standing at all is untouched by this.
 - **The standing is the minute pass's,** read once each minute and carried while it is no older than its
   freshness, agency's setting `standingFreshSeconds` (`docs/api.md`, 「settings」; five minutes unless the owner
   sets another); a notice owed before any pass has read the queue, or once the standing is older, carries its order
-  alone. Every waiting item is listed unless the owner sets a most, agency's setting `standingMostItems`; with a
-  most set, the items past it are counted in one line, and no such line stands where nothing is left out. Both
-  settings are read from the store at every minute pass and again as `PATCH /settings` changes them, so a change
-  holds from the next notice with no restart and no deployment.
-- **The reasons are kept as records,** not only said. Every minute pass writes the store's `queue_reasons` whole
+  alone. Both settings are read from the store at every minute pass and again as `PATCH /settings` changes them, so
+  a change holds from the next notice with no restart and no deployment.
+- **The reasons are kept as records,** not only said, and a record stands for every waiting item, listed or
+  counted: every minute pass writes the store's `queue_reasons` whole
   (`docs/store.md`): one row for each waiting item and each free agent, idle or not, its reason as the standing
   says it — an idle agent's the items it could take, one that cannot be used its reason, one at rest that it rests,
   and one that could take no open item that it has nothing to take —, whose it is (`system`, or `orderer` for a `waiting-why` label), and since when that same reason has

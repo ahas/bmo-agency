@@ -55,8 +55,12 @@ pub const WAITING_FOR_LABEL: &str = "waiting-for";
 pub const START: &str = "start";
 /// The answer that leaves the item waiting.
 pub const WAIT: &str = "wait";
-/// The kind prefix an ask's notice is owed under, `<item>@<seat>` after it.
+/// The kind prefix an ask's notice is owed under, `<seat>` after it: one notice a seat's own, which its asks take
+/// turns standing in.
 pub const ASK_OWED: &str = "queue-ask:";
+/// The kind prefix of the notice that an answer could not be taken, `<item>@<seat>` after it: it names the item the
+/// answer was for, and stands apart from the seat's own ask notice, which the next ask takes up again.
+pub const ASK_REFUSED_OWED: &str = "queue-ask-refused:";
 /// How long the lease a take holds its item for, in milliseconds.
 const LEASE_TTL_MS: i64 = 3_600_000;
 
@@ -387,9 +391,18 @@ pub struct Ask {
 }
 
 impl Ask {
-  /// The key its notice is owed under.
+  /// The key its notice is owed under: the ask's own, so one taken back never takes another seat's notice with it,
+  /// and a seat whose asks go to two rooms keeps two rows.
   pub fn owed(&self) -> String {
     format!("{ASK_OWED}{}@{}", self.item, self.agent)
+  }
+
+  /// The kind its notice stands under in the orderer's room: the seat's own, so the asks one seat puts in turn are
+  /// one notice there — an ask that comes while the notice of the seat's earlier ask has still to reach a turn
+  /// takes that notice's place instead of adding one (docs/agent-control.md, 「The ask is told once and replaced,
+  /// never added to」).
+  pub fn notice_kind(&self, room: Option<i64>) -> String {
+    format!("{ASK_OWED}{}@{}", self.agent, room.unwrap_or_default())
   }
 }
 
@@ -1020,15 +1033,16 @@ async fn tell(
   let notice = Notice::instruction(
     json!({
       "room": orderer.room,
-      "said": { "order": job_notices::told("queue-ask", said) },
+      "said": { "order": job_notices::told("queue-ask", said, orderer.room) },
       "agentName": orderer.ordered_by,
       "sort": "job",
-      "kind": ask.owed(),
+      "kind": ask.notice_kind(orderer.room),
       "summary": format!("The seat {} asks for item #{}", agent.name, item.id),
       "run": Value::Null,
     }),
     Keep::Kept,
   )
+  .keyed(ask.owed())
   .marked(ask.question.to_string());
 
   outbox::owe(db, vars, notice).await?;
@@ -1038,7 +1052,8 @@ async fn tell(
 }
 
 /// The sentence an ask is put with: what the seat is, what the item is, what else of its repository runs, what its
-/// engine serves at once, and what the item already waits for (docs/agent-control.md, 「What an ask carries」).
+/// engine serves at once, what the item already waits for, and the answer the seat was last given if that still
+/// stands for its run (docs/agent-control.md, 「What an ask carries」).
 async fn order(
   db: &DatabaseConnection,
   service: &JobService,
@@ -1079,8 +1094,64 @@ async fn order(
         "asked",
         &question.map_or_else(|| "being put now".to_owned(), |asked| format!("#{asked}")),
       ),
+      (
+        "answered",
+        &carried_answer(db, &agent.name, &item.queue)
+          .await?
+          .map_or(String::new(), |said| format!("\n{said}")),
+      ),
     ],
   ))
+}
+
+/// The answer the orderer already gave this seat, which stands for its run of asks: the `wait` its last ask got,
+/// where no job of the seat has gone out since that answer was given (docs/agent-control.md, 「A seat's run of asks
+/// stands under the answer already given it」). None where the seat's last ask was taken back unanswered or was
+/// answered `start`, where a job of the seat has gone out since, or where no ask of its own was answered yet.
+async fn carried_answer(
+  db: &DatabaseConnection,
+  seat: &str,
+  place: &str,
+) -> Result<Option<String>, String> {
+  let Some(last) = one(
+    db,
+    r#"SELECT "item_id", "why", "answered_at", "outcome" FROM "queue_asks"
+        WHERE "agent" = $1 AND "place" = $2 AND "outcome" IS NOT NULL
+        ORDER BY "id" DESC LIMIT 1"#,
+    vec![seat.into(), place.into()],
+  )
+  .await
+  .map_err(|why| why.detail)?
+  else {
+    return Ok(None);
+  };
+  let got: String = last.try_get("", "outcome").unwrap_or_default();
+  let answered: Option<i64> = last.try_get("", "answered_at").ok().flatten();
+
+  if got != outcome::WAITING || answered.is_none() {
+    return Ok(None);
+  }
+
+  // A job of the seat that went out after the answer — taken by hand or on a `start` — ends the run.
+  if one(
+    db,
+    r#"SELECT 1 AS "one" FROM "jobs" WHERE "item_agent" = $1 AND "started_at" >= $2 LIMIT 1"#,
+    vec![seat.into(), answered.unwrap_or_default().into()],
+  )
+  .await
+  .map_err(|why| why.detail)?
+  .is_some()
+  {
+    return Ok(None);
+  }
+
+  Ok(Some(fill_marks(
+    &QUEUE_IDLE.ask_run_answer,
+    &[
+      ("item", &last.try_get::<i64>("", "item_id").unwrap_or_default().to_string()),
+      ("why", &last.try_get::<String>("", "why").unwrap_or_default()),
+    ],
+  )))
 }
 
 fn waiting_said(item: &Open) -> String {
@@ -1333,11 +1404,12 @@ async fn refused(
                in the order and is asked about again.",
               ask.agent, ask.item
             ),
+            orderer.room,
           ),
         },
         "agentName": orderer.ordered_by,
         "sort": "job",
-        "kind": format!("{ASK_OWED}{}@{}", ask.item, ask.agent),
+        "kind": format!("{ASK_REFUSED_OWED}{}@{}", ask.item, ask.agent),
         "summary": format!("The answer for item #{} could not be taken", ask.item),
         "run": Value::Null,
       }),

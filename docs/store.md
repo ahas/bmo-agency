@@ -207,8 +207,8 @@ seeds. The other crates and the server reach the store only through it.
     many tries it took and the last one's failure, and, for a notice told once, whether it waits for the receiver to
     say a turn carried it, when the receiver first took it and how often it was told again — written as a notice is
     owed and sent until the receiver takes it (`docs/agent-control.md`, 「An item's change is told to its orderer」);
-  - the queue's reasons and its asks (`docs/agent-control.md`, 「Every queue notice carries the queue's
-    standing」 and 「A free seat asks for the top item of its place」): `queue_reasons`, one row a waiting item
+  - the queue's reasons and its asks (`docs/agent-control.md`, 「The queue's standing, and which notices carry
+    it」 and 「A free seat asks for the top item of its place」): `queue_reasons`, one row a waiting item
     (`item:<number>`) or a free agent (`agent:<name>`, its kind `idle` where it is idle) — its reason as the standing
     says it, the one word a screen has fixed words of its own for, whose
     it is (`system` or `orderer`), since when the same reason holds and when the minute pass last read it —, written

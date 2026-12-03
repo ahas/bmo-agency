@@ -271,7 +271,7 @@ pub struct Idle<'a> {
 
 /// Every idle agent: free, and able to take one open item at least, by role and then by name — what the
 /// standing says of it, which is read for its reason line and for no notice of its own
-/// (docs/agent-control.md, 「Every queue notice carries the queue's standing」).
+/// (docs/agent-control.md, 「The queue's standing, and which notices carry it」).
 pub fn idle_agents(standing: &Standing) -> Vec<Idle<'_>> {
   standing
     .agents
@@ -1335,15 +1335,14 @@ pub async fn tell_waits(db: &DatabaseConnection, vars: &BTreeMap<String, String>
 /// One pass: the label values published where they changed; the queue read; each idle agent, each open item that
 /// cannot go, each draft awaiting approval and each held item whose wait has ended told to its orderer; and the job
 /// service's events told.
-/// The queue's standing as every queue notice carries it (docs/agent-control.md, 「Every queue notice carries the
-/// queue's standing」), read at `at` in epoch milliseconds: the idle agents, each with its role and model, the free
-/// agents that cannot be used now, each with its reason, and the waiting items in the queue's order, the paused ones
-/// after them, each with why it does not start.
+/// The queue's standing as the notices that carry one read it (docs/agent-control.md, 「The queue's standing, and
+/// which notices carry it」), read at `at` in epoch milliseconds: the idle agents, each with its role and model, the
+/// free agents that cannot be used now, each with its reason, and the waiting items an orderer could move in the
+/// queue's order, the paused ones after them, each with why it does not start. An item its own orderer let wait is
+/// counted in a line of its own rather than listed.
 pub fn catalogue(standing: &Standing, at: i64) -> crate::job_notices::Catalogue {
   let words = &JOB_NOTICES.catalogue;
-  let minute = chrono::DateTime::from_timestamp_millis(at)
-    .map(|moment| moment.with_timezone(&chrono::Local).format("%H:%M").to_string())
-    .unwrap_or_default();
+  let minute = crate::job_notices::minute(at);
   let mut lines = vec![fill_marks(&words.heading, &[("at", &minute)]), words.idle_heading.clone()];
   let idle: Vec<&RoleAgent> = standing.agents.iter().filter(|agent| standing.free_agent(agent)).collect();
 
@@ -1385,23 +1384,38 @@ pub fn catalogue(standing: &Standing, at: i64) -> crate::job_notices::Catalogue 
     ));
   }
 
-  let waiting = waiting_in_order(standing);
+  // An item its own orderer let wait is none of the listing: its reason is that orderer's own word read back to
+  // them, so all of them stand counted in one line (docs/agent-control.md, 「The queue's standing, and which
+  // notices carry it」).
+  let waiting: Vec<(&Open, Why)> = waiting_in_order(standing)
+    .into_iter()
+    .map(|item| (item, why_waiting(standing, item, &idle)))
+    .collect();
+  let listed: Vec<&(&Open, Why)> = waiting.iter().filter(|(_, why)| !why.lets_wait()).collect();
+  let let_wait = waiting.len() - listed.len();
 
   lines.push(words.waiting_heading.clone());
 
-  let waiting = waiting
-    .iter()
-    .map(|item| {
-      let why = why_waiting(standing, item, &idle).text;
-
+  let waiting = listed
+    .into_iter()
+    .map(|(item, why)| {
       fill_marks(
         &words.waiting_item,
-        &[("item", &item.id.to_string()), ("title", &item.title), ("why", &why)],
+        &[("item", &item.id.to_string()), ("title", &item.title), ("why", &why.text)],
       )
     })
     .collect();
 
-  crate::job_notices::Catalogue { lines, waiting }
+  let counted = (let_wait > 0)
+    .then(|| fill_marks(&words.let_wait_count, &[("n", &let_wait.to_string())]))
+    .into_iter()
+    .collect();
+
+  crate::job_notices::Catalogue {
+    lines,
+    waiting,
+    counted,
+  }
 }
 
 // The waiting items in the queue's order, the paused ones after them.
@@ -1433,6 +1447,12 @@ impl Why {
       source: "system",
       text,
     }
+  }
+
+  /// Whether the reason is the orderer's own word on the item — its `waiting-why` label, said with `todo_wait` or
+  /// by answering a seat's ask `wait`. The standing counts such an item in one line and gives it no line of its own.
+  pub fn lets_wait(&self) -> bool {
+    self.source == "orderer"
   }
 
   /// Whether the reason is one somebody outside the queue must mend and no other notice has told of: no checkout

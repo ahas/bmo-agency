@@ -195,14 +195,24 @@ pub struct JobNotices {
 
 crate::part!(pub JOB_NOTICES: JobNotices = "job-notices.toml");
 
-/// The queue's standing as a notice carries it: the idle agents and every waiting item with why it does not start.
+/// The queue's standing some notices carry: the idle agents, the agents that cannot be used now, and the waiting
+/// items an orderer could move, each with why it does not start.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Catalogue {
+  /// The kinds of notice that carry the standing; a kind named nowhere carries none.
+  pub carries: Vec<String>,
   /// How old the standing may be, in seconds, for a notice to carry it.
   pub fresh_seconds: u64,
+  /// How long one room's run of one kind of notice holds, in seconds: within it a later notice of that kind says
+  /// only the standing lines the room has not been read there before.
+  pub run_seconds: u64,
   /// The heading over it, `{at}` the minute it was read.
   pub heading: String,
+  /// The heading over what moved since the last notice of the kind carried the standing to that room, `{at}` the
+  /// minute the standing was read, and the line standing where nothing moved.
+  pub changed_heading: String,
+  pub changed_none: String,
   /// The heading over the idle agents, and the line saying there is none.
   pub idle_heading: String,
   pub idle_none: String,
@@ -217,8 +227,10 @@ pub struct Catalogue {
   pub waiting_none: String,
   /// One waiting item: `{item}`, `{title}` and `{why}`.
   pub waiting_item: String,
-  /// The line counting the items left out: `{n}`.
+  /// The line counting the listable items the most leaves out: `{n}`.
   pub left_out: String,
+  /// The line counting the waiting items their own orderer let wait, which are never listed: `{n}`.
+  pub let_wait_count: String,
   /// Why a waiting item does not start, each with its own marks.
   pub why: CatalogueWhy,
   /// Why an agent cannot be used now, each with its own marks.

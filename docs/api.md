@@ -1955,11 +1955,18 @@ new login the same way where it names neither, a name another of the platform's 
   so a change holds from the next notice with no restart and no deployment. The read answers each as it is in
   force, the policy's default where no row says one; `PATCH /settings` takes a positive whole number for each, no
   smaller than its least, or null to return to its default; anything else is refused 400 with `field`.
-  - `standingMostItems`: the most waiting items the queue's standing lists (「Every queue notice carries the
-    queue's standing」 there). Its default is none, every waiting item listed, which the read answers as null.
-  - `standingFreshSeconds`: how long the standing a minute pass read is carried, five minutes by default.
+  - `standingMostItems`: the most waiting items the queue's standing lists (「The queue's standing, and which
+    notices carry it」 there). It cuts only the items the standing lists, which are those the orderer could move, and
+    the line counting what the cut leaves out counts those alone; an item its own orderer let wait is counted in a
+    line of its own apart from the most and never listed, so no setting hides the orderer's own waits again. Its
+    default is none, every listable item listed, which the read answers as null.
+  - `standingFreshSeconds`: how long the standing a minute pass read is carried at all, five minutes by default;
+    a notice owed before any pass read the queue, or once the standing is older, carries its order alone. It bounds
+    no notice that carries no standing, and it does not bound how long the change-alone shape of a repeated notice
+    holds, which the policy's `[catalogue] run_seconds` says.
   - `noticeRetellSeconds`: how long a standing notice waits after it was last told before it is told again, five
-    minutes by default; its least is the sender's pass.
+    minutes by default; its least is the sender's pass. Only the notice kinds that carry the standing grow with the
+    queue, and a retelling is owed only while the condition that owes the notice holds.
   - `noticeOweGraceSeconds`: how long after a job's end, a check of its review coming due or its wait beginning the
     sender waits before it owes a notice not owed yet, two minutes by default; its least is one second past the
     receiver's answer wait.
@@ -3006,8 +3013,8 @@ service.
 `GET /queue/standing` answers `readAt`, the epoch milliseconds the look read it at, or null before any look, and
 `reasons`, every row of the store's `queue_reasons` by kind and subject: `subject` (`item:<number>` or
 `agent:<name>`), `kind` (`item`, `agent` for a free agent that is not idle, or `idle` for an idle agent), `code`,
-`reason`, `source` (`system` or `orderer`) and `since` (`docs/agent-control.md`, 「Every queue notice carries the
-queue's standing」).
+`reason`, `source` (`system` or `orderer`) and `since` (`docs/agent-control.md`, 「The queue's standing, and which
+notices carry it」).
 
 `code` is the reason as one word, for a screen that has fixed words for it: `supervisor-answer`, an item an open
 ask holds; `launch-refused`, an item whose `start` answer could not be carried out, which keeps its place in the

@@ -1407,8 +1407,8 @@ fn the_standing_offers_the_seats_the_deployment_s_own_launch_takes_and_names_no_
   assert_eq!(why(&standing), "every agent that could take it is busy: coder-admin");
 }
 
-// "Every queue notice carries the queue's standing": the idle agents with their roles and models, and each waiting
-// item in the queue's order with why it does not start.
+// "The queue's standing, and which notices carry it": the idle agents with their roles and models, and each waiting
+// item an orderer could move, in the queue's order, with why it does not start.
 #[test]
 fn the_catalogue_names_the_idle_agents_and_why_each_waiting_item_does_not_start() {
   let mut ready = for_coder(1);
@@ -1457,35 +1457,216 @@ fn the_catalogue_names_the_idle_agents_and_why_each_waiting_item_does_not_start(
     "the queue's order, the paused after: {text}"
   );
 
-  // The orderer's own reason, said with todo_wait, stands in place of agency's.
+  // "An item its own orderer let wait is counted, never listed": its reason is that orderer's own word, said with
+  // todo_wait, and the standing gives it no line of its own.
   let mut held = standing.clone();
 
   held.open[3].waiting_why = Some("waits for the owner's review of #3".to_owned());
 
   let text = catalogue(&held, 0).text(None);
 
+  assert!(!text.contains("- #1 "), "the item its orderer let wait is not listed: {text}");
   assert!(
-    text.lines().any(|line| line.starts_with("- #1 ")
-      && line.ends_with("its orderer lets it wait: waits for the owner's review of #3")),
+    text.ends_with("- 1 more waiting items stand under their orderer's own wait and are not listed"),
     "{text}"
+  );
+  assert!(text.contains("- #2 "), "every other waiting item keeps its line: {text}");
+
+  // Its record stands all the same, whose it is said to be, so the screen and the standing's counts read one thing.
+  let kept = reasons(&held);
+  let reason = kept.iter().find(|reason| reason.subject == "item:1").expect("its reason");
+
+  assert_eq!((reason.code.as_str(), reason.source.as_str()), ("seat-wait", "orderer"));
+  assert!(reason.reason.contains("its orderer lets it wait"), "{}", reason.reason);
+
+  // Two of them are counted together, in one line.
+  let mut two = held.clone();
+
+  two.open[2].waiting_why = Some("nothing may run beside it".to_owned());
+
+  let text = catalogue(&two, 0).text(None);
+
+  assert!(
+    text.ends_with("- 2 more waiting items stand under their orderer's own wait and are not listed"),
+    "{text}"
+  );
+  assert!(!text.contains("- #2 "), "{text}");
+}
+
+// "carried while it is no older than its freshness ... a notice owed before any pass has read the queue, or once
+// the standing is older, carries its order alone"
+#[test]
+fn a_notice_carries_the_standing_while_it_is_fresh_and_none_after() {
+  use agency_server::job_notices::standing;
+
+  agency_server::job_notices::hold_catalogue(crate_now(), idle_only());
+
+  assert!(
+    standing("agents-unused", Some(9_100_011), crate_now()).is_some(),
+    "fresh, so it is carried"
+  );
+
+  agency_server::job_notices::hold_catalogue(crate_now() - 301_000, idle_only());
+
+  assert!(
+    standing("agents-unused", Some(9_100_012), crate_now()).is_none(),
+    "older than its freshness, so the order stands alone"
   );
 }
 
-// "carried while it is no older than its freshness"
+// "Only a notice that asks the orderer something about the queue carries it ... A kind the policy names nothing
+// carries none": the standing stands under a seat's ask, an idle agent, a failed launch and a paused queue, and
+// under nothing a machine, a job, a question or a review tells.
 #[test]
-fn a_notice_carries_the_standing_while_it_is_fresh_and_its_order_alone_after() {
-  let held = Catalogue {
-    lines: vec!["The queue as it stands".to_owned()],
-    waiting: vec![],
+fn only_the_kinds_that_ask_about_the_queue_carry_the_standing() {
+  use agency_server::job_notices::standing;
+
+  agency_server::job_notices::hold_catalogue(crate_now(), idle_only());
+
+  for event in [
+    "queue-ask",
+    "agents-unused",
+    "item-queue-paused",
+    "item-unlaunchable",
+    "item-agent-refused",
+    "item-role-unknown",
+    "item-no-candidate",
+    "item-waits-for-room",
+  ] {
+    assert!(
+      standing(event, Some(9_100_021), crate_now()).is_some(),
+      "{event} asks about the queue and carries no standing"
+    );
+  }
+
+  for event in [
+    "machine-room-held",
+    "machine-room-returned",
+    "job-started",
+    "job-ended",
+    "job-failed",
+    "job-waiting",
+    "job-waiting-long",
+    "job-starting-long",
+    "job-review",
+    "job-review-parked",
+    "job-question-due",
+    "job-question-settled",
+    "question-awaits-answer",
+    "queue-ask-refused",
+    "item-closed",
+    "item-opened",
+    "item-lease-changed",
+    "item-lease-expired",
+    "item-queue-resumed",
+    "item-moved-under-job",
+    "item-awaits-approval",
+    "item-wait-ended",
+    "item-awaits-deploy",
+    "deploy-started",
+    "deploy-live",
+    "deploy-failed",
+    "model-state",
+    "node-link",
+    "a-kind-the-policy-names-nothing",
+  ] {
+    assert!(
+      standing(event, Some(9_100_022), crate_now()).is_none(),
+      "{event} asks nothing of the queue yet carries a standing"
+    );
+  }
+}
+
+/// The standing an hour old, read at the clock now: one idle agent and one item that could start.
+fn idle_only() -> Catalogue {
+  Catalogue {
+    lines: vec![
+      "The queue as it stands".to_owned(),
+      "Idle agents:".to_owned(),
+      "- coder-a (coder, model-a)".to_owned(),
+      "Waiting items an orderer could move, and why each does not start:".to_owned(),
+    ],
+    waiting: vec!["- #7 takes the mend: it can start now on coder-a".to_owned()],
+    counted: vec![],
+  }
+}
+
+fn crate_now() -> i64 {
+  agency_server::now_ms()
+}
+
+// "A notice of a kind that room has already been told says the change alone ... the first notice of a kind in a
+// room carries it whole, and every later one of that same kind in that room, while the room's run of that kind
+// holds, carries only the lines it did not carry there before ... Past the run a notice carries the standing whole
+// again" (docs/agent-control.md, 「The queue's standing, and which notices carry it」).
+#[test]
+fn a_room_already_told_a_kind_is_read_only_what_moved() {
+  use agency_server::job_notices::carried_in;
+
+  let room = Some(9_100_031);
+  let whole = |moved: Vec<&str>| {
+    let mut lines = idle_only().lines;
+
+    lines.extend(moved.into_iter().map(str::to_owned));
+    lines
   };
+  let first = carried_in(room, "agents-unused", whole(vec!["- #7 takes the mend"]), 1_000, 2_000);
 
-  agency_server::job_notices::hold_catalogue(1_000, held);
+  assert!(first.starts_with("The queue as it stands"), "{first}");
+  assert!(first.contains("- #7 takes the mend"), "{first}");
 
-  assert_eq!(
-    agency_server::job_notices::with_catalogue("order".to_owned(), 2_000),
-    "order\n\nThe queue as it stands\n- none"
+  // The same standing again: the room has read it, so nothing of it is read to it twice.
+  let same = carried_in(room, "agents-unused", whole(vec!["- #7 takes the mend"]), 1_000, 3_000);
+
+  assert!(same.starts_with("What has changed in the queue since the notice above"), "{same}");
+  assert_eq!(same.lines().count(), 2, "its heading and the one line saying nothing moved: {same}");
+  assert!(same.contains("nothing has moved in the queue"), "{same}");
+
+  // One item joined the standing and one changed its reason: only those two lines are read again.
+  let moved = carried_in(
+    room,
+    "agents-unused",
+    whole(vec!["- #7 stands behind another: every seat is busy", "- #8 takes the mend"]),
+    1_000,
+    4_000,
   );
-  assert_eq!(agency_server::job_notices::with_catalogue("order".to_owned(), 1_000 + 300_001), "order");
+
+  assert!(moved.starts_with("What has changed in the queue since the notice above"), "{moved}");
+  assert!(moved.contains("- #8 takes the mend"), "{moved}");
+  assert!(moved.contains("- #7 stands behind another"), "{moved}");
+  assert!(
+    !moved.contains("- coder-a (coder, model-a)"),
+    "the idle agent was read already: {moved}"
+  );
+
+  // A run ends: past its span the room reads the queue whole again, and the lines carried before are read again
+  // with it.
+  let past = carried_in(
+    room,
+    "agents-unused",
+    whole(vec!["- #7 stands behind another: every seat is busy", "- #8 takes the mend"]),
+    1_000,
+    4_000 + 1_800_001,
+  );
+
+  assert!(past.starts_with("The queue as it stands"), "{past}");
+  assert!(past.contains("- coder-a (coder, model-a)"), "{past}");
+
+  // Another room reads the whole standing: the run is one room's own, and another kind's run apart from it.
+  assert!(
+    carried_in(Some(9_100_032), "agents-unused", whole(vec![]), 1_000, 2_000)
+      .starts_with("The queue as it stands"),
+    "another room is told the queue whole"
+  );
+  assert!(
+    carried_in(Some(9_100_031), "item-queue-paused", whole(vec![]), 1_000, 2_000)
+      .starts_with("The queue as it stands"),
+    "another kind begins its own run in the same room"
+  );
+  assert!(
+    carried_in(None, "agents-unused", whole(vec![]), 1_000, 2_000).starts_with("The queue as it stands"),
+    "the owner's private room, which names none, stands a run of its own"
+  );
 }
 
 // "Every waiting item is listed unless the owner sets a most; with a most set, the items past it are counted in one
@@ -1510,6 +1691,42 @@ fn the_standing_lists_every_waiting_item_unless_a_most_is_set() {
   assert_eq!(listed(&cut), 15, "{cut}");
   assert!(cut.ends_with("- 5 more waiting items are left out"), "{cut}");
   assert!(!held.text(Some(20)).contains("left out"));
+
+  // "The most cuts the listed items only, and the line counting what the cut leaves out counts those alone": the
+  // items their own orderer let wait stand counted apart from the most, so no most hides them.
+  let mut waits: Vec<Open> = (1..=20)
+    .map(|id| Open {
+      position: id,
+      waiting_why: (id <= 8).then(|| "nothing may run beside it".to_owned()),
+      ..for_coder(id)
+    })
+    .collect();
+
+  waits.reverse();
+
+  let held = catalogue(&standing(waits, &["w1"]), 0);
+
+  assert_eq!(listed(&held.text(Some(5))), 5, "{}", held.text(Some(5)));
+  assert!(
+    held.text(Some(5)).contains("- 7 more waiting items are left out"),
+    "of the 12 an orderer could move, 5 stand listed: {}",
+    held.text(Some(5))
+  );
+  assert!(
+    held
+      .text(Some(5))
+      .contains("- 8 more waiting items stand under their orderer's own wait"),
+    "the orderer's own waits are counted whole, cut or no cut: {}",
+    held.text(Some(5))
+  );
+  assert_eq!(listed(&held.text(None)), 12, "{}", held.text(None));
+  assert!(
+    held
+      .text(None)
+      .ends_with("- 8 more waiting items stand under their orderer's own wait and are not listed"),
+    "and that count stands last: {}",
+    held.text(None)
+  );
 }
 
 // "Both settings are read from the store at every minute pass and again as PATCH /settings changes them, so a change

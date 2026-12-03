@@ -43,6 +43,45 @@ fn the_orderer_chain_is_bounded_and_every_order_carries_its_data_and_no_instruct
   }
 }
 
+// "Only a notice that asks the orderer something about the queue carries it ... A kind the policy names nothing
+// carries none" (docs/agent-control.md, 「The queue's standing, and which notices carry it」): the kinds listed are
+// notice kinds that say their next step, so a misspelling cannot silently take a standing away, and what the
+// standing says is said with its marks.
+#[test]
+fn the_kinds_that_carry_the_standing_are_notice_kinds_that_say_their_next_step() {
+  for kind in &JOB_NOTICES.catalogue.carries {
+    assert!(
+      JOB_NOTICES.next.contains_key(kind),
+      "{kind} carries the standing and says no next step: its kind is misspelled or gone"
+    );
+  }
+
+  assert!(JOB_NOTICES.catalogue.fresh_seconds > 0 && JOB_NOTICES.catalogue.run_seconds > 0);
+
+  for (line, marks) in [
+    (&JOB_NOTICES.catalogue.heading, &["{at}"][..]),
+    (&JOB_NOTICES.catalogue.changed_heading, &["{at}"][..]),
+    (&JOB_NOTICES.catalogue.left_out, &["{n}"]),
+    (&JOB_NOTICES.catalogue.let_wait_count, &["{n}"]),
+    (&JOB_NOTICES.catalogue.waiting_item, &["{item}", "{title}", "{why}"]),
+  ] {
+    for mark in marks {
+      assert!(line.contains(mark), "{mark} in {line}");
+    }
+
+    assert_no_instruction(line);
+  }
+
+  assert!(
+    JOB_NOTICES
+      .next
+      .get("machine-room-returned")
+      .is_some_and(|next| !next.contains("standing")),
+    "a machine's room is told with no standing, so its next step names none: {:?}",
+    JOB_NOTICES.next.get("machine-room-returned")
+  );
+}
+
 #[test]
 fn the_outbox_sends_often_waits_longer_after_each_failure_and_retells_a_standing_notice() {
   assert!(JOB_NOTICES.send_seconds > 0 && JOB_NOTICES.answer_seconds > 0);

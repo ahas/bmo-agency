@@ -905,23 +905,19 @@ async fn an_ask_is_put_for_the_top_item_in_one_notice_and_taken_back_when_the_it
   );
 
   // One notice stands for the open ask; another look inside its span adds none.
-  assert_eq!(peers.told("queue-ask:40@coder-a").len(), 1);
-  assert_eq!(
-    peers.told("queue-ask:40@coder-a")[0]["room"].as_i64(),
-    Some(5),
-    "to the item's own room"
-  );
+  assert_eq!(peers.told("queue-ask:coder-a").len(), 1);
+  assert_eq!(peers.told("queue-ask:coder-a")[0]["room"].as_i64(), Some(5), "to the item's own room");
 
   let house = tempfile::TempDir::new().unwrap();
   let own = crate::support::grounds::front_on(db, house.path());
   take::pass(db, &vars, &own, &one, now_ms()).await.expect("the take looked again");
-  assert_eq!(peers.told("queue-ask:40@coder-a").len(), 1, "told once while it stands");
+  assert_eq!(peers.told("queue-ask:coder-a").len(), 1, "told once while it stands");
   assert_eq!(take::open(db).await.expect("the asks").len(), 1, "one ask stands for one item");
   let told = outbox::owed(db, "queue-ask:").await.expect("owed");
 
   assert!(
     told.contains_key("40@coder-a"),
-    "the ask's notice stands owed: {:?}",
+    "the ask's own row stands owed: {:?}",
     told.keys().collect::<Vec<_>>()
   );
 
@@ -965,8 +961,173 @@ async fn an_ask_is_put_for_the_top_item_in_one_notice_and_taken_back_when_the_it
   );
 }
 
+// The last words a notice of `kind` was told with.
+fn said_of(peers: &Peers, kind: &str) -> String {
+  let told = peers.told(kind);
+  let last = told.last().expect("a notice was told");
+
+  last["said"]["order"].as_str().unwrap_or_default().to_owned()
+}
+
+// "A seat's run of asks stands under the answer already given it" and the seat's own notice kind
+// (docs/agent-control.md, 「The ask is told once and replaced, never added to」 and 「A seat's run of asks stands
+// under the answer already given it」): the asks one seat puts in turn stand in one notice, which says the `wait`
+// answer the orderer already gave it; an ask taken back with no answer carries nothing onward.
+#[tokio::test]
+async fn a_seats_asks_stand_in_one_notice_under_the_answer_already_given() {
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let service = JobService::of(&vars).expect("the deployment's caller");
+  let house = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, house.path());
+
+  seat_row(&scratch, "coder-a", true).await;
+
+  // Item #9 is what the `wait` answer names, and it stands open: the wait has not come.
+  for id in [9, 40, 41, 42] {
+    peers.set(
+      id,
+      json!({ "id": id, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1", "roomId": 5 }),
+    );
+  }
+
+  let seat = seat("coder-a", Some(GLOBAL_PLACE));
+
+  take::pass(db, &vars, &front, &standing(vec![item(40, GLOBAL_PLACE)], vec![seat.clone()]), now_ms())
+    .await
+    .expect("the take looked");
+
+  let first = take::open(db).await.expect("the asks").remove(0);
+
+  assert_eq!((first.item, first.owed()), (40, "queue-ask:40@coder-a".to_owned()));
+  assert_eq!(
+    first.notice_kind(Some(5)),
+    "queue-ask:coder-a@5",
+    "one kind, the seat's own in that room"
+  );
+  assert_eq!(peers.told("queue-ask:coder-a").len(), 1, "one notice, the seat's own");
+  assert!(
+    !said_of(&peers, "queue-ask:coder-a").contains("stands for this run"),
+    "the run's first ask names none"
+  );
+
+  take::answered(db, &vars, &front, &service, first.question, WAIT, Some("mid-release\n#9"))
+    .await
+    .expect("the answer was read");
+  take::pass(db, &vars, &front, &standing(vec![item(41, GLOBAL_PLACE)], vec![seat.clone()]), now_ms())
+    .await
+    .expect("the seat asked again");
+
+  let second = take::open(db).await.expect("the asks").remove(0);
+
+  assert_eq!(
+    (second.item, second.owed()),
+    (41, "queue-ask:41@coder-a".to_owned()),
+    "its own row, so one ask taken back leaves the others alone"
+  );
+
+  assert_eq!(
+    second.notice_kind(Some(5)),
+    first.notice_kind(Some(5)),
+    "the seat's asks stand under one kind, so a new one takes the place of a notice not yet read"
+  );
+
+  let said = said_of(&peers, "queue-ask:coder-a");
+
+  assert!(said.contains("item #41"), "{said}");
+  assert!(
+    said.contains(
+      "The answer you gave the seat's ask for item #40 stands for this run: it waits, because mid-release."
+    ),
+    "the answer already given stands for the run: {said}"
+  );
+  let asked = peers.bodies("POST /questions");
+  let question = asked.last().expect("a question was put");
+
+  assert!(
+    question["text"].as_str().unwrap_or_default().contains("stands for this run"),
+    "the question the answer is given on says it too"
+  );
+
+  // The seat's next ask comes because its item moved, not because the orderer answered: nothing carries onward.
+  peers.set(
+    41,
+    json!({ "id": 41, "state": "merged", "queueName": GLOBAL_PLACE, "assigneeName": "w1", "roomId": 5 }),
+  );
+  take::pass(db, &vars, &front, &standing(vec![], vec![seat.clone()]), now_ms())
+    .await
+    .expect("the ask was taken back");
+  take::pass(db, &vars, &front, &standing(vec![item(42, GLOBAL_PLACE)], vec![seat]), now_ms())
+    .await
+    .expect("the seat asked a third time");
+
+  let said = said_of(&peers, "queue-ask:coder-a");
+
+  assert!(said.contains("item #42"), "{said}");
+  assert!(
+    !said.contains("stands for this run"),
+    "an ask taken back unanswered carries no answer: {said}"
+  );
+}
+
+// A job of the seat that went out after the answer ends its run: the next ask says nothing of an answer the seat's
+// own work has gone past (docs/agent-control.md, 「A seat's run of asks stands under the answer already given it」).
+#[tokio::test]
+async fn a_job_of_the_seat_ends_the_run_its_asks_stood_under() {
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let service = JobService::of(&vars).expect("the deployment's caller");
+  let house = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, house.path());
+
+  seat_row(&scratch, "coder-a", true).await;
+
+  // Item #9 is what the `wait` names, and it stands open, so the wait holds and its answer stays the last the
+  // seat was given.
+  for id in [9, 40, 41] {
+    peers.set(
+      id,
+      json!({ "id": id, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1", "roomId": 5 }),
+    );
+  }
+
+  let seat = seat("coder-a", Some(GLOBAL_PLACE));
+
+  take::pass(db, &vars, &front, &standing(vec![item(40, GLOBAL_PLACE)], vec![seat.clone()]), now_ms())
+    .await
+    .expect("the take looked");
+
+  let first = take::open(db).await.expect("the asks").remove(0);
+
+  take::answered(db, &vars, &front, &service, first.question, WAIT, Some("mid-release\n#9"))
+    .await
+    .expect("the answer was read");
+
+  // The seat took a job of its own since — by hand or on a `start`: the run is over.
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+                             "item_agent", "room_id", "state", "started_at", "prompt")
+         VALUES (910, 40, 1, 'harness-a', 1, 'w1', 'coder-a', NULL, 'done', $1, 'work')"#,
+      vec![now_ms().into()],
+    )
+    .await;
+
+  take::pass(db, &vars, &front, &standing(vec![item(41, GLOBAL_PLACE)], vec![seat]), now_ms())
+    .await
+    .expect("the seat asked again");
+
+  let said = said_of(&peers, "queue-ask:coder-a");
+
+  assert!(said.contains("item #41"), "{said}");
+  assert!(!said.contains("stands for this run"), "a job of the seat ended the run: {said}");
+}
+
 // The ask is the one call of the take the job service takes from a caller that supervises the work alone: put
-// under the deployment's shared token, which names no caller, it is answered 403 `not-the-addressee` and the queue
 // asks nothing at all. Every other road the take works — the readings it words an ask from, the question's
 // withdrawal, the labels a `wait` answer leaves — goes under that shared token, which the service answers alike on
 // them (docs/agent-control.md, 「The ask is a question of the job service, put in the seat's name」).

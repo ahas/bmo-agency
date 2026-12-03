@@ -2,8 +2,8 @@
 # its orderer」): how deep the chain of items an item was raised from is followed to find its orderer; the data
 # each order carries, its marks naming what it is filled with; and the word a notice names where the item goes
 # to any free checkout. An order carries the change's data and a short marker, the next step its kind calls for
-# (`[next]`), and the queue's standing (`[catalogue]`); how each kind is handled is the next step it carries, with
-# the queue tools' manuals for how a step is done.
+# (`[next]`), and the queue's standing (`[catalogue]`) where the kinds listed there tell it; how each kind is
+# handled is the next step it carries, with the queue tools' manuals for how a step is done.
 orderer_depth = 16
 any_worker = "any free checkout"
 
@@ -164,26 +164,58 @@ answer_seconds = 30
 # default of agency's setting `noticeOweGraceSeconds`.
 owe_grace_seconds = 120
 
-# The queue's standing every queue notice carries under its order (docs/agent-control.md, 「Every queue notice
-# carries the queue's standing」): the idle agents and every waiting item with why it does not start, read by the
-# queue's minute pass and carried while it is no older than `fresh_seconds`, the default of agency's setting
-# `standingFreshSeconds` (docs/api.md, 「settings」). Every waiting item is listed in the queue's order unless the
-# setting `standingMostItems` names a most, and `left_out` counts the rest only where some are left out.
+# The queue's standing some notices carry under their order (docs/agent-control.md, 「The queue's standing, and
+# which notices carry it」): the idle agents, the agents that cannot be used now, and the waiting items an orderer
+# could move, each with why it does not start, read by the queue's minute pass.
+#
+# Who carries it: only a notice whose kind stands in `carries`, and a kind standing nowhere carries none. A notice
+# that asks its orderer to decide what starts next is what the standing serves; a machine's room, a job's own
+# change, a question or a review's check asks nothing of the queue and carries no list.
+#
+# How long it is carried: `fresh_seconds` is how old the standing a pass read may be for a notice to carry it, the
+# default of agency's setting `standingFreshSeconds` (docs/api.md, 「settings」).
+#
+# How much of it: the standing lists the items the orderer could move, in the queue's order, unless the setting
+# `standingMostItems` names a most, and `left_out` counts only the items that most leaves out of them. An item its
+# own orderer let wait stands in no line of its own — that is their own word read back to them — and `let_wait_count`
+# counts all of them in one line.
+#
+# How it is repeated: `run_seconds` is how long one room's run of one kind of notice holds. The first notice of a
+# kind to a room carries the standing whole; a later one of that kind to that room within its run carries only the
+# lines it did not carry there before, under `changed_heading`, or `changed_none` where nothing moved. Past the run
+# the standing is carried whole again.
 [catalogue]
+carries = [
+  "queue-ask",
+  "agents-unused",
+  "item-queue-paused",
+  "item-unlaunchable",
+  "item-agent-refused",
+  "item-role-unknown",
+  "item-no-candidate",
+  "item-waits-for-room",
+]
 fresh_seconds = 300
+run_seconds = 1800
 heading = "The queue as it stands ({at}):"
+changed_heading = "What has changed in the queue since the notice above ({at}):"
+changed_none = "- nothing has moved in the queue since the notice above"
 idle_heading = "Idle agents:"
 idle_none = "- none"
 idle_agent = "- {agent} ({role}, {model})"
 unusable_heading = "Agents that cannot be used now:"
 unusable_agent = "- {agent} ({role}, {model}): {why}"
-waiting_heading = "Waiting items, and why each does not start:"
+waiting_heading = "Waiting items an orderer could move, and why each does not start:"
 waiting_none = "- none"
 waiting_item = "- #{item} {title}: {why}"
 left_out = "- {n} more waiting items are left out"
+# The line counting every waiting item its own orderer let wait, which stands in no line of its own.
+let_wait_count = "- {n} more waiting items stand under their orderer's own wait and are not listed"
 
 [catalogue.why]
 # The orderer's own reason, its `waiting-why` label (the job service's `todo_wait`), stands before every other.
+# It is kept as the reason's record and answered by `GET /queue/standing`; the standing counts such an item rather
+# than listing it, so this line is what its record says, not a line of the standing.
 let_wait = "its orderer lets it wait: {why}"
 paused = "its queue {queue} gives no lease"
 unlaunchable = "no checkout agency holds is of {assignee}"
@@ -237,14 +269,14 @@ item-lease-changed = "Next: where nobody of yours holds it, check that the holde
 item-lease-expired = "Next: the item holds no lease and stands in its queue again, where a free seat asks about it in order; answer that ask, or name the seat that is to take it and start it there yourself."
 item-queue-resumed = "Next: a free seat of the resumed queue asks about its items again on its own, in order; nothing is launched by hand unless a seat is to be named for one."
 item-waits-for-room = "Next: free what it waits for (a checkout of its repository, or the agent's node, road or registration), or put up a seat of the role and model the item asks for in its place, or change its model or agent to one its place holds."
-agents-unused = "Next: file or approve work these agents can take, or switch off those not wanted; the standing below says why each waiting item does not go to them."
+agents-unused = "Next: file or approve work these agents can take, or switch off those not wanted; the standing below says why no item an orderer could move goes to them."
 job-waiting-long = "Next: free what it waits for or stop it and launch it on another agent; tell the owner in one line where it can only wait."
 job-started = "Next: say in one line where the asker waits that the work has started."
 deploy-started = "Next: nothing until it ends; its end is told."
 model-state = "Next: where agents on it now cannot be used, fix the registration or its engine, or move the waiting items to another model."
 node-link = "Next: where it was lost, bring the node back or move its agents' items to another agent; where it was heard again, launch what waited for it."
 machine-room-held = "Next: launch nothing new until the room returns; let running jobs end."
-machine-room-returned = "Next: launch the waiting items the standing below says can start."
+machine-room-returned = "Next: launch nothing by hand: every free seat of a place asks for the top item of that place again on its own now the room has room, and the items that waited for it are asked about in their order."
 job-ended = "Next: relay its end in a few lines in the item's room (outcome, commit or artefact, one line of what it left out), never pasting the report; close the item only once its work and checks passed and no commit of it waits to go live, else give its lease back."
 job-failed = "Next: say it to the owner in one line with the item, the worker and the outcome; find the cause before it runs again: a cause outside the item is a repair item put first, one you cannot name goes to the owner."
 job-awaits-close = "Next: close the item where its work and checks passed, or give its lease back so it is open again."

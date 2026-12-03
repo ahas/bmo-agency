@@ -237,7 +237,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   could start on, and is never named busy: it carries no run, and the reason it waits is its own switch. Its own
   reason row says it rests, under the code `at-rest`, and an item whose every seat that could take it rests says so
   under `agents_resting`, which is no lack of room and never reaches the owner's notice of agents with nothing to
-  take (`docs/agent-control.md`, 「Every queue notice carries the queue's standing」; `docs/api.md`, 「queue」).
+  take (`docs/agent-control.md`, 「The queue's standing, and which notices carry it」; `docs/api.md`, 「queue」).
 
 ## Which agent a run takes
 

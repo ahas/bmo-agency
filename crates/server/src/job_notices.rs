@@ -2,7 +2,7 @@
 //! its orderer」): each an order under the sort `job` in the orderer's room, with a kind and an event of its row
 //! and the item's or the question's number, owed in agency's outbox (`crate::outbox`), which tells the receiver.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use policy::fill_marks;
 use policy::job_notices::JOB_NOTICES;
@@ -15,7 +15,7 @@ use crate::watches::closes::Close;
 /// An instruction for an orderer: an order under the sort `job` in its room, the owner's private room where it
 /// names none, of the row `event` about `number`, so a newer one of the same kind replaces one still pending.
 pub fn instruction(event: &str, number: i64, orderer: &Orderer, summary: String, order: String) -> Value {
-  let order = told(event, order);
+  let order = told(event, order, orderer.room);
 
   // The supervisor that ordered the item the room was found on, as a job's end names it: the receiver keeps it
   // where it answers the room and gives the room's voice otherwise.
@@ -31,35 +31,72 @@ pub fn instruction(event: &str, number: i64, orderer: &Orderer, summary: String,
   })
 }
 
-/// The queue's standing as a minute pass read it (docs/agent-control.md, 「Every queue notice carries the queue's
-/// standing」): its lines above the waiting items, their heading last, and the line of each waiting item in the
-/// queue's order.
+/// The minute the standing was read, as its heading says it.
+pub fn minute(at: i64) -> String {
+  chrono::DateTime::from_timestamp_millis(at)
+    .map(|moment| moment.with_timezone(&chrono::Local).format("%H:%M").to_string())
+    .unwrap_or_default()
+}
+
+/// The queue's standing as a minute pass read it (docs/agent-control.md, 「The queue's standing, and which notices
+/// carry it」): its lines above the waiting items, their heading last, the line of each waiting item an orderer
+/// could move in the queue's order, and the line counting the items their own orderer let wait.
 #[derive(Clone, Debug, Default)]
 pub struct Catalogue {
   pub lines: Vec<String>,
   pub waiting: Vec<String>,
+  pub counted: Vec<String>,
 }
 
 impl Catalogue {
-  /// The standing as a notice carries it: every waiting item where `most` is none, else the first `most` and a line
-  /// counting the rest where some are left out.
+  /// The standing as a notice carries it whole: every listable waiting item where `most` is none, else the first
+  /// `most` and a line counting the rest of them where some are left out.
   pub fn text(&self, most: Option<usize>) -> String {
+    self.render(most).join("\n")
+  }
+
+  /// The standing's lines, its heading first: the idle agents, the agents that cannot be used now, the heading over
+  /// the waiting items, those items, the count of what `most` left out and the count of the items their own
+  /// orderer let wait.
+  fn render(&self, most: Option<usize>) -> Vec<String> {
     let words = &JOB_NOTICES.catalogue;
     let shown = most.unwrap_or(usize::MAX).min(self.waiting.len());
-    let mut lines: Vec<&str> = self.lines.iter().map(String::as_str).collect();
+    let mut lines = self.lines.clone();
 
     if self.waiting.is_empty() {
-      lines.push(&words.waiting_none);
+      lines.push(words.waiting_none.clone());
     }
 
-    lines.extend(self.waiting[..shown].iter().map(String::as_str));
+    lines.extend(self.waiting[..shown].iter().cloned());
 
-    let left_out = (shown < self.waiting.len())
-      .then(|| fill_marks(&words.left_out, &[("n", &(self.waiting.len() - shown).to_string())]));
+    if shown < self.waiting.len() {
+      let left = self.waiting.len() - shown;
 
-    lines.extend(left_out.as_deref());
-    lines.join("\n")
+      lines.push(fill_marks(&words.left_out, &[("n", &left.to_string())]));
+    }
+
+    lines.extend(self.counted.iter().cloned());
+    lines
   }
+}
+
+/// What one room has been read of the standing under one kind of notice, and when: the room's run of that kind, so
+/// a later notice of it says only what has moved since (docs/agent-control.md, 「The queue's standing, and which
+/// notices carry it」).
+struct Carried {
+  at: i64,
+  lines: BTreeSet<String>,
+}
+
+/// How long one room's run of one kind of notice holds, in milliseconds.
+fn run_ms() -> i64 {
+  i64::try_from(JOB_NOTICES.catalogue.run_seconds.saturating_mul(1000)).unwrap_or(i64::MAX / 2)
+}
+
+/// Whether a notice of `event` carries the queue's standing at all: the policy names the kinds that do, and a kind
+/// it names nothing carries none.
+fn carries(event: &str) -> bool {
+  JOB_NOTICES.catalogue.carries.iter().any(|kind| kind == event)
 }
 
 /// The settings a carried standing is cut by: how long it is carried, in milliseconds, and the most waiting items
@@ -94,10 +131,13 @@ impl Default for CatalogueSettings {
   }
 }
 
-// The queue's standing as the minute pass last read it, and when, which every queue notice carries under its order
-// while it is fresh; and the settings it is cut by, as the store last answered them.
+// The queue's standing as the minute pass last read it, and when, which the notices that carry one set under their
+// order while it is fresh; the settings it is cut by, as the store last answered them; and what each room has
+// already been read of it under each kind of notice, which lets a later notice say the change alone.
 static CATALOGUE: std::sync::Mutex<Option<(i64, Catalogue)>> = std::sync::Mutex::new(None);
 static CATALOGUE_SETTINGS: std::sync::Mutex<Option<CatalogueSettings>> = std::sync::Mutex::new(None);
+static CATALOGUE_RUNS: std::sync::Mutex<BTreeMap<(Option<i64>, String), Carried>> =
+  std::sync::Mutex::new(BTreeMap::new());
 
 /// The queue's standing the minute pass read at `at`, in epoch milliseconds, kept for the notices that follow.
 pub fn hold_catalogue(at: i64, catalogue: Catalogue) {
@@ -112,20 +152,27 @@ pub async fn read_catalogue_settings(db: &impl sea_orm::ConnectionTrait) {
   *CATALOGUE_SETTINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(read);
 }
 
-/// A queue notice's order as it goes to its orderer: its next step under it, by its event's kind, and the queue's
-/// standing under that (docs/agent-control.md, 「Every queue notice says its next step」).
-pub fn told(event: &str, order: String) -> String {
+/// A queue notice's order as it goes to the orderer in `room`: its next step under it, by its event's kind, and the
+/// queue's standing under that where its kind carries one (docs/agent-control.md, 「Every queue notice says its
+/// next step」 and 「The queue's standing, and which notices carry it」).
+pub fn told(event: &str, order: String, room: Option<i64>) -> String {
   let order = match JOB_NOTICES.next.get(event) {
     Some(next) => format!("{order}\n{next}"),
     None => order,
   };
 
-  with_catalogue(order, crate::now_ms())
+  match standing(event, room, crate::now_ms()) {
+    Some(held) => format!("{order}\n\n{held}"),
+    None => order,
+  }
 }
 
-/// An order with the queue's standing under it, where the standing held is no older than its freshness at `now`;
-/// the order as it stands otherwise.
-pub fn with_catalogue(order: String, now: i64) -> String {
+/// The standing to set under a notice of `event` owed to `room`, where the standing held is no older than its
+/// freshness at `now` and the kind carries one at all; none otherwise.
+pub fn standing(event: &str, room: Option<i64>, now: i64) -> Option<String> {
+  if !carries(event) {
+    return None;
+  }
   let held = CATALOGUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
   let settings = CATALOGUE_SETTINGS
     .lock()
@@ -134,10 +181,50 @@ pub fn with_catalogue(order: String, now: i64) -> String {
 
   match held {
     Some((at, catalogue)) if now.saturating_sub(at) <= settings.fresh_ms => {
-      format!("{order}\n\n{}", catalogue.text(settings.most))
+      Some(carried_in(room, event, catalogue.render(settings.most), at, now))
     }
-    _ => order,
+    _ => None,
   }
+}
+
+/// The standing to read to `room` under `event`, against what was read there last under that kind: the standing
+/// whole where the room has no run of it, else only the lines the room has not been read there before, or the one
+/// line saying nothing moved. Either way what the room has now been read stands as its own.
+pub fn carried_in(room: Option<i64>, event: &str, lines: Vec<String>, read_at: i64, now: i64) -> String {
+  let words = &JOB_NOTICES.catalogue;
+  let key = (room, event.to_owned());
+  // The heading says when the standing was read, so it stands apart from the lines compared: every other line of
+  // what the room has been read before is what this notice does not read to it again.
+  let body: Vec<String> = lines.split_first().map_or(Vec::new(), |(_, body)| body.to_vec());
+  let known = CATALOGUE_RUNS
+    .lock()
+    .unwrap_or_else(std::sync::PoisonError::into_inner)
+    .get(&key)
+    .filter(|run| now.saturating_sub(run.at) <= run_ms())
+    .map(|run| run.lines.clone());
+  let text = match known {
+    None => lines.join("\n"),
+    Some(known) => {
+      let heading = fill_marks(&words.changed_heading, &[("at", &minute(read_at))]);
+      let moved: Vec<String> = body.iter().filter(|line| !known.contains(*line)).cloned().collect();
+
+      match moved.is_empty() {
+        true => format!("{heading}\n{}", words.changed_none),
+        false => std::iter::once(heading).chain(moved).collect::<Vec<_>>().join("\n"),
+      }
+    }
+  };
+  let mut runs = CATALOGUE_RUNS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+  runs.retain(|_, run| now.saturating_sub(run.at) <= run_ms());
+  runs.insert(
+    key,
+    Carried {
+      at: now,
+      lines: body.into_iter().collect(),
+    },
+  );
+  text
 }
 
 fn title_of(item: &Value) -> &str {
@@ -422,7 +509,7 @@ pub fn deploy_failed(
 
   json!({
     "room": orderer.room,
-    "said": { "order": told(event, order) },
+    "said": { "order": told(event, order, orderer.room) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{}", failure.unit),
@@ -485,7 +572,7 @@ pub fn deploy_moved(
 
   json!({
     "room": orderer.room,
-    "said": { "order": told(event, order) },
+    "said": { "order": told(event, order, orderer.room) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{unit}"),
@@ -508,7 +595,7 @@ pub fn deploy_stalled(
 ) -> Value {
   json!({
     "room": room,
-    "said": { "order": told(event, order.to_owned()) },
+    "said": { "order": told(event, order.to_owned(), room) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{repository}"),

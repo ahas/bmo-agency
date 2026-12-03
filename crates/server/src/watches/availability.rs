@@ -279,7 +279,7 @@ fn agents_on(agents: &[RoleAgent], on: impl Fn(&RoleAgent) -> bool) -> String {
 pub fn owner_instruction(event: &str, key: &str, summary: String, order: String) -> Value {
   json!({
     "room": Value::Null,
-    "said": { "order": crate::job_notices::told(event, order) },
+    "said": { "order": crate::job_notices::told(event, order, None) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": key,
