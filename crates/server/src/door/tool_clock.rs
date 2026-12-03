@@ -50,11 +50,13 @@ use serde_json::Value;
 
 pub mod notes;
 pub mod rest;
+pub mod runlog;
 
 use super::stall::{Progress, StallChange, StallClock, Waits};
 
 pub use notes::{ClockEvent, ClockNote, Cut, Outcome};
-pub use rest::{RestCall, RestClock};
+pub use rest::{FailingCommand, RestCall, RestClock};
+pub use runlog::{Counts, LogRead, LogWatch};
 
 /// How far before a call's record line a process may have begun and still be the call's own: the kernel's
 /// start time is kept to the second, and the record is written a moment before the process starts.
@@ -246,6 +248,10 @@ struct Call {
   // Its processes hold a socket listened on: a server or a stand-in the job keeps up, which no one is asked
   // about however silent and idle it stands.
   serves: bool,
+  // What the resting round's watch read of the log this command's output really reaches, and the reading that
+  // keeps the sizes of the files its tree writes between its looks.
+  log: Option<LogRead>,
+  log_watch: LogWatch,
   // The moment of the read before and the processor time its tree had burned by then; the same of the tree
   // of the job's own work it waits on.
   burned_read: Option<(i64, u64)>,
@@ -264,6 +270,15 @@ impl Call {
       elapsed_ms: elapsed.map(|elapsed| elapsed.max(0)),
       event,
     }
+  }
+
+  // What a notice is told of a command a round rests on: how long it has run, and what its own log holds. None
+  // for a call the turn works, which has no log of its own beyond what was read of it beside the record.
+  fn resting(&self, now: i64) -> Option<super::stall::RestingWait> {
+    self.background.then(|| super::stall::RestingWait {
+      minutes: (now - self.started_at).max(0) / 60_000,
+      log: self.log.clone(),
+    })
   }
 
   fn words(&self) -> String {
@@ -318,6 +333,9 @@ pub struct SilentCall {
   /// A command the program left running in its own background, handed over while its round rests on it: its
   /// ask says so, since what a cut reaches is not a call the model is waiting on.
   pub background: bool,
+  /// What the resting watch read of that command's own log: its path, the moment it last grew, its last lines
+  /// and what the runner counted. None where no log of it could be read.
+  pub log: Option<LogRead>,
 }
 
 /// The caller's answer on a silent call.
@@ -746,6 +764,7 @@ impl Watch {
         .map(|call| Waits {
           tool: call.asked_as.chars().take(chars).collect(),
           lines: waited_lines(call, lines, chars),
+          resting: call.resting(now),
         })
         .collect()
     });
@@ -803,6 +822,7 @@ impl Watch {
         cpu_percent: idle.unwrap_or_default(),
         window_ms: clock.silent.window_ms,
         background: call.background,
+        log: call.log.clone(),
       });
     }
   }

@@ -43,6 +43,7 @@ use crate::door::turn::{
   AsideOutcome, RestStep, RoundLook, RoundRest, kill_line, kill_looks, rest_end_line, takes_words_mid_turn,
 };
 use crate::herdr_backend::{RoadWalked, TurnEnded, close_turn_run, spent_of};
+use crate::job_run_failing::JobFailing;
 use crate::job_stall::JobStall;
 use crate::lines::place::Place;
 use crate::places::Ground;
@@ -1243,8 +1244,20 @@ pub async fn waited(
     .job
     .map(|job| CallAsks::new(&turn.run, &turn.agent, job, JobService::of(ground.vars())));
   let mut stall = turn.job.map(JobStall::new);
+  let mut failing = turn.job.map(JobFailing::new);
 
-  followed(ground, place, pane, own.or(pane), turn, clock, asks.as_mut(), stall.as_mut()).await;
+  followed(
+    ground,
+    place,
+    pane,
+    own.or(pane),
+    turn,
+    clock,
+    asks.as_mut(),
+    stall.as_mut(),
+    failing.as_mut(),
+  )
+  .await;
 
   if let Some(asks) = asks.as_mut() {
     asks.ended(&ground.db, &ground.events, None).await;
@@ -1252,6 +1265,10 @@ pub async fn waited(
 
   if let Some(stall) = stall.as_mut() {
     stall.ended(&ground.db, ground.vars()).await;
+  }
+
+  if let Some(failing) = failing.as_mut() {
+    failing.ended(&ground.db, ground.vars()).await;
   }
 }
 
@@ -1265,6 +1282,7 @@ async fn followed(
   clock: ToolClock,
   mut asks: Option<&mut CallAsks>,
   mut stall: Option<&mut JobStall>,
+  mut failing: Option<&mut JobFailing>,
 ) {
   let every = Duration::from_millis(RESIDENT_TURN.inbox_poll_ms);
   let mut unseen = 0u32;
@@ -1576,6 +1594,7 @@ async fn followed(
           &mut RestTold {
             asks: asks.as_deref_mut(),
             stall: stall.as_deref_mut(),
+            failing: failing.as_deref_mut(),
             log: &mut following.log,
             target: target.as_deref(),
             provider,
@@ -1740,11 +1759,13 @@ pub async fn cut_tools(
   keep_notes(ground, &notes, log).await
 }
 
-// What a picked-up round's resting commands are answered and told through: the job's asks, its stall notice,
-// the log the clock's lines go to, and where words are put when a cut ends a command.
+// What a picked-up round's resting commands are answered and told through: the job's asks, its stall notice, its
+// notices of runs that keep failing, the log the clock's lines go to, and where words are put when a cut ends a
+// command.
 struct RestTold<'a> {
   asks: Option<&'a mut CallAsks>,
   stall: Option<&'a mut JobStall>,
+  failing: Option<&'a mut JobFailing>,
   log: &'a mut RunLog,
   target: Option<&'a str>,
   provider: &'a str,
@@ -1799,6 +1820,37 @@ async fn rest_tools(
   while let Some(change) = resting.take_stall() {
     if let Some(stall) = told.stall.as_deref_mut() {
       stall.heard(&ground.db, ground.vars(), &change).await;
+    }
+  }
+
+  while let Some(one) = resting.take_failing() {
+    let counts = one.log.counts.unwrap_or_default();
+    let lines = crate::door::turn::resting_lines(&one.log.lines);
+    let words = fill_marks(
+      &TOOL_CLOCK.round.failing_words,
+      &[
+        ("command", &one.command),
+        ("minutes", &one.minutes.max(1).to_string()),
+        ("failed", &counts.failed.to_string()),
+        ("passed", &counts.passed.to_string()),
+        ("log", &one.log.path),
+        ("lines", &lines),
+      ],
+    );
+
+    if let Some(failing) = told.failing.as_deref_mut() {
+      failing.heard(&ground.db, ground.vars(), &one).await;
+    }
+
+    let line = format!("{}: its background run was told as failing", turn.run);
+
+    println!("{line}");
+    told.log.write(&ground.db, Line::note(&line)).await;
+
+    if takes_words_mid_turn(told.provider)
+      && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
+    {
+      let _ = herdr.call("agent.prompt", json!({ "target": target, "text": words }), None).await;
     }
   }
 }

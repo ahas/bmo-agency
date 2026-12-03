@@ -1762,12 +1762,24 @@ and a turn picked up across a restart.
   goes, and that record, read beside the turn's on the same looks, is what says the round has moved. A place
   standing on a node runs its commands there, out of this machine's process tree: nothing of them is read here,
   and nothing is asked about.
+- **Which log it is told by.** The file a program keeps for a background task is rarely what its run writes: a
+  runner put under the testbed writes a log of its own and leaves the task's file with the few bytes its wrapper
+  echoed. So the reading takes the file the command's own tree holds open for writing that holds the most, which is
+  the log a person has to open to judge the run, and falls back to the task's file where the tree writes no regular
+  file. Of that log it keeps the moment it was last seen growing, its last lines and what the runner counted. The
+  counts are read off the summary lines the lab's own runners print: Cargo's `test result:` line of a test target,
+  Bun's and Node's `N pass` and `N fail`, and the testbed's suite line `N files: N ok, N failed`. A log holds the
+  lines of the runners it wrapped beside its own, so the counts are summed over one shape alone, the one whose last
+  line stands furthest down, which is the runner the log ends under. Where a log holds no line of any of these
+  shapes nothing is said of counts: a run that prints none is no run with nothing failing.
 - **A command gone silent and idle is asked about as a call is.** Past the call's minimum, a command whose output
   has not grown for the silent window and whose tree burned under the idle share of one processor across it opens
   the same overtime ask on its orderer, kept, answered and re-asked the same way (「A clock asks, it never
   cuts」). The ask names it as the background command its resting turn waits on, and carries the same facts: the
   command, how long it has run, how long it has stood silent and idle, what its last lines say, the share of one
-  processor it burned, and the job's own work it waits on where it waits on any.
+  processor it burned, and the job's own work it waits on where it waits on any. Where the command's output reaches
+  a log of its own, the ask names that log, the moment it last grew and what the runner counted: whether the run is
+  answering anything is what the supervisor weighs, and silence alone says nothing of it.
 - **A command at rest is never cut by the clock.** A call the turn works is stopped when its tree burns no
   processor time, begins no process and writes no output for its stall; nothing at rest is stopped so. Only a cut
   on its ask reaches a resting command: its processes are signalled, and words go into the resting program — which
@@ -1787,10 +1799,21 @@ and a turn picked up across a restart.
   reads keep the round's last progress as one moment — a line of the record the model wrote, the command's own
   output grown with a new last line, its tree burning over the idle share, and the file of the job's own work it
   waits on grown or the process writing it burning — and a round standing past the span is told once to its
-  item's orderer as `job-stalled`, carrying each command it waits on with its last lines. It is a notice, never a
-  cut. A stall the turn's own clock told before the rest began is not told twice: the rest takes up that telling,
-  and the first progress after it lets the notice go. Where a command of the round stands under an ask, a keep or
+  item's orderer as `job-stalled`, carrying each command it waits on with how long it has run and what its own log
+  holds, or with its last output lines where none of it could be read. It is a notice, never a cut. A stall the
+  turn's own clock told before the rest began is not told twice: the rest takes up that telling, and the first
+  progress after it lets the notice go. Where a command of the round stands under an ask, a keep or
   a wait on the job's own question, the supervisor already holds that wait, so no stall is told.
+- **A run whose own log keeps failing is told before it ends.** A job resting on a run that counts failures is no
+  stalled round and never looks one: its log grows, its tree burns processor time, and every reading above calls
+  such a round healthy while it prints nothing but failures. So what the log counts is weighed as a fact of its own.
+  Once a command's log reports failures its orderer is told so as `job-run-failing`, kept while that turn stands and
+  let go as it ends: the job, its item and its worker, the command and how long it has run, which log says so and
+  when it last grew, its last lines and how many passed and failed. The resting program is put the same facts with
+  the ask to open that log, judge whether the run can still tell it anything, and stop it where it cannot. Neither
+  the notice nor the words ends the run: the orderer's word, or the program's own, does. One command is told once
+  over a turn however far its failures go on growing, and two commands of one job are told apart because the
+  notice's kind carries the task beside its item.
 - **Its ask is closed as ended** once the command's notice comes, once the round is over, or once the turn ends,
   so no orderer is left holding a question about work that finished.
 - **The lines are kept.** A command first read at rest writes its start line with its pid, its age as the record
@@ -4319,6 +4342,7 @@ view and a person's room may not mend it alone.
 | A job standing `starting` past the starting span (「A job that stays starting is told once more」) | the orderer | instruction, from the minute pass, once a job | `job-starting-long:<item>`, `job-starting-long:#<item>` |
 | A job's turn that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the turn's own watch, told once a stall and kept until the turn makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |
 | A job's program resting on a background task's notice that never went into a turn of its own, woken with agency's own words, and the same job's session ended for writing nothing after that wake (「What a round owes, read off the record」) | the orderer | instruction, from the turn's own watch, told at the wake and again at the end of the silence past it, kept until the turn ends | `job-woken:<item>`, `job-woken:#<item>` |
+| A background command a job's round rests on whose own log keeps reporting failures while the run goes (「A command the round rests on is held to the same clock」) | the orderer | instruction, from the rest's own watch, told once a command and kept until the turn ends | `job-run-failing:<item>:<task>`, `job-run-failing:#<item>` |
 | A job's report awaiting the one check of its review (`docs/job-review.md`, 「The checks」) | the orderer | instruction, as the report, the answer or the owner's word comes, standing until the orderer moves | `job-review:<item>`, `job-review:#<item>` |
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
 | A job's end, however it came | the orderer | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |

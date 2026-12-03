@@ -132,8 +132,17 @@ starting_unsaid = "it names nothing it waits for, so its launch may have stalled
 # `stalled_no_lines` stands for the lines of a call that has written none.
 stalled_order = "The job {job} of item #{item} on {worker} is still working but has made no progress for {minutes} minutes, since {since}. It waits on:\n{waiting}"
 stalled_call = "the tool call {tool}, its last lines:\n{lines}"
+# One command a resting round waits on, as the stall notice says it: `{tool}`, `{minutes}`, `{log}`, `{grew}`,
+# `{counts}` (`resting_counts` where the runner prints counts, nothing where it does not) and `{lines}`.
+stalled_resting_no_log = "the background command {tool}, running {minutes} minutes, with no log of its own to read"
+stalled_resting_call = "the background command {tool}, running {minutes} minutes, its log {log} last written {grew}{counts}, its last lines:\n{lines}"
+resting_counts = ", where the runner counted them: {passed} passed, {failed} failed"
 stalled_no_call = "no tool call: the model's own turn has written nothing new"
 stalled_no_lines = "(nothing written)"
+# The background run a resting job waits on keeps failing while it goes, told to its orderer before that run
+# ends: `{job}`, `{item}`, `{worker}`, `{command}`, `{minutes}`, `{failed}`, `{passed}`, `{log}`, `{grew}` and
+# `{lines}`, each read off what the run's own log says.
+failing_order = "The job {job} of item #{item} on {worker} rests on its background command {command}, which has run {minutes} minutes and whose own log already counts {failed} failed and {passed} passed. Its log is {log}, last written {grew}. Its last lines:\n{lines}\nThe run has not ended and the job is not stopped: what grows there may be nothing but failures. Open that log, see whether the failures share one cause and whether what the run waits for can still come, then let it go on, say a word to the job about what is wrong, or stop the run."
 # A job's program resting on a background task's notice that never went into a turn of its own, woken with
 # agency's own words: `{job}`, `{item}`, `{worker}`, `{minutes}` how long it rested, `{owed}` the turns its
 # record owes beside the one its program was in, and `{queued}` the entries standing in its queue.

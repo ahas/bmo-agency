@@ -14,7 +14,7 @@ use std::time::Duration;
 use chrono::TimeZone as _;
 use policy::fill_marks;
 use policy::run_clock::RUN_CLOCK;
-use policy::tool_clock::TOOL_CLOCK;
+use policy::tool_clock::{SilentCallClock, TOOL_CLOCK};
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde::Serialize;
 use serde_json::json;
@@ -583,6 +583,27 @@ pub struct CallAsks {
   waited: BTreeMap<String, (i64, i64)>,
 }
 
+// What an ask on a command the round rests on adds of that command's own log: which file holds the run, when it
+// was last seen growing and what the runner counted, which is what the supervisor weighs before it keeps or cuts.
+// Nothing where the command's tree writes no log, and none for a call the turn works, which has no log of its own.
+fn log_of(call: &SilentCall, silent: &SilentCallClock) -> String {
+  let Some(log) = call.log.as_ref() else {
+    return String::new();
+  };
+  let counts = match log.counts {
+    Some(counts) => fill_marks(
+      &silent.ask_counts,
+      &[("passed", &counts.passed.to_string()), ("failed", &counts.failed.to_string())],
+    ),
+    None => String::new(),
+  };
+
+  fill_marks(
+    &silent.ask_log,
+    &[("log", &log.path), ("grew", &clock_time(log.grew_at)), ("counts", &counts)],
+  )
+}
+
 impl CallAsks {
   pub fn new(turn: &str, agent: &str, job: i64, questions: Option<JobService>) -> Self {
     Self {
@@ -655,6 +676,7 @@ impl CallAsks {
       ("cpu", format!("{:.1}", call.cpu_percent)),
       ("minutes", ((now - call.quiet_since) / MINUTE_MS).max(1).to_string()),
       ("awaited", awaited.clone().unwrap_or_default()),
+      ("log", log_of(call, silent)),
     ];
     let marks: Vec<(&str, &str)> = marks.iter().map(|(mark, value)| (*mark, value.as_str())).collect();
     // The call is named as the kind of call it is: a command the program left running in its own background and

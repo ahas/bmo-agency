@@ -21,8 +21,8 @@ use agency_server::door::looks::GoneConfirm;
 use agency_server::door::stall::{Progress, StallChange, StallClock};
 use agency_server::door::stand::Interrupt;
 use agency_server::door::tool_clock::{
-  BackgroundCall, BackgroundClock, CallVerdict, ClockNote, NoQuestion, Owns, QuestionWait, RestCall,
-  RestClock, SilentCall, SilentClock, ToolClock, WaitedWork, Watch as ToolWatch, end_processes,
+  BackgroundCall, BackgroundClock, CallVerdict, ClockNote, Counts, NoQuestion, Owns, QuestionWait,
+  RestCall, RestClock, SilentCall, SilentClock, ToolClock, WaitedWork, Watch as ToolWatch, end_processes,
   task_processes,
 };
 use agency_server::door::turn::{Ending, Seat, Timings, Turn, Watch};
@@ -2034,6 +2034,136 @@ async fn a_resting_round_that_stands_still_is_told_as_stalled_once_and_let_go_wh
   }
 
   assert_eq!(resumed, Some(StallChange::Resumed), "the round's move after its stall");
+}
+
+/// What the run's own log says is read off the summary lines the lab's runners print, over one shape alone: a
+/// suite log holds the lines of the runners it wrapped beside its own, and the runner the log ends under is the
+/// one whose counts stand. Where a log prints none of these shapes nothing is said of counts, which is no claim
+/// that nothing failed.
+#[test]
+fn the_counts_of_a_run_are_read_off_the_summary_lines_of_its_own_runner() {
+  use agency_server::door::tool_clock::runlog::counts_in;
+
+  let cargo = [
+    "running 2228 tests".to_owned(),
+    "test result: ok. 2228 passed; 0 failed; 0 ignored".to_owned(),
+  ];
+  assert_eq!(
+    counts_in(&cargo),
+    Some(Counts {
+      passed: 2228,
+      failed: 0
+    })
+  );
+
+  // One workspace run prints a line per test target: the counts add up over them.
+  let workspace = [
+    "test result: ok. 122 passed; 0 failed; 0 ignored".to_owned(),
+    "test result: FAILED. 12 passed; 1 failed; 0 ignored".to_owned(),
+  ];
+  assert_eq!(
+    counts_in(&workspace),
+    Some(Counts {
+      passed: 134,
+      failed: 1
+    })
+  );
+
+  let bun = ["3 files".to_owned(), "41 pass".to_owned(), "1 fail".to_owned()];
+  assert_eq!(
+    counts_in(&bun),
+    Some(Counts {
+      passed: 41,
+      failed: 1
+    })
+  );
+
+  let suite = ["95 files: 95 ok, 0 failed".to_owned()];
+  assert_eq!(
+    counts_in(&suite),
+    Some(Counts {
+      passed: 95,
+      failed: 0
+    })
+  );
+
+  // A suite log wrapping a bun run: the shape whose last line stands furthest down is the one the log ends under.
+  let wrapped = ["41 pass".to_owned(), "1 fail".to_owned(), "95 files: 95 ok, 0 failed".to_owned()];
+  assert_eq!(
+    counts_in(&wrapped),
+    Some(Counts {
+      passed: 95,
+      failed: 0
+    })
+  );
+
+  let plain = ["Compiling agency v0.1".to_owned(), "Finished in 4.2s".to_owned()];
+  assert_eq!(counts_in(&plain), None, "a runner printing no counts is not one with nothing failing");
+}
+
+/// A command the round rests on is told by the log its output really reaches rather than the file its program
+/// kept for the task: a runner writes a log of its own, and what it counted is what says the run is only failing.
+/// Such a command is handed over once over the rest, before its run ends, since a round resting on it is no
+/// stalled round and nothing else reads its counts.
+#[tokio::test]
+async fn a_resting_command_whose_own_log_keeps_failing_is_handed_once_with_that_log() {
+  let dir = tempfile::tempdir().unwrap();
+  let log = dir.path().join("cargo-run.log");
+  let script = format!(
+    "exec 3>{}; printf 'test result: FAILED. 122 passed; 1 failed; 0 ignored\\n' >&3; sleep 1000",
+    log.display()
+  );
+  let program = with_tasks(dir.path(), &[("bfail", &script)]);
+  let began = agency_server::now_ms();
+  let calls = [rested("bfail", "bmo-testbed cargo test --workspace", began)];
+  let mut resting = resting(i64::MAX / 4, i64::MAX / 4);
+  let mut handed = None;
+  let mut now = began;
+
+  for _ in 0..60 {
+    resting.look("job-42", program.pid, &calls, now).await;
+
+    if let Some(one) = resting.take_failing() {
+      handed = Some(one);
+
+      break;
+    }
+
+    now += 100;
+  }
+
+  let one = handed.expect("a run whose own log counts failures is handed over before it ends");
+
+  assert_eq!(one.task, "bfail", "named by the task the program runs it under");
+  assert!(
+    one.log.path.ends_with("cargo-run.log"),
+    "the runner's own log, not the task's file: {:?}",
+    one.log.path
+  );
+  assert_eq!(
+    one.log.counts,
+    Some(Counts {
+      passed: 122,
+      failed: 1
+    })
+  );
+  assert!(
+    one.log.lines.iter().any(|line| line.contains("1 failed")),
+    "its last lines: {:?}",
+    one.log.lines
+  );
+
+  // Handed once over the rest, however far the run goes on failing.
+  for _ in 0..10 {
+    now += 100;
+    resting.look("job-42", program.pid, &calls, now).await;
+
+    assert!(resting.take_failing().is_none(), "the same command is handed over once");
+  }
+
+  let gone = resting.take_silent().is_none();
+
+  assert!(gone, "a run whose log grows is not silent, and is asked about by nobody");
 }
 
 /// A cut on the ask is the only thing that ends a resting command: its processes are stopped, the words for the

@@ -1,9 +1,11 @@
 //! A job's turn that makes no progress told to its item's orderer (docs/agent-control.md, 「A run's tool calls are
 //! held to a clock」): one instruction a stall, naming the job, the item, how long, and what it waits on with its
 //! last lines; none owed twice while one stands for the item; withdrawn once the turn moves, and told again for
-//! the next stall.
+//! the next stall. A command the round rests on is named by its age and by the log its output really reaches,
+//! which is what its reader has to look at.
 
-use agency_server::door::stall::{StallChange, Stalled, Waits};
+use agency_server::door::stall::{RestingWait, StallChange, Stalled, Waits};
+use agency_server::door::tool_clock::{Counts, LogRead};
 use agency_server::job_stall::{JobStall, tell, withdraw};
 use serde_json::json;
 
@@ -25,6 +27,7 @@ fn clip_step() -> Vec<Waits> {
   vec![Waits {
     tool: "Bash until rg -q '^exit ' /tmp/run-clip.txt; do sleep 30; done".to_owned(),
     lines: vec!["every card it may use is taken; asking again every minute".to_owned()],
+    resting: None,
   }]
 }
 
@@ -75,6 +78,72 @@ async fn a_stalled_job_is_told_once_withdrawn_as_it_moves_and_told_again_as_it_s
     "a stall with no call running says the model's turn stands: {}",
     told[1]["said"]["order"]
   );
+}
+
+/// A round resting on a command of its own is told with what its reader has to check: how long the command has
+/// run, the log its output really reaches, when that last grew, its last lines and what the runner counted. Where
+/// its tree writes no log the notice says so and claims nothing about counts.
+#[tokio::test]
+async fn a_round_at_rest_is_told_with_the_log_its_command_really_writes() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+  let member = json!({ "id": 911, "itemId": 54, "workerName": "w1", "roomId": null, "state": "running" });
+
+  peers.lock().unwrap().items.insert(54, item(54, "leased", json!({ "scope": "-540" })));
+
+  let running = Waits {
+    tool: "bmo-testbed cargo test --workspace".to_owned(),
+    lines: vec![],
+    resting: Some(RestingWait {
+      minutes: 26,
+      log: Some(LogRead {
+        path: "/tmp/runs/cargo-908572.log".to_owned(),
+        grew_at: SINCE,
+        lines: vec!["test result: FAILED. 122 passed; 1 failed".to_owned()],
+        counts: Some(Counts {
+          passed: 122,
+          failed: 1,
+        }),
+      }),
+    }),
+  };
+
+  tell(scratch.db(), &vars, &member, &stall(20, vec![running])).await;
+
+  let told = peers.lock().unwrap().instructed();
+  let order = told[0]["said"]["order"].as_str().unwrap();
+
+  for said in [
+    "the background command bmo-testbed cargo test --workspace",
+    "running 26 minutes",
+    "its log /tmp/runs/cargo-908572.log last written",
+    "122 passed, 1 failed",
+    "test result: FAILED. 122 passed; 1 failed",
+  ] {
+    assert!(order.contains(said), "{said:?} in {order}");
+  }
+
+  // The same command where its tree writes no log of its own: its age is all the notice can tell of it.
+  let bare = Waits {
+    tool: "bmo wait log /tmp/never-printed.log --for READY".to_owned(),
+    lines: vec![],
+    resting: Some(RestingWait {
+      minutes: 12,
+      log: None,
+    }),
+  };
+  let other = json!({ "id": 912, "itemId": 55, "workerName": "w1", "roomId": null, "state": "running" });
+
+  peers.lock().unwrap().items.insert(55, item(55, "leased", json!({ "scope": "-550" })));
+
+  tell(scratch.db(), &vars, &other, &stall(20, vec![bare])).await;
+
+  let told = peers.lock().unwrap().instructed();
+  let order = told[1]["said"]["order"].as_str().unwrap();
+
+  assert!(order.contains("running 12 minutes"), "its age stands: {order}");
+  assert!(order.contains("with no log of its own to read"), "and nothing else of it: {order}");
+  assert!(!order.contains("passed"), "no counts are claimed where none were read: {order}");
 }
 
 #[tokio::test]

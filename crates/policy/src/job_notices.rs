@@ -162,6 +162,15 @@ pub struct JobNotices {
   pub stalled_no_call: String,
   /// The last lines a stalled call is told with where it has written none.
   pub stalled_no_lines: String,
+  /// One command a resting round waits on: `{tool}`, `{minutes}`, `{log}`, `{grew}`, `{counts}` and `{lines}`.
+  pub stalled_resting_call: String,
+  /// One such command where no log of its own could be read: `{tool}` and `{minutes}`.
+  pub stalled_resting_no_log: String,
+  /// The counts of a resting command's run, as the stall notice carries them: `{passed}` and `{failed}`.
+  pub resting_counts: String,
+  /// The notice of a resting job whose background run keeps failing while it goes: `{job}`, `{item}`,
+  /// `{worker}`, `{command}`, `{minutes}`, `{failed}`, `{passed}`, `{log}`, `{grew}` and `{lines}`.
+  pub failing_order: String,
   /// A job's program resting on a background task's notice that never went into a turn of its own, woken with
   /// agency's own words: `{job}`, `{item}`, `{worker}`, `{minutes}`, `{owed}` and `{queued}`.
   pub woken_order: String,

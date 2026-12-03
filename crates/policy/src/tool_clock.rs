@@ -65,11 +65,11 @@ pub struct SilentCallClock {
   pub awaited_question: String,
   /// The last activity an ask names for a call that has written nothing.
   pub nothing_written: String,
-  /// What an ask says of a command the program left running in its own background and its round rests on;
-  /// the marks of `what`.
+  /// What an ask says of a command the program left running in its own background and its round rests on; the
+  /// marks of `what` and `{log}`, what its own log says.
   pub what_background: String,
   /// What such an ask says where the command's silence counts from the job's own work it waited on; the marks
-  /// of `what`, and `{awaited}`.
+  /// of `what`, `{awaited}` and `{log}`.
   pub what_background_awaited: String,
   /// The words put into the working turn when the supervisor cuts such a call; `{tool}`, `{seconds}` and
   /// `{why}` are filled.
@@ -77,6 +77,11 @@ pub struct SilentCallClock {
   /// The words put into a program resting on the background command its round waits on when the supervisor
   /// cuts that command; `{tool}`, `{seconds}` and `{why}` are filled.
   pub cut_background: String,
+  /// What an ask about a resting command adds of the log its output really reaches; `{log}`, `{grew}` and
+  /// `{counts}` are filled.
+  pub ask_log: String,
+  /// The counts a resting command's log line carries; `{passed}` and `{failed}` are filled.
+  pub ask_counts: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,6 +110,9 @@ pub struct RoundClock {
   pub woke: String,
   /// What the run log says where the session was ended for not answering them; the marks of `woke`.
   pub killed: String,
+  /// The words put into a program resting on a background command whose log keeps reporting failures;
+  /// `{command}`, `{minutes}`, `{failed}`, `{passed}`, `{log}` and `{lines}` are filled.
+  pub failing_words: String,
 }
 
 /// A job's turn that has made no progress for its span is told to its item's orderer, never cut

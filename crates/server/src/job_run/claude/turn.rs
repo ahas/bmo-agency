@@ -36,8 +36,9 @@ use crate::door::confirm::{Asking, Confirmation};
 use crate::door::execution::{cancelled, execution_root};
 use crate::door::record::Reply;
 use crate::door::stall::{CallRun, StallChange};
-use crate::door::tool_clock::{CallVerdict, ClockNote, SilentCall, ToolClock};
+use crate::door::tool_clock::{CallVerdict, ClockNote, FailingCommand, SilentCall, ToolClock};
 use crate::door::turn::{Ending, Overrun, Overtime, RoundStanding, Turn, Watch, put};
+use crate::job_run_failing::JobFailing;
 use crate::job_stall::JobStall;
 use crate::job_wake::JobWake;
 use crate::keepalive::logins;
@@ -829,6 +830,7 @@ impl Attempting<'_, '_> {
         .map(|job| CallAsks::new(&work.name, worker, job.job, JobService::of(ground.vars()))),
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
       wake: self.asked.job.map(|job| JobWake::new(job.job)),
+      failing: self.asked.job.map(|job| JobFailing::new(job.job)),
     };
     let ending = apart::run(
       ground,
@@ -939,6 +941,7 @@ impl Attempting<'_, '_> {
         .map(|job| CallAsks::new(&work.name, agent, job.job, JobService::of(ground.vars()))),
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
       wake: self.asked.job.map(|job| JobWake::new(job.job)),
+      failing: self.asked.job.map(|job| JobFailing::new(job.job)),
     };
     let ending = apart::run(
       ground,
@@ -1088,6 +1091,7 @@ impl Attempting<'_, '_> {
         .map(|job| CallAsks::new(&work.name, worker, job.job, JobService::of(ground.vars()))),
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
       wake: self.asked.job.map(|job| JobWake::new(job.job)),
+      failing: self.asked.job.map(|job| JobFailing::new(job.job)),
     };
     let ending = put(ground, &turn, &mut watch).await.map_err(Failure::error)?;
     let settled = match ending {
@@ -1184,6 +1188,8 @@ struct WorkWatch<'w> {
   /// What is told of a background task's notice that never went into a turn: the wake, and the silence
   /// past it.
   wake: Option<JobWake>,
+  /// What is told of a background command the round rests on whose own log keeps failing while it goes.
+  failing: Option<JobFailing>,
 }
 
 impl Watch for WorkWatch<'_> {
@@ -1231,6 +1237,10 @@ impl Watch for WorkWatch<'_> {
       if let Some(wake) = self.wake.as_mut() {
         wake.ended(&self.ground.db, self.ground.vars()).await;
       }
+
+      if let Some(failing) = self.failing.as_mut() {
+        failing.ended(&self.ground.db, self.ground.vars()).await;
+      }
     }
   }
 
@@ -1252,6 +1262,14 @@ impl Watch for WorkWatch<'_> {
   async fn stalled(&mut self, change: &StallChange) {
     if let Some(stall) = self.stall.as_mut() {
       stall.heard(&self.ground.db, self.ground.vars(), change).await;
+    }
+  }
+
+  // A background command the job rests on whose own log keeps failing is told to its item's orderer before that
+  // run ends, and stands until the turn does.
+  async fn run_failing(&mut self, one: &FailingCommand) {
+    if let Some(failing) = self.failing.as_mut() {
+      failing.heard(&self.ground.db, self.ground.vars(), one).await;
     }
   }
 

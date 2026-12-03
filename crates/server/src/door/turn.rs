@@ -311,6 +311,12 @@ pub trait Watch {
     async {}
   }
 
+  /// A background command the round rests on whose own log keeps reporting failures while it goes, told before
+  /// that run has ended: the caller that tells anyone tells whoever ordered the work.
+  fn run_failing(&mut self, _one: &super::tool_clock::FailingCommand) -> impl Future<Output = ()> + Send {
+    async {}
+  }
+
   /// The alike-call run an earlier turn of the caller's job left, so the clock counts on from it across the
   /// job's turns and its restarts; none where the caller keeps no job.
   fn carried_calls(&self) -> impl Future<Output = Option<super::stall::CallRun>> + Send {
@@ -3324,8 +3330,9 @@ fn rest_shells(round: &[Value]) -> Vec<RestCall> {
 }
 
 // The round's background commands read once, and what came of it carried out: its lines to the log, each
-// command due for an ask handed to the caller's overtime policy, the verdict answered, and the round's stall
-// told to whoever the caller tells. A cut on an ask is the only thing here that ends a command, and the words
+// command due for an ask handed to the caller's overtime policy, the verdict answered, the round's stall told to
+// whoever the caller tells, and each command whose own log keeps failing told before its run ends. A cut on an
+// ask is the only thing here that ends a command, and the words
 // it gives go into the resting program, which takes words while its round waits (docs/agent-control.md,
 // 「Words for a running job」).
 async fn rest_watch<W: Watch>(
@@ -3384,6 +3391,48 @@ async fn rest_watch<W: Watch>(
 
   while let Some(change) = resting.take_stall() {
     door.watch.stalled(&change).await;
+  }
+
+  while let Some(one) = resting.take_failing() {
+    let counts = one.log.counts.unwrap_or_default();
+    let lines = resting_lines(&one.log.lines);
+    let words = fill_marks(
+      &TOOL_CLOCK.round.failing_words,
+      &[
+        ("command", &one.command),
+        ("minutes", &one.minutes.max(1).to_string()),
+        ("failed", &counts.failed.to_string()),
+        ("passed", &counts.passed.to_string()),
+        ("log", &one.log.path),
+        ("lines", &lines),
+      ],
+    );
+
+    door.watch.run_failing(&one).await;
+
+    // The command runs on: what the telling is there to stop is the program waiting it out in silence without
+    // ever reading what its own log says, so the words go into the resting round with the orderer told.
+    let said = match door.push_word(pane, from, &words).await {
+      Ok(_) => format!(
+        "{name}: its failing background run was told to its orderer, its words put into the program"
+      ),
+      Err(fault) => format!(
+        "{name}: the words on its failing background command did not go in: {}: {}",
+        fault.code, fault.message
+      ),
+    };
+
+    println!("{said}");
+    door.watch.note(&said).await;
+  }
+}
+
+/// What a resting command's log holds for the words and notices that carry it: its last lines, or the line
+/// saying nothing could be read of it.
+pub(crate) fn resting_lines(lines: &[String]) -> String {
+  match lines.is_empty() {
+    true => policy::job_notices::JOB_NOTICES.stalled_no_lines.clone(),
+    false => lines.join("\n"),
   }
 }
 

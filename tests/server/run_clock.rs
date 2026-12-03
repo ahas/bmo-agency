@@ -10,7 +10,7 @@ use std::time::Duration;
 use chrono::TimeZone as _;
 use serde_json::json;
 
-use agency_server::door::tool_clock::{CallVerdict, SilentCall, WaitedWork};
+use agency_server::door::tool_clock::{CallVerdict, Counts, LogRead, SilentCall, WaitedWork};
 use agency_server::door::turn::{Overrun, Overtime, Quiet, Watch};
 use agency_server::events::Bus;
 use agency_server::now_ms;
@@ -169,6 +169,7 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
     cpu_percent: 0.4,
     window_ms: 300_000,
     background: false,
+    log: None,
   };
 
   assert_eq!(asks.hear(db, &bus, &call).await, CallVerdict::Waiting);
@@ -276,6 +277,7 @@ async fn a_silent_call_is_not_asked_about_while_the_job_s_question_waits_and_is_
     cpu_percent: 0.1,
     window_ms: 300_000,
     background: false,
+    log: None,
   };
 
   // The item's own question still waits: the call waits on it, seen now, and nothing is asked.
@@ -390,6 +392,7 @@ async fn a_call_due_for_its_stall_is_found_waiting_on_the_job_s_question_and_hel
     cpu_percent: 0.1,
     window_ms: 300_000,
     background: false,
+    log: None,
   };
   let CallVerdict::Awaiting(seen) = asks.hear(db, &bus, &call).await else {
     panic!("the settled question still holds the call");
@@ -431,6 +434,15 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
     cpu_percent: 0.2,
     window_ms: 300_000,
     background: true,
+    log: Some(LogRead {
+      path: "/tmp/runs/cargo-908572.log".to_owned(),
+      grew_at: now - 600_000,
+      lines: vec!["test result: FAILED. 122 passed; 1 failed".to_owned()],
+      counts: Some(Counts {
+        passed: 122,
+        failed: 1,
+      }),
+    }),
   };
 
   assert_eq!(asks.hear(db, &bus, &call).await, CallVerdict::Waiting);
@@ -449,6 +461,14 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
     ask.what
   );
 
+  for said in ["its own log /tmp/runs/cargo-908572.log", "last grew at", "122 passed, 1 failed"] {
+    assert!(
+      ask.what.contains(said),
+      "the ask carries what its reader has to check: {said:?} in {}",
+      ask.what
+    );
+  }
+
   // A call the turn works is still named as one.
   let working = SilentCall {
     id: "toolu_working".to_owned(),
@@ -463,6 +483,11 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
   assert!(
     second.what.contains("the tool call") && !second.what.contains("background command"),
     "the working road's words stand as they were: {}",
+    second.what
+  );
+  assert!(
+    !second.what.contains("/tmp/runs/cargo-908572.log"),
+    "a call the turn works is told by no log: {}",
     second.what
   );
 }

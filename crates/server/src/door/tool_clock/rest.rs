@@ -18,13 +18,15 @@
 //! work in the background, that work's file grown or the process writing it burning. A wait on work that still
 //! moves is therefore left alone, exactly as a wait in the foreground is.
 
+use std::collections::{HashSet, VecDeque};
+
 use std::path::Path;
 
 use serde_json::{Value, json};
 
 use super::super::stall::{StallChange, StallClock};
 use super::{
-  Answered, Call, CallVerdict, ClockEvent, ClockNote, Progress, SilentCall, ToolClock, ToolUse,
+  Answered, Call, CallVerdict, ClockEvent, ClockNote, LogRead, Progress, SilentCall, ToolClock, ToolUse,
   awaited_work, holds_listener, idle_percent, made_progress, on_output, read_activity, scan, work_progress,
 };
 
@@ -58,6 +60,16 @@ impl RestCall {
   }
 }
 
+/// One command a resting round waits on whose own log keeps reporting failures, held for its telling before
+/// that run has ended: the task, the command, how long it has run, and what its log says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailingCommand {
+  pub task: String,
+  pub command: String,
+  pub minutes: i64,
+  pub log: LogRead,
+}
+
 /// The round's background commands, held to the call clock while its program rests on them. The ask, its
 /// verdict and the round's progress stand in the same reads a working turn's calls are kept by, so a command is
 /// asked about in the same words and a stall is told once in the same notice.
@@ -66,6 +78,10 @@ pub struct RestClock {
   // The working clock's own state, held for these commands alone: its call map, its silent queue, the asks to
   // close and the round's progress as one moment.
   watch: super::Watch,
+  // The commands whose failures have been told already, so one rest tells each of them once, and those waiting
+  // to be carried out.
+  told: HashSet<String>,
+  failing: VecDeque<FailingCommand>,
 }
 
 impl RestClock {
@@ -75,6 +91,8 @@ impl RestClock {
   pub fn taken_up(clock: ToolClock, stall: StallClock) -> Self {
     Self {
       watch: super::Watch::stalling(clock, Progress::taken_up(stall)),
+      told: HashSet::new(),
+      failing: VecDeque::new(),
     }
   }
 
@@ -176,6 +194,27 @@ impl RestClock {
         call.serves = holds_listener(&call.pids);
       }
 
+      // The log the command's output really reaches, read for what its reader has to check: which of the files
+      // its tree writes is the run's own log, when that grew, its last lines, and what the runner counted.
+      let (keep, chars) = (self.watch.progress.clock().lines, self.watch.progress.clock().chars);
+      let written = call.last_written.clone().or_else(|| call.outputs.keys().next().cloned());
+
+      call.log = call.log_watch.read(&call.pids, written.as_deref(), now, keep, chars);
+
+      // A run whose log keeps reporting failures is told before it ends, once over this rest. A job resting on
+      // it reads as a job making progress, since its log grows, and a reader looking only for growth would call
+      // such a run healthy.
+      let failed = call.log.as_ref().and_then(|log| log.counts).is_some_and(|counts| counts.failed > 0);
+
+      if failed && self.told.insert(handed.task.clone()) {
+        self.failing.push_back(FailingCommand {
+          task: handed.task.clone(),
+          command: handed.command.clone(),
+          minutes: (now - call.started_at).max(0) / 60_000,
+          log: call.log.clone().unwrap_or_default(),
+        });
+      }
+
       if !call.started_said {
         call.started_said = true;
         call.still_said_at = now;
@@ -193,6 +232,11 @@ impl RestClock {
   /// answer goes back through [`RestClock::answer`].
   pub fn take_silent(&mut self) -> Option<SilentCall> {
     self.watch.take_silent()
+  }
+
+  /// A command whose own log keeps reporting failures, once over this rest, to tell before its run ends.
+  pub fn take_failing(&mut self) -> Option<FailingCommand> {
+    self.failing.pop_front()
   }
 
   /// What became of the round's progress since this was last asked: a stall past the span, or a move after one.

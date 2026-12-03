@@ -2980,6 +2980,13 @@ service.
   nothing after that wake it is told again under the same kind, the program ended and the turn handed back as
   one that did not end. The instruction is withdrawn once the turn ends (`docs/agent-control.md`, 「What a round
   owes, read off the record」).
+- **A resting job whose background run keeps failing is told.** A running job whose round rests on a background
+  command, and whose own log reports failures while that run goes, is told to its item's orderer once a command
+  through the receiver's `POST /instructions`, under the kind `job-run-failing:<item>:<task>` and the event
+  `job-run-failing:#<item>`, naming the command, how long it has run, which log says so and when it last grew, its
+  last lines and what the runner counted; the resting program is put the same facts, while the run goes on until the
+  orderer or the job itself ends it. The instruction is withdrawn once the turn ends
+  (`docs/agent-control.md`, 「A command the round rests on is held to the same clock」).
 - **A job that will wait is written waiting.** `POST /jobs` judges, as it writes the job, the wait its first
   turn will begin with, and writes that wait as its `heldFor` in the same write, so the `201` answer, the
   `job.created` event and every read of the job carry it from the start: where no road of its walk answers,

@@ -44,6 +44,7 @@ fn waits() -> Vec<Waits> {
   vec![Waits {
     tool: "Bash until rg -q '^exit ' run.txt; do sleep 30; done".to_owned(),
     lines: vec!["every card it may use is taken; asking again every minute".to_owned()],
+    resting: None,
   }]
 }
 

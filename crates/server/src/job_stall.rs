@@ -10,7 +10,7 @@ use policy::job_notices::JOB_NOTICES;
 use sea_orm::DatabaseConnection;
 use serde_json::Value;
 
-use crate::door::stall::{StallChange, Stalled};
+use crate::door::stall::{StallChange, Stalled, Waits};
 use crate::job_notices::instruction;
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::Orderer;
@@ -29,19 +29,7 @@ pub fn stalled(member: &Value, stall: &Stalled, orderer: &Orderer) -> Value {
   let minutes = ((stall.at - stall.since) / 60_000).max(1);
   let waiting = match stall.waits.is_empty() {
     true => JOB_NOTICES.stalled_no_call.clone(),
-    false => stall
-      .waits
-      .iter()
-      .map(|waits| {
-        let lines = match waits.lines.is_empty() {
-          true => JOB_NOTICES.stalled_no_lines.clone(),
-          false => waits.lines.join("\n"),
-        };
-
-        fill_marks(&JOB_NOTICES.stalled_call, &[("tool", &waits.tool), ("lines", &lines)])
-      })
-      .collect::<Vec<_>>()
-      .join("\n"),
+    false => stall.waits.iter().map(waited).collect::<Vec<_>>().join("\n"),
   };
   let order = fill_marks(
     &JOB_NOTICES.stalled_order,
@@ -61,6 +49,58 @@ pub fn stalled(member: &Value, stall: &Stalled, orderer: &Orderer) -> Value {
     orderer,
     format!("The job of item #{item} has made no progress for {minutes} minutes"),
     order,
+  )
+}
+
+// The lines a thing the turn waits on is told with, or the line saying it has written none.
+fn shown(lines: &[String]) -> String {
+  match lines.is_empty() {
+    true => JOB_NOTICES.stalled_no_lines.clone(),
+    false => lines.join("\n"),
+  }
+}
+
+// One thing a stalled turn waits on, as its notice says it: a call the turn works, told by its last output lines,
+// and a command its round rests on, told by how long it has run and by the log its output really reaches. The file
+// a program keeps for a background task holds what its wrapper echoed and not the run's answers, so a resting
+// command is told by its own log: its path, when it last grew, its last lines and what the runner counted, which is
+// what its reader has to look at to tell a run that is working from one that only keeps failing
+// (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
+fn waited(waits: &Waits) -> String {
+  let Some(resting) = waits.resting.as_ref() else {
+    return fill_marks(
+      &JOB_NOTICES.stalled_call,
+      &[("tool", &waits.tool), ("lines", &shown(&waits.lines))],
+    );
+  };
+  let Some(log) = resting.log.as_ref() else {
+    return fill_marks(
+      &JOB_NOTICES.stalled_resting_no_log,
+      &[("tool", &waits.tool), ("minutes", &resting.minutes.max(1).to_string())],
+    );
+  };
+  let lines = match log.lines.is_empty() {
+    true => shown(&waits.lines),
+    false => shown(&log.lines),
+  };
+  let counts = match log.counts {
+    Some(counts) => fill_marks(
+      &JOB_NOTICES.resting_counts,
+      &[("passed", &counts.passed.to_string()), ("failed", &counts.failed.to_string())],
+    ),
+    None => String::new(),
+  };
+
+  fill_marks(
+    &JOB_NOTICES.stalled_resting_call,
+    &[
+      ("tool", &waits.tool),
+      ("minutes", &resting.minutes.max(1).to_string()),
+      ("log", &log.path),
+      ("grew", &crate::run_clock::clock_time(log.grew_at)),
+      ("counts", &counts),
+      ("lines", &lines),
+    ],
   )
 }
 

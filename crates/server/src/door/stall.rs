@@ -54,6 +54,16 @@ impl StallClock {
 pub struct Waits {
   pub tool: String,
   pub lines: Vec<String>,
+  /// What the resting round's watch knows of a command the round waits on, none for a call the turn works.
+  pub resting: Option<RestingWait>,
+}
+
+/// A command a resting round waits on, as its reader must check it: how long it has run, and the log its output
+/// really reaches with the moment that grew, its last lines and what the runner counted (`LogRead`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestingWait {
+  pub minutes: i64,
+  pub log: Option<super::tool_clock::runlog::LogRead>,
 }
 
 /// A turn that has made no progress since `since`, told at `at`, and the calls it waits on, none where the
