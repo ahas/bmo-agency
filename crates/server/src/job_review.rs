@@ -1468,9 +1468,27 @@ async fn bundle_of(
   })
 }
 
+/// The key a report entry's commit for one repository stands under. An entry's labels are the job service's
+/// metadata of strings, which refuses any other value, so what the review holds per repository takes a key of its
+/// own rather than a structure (docs/job-review.md, 「The record」).
+const HEAD_LABEL: &str = "head.";
+
+fn head_key(repository: &str) -> String {
+  format!("{HEAD_LABEL}{repository}")
+}
+
+/// Writes where each checkout stood as one string label per repository.
+fn tell_heads(labels: &mut Value, heads: BTreeMap<String, String>) {
+  let held = labels.as_object_mut().expect("the review writes its labels as an object");
+
+  for (repository, head) in heads {
+    held.insert(head_key(&repository), Value::String(head));
+  }
+}
+
 // The commit a report entry holds for one repository: where its checkout stood as that report was written.
 fn head_of(entry: &Value, repository: &str) -> Option<String> {
-  entry["labels"]["heads"][repository].as_str().map(str::to_owned)
+  entry["labels"][head_key(repository)].as_str().map(str::to_owned)
 }
 
 // The commits a step added: those between where its repository stood at the report before it and where its own
@@ -1521,9 +1539,7 @@ async fn ran_on_labels(db: &DatabaseConnection, id: i64, standing: &Standing) ->
   let mut labels = json!({ "ran_on": "whole" });
   let heads = held_heads(db, id, standing).await;
 
-  if !heads.is_empty() {
-    labels["heads"] = json!(heads);
-  }
+  tell_heads(&mut labels, heads);
 
   labels
 }
@@ -1791,9 +1807,7 @@ pub async fn reported(
   let mut labels = json!({});
   let heads = held_heads(db, id, &standing).await;
 
-  if !heads.is_empty() {
-    labels["heads"] = json!(heads);
-  }
+  tell_heads(&mut labels, heads);
 
   entry(
     ground.vars(),
@@ -2136,7 +2150,8 @@ async fn acted(
         let mut labels = json!({ "check": check });
 
         if !settled.is_empty() {
-          labels["bundle"] = json!(settled);
+          let numbers: Vec<String> = settled.iter().map(i64::to_string).collect();
+          labels["bundle"] = json!(numbers.join(","));
         }
 
         let told = standing.clone();

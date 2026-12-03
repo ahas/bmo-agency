@@ -3207,7 +3207,7 @@ async fn a_plan_whose_steps_are_all_examined_is_examined_one_report_at_a_time() 
       .find(|entry| entry["kind"] == json!("pass"))
       .expect("a pass");
 
-    assert_eq!(passed["labels"]["bundle"], json!([1]), "the verdict names what it settled: {passed}");
+    assert_eq!(passed["labels"]["bundle"], json!("1"), "the verdict names what it settled: {passed}");
   }
 
   until_state(port, 73, "stopped").await;
@@ -3537,7 +3537,7 @@ async fn a_step_sent_back_from_behind_the_bundle_is_told_and_settled_with_it() {
 
     assert_eq!(
       passed["labels"]["bundle"],
-      json!([1, 2]),
+      json!("1,2"),
       "the verdict settles the sent-back step too: {passed}"
     );
   }
@@ -3618,6 +3618,72 @@ async fn a_step_is_told_with_the_commits_its_own_report_added() {
   turn_marks::ended(agent, "run-c0");
 }
 
+// The job service reads an entry's labels as metadata of strings and refuses a body whose value is anything else,
+// so a report entry holds the commit of each checkout the job holds under that repository's own key, and a verdict
+// lets its bundle go numbered in one string. An entry that was refused leaves the move it records with no record at
+// all, which is what the bundle and the count of sendings back are read from (docs/job-review.md, 「The record」).
+#[tokio::test]
+async fn the_record_holds_every_label_as_one_string() {
+  use crate::support::git::{at, git};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "labelling-bundle-chat-agent";
+  let worker = "worker-q7";
+
+  carrying(agent, "run-c3");
+  running_over(
+    &peers,
+    121,
+    worker,
+    &[("Cut the guard", true, worker), ("Verify the guard", true, worker)],
+  );
+  running(&scratch, worker, 82, 121, &["Cut the guard", "Verify the guard"]).await;
+  checkout_of(&scratch, home.path(), worker, true, false).await;
+  let head = git(&["-C", &at(&home.path().join(worker)), "rev-parse", "HEAD"]);
+
+  agency_server::job_review::reported(&ground, 82, "The guard is cut to size.", None, true).await;
+
+  let told = {
+    let held = peers.lock().unwrap();
+
+    held.reviews[&121]
+      .iter()
+      .rev()
+      .find(|entry| entry["kind"] == json!("report"))
+      .expect("the report stands on the record")
+      .clone()
+  };
+
+  assert_eq!(told["labels"][format!("head.{worker}")], head, "its commit under its own key: {told}");
+
+  let (status, member) = review(port, agent, 82, "pass", Some("The step holds.")).await;
+
+  assert_eq!(status, 200, "{member}");
+
+  let passed = {
+    let held = peers.lock().unwrap();
+
+    held.reviews[&121]
+      .iter()
+      .rev()
+      .find(|entry| entry["kind"] == json!("pass"))
+      .expect("the pass stands on the record")
+      .clone()
+  };
+
+  assert_eq!(
+    passed["labels"]["bundle"],
+    json!("1"),
+    "the steps one verdict let go, in one string: {passed}"
+  );
+
+  until_state(port, 82, "stopped").await;
+  turn_marks::ended(agent, "run-c3");
+}
+
 // One entry of the item's review: a pass that settled a step, and a report written where the job's checkouts stood.
 fn passed_at(item: i64, job: i64, stage: i64) -> Value {
   json!({
@@ -3643,7 +3709,7 @@ fn reported_with(item: i64, job: i64, words: &str, stage: i64, head: &str) -> Va
     "ref": format!("job:{job}"),
     "stage": stage,
     "round": 1,
-    "labels": json!({ "heads": { "worker-n9": head } }),
+    "labels": json!({ "head.worker-n9": head }),
   })
 }
 

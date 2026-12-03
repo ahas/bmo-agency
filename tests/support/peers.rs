@@ -513,6 +513,19 @@ async fn answer(
         .trim_end_matches("/reviews")
         .parse()
         .unwrap_or_default();
+      // The job service reads an entry's labels as metadata of strings and refuses the whole body where a value
+      // is anything else, so the stand-in reads them the same way: a review writing a structure leaves the move
+      // it records with no entry at all, which only a stand-in as strict as the real service shows.
+      if let Some((key, _)) =
+        body["labels"].as_object().into_iter().flatten().find(|(_, value)| !value.is_string())
+      {
+        return (
+          StatusCode::BAD_REQUEST,
+          axum::Json(json!({ "code": "bad-request", "error": format!("labels.{key}: expected a string") })),
+        )
+          .into_response();
+      }
+
       let entries = held.reviews.entry(item).or_default();
       let entry = json!({
         "id": entries.len() as i64 + 1,

@@ -510,15 +510,20 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   the store refused leaves no entry and no task move behind, and the same verdict made again counts once —, its
   `ref` `job:<jobId>`, its stage the stage's number or none for the final report, and its round:
   - `opened` as the job is launched, naming the stages;
-  - `report` for each report, the worker's words whole, its label saying where a stage ran on to the next
-    unexamined and holding the commit each checkout the job held stood at as the report was written;
+  - `report` for each report, the worker's words whole; where a stage ran on to the next unexamined its label
+    `ran_on` says so, and where the job held checkouts the commit each one stood at as the report was written
+    stands under `head.<repository>`, one label per repository;
   - `question` and `answer` for each question and its answer;
   - `rejection` once under each step a verdict sends back, holding the words given for that step, so a step's own
     sendings back are read off the record;
-  - `pass` for each check passed, its label `check` naming it and its label `bundle` the numbers of the steps that
-    one verdict let go;
+  - `pass` for each check passed, its label `check` naming it and its label `bundle` the stages one verdict let
+    go, in the plan's order and divided by commas;
   - `escalation` and `ruling` for the work put to the owner and the owner's word;
   - `accepted` as the job's work is taken whole, before the job ends.
+- **A label's value is one string, and what the review holds per repository or per step is written under a key of
+  its own.** The job service keeps an entry's labels as the caller's metadata of strings (its `docs/api.md`,
+  「Reviews」) and refuses an entry whose label value is anything else, so a record entry carrying a structure
+  would leave the move it records with no entry at all.
 - **An entry that could not be written is said in the job's log** and stops nothing.
 - **The rejections are counted twice:** the job keeps its own, which the ceiling reads and one verdict raises
   once however many steps it names, and the item answers every rejection of its review, which the console shows as a
