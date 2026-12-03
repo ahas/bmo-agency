@@ -429,3 +429,45 @@ async fn a_word_in_another_language_is_kept_as_said_and_goes_into_the_turn_and_t
 
   assert_eq!(kept, [greek, later]);
 }
+
+// The supervisor that ordered a job's item says words to it whoever launched the job, and the seat that launched
+// it — ordering nothing — is refused beside every other supervisor (docs/agent-control.md, 「Words for a running
+// job」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_supervisor_that_ordered_the_item_says_to_a_job_its_seat_launched() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "ordered_by", "assignment_id",
+           "worker_name", "item_agent", "run_name", "session_id", "room_id", "state", "started_at", "prompt",
+           "notes_through")
+         VALUES (71, 8, 9, 'seat-01', 'orderer-sup', 10, 'worker', 'coder-01', 'job-71', 'worker@run:7', 5,
+           'running', $1, 'work', 0)"#,
+      vec![(now_ms() - 60_000).into()],
+    )
+    .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+  let said = |by: &'static str| {
+    let (port, token) = (port, token);
+
+    async move { post(port, token, "/jobs/71/words", json!({ "words": "mend it", "by": by })).await }
+  };
+
+  // Its orderer reaches it, though the ordered take launched the job on its own seat.
+  assert_eq!(said("orderer-sup").await.1["said"], json!("kept"));
+  // The seat that launched it ordered nothing, and so did another supervisor.
+  assert_eq!(said("seat-01").await.1["code"], json!("not-the-sender"));
+  assert_eq!(said("other-sup").await.1["code"], json!("not-the-sender"));
+  // The owner reaches every job.
+  assert_eq!(said("owner").await.1["said"], json!("kept"));
+
+  drop(server);
+}

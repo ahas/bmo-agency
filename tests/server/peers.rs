@@ -589,24 +589,24 @@ impl Recording {
   }
 }
 
-// A job's reference is read for its holder, the supervisor that launched it: an account's own `u<user>`, or
-// the owner's supervisor for the owner's jobs; a job naming no holder asks nothing.
+// A job's reference is read for the supervisor it works for, the one that ordered its item: an account's own
+// `u<user>`, or the owner's supervisor for the owner's jobs; a job working for nobody asks nothing. Whoever
+// launched the job is none of its business (docs/agent-control.md, 「Words for a running job」).
 #[tokio::test]
-async fn a_job_s_reference_is_read_for_the_supervisor_holding_it() {
+async fn a_job_s_reference_is_read_for_the_supervisor_that_ordered_its_item() {
   use agency_server::control::work::referenced;
 
   let gate = Recording::default();
   let instruction = json!({ "repository": "agency", "sentences": ["Name the supervisor."] });
+  let job = json!({ "holderName": "seat-01", "instruction": instruction });
 
-  for holder in ["u7", "bmo"] {
-    let job = json!({ "holderName": holder, "instruction": instruction });
-
-    assert_eq!(referenced(&gate, &job, "the prompt").await, "the prompt");
-    assert_eq!(gate.asked(), [holder]);
+  for orderer in ["u7", "bmo"] {
+    assert_eq!(referenced(&gate, orderer, &job, "the prompt").await, "the prompt");
+    assert_eq!(gate.asked(), [orderer]);
   }
 
-  referenced(&gate, &json!({ "holderName": "", "instruction": instruction }), "the prompt").await;
-  assert!(gate.asked().is_empty(), "no holder, no supervisor to read for");
+  referenced(&gate, "", &job, "the prompt").await;
+  assert!(gate.asked().is_empty(), "no supervisor to work for, none to read for");
 }
 
 /// A gate whose every reading comes back as the holders' sheet, writing down the lines each was asked over.
@@ -637,14 +637,15 @@ impl Sheet {
   }
 }
 
-// The sheet a holder left is one of the entries the reading attaches with no pick, so a job takes it onto
-// its first prompt even with no instruction to say lines: what attaches goes to a lineless turn too.
+// The sheet the supervisor a job works for left is one of the entries the reading attaches with no pick, so the
+// job takes it onto its first prompt even with no instruction to say lines: what attaches goes to a lineless
+// turn too.
 #[tokio::test]
-async fn a_job_takes_the_holders_sheet_even_with_no_instruction() {
+async fn a_job_takes_the_sheet_of_the_supervisor_it_works_for_even_with_no_instruction() {
   use agency_server::control::work::referenced;
 
   let gate = Sheet::default();
-  let prompt = referenced(&gate, &json!({ "holderName": "bmo" }), "the prompt").await;
+  let prompt = referenced(&gate, "bmo", &json!({}), "the prompt").await;
 
   assert!(prompt.starts_with("the prompt\n\n## Reference\n"), "{prompt}");
   assert!(prompt.contains("`holders/sheet.md` (memory)"), "{prompt}");
@@ -654,19 +655,19 @@ async fn a_job_takes_the_holders_sheet_even_with_no_instruction() {
   assert_eq!(asked, [Vec::<String>::new()], "asked with no line, and asked at all");
 }
 
-// The job's reading follows the two switches a chat round follows: off either, the launch asks the gate
-// nothing; a holder the store holds no settings for stands reading, and a job naming none asks nothing.
+// The job's reading follows the two switches a chat round follows, those of the supervisor it works for: off
+// either, the launch asks the gate nothing; one the store holds no settings for stands reading, and a job
+// working for nobody asks nothing.
 #[tokio::test]
-async fn the_job_reading_follows_the_holders_reference_and_brain_switches() {
+async fn the_job_reading_follows_the_reference_and_brain_switches_of_whom_it_works_for() {
   use crate::support::{grounds::ground_on, scratch::Scratch};
   use agency_server::control::work::reading_reaches;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(scratch.db().clone(), home.path());
-  let job = json!({ "holderName": "u9" });
 
-  assert!(reading_reaches(&ground, &job).await, "settings the store holds none of stand reading");
+  assert!(reading_reaches(&ground, "u9").await, "settings the store holds none of stand reading");
 
   for (reference, brain) in [(0, 1), (1, 0)] {
     scratch
@@ -678,7 +679,7 @@ async fn the_job_reading_follows_the_holders_reference_and_brain_switches() {
       .await;
 
     assert!(
-      !reading_reaches(&ground, &job).await,
+      !reading_reaches(&ground, "u9").await,
       "reference {reference}, brain {brain}: the reading is closed"
     );
   }
@@ -690,9 +691,6 @@ async fn the_job_reading_follows_the_holders_reference_and_brain_switches() {
     )
     .await;
 
-  assert!(reading_reaches(&ground, &job).await, "both switches on open the reading again");
-  assert!(
-    !reading_reaches(&ground, &json!({ "holderName": "" })).await,
-    "no holder, no reading asked"
-  );
+  assert!(reading_reaches(&ground, "u9").await, "both switches on open the reading again");
+  assert!(!reading_reaches(&ground, "").await, "working for nobody, no reading asked");
 }

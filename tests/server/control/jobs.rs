@@ -1517,3 +1517,66 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
   assert!(sentence.contains("which carries job 900 of item #80"), "{sentence}");
   assert!(sentence.contains("an agent carries at most 1 run at work at a time"), "{sentence}");
 }
+
+// A launch keeps the supervisor that ordered its item on the job's row, beside the holder that launched it: the
+// ordered take launches on its own seat, and the seat ordered nothing. An item naming no orderer leaves the job
+// naming none, which stands as its holder (docs/agent-control.md, 「Words for a running job」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_keeps_the_supervisor_that_ordered_the_item_on_its_job() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  crate::support::rows::seats(
+    scratch.db(),
+    "worker",
+    &[("claude-code", "claude-sonnet-5"), ("claude-code", "claude-sonnet-5")],
+  )
+  .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+  let db = scratch.db();
+  let orderer_of = move |id: i64| async move {
+    store::one(db, r#"SELECT "ordered_by" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+      .await
+      .unwrap()
+      .map(|row| row.try_get::<Option<String>>("", "ordered_by").ok().flatten())
+  };
+
+  let held = assigned_in(port, token, home.path(), db, 90).await;
+  let (status, job) = run_job(
+    port,
+    token,
+    held,
+    90,
+    item_labelled(json!({ "model": "claude-sonnet-5", "role": "worker", "ordered-by": "orderer-sup" })),
+  )
+  .await;
+
+  assert_eq!(status, 201, "{job}");
+  assert_eq!(job["holderName"], json!("harness"), "the launcher stands as the holder");
+  assert_eq!(
+    orderer_of(job["id"].as_i64().unwrap()).await,
+    Some(Some("orderer-sup".to_owned())),
+    "the item's orderer is kept beside it"
+  );
+
+  let plain = assigned_in(port, token, home.path(), db, 91).await;
+  let (status, job) = run_job(
+    port,
+    token,
+    plain,
+    91,
+    item_labelled(json!({ "model": "claude-sonnet-5", "role": "worker" })),
+  )
+  .await;
+
+  assert_eq!(status, 201, "{job}");
+  assert_eq!(orderer_of(job["id"].as_i64().unwrap()).await, Some(None), "the item named no orderer");
+
+  drop(server);
+}

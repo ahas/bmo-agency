@@ -153,8 +153,8 @@ seeds. The other crates and the server reach the store only through it.
   - the work a harness hands over: `assignments`, one row an item held for a repository — the item, the
     holder, the repository, the role it runs as and its state, and for a loan when its give-back began
     (`docs/worker-slots.md`, 「Loans across a job's review」) — and `jobs`, one row the item's run — the
-    item and lease the harness named, the assignment, the repository, the role, the agent its item named where
-    it named one, the other repositories its item named to be lent, the checkout, the session and run it opened, the model its turn went out on, every road its turns went out on and why each was left, the
+    item and lease the harness named, the assignment, the repository, the role, the supervisor that ordered the
+    item and the holder that launched the job, the agent its item named where it named one, the other repositories its item named to be lent, the checkout, the session and run it opened, the model its turn went out on, every road its turns went out on and why each was left, the
     reason it waits where no road can answer, its state, outcome and report, where its review stands — its
     stages, the stage, round and check under way, its rejections, the owner's question its work waits on and
     whether it gave its checkout up meanwhile, and the words its due check is told with and when it came due

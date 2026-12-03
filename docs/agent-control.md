@@ -1318,6 +1318,13 @@ A job is the owner's work in progress, and what he or its orderer says of it whi
 note on its item, belongs to that work until the job ends. So a job's words are kept until a turn of the job
 takes them, however the job stands when they arrive.
 
+- **Its orderer says them, whoever launched the job.** A job keeps the supervisor that ordered its item on its row
+  as its launch writes the row, read off the item's `ordered-by` label; its `holderName` names whoever started
+  its program, which is the seat itself for a launch the ordered take carried out (`「A free seat asks for the top
+  item of its place」`). The orderer is the one whose words the job takes, whose brain its run reads
+  (`docs/agent-roles.md`, 「The bundles」), whose reading attaches to its first prompt and whose account its
+  program acts as (`docs/agent-ownership.md`, 「What the supervisor's row carries」); the holder is the one whose
+  seat, road and supply carry the run. A job whose item names no orderer stands as its holder.
 - **A job is addressed by itself or by any of its turns' sessions.** Its turns each start and end a session of
   their own, and a turn may be picked up by the next server across agency's restart, so a session id names the
   job it ran a turn of rather than a session this process must hold: words to it while the job is `starting`,

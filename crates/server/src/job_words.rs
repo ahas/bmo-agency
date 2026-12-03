@@ -33,8 +33,12 @@ const SERVICE_ACTOR: &str = "bmo-job";
 const WORD_LINE: &str = "word";
 
 /// The columns a job is read by.
-const COLUMNS: &str = r#"j."id", j."item_id", j."worker_name", j."item_agent", j."holder_name", j."room_id",
-  j."state", j."session_id", j."run_name", j."started_at", j."notes_through""#;
+const COLUMNS: &str = r#"j."id", j."item_id", j."worker_name", j."item_agent", j."holder_name", j."ordered_by",
+  j."room_id", j."state", j."session_id", j."run_name", j."started_at", j."notes_through""#;
+
+/// The name a job stands for: its orderer where its row names one, else its holder, which is what a job launched
+/// for no named orderer stands on (docs/agent-control.md, 「Words for a running job」).
+pub const ORDERER_SQL: &str = r#"COALESCE(NULLIF(j."ordered_by", ''), j."holder_name")"#;
 
 /// One job as its words are kept and handed.
 #[derive(Clone, Debug)]
@@ -44,6 +48,9 @@ pub struct Job {
   pub worker: String,
   pub agent: Option<String>,
   pub holder: String,
+  /// The supervisor that ordered the job's item, named by its `ordered-by` label as its launch read it; none
+  /// where the item named none.
+  ordered_by: Option<String>,
   pub room: Option<i64>,
   pub state: String,
   pub session: Option<String>,
@@ -60,6 +67,7 @@ impl Job {
       worker: row.try_get("", "worker_name")?,
       agent: row.try_get("", "item_agent")?,
       holder: row.try_get("", "holder_name")?,
+      ordered_by: row.try_get("", "ordered_by")?,
       room: row.try_get("", "room_id")?,
       state: row.try_get("", "state")?,
       session: row.try_get("", "session_id")?,
@@ -67,6 +75,18 @@ impl Job {
       started_at: row.try_get("", "started_at")?,
       notes_through: row.try_get("", "notes_through")?,
     })
+  }
+
+  /// The supervisor this job works for: the one that ordered its item, or its holder where the item named none
+  /// (docs/agent-ownership.md, 「What the supervisor's row carries」). Whoever launched the job, this is the one
+  /// whose words it takes, whose brain its run reads and whose account its program acts as.
+  pub fn orderer(&self) -> &str {
+    self
+      .ordered_by
+      .as_deref()
+      .map(str::trim)
+      .filter(|named| !named.is_empty())
+      .unwrap_or(&self.holder)
   }
 
   /// Whether the job still runs, so words for it are kept rather than refused as ended.

@@ -990,9 +990,9 @@ pub fn record_checkout(ground: &Ground, place: &Path, cwd: &str) -> PathBuf {
 /// names, none where neither names one (docs/agent-roles.md, 「The bundles」).
 pub const BRAIN_AGENT: &str = "BMO_BRAIN_AGENT";
 
-/// The supervisor whose brain a run of `line` works for (docs/agent-roles.md, 「The bundles」): the holder of
-/// the job the run, named `run`, is a turn of, the supervisor that ordered it; else the one agency's research
-/// setting names; none for a line that works for no supervisor's brain.
+/// The supervisor whose brain a run of `line` works for (docs/agent-roles.md, 「The bundles」): the orderer of
+/// the job the run, named `run`, is a turn of, whoever launched that job; else the one agency's research setting
+/// names; none for a line that works for no supervisor's brain.
 pub async fn brain_supervisor(
   ground: &Ground,
   line: &str,
@@ -1004,21 +1004,26 @@ pub async fn brain_supervisor(
   }
 
   if let Some(run) = run
-    && let Some(holder) = job_holder(ground, run).await?
+    && let Some(orderer) = job_orderer(ground, run).await?
   {
-    return Ok(Some(holder));
+    return Ok(Some(orderer));
   }
 
   research_supervisor(ground, account).await
 }
 
-/// The holder of the job a run named `run` is a turn of, the supervisor that ordered it: the job keeping that
-/// run name, else the job a run of the name `job-<id>` is the first turn of; none for a run of no job.
-async fn job_holder(ground: &Ground, run: &str) -> Result<Option<String>, Refusal> {
+/// The orderer of the job a run named `run` is a turn of: the job keeping that run name, else the job a run of the
+/// name `job-<id>` is the first turn of; none for a run of no job. The job's launcher is not its orderer: a launch
+/// the ordered take carried out names the seat it ran on (`docs/agent-control.md`, 「A free seat asks for the top
+/// item of its place」).
+async fn job_orderer(ground: &Ground, run: &str) -> Result<Option<String>, Refusal> {
+  let orderer = crate::job_words::ORDERER_SQL;
   let row = store::one(
     &ground.db,
-    r#"SELECT "holder_name" FROM "jobs" WHERE "run_name" = $1 OR 'job-' || "id"::text = $1
-       ORDER BY "id" DESC LIMIT 1"#,
+    &format!(
+      r#"SELECT {orderer} AS "orderer" FROM "jobs" j WHERE j."run_name" = $1 OR 'job-' || j."id"::text = $1
+         ORDER BY j."id" DESC LIMIT 1"#
+    ),
     vec![run.into()],
   )
   .await
@@ -1026,9 +1031,9 @@ async fn job_holder(ground: &Ground, run: &str) -> Result<Option<String>, Refusa
 
   Ok(
     row
-      .and_then(|row| row.try_get::<String>("", "holder_name").ok())
-      .map(|holder| holder.trim().to_owned())
-      .filter(|holder| !holder.is_empty()),
+      .and_then(|row| row.try_get::<String>("", "orderer").ok())
+      .map(|orderer| orderer.trim().to_owned())
+      .filter(|orderer| !orderer.is_empty()),
   )
 }
 

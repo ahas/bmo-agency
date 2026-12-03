@@ -1542,3 +1542,71 @@ async fn a_node_s_thrown_away_session_takes_its_second_turn_after_its_workspace_
 
   assert!(node.workspaces().is_empty(), "the session's end closes its workspace on the node");
 }
+
+// A job the queue's seat launched runs on the brain of the supervisor that ordered its item, not of the seat its
+// row names as its holder, ahead of the research setting (docs/agent-roles.md, 「The bundles」).
+#[tokio::test]
+async fn a_seat_s_launch_works_for_the_brain_of_the_supervisor_that_ordered_the_item() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("mcp-host.sock");
+  let issued = issuing_host(&socket);
+  let machine = hosted(home.path(), &socket);
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+  agency_server::queue::settings::set(
+    scratch.db(),
+    agency_server::lines::token::RESEARCH_SUPERVISOR,
+    "agent-a",
+  )
+  .await
+  .unwrap();
+
+  let job: i64 = store::one(
+    scratch.db(),
+    r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "ordered_by", "assignment_id", "worker_name",
+         "state", "token_count", "started_at", "prompt")
+       VALUES (1, 1, 'seat-01', 'agent-b', 1, 'some-checkout', 'running', 0, 0, 'p') RETURNING "id""#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap()
+  .try_get("", "id")
+  .unwrap();
+
+  let ground = ground(&scratch, &machine, None);
+  let coder = Apart {
+    provider: "deepseek".into(),
+    model: "deepseek-flash".into(),
+    cwd: "/tmp".into(),
+    role: Some("coder".into()),
+    ..Apart::default()
+  };
+  let mut env: BTreeMap<String, String> =
+    agency_server::lines::token::record_variables(&coder).into_iter().collect();
+
+  env.insert("BMO_RUN_NAME".to_owned(), format!("job-{job}"));
+
+  agency_server::lines::token::issue_for_run(
+    &ground,
+    "worker",
+    "some-checkout",
+    "/tmp",
+    &env,
+    None,
+    u64::MAX,
+  )
+  .await
+  .unwrap()
+  .expect("a token");
+
+  let record = issued.lock().unwrap().pop().expect("a record was issued");
+
+  assert_eq!(record["variables"]["BMO_BRAIN_AGENT"], json!("agent-b"), "{record}");
+  assert_ne!(
+    record["holderName"],
+    json!("agent-b"),
+    "the record stays the seat's own while its brain is the orderer's: {record}"
+  );
+}

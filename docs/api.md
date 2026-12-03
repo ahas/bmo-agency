@@ -1002,10 +1002,11 @@ and `reason`, why it did not go in, where it did not.
   (「assignments and jobs」, 「Words and notes for a running job」): never refused as ended while the job runs,
   and answered 410 `run-ended` only once the job has ended.
 - **Who may say:** the owner, `by` naming `owner` or nothing, and the supervisor that asked for the run, the
-  `askedBy` of the slot it runs on; for a job, its holder and the
-  `askedBy` of its seat. A run started with no slot was asked by no supervisor, so the owner alone may say words
-  to it. Any other name is refused 403 `not-the-sender`; the control port's own bearer is what stands behind a
-  name.
+  `askedBy` of the slot it runs on; for a job, the supervisor that ordered its item, whoever launched the job —
+  a launch the ordered take carried out names its seat as the job's holder, and the seat ordered nothing
+  (`docs/agent-control.md`, 「An item's change is told to its orderer」). A job whose item names no orderer stands
+  as its holder. A run started with no slot was asked by no supervisor, so the owner alone may say words to it.
+  Any other name is refused 403 `not-the-sender`; the control port's own bearer is what stands behind a name.
 - **A run's session is a role's, never a supervisor's or a room's:** any other scope's session is refused 422
   `not-a-run`. A room's words go by the room's own push (`POST /sessions/{sessionId}/turns/{turnId}/inputs`).
 - **The words are offered to the turn the run carries now,** and taken only where its provider declares it
@@ -2896,18 +2897,17 @@ service.
   road stopped answering and went out on the next, a stop and a session handed over as the job ends each
   leave one, and the turn that goes on opens with it; a note the job service does not take is said in the
   job's log and stops nothing.
-- **A job's first prompt carries what the gate's reading attaches to a turn.** As the job is launched,
-  while its holder — the supervisor that launched it and whose account the item is filed under: an
-  account's own supervisor for its jobs, the owner's supervisor for the owner's — stands with both the
-  reference and the brain switch on (`docs/supervisors.md`, 「Its settings」), an envelope is handed to the
-  gate's turn reading (`POST /reference/selected` of the gate) with no room, no situation and `agent`
-  naming that holder. The gate picks nothing: what it answers is what attaches to a turn with no pick —
-  the org sheet, the sheet of the rows the services of the deployment left standing in that supervisor's
+- **A job's first prompt carries what the gate's reading attaches to a turn.** As the job is launched, while the
+  supervisor it works for — the one that ordered its item, whose account the item is filed under: an account's own
+  supervisor for its jobs, the owner's supervisor for the owner's — stands with both the reference and the brain
+  switch on (`docs/supervisors.md`, 「Its settings」), an envelope is handed to the gate's turn reading
+  (`POST /reference/selected` of the gate) with no room, no situation and `agent` naming that supervisor. The
+  gate picks nothing: what it answers is what attaches to a turn with no pick — the org sheet, the sheet of the rows the services of the deployment left standing in that supervisor's
   brain, and any due or woken rows that brain holds (the gate's `docs/reference-selection.md`, 「What a
   turn is given」) — attached to the prompt under a `## Reference` heading. The instruction's own lines
   ride in the envelope and choose nothing, so a job with no instruction takes what attaches just as a
-  lineless round does. A job naming no holder, one whose holder's switches close the reading, or a gate
-  that answers nothing stands on its own words; beyond what the reading hands at its start, a job's run
+  lineless round does. A job naming no such supervisor, one whose supervisor's switches close the reading, or a
+  gate that answers nothing stands on its own words; beyond what the reading hands at its start, a job's run
   reads that brain itself through its memory tools.
 - **A job goes out on the road of the agent its item names, or its launch takes for its item's model**
   (`docs/repositories.md`, 「An agent an item names」), let in on that agent alone. The item's `agent`, `model`

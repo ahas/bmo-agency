@@ -407,12 +407,12 @@ async fn to_job(ground: &Ground, job: job_words::Job, ask: WordsAsk) -> Result<W
 
   let by = sender(&ask);
 
-  if !may_say_to_job(ground, &job, &by).await? {
+  if !may_say_to_job(&job, &by) {
     return Err(
       Refused::new(
         StatusCode::FORBIDDEN,
         format!(
-          "{by} may not say words to the job {}: only the owner and the supervisor that asked for it",
+          "{by} may not say words to the job {}: only the owner and the supervisor that ordered its item",
           job.id
         ),
       )
@@ -441,22 +441,10 @@ async fn to_job(ground: &Ground, job: job_words::Job, ask: WordsAsk) -> Result<W
   })
 }
 
-/// Whether the sender may say to a job: the owner, the holder that launched it, or the supervisor that asked
-/// for its seat.
-async fn may_say_to_job(ground: &Ground, job: &job_words::Job, by: &str) -> Result<bool, Refused> {
-  if by == OWNER || by == job.holder {
-    return Ok(true);
-  }
-
-  let asked = one(
-    &ground.db,
-    r#"SELECT "asked_by" FROM "role_slot_requests" WHERE "owner" = $1 ORDER BY "sequence" DESC LIMIT 1"#,
-    vec![format!("{}{}", crate::order_run::dispatch::JOB_OWNER, job.id).into()],
-  )
-  .await?
-  .and_then(|row| row.try_get::<Option<String>>("", "asked_by").ok().flatten());
-
-  Ok(asked.is_some_and(|asked| asked == by))
+/// Whether the sender may say to a job: the owner, or the supervisor that ordered its item, whoever launched the
+/// job (docs/agent-control.md, 「Words for a running job」).
+fn may_say_to_job(job: &job_words::Job, by: &str) -> bool {
+  by == OWNER || by == job.orderer()
 }
 
 /// One turn of words on the worker's own session, on the line a job runs on and in a session its role keeps:

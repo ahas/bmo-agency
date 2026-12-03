@@ -33,6 +33,8 @@ pub struct Translator {
   pub answering: Answering,
   /// Each call's language and originals, in the order asked.
   pub asked: Mutex<Vec<(String, Vec<String>)>>,
+  /// Each reference reading's supervisor, in the order asked.
+  pub references: Mutex<Vec<String>>,
 }
 
 impl Translator {
@@ -56,14 +58,21 @@ impl Translator {
   pub fn calls(&self) -> Vec<(String, Vec<String>)> {
     self.asked.lock().unwrap().clone()
   }
+
+  /// The supervisors its reference readings were asked for, in the order asked.
+  pub fn read_for(&self) -> Vec<String> {
+    self.references.lock().unwrap().clone()
+  }
 }
 
 impl Gate for Translator {
   fn reference<'a>(
     &'a self,
-    _supervisor: &'a str,
+    supervisor: &'a str,
     _lines: Vec<String>,
   ) -> Asking<'a, Vec<bmo_gate_client::Entry>> {
+    self.references.lock().unwrap().push(supervisor.to_owned());
+
     Box::pin(async { Ok(Vec::new()) })
   }
 

@@ -767,19 +767,19 @@ fn with_reference(prompt: &str, entries: &[bmo_gate_client::Entry]) -> String {
   crate::peers::gate::attach(prompt, entries)
 }
 
-/// Whether the gate's reading reaches this job: it must name a holder, the supervisor that launched it,
-/// and that supervisor must stand with both the reference and the brain switch on, the two a chat round
+/// Whether the gate's reading reaches a job working for `supervisor`: it must name one, and that supervisor must
+/// stand with both the reference and the brain switch on, the two a chat round
 /// asks before it hands the gate an envelope (docs/supervisors.md, 「Its settings」). Settings agency
 /// cannot read stand on, as they do on the chat road, so a broken settings read closes nothing.
-pub async fn reading_reaches(ground: &Ground, job: &Value) -> bool {
-  let Some(holder) = job["holderName"].as_str().filter(|holder| !holder.is_empty()) else {
+pub async fn reading_reaches(ground: &Ground, supervisor: &str) -> bool {
+  if supervisor.is_empty() {
     return false;
-  };
+  }
 
-  match super::supervisor_settings::Settings::of(&ground.db, holder).await {
+  match super::supervisor_settings::Settings::of(&ground.db, supervisor).await {
     Ok(settings) => settings.reference_on && settings.brain_on,
     Err(why) => {
-      eprintln!("job: the reading switches of the holder {holder} were not read: {}", why.error);
+      eprintln!("job: the reading switches of {supervisor} were not read: {}", why.error);
 
       true
     }
@@ -787,22 +787,27 @@ pub async fn reading_reaches(ground: &Ground, job: &Value) -> bool {
 }
 
 /// The prompt a job's worker is given, with the entries the gate's reading attaches to a turn ahead of
-/// the run, read from the brain of the job's holder: the supervisor that launched it, whose account the
-/// item is filed under. The road reads a named agent's brain whole, with no room, no situation and no
+/// the run, read from the brain of the supervisor the job works for: the one that ordered its item, whose account
+/// the item is filed under. The road reads a named agent's brain whole, with no room, no situation and no
 /// line to say what to pick, so a job with no instruction takes what attaches just as a lineless round
 /// does: the org sheet, and the sheet of the rows the services of the deployment left in that brain.
-/// A job with no holder stands as it was.
-pub async fn referenced(gate: &dyn crate::peers::gate::Gate, job: &Value, prompt: &str) -> String {
-  let Some(holder) = job["holderName"].as_str().filter(|holder| !holder.is_empty()) else {
+/// A job working for nobody stands as it was.
+pub async fn referenced(
+  gate: &dyn crate::peers::gate::Gate,
+  supervisor: &str,
+  job: &Value,
+  prompt: &str,
+) -> String {
+  if supervisor.is_empty() {
     return prompt.to_owned();
-  };
+  }
   let lines = job
     .get("instruction")
     .filter(|instruction| !instruction.is_null())
     .map(instruction_lines)
     .unwrap_or_default();
 
-  match gate.reference(holder, lines).await {
+  match gate.reference(supervisor, lines).await {
     Ok(entries) => with_reference(prompt, &entries),
     Err(why) => {
       eprintln!("job: the gate's reading was not handed: {why}");
@@ -1036,8 +1041,9 @@ impl Route for CreateJob {
       &written,
       r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
               "room_id", "state", "token_count", "started_at", "prompt", "instruction", "role", "item_provider",
-              "item_model", "chosen_by", "item_agent", "notes_through", "named_repositories")
-         VALUES ($1, $2, $3, $4, $5, $6, 'starting', 0, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING "id""#,
+              "item_model", "chosen_by", "item_agent", "notes_through", "named_repositories", "ordered_by")
+         VALUES ($1, $2, $3, $4, $5, $6, 'starting', 0, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+         RETURNING "id""#,
       vec![
         item_id.into(),
         lease_id.into(),
@@ -1055,6 +1061,9 @@ impl Route for CreateJob {
         Some(item_agent.name.clone()).into(),
         crate::job_words::notes_through(&item).into(),
         Some(lent_named.join(",")).filter(|named| !named.is_empty()).into(),
+        // The launch keeps the supervisor the item names as the one that ordered it, which is who the job works
+        // for from here: the seat the queue launched it on names itself as the holder and ordered nothing.
+        crate::queue::orderer::ordered_by_of(&item).into(),
       ],
     )
     .await?
@@ -1256,12 +1265,6 @@ async fn first_wait(
   }
 }
 
-// The supervisor that ordered a job, as its row names it; empty where it names none, which holds no supervisor's
-// variables.
-fn holder_of(member: &Value) -> &str {
-  member["holderName"].as_str().unwrap_or_default()
-}
-
 // The seat a job's turn asks for, as its wait and its log name it.
 fn seat_words(role: &str, agent: Option<&str>) -> String {
   match agent {
@@ -1271,15 +1274,15 @@ fn seat_words(role: &str, agent: Option<&str>) -> String {
 }
 
 /// The work parts a run of `role` at a checkout is carried with on a road: its provider and model, and the
-/// effort and answer ceiling the road's entry names for it. `holder` is the supervisor that ordered the job, whose
-/// own variables the run holds, so it acts as that supervisor's account or unit (docs/agent-ownership.md, 「What
-/// the supervisor's row carries」).
+/// effort and answer ceiling the road's entry names for it. `orderer` is the supervisor the job works for, the one
+/// that ordered its item, whose own variables the run holds, so it acts as that supervisor's account or unit
+/// (docs/agent-ownership.md, 「What the supervisor's row carries」).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn role_work_parts(
   ground: &Ground,
   role: &str,
   worker_name: &str,
-  holder: &str,
+  orderer: &str,
   room: i64,
   name: &str,
   title: &str,
@@ -1303,7 +1306,7 @@ pub(crate) async fn role_work_parts(
   line.effort = effort.clone().unwrap_or(line.effort);
   let mut variables = BTreeMap::new();
   variables.insert("BMO_DATA_DIR".to_owned(), ground.roots.data.to_string_lossy().into_owned());
-  variables.extend(crate::supervisors::own_variables(&ground.db, holder).await.map_err(|why| why.detail)?);
+  variables.extend(crate::supervisors::own_variables(&ground.db, orderer).await.map_err(|why| why.detail)?);
 
   Ok(WorkParts {
     provider,
@@ -2786,6 +2789,27 @@ pub async fn item_agent_of_job(ground: &Ground, id: i64) -> Option<String> {
     .filter(|name| !name.is_empty())
 }
 
+/// The supervisor a job works for: the one that ordered its item, or its launcher where the item named no
+/// orderer (docs/agent-ownership.md, 「What the supervisor's row carries」). The launcher is not the orderer: a
+/// launch the ordered take carried out names the seat it ran on as its holder
+/// (docs/agent-control.md, 「A free seat asks for the top item of its place」).
+pub async fn orderer_of_job(ground: &Ground, id: i64) -> String {
+  let orderer = crate::job_words::ORDERER_SQL;
+
+  one(
+    &ground.db,
+    &format!(r#"SELECT {orderer} AS "orderer" FROM "jobs" j WHERE j."id" = $1"#),
+    vec![id.into()],
+  )
+  .await
+  .ok()
+  .flatten()
+  .and_then(|row| row.try_get::<String>("", "orderer").ok())
+  .map(|orderer| orderer.trim().to_owned())
+  .filter(|orderer| !orderer.is_empty())
+  .unwrap_or_default()
+}
+
 /// The model a job's item names, as its row keeps it from the launch (docs/repositories.md, 「A model an item
 /// names」); none where its item named none.
 pub async fn item_model_of_job(ground: &Ground, id: i64) -> Option<Pin> {
@@ -3069,6 +3093,8 @@ struct OnSession<'a, S: Sessions> {
   member: &'a Value,
   worker: &'a str,
   role: &'a str,
+  // The supervisor the job works for, whose own variables its program holds.
+  orderer: &'a str,
   // The one agent its item named, where it named one.
   agent: Option<&'a str>,
   room: i64,
@@ -3374,7 +3400,7 @@ impl<S: Sessions + Send + Sync> Carrier for OnSession<'_, S> {
       ground,
       self.role,
       self.worker,
-      holder_of(member),
+      self.orderer,
       self.room,
       self.name,
       self.title,
@@ -3709,14 +3735,14 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     answer_tokens: None,
     advisor: None,
   };
-  let parts =
-    match role_work_parts(ground, role, worker, holder_of(member), room, &name, &title, &entry).await {
-      Ok(parts) => parts,
-      Err(why) => {
-        eprintln!("job {id}: the session it leaves could not be asked for its handoff: {why}");
-        return crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.failed).await;
-      }
-    };
+  let orderer = orderer_of_job(ground, id).await;
+  let parts = match role_work_parts(ground, role, worker, &orderer, room, &name, &title, &entry).await {
+    Ok(parts) => parts,
+    Err(why) => {
+      eprintln!("job {id}: the session it leaves could not be asked for its handoff: {why}");
+      return crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.failed).await;
+    }
+  };
   let session = match sessions
     .start(Start {
       agent: worker.to_owned(),
@@ -3826,6 +3852,9 @@ pub async fn launched<S: Sessions + Send + Sync>(
   let (member, prompt) = job(&ground.db, id).await.map_err(|why| why.error)?;
   let worker_name = member["workerName"].as_str().unwrap_or_default().to_owned();
   let holder = member["holderName"].as_str().unwrap_or_default().to_owned();
+  // Who the job works for, whose brain its prompt reads and whose account its program acts as, is the supervisor
+  // that ordered its item; its holder, whose seat and supply carry the run, is whoever launched it.
+  let orderer = orderer_of_job(ground, id).await;
   let item = member["itemId"].as_i64().unwrap_or_default();
 
   println!("job {id}: starting on worker {worker_name} for item {item}");
@@ -3849,8 +3878,8 @@ pub async fn launched<S: Sessions + Send + Sync>(
   // checkout's directory (docs/worker-slots.md, 「Names and places」).
   crate::places::checkouts::ensure_support_checkout(ground, &worker_name).await?;
 
-  // The gate's reading goes with a job's first prompt whenever the holder's switches let the brain reach
-  // the turn, whatever the instruction says; a job with no holder stands as it was. The first prompt closes
+  // The gate's reading goes with a job's first prompt whenever the supervisor the job works for has both switches
+  // on, whatever the instruction says; a job working for nobody stands as it was. The first prompt closes
   // with what the review opens with; a turn the review asks for goes out with its own words instead.
   let (prompt, resume, carried) = match turn {
     // A first turn launched again after agency's restart goes out with the words it kept, its reference and its
@@ -3867,8 +3896,8 @@ pub async fn launched<S: Sessions + Send + Sync>(
         // The checkout's bundle is read now and stands above the lent checkouts, never kept on the job's row
         // (docs/worker-bench.md, 「Preamble」).
         let prompt = crate::control::preamble::bundled(ground, &worker_name, item, &prompt).await;
-        let prompt = if reading_reaches(ground, &member).await {
-          referenced(ground.peers.gate.as_ref(), &member, &prompt).await
+        let prompt = if reading_reaches(ground, &orderer).await {
+          referenced(ground.peers.gate.as_ref(), &orderer, &member, &prompt).await
         } else {
           prompt
         };
@@ -3897,6 +3926,7 @@ pub async fn launched<S: Sessions + Send + Sync>(
     member: &member,
     worker: &worker_name,
     role: &role,
+    orderer: &orderer,
     agent: item_agent.as_deref(),
     room,
     name: &name,
