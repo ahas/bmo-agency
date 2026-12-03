@@ -48,6 +48,7 @@ fn trees(dir: &std::path::Path) -> Trees {
     "answer-content",
     "answer-shape",
     "plain-writing",
+    "document-writing",
     "agent-words",
     "self-preservation",
     "own-node",

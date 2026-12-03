@@ -35,8 +35,16 @@ the language of the person it was written for, never translated; the diagram rul
   reader whether to read on.
 - Draw structure rather than tell it: how parts connect, the order something flows in, its stages
   and what depends on what are a diagram, with a line beside it for what the picture cannot say.
-  - In markdown, a fenced `mermaid` block, top to bottom (`flowchart TD`), a few words to a box so
-    it reads on a phone; the console draws it.
+  - Draw it top to bottom (`flowchart TD`), never left to right (`flowchart LR`). A document is read
+    in a narrow column, where a wide picture cannot be read on any screen at any size.
+  - Keep a box to a few words, so it reads on a phone. What a box has to explain stands in the line
+    beside the diagram, never inside the box: two lines of words in a box means they belong outside.
+  - Split a chain of more than about five boxes into two diagrams, or give each section of the
+    document its own. A picture the reader must zoom or scroll sideways to follow is redrawn.
+  - Where the text being redrawn had a picture of its own, that picture decides what is grouped
+    together and what follows what, and nothing else. A wide original is redrawn standing up:
+    shrinking one keeps it unreadable, turning it does not.
+  - In markdown, a fenced `mermaid` block; the console draws it.
   - Name no colour: the console gives each series its own hue in either theme. A pie or a chart
     keeps to eight series, the rest folded into one other; boxes of a flow differing in kind are
     marked `class A,B c1` through `c8`, one class to a kind.

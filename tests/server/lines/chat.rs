@@ -267,6 +267,36 @@ fn section(system: &str, heading: &str) -> String {
   rest[..end].to_owned()
 }
 
+// The session files and rewrites an artifact, so the rulebook of a stored document stands with the writing
+// rules of its role, right after the plain-writing rules it carries forward
+// (docs/agent-documents.md, 「A supervisor of the window shape」).
+#[test]
+fn the_chat_role_carries_the_stored_document_rulebook_with_its_diagrams_standing_up() {
+  let system = composed();
+  let head = "RULEBOOK prompts/rules/document-writing.md:\n";
+  let at = system
+    .find(head)
+    .unwrap_or_else(|| panic!("the role carries no stored document rulebook"));
+  let plain = system.find("RULEBOOK prompts/rules/plain-writing.md:\n").unwrap();
+  let words = system.find("RULEBOOK prompts/rules/agent-words.md:\n").unwrap();
+
+  assert!(plain < at && at < words, "it stands among the writing rules: {plain}, {at}, {words}");
+
+  // The rulebook's lines are read as prose, since where a sentence wraps is no part of the rule.
+  let rulebook = system[at + head.len()..words].split_whitespace().collect::<Vec<_>>().join(" ");
+
+  for rule in [
+    "top to bottom (`flowchart TD`), never left to right (`flowchart LR`)",
+    "What a box has to explain stands in the line beside the diagram, never inside the box",
+    "Split a chain of more than about five boxes into two diagrams",
+    "A picture the reader must zoom or scroll sideways to follow is redrawn",
+    "that picture decides what is grouped together and what follows what",
+    "A wide original is redrawn standing up",
+  ] {
+    assert!(rulebook.contains(rule), "{rule}");
+  }
+}
+
 #[test]
 fn no_document_of_the_chat_fixes_the_language_it_answers_in() {
   let system = composed();

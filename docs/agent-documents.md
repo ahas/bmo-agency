@@ -15,9 +15,10 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     by its trailer;
   - `telegram-markup.md` — read by no model: the statement of what the send path's converter turns
     markdown into, kept beside the rulebooks it points to for the marks and the fold;
-  - `document-writing.md` — every agent that writes a stored document: the brain, which composes its
-    writers' whole prompts, reads it with `plain-writing.md` and `self-preservation.md` through the
-    rulebook read (`docs/api.md`, 「prompt-documents」);
+  - `document-writing.md` — every agent that writes a stored document: the chat session, which files and
+    rewrites an artifact and carries this rulebook among the writing rules of its role; the brain, which
+    composes its writers' whole prompts, reads it with `plain-writing.md` and `self-preservation.md`
+    through the rulebook read (`docs/api.md`, 「prompt-documents」);
   - `agent-words.md` — every supervisor, for the turns
     another agent's words woke it in;
   - `self-preservation.md` — every agent that acts: the chat session, every run of the worker line,
@@ -253,8 +254,11 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   the worker), which no room needs. The receiver reads them from the data root's `prompts/chat`, which every
   deployment links to the deploy tree's `prompts/agents/chat`. A group room's block carries no rules document:
   whose words in a room wake the supervisor at all is the receiver's, settled before the turn.
-- **After them come the three rulebooks every answer has to satisfy:**
-  `prompts/rules/answer-content.md`, `prompts/rules/answer-shape.md` and `prompts/rules/plain-writing.md`; then
+- **After them come the rulebooks the role carries, in the order the chat line's policy names them:** the
+  three every answer has to satisfy, `prompts/rules/answer-content.md`, `prompts/rules/answer-shape.md`
+  and `prompts/rules/plain-writing.md`; then the rulebook of a stored document the session files or
+  rewrites, `prompts/rules/document-writing.md`, which carries plain writing into a document's shape,
+  diagrams and language; then `prompts/rules/agent-words.md`, for a turn another agent's words woke; then
   the rule against destroying the system, `prompts/rules/self-preservation.md`; then the brain's
   discipline, how the agent reads and writes its long-term memory every turn, read from the brain at
   the launch through its client and left out where no brain answers; then the tool host's paragraph on
