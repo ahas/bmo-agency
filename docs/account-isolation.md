@@ -27,9 +27,68 @@ every node shares are `docs/work-nodes.md`.
   isolation node runs as. A read or a write of anything outside it — the owner's home, the data root, the hub's
   settings file, another account's home, the system's own files — is refused. What the operating system's own
   tree holds for every user to read (its programs and libraries) is read; nothing outside the home is written.
+- **That fence stands around the account's own programs, and an entry of the tool host is not one of them.** A
+  hosted entry runs on this machine as the deployment's own user, so a path a supervisor hands it is read or written
+  with the entry's rights, not the caller's. Such an entry is held to the account's own ground instead, and
+  「A hosted entry's path」 below is where that rule stands.
 - **The administrator's account** is the user the store's `users_administrator` setting names (`docs/store.md`,
   「The settings table」): the owner's own login account. A store that names none has no administrator's account,
   and every account in it is isolated.
+
+## A hosted entry's path
+
+- **Every entry that takes a path of this machine takes one rule,** whatever it does with the path: a file or a
+  picture sent, a sound written, a picture or a document looked at, a checkpoint or a reference picture named, a
+  text published, a video or a subtitle filed, a folder a worker is set to work in, a secret or a key named by its
+  file. An entry that reads or writes a path of this machine by another road leaves the rule unheld, and a new
+  entry takes this one and holds it whole.
+- **The caller is read off its own record, never off the call,** the way a node's reach is read: the account of the
+  supervisor the run stands for, else of the role agent of that name, else of the seat its run holds; a caller none
+  of these names an account of is the deployment's own hand (`docs/person-nodes.md`, 「Who reaches a node」). For a
+  room's verb this is the account the receiver answers as the acting one, where a supervisor with no owner account
+  is refused rather than handed the administrator to act as (the receiver's `docs/verbs.md`, 「Who may act」). No
+  argument of a call names an account and no entry takes one.
+- **The administrator's account and the deployment's own hand keep the machine whole,** as 「The scope」 says:
+  either reads and writes any path, in any folder, as they do now.
+- **Every other account reaches its own ground, and its ground is these folders alone:**
+  - **its isolation home,** the home of the system user its isolation node runs as, with the workplace, the
+    logins, the scratch folder and everything else that stands in it (「The isolation node」 below);
+  - **what the deployment keeps for the rooms it stands in:** the folders of the message-file store, the picture
+    store and the outboxes that those rooms' ids name, and the picture a room of its own wears;
+  - **the work folders of its own agents:** the workspace kept under the data root for every supervisor and role
+    agent whose owner account it is, where its runs work (`docs/agent-control.md`, 「Asking a worker directly」),
+    and the workbench folder of the checkout those runs work in (`docs/worker-bench.md`, 「Workbench folder」).
+  Everything else is outside an account's ground: the owner's home, every folder of the data root but those,
+  another account's home, another room's kept files, the stores' tokens and keys, and the system's own files.
+- **A path outside the ground is refused in one sentence that tells nothing of the file.** The same refusal answers
+  a path that climbs out, a folder that is not the caller's, a file that stands and a file that does not, so no
+  refusal ever tells a caller whether what it named is there.
+- **The opening holds the rule, not the name.** A ground folder is opened and held, and the path is walked from
+  that handle with every step kept beneath it — the system's own resolve-beneath opening, `openat2` with
+  `RESOLVE_BENEATH` — and the file opened there is the file judged and read. A path is never resolved to a name
+  first and opened after: `..` climbs nothing, a link is never followed out of the ground, and a link laid between
+  the ground's top and its file is refused as surely as one that reaches out of it. A file written is made beneath
+  the ground the same way and never through a link.
+- **What an entry makes for a turn is laid on the caller's own ground.** A picture drawn or a sound made for a turn
+  stands in that turn's room's outbox, or in the caller's own work folder where the call stands in no room, before
+  the caller is told where it stands. A place the caller did not name is written nowhere else on this machine, so
+  what an account made a moment ago stays a path it may send on.
+- **An entry's own keeping is no part of the ground and needs none of it.** An entry that stores what it was given
+  — a document published to the archive, a video filed into the theater, a room's picture filed where the receiver
+  keeps a room's picture — reads the path the caller named under this rule and writes where its own store keeps its
+  things. The rule binds the path a caller names; it decides nothing of where an entry files what it took in.
+- **A name the caller gives for a folder a service keeps itself is opened beneath that folder alone.** A
+  checkpoint named for the models folder, a saved secret named for the data root's secret folder: the argument is a
+  name within one folder the service owns, never a path of this machine, so it is opened beneath that folder, and a
+  name carrying a path or climbing out is refused with the one sentence. A saved secret of the platform's reaches
+  only the account whose own secret it is, the administrator's record's alone where the secret is the platform's.
+- **The rule stands in one place.** One function of the base library, which every service that takes a path calls,
+  opens it: given whether the caller is the administrator's account and which folders are that account's ground, it
+  opens beneath one of them and answers the one refusal for every path outside. The receiver answers whose account a
+  call acts as and what folders that account's ground holds. An entry names how far of that ground a call may reach
+  and holds no judgement of its own.
+- **The ground is widened on the owner's direct word alone,** as 「Who may change it」 says of the scope: no
+  setting, route, verb or tool argument opens a further folder to an account's calls.
 
 ## Who may change it
 
@@ -194,6 +253,7 @@ every node shares are `docs/work-nodes.md`.
 | Part | Stands | Left |
 |---|---|---|
 | the scope | the owner's and the deployment's runs as the owner's user; every other account's on its own node | — |
+| a hosted entry's path | the caller read off its own record; the administrator and the deployment's own hand keeping any path; every other account reaching its isolation home, the kept files of its rooms and its own agents' work folders, opened beneath a held folder handle with no link followed out; one refusal outside it, held by one function every service calls | — |
 | an isolation node | named by agency per account, placed for an account with no PC; its user, home and sandbox made by its setup; its link the local transport | — |
 | the teardown | the setup's inverse, `node work teardown`, run by an account's removal for good: its units, its user's units and processes, its firewall table, its user and home, its folder and its row, each passed over where it does not stand | — |
 | the check | the tests above, a real user each | — |
