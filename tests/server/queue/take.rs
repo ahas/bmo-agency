@@ -265,6 +265,127 @@ fn a_wait_keeps_every_thing_it_names_and_reads_it_back() {
   );
 }
 
+// The same label read whole, for the answer of where an item stands: every part stands in its own place in the
+// order it was written, each with the form its words are written in, the value of that form and the words
+// themselves. A part naming nothing the grammar knows is kept as one it does not rather than dropped, so the
+// answer can say that of it — while the take still reads only the parts it can tell whether have come.
+#[test]
+fn every_part_of_a_waiting_for_label_is_read_with_its_own_words() {
+  let held = " #9, @coder-a, seven-ish, #10:deploy , 1700000000000 ";
+
+  assert_eq!(
+    take::parts_of(held).iter().map(|part| part.carried()).collect::<Vec<Value>>(),
+    vec![
+      json!({ "kind": "item-end", "item": 9, "raw": "#9" }),
+      json!({ "kind": "seat", "seat": "coder-a", "raw": "@coder-a" }),
+      json!({ "kind": "unknown", "raw": "seven-ish" }),
+      json!({ "kind": "item-deploy", "item": 10, "raw": "#10:deploy" }),
+      json!({ "kind": "moment", "at": 1_700_000_000_000_u64, "raw": "1700000000000" }),
+    ],
+    "the parts keep the order and the words of the label, and no value stands under another form's key"
+  );
+  assert_eq!(
+    take::waits_of(held),
+    vec![
+      take::Wait::ItemEnd(9),
+      take::Wait::Seat("coder-a".to_owned()),
+      take::Wait::ItemDeploy(10),
+      take::Wait::At(1_700_000_000_000),
+    ],
+    "the take reads the parts it knows straight through the one it does not"
+  );
+  assert_eq!(
+    take::parts_of(" #7:never, a reason written by hand ")
+      .iter()
+      .map(|p| p.raw.as_str())
+      .collect::<Vec<_>>(),
+    ["#7:never", "a reason written by hand"],
+    "a part written by hand names no thing the grammar knows, and both of them stand in the answer"
+  );
+  assert_eq!(take::parts_of(" , "), Vec::new(), "a label holding no part names nothing");
+  assert_eq!(take::parts_of(""), Vec::new());
+}
+
+// What each part of one item's wait has come to, told for the answer of where the item stands. Every part is
+// judged by the take's own rule and no other: a named item that is gone has come, one still standing open with no
+// job of its own ended since the wait was given has not, a seat the wait was not asked by reads as plain
+// freeness, a seat that asked by its own name waits for the job it holds, and a form the grammar does not know
+// names no thing that could come. A part whose read failed is left untold while every other part stands.
+#[tokio::test]
+async fn every_part_of_a_wait_is_told_by_the_take_s_own_rule() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let now = now_ms();
+
+  seat_row(&scratch, "coder-a", true).await;
+  repository(db, "w1", "/checkouts/w1", &[]).await;
+  // A seat that asked by its own name stands behind item 1's waits, and the job it holds has yet to end its
+  // review: for that wait the seat has not freed, though a plain look sees a seat carrying no run at work.
+  scratch
+    .run(
+      r#"INSERT INTO "queue_asks" ("item_id", "agent", "place", "question_id", "state", "outcome",
+                                   "asked_at", "told_at")
+         VALUES (1, 'coder-a', 'todo', 5, 'waiting', 'waiting', 0, 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "item_agent", "run_name", "state", "started_at", "prompt", "notes_through")
+         VALUES (7, 41, 9, 'harness', 10, 'w1', 'coder-a', 'run-7', 'reviewing', 0, 'work', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let held: BTreeMap<i64, Value> = [
+    (7, json!({ "id": 7, "state": "open" })),
+    (
+      8,
+      json!({ "id": 8, "state": "merged", "closeRecord": [
+        { "repository": "w1", "phase": "waiting-batch", "commit": "c8" }
+      ] }),
+    ),
+    (9, json!({ "id": 9, "state": "dropped" })),
+  ]
+  .into_iter()
+  .collect();
+  let parts = take::parts_of(&format!("#6, #7, #8:deploy, #9:deploy, @coder-a, seven-ish, {now}"));
+
+  assert_eq!(
+    take::parts_come(db, &take::Named::Gathered(Some(&held)), 1, &parts, 0, now).await,
+    vec![Some(true), Some(false), Some(false), Some(true), Some(false), None, Some(true),],
+    "item #6 is gone, #7 stands open, #8 has not gone live, #9 can never go live, the seat that asked by its own \
+     name still holds its job, the part written by hand names nothing, and the moment has passed"
+  );
+
+  // The same parts read for another item, which no seat asked about with its own name: the plain freeness of the
+  // seat decides its part, and the seat carries no run at work.
+  assert_eq!(
+    take::parts_come(db, &take::Named::Gathered(Some(&held)), 2, &parts, 0, now).await,
+    vec![Some(true), Some(false), Some(false), Some(true), Some(true), None, Some(true),],
+    "the seat's own rule belongs to the wait asked by that seat alone"
+  );
+
+  // The named items were never read: a thing unknown is not a thing gone, so the parts naming items are left
+  // untold and every other part is still judged on its own.
+  assert_eq!(
+    take::parts_come(db, &take::Named::Gathered(None), 1, &parts, 0, now).await,
+    vec![None, None, None, None, Some(false), None, Some(true),],
+    "a read that failed says nothing of what it could not read, and holds nothing else back"
+  );
+
+  // A moment still to come has not come, and a seat the wait did not name reads by its own standing: an item the
+  // job service does not hold is gone, however long ago the wait was given.
+  let later = take::parts_of(&format!("#7, {}, @nobody", now + 600_000));
+
+  assert_eq!(
+    take::parts_come(db, &take::Named::Gathered(Some(&held)), 1, &later, 0, now).await,
+    vec![Some(false), Some(false), Some(true)],
+    "a seat that is nowhere to be read has freed, and a moment ahead has not passed"
+  );
+}
+
 // An open ask holds its item for every seat; an answer that could not be carried out holds it too, with the
 // sentence that says why, so a launch that keeps failing does not put a fresh question every look.
 #[test]

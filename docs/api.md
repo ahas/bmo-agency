@@ -2976,6 +2976,11 @@ language: as with a queue reason above, a consumer matches on the code and makes
 same answer serves the list, an item's page and a job's page, so the three cannot say different things
 about one item.
 
+An item whose labels name no thing it waits for costs no read beyond the item itself, and a call reads each item
+some other item's wait names once, however many of its rows wait on that one. A named item the job service does
+not hold is gone, which the take reads as its wait having come; a read that failed leaves what it named untold
+rather than gone.
+
 The query `itemIds` names the items, a comma between each two; a call naming none is refused 400
 `item-ids-unsaid`, one naming more than the 500 a page of the queue holds is refused 400 `too-many-items`,
 a name that is not an item's number is refused 400 `item-ids-not-numbers`, and a query this answer is not
@@ -3042,8 +3047,16 @@ The facts beside the code:
 - `wait`, what the item waits on where whoever ordered it set it waiting: `named`, the thing a `wait` answer
   named, and `reason`, the words the orderer or the supervisor left for why. Both are the orderer's own words,
   which agency carries unchanged and never rewrites, and each is null where none was written; the fact itself
-  is null where the item waits on nothing. A consumer reads these of the answer rather than of the item's
-  labels, and words them as it likes;
+  is null where the item waits on nothing. `parts` is that named thing read part by part, in the order the label
+  wrote it, and is empty where its words name no part and where nothing was written at all. Each part answers its
+  `kind` — `item-end`, `item-deploy`, `seat`, `moment`, or `unknown` for words naming nothing agency can tell —
+  with the value of that kind under the key that names it (`item`, `seat` or `at`) and nothing else beside, its
+  own `raw` words as the label holds them, and whether it has `come`: true where the thing named has come or can
+  never come, false where it has yet to, and null where the read could not tell, where the kind is unknown, or
+  where the seat whose own ask carried the wait could not be read. Whether a part has come is judged by the take's
+  own rule and no other (`docs/agent-control.md`, 「A seat asks for an item and is answered」), so a screen never
+  reads the difference out of `named` again. A consumer words a wait off these parts and of the orderer's own
+  words, and never of the item's labels;
 - `heldBy`, the caller who holds it, named by the job service;
 - `at`, the moment the state was reached where agency reads one — an ended item's end, or a hold's moment —
   else the moment the item last moved, as the job service answers it, in epoch milliseconds.

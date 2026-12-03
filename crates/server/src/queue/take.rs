@@ -213,6 +213,51 @@ impl Wait {
   pub fn names_seat(&self, seat: &str) -> bool {
     matches!(self, Wait::Seat(named) if named == seat)
   }
+
+  /// The form as the item's state answer carries it (docs/api.md, 「item states」): the code a consumer matches,
+  /// and the value of that form under the key that holds it — an item's number, a seat's name or the moment in
+  /// epoch milliseconds.
+  pub fn carried(&self) -> Value {
+    match self {
+      Wait::ItemEnd(id) => json!({ "kind": "item-end", "item": id }),
+      Wait::ItemDeploy(id) => json!({ "kind": "item-deploy", "item": id }),
+      Wait::Seat(seat) => json!({ "kind": "seat", "seat": seat }),
+      Wait::At(at) => json!({ "kind": "moment", "at": at }),
+    }
+  }
+}
+
+/// One part of a `waiting-for` label as the label holds it: the thing it names where the grammar knows the form
+/// it is written in, and none where it knows none, beside the words themselves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Part {
+  pub wait: Option<Wait>,
+  pub raw: String,
+}
+
+impl Part {
+  /// The part as the item's state answer carries it: its form and the value of that form, or `unknown` where the
+  /// grammar knows none of these, beside the words as the label holds them. Whether the thing named has come is
+  /// read beside this (`parts_come`), for it needs the store and the job service.
+  pub fn carried(&self) -> Value {
+    let mut row = match &self.wait {
+      Some(wait) => wait.carried(),
+      None => json!({ "kind": "unknown" }),
+    };
+
+    row["raw"] = self.raw.clone().into();
+
+    row
+  }
+
+  /// The item this part names, for its end or for its going live; none where it names a seat, a moment or nothing
+  /// the grammar knows.
+  pub fn named_item(&self) -> Option<i64> {
+    match &self.wait {
+      Some(Wait::ItemEnd(id)) | Some(Wait::ItemDeploy(id)) => Some(*id),
+      _ => None,
+    }
+  }
 }
 
 /// Why an item stands at wait, in one sentence naming which of the two labels carries it: the `waiting-for` label
@@ -248,38 +293,52 @@ fn clock(at: i64) -> String {
     .unwrap_or_else(|| at.to_string())
 }
 
-/// The parts of a `waiting-for` label. A part naming nothing of these is left out, so a label written by hand
-/// still reads as far as it goes, and a label with no part at all is a wait that names nothing.
-pub fn waits_of(held: &str) -> Vec<Wait> {
+/// Every part of a `waiting-for` label, in the order the label holds them, each with its own words. A part
+/// naming nothing the grammar knows is kept as one it does not, so the whole of what was written can be told
+/// back as it stands; a label with no part at all names nothing.
+pub fn parts_of(held: &str) -> Vec<Part> {
   held
     .split(',')
-    .map(str::trim)
+    .map(|part| part.trim().to_owned())
     .filter(|part| !part.is_empty())
-    .filter_map(|part| {
-      if let Some(id) = part.strip_prefix('#') {
-        let (id, deploy) = match id.split_once(':') {
-          Some((id, "deploy")) => (id, true),
-          Some(_) => return None,
-          None => (id, false),
-        };
-
-        return id
-          .trim()
-          .parse::<i64>()
-          .ok()
-          .filter(|id| *id > 0)
-          .map(|id| if deploy { Wait::ItemDeploy(id) } else { Wait::ItemEnd(id) });
-      }
-
-      if let Some(seat) = part.strip_prefix('@') {
-        let seat = seat.trim();
-
-        return (!seat.is_empty()).then(|| Wait::Seat(seat.to_owned()));
-      }
-
-      part.parse::<i64>().ok().filter(|at| *at > 0).map(Wait::At)
+    .map(|part| Part {
+      wait: wait_in(&part),
+      raw: part,
     })
     .collect()
+}
+
+/// The parts of a `waiting-for` label the grammar knows. A part naming nothing of these is left out, so a label
+/// written by hand still reads as far as it goes and the take never waits on a thing it cannot tell whether has
+/// come; the whole of the label, that part among them, stands in the item's state answer (`parts_of`).
+pub fn waits_of(held: &str) -> Vec<Wait> {
+  parts_of(held).into_iter().filter_map(|part| part.wait).collect()
+}
+
+/// The one thing a part names, or none where the grammar knows no form it is written in.
+fn wait_in(part: &str) -> Option<Wait> {
+  if let Some(id) = part.strip_prefix('#') {
+    let (id, deploy) = match id.split_once(':') {
+      Some((id, "deploy")) => (id, true),
+      Some(_) => return None,
+      None => (id, false),
+    };
+
+    return id
+      .trim()
+      .parse::<i64>()
+      .ok()
+      .filter(|id| *id > 0)
+      .map(|id| if deploy { Wait::ItemDeploy(id) } else { Wait::ItemEnd(id) });
+  }
+
+  if let Some(seat) = part.strip_prefix('@') {
+    let seat = seat.trim();
+
+    return (!seat.is_empty()).then(|| Wait::Seat(seat.to_owned()));
+  }
+
+  part.parse::<i64>().ok().filter(|at| *at > 0).map(Wait::At)
 }
 
 /// The parts `waits` are kept as, in one label value; none where nothing is named.
@@ -1196,6 +1255,8 @@ async fn waited(
     return refused(db, vars, service, ask, "a wait names why the item waits", now).await;
   }
 
+  let at_service = Named::Service(service);
+
   for part in &named {
     if let Wait::ItemEnd(id) | Wait::ItemDeploy(id) = part
       && service.item(*id).await?.is_none()
@@ -1209,7 +1270,7 @@ async fn waited(
     // free, a moment already past. Its jobs are read from this moment on, as they are in the standing's look from
     // the moment the wait was given: an item whose earlier run closed and which stands open again with nothing
     // running is work still to be done, and a wait for it has not come.
-    if wait_come(db, service, part, now, now, Some(ask.agent.as_str())).await? {
+    if wait_come(db, &at_service, part, now, now, Some(ask.agent.as_str())).await? {
       let said = format!("the answer named {}, which has already come", part.said());
 
       return refused(db, vars, service, ask, &said, now).await;
@@ -1291,16 +1352,89 @@ async fn refused(
   Ok(true)
 }
 
+/// Where the reading of a wait finds the item one of its parts names. A whole look at the queue reads each named
+/// item at the job service as it comes to it; one answer of where items stand reads every item its page names in
+/// a single call and judges each part from what that call answered, so the page costs one read of a named item
+/// however many of its rows wait on it (docs/api.md, 「item states」).
+pub enum Named<'a> {
+  /// Each named item is read at the job service itself.
+  Service(&'a JobService),
+  /// Every item the read needs was read at the job service together — or that read failed, which is kept apart
+  /// from an answer that holds none of them: a named thing whose read failed is unknown, not gone.
+  Gathered(Option<&'a BTreeMap<i64, Value>>),
+}
+
+impl Named<'_> {
+  /// The item `id` as the job service answers it; none where it holds no such item. An error is a read that could
+  /// not be made.
+  async fn item(&self, id: i64) -> Result<Option<Value>, String> {
+    match self {
+      Named::Service(service) => service.item(id).await,
+      Named::Gathered(Some(items)) => Ok(items.get(&id).cloned()),
+      Named::Gathered(None) => Err("the items the waits named were not read".to_owned()),
+    }
+  }
+}
+
+/// Whether each part of one item's `waiting-for` label has come, in the order the label holds them, for the
+/// answer of where the item stands. Each part is judged by this take's own rule and no other: `since` is the
+/// moment the item last changed, which is when its wait was given, and the seat whose own ask wrote the labels is
+/// read as `named_over` reads it, so a consumer rewrites nothing of that rule. A part the read could not tell
+/// comes back none and the rest of the answer stands; a part the grammar does not know names no thing that could
+/// come, and a part naming a seat is left untold where that seat's own ask could not be read.
+pub async fn parts_come(
+  db: &DatabaseConnection,
+  named: &Named<'_>,
+  item: i64,
+  parts: &[Part],
+  since: i64,
+  now: i64,
+) -> Vec<Option<bool>> {
+  if parts.is_empty() {
+    return Vec::new();
+  }
+
+  let asked = asked_seat(db, item).await;
+  let mut comes = Vec::with_capacity(parts.len());
+
+  for part in parts {
+    comes.push(part_come(db, named, part, since, now, &asked).await);
+  }
+
+  comes
+}
+
+/// Whether one part has come, given the seat whose own ask carried the wait as this item's read of it came back.
+async fn part_come(
+  db: &DatabaseConnection,
+  named: &Named<'_>,
+  part: &Part,
+  since: i64,
+  now: i64,
+  asked: &Result<Option<String>, String>,
+) -> Option<bool> {
+  let wait = part.wait.as_ref()?;
+
+  match (wait, asked) {
+    // Whether this is the seat the wait was asked by is what tells its own rule from the plain one, so a part
+    // naming a seat is left untold where that seat could not be read.
+    (Wait::Seat(_), Err(_)) => None,
+    (wait, Ok(asked)) => wait_come(db, named, wait, since, now, asked.as_deref()).await.ok(),
+    (wait, Err(_)) => wait_come(db, named, wait, since, now, None).await.ok(),
+  }
+}
+
 /// Whether one named thing has come — or can never come any more, which ends the wait the same way, so no item
 /// waits for a thing that will not happen. `asked` names the seat whose own ask carries the wait, where one does:
 /// a seat asking with its own name asks to finish the job it holds first, so for it the wait has come only when no
 /// job of its own stands any more — a seat that is free to take a job today and one at work on a resting job both
 /// read as free to a plain seat-freeness check, which would refuse the answer as it is given and let it go at the
 /// next look (docs/agent-control.md, 「A seat a wait names itself asks for nothing」). A wait naming another seat
-/// keeps the plain reading: it waits for that seat to free, and any seat may take the item once it has.
+/// keeps the plain reading: it waits for that seat to free, and any seat may take the item once it has. `named`
+/// is where a part naming an item reads it, and a read that could not be made is not the named thing gone.
 async fn wait_come(
   db: &DatabaseConnection,
-  service: &JobService,
+  named: &Named<'_>,
   part: &Wait,
   since: i64,
   now: i64,
@@ -1324,13 +1458,13 @@ async fn wait_come(
             .unwrap_or(true),
       )
     }
-    Wait::ItemEnd(id) => Ok(match service.item(*id).await?.as_ref() {
+    Wait::ItemEnd(id) => Ok(match named.item(*id).await?.as_ref() {
       None => true,
       Some(item) if ended(item) => true,
       Some(_) => job_ended(db, *id, since).await?,
     }),
     Wait::ItemDeploy(id) => {
-      let Some(item) = service.item(*id).await? else { return Ok(true) };
+      let Some(item) = named.item(*id).await? else { return Ok(true) };
 
       // Dropped, it can never go live: the wait ends the same way. Merged and still waiting for its batch
       // deployment, it has not gone live yet. Any other state, it has not come to its close at all.
@@ -1467,9 +1601,10 @@ async fn named_over(
   now: i64,
 ) -> Result<bool, String> {
   let asked = asked_seat(db, item.id).await?;
+  let at_service = Named::Service(service);
 
   for part in &item.waiting_for {
-    if !wait_come(db, service, part, item.changed_at, now, asked.as_deref()).await? {
+    if !wait_come(db, &at_service, part, item.changed_at, now, asked.as_deref()).await? {
       return Ok(false);
     }
   }

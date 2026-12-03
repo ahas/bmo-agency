@@ -4934,11 +4934,33 @@ export interface components {
         /**
          * @description Wait: what an item waits on, as the item itself carries it. `named` is the thing a `wait` answer named, and
          *     `reason` the words the orderer or the supervisor left for why it waits; each is null where none was written,
-         *     and both are the orderer's own words, which agency carries unchanged.
+         *     and both are the orderer's own words, which agency carries unchanged. `parts` is the same named thing read
+         *     part by part, in the order it was written — empty where nothing was named. A consumer words the wait of these
+         *     parts and never reads `named` itself.
          */
         Wait: {
             named: string | null;
             reason: string | null;
+            parts: components["schemas"]["WaitPart"][];
+        };
+        /**
+         * @description WaitPart: one part of what an item was set to wait on, as it was written. `kind` is the form its words are
+         *     written in — `item-end`, `item-deploy`, `seat`, `moment`, or `unknown` for words naming nothing agency can
+         *     tell whether has come — and the value of that form stands under the key it names: `item` for an item's number,
+         *     `seat` for a seat's name, `at` for a moment in epoch milliseconds. `raw` is the part as the label holds it.
+         *     `come` says whether that thing has come by the moment the read was made; it is null where the read could not
+         *     tell, where the form is unknown, or where the seat whose own ask wrote the wait could not be read
+         *     (docs/api.md, 「item states」).
+         */
+        WaitPart: {
+            kind: string;
+            /** Format: int64 */
+            item: number | null;
+            seat: string | null;
+            /** Format: int64 */
+            at: number | null;
+            raw: string;
+            come: boolean | null;
         };
         /** @description Job: itemId and leaseId are the harness's references, kept as given: the harness renews the lease, and reports and closes the item in the job service from report and outcome. */
         Job: {

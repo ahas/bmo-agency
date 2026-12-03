@@ -3725,9 +3725,11 @@ them run a browser, and whose a place is.
   `@<seat>` naming the seat of the ask that carries it is not read as that seat's freeness, since a seat naming
   itself asks to finish the job it holds first — for that ask the wait has come when the seat holds no standing
   job any more (a job carries its seat under its own name, which is not the checkout it runs in), and not before.
-  The answer's moment and every later look that lets waits go read this one rule, asked-seat rule included, so a
-  kept wait is never let go by one road and held by the other. An item's going live is its commit no longer waiting for
-  its repository's batch deployment. Until every part has come no seat asks about the item, so one answer spares
+  The answer's moment, every later look that lets waits go, and the answer of where an item stands, which tells
+  each part of the label as that item's own wait has come (`docs/api.md`, 「item states」), all read this one rule,
+  asked-seat rule included, so a kept wait is never let go by one road and held by the other and no screen works
+  the rule out again. An item's going live is its commit no longer waiting for its repository's batch deployment.
+  Until every part has come no seat asks about the item, so one answer spares
   the same question from every seat; the moment they have come the agency takes both labels off and the item is
   asked about again in its place in the order. A `waiting-why` written by hand with no `waiting-for` is read as a
   wait that names nothing. A `wait` naming a thing that has already come, or an item the job service does not
