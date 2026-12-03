@@ -973,7 +973,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether the plan is finished with and its live mark, saved as its work order. */
+        /** Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether steps are still to be written behind the plan's last one and its live mark, saved as its work order. */
         post: operations["createItemPlans"];
         delete?: never;
         options?: never;
@@ -4859,7 +4859,8 @@ export interface components {
             /** @description The stages the item's job runs in, in order; written as its work order. */
             steps?: components["schemas"]["PlanStep"][];
             /**
-             * @description Whether the plan is finished with: true stands that steps are still to be written behind its last one. Left
+             * @description Whether steps are still to be written behind the plan's last one: this is how a goal is filed with its
+             *     investigation alone. Left
              *     out, the plan the filing writes holds all of its steps.
              */
             open?: boolean | null;
@@ -4899,7 +4900,7 @@ export interface components {
             item: number;
             /** @description The plan's steps, in order, each its words. */
             steps: string[];
-            /** @description Whether the plan is finished with. */
+            /** @description Whether steps are still to be written behind the plan's last one. */
             open: boolean;
             /**
              * Format: int64
@@ -4921,7 +4922,7 @@ export interface components {
              *     takes every step behind the work out, which ends the plan at the step the work stands on.
              */
             steps?: components["schemas"]["PlanStep"][] | null;
-            /** @description Whether the plan is finished with; left out, it stands as it stands. */
+            /** @description Whether steps are still to be written behind the plan's last one; left out, it stands as it stands. */
             open?: boolean | null;
             /**
              * Format: int64
@@ -5240,7 +5241,7 @@ export interface components {
              *     them before the verdict is written, and the stage handed over is the first of them.
              */
             steps?: components["schemas"]["PlanStep"][] | null;
-            /** @description For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands. */
+            /** @description For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left out, it stands as it stands. */
             open?: boolean | null;
             /**
              * Format: int64
@@ -8257,7 +8258,7 @@ export interface components {
              */
             steps?: components["schemas"]["PlanStep"][];
             /**
-             * @description Whether the plan is finished with: `true` stands that steps are still to be written behind its last one, which
+             * @description Whether steps are still to be written behind the plan's last one, which
              *     is how an item is filed with its investigation alone. Left out, the plan holds all of its steps.
              */
             open?: boolean | null;
@@ -8332,7 +8333,7 @@ export interface components {
              *     the job service refuses the plan, the pass changes nothing (docs/job-review.md, 「Stages」).
              */
             steps?: components["schemas"]["PlanStep"][] | null;
-            /** @description For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands. */
+            /** @description For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left out, it stands as it stands. */
             open?: boolean | null;
             /**
              * Format: int64
@@ -8353,7 +8354,7 @@ export interface components {
             itemId: number;
             /** @description The steps that follow the work; left out, the steps stand. */
             steps?: components["schemas"]["PlanStep"][] | null;
-            /** @description Whether the plan is finished with; left out, it stands. */
+            /** @description Whether steps are still to be written behind the plan's last one; left out, it stands. */
             open?: boolean | null;
             /**
              * Format: int64

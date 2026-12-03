@@ -93,7 +93,7 @@
         "boolean",
         "null"
       ],
-      "description": "Whether the plan is finished with: true stands that steps are still to be written behind its\nlast one, which is how an item is filed with its investigation alone; the review then holds its last step until you\nwrite the rest. Left out, the plan holds all of its steps."
+      "description": "Whether steps are still to be written behind the plan's\nlast one, which is how an item is filed with its investigation alone; the review then holds its last step until you\nwrite the rest. Left out, the plan holds all of its steps."
     },
     "liveStage": {
       "type": ["integer", "null"],

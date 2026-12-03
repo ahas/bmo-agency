@@ -271,7 +271,7 @@ pub async fn steps_check(ground: &Ground, ask: &ItemFilingAsk) -> Result<(String
 }
 
 /// The work order the filing writes for an item: the item's title and brief as its purpose and directive, the
-/// steps as its plan, whether the plan is finished with and the mark of the first step that works on the live
+/// steps as its plan, whether steps are still to be written behind its last one and the mark of the first step that works on the live
 /// system, `saved` (`docs/job-review.md`, 「Stages」). A step is given as it was named, its words alone or whole
 /// with the repository it changes and whether its work is examined as it ends, and the job service reads both.
 pub fn work_order_of(

@@ -18,6 +18,7 @@ mod literals;
 mod llm_gateway;
 mod node_link;
 mod pane_head;
+mod plan_words;
 mod policy;
 mod server;
 mod store;

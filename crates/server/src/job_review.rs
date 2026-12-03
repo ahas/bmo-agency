@@ -823,7 +823,7 @@ async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool
 pub const WORK_ORDER_PAUSE: &str = "BMO_WORK_ORDER_PAUSE_MS";
 
 /// The item's plan as its work order answers it, which is what a stage's pass is judged on: its steps in order,
-/// whether the plan is finished with, the stage that first works on the live system, and whether the order itself
+/// whether steps are still to be written behind its last one, the stage that first works on the live system, and whether the order itself
 /// has finished (docs/job-review.md, 「Stages」).
 struct Plan {
   steps: Vec<String>,
@@ -2390,7 +2390,7 @@ async fn plan_for(
 
   standing.stages.clone_from(&plan.steps);
 
-  // A plan that is not finished with ends nothing at its last step: its next steps are the orderer's to write, or
+  // A plan with steps still to be written behind it ends nothing at its last step: its next steps are the orderer's to write, or
   // the plan to end, and the job stays under review with its check due and its worker given no turn.
   let stages = plan.steps.len() as i64;
 

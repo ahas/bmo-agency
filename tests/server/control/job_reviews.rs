@@ -1765,7 +1765,7 @@ async fn a_pass_of_the_last_step_of_a_plan_still_open_is_refused_and_moves_nothi
 
   carrying(agent, "run-o1");
 
-  // The plan is not finished with: its last step passed, and where it ends is the orderer's to write.
+  // Steps are still to be written behind the plan: its last step passed, and where it ends is the orderer's to write.
   peers.lock().unwrap().items.insert(73, item(73, "leased", json!({ "roomId": -5 })));
   peers.lock().unwrap().work_orders.insert(
     73,

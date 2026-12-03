@@ -2425,7 +2425,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
 | POST | `/instruction-texts` | The work-order step's line composed from an instruction. |
 | POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, and `asked-by=owner` where every message of that turn is the owner's. |
-| POST | `/item-plans` | Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether the plan is finished with and its live mark, saved as its work order. |
+| POST | `/item-plans` | Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether steps are still to be written behind its last one and its live mark, saved as its work order. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
 | POST | `/pane-deaths` | A head pane died: `agent` is the key its head stands under (`docs/agent-control.md`, 「A place's key」); where it is a checkout's, every job that checkout is running ends failed with the exit `code` and the `last` stderr line as its report, and a supervisor's head ends no job. |
@@ -2625,7 +2625,7 @@ service.
   - `steps`, where it names any, are the stages the item's job runs in (`docs/job-review.md`, 「Stages」). A step is
     its words, or an object of `title`, `repository` and `examined`: the one repository its work changes, or null
     where it changes none, and whether its work is examined as the step ends, true where left out (the job
-    service's `docs/api.md`, 「Work orders and tasks」). `open` says whether the plan is finished with: an item
+    service's `docs/api.md`, 「Work orders and tasks」). `open` says whether steps are still to be written behind the plan's last one: an item
     filed with its investigation alone and `open` true stands that its next steps are still to be written
     (`docs/job-review.md`, 「Stages」), and a filing naming no `open` files a plan that holds all of its steps. A
     filing that names steps must say the plan's `liveStage` outright: the number of the first stage that can only
@@ -2634,7 +2634,7 @@ service.
     place for is refused 400 `live-stage-beyond-plan` — the mark is read as data, and the words of a step are read
     by nothing here (`docs/job-review.md`, 「A stage that works on the live system」). Once the item is raised, its
     work order is saved in the job service with the item's title as its purpose, its brief as its directive, these
-    steps, that mark and whether the plan is finished with, `saved` (`PUT /items/{itemId}/work-order`); a work
+    steps, that mark and whether steps are still to be written behind its last one, `saved` (`PUT /items/{itemId}/work-order`); a work
     order the job service refuses leaves the item raised, and the answer's `workOrderRefused` carries the job
     service's sentence, null where the work order was saved or no step was named.
   It answers 201 with the item's `id`, `state`, `scope` and `labels`, as the job service answered them. The

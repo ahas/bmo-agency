@@ -76,23 +76,36 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The stages are the orderer's** (`docs/api.md`, 「assignments and jobs」), each the question the job's agent is
   asked at that stage; the job's worker changes none of them. A step says more than its words: it names the one
   repository its work changes, or none, and says whether its work is examined as it ends, and the plan says
-  whether it is finished with (`open`). The orderer writes the steps as the item is filed, again with the pass that
+  whether steps are still to be written behind its last one (`open`). The orderer writes the steps as the item is filed, again with the pass that
   passes a stage, and at any other time through `agency/plan_steps`. The item names the agent it runs on, or the
   model and the role whose free agent its launch takes, which the orderer chooses
   (`docs/repositories.md`, 「An agent an item names」); before it is filed its steps are checked against that
   agent, or the first of the role's agents on that model: the first filing is answered with that
   agent's skills and tools and what to check the steps against — the orderer's own lessons, and work those
   skills, tools or lessons say is always done for work like it — and the item is filed by the filing that
-  names the mark that answer gave. The shape the check names is three stages: one that finds the grounds the
-  implementation stands on, ending with a document and its voice briefing for the owner where its findings
-  are not simple, the work going on without waiting for him; one implementation stage however much it does;
-  and one that confirms what the implementation reported as not confirmed. An item may be filed with its
-  investigation alone and its plan standing `open`, the steps behind it written once that investigation is in hand.
+  names the mark that answer gave.
+- **The plan is cut to the work, and to no shape.** No number of stages stands written down anywhere, and no step
+  is given as an example to copy. Where the grounds of the work are not yet known the item is filed with its
+  investigation alone and its plan standing `open`, and the steps are written from what that investigation found,
+  beside the pass that carries the investigation's report or at any other time through `agency/plan_steps`; where
+  its findings are not simple the investigation ends with a document of them and its voice briefing for the owner,
+  and the work goes on without waiting for him unless he asked to approve it. Where the grounds are known the item
+  is filed with the one small step its work begins with, and what follows is written as the work goes on. **Each
+  step is one change of one repository, written, tested and committed in one sitting**, and the repository other
+  steps rest on is changed first, so no step waits on work a later one was to do.
+- **Where the work is examined is marked as the steps are written.** The investigation is examined, and so is the
+  whole examination before the merge: the last step that changes a repository before the change is merged and
+  examined, and any step whose work must be read before the next is handed over. A step left unexamined runs on to
+  the next of itself once its turn ends with the mark and its work stands committed in the repository its step
+  names (「A stage that is not examined runs on」). Where the examination finds a small wrong of words — a sentence
+  of the product, a report's wording — the orderer mends it itself in the turn of its verdict, and only code and
+  its tests go back to the job (「What the orderer may do」).
 - **The steps behind the work are written while the work runs.** The orderer names the steps that follow the work,
   beside a `pass` that passes a stage or, at any other time, through `agency/plan_steps` (`docs/api.md`,
   「assignments and jobs」). Each road saves the plan the same way: every step the work has reached stands where it
   stands, with its words, its `repository` and its `examined`, and the steps the orderer names now stand behind
-  them, with whether the plan is finished with (`open`) and its live mark (`liveStage`) in the same save. Where a
+  them, with whether steps are still to be written behind the plan's last one (`open`) and its live mark
+  (`liveStage`) in the same save. Where a
   pass carries steps, the stage it hands over is the first of them, said as this pass wrote it. A save that would
   give a step the work has reached another place or another field is refused by the job service naming that step,
   and a pass whose steps cannot be saved changes nothing of the review: no verdict is written, the stage stays
@@ -104,7 +117,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   named; a job launched before any step was written is not held to the shape it launched with.
 - **The plan is read from the job service as the job is launched, and again as each stage passes,** before the
   next one is handed over: the steps of the item's work order (`GET /items/{itemId}/work-order`), in order, with
-  the marks the order carries — whether the plan is finished with (`open`) and the stage that first works on the
+  the marks the order carries — whether steps are still to be written behind the plan's last one (`open`) and the
+  stage that first works on the
   live system (`liveStage`). What the job keeps is the plan as it last stood, and it is from there that a turn's
   words name the stage its turn works. So a step the orderer splits, adds or takes out ahead of the work reaches
   the job at the next pass. The work order's tasks are moved as the stages go: the stage under way is `current`, a

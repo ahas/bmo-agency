@@ -4116,7 +4116,7 @@
         "tags": [
           "assignments-and-jobs"
         ],
-        "summary": "Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether the plan is finished with and its live mark, saved as its work order.",
+        "summary": "Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether steps are still to be written behind the plan's last one and its live mark, saved as its work order.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -18072,7 +18072,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the plan is finished with: true stands that steps are still to be written behind its last one. Left\nout, the plan the filing writes holds all of its steps."
+            "description": "Whether steps are still to be written behind the plan's last one: this is how a goal is filed with its\ninvestigation alone. Left\nout, the plan the filing writes holds all of its steps."
           },
           "liveStage": {
             "type": [
@@ -18153,7 +18153,7 @@
           },
           "open": {
             "type": "boolean",
-            "description": "Whether the plan is finished with."
+            "description": "Whether steps are still to be written behind the plan's last one."
           },
           "liveStage": {
             "type": [
@@ -18197,7 +18197,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the plan is finished with; left out, it stands as it stands."
+            "description": "Whether steps are still to be written behind the plan's last one; left out, it stands as it stands."
           },
           "liveStage": {
             "type": [
@@ -18893,7 +18893,7 @@
               "boolean",
               "null"
             ],
-            "description": "For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands."
+            "description": "For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left out, it stands as it stands."
           },
           "liveStage": {
             "type": [
@@ -27034,7 +27034,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the plan is finished with: `true` stands that steps are still to be written behind its last one, which\nis how an item is filed with its investigation alone. Left out, the plan holds all of its steps."
+            "description": "Whether steps are still to be written behind the plan's last one, which\nis how an item is filed with its investigation alone. Left out, the plan holds all of its steps."
           },
           "liveStage": {
             "type": [
@@ -27137,7 +27137,7 @@
               "boolean",
               "null"
             ],
-            "description": "For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands."
+            "description": "For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left out, it stands as it stands."
           },
           "liveStage": {
             "type": [
@@ -27177,7 +27177,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the plan is finished with; left out, it stands."
+            "description": "Whether steps are still to be written behind the plan's last one; left out, it stands."
           },
           "liveStage": {
             "type": [
@@ -28671,7 +28671,7 @@
     },
     {
       "name": "plan_steps",
-      "description": "Write an item's steps that its work has not begun, at a time that is no verdict: the steps that follow the work, with whether the plan is finished with and the stage that first works on the live system.",
+      "description": "Write an item's steps that its work has not begun, at a time that is no verdict: the steps that follow the work, with whether steps are still to be written behind the plan's last one and the stage that first works on the live system.",
       "input": {
         "$ref": "#/components/schemas/PlanSteps"
       },

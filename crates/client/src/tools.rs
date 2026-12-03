@@ -24,7 +24,7 @@ pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id
 pub const REVIEW_JOB: &str = "Answer the check due on a job's report under review: ask the worker, send the work back, pass it (with the steps that follow the stage, where they are still to be written), or put it to the owner.";
 
 /// What `plan_steps` does, as its server and the document both say it.
-pub const PLAN_STEPS: &str = "Write an item's steps that its work has not begun, at a time that is no verdict: the steps that follow the work, with whether the plan is finished with and the stage that first works on the live system.";
+pub const PLAN_STEPS: &str = "Write an item's steps that its work has not begun, at a time that is no verdict: the steps that follow the work, with whether steps are still to be written behind the plan's last one and the stage that first works on the live system.";
 
 /// What `agent_road_add` does, as its server and the document both say it.
 pub const AGENT_ROAD_ADD: &str = "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.";

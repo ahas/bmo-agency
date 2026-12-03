@@ -250,8 +250,8 @@ async fn a_filing_s_steps_are_checked_against_the_agent_it_runs_on_and_its_mark_
 
   assert!(words.contains("the coder role") && words.contains(&mark), "{words}");
   assert!(
-    words.contains("Investigate") && words.contains("Implement") && words.contains("Verify"),
-    "{words}"
+    words.contains("one change of one repository") && words.contains("still to be written behind"),
+    "the check says how the steps are cut and what `open` holds: {words}"
   );
 
   // The mark is the item's and its agent's, so the steps may move between the two filings.
@@ -344,9 +344,9 @@ fn the_filing_writes_the_live_mark_into_its_work_order_with_the_steps() {
   assert_eq!(marked["steps"], json!(plan()), "each step is written as it was given");
   assert_eq!(marked["state"], "saved");
   assert_eq!(marked["liveStage"], 2);
-  assert_eq!(marked["open"], true, "the plan says it is not finished with");
+  assert_eq!(marked["open"], true, "the plan says steps are still to be written behind it");
 
-  // A plan with no live stage names none and no `open` stands finished with: the marks that would stand on a
+  // A plan with no live stage names none and no `open` stands with nothing behind it: the marks that would stand on a
   // saved order are left to stand.
   let plain = work_order_of("Mend the guard", "The guard refuses a good command.", &plan(), None, None);
 

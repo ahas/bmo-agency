@@ -1546,7 +1546,8 @@ pub struct ItemFilingAsk {
   /// The stages the item's job runs in, in order; written as its work order.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub steps: Vec<PlanStep>,
-  /// Whether the plan is finished with: true stands that steps are still to be written behind its last one. Left
+  /// Whether steps are still to be written behind the plan's last one: this is how a goal is filed with its
+  /// investigation alone. Left
   /// out, the plan the filing writes holds all of its steps.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub open: Option<bool>,
@@ -1593,7 +1594,7 @@ pub struct FileItem {
   /// turn over, and one step changes one repository or none.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub steps: Vec<PlanStep>,
-  /// Whether the plan is finished with: `true` stands that steps are still to be written behind its last one, which
+  /// Whether steps are still to be written behind the plan's last one, which
   /// is how an item is filed with its investigation alone. Left out, the plan holds all of its steps.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub open: Option<bool>,
@@ -1639,7 +1640,7 @@ pub struct ItemPlanAsk {
   /// takes every step behind the work out, which ends the plan at the step the work stands on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub steps: Option<Vec<PlanStep>>,
-  /// Whether the plan is finished with; left out, it stands as it stands.
+  /// Whether steps are still to be written behind the plan's last one; left out, it stands as it stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub open: Option<bool>,
   /// The stage that first works on the live system, counted from 1, or null where no step does; left out, the mark
@@ -1658,7 +1659,7 @@ pub struct PlanSteps {
   /// The steps that follow the work; left out, the steps stand.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub steps: Option<Vec<PlanStep>>,
-  /// Whether the plan is finished with; left out, it stands.
+  /// Whether steps are still to be written behind the plan's last one; left out, it stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub open: Option<bool>,
   /// The stage that first works on the live system, or null where none does; left out, the mark stands.
@@ -1673,7 +1674,7 @@ pub struct ItemPlanned {
   pub item: i64,
   /// The plan's steps, in order, each its words.
   pub steps: Vec<String>,
-  /// Whether the plan is finished with.
+  /// Whether steps are still to be written behind the plan's last one.
   pub open: bool,
   /// The stage that first works on the live system; none where the plan marks none.
   pub live_stage: Option<i64>,
@@ -1783,7 +1784,7 @@ pub struct JobReviewAsk {
   /// them before the verdict is written, and the stage handed over is the first of them.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub steps: Option<Vec<PlanStep>>,
-  /// For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands.
+  /// For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left out, it stands as it stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub open: Option<bool>,
   /// For `pass` only, with `steps`: the stage that first works on the live system, or null where none does. Left
@@ -1823,7 +1824,7 @@ pub struct ReviewJob {
   /// the job service refuses the plan, the pass changes nothing (docs/job-review.md, 「Stages」).
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub steps: Option<Vec<PlanStep>>,
-  /// For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands.
+  /// For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left out, it stands as it stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub open: Option<bool>,
   /// For `pass` only, with `steps`: the number of the first step that can only be worked once the item's own change

@@ -49,7 +49,7 @@
         "boolean",
         "null"
       ],
-      "description": "Whether the plan is finished with: true stands that steps are still to be written behind\nits last one, which keeps a job under review when it passes an open plan's last step. Left out, it stands as it\nstands."
+      "description": "Whether steps are still to be written behind\nthe plan's last one, which keeps a job under review when it passes an open plan's last step. Left out, it stands as it\nstands."
     },
     "liveStage": {
       "type": [

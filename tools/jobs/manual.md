@@ -19,9 +19,11 @@ approver approves it.
   first free agent of that role on that model.
 - `steps`: the stages the job runs in, in order, each one a self-contained English question its agent is asked: its
   words alone, or an object of `title`, the one `repository` its work changes (`null` where it changes none) and
-  whether its work is `examined` as the step ends, true where left out. One step changes one repository or none, and
-  a plan whose last step is not examined is refused.
-- `open`: `true` where steps are still to be written behind the plan's last one, which is how you file an item with
+  whether its work is `examined` as the step ends, true where left out. The plan is cut to the work and to no shape:
+  no number of stages is expected, and none is given as an example. Each step is one change of one repository,
+  written, tested and committed in one sitting, and the repository other steps rest on is changed first. A plan
+  whose last step is not examined is refused.
+- `open`: `true` where steps are still to be written behind the plan's last one, which is how you file the goal with
   its investigation alone. The job then stays under review when it passes that step, and you write the rest with a
   `pass` or with `agency/plan_steps`. Left out, the plan holds all of its steps.
 - `stepsCheck`: leave it out on the first filing. The refusal `steps-unchecked` names the agent's skills and tools
@@ -29,7 +31,7 @@ approver approves it.
 - `priority`, `assigneeName` (the worker, the repository's name where `repository` names one), `requesterName`.
 
 ```
-bmo use agency/file_item --json '{"queueName": "<queue>", "title": "<title>", "brief": "<brief>", "repository": "<repository>", "labels": {"role": "coder", "model": "<model>"}, "steps": [{"title": "<the question to investigate>", "repository": "<repository>"}, {"title": "<the first step of the work>", "repository": "<repository>", "examined": true}], "open": true}'
+bmo use agency/file_item --json '{"queueName": "<queue>", "title": "<title>", "brief": "<brief>", "repository": "<repository>", "labels": {"role": "coder", "model": "<model>"}, "steps": [{"title": "<the first question the worker is asked>", "repository": "<repository>", "examined": true}, {"title": "<the question after it>", "repository": "<another repository>"}], "open": true}'
 ```
 
 Answer: `{"id", "state" ("open" or "draft"), "scope", "labels", "workOrderRefused"}`. `workOrderRefused` is null,
@@ -99,7 +101,7 @@ and their examination, and this names only what follows them.
 - `steps`: the steps that **follow the work**, in order, each as a filing gives them. Left out, the steps stand; an
   empty list takes every step behind the work out, which ends the plan at the step the work stands on. A step whose
   words repeat another step's is refused, since a step's title names its task.
-- `open`: whether the plan is then finished with; left out, it stands as it stands.
+- `open`: whether steps are still to be written behind the plan's last one; left out, it stands as it stands.
 - `liveStage`: the number, over the whole plan, of the first step that can only be worked once the item's own change
   stands deployed, or `null` to clear the mark; left out, it stands.
 
@@ -135,7 +137,7 @@ why.
 | `not-reviewing` | The job is not under review, or a turn the review asked for is still out; wait for the next job-review instruction. |
 | `awaits-owner` | The work waits on the owner's question; wait for his answer. |
 | `escalation-early` | Reject with what is to be done instead; escalate only once the work was sent back as often as the sentence names. |
-| `plan-open` | The plan is not finished with and the stage that passed holds its last step: pass it again naming its next steps in the same call, or write them with `agency/plan_steps`, or end the plan. |
+| `plan-open` | Steps are still to be written behind the plan's last one and the stage that passed holds it: pass it again naming its next steps in the same call, or write them with `agency/plan_steps`, or end the plan. |
 | `conflict`, naming a step | That step's work has begun, so it stands where it is: change only the steps behind it, or send the stage back for a rework of that one. |
 | `steps-supervisor` | The plan of a leased item moves only from a caller the job service's settings mark as supervising; the deployment's `BMO_JOB_CHAT_TOKEN` is that caller. Tell whoever runs the machine; nothing was saved. |
 | `no-item` | No such item is filed; read the queue and name the item again. |

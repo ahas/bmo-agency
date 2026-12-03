@@ -1593,7 +1593,7 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/item-plans",
     id: "createItemPlans",
     tag: "assignments-and-jobs",
-    summary: "Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether the plan is finished with and its live mark, saved as its work order.",
+    summary: "Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether steps are still to be written behind the plan's last one and its live mark, saved as its work order.",
     params: &[],
     body: Some("ItemPlanAsk"),
     answers: &[(200, Some("ItemPlanned"), false)],

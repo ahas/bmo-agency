@@ -19,7 +19,8 @@ pub struct JobReview {
   pub work_order_pass_asks: u64,
   /// The refusal of a pass whose plan could not be read: `{item}` and `{why}`.
   pub work_order_unread: String,
-  /// The refusal of a pass of the plan's last step where the plan is not finished with: `{item}`, `{stage}` and
+  /// The refusal of a pass of the plan's last step where steps are still to be written behind it: `{item}`,
+  /// `{stage}` and
   /// `{stages}`.
   pub plan_open: String,
   /// The job's wait while its work order cannot be read: `{item}` and `{why}`.

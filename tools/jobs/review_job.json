@@ -90,7 +90,7 @@
         "boolean",
         "null"
       ],
-      "description": "For `pass` only, with `steps`: whether the plan is then finished with. Left out, it stands as it stands.\nTrue keeps the job under review when it passes the last of these steps, waiting for the next ones."
+      "description": "For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left\nout, it stands as it stands.\nTrue keeps the job under review when it passes the last of these steps, waiting for the next ones."
     },
     "liveStage": {
       "type": [

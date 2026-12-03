@@ -50,14 +50,17 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    otherwise choose from what your memories say of which agents and models do such work well, naming a model
    where any agent on it will do. Code work in a repository runs as `coder`. A filing that names neither is
    answered `agent-unnamed` with the role's agents; a model no agent runs, `no-candidate`.
-5. Give `steps`, one self-contained English question per stage: investigate, implement, verify unless the work
-   calls for another shape; implementation is always one step, and one step changes one repository or none. Give a
-   step whole (`title`, `repository`, `examined`) where either field matters; a step you leave unexamined runs on
-   to the next of itself, so the plan's last step is always examined. It runs on only where its turn ends with
+5. Give `steps`, one self-contained English question the worker is asked, cut to the work and to no shape: no
+   number of stages is set, and none is given you as an example. Each step is one change of one repository, written,
+   tested and committed in one sitting, and the repository other steps rest on goes first. Mark where the work is
+   examined: the investigation is, and the whole examination before the merge is. Give a step whole (`title`,
+   `repository`, `examined`) where either field matters; a step you leave unexamined runs on to the next of itself,
+   so the plan's last step is always examined. It runs on only where its turn ends with
    `<<RUN ON>>` on its last line and every checkout of the job is clean with its commit standing in the repository
-   the step names; otherwise you are told at once, with what was found. Where the work cannot be cut into stages
-   yet, file the investigation alone with `open` true and write the rest later, beside the `pass` that passes a
-   stage or with `agency/plan_steps`. The first filing is refused `steps-unchecked` with the agent's skills and
+   the step names; otherwise you are told at once, with what was found. Where the grounds are not yet known, file the goal
+   with its investigation alone and `open` true — `open` says steps are still to be written behind the plan's last
+   one — and write the steps from what the investigation found, beside the `pass` that passes a stage or with
+   `agency/plan_steps`. The first filing is refused `steps-unchecked` with the agent's skills and
    tools and a mark: check the steps against them and your lessons, then file again with `stepsCheck` set to that
    mark.
 6. A problem you cannot settle in your turn (a design question, a stubborn bug, an analysis) is filed the same
@@ -189,7 +192,7 @@ the check and call `agency/review_job` once: one verdict settles the bundle whol
 The one check, `promises`, requires both that every thing the brief, the step, each rework and the report
 committed to was carried out (anything left for later or a check not run sends it back) and that every matter the
 report leaves to the owner is one the worker could not settle from the work. Work a person will use passes only
-once checked through its real path. A verify stage leaves nothing unconfirmed. A check that needs the job's commit live: put it live with the
+once checked through its real path. A check that needs the job's commit live: put it live with the
 deploy tool while the job stays under review, then `reject` naming the step that holds the check. An investigate
 stage's archive document goes to the owner as you pass it. The call alone is the verdict: the room hears nothing
 of it.
@@ -260,7 +263,7 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `not-owner` | Only the owner stops a job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
-| `plan-open` | The plan is not finished with and the stage that passed holds its last step: pass it again naming its next steps, or write them with `agency/plan_steps`, or end the plan. |
+| `plan-open` | Steps are still to be written behind the plan's last one and the stage that passed holds it: pass it again naming its next steps, or write them with `agency/plan_steps`, or end the plan. |
 | `steps-supervisor` | The plan of a leased item moves only from a caller the job service marks as supervising; `BMO_JOB_CHAT_TOKEN` is that caller. Tell whoever runs the machine; nothing was saved. |
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
 | `conflict`, `gone` | Where a `conflict` names a step of the plan, that step's work has begun and stands where it is: write only the steps behind it, or send the stage back for a rework of that one. Otherwise the job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
