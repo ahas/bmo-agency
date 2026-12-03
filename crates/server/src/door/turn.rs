@@ -463,6 +463,22 @@ pub fn round_waited(standing: bool, notices: Notices, round: &[Value]) -> bool {
   standing || (notices == Notices::Joined && (background_going(round) || turn_coming(round, notices)))
 }
 
+/// Where a word for a job goes into its program (docs/agent-control.md, 「Words for a running job」): while the
+/// program works, on a shell command of the turn or on the model's answer, and while it rests on background
+/// work of its own round that still goes. The rest is the round waiting, not the round ended, and a word that
+/// asks the job to stop the run it waits on reaches it only there. A program at rest with nothing of its round
+/// going takes none: the word belongs to the turn that follows, and one put in now would open a turn of the
+/// program's own the round never owed.
+pub fn takes_word(working: bool, at_rest: bool, going: bool) -> bool {
+  working || (at_rest && going)
+}
+
+/// What a word this look cannot put in is answered with (docs/agent-control.md, 「Words for a running job」):
+/// the turn stands on a person's answer, or the word is simply kept for the look that can take it.
+pub fn standing_outcome(on_a_person: bool) -> AsideOutcome {
+  if on_a_person { AsideOutcome::Waiting } else { AsideOutcome::Refused }
+}
+
 /// A round's program read at rest, look after look, for an end its count of owed turns would not see
 /// (docs/agent-control.md, 「What a round owes, read off the record」): the count can expect a turn none is coming
 /// for, so a program resting on an end the round is done with — one whose record names no turn still coming —
@@ -1391,6 +1407,47 @@ impl<W: Watch> Door<'_, W> {
     }
 
     said
+  }
+
+  // One word this run is owed, put into its program and answered with what became of it: the offer that
+  // waited for the run, else the next word its watch is owed. Where the turn's work stands refused, the offer
+  // is answered refused and the reason comes back, for the caller to end the turn with it.
+  async fn take_word(
+    &mut self,
+    pane: &str,
+    from: usize,
+    listening: Option<&aside::Listening>,
+  ) -> Result<(), String> {
+    let offered = listening.and_then(aside::Listening::take);
+    let words = match &offered {
+      Some(offered) => Some(offered.words.clone()),
+      None => self.watch.words().await,
+    };
+
+    let Some(words) = words else { return Ok(()) };
+
+    if let Some(why) =
+      turn_refusal(&self.ground.db, &self.ground.machine(), JOB_WORK_KEY, &BTreeMap::new()).await
+    {
+      if let (Some(listening), Some(offered)) = (listening, offered) {
+        listening.said(offered, AsideOutcome::Refused);
+      }
+
+      return Err(why);
+    }
+
+    let outcome = match self.push_word(pane, from, &words).await {
+      Ok(_) => AsideOutcome::Delivered,
+      Err(fault) if is_blocked(&fault) => AsideOutcome::Waiting,
+      Err(_) => AsideOutcome::Refused,
+    };
+
+    match (listening, offered) {
+      (Some(listening), Some(offered)) => listening.said(offered, outcome),
+      _ => self.watch.said(outcome).await,
+    }
+
+    Ok(())
   }
 
   // Whether the turn's program still stands: the process its words went into not gone, and for a pane of
@@ -2660,35 +2717,15 @@ async fn watch_turn<W: Watch>(
     }
 
     // Only while it is working: a word pushed at an agent that has not started is one the turn's own
-    // prompt has not reached yet, and one pushed after it has stopped belongs to the next turn.
+    // prompt has not reached yet. Where the program has come to rest its round's own wait takes the word,
+    // below.
     if now.is("working") {
-      let offered = listening.as_ref().and_then(aside::Listening::take);
-      let words = match &offered {
-        Some(offered) => Some(offered.words.clone()),
-        None => door.watch.words().await,
-      };
-
-      if let Some(words) = words {
-        if let Some(why) =
-          turn_refusal(&door.ground.db, &door.ground.machine(), JOB_WORK_KEY, &BTreeMap::new()).await
-        {
-          if let (Some(listening), Some(offered)) = (&listening, offered) {
-            listening.said(offered, AsideOutcome::Refused);
-          }
-
-          return Err(why);
-        }
-
-        let outcome = match door.push_word(pane, from, &words).await {
-          Ok(_) => AsideOutcome::Delivered,
-          Err(fault) if is_blocked(&fault) => AsideOutcome::Waiting,
-          Err(_) => AsideOutcome::Refused,
-        };
-
-        match (&listening, offered) {
-          (Some(listening), Some(offered)) => listening.said(offered, outcome),
-          _ => door.watch.said(outcome).await,
-        }
+      door.take_word(pane, from, listening.as_ref()).await?;
+    } else if worked {
+      // The turn started and this look cannot put the word in: answer whoever said it now, not at the turn's
+      // end. Before the turn started the offer stands, for the look that reads the program working.
+      if let Some(listening) = &listening {
+        listening.answer_standing(standing_outcome(now.is("blocked")));
       }
     }
 
@@ -2810,6 +2847,15 @@ async fn watch_turn<W: Watch>(
       // job stands in the machine's turn, and its agent may take another (docs/role-agents.md, 「When an agent is
       // busy」).
       crate::watches::machine_turn::park(&door.turn.name, going && now.at_rest());
+
+      // A word for the job goes into a program resting on its own background work at once, as it goes into a
+      // working one: this turn still holds the round, and a word that asks the job to stop the run it waits on
+      // comes too late after that run has ended. The round goes on counting its background work as before.
+      if takes_word(now.is("working"), now.at_rest(), going) {
+        door.take_word(pane, from, listening.as_ref()).await?;
+      } else if let Some(listening) = &listening {
+        listening.answer_standing(standing_outcome(now.is("blocked")));
+      }
 
       // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it
       // left running in the background writes nothing at all, so the program's resting over an unchanged record

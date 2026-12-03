@@ -1010,9 +1010,12 @@ and `reason`, why it did not go in, where it did not.
 - **A run's session is a role's, never a supervisor's or a room's:** any other scope's session is refused 422
   `not-a-run`. A room's words go by the room's own push (`POST /sessions/{sessionId}/turns/{turnId}/inputs`).
 - **The words are offered to the turn the run carries now,** and taken only where its provider declares it
-  takes words mid-turn (`docs/agent-control.md`, 「Words that arrive while a turn is working」). For a run that
-  is no job's, a turn that ends before it took them answers them refused, and agency keeps nothing: they
-  belong to whoever said them, which may say them again as a turn.
+  takes words mid-turn (`docs/agent-control.md`, 「Words that arrive while a turn is working」). A job's turn
+  takes them while it works and while it rests on background work of its own round that still goes. A look
+  that cannot put them in answers at once — `waiting` where the turn stands on a person's answer, `kept` where
+  it does not — with when they will be taken; `reason` carries that line. For a run that is no job's, a turn
+  that ends before it took them answers them refused, and agency keeps nothing: they belong to whoever said
+  them, which may say them again as a turn.
 - **A run that is no job's, on a provider that takes no words mid-turn,** answers them refused, with `reason`
   naming the provider; they are not kept for a later turn, since a run's next turn is its caller's to send.
 - **A session that is no job's and stands with no turn working** answers 409 `no-turn`; **one whose run has

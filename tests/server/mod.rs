@@ -174,6 +174,7 @@ mod job_run {
   mod openrouter_tap;
 }
 mod agent_labels;
+mod job_word_rest;
 mod job_words;
 mod label_values;
 mod keepalive {

@@ -6,7 +6,10 @@
 //! no end line (docs/agent-control.md, 「What a round owes, read off the record」).
 
 use agency_server::door::record::{Notices, at_round_end, background_going};
-use agency_server::door::turn::{RoundRest, end_written, over_on_error, rests_on_an_end, round_waited};
+use agency_server::door::turn::{
+  AsideOutcome, RoundRest, end_written, over_on_error, rests_on_an_end, round_waited, standing_outcome,
+  takes_word,
+};
 use serde_json::{Value, json};
 
 #[test]
@@ -199,4 +202,24 @@ fn a_take_off_the_record_never_showed_queued_holds_the_turn_no_further() {
     at_round_end(&left, Notices::Joined),
     "the count expects a turn none is coming for, so the rest rule ends it"
   );
+}
+
+// Where a word for the job goes into its program: while the turn works, on a shell command of its own or on the
+// model's answer, and while it rests on background work of the round's own that still goes. A program at rest
+// with nothing of its round going takes none (docs/agent-control.md, 「Words for a running job」).
+#[test]
+fn a_word_goes_in_while_the_turn_works_or_rests_on_its_own_background_work() {
+  assert!(takes_word(true, false, false), "a shell command of the turn");
+  assert!(takes_word(true, false, true), "the model's answer, with work going");
+  assert!(takes_word(false, true, true), "at rest on its own background work");
+  assert!(!takes_word(false, true, false), "at rest with nothing of its round going");
+  assert!(!takes_word(false, false, true), "gone, or standing on a person's answer");
+}
+
+// What a word this look cannot put in is answered with: waiting where the turn stands on a person's answer,
+// kept where it does not, so the speaker is never left waiting on the turn's end.
+#[test]
+fn a_word_that_cannot_go_in_now_is_answered_waiting_or_kept() {
+  assert_eq!(standing_outcome(true), AsideOutcome::Waiting);
+  assert_eq!(standing_outcome(false), AsideOutcome::Refused);
 }

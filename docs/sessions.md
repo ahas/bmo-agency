@@ -187,9 +187,10 @@ statements below about either are kept for a rollback to the road a deployment l
     its bound is cut with its item marked stopped, so the item's lease is given back and its assignment
     released; the turn's tool lines are kept in the run's log and the unit's own;
   - a picked-up turn listens for words as a live one does, where its provider takes words mid-turn: a word
-    offered to its run while its program reads working is typed into the program and answered as taken, so
-    words said to a job whose turn crossed a restart reach that turn (`docs/agent-control.md`, 「Words for a
-    running job」);
+    offered to its run is typed into the program while it works, and while it rests on background work of the
+    round's own that still goes, and is answered as taken; what its look cannot put in it answers at once as
+    waiting or kept, so words said to a job whose turn crossed a restart reach that turn and their speaker is
+    never left waiting on its end (`docs/agent-control.md`, 「Words for a running job」);
   - a turn nothing in its place names is ended failed for its caller, its reason saying it waited for its
     node's link where one is kept beside it; a job's is let go and its job launched
     again from the words its row keeps, since no program took them (`docs/api.md`, 「assignments and

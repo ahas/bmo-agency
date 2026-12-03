@@ -39,6 +39,6 @@ note = "A note was added to this item by {actor} while you work. It is part of t
 # The paragraph a later turn of the job carries the words that waited for it behind, after its own prompt.
 waited = "These words for this job arrived while no turn of it could take them. They are part of this job; act on them in this turn:"
 # The line written under a word no turn of the job took now.
-kept = "No turn of the job took the words now, so they are kept and go into its next turn."
+kept = "No turn of the job took the words now, so they stay kept: the turn working now takes them as soon as it takes words, else its next turn."
 # The line written as a later turn of the job carries words kept for it. `{count}` is filled in.
 carried = "The job's next turn carried the {count} words kept for it."

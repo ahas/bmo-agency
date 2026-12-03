@@ -139,7 +139,8 @@ fn spoken(said: &Value) -> Answer {
     },
     Some("kept") => Answer {
       lines: vec![format!(
-        "No turn of the job took the words now, so they are kept for its next turn{run}."
+        "No turn of the job took the words now, so they stay kept: the turn working now takes them as \
+         soon as it takes words, else its next turn{run}."
       )],
       code: 0,
     },

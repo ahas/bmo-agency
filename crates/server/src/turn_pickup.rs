@@ -331,25 +331,42 @@ fn notices_of(place: &Place) -> Notices {
 /// unchanged since the last look, with no background work of the round's still going. A place whose run is not
 /// the turn's, is closed, or is a dsh pane's record is no such turn.
 pub fn rests_on_hooks(place: &Place, turn: &InFlight, at_rest: bool, rest: &mut RoundRest) -> bool {
-  let open = read_run(&place.path)
-    .filter(|run| !run.person && run.ended_at.is_none() && run.name.as_deref() == Some(turn.run.as_str()));
-  let Some(run) = open.filter(|_| span_named(&record_of(&place.path).1, &turn.run).is_none()) else {
+  let Some((started_at, lines, notices)) =
+    hooked_round(place, turn).filter(|_| span_named(&record_of(&place.path).1, &turn.run).is_none())
+  else {
     *rest = RoundRest::default();
     crate::watches::machine_turn::park(&turn.run, false);
 
     return false;
   };
-  let hooks = read_hooks(&place.path, run.started_at);
-  let (lines, _) = hooks_round(place, &hooks, run.started_at);
-  let failure = latest_failure(&place.path, run.started_at).is_some();
-  let notices = notices_of(place);
-  let going = notices == Notices::Joined && background_going(&lines);
+  let failure = latest_failure(&place.path, started_at).is_some();
+  let going = work_going(&lines, notices);
 
   // A program resting while the round waits only for its own background work is no work of its agent's, on a
   // picked-up turn as on a live one (docs/role-agents.md, 「When an agent is busy」).
   crate::watches::machine_turn::park(&turn.run, going && at_rest);
 
   rest.over(lines.len(), at_rest, at_round_end(&lines, notices), failure, going)
+}
+
+/// The round a picked-up turn stands in, read off its place's hooks: when its run opened, the lines its round
+/// holds and how its notices come back. None where the place holds no open run of this turn, or keeps a record
+/// of its own for it, where the hooks' reading is not the turn's.
+fn hooked_round(place: &Place, turn: &InFlight) -> Option<(i64, Vec<Value>, Notices)> {
+  let run = read_run(&place.path).filter(|run| {
+    !run.person && run.ended_at.is_none() && run.name.as_deref() == Some(turn.run.as_str())
+  })?;
+  let hooks = read_hooks(&place.path, run.started_at);
+  let (lines, _) = hooks_round(place, &hooks, run.started_at);
+
+  Some((run.started_at, lines, notices_of(place)))
+}
+
+/// Whether a round waits on background work of its own that still goes: the program resting on that stands in
+/// an open round rather than at its end, and a word for the job goes into it then (docs/agent-control.md,
+/// 「Words for a running job」).
+fn work_going(lines: &[Value], notices: Notices) -> bool {
+  notices == Notices::Joined && background_going(lines)
 }
 
 /// The transcript a Claude Code pane in a place writes its turn into, as this machine holds it: the one its hooks
@@ -1429,8 +1446,10 @@ async fn followed(
       return hand_back(ground, place, turn, Came::Failed(why), true).await;
     }
 
+    let looked = program_look(ground, place, own).await;
+
     if let Some(listening) = &listening {
-      took_words(ground, place, own, listening).await;
+      took_words(ground, place, turn, own, listening, looked.as_ref()).await;
     }
 
     if !cut && cancelled(&ground.db, &[turn.run.as_str()]).await.unwrap_or(false) {
@@ -1466,7 +1485,7 @@ async fn followed(
 
     // A round whose count expects a turn none is coming for is over on the door's rest rule: the place's run is
     // closed, and the next look reads the turn's end from it.
-    if rests_on_hooks(place, turn, at_rest(ground, place, own).await, &mut rest) {
+    if rests_on_hooks(place, turn, looked.is_some_and(|now| now.at_rest()), &mut rest) {
       let said = format!(
         "{}: its program rests on a turn's end with nothing of its round still going, so the turn is read ended",
         turn.run
@@ -1492,10 +1511,15 @@ async fn followed(
   }
 }
 
-// Whether herdr reads the program a picked-up turn stands on at its input box; not where no herdr or pane answers.
-async fn at_rest(ground: &Ground, place: &Place, own: Option<&OwnPane>) -> bool {
-  let (Some(herdr), Some(target)) = (&ground.herdr, target_of(place, own)) else {
-    return false;
+// What the program a picked-up turn stands on is doing, as herdr reads its pane once a look; none where no
+// herdr or pane answers. Its words and its rest rule both read this one look.
+async fn program_look(
+  ground: &Ground,
+  place: &Place,
+  pane: Option<&OwnPane>,
+) -> Option<crate::door::looks::Look> {
+  let (Some(herdr), Some(target)) = (&ground.herdr, target_of(place, pane)) else {
+    return None;
   };
 
   let one_look = crate::door::looks::GoneConfirm {
@@ -1503,7 +1527,7 @@ async fn at_rest(ground: &Ground, place: &Place, own: Option<&OwnPane>) -> bool 
     ..Default::default()
   };
 
-  crate::door::looks::status_of(herdr, &target, one_look).await.at_rest()
+  Some(crate::door::looks::status_of(herdr, &target, one_look).await)
 }
 
 // The pane words for a picked-up turn are typed into: its own pane, else the pane of its place's program.
@@ -1513,13 +1537,25 @@ fn target_of(place: &Place, pane: Option<&OwnPane>) -> Option<String> {
     .or_else(|| place.running().and_then(|running| running.pane_id))
 }
 
-// The words offered to a picked-up turn typed into its program while herdr reads it working, one offer a look,
-// each answered with what became of it; an offer stands while the program does not read working.
-async fn took_words(ground: &Ground, place: &Place, pane: Option<&OwnPane>, listening: &aside::Listening) {
-  let target = target_of(place, pane);
-  let (Some(herdr), Some(target)) = (&ground.herdr, target.as_deref()) else { return };
+// The words offered to a picked-up turn typed into its program wherever a word goes in — at work, or at rest on
+// background work of the round's own that still goes — one offer a look, each answered with what became of it.
+// An offer this look cannot put in is answered by it, so the speaker waits a look and not the turn's end.
+async fn took_words(
+  ground: &Ground,
+  place: &Place,
+  turn: &InFlight,
+  pane: Option<&OwnPane>,
+  listening: &aside::Listening,
+  looked: Option<&crate::door::looks::Look>,
+) {
+  let (Some(herdr), Some(target), Some(looked)) = (&ground.herdr, target_of(place, pane), looked) else {
+    return;
+  };
+  let going = hooked_round(place, turn).is_some_and(|(_, lines, notices)| work_going(&lines, notices));
 
-  if !crate::door::looks::working(herdr, target).await {
+  if !crate::door::turn::takes_word(looked.is("working"), looked.at_rest(), going) {
+    listening.answer_standing(crate::door::turn::standing_outcome(looked.is("blocked")));
+
     return;
   }
 

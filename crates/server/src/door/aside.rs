@@ -50,10 +50,26 @@ pub fn listen(run: &str) -> Listening {
   }
 }
 
+/// Whether a door of the run listens for offers now. An offer made while none listens is kept where it belongs
+/// and offered again to the next look that can take it, which the minute pass sees to.
+pub fn listens(run: &str) -> bool {
+  asides().runs.get(run).is_some_and(|held| held.listening)
+}
+
 impl Listening {
   /// The offer standing first for the run, taken.
   pub fn take(&self) -> Option<Offered> {
     asides().runs.get_mut(&self.run)?.offered.pop_front()
+  }
+
+  /// The offer standing first for the run answered without going in, where this look cannot put it in: what
+  /// is not taken stays where it belongs — a job's word kept on the job, a room's batch back in its buffer —
+  /// and is offered again to the next look that can take it, so whoever said it is answered now rather than at
+  /// the turn's end.
+  pub fn answer_standing(&self, outcome: AsideOutcome) {
+    if let Some(offered) = self.take() {
+      self.said(offered, outcome);
+    }
   }
 
   /// What became of an offer taken answered, and its words kept for a later run of the turn where they went
