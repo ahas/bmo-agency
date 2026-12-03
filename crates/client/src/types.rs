@@ -4554,6 +4554,13 @@ pub struct RoleAsk {
   /// the text a run of it is given beside its prompt where its program stands on a provider, by provider
   #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
   pub provider_prompts: std::collections::BTreeMap<String, String>,
+  /// whether the prompt it is given is the release's, written from its file at once, rather than the text the
+  /// body holds
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub prompt_follows_release: Option<bool>,
+  /// the providers whose prompt of this role is the release's, written from its file at once
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider_prompts_follow_release: Option<Vec<String>>,
   /// whether its agents follow the supervisor that asks a run of them; false where it names none
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub follows_asker: Option<bool>,
@@ -4582,6 +4589,13 @@ pub struct RoleChange {
   /// each provider's prompt set, or taken away where it is given as null; a provider left out stands as it is
   #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
   pub provider_prompts: std::collections::BTreeMap<String, Option<String>>,
+  /// put the role's own prompt back to the release's, written into the row at once, or mark what it holds as
+  /// the writer's own
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub prompt_follows_release: Option<bool>,
+  /// the providers whose prompt of this role is taken back to the release's
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider_prompts_follow_release: Option<Vec<String>>,
   /// whether its agents follow the supervisor that asks a run of them
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub follows_asker: Option<bool>,

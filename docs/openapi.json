@@ -22513,6 +22513,32 @@
             "description": "the text a run of it is given beside its prompt where its program stands on a provider, by provider",
             "default": {}
           },
+          "promptFollowsRelease": {
+            "type": "boolean",
+            "description": "whether its prompt is the release's, written again at each start, or a person's own, left alone",
+            "default": false
+          },
+          "promptDiffersFromRelease": {
+            "type": "boolean",
+            "description": "whether its prompt differs from the text the release gives it now; false where the release gives it none",
+            "default": false
+          },
+          "providerPromptsFollowing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the providers whose prompt of this role is the release's",
+            "default": []
+          },
+          "providerPromptsDiffering": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the providers whose prompt of this role differs from the text the release gives it now",
+            "default": []
+          },
           "running": {
             "type": "integer",
             "format": "int64"
@@ -22557,6 +22583,10 @@
           "followsAsker",
           "declaredBy",
           "providerPrompts",
+          "promptFollowsRelease",
+          "promptDiffersFromRelease",
+          "providerPromptsFollowing",
+          "providerPromptsDiffering",
           "running",
           "waiting",
           "provider",
@@ -22867,6 +22897,23 @@
             },
             "description": "the text a run of it is given beside its prompt where its program stands on a provider, by provider"
           },
+          "promptFollowsRelease": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether the prompt it is given is the release's, written from its file at once, rather than the text the\nbody holds"
+          },
+          "providerPromptsFollowRelease": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the providers whose prompt of this role is the release's, written from its file at once"
+          },
           "followsAsker": {
             "type": [
               "boolean",
@@ -22959,6 +23006,23 @@
               ]
             },
             "description": "each provider's prompt set, or taken away where it is given as null; a provider left out stands as it is"
+          },
+          "promptFollowsRelease": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "put the role's own prompt back to the release's, written into the row at once, or mark what it holds as\nthe writer's own"
+          },
+          "providerPromptsFollowRelease": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the providers whose prompt of this role is taken back to the release's"
           },
           "followsAsker": {
             "type": [

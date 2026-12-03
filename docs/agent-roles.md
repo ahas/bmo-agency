@@ -119,6 +119,11 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   put back to following, which writes the release's text into it at once. A prompt the owner emptied stays
   empty, and a role he removed stays removed: an emptied prompt is a change of its own, and no seed is given
   again to a name already recorded as given (`docs/store.md`, 「Its seeds」).
+- **A start writes the text; a run reads it.** A run composes its prompt from the row when it starts, so a run
+  already let in finishes under the row it began under and the change holds from the next run. A role that
+  keeps its sessions resumes one only on the prefix it was opened on, so the first run after a prompt moved
+  opens a fresh session and pays that prefill once, and no running job is cut (`docs/sessions.md`, 「A role's
+  session」).
 - **A provider prompt follows the release the same way,** marked on its own row, so one role's Claude Code
   prompt can be the release's while another provider's is a person's own.
 - **The seeded roles:**

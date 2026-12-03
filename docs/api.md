@@ -551,7 +551,8 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   plugin of the release carries, which a role or an agent may name, and every line agency carries a role may
   name.
 - **`POST /roles` takes `name`, `label`, `bundles` and `line`,** and may add `prompt`, `description`, `skills`,
-  `providerPrompts`, `followsAsker`, false where it names none, and `declaredBy`, the unit declaring it (1 to 40
+  `providerPrompts`, `promptFollowsRelease`, `providerPromptsFollowRelease`, `followsAsker`, false where it
+  names none, and `declaredBy`, the unit declaring it (1 to 40
   lowercase letters, digits and hyphens; `docs/agent-roles.md`, 「A role a unit declares」), and
   answers 201 with the role, which holds no agent yet. It is refused 422 `unprocessable-entity`, with one
   English sentence and nothing written, for a name out of the roles policy's pattern or past its length or
@@ -566,9 +567,14 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   `run-to-end` on it where a run of the role goes (`docs/change-branches.md`), each judged as
   `POST` judges it; a `prompt`, a `description` or `skills` given as null clears it; `providerPrompts` sets the
   text of each provider it names and takes away each it names as null, and leaves every other provider's as
-  it stands. A role removed takes its provider prompts with it. 404 `not-found` for a role the store
-  does not hold. A change reaches the role's next run; a run already let in finishes under the row it began
-  under.
+  it stands. A role removed takes its provider prompts with it. `promptFollowsRelease` given true puts the role's
+  own prompt back to the release: its text is written into the row at once and the row is written again from the
+  release's file at every start; given false it marks the text the row holds as the writer's own and changes
+  nothing else. `providerPromptsFollowRelease`, a list of providers, does the same for each provider's prompt.
+  Writing a `prompt` or a `providerPrompts` text marks its row the writer's own, and no start writes it again.
+  Either is refused 422 `unprocessable-entity` where the release gives that slot no text. 404 `not-found` for a
+  role the store does not hold. A change reaches the role's next run; a run already let in finishes under the
+  row it began under.
 - **Role agents.** `GET /role-agents` answers `items`, every agent the caller reaches by role and by name,
   narrowed to one role's by `role` and to one owner's by `ownerAccount`, `unit` and `unitSubtree` (「Who a
   caller acts for」); each is its row (`docs/role-agents.md`, 「What an agent row holds」):
@@ -674,11 +680,19 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 
 ### prompt-documents
 
+- **A base prompt follows the release** while its row is marked as the release's: its text is written again
+  from its seed file at every start, and a row already holding that text is not written. `followsRelease` says
+  which a prompt is and `differsFromRelease` whether its text differs from what the release gives it now. A
+  save that changes the text marks the prompt its writer's own, and no start writes it again;
+  `action: follow` marks it the release's again and writes the release's text at once, reaching every session
+  that chose it as a save of it does. It is refused 400 with `field` `action` where the release gives that
+  prompt no text (`docs/base-prompts.md`, 「The text follows the release」).
+
 | Method | Path | Does |
 |---|---|---|
 | GET | `/prompt-documents` | Deployed prompt documents: base prompts, rulebooks, personas, agent definitions, system prompts. |
 | GET | `/prompt-documents/{documentName}` | One prompt document with its version. |
-| PATCH | `/prompt-documents/{documentName}` | Change a base prompt or its chooser. |
+| PATCH | `/prompt-documents/{documentName}` | Change a base prompt or its chooser, or put it back to the release. |
 | GET | `/rulebooks` | The shared rulebooks named, as the deploy tree holds them. |
 
 ### chat-documents

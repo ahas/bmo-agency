@@ -33,6 +33,9 @@ pub struct AgentRole {
   /// Whether its agents follow the supervisor that asks a run of them, each agent's own setting standing over
   /// it (docs/role-agents.md, 「An agent that follows its asker」).
   pub follows_asker: bool,
+  /// Whether its prompt is the release's, written again from its file at every start, or a person's own,
+  /// left alone (docs/agent-roles.md, 「The roles the policy seeds」).
+  pub prompt_follows_release: bool,
   /// The share of its model's window a run's session may fill before it is folded.
   pub fold_ratio: f64,
   pub position: i64,
@@ -96,6 +99,7 @@ impl AgentRole {
         .forcing(row.try_get("", "active_provider")?, row.try_get("", "active_model")?),
       fold_ratio: row.try_get("", "fold_ratio")?,
       follows_asker: row.try_get::<i64>("", "follows_asker")? != 0,
+      prompt_follows_release: row.try_get::<i64>("", "follows_release")? != 0,
       position: row.try_get("", "position")?,
       declared_by: row.try_get("", "declared_by")?,
       agents: vec![],
@@ -235,6 +239,22 @@ pub async fn provider_prompt<C: ConnectionTrait>(
     .transpose()?
     .filter(|prompt| !prompt.trim().is_empty()),
   )
+}
+
+/// Whether each provider prompt a role holds is the release's, by its provider.
+pub async fn provider_prompt_marks<C: ConnectionTrait>(
+  db: &C,
+  role: &str,
+) -> Result<std::collections::BTreeMap<String, bool>, Fault> {
+  all(
+    db,
+    r#"SELECT "provider", "follows_release" FROM "role_provider_prompts" WHERE "role" = $1 ORDER BY "provider""#,
+    vec![role.into()],
+  )
+  .await?
+  .iter()
+  .map(|row| Ok((row.try_get("", "provider")?, row.try_get::<i64>("", "follows_release")? != 0)))
+  .collect()
 }
 
 /// Every provider prompt a role holds, by its provider.

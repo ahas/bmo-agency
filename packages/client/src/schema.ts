@@ -6680,6 +6680,26 @@ export interface components {
             providerPrompts: {
                 [key: string]: string;
             };
+            /**
+             * @description whether its prompt is the release's, written again at each start, or a person's own, left alone
+             * @default false
+             */
+            promptFollowsRelease: boolean;
+            /**
+             * @description whether its prompt differs from the text the release gives it now; false where the release gives it none
+             * @default false
+             */
+            promptDiffersFromRelease: boolean;
+            /**
+             * @description the providers whose prompt of this role is the release's
+             * @default []
+             */
+            providerPromptsFollowing: string[];
+            /**
+             * @description the providers whose prompt of this role differs from the text the release gives it now
+             * @default []
+             */
+            providerPromptsDiffering: string[];
             /** Format: int64 */
             running: number;
             /** Format: int64 */
@@ -6832,6 +6852,13 @@ export interface components {
             providerPrompts?: {
                 [key: string]: string;
             };
+            /**
+             * @description whether the prompt it is given is the release's, written from its file at once, rather than the text the
+             *     body holds
+             */
+            promptFollowsRelease?: boolean | null;
+            /** @description the providers whose prompt of this role is the release's, written from its file at once */
+            providerPromptsFollowRelease?: string[] | null;
             /** @description whether its agents follow the supervisor that asks a run of them; false where it names none */
             followsAsker?: boolean | null;
             /** @description the unit declaring it, 1 to 40 lowercase letters, digits and hyphens */
@@ -6859,6 +6886,13 @@ export interface components {
             providerPrompts?: {
                 [key: string]: string | null;
             };
+            /**
+             * @description put the role's own prompt back to the release's, written into the row at once, or mark what it holds as
+             *     the writer's own
+             */
+            promptFollowsRelease?: boolean | null;
+            /** @description the providers whose prompt of this role is taken back to the release's */
+            providerPromptsFollowRelease?: string[] | null;
             /** @description whether its agents follow the supervisor that asks a run of them */
             followsAsker?: boolean | null;
             /** @description the unit taking the role over, where no other unit declared it */

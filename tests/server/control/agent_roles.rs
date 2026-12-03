@@ -643,3 +643,134 @@ async fn a_unit_declares_its_roles_and_takes_them_away_as_it_is_removed() {
     0
   );
 }
+
+// A role's prompt follows the release. Its text is the file's and the row says whose it is; a person's text
+// stands through a start, and the row can be put back to the release's at once (docs/agent-roles.md,
+// 「The roles the policy seeds」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_prompt_follows_the_release_through_a_change_and_a_start() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let released = |file: &str| {
+    std::fs::read_to_string(format!("{}/prompts/roles/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+  };
+  let (coder_text, coder_provider) = (released("coder.md"), released("coder-claude-code.md"));
+  let mine = "A word of my own.";
+
+  let marks = |listing: &Value, name: &str| {
+    let role = role(listing, name).unwrap();
+
+    (
+      role["prompt"].clone(),
+      role["promptFollowsRelease"].clone(),
+      role["promptDiffersFromRelease"].clone(),
+      role["providerPromptsFollowing"].clone(),
+      role["providerPromptsDiffering"].clone(),
+    )
+  };
+
+  {
+    let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+    let (_, listing) = ask(reqwest::Method::GET, server.port, "/roles", None).await;
+
+    // The seeded row holds the release's text and says so; its Claude Code prompt does the same.
+    assert_eq!(
+      marks(&listing, "coder"),
+      (json!(coder_text), json!(true), json!(false), json!(["claude-code"]), json!([])),
+      "{}",
+      role(&listing, "coder").unwrap()
+    );
+    // A role the release gives no prompt for holds none and has nothing to differ from.
+    assert_eq!(
+      marks(&listing, "worker"),
+      (Value::Null, json!(true), json!(false), json!([]), json!([]))
+    );
+
+    // A text written by a person is theirs: it stands, and it differs from what the release gives.
+    let (status, changed) =
+      ask(reqwest::Method::PATCH, server.port, "/roles/coder", Some(json!({ "prompt": mine }))).await;
+
+    assert_eq!(status, 200, "{changed}");
+    assert_eq!(
+      (
+        &changed["prompt"],
+        &changed["promptFollowsRelease"],
+        &changed["promptDiffersFromRelease"]
+      ),
+      (&json!(mine), &json!(false), &json!(true))
+    );
+
+    // A provider prompt written by a person is theirs too, and its own put-back takes the release's text.
+    let (_, wrote) = ask(
+      reqwest::Method::PATCH,
+      server.port,
+      "/roles/coder",
+      Some(json!({ "providerPrompts": { "claude-code": "Mine, this one." } })),
+    )
+    .await;
+    assert_eq!(
+      (&wrote["providerPromptsFollowing"], &wrote["providerPromptsDiffering"]),
+      (&json!([]), &json!(["claude-code"]))
+    );
+
+    let (_, gave) = ask(
+      reqwest::Method::PATCH,
+      server.port,
+      "/roles/coder",
+      Some(json!({ "providerPromptsFollowRelease": ["claude-code"] })),
+    )
+    .await;
+    assert_eq!(
+      (
+        &gave["providerPrompts"]["claude-code"],
+        &gave["providerPromptsFollowing"],
+        &gave["providerPromptsDiffering"]
+      ),
+      (&json!(coder_provider), &json!(["claude-code"]), &json!([]))
+    );
+
+    // Where the release gives a slot no text there is nothing to put back.
+    let (status, refused) = ask(
+      reqwest::Method::PATCH,
+      server.port,
+      "/roles/worker",
+      Some(json!({ "promptFollowsRelease": true })),
+    )
+    .await;
+
+    assert_eq!(
+      (status, refused["error"].as_str().unwrap().contains("no prompt")),
+      (422, true),
+      "{refused}"
+    );
+  }
+
+  // A start settles the store again: it writes no row a person wrote, and takes back none of their words.
+  {
+    let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+    let (_, listed) = ask(reqwest::Method::GET, server.port, "/roles/coder", None).await;
+
+    assert_eq!(
+      (&listed["prompt"], &listed["promptFollowsRelease"], &listed["promptDiffersFromRelease"]),
+      (&json!(mine), &json!(false), &json!(true))
+    );
+
+    // Put back, the row holds the release's text from that answer on.
+    let (_, back) = ask(
+      reqwest::Method::PATCH,
+      server.port,
+      "/roles/coder",
+      Some(json!({ "promptFollowsRelease": true })),
+    )
+    .await;
+
+    assert_eq!(
+      (&back["prompt"], &back["promptFollowsRelease"], &back["promptDiffersFromRelease"]),
+      (&json!(coder_text), &json!(true), &json!(false))
+    );
+  }
+}

@@ -23,7 +23,9 @@ use crate::order;
 use crate::order_run::dispatch;
 use crate::places::Ground;
 use crate::road::{self, Ask, Row};
+use crate::seeds::released_prompts;
 use crate::text::length;
+use store::prompt_source::Slot;
 use store::{all, one, run};
 
 static NAME: LazyLock<Regex> =
@@ -113,9 +115,27 @@ async fn standing(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
   }))
 }
 
-/// One role as the routes answer it: every field of its row, and what stands of it now.
-pub async fn view(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
+// Whether a row's text is not the one the release gives it, told as the store tells one text from another.
+// Where the release gives the slot no text there is nothing to differ from.
+fn differs(given: Option<&String>, held: Option<&str>) -> bool {
+  given.is_some_and(|given| {
+    store::prompt_source::shape(held.unwrap_or("")) != store::prompt_source::shape(given)
+  })
+}
+
+/// One role as the routes answer it: every field of its row, what stands of it now, and how each of its
+/// prompts stands against the release (`released`, what this build gives: `crate::seeds::released_prompts`).
+pub async fn view(
+  ground: &Ground,
+  role: &AgentRole,
+  released: &BTreeMap<Slot, String>,
+) -> Result<Value, Refused> {
   let seats = super::role_agents::Standing::of_role(&ground.db, &role.name).await?;
+  let prompts = agent_roles::provider_prompts(&ground.db, &role.name).await?;
+  let marks = agent_roles::provider_prompt_marks(&ground.db, &role.name).await?;
+  let differing = |provider: &str, text: &str| {
+    differs(released.get(&Slot::Provider(role.name.clone(), provider.to_owned())), Some(text))
+  };
   let agents: Vec<Value> = role
     .agents
     .iter()
@@ -135,7 +155,19 @@ pub async fn view(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
     "followsSupervisor": role.order.follows_supervisor() || role.runs_follow(),
     "followsAsker": role.follows_asker,
     "declaredBy": role.declared_by,
-    "providerPrompts": agent_roles::provider_prompts(&ground.db, &role.name).await?,
+    "providerPrompts": prompts,
+    "promptFollowsRelease": role.prompt_follows_release,
+    "promptDiffersFromRelease": differs(released.get(&Slot::Role(role.name.clone())), role.prompt.as_deref()),
+    "providerPromptsFollowing": marks
+      .iter()
+      .filter(|(_, follows)| **follows)
+      .map(|(provider, _)| provider.clone())
+      .collect::<Vec<_>>(),
+    "providerPromptsDiffering": prompts
+      .iter()
+      .filter(|(provider, text)| differing(provider, text))
+      .map(|(provider, _)| provider.clone())
+      .collect::<Vec<_>>(),
   });
 
   if let (Some(shown), Value::Object(now)) = (shown.as_object_mut(), standing(ground, role).await?) {
@@ -160,6 +192,10 @@ struct Fields {
   fold_ratio: Option<f64>,
   /// The provider prompts named, each by its provider, `None` where the body clears that provider's.
   provider_prompts: BTreeMap<String, Option<String>>,
+  /// Whether the role's own prompt follows the release, where the body says.
+  prompt_follows_release: Option<bool>,
+  /// The providers whose prompt of the role is put back to the release's.
+  provider_prompts_follow_release: Vec<String>,
   /// Whether its agents follow the supervisor that asks a run of them.
   follows_asker: Option<bool>,
 }
@@ -171,25 +207,29 @@ const AGENTS_FIELDS: [&str; 6] =
 const PROVIDER_PROMPTS_REFUSAL: &str =
   "providerPrompts: An object naming providers, each with its prompt's text, or null to clear it.";
 
-// The provider prompts a body names written: each text set under its provider, each null taken away.
+// The provider prompts a body names written: each text set under its provider and marked its writer's own,
+// each null taken away. A text equal to what the row holds is no change: the row keeps its mark and its
+// moment.
 async fn write_provider_prompts<C: ConnectionTrait>(
   db: &C,
   role: &str,
   named: &BTreeMap<String, Option<String>>,
+  held: &BTreeMap<String, String>,
 ) -> Result<(), Refused> {
   for (provider, text) in named {
     match text {
-      Some(text) => {
+      Some(text) if held.get(provider).map(String::as_str) != Some(text.as_str()) => {
         run(
           db,
-          r#"INSERT INTO "role_provider_prompts" ("role", "provider", "prompt", "updated_at")
-             VALUES ($1, $2, $3, $4)
+          r#"INSERT INTO "role_provider_prompts" ("role", "provider", "prompt", "updated_at", "follows_release")
+             VALUES ($1, $2, $3, $4, 0)
              ON CONFLICT ("role", "provider") DO UPDATE SET "prompt" = excluded."prompt",
-               "updated_at" = excluded."updated_at""#,
+               "updated_at" = excluded."updated_at", "follows_release" = 0"#,
           vec![role.into(), provider.as_str().into(), text.as_str().into(), now_ms().into()],
         )
         .await?;
       }
+      Some(_) => {}
       None => {
         run(
           db,
@@ -199,6 +239,73 @@ async fn write_provider_prompts<C: ConnectionTrait>(
         .await?;
       }
     }
+  }
+
+  Ok(())
+}
+
+// The prompt a role is left with and whose it is then: a body that puts the row back to the release takes
+// this build's text, a body that writes another text makes the row its writer's own, and a body that says
+// nothing of prompts leaves what stands (docs/agent-roles.md, 「The roles the policy seeds」).
+fn prompt_after(
+  name: &str,
+  held: Option<&String>,
+  stands: bool,
+  asked: Option<Option<String>>,
+  follows: Option<bool>,
+  released: &BTreeMap<Slot, String>,
+) -> Result<(Option<String>, bool), Refused> {
+  let given = released.get(&Slot::Role(name.to_owned()));
+
+  if follows == Some(true) && given.is_none() {
+    return Err(unprocessable(format!(
+      "promptFollowsRelease: the release gives no prompt for {name}; its file is named by the roles' policy."
+    )));
+  }
+
+  let text = match (follows, given) {
+    (Some(true), Some(given)) => Some(given.clone()),
+    // A body naming no prompt leaves what stands; one giving null clears it.
+    _ => match asked {
+      Some(asked) => asked,
+      None => held.cloned(),
+    },
+  };
+
+  // A text written by the body is the writer's own; a body that says nothing of prompts leaves whose it was.
+  let follows = match follows {
+    Some(follows) => follows,
+    None if text.as_ref() != held => false,
+    None => stands,
+  };
+
+  Ok((text, follows))
+}
+
+// Each named provider's prompt taken back to the release's text, marked as the release's from then on. Where
+// the release gives a provider no prompt for this role there is nothing to take.
+async fn follow_release<C: ConnectionTrait>(
+  db: &C,
+  role: &str,
+  named: &[String],
+  released: &BTreeMap<Slot, String>,
+) -> Result<(), Refused> {
+  for provider in named {
+    let Some(given) = released.get(&Slot::Provider(role.to_owned(), provider.clone())) else {
+      return Err(unprocessable(format!(
+        "providerPromptsFollowRelease: the release gives no {provider} prompt for {role}; its file is named by          the roles' policy."
+      )));
+    };
+
+    run(
+      db,
+      r#"INSERT INTO "role_provider_prompts" ("role", "provider", "prompt", "updated_at", "follows_release")
+         VALUES ($1, $2, $3, $4, 1)
+         ON CONFLICT ("role", "provider") DO UPDATE SET "prompt" = excluded."prompt",
+           "updated_at" = excluded."updated_at", "follows_release" = 1"#,
+      vec![role.into(), provider.as_str().into(), given.clone().into(), now_ms().into()],
+    )
+    .await?;
   }
 
   Ok(())
@@ -310,6 +417,38 @@ impl Fields {
       fields.description = Some(optional_text(description, &words.description)?);
     }
 
+    // Whose text each prompt is to be (docs/agent-roles.md, 「The roles the policy seeds」).
+    if let Some(follows) = body.get("promptFollowsRelease") {
+      fields.prompt_follows_release =
+        Some(follows.as_bool().ok_or_else(|| unprocessable("promptFollowsRelease: true or false."))?);
+    }
+
+    if let Some(named) = body.get("providerPromptsFollowRelease") {
+      let Some(list) = named.as_array() else {
+        return Err(unprocessable(
+          "providerPromptsFollowRelease: a list of providers whose prompt is to follow the release.",
+        ));
+      };
+
+      for provider in list {
+        let Some(provider) = provider.as_str() else {
+          return Err(unprocessable(
+            "providerPromptsFollowRelease: a list of providers whose prompt is to follow the release.",
+          ));
+        };
+
+        if super::harness::named(provider).is_err() {
+          return Err(unprocessable(format!(
+            "providerPromptsFollowRelease: {provider} is no provider of this build."
+          )));
+        }
+
+        if !fields.provider_prompts_follow_release.iter().any(|one| one == provider) {
+          fields.provider_prompts_follow_release.push(provider.to_owned());
+        }
+      }
+    }
+
     // A provider prompt is named by a provider of this build, and is text or null (docs/agent-roles.md,
     // 「A role's provider prompts」).
     if let Some(named) = body.get("providerPrompts") {
@@ -367,9 +506,10 @@ impl Route for RoleList {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let mut roles = vec![];
+    let released = released_prompts(&Trees::of(call.ground()).code);
 
     for role in agent_roles::every(call.store()).await? {
-      roles.push(view(call.ground(), &role).await?);
+      roles.push(view(call.ground(), &role, &released).await?);
     }
 
     let bundles: Vec<Value> = ROLES.bundles.iter().map(|bundle| bundle_view(&bundle.name)).collect();
@@ -395,8 +535,9 @@ impl Route for RoleRead {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
+    let released = released_prompts(&Trees::of(call.ground()).code);
 
-    Ok(answer(StatusCode::OK, view(call.ground(), &role).await?))
+    Ok(answer(StatusCode::OK, view(call.ground(), &role, &released).await?))
   }
 }
 
@@ -423,6 +564,9 @@ impl Route for RoleCreate {
     }
 
     let fields = Fields::of(&body, &agent_plugin::carried(&Trees::of(call.ground())))?;
+    let released = released_prompts(&Trees::of(call.ground()).code);
+    let (prompt, follows) =
+      prompt_after(&name, None, false, fields.prompt.clone(), fields.prompt_follows_release, &released)?;
     let declared_by = declarer(&body)?.flatten();
     let label = fields.label.clone().ok_or_else(|| unprocessable(label_refusal()))?;
     let bundles = fields.bundles.clone().ok_or_else(|| unprocessable(bundles_refusal()))?;
@@ -433,15 +577,15 @@ impl Route for RoleCreate {
       call.store(),
       r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "prompt", "position", "created_at",
            "updated_at", "sessions", "description", "line", "provider_order", "fold_ratio", "skills",
-           "follows_asker", "declared_by")
+           "follows_asker", "declared_by", "follows_release")
          VALUES ($1, $2, $3, $4, $5, (SELECT COALESCE(MAX("position"), -1) + 1 FROM "roles"), $6, $6, $7, $8, $9, $10,
-           $11, $12, $13, $14)"#,
+           $11, $12, $13, $14, $15)"#,
       vec![
         name.clone().into(),
         label.into(),
         serde_json::to_string(&bundles).map_err(Refused::failed)?.into(),
         0_i64.into(),
-        fields.prompt.flatten().into(),
+        prompt.into(),
         now.into(),
         fields.sessions.unwrap_or_default().word().into(),
         fields.description.flatten().into(),
@@ -451,14 +595,16 @@ impl Route for RoleCreate {
         listed(fields.skills.flatten().as_deref())?.into(),
         i64::from(fields.follows_asker.unwrap_or(false)).into(),
         declared_by.into(),
+        i64::from(follows).into(),
       ],
     )
     .await?;
-    write_provider_prompts(call.store(), &name, &fields.provider_prompts).await?;
+    write_provider_prompts(call.store(), &name, &fields.provider_prompts, &BTreeMap::new()).await?;
+    follow_release(call.store(), &name, &fields.provider_prompts_follow_release, &released).await?;
 
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
 
-    Ok(answer(StatusCode::CREATED, view(call.ground(), &role).await?))
+    Ok(answer(StatusCode::CREATED, view(call.ground(), &role, &released).await?))
   }
 }
 
@@ -479,6 +625,15 @@ impl Route for RoleChange {
       return Err(unknown(&name));
     };
     let fields = Fields::of(&body, &agent_plugin::carried(&Trees::of(call.ground())))?;
+    let released = released_prompts(&Trees::of(call.ground()).code);
+    let (prompt, follows) = prompt_after(
+      &name,
+      held.prompt.as_ref(),
+      held.prompt_follows_release,
+      fields.prompt.clone(),
+      fields.prompt_follows_release,
+      &released,
+    )?;
     // A unit takes over a role no unit declared, or keeps its own; another unit's is refused.
     let declared_by = match declarer(&body)? {
       None => held.declared_by.clone(),
@@ -498,14 +653,14 @@ impl Route for RoleChange {
       call.store(),
       r#"UPDATE "roles" SET "label" = $1, "bundles" = $2, "prompt" = $3, "updated_at" = $4, "sessions" = $6,
            "description" = $7, "line" = $8, "fold_ratio" = $9, "skills" = $10, "follows_asker" = $11,
-           "declared_by" = $12
+           "declared_by" = $12, "follows_release" = $13
          WHERE "name" = $5"#,
       vec![
         fields.label.unwrap_or(held.label).into(),
         serde_json::to_string(&fields.bundles.unwrap_or(held.bundles))
           .map_err(Refused::failed)?
           .into(),
-        fields.prompt.unwrap_or(held.prompt).into(),
+        prompt.into(),
         now_ms().into(),
         name.clone().into(),
         fields.sessions.unwrap_or(held.sessions).word().into(),
@@ -515,10 +670,18 @@ impl Route for RoleChange {
         listed(fields.skills.unwrap_or(held.skills).as_deref())?.into(),
         i64::from(fields.follows_asker.unwrap_or(held.follows_asker)).into(),
         declared_by.into(),
+        i64::from(follows).into(),
       ],
     )
     .await?;
-    write_provider_prompts(call.store(), &name, &fields.provider_prompts).await?;
+    write_provider_prompts(
+      call.store(),
+      &name,
+      &fields.provider_prompts,
+      &agent_roles::provider_prompts(call.store(), &name).await?,
+    )
+    .await?;
+    follow_release(call.store(), &name, &fields.provider_prompts_follow_release, &released).await?;
 
     let promoted = dispatch::promote_role(call.store(), &name, now_ms()).await.map_err(Refused::failed)?;
 
@@ -527,7 +690,7 @@ impl Route for RoleChange {
     }
 
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
-    let mut shown = view(call.ground(), &role).await?;
+    let mut shown = view(call.ground(), &role, &released).await?;
 
     // The branch the change takes for the role's runs going now (docs/change-branches.md).
     if !crate::role_agents::carrying(call.store(), &name).await?.is_empty() {
@@ -583,8 +746,9 @@ impl Route for RoleMove {
     }
 
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
+    let released = released_prompts(&Trees::of(call.ground()).code);
 
-    Ok(answer(StatusCode::OK, view(call.ground(), &role).await?))
+    Ok(answer(StatusCode::OK, view(call.ground(), &role, &released).await?))
   }
 }
 

@@ -438,3 +438,83 @@ async fn saving_a_base_a_repository_chose_reaches_every_checkout_of_it() {
     assert!(asked > 0, "{agent} keeps a session on the chose base");
   }
 }
+
+// A base prompt follows the release: its text is its seed file's and its row says whose it is, a save makes it
+// the writer's own and no start writes it again, and `follow` takes it back to the release's text at once
+// (docs/base-prompts.md, 「The text follows the release」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_base_prompt_follows_the_release_and_is_put_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/prompts/base/dsh.md")).unwrap();
+  let mine = "My own harness.";
+
+  // The prompt as the listing answers it: its text, whose it is, and whether it differs from the release's.
+  async fn dsh(port: u16, token: &str) -> Value {
+    let (_, listing) = get(port, token, "/prompt-documents").await;
+
+    listing["items"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|item| item["name"] == "dsh")
+      .unwrap_or(&Value::Null)
+      .clone()
+  }
+
+  {
+    let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+    let port = server.port;
+
+    let seeded = dsh(port, token).await;
+
+    assert_eq!(
+      (&seeded["text"], &seeded["followsRelease"], &seeded["differsFromRelease"]),
+      (&json!(file), &json!(true), &json!(false)),
+      "{seeded}"
+    );
+
+    // A save is the writer's own, and it differs from what the release gives.
+    let (status, saved) =
+      patch(port, token, "/prompt-documents/dsh", json!({ "action": "save", "text": mine })).await;
+
+    assert_eq!(status, 200, "{saved}");
+    let held = dsh(port, token).await;
+    assert_eq!(
+      (&held["text"], &held["followsRelease"], &held["differsFromRelease"], &held["updatedBy"]),
+      (&json!(mine), &json!(false), &json!(true), &json!("console"))
+    );
+
+    // A prompt the release gives no text for cannot be put back to one.
+    create(port, token, "written-here").await;
+
+    let (status, refused) =
+      patch(port, token, "/prompt-documents/written-here", json!({ "action": "follow" })).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some("action")), "{refused}");
+  }
+
+  // A start settles the store again and writes no prompt a person saved.
+  {
+    let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+    let port = server.port;
+
+    let held = dsh(port, token).await;
+    assert_eq!((&held["text"], &held["followsRelease"]), (&json!(mine), &json!(false)));
+
+    // Put back, the row holds the release's text and follows it from then on.
+    let (status, _) = patch(port, token, "/prompt-documents/dsh", json!({ "action": "follow" })).await;
+    let back = dsh(port, token).await;
+
+    assert_eq!(status, 200);
+    assert_eq!(
+      (&back["text"], &back["followsRelease"], &back["differsFromRelease"]),
+      (&json!(file), &json!(true), &json!(false))
+    );
+  }
+}

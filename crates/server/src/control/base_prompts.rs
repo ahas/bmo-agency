@@ -4,6 +4,7 @@
 //! (docs/session-resets.md). An account asks no reset: its worker's system-prompt file is named by its
 //! content, so a changed base opens a fresh session on its next turn.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use axum::http::{Method, StatusCode};
@@ -14,6 +15,7 @@ use policy::fill_marks;
 use regex::Regex;
 use sea_orm::{ConnectionTrait, DatabaseTransaction, TransactionTrait};
 use serde_json::{Map, Value, json};
+use store::prompt_source::Slot;
 
 use super::fault::{Fault, refused};
 use super::sessions::{agent_row, ask_agent_resets, asked_by, carry_out_waiting};
@@ -34,6 +36,8 @@ struct Prompt {
   text: String,
   updated_at: Option<i64>,
   updated_by: Option<String>,
+  /// Whether the release gives this text, written again from its seed file at every start.
+  follows_release: bool,
 }
 
 impl Prompt {
@@ -44,6 +48,7 @@ impl Prompt {
       text: row.try_get("", "text")?,
       updated_at: row.try_get("", "updated_at")?,
       updated_by: row.try_get("", "updated_by")?,
+      follows_release: row.try_get::<i64>("", "follows_release")? != 0,
     })
   }
 
@@ -138,7 +143,7 @@ async fn label_of<C: ConnectionTrait>(db: &C, agent: &str) -> Result<String, Ref
 
 /// Every prompt with the agents choosing it, every choice by agent, and the value names a prompt may
 /// carry.
-async fn view<C: ConnectionTrait>(db: &C) -> Result<Value, Refused> {
+async fn view<C: ConnectionTrait>(db: &C, released: &BTreeMap<Slot, String>) -> Result<Value, Refused> {
   let mut prompts = vec![];
   let mut choices = Map::new();
 
@@ -159,6 +164,10 @@ async fn view<C: ConnectionTrait>(db: &C) -> Result<Value, Refused> {
       .map(|(id, name)| json!({ "id": id, "name": name }))
       .collect();
 
+    let differs = released
+      .get(&Slot::Base(prompt.name.clone()))
+      .is_some_and(|given| store::prompt_source::shape(&prompt.text) != store::prompt_source::shape(given));
+
     prompts.push(json!({
       "name": prompt.name,
       "label": prompt.label,
@@ -166,6 +175,8 @@ async fn view<C: ConnectionTrait>(db: &C) -> Result<Value, Refused> {
       "text": prompt.text,
       "updatedAt": prompt.updated_at,
       "updatedBy": prompt.updated_by,
+      "followsRelease": prompt.follows_release,
+      "differsFromRelease": differs,
       "choosers": chosen_by,
       "accounts": named_by,
     }));
@@ -231,7 +242,8 @@ impl Change<'_> {
 
     run(
       self.db,
-      "INSERT INTO base_prompts (name, label, text, updated_at, updated_by) VALUES ($1, $2, $3, $4, $5)",
+      "INSERT INTO base_prompts (name, label, text, updated_at, updated_by, follows_release)
+       VALUES ($1, $2, $3, $4, $5, 0)",
       vec![name.into(), label.into(), text.into(), self.at.into(), self.by.clone().into()],
     )
     .await?;
@@ -255,13 +267,16 @@ impl Change<'_> {
 
     run(
       self.db,
-      "UPDATE base_prompts SET label = $1, text = $2, updated_at = $3, updated_by = $4 WHERE name = $5",
+      "UPDATE base_prompts SET label = $1, text = $2, updated_at = $3, updated_by = $4, follows_release = $6
+       WHERE name = $5",
       vec![
         label.unwrap_or(held.label).into(),
         text.unwrap_or(held.text).into(),
         self.at.into(),
         self.by.clone().into(),
         name.into(),
+        // A text of the writer's own is theirs from then on; a label alone leaves who gives the text as it was.
+        i64::from(!text_changed && held.follows_release).into(),
       ],
     )
     .await?;
@@ -269,6 +284,40 @@ impl Change<'_> {
     // Only an agent's choice reaches sessions; an account naming the prompt asks none, since the next
     // run on it is handed a file named by this text and opens a fresh session of its own.
     if text_changed {
+      for agent in choosers(self.db, name).await? {
+        self.reset_reached(&agent).await?;
+      }
+    }
+
+    Ok(())
+  }
+
+  // A prompt taken back to the release: its row is marked as the release's and its text written now, and every
+  // session that chose it is told the text moved, as a save of it would be.
+  async fn follow(&mut self, body: &Value, released: &BTreeMap<Slot, String>) -> Result<(), Fault> {
+    let name = named(body, "name");
+    let held = Prompt::required(self.db, name).await?;
+    let Some(given) = released.get(&Slot::Base(name.to_owned())) else {
+      return refused(
+        "action",
+        format!("the release gives no prompt named {name}; its seed file is named by agency's policy."),
+      );
+    };
+
+    if given == &held.text && held.follows_release {
+      return Ok(());
+    }
+
+    let changed = given != &held.text;
+
+    run(
+      self.db,
+      "UPDATE base_prompts SET text = $1, updated_at = $2, follows_release = 1 WHERE name = $3",
+      vec![given.clone().into(), self.at.into(), name.into()],
+    )
+    .await?;
+
+    if changed {
       for agent in choosers(self.db, name).await? {
         self.reset_reached(&agent).await?;
       }
@@ -376,7 +425,8 @@ impl Route for BasePrompts {
   const PATH: &'static str = "/prompt-documents";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let view = view(call.store()).await?;
+    let code = crate::lines::Trees::of(call.ground()).code;
+    let view = view(call.store(), &crate::seeds::released_prompts(&code)).await?;
     let items: Vec<Value> = view
       .get("prompts")
       .and_then(Value::as_array)
@@ -422,6 +472,7 @@ impl Route for BasePromptChange {
     }
 
     let db = call.store();
+    let released = crate::seeds::released_prompts(&crate::lines::Trees::of(call.ground()).code);
     let written = db.begin().await?;
     let mut change = Change {
       db: &written,
@@ -434,6 +485,7 @@ impl Route for BasePromptChange {
       Some("save") => change.save(&body).await,
       Some("remove") => change.remove(&body).await,
       Some("choose") => change.choose(&body).await,
+      Some("follow") => change.follow(&body, &released).await,
       _ => refused("action", CONTROL_WORDS.request.action.as_str()),
     };
     let tell = change.tell;
@@ -447,7 +499,7 @@ impl Route for BasePromptChange {
       carry_out_waiting(&call).await;
     }
 
-    Ok(answer(StatusCode::OK, view(db).await?))
+    Ok(answer(StatusCode::OK, view(db, &released).await?))
   }
 }
 

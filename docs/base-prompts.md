@@ -131,9 +131,10 @@ flowchart TD
   and a marked prompt can be put back to following, which writes the release's text into it at once
   (`docs/store.md`, 「Its seeds」).
 - **A save of a prompt's text reaches the sessions that chose it** as a reset that carries a note, and an
-  account naming the prompt opens a fresh session on its next turn. The settling's own write of a followed
-  prompt asks no reset: the text changed because a release did, and a run composes its prompt afresh when the
-  next one starts (`docs/session-resets.md`).
+  account naming the prompt opens a fresh session on its next turn. A prompt put back to the release reaches
+  them the same way, since its text moved. The settling's own write of a followed prompt asks no reset: the
+  text changed because a release did, and a run composes its prompt afresh when the next one starts
+  (`docs/session-resets.md`).
 - **A seed file that cannot be read** is said as the server starts and not given, so the first start
   that can read it gives it.
 

@@ -4,6 +4,7 @@
 //! in the code tree, and each role's prompt and provider prompts their files there and its description the
 //! policy's.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use harness_providers::Machine;
@@ -11,6 +12,7 @@ use harness_providers::claude_code::ClaudeCode;
 use policy::base_prompts::BASE_PROMPTS;
 use policy::roles::{ROLES, Role};
 use policy::seeds::SEEDS;
+use store::prompt_source::Slot;
 use store::seed::{AccountSeed, BasePromptSeed, CatalogueSeed, RoleSeed, Seeds};
 
 use crate::control::claude_accounts::Credential;
@@ -117,11 +119,45 @@ struct RoleTexts {
   provider_prompts: Vec<(String, String)>,
 }
 
+/// Every prompt the release gives, each by the slot it fills, read from the files the declarations name. A
+/// file that cannot be read leaves its slot out, so a reader is told there is no text rather than a wrong one
+/// (docs/store.md, 「The prompts follow the release」).
+pub fn released_prompts(code: &Path) -> BTreeMap<Slot, String> {
+  let mut texts = BTreeMap::new();
+
+  for role in &ROLES.roles {
+    if let Some(file) = &role.prompt
+      && let Ok(text) = prompt_file(code, "roles", file)
+    {
+      texts.insert(Slot::Role(role.name.clone()), text);
+    }
+
+    for (provider, file) in &role.provider_prompts {
+      if let Ok(text) = prompt_file(code, "roles", file) {
+        texts.insert(Slot::Provider(role.name.clone(), provider.clone()), text);
+      }
+    }
+  }
+
+  for seed in &BASE_PROMPTS.seed {
+    if let Ok(text) = prompt_file(code, "base", &seed.file) {
+      texts.insert(Slot::Base(seed.name.clone()), text);
+    }
+  }
+
+  texts
+}
+
+// One prompt file under the code tree.
+fn prompt_file(code: &Path, folder: &str, file: &str) -> std::io::Result<String> {
+  std::fs::read_to_string(code.join("prompts").join(folder).join(file))
+}
+
 fn role_texts(code: &Path, role: &Role) -> Result<RoleTexts, String> {
   let read = |file: &str| {
-    let path = code.join("prompts").join("roles").join(file);
+    let at = code.join("prompts").join("roles").join(file);
 
-    std::fs::read_to_string(&path).map_err(|why| format!("{}: {why}", path.display()))
+    prompt_file(code, "roles", file).map_err(|why| format!("{}: {why}", at.display()))
   };
   let prompt = role.prompt.as_deref().map(read).transpose()?;
   let provider_prompts = role
@@ -145,7 +181,7 @@ pub fn base_prompt_seeds(code: &Path) -> Vec<BasePromptSeed> {
     .filter_map(|seed| {
       let file = code.join("prompts").join("base").join(&seed.file);
 
-      match std::fs::read_to_string(&file) {
+      match prompt_file(code, "base", &seed.file) {
         Ok(text) => Some(BasePromptSeed {
           name: seed.name.clone(),
           label: seed.label.clone(),
