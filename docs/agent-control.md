@@ -1093,13 +1093,18 @@ The owner's words:
   - What is still queued is every entry enqueued less every one removed inside a turn and every one
     taken off the queue. A person pulling the queued words back into the input empties the queue at
     once, and the record says so in one line.
-  - The round owes the turn it opened, and one more for every stretch between two end lines in which
-    anything was taken off the queue, or, where nothing was, whose first words handed over came
-    straight in as a prompt: a push that landed after the turn had ended. Words that waited together are taken off together, before the
+  - The round owes the turn it opened, one more for every taking off of the queue that opened a turn, and one
+    more for every turn whose first words handed over came straight in as a prompt rather than off the queue: a
+    push that landed after the turn had ended. Words that waited together are taken off together, before the
     end line of the turn they follow, and go into one turn as several user lines (measured: two pushes
-    taken off in one stretch, one end line after them). No stretch can open more than one turn, since
-    every turn that is not interrupted writes its end line; so the end lines are counted rather than
-    matched to what was taken.
+    taken off in one stretch, one end line after them), so a taking off owes a turn and not every entry gone
+    off with it. A taking off owes a turn of its own once the turn the one before it opened has begun, which
+    the record marks with that turn's own first line: the words handed over, or the notice, that went in as its
+    prompt. The program takes the next entries off its queue while the turn before them still works and answers
+    them in the turn after it, so one stretch between two end lines can hold two takings off and owe two turns,
+    the earlier turn's end line covering the earlier one alone (measured: a second notice gone off the queue
+    before the end line of the turn the first notice's taking off opened). Every turn that is not interrupted
+    writes its one end line, so the end lines are counted rather than matched to the takings off.
   - A background task's notice queued twice under one task id is kept once: the later notice
     replaces the earlier, and the record has two entries enqueued, one taken off and no removal
     (measured). The queue holds one entry of that notice, so the one take-off leaves nothing standing
@@ -1122,7 +1127,9 @@ The owner's words:
     background task's notice stands in the program's queue and has not been taken off it, or a taking off
     opened a turn — of a notice, or of words handed over — and none of the end lines the record holds covers the
     turns opened so far. Entries that waited together are taken off together and answered in one turn, so it is
-    the taking off that owes a turn, not every entry taken off with it.
+    the taking off that owes a turn, not every entry taken off with it; and a taking off that comes after the
+    turn the one before it opened has begun — its own first line written — owes a further turn, though no end
+    line stands between the two takings off.
     The program takes a queued notice up no sooner than its own turn has ended, and a notice stands queued
     across that end (measured), so the words the turn wrote before it are no answer to the caller: the door
     waits this stop out, the notice opens a turn of the program's own, and that turn's answer joins the round's

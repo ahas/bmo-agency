@@ -1368,6 +1368,21 @@ fn handed_words(record: &Value) -> bool {
   !text.is_empty() && !text.starts_with(NOTICE_MARK) && !text.starts_with(INTERRUPTED_MARK)
 }
 
+// Whether a line is a turn's own first line: the words handed over that opened the turn, or the background
+// task's notice the program took up as a turn of its own. A tool's answer, the program's own bookkeeping and an
+// interruption begin nothing. Where a taking off the queue opened a turn, this line is the record's mark that
+// the turn has begun, so a later taking off goes to a turn after it.
+fn opens_turn(record: &Value) -> bool {
+  if kind(record) != Some("user") || is_true(record, "isSidechain") || is_true(record, "isMeta") {
+    return false;
+  }
+
+  let text = spoken_text(record);
+  let text = text.trim_start();
+
+  !text.is_empty() && !text.starts_with(INTERRUPTED_MARK)
+}
+
 /// How a round reads the turns its program opens on its own, on a background task's finished notice
 /// (docs/agent-control.md, 「The round's answer」, 「Background work on a line that carries it apart」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1393,13 +1408,15 @@ impl Notices {
 
 /// What a round of the program still has coming, out of the record it wrote since the round went in
 /// (docs/agent-control.md, 「Words that arrive while a turn is working」): the words it was handed and
-/// has not yet taken, and the turns the round owes — the one it opened with, and one more for every
-/// stretch between two end lines in which words were taken off the queue. Words that waited together
-/// are taken off together and answered in one turn. A word taken inside a turn is removed rather than
-/// taken off, and opens nothing; words pulled back into the input leave nothing queued. A word pushed
-/// after the turn had ended is never queued: the program takes it straight as a prompt, so words handed
-/// over that open a stretch nothing was taken off the queue for owe a turn of their own. Read with notices
-/// apart, a queued notice is no word handed over and one taken off the queue owes the round nothing.
+/// has not yet taken, and the turns the round owes — the one it opened with, one more for every taking
+/// off of the queue that opened a turn, and one more for every turn whose first words handed over came
+/// straight in as a prompt. Words that waited together are taken off together and answered in one turn,
+/// which the turn's own first line tells apart from a turn opened on its own taking off. A word taken
+/// inside a turn is removed rather than taken off, and opens nothing; words pulled back into the input
+/// leave nothing queued. A word pushed after the turn had ended is never queued: the program takes it
+/// straight as a prompt, so words handed over that open a turn nothing was taken off the queue for owe a
+/// turn of their own. Read with notices apart, a queued notice is no word handed over and one taken off the
+/// queue owes the round nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Owed {
   pub queued: u64,
@@ -1407,11 +1424,14 @@ pub struct Owed {
   /// How much of what stands queued is a background task's notice rather than words handed over, whatever
   /// reading the counts are taken for.
   pub queued_notices: u64,
-  /// How many stretches something was taken off a queue that held one in. A taking off owes a turn, not every
-  /// entry: entries that waited together are taken off together and answered in one turn, as `owed` counts by
-  /// stretch. A take-off the reading saw no line queue is in none of them: it opens no turn, which is what a
-  /// record read from part of its way through holds.
-  pub take_off_stretches: u64,
+  /// How many turns a taking off of a queue that held one in opened. A taking off owes a turn, not every
+  /// entry: entries that went off together before the turn the first of them opened had begun are answered in
+  /// one turn. A taking off after that line opens a turn of its own, though no end line stands between the
+  /// two, since the program takes the next entries off its queue while the turn before them still works. A
+  /// taking off the reading saw no line queue is in none of them: it opens no turn, which is what a record
+  /// read from part of its way through holds. `owed` counts the same turns, beside the ones words handed
+  /// over opened straight as a prompt.
+  pub take_off_turns: u64,
 }
 
 /// One entry standing in the program's queue.
@@ -1457,29 +1477,41 @@ impl Entry {
 pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
   // What stands queued, in order: the queue is taken off from its front.
   let mut queue: std::collections::VecDeque<Entry> = std::collections::VecDeque::new();
-  let mut owed: u64 = 1;
-  let mut take_off_stretches: u64 = 0;
-  // Whether something was taken off a queue holding one in the stretch since the last end line, which is the
-  // one turn that taking off opens however many entries it held.
-  let mut stretch_taken_off = false;
-  let mut taken_since_end = false;
+  // The turns the round owes beside the one it opened with: those a taking off of the queue opened, and those
+  // words handed over opened by coming straight in as a prompt.
+  let mut take_off_turns: u64 = 0;
+  let mut prompt_turns: u64 = 0;
+  // Whether a taking off since the last end line opened a turn that has written no end line yet, and whether
+  // the turn it opened has begun — its own first line written. Entries gone off before that line are answered
+  // in the one turn the first of them opened; a taking off after it goes to a turn of its own, since the
+  // program takes the next entries off its queue while the turn before them still works and answers them in
+  // the turn after it, so two takings off stand between one pair of end lines and owe two turns.
+  let mut opened = false;
+  let mut begun = false;
   // Right after an end line, until the next words handed over: whether the turn that follows was
   // already counted by what was taken off the queue before the end.
   let mut after_end: Option<bool> = None;
 
   for record in records {
     if is_turn_end(record) {
-      after_end = Some(taken_since_end);
-      taken_since_end = false;
-      stretch_taken_off = false;
+      after_end = Some(opened);
+      opened = false;
+      begun = false;
       continue;
+    }
+
+    // The record's mark that the turn a taking off opened has begun. It is written down here, before the
+    // accounting of the line, because the turn a taking off opened most often begins on words handed over,
+    // which the accounting below passes over as already counted.
+    if opened && !begun && opens_turn(record) {
+      begun = true;
     }
 
     if let Some(counted) = after_end
       && handed_words(record)
     {
-      if !counted && !taken_since_end {
-        owed += 1;
+      if !counted && !opened {
+        prompt_turns += 1;
       }
 
       after_end = None;
@@ -1519,16 +1551,13 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
           continue;
         }
 
-        if taken.is_some() && !stretch_taken_off {
-          stretch_taken_off = true;
-          take_off_stretches += 1;
+        // A taking off of an entry the record never showed queued opens no turn, which is what a record read
+        // from part of its way through holds: the round is not left owing a turn none is coming for.
+        if taken.is_some() && (!opened || begun) {
+          opened = true;
+          begun = false;
+          take_off_turns += 1;
         }
-
-        if !taken_since_end {
-          owed += 1;
-        }
-
-        taken_since_end = true;
       }
       _ => {}
     }
@@ -1542,9 +1571,9 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
 
   Owed {
     queued,
-    owed,
+    owed: 1 + take_off_turns + prompt_turns,
     queued_notices,
-    take_off_stretches,
+    take_off_turns,
   }
 }
 
@@ -1599,18 +1628,18 @@ fn queue_mark(record: &Value) -> Value {
 /// (docs/agent-control.md, 「What a round owes, read off the record」): a background task's notice stands
 /// queued, which the program takes up as a turn of its own no sooner than its own turn has ended, or a taking
 /// off opened a turn — a notice, or words handed over — and the end lines the record holds do not reach past
-/// the turns opened so far. Entries taken off together opened one turn, so the count is of takings off and not
-/// of entries, and a round that is over holds one end line more than it holds takings off — the turn its prompt
-/// opened was opened by none of them — while a turn a taking off opened is going the two stand equal. A taking
-/// off of something the record never showed queued opens no turn and holds nothing; where a word still stands
-/// queued beside it, the count is the one the rest rule passes over. Read with notices apart, a notice is no
-/// turn the round owes.
+/// the turns opened so far. Entries gone off before the turn the first of them opened had begun opened one
+/// turn, so the count is of takings off and not of entries, and a round that is over holds one end line more
+/// than it holds takings off — the turn its prompt opened was opened by none of them — while a turn a taking
+/// off opened is going the two stand equal. A taking off of something the record never showed queued opens no
+/// turn and holds nothing; where a word still stands queued beside it, the count is the one the rest rule
+/// passes over. Read with notices apart, a notice is no turn the round owes.
 pub fn turn_coming(records: &[Value], notices: Notices) -> bool {
   let owed = turns_owed(records, notices);
   let ends = records.iter().filter(|record| is_turn_end(record)).count() as u64;
   let queued_notice = notices == Notices::Joined && owed.queued_notices > 0;
 
-  queued_notice || (owed.queued == 0 && ends > 0 && ends <= owed.take_off_stretches)
+  queued_notice || (owed.queued == 0 && ends > 0 && ends <= owed.take_off_turns)
 }
 
 /// Whether the record's end is the end of a round read this way, for the rule that ends a wait a count
