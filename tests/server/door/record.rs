@@ -1864,3 +1864,86 @@ fn two_notices_waking_one_turn_after_the_other_owe_a_turn_each() {
     "the words of the turn the last notice woke are what the round hands over last"
   );
 }
+
+/// the round a stop wakes is read from the words the stop went in at, so the handoff is that turn's answer
+/// alone: the answer the round holds from before those words is left out, as are the notice's words the
+/// program took up beside them (docs/sessions.md, 「The handoff a job's session leaves」).
+#[test]
+fn a_round_read_from_the_stop_s_words_answers_with_that_turn_alone() {
+  let stop = "Stop here. End properly and answer with your handoff.";
+  let resting = vec![
+    words("the round"),
+    response("a", "The check runs; I wait for its notice."),
+    end(),
+    queued("enqueue", NOTICE),
+    words(NOTICE),
+    queued("remove", NOTICE),
+    response("b", "The check passed; the work went on."),
+    end(),
+  ];
+  let woke = [
+    resting.clone(),
+    vec![
+      words(stop),
+      response("c", "HANDOFF: the change is committed; one file left open."),
+      end(),
+    ],
+  ]
+  .concat();
+
+  // Where the stop's words went in: the record's length at that line, as the door keeps it.
+  let at = resting.len();
+
+  assert_eq!(
+    read_round(&resting, Notices::Joined).text,
+    "The check runs; I wait for its notice.\n\nThe check passed; the work went on.",
+    "the round read whole carries what it answered on its own"
+  );
+  assert_eq!(
+    read_round(&woke[at..], Notices::Joined).text,
+    "HANDOFF: the change is committed; one file left open.",
+    "read from the stop's words, the round answers with the handoff alone"
+  );
+  assert_eq!(
+    read_round(&woke, Notices::Joined).state,
+    RoundState::Ended,
+    "the turn the stop opened ends the round it was woken into"
+  );
+}
+
+/// A stop's own turn is over once its end line stands, whatever else the round owes behind it: a background
+/// notice that went in only after that turn would otherwise hold the handoff the stop's words had just woke,
+/// until its own turn was answered or the stop's bound passed
+/// (docs/sessions.md, 「The handoff a job's session leaves」).
+#[test]
+fn the_turn_a_stop_woke_is_over_though_its_notice_came_after_it() {
+  let stop = "Stop here. End properly and answer with your handoff.";
+  let woke = vec![
+    words(stop),
+    response("c", "HANDOFF: the change is committed; one file left open."),
+    end(),
+    queued("enqueue", NOTICE),
+    words(NOTICE),
+    queued("remove", NOTICE),
+  ];
+
+  assert_eq!(
+    words_handed_over(&woke, 0, stop),
+    Some(0),
+    "the words the stop gave are read as a turn's own first line"
+  );
+  assert!(
+    turn_ended_since(&woke, 0),
+    "the turn those words opened wrote its end, which is what the stop's wait waits for"
+  );
+  assert_eq!(
+    read_round(&woke, Notices::Joined).state,
+    RoundState::Working,
+    "the round still owes the turn the notice that came after it opens"
+  );
+  assert_eq!(
+    read_round(&woke, Notices::Joined).text,
+    "HANDOFF: the change is committed; one file left open.",
+    "the handoff stands in the round's answer all the same, since the notice's turn has answered nothing"
+  );
+}

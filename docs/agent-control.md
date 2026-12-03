@@ -488,8 +488,10 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       being made again is lost, since the bridge sends nothing again and the program makes its next call
       only with its next turn.
     - A stop standing over the run — the interrupt (`docs/api.md`, 「sessions」) or `bmo-agency run stop` —
-      ends this wait as it ends every other wait of the turn: the turn ends `stopped` and its run is closed
-      as cancelled, so the session takes its next turn.
+      ends this wait: the turn ends `stopped` and its run is closed as cancelled, so the session takes its
+      next turn. It is not read as the end of a round still waiting on background work the round left: there
+      the stop's own words go into the program for a turn of its own first, which is what a job's handoff is
+      written from (「The handoff a job's session leaves」 in `docs/sessions.md`).
     - The split by model is the `cost-state` line, which the program writes when its session
       changes or the program ends — at `/clear`, at `/exit`, on SIGTERM and as a pane closed — and
       never at `/cost`, at `/compact` or on an Escape that interrupts a turn (measured). It settles
@@ -2435,9 +2437,14 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
     on the owner's word (`docs/api.md`, 「assignments and jobs」) — is the same cancellation of the job's
     run, read by the door carrying its turn or by the pass that picked the turn up across a restart, each
     of which puts the stop words in and waits for the turn to end on them, a blocked call cut and the
-    turn ended by the interrupt at the stop's bound. The route answers once the turn has ended, so the
-    job's checkout reads free, and takes the next launch, only when its run's program no longer carries
-    the turn.
+    turn ended by the interrupt at the stop's bound. A job whose program has come to rest while its round
+    waits on background work of its own has no turn there to read those words, so the door carrying its turn
+    wakes it for one turn of its own and reads its handoff from that turn alone, leaving out what the round
+    answered before them. The pass that picked the turn up after a restart asks the same way: its stop road
+    puts those words into the program's pane, or into the program of each row the run left open, and the
+    answer it reads is the round whole, whose handoff the job's road finds inside it. The route answers once
+    the turn has ended, so the job's checkout reads free, and takes the next launch, only when its run's
+    program no longer carries the turn.
   - **A work order** is named by its item, and the item's stop is its stop (the job unit's
     `work-orders.md`, 「The owner stops an item now」): it reaches every run the order holds, each by the reach that run's own kind
     has. A skipped or folded branch is stopped the same way.

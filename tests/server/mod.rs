@@ -145,6 +145,7 @@ mod door {
   mod rollout;
   mod stall;
   mod stand;
+  mod stop_rest;
   mod tool_clock;
   mod tool_clock_notes;
   mod turn;

@@ -619,8 +619,14 @@ statements below about either are kept for a rollback to the road a deployment l
     (`docs/cache-fallback.md`): a road that stopped answering cannot be asked, so the handoff is written from
     the last lines of the job's run log, and the turn on the next road opens with it ahead of its words;
   - **the job is stopped:** the stop words its turn reads ask for the handoff as the turn ends, and the turn's
-    answer to them is the handoff; a turn that ends with no answer, and a job stopped while no turn carries
-    it, leave the handoff written from the last lines of its run log;
+    answer to them is the handoff. A stop that comes while the program rests on background work of its own
+    round has no turn reading it — the round's watch holds the turn, and the program is idle waiting on its
+    run — so the stop's words are put into the program for one turn of its own, which it ends with its handoff,
+    as a turn at work does. The handoff is read from that turn alone: an answer the round holds from before
+    those words went in is never the handoff, and neither are the words that stood in the run's offer queue
+    beside them, which are kept for the turn after. A turn that ends with no answer, a job stopped while no
+    turn carries it, and a stop whose words could not go in — the program gone, or the stop's bound passed
+    over the turn it opened — leave the handoff written from the last lines of its run log;
   - **the job's session is handed over as the job ends:** the session is asked one more turn for its handoff
     before it is closed, as a review's moved session is.
 - **A session that cannot be asked leaves its run log instead:** an ask whose session's record is gone, whose

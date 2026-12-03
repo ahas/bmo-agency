@@ -1654,6 +1654,28 @@ pub fn turn_coming(records: &[Value], notices: Notices) -> bool {
   queued_notice || (owed.queued == 0 && ends > 0 && ends <= owed.take_off_turns)
 }
 
+/// Where the words given went into the record as a turn's own first line, at or after `from`: the last such
+/// place, which is where the round's answer is read from when a stop asked for a turn of its own
+/// (docs/sessions.md, 「The handoff a job's session leaves」).
+pub fn words_handed_over(records: &[Value], from: usize, said: &str) -> Option<usize> {
+  let round = records.get(from..)?;
+
+  round
+    .iter()
+    .rposition(|record| {
+      kind(record) == Some("user") && !is_true(record, "isSidechain") && spoken_text(record).contains(said)
+    })
+    .map(|at| at + from)
+}
+
+/// Whether a turn wrote its end at or after `from`: the turn that began there is over, whatever else the round
+/// still owes. Where a stop asked for one turn of its own, that turn's end is what its waiter waits for, and a
+/// background notice that came after it is no reason to lose the answer the turn wrote
+/// (docs/sessions.md, 「The handoff a job's session leaves」).
+pub fn turn_ended_since(records: &[Value], from: usize) -> bool {
+  records.get(from..).is_some_and(|rest| rest.iter().any(is_turn_end))
+}
+
 /// How many turns of the round wrote their `turn_duration` line, as the run log names the count: read
 /// narrower than a turn's end, which the stop a program writes also marks.
 pub fn duration_ends(records: &[Value]) -> usize {

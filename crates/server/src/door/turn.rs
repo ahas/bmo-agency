@@ -49,7 +49,8 @@ use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Owed, Reply, ReplyWindow, RoundState, Tail, answered_since,
   at_round_end, background_going, command_closing_since, command_words, compacted_since, duration_ends,
   ended_on_error, last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures,
-  turn_closed_since, turn_coming, turn_error, turns_owed, word_written_down,
+  turn_closed_since, turn_coming, turn_ended_since, turn_error, turns_owed, word_written_down,
+  words_handed_over,
 };
 use super::stand::{
   Interrupt, end_program, interrupt_program, person_turn_done, stand_resident, stood_again,
@@ -2953,6 +2954,10 @@ async fn watch_turn<W: Watch>(
   // taken off it for a turn that has written no end line, or a subagent or workflow the round launched that
   // still goes. A program of the turn's own is handed nothing past its prompt, so it waits only on its
   // background work and the notices it opens.
+  // Where a stop woke a resting program for a turn of its own, the record's length at the moment the stop's
+  // words went in: the handoff is read from there, never from an answer written before them.
+  let mut stop_from: Option<usize> = None;
+
   if round_waited(door.standing.is_some(), door.notices, door.lines().get(from..).unwrap_or_default())
     && answered_since(door.lines(), from)
   {
@@ -2960,7 +2965,7 @@ async fn watch_turn<W: Watch>(
     let wake_after = Some(wake_looks(every));
     let kill_after = kill_looks(every);
 
-    while !door.cancelled().await {
+    loop {
       let notices = door.notices;
       let (working, count, at_end, coming, owed, ended, going) = {
         let records = door.lines();
@@ -2978,6 +2983,33 @@ async fn watch_turn<W: Watch>(
       };
 
       if !working {
+        break;
+      }
+
+      // A stop that came while the program rests on background work of its round is no end of the round: the
+      // stop's words go into the program for one turn of its own, whose answer is what the job's handoff is
+      // written from (docs/sessions.md, 「The handoff a job's session leaves」). The working loop's stop path
+      // stands behind this wait, so a stop seen here would otherwise end the turn with no turn having read it.
+      if door.watch.stopping() || door.cancelled().await {
+        // A word standing for this run is answered as kept rather than put in beside the stop's: the stop's
+        // turn ends this round, and the word belongs to the turn after it.
+        if let Some(listening) = &listening {
+          listening.answer_standing(standing_outcome(false));
+        }
+
+        let woke = stop_while_resting(door, pane, from, turn, stop_bound_ms, prompted_at, every).await;
+
+        *ending = End::Cancelled;
+
+        let Some(at) = woke else {
+          let shown = door.screen(pane).await;
+          let screen = door.kept_screen(&DOOR_WORDS.screens.stopped, shown).await;
+
+          return Ok(Ending::Stopped { screen });
+        };
+
+        stop_from = Some(at);
+
         break;
       }
 
@@ -3125,6 +3157,36 @@ async fn watch_turn<W: Watch>(
 
   door.record_children().await;
 
+  // Where a stop woke the resting program for a turn of its own, that turn's answer is handed over at once,
+  // read from the stop's words alone: the price a turn's end is followed by is not waited on, since the stop
+  // told the program to exit and a handoff is worth more than the line that prices the turn (docs/sessions.md,
+  // 「The handoff a job's session leaves」). The turn's row still closes as the stop that woke it.
+  if let Some(at) = stop_from {
+    let round = read_round(records.get(at..).unwrap_or_default(), door.notices);
+
+    // A stop's turn that wrote no answer is a turn that ended with no answer: its handoff is written from the
+    // run log, and the answer the round holds from before the stop's words never stands in for it.
+    if round.text.is_empty() {
+      return Ok(stopped_after_end(door, pane, ending).await);
+    }
+
+    let mut reply = read.reply(&turn.session, read.spend.clone());
+
+    reply.text = round.text;
+    reply.answers = round.answers;
+
+    if door.standing.is_none() {
+      let _ = door.herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
+    }
+
+    door.close(ending.word()).await;
+
+    return Ok(Ending::Answered {
+      reply: Box::new(reply),
+      records: records.len(),
+    });
+  }
+
   let accounts = claude_accounts::accounts(&door.ground.db).await.unwrap_or_default();
   let machine_config = ClaudeCode::machine_config_dir(&door.ground.machine());
   let login = program_login(&machine_config, &turn.env);
@@ -3193,6 +3255,9 @@ async fn watch_turn<W: Watch>(
       .collect(),
     _ => read.spend.clone(),
   };
+  // The round is read whole from the turn's beginning: where its answer went in beside a background notice the
+  // program took up itself, the answer of that notice's turn belongs to this turn's answer too
+  // (docs/agent-control.md, 「What a round owes, read off the record」).
   let round = read_round(records.get(from..).unwrap_or_default(), door.notices);
   let answered_by = wrote.clone().or_else(|| account_of_login(&accounts, &login, data));
 
@@ -3216,6 +3281,114 @@ async fn watch_turn<W: Watch>(
     reply: Box::new(reply),
     records: records.len(),
   })
+}
+
+// A job stopped while its program rests on background work of its round: this wait still holds the turn, so
+// the stop's words go into the program for one turn of its own and the program ends its work and writes its
+// handoff on them (docs/sessions.md, 「The handoff a job's session leaves」). Where they went in is handed back
+// once the turn they opened has written its end, which is where the round's answer is read from. None where the
+// words could not go in, the program went, or the stop's bound passed: the turn is ended stopped then, as a
+// stop no turn read is.
+async fn stop_while_resting<W: Watch>(
+  door: &mut Door<'_, W>,
+  pane: &str,
+  from: usize,
+  turn: &Turn,
+  bound: Option<i64>,
+  prompted_at: i64,
+  every: Duration,
+) -> Option<usize> {
+  // The stop may have reached the program already, by the road that asked for the stop: its words then stand
+  // in the record as a turn's first line, and this wait has only to see that turn through. Otherwise the
+  // words go in here, once.
+  let opened = {
+    let records = door.lines();
+
+    words_handed_over(records, from, &policy::run_stop::RUN_STOP.instruction)
+  };
+  let at = match opened {
+    Some(at) => {
+      let said = format!(
+        "{}: stopped while it rests, so the wait goes on for the turn its stop words opened",
+        turn.name
+      );
+
+      println!("{said}");
+      door.watch.note(&said).await;
+
+      at
+    }
+    None => {
+      let at = door.lines().len();
+      let went_in = match door.push_word(pane, from, &policy::run_stop::RUN_STOP.instruction).await {
+        Ok(_) => {
+          let said = format!(
+            "{}: stopped while it rests, so its stop words were put into the program for a turn of its own",
+            turn.name
+          );
+
+          println!("{said}");
+          door.watch.note(&said).await;
+          true
+        }
+        Err(fault) => {
+          let said = format!(
+            "{}: the stop words did not go into the resting program: {}: {}",
+            turn.name, fault.code, fault.message
+          );
+
+          println!("{said}");
+          door.watch.note(&said).await;
+          false
+        }
+      };
+
+      if !went_in {
+        return None;
+      }
+
+      at
+    }
+  };
+
+  let began = now_ms();
+
+  loop {
+    // The turn those words opened is over once its own end stands in the record. The round may still owe a
+    // background notice that came after that turn, and that is no reason to lose the handoff just written.
+    // Where the words have not gone in yet, nothing has begun that this could wait through.
+    let ended = {
+      let records = door.lines();
+      let went = words_handed_over(records, at, &policy::run_stop::RUN_STOP.instruction);
+
+      went.filter(|went| turn_ended_since(records, *went))
+    };
+
+    if ended.is_some() {
+      return ended;
+    }
+
+    let now = door.look(pane, GoneConfirm::default(), prompted_at).await;
+
+    if now == Look::Gone || !door.program_stands(pane).await {
+      return None;
+    }
+
+    if bound.is_some_and(|bound| now_ms() - began >= bound) {
+      let said = format!(
+        "{}: the turn its stop words opened did not end within the stop's bound, so the turn is interrupted",
+        turn.name
+      );
+
+      println!("{said}");
+      door.watch.note(&said).await;
+      door.interrupt(pane, &turn.interrupt).await;
+
+      return None;
+    }
+
+    tokio::time::sleep(every).await;
+  }
 }
 
 // A turn its record had closed, ended stopped all the same: a stop stood over its run while the reading of its
