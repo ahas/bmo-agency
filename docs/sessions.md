@@ -542,6 +542,13 @@ statements below about either are kept for a rollback to the road a deployment l
   the start's `continuesElse` gives, which carry what the named session held. Agency keeps no record of such a
   session: the caller's naming is the whole of its continuity, so one agent may carry many such sessions, each
   continued by whoever named it.
+- **A turn's own word about its session stands over the start's naming and the agent's setting** (`docs/api.md`,
+  「sessions」). A word naming a session goes the turn on that one while its record stands, and where the
+  record is gone opens a new session on the turn's own words, taking none of the key's keeps; the
+  `continuesElse` words answer for the session the start named, never for one a turn named in its place. A
+  word asking a fresh one goes the turn on a new session of its own and **leaves no session a later run of
+  that key resumes**: it takes none of the keeps and keeps nothing of what it answers on. `auto`, the word a
+  turn that names none takes, is no word: the start's naming and the agent's `sessions` hold as above.
 - **No pane stands between runs.** A run is spawned when its work comes and closed when it ends; the session
   it leaves is the program's record on disk, which the next run of the same key resumes by its id.
 - **Nothing keeps a role's session warm.** No ping goes into a role's session between runs

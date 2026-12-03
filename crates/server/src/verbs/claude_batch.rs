@@ -218,6 +218,7 @@ pub async fn run(asked: ClaudeBatch, data_root: &Path) -> Result<Vec<String>, Ve
       resume: None,
       resume_else: None,
       fresh: false,
+      asked: agent_session::Resume::Auto,
     },
     &mut Stoppable(stop),
   )

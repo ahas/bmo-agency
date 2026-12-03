@@ -171,6 +171,56 @@ pub fn valid(kept: &Kept, now: i64) -> bool {
       .is_some_and(|answered| lifetime.is_none_or(|lifetime| warm(answered, now, lifetime)))
 }
 
+/// What the turn goes on, as its own word about its session judges the session its start named, the words
+/// that stand where that named session cannot be resumed, and how the start opened.
+pub struct Goes {
+  /// The session to go on, where the caller named one: the turn's own word where it names one, else what
+  /// its start named.
+  pub named: Option<String>,
+  /// The words a run goes out with in place of a named session whose record is gone. They answer for the
+  /// session the start named, never for one a turn named in its place.
+  pub instead: Option<String>,
+  /// Whether the run takes the session kept for its key where it goes on no session of its naming.
+  pub takes_kept: bool,
+  /// Whether what the run answers on is kept for later runs of its key. A run its turn asked `fresh` leaves
+  /// no session a later run of that key resumes.
+  pub keeps_after: bool,
+}
+
+/// Judge a turn's word: where it names something it wins over the start's naming and the agent's setting.
+/// `fresh` takes no kept session and keeps nothing of what it answers on; `session` goes on the one it
+/// names alone, with none of the key's keeps standing where that record is gone; `auto`, the word a turn
+/// that names none takes, is no word: the start's named session, a new one where the start opened fresh — a
+/// job's first turn, which the job's later turns continue — else the session kept for the key, as before
+/// (docs/sessions.md, 「A role's session」).
+pub fn goes(
+  asked: &agent_session::Resume,
+  start_named: Option<String>,
+  start_else: Option<String>,
+  opened_fresh: bool,
+) -> Goes {
+  match asked {
+    agent_session::Resume::Fresh => Goes {
+      named: None,
+      instead: None,
+      takes_kept: false,
+      keeps_after: false,
+    },
+    agent_session::Resume::Session { id } => Goes {
+      named: Some(id.clone()),
+      instead: None,
+      takes_kept: false,
+      keeps_after: true,
+    },
+    agent_session::Resume::Auto => Goes {
+      named: start_named,
+      instead: start_else,
+      takes_kept: !opened_fresh,
+      keeps_after: true,
+    },
+  }
+}
+
 /// The session a key's last answered run left, taken so no other run resumes it meanwhile, where it is still
 /// valid at `now`; one no longer valid is dropped all the same, and the run opens a new one.
 pub async fn take<C: ConnectionTrait>(db: &C, key: &SessionKey, now: i64) -> Result<Option<String>, Fault> {

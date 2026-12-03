@@ -637,6 +637,7 @@ impl Attempt<String> for OnLogin<'_> {
         resume: None,
         resume_else: None,
         fresh: false,
+        asked: agent_session::Resume::Auto,
       },
       &mut Quiet,
     )

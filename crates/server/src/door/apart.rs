@@ -68,6 +68,10 @@ pub struct Apart<'a> {
   pub resume_else: Option<String>,
   /// Whether a run naming no session opens a new one rather than resuming the session its agent kept.
   pub fresh: bool,
+  /// The turn's own word about the session it goes on, `auto` where the turn names none or its caller is no
+  /// role session's turn. Where it names a session or asks a fresh one, it wins over `resume` and `fresh`
+  /// (docs/sessions.md, 「A role's session」).
+  pub asked: agent_session::Resume,
 }
 
 /// A new session for a run, which a later run resumes only where the run's role keeps sessions.
@@ -114,52 +118,16 @@ pub fn pane_environment(
 }
 
 /// One run apart, to its ending: refused before anything stands where the job guard refuses its command,
-/// its tool token issued for it and taken back once it ends, its session the kept one where its role keeps
-/// sessions and one stands warm, and the turn put into a pane of its own on this machine's herdr, its record
-/// handed to `watch` as it is written. A run whose role keeps sessions keeps the session it answered on.
+/// its tool token issued for it and taken back once it ends, its session the one `opens` settles for it, and
+/// the turn put into a pane of its own on this machine's herdr, its record handed to `watch` as it is
+/// written. A run whose role keeps sessions keeps the session it answered on, save one its turn asked fresh,
+/// which leaves no session a later run of that key resumes.
 pub async fn run<W: Watch>(ground: &Ground, mut apart: Apart<'_>, watch: &mut W) -> Result<Ending, String> {
   let herdr = ground
     .herdr
     .clone()
     .ok_or_else(|| format!("{}: this machine names no herdr to open the run's pane on", apart.line))?;
-  let kept = if apart_sessions::setting(&ground.db, apart.role, &apart.command.cwd).await.keeps() {
-    Some(apart_sessions::SessionKey {
-      agent: apart_sessions::agent_at(&ground.db, apart.role, &apart.command.cwd).await,
-      role: apart.role.to_owned(),
-      path: apart.command.cwd.clone(),
-      provider: apart.provider.to_owned(),
-      model: apart.model.clone(),
-      effort: apart.effort.clone(),
-      account: apart.account.clone(),
-      command: apart_sessions::key(apart.line, &apart.command, &records_home(ground, &apart.command)),
-    })
-  } else {
-    None
-  };
-
-  let named = apart.resume.clone().filter(|named| record_of(ground, &apart.command, named).is_file());
-
-  if let Some(named) = named {
-    apart.command.args = resumed_command(&apart.command.args, &named);
-    apart.session = named;
-  } else if apart.resume.is_some()
-    && let Some(instead) = apart.resume_else.clone()
-  {
-    // The named session's record is gone: a new session opens on the words that carry what it held.
-    apart.prompt = instead;
-  } else if let Some(key) = kept.as_ref().filter(|_| !apart.fresh) {
-    match apart_sessions::take(&ground.db, key, now_ms()).await {
-      Ok(Some(held)) if record_of(ground, &apart.command, &held).is_file() => {
-        apart.command.args = resumed_command(&apart.command.args, &held);
-        apart.session = held;
-      }
-      Ok(_) => {}
-      Err(why) => {
-        eprintln!("{}: its kept session could not be read, so it opens a new one: {why:?}", apart.line)
-      }
-    }
-  }
-
+  let kept = opens(ground, &mut apart).await;
   let line = apart.line;
   let session = apart.session.clone();
   let opened_at = now_ms();
@@ -206,6 +174,63 @@ pub async fn run<W: Watch>(ground: &Ground, mut apart: Apart<'_>, watch: &mut W)
   }
 
   ended
+}
+
+/// Settle the session a run goes on, written into its command and its `session`, and give back the key its
+/// answer would be kept under, where its role keeps sessions at its folder: a session the turn named, or the
+/// start named where the turn asks nothing of its own, while its record stands; the words that answer for a
+/// session the start named and whose record is gone; the valid session kept for the key where no session is
+/// named and none is refused; and where the turn asked fresh, none of these and no key at all, so the run
+/// takes no kept session and leaves no session a later run of that key resumes (docs/sessions.md, 「A role's
+/// session」).
+pub async fn opens(ground: &Ground, apart: &mut Apart<'_>) -> Option<apart_sessions::SessionKey> {
+  let goes =
+    apart_sessions::goes(&apart.asked, apart.resume.clone(), apart.resume_else.clone(), apart.fresh);
+  let kept = if goes.takes_kept || goes.keeps_after {
+    if apart_sessions::setting(&ground.db, apart.role, &apart.command.cwd).await.keeps() {
+      Some(apart_sessions::SessionKey {
+        agent: apart_sessions::agent_at(&ground.db, apart.role, &apart.command.cwd).await,
+        role: apart.role.to_owned(),
+        path: apart.command.cwd.clone(),
+        provider: apart.provider.to_owned(),
+        model: apart.model.clone(),
+        effort: apart.effort.clone(),
+        account: apart.account.clone(),
+        command: apart_sessions::key(apart.line, &apart.command, &records_home(ground, &apart.command)),
+      })
+    } else {
+      None
+    }
+  } else {
+    None
+  };
+
+  let named = goes.named.clone().filter(|named| record_of(ground, &apart.command, named).is_file());
+
+  if let Some(named) = named {
+    apart.command.args = resumed_command(&apart.command.args, &named);
+    apart.session = named;
+  } else if goes.named.is_some()
+    && let Some(instead) = goes.instead.clone()
+  {
+    // The named session's record is gone: a new session opens on the words that carry what it held.
+    apart.prompt = instead;
+  } else if goes.takes_kept
+    && let Some(key) = kept.as_ref()
+  {
+    match apart_sessions::take(&ground.db, key, now_ms()).await {
+      Ok(Some(held)) if record_of(ground, &apart.command, &held).is_file() => {
+        apart.command.args = resumed_command(&apart.command.args, &held);
+        apart.session = held;
+      }
+      Ok(_) => {}
+      Err(why) => {
+        eprintln!("{}: its kept session could not be read, so it opens a new one: {why:?}", apart.line)
+      }
+    }
+  }
+
+  kept
 }
 
 // The session a run kept remembered as its agent's warm one, where the agent it was let in on keeps its cache
@@ -272,6 +297,7 @@ pub async fn ping(ground: &Ground, warm: &crate::keepalive::agents::Warm) -> boo
     resume: None,
     resume_else: None,
     fresh: false,
+    asked: agent_session::Resume::Auto,
   };
   let answered = matches!(run_on(ground, herdr, ping, &mut Quiet).await, Ok(Ending::Answered { .. }));
   let given = match answered {
@@ -367,6 +393,7 @@ impl Folding<'_> {
       resume: None,
       resume_else: None,
       fresh: false,
+      asked: agent_session::Resume::Auto,
     };
     let ended = run_on(ground, herdr, fold, &mut Quiet).await;
     let compacted = compacted_since(tail.look(), from);

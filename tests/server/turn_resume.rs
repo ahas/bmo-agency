@@ -1,0 +1,507 @@
+//! Where a role session's turn goes on its own word about its session (docs/sessions.md, 「A role's
+//! session」): the turn's `resume` word stands over the start's `continues` and the agent's `sessions`
+//! setting. A turn asked `fresh` takes no kept session and leaves no session a later run of that key
+//! resumes; a turn naming a session goes on that one alone; `auto`, or none, follows the start and the
+//! agent as before, so a job's first turn still opens anew and its later turns still continue what it
+//! opened. Checked on both roads that choose the session: the door of a pane of one's own on Claude
+//! Code's own road, and the run in a place of its own on a gateway road.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use agency_server::Service;
+use agency_server::apart_sessions::{self, Answered, SessionKey};
+use agency_server::config::Config;
+use agency_server::door::apart;
+use agency_server::herdr_backend::{apart_id, apart_opens};
+use agency_server::lines::Trees;
+use agency_server::lines::claude::Command;
+use agency_server::now_ms;
+use agency_server::places::Ground;
+use agency_server::role_agents::composed_as;
+use agency_server::seeds::deployment;
+use agent_session::{Apart, Mapping, Resume, WorkParts};
+use harness_providers::Machine;
+
+use crate::support::scratch::Scratch;
+
+const RUN_ROLE: &str = "worker";
+const RUN_SEAT: &str = "worker-01";
+
+fn machine(home: &std::path::Path) -> Machine {
+  let at = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+
+  Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.to_path_buf())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+    ],
+    home.join("data"),
+  )
+}
+
+fn ground(scratch: &Scratch, machine: &Machine) -> Ground {
+  let variables: std::collections::HashMap<String, String> = Default::default();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+
+  Ground::new(&service, machine, None)
+}
+
+// The turn's work parts naming only the session the turn goes on; the rest stand as its route lays them.
+fn work(resume: Resume) -> WorkParts {
+  WorkParts {
+    accounts: Default::default(),
+    provider: "claude-code".into(),
+    model: "claude-sonnet-5".into(),
+    mapping: Mapping {
+      model: "claude-sonnet-5".into(),
+      effort: Some("high".into()),
+      tier: None,
+      answer_tokens: None,
+    },
+    resume,
+    cwd: String::new(),
+    name: "turn-resume-run".into(),
+    title: "a run under test".into(),
+    chat: 0,
+    unit: None,
+    user: None,
+    work_key: RUN_ROLE.into(),
+    hears_words: true,
+    variables: Default::default(),
+  }
+}
+
+fn answered() -> Answered {
+  let now = now_ms();
+
+  Answered {
+    at: now,
+    opened_at: now,
+    ..Answered::default()
+  }
+}
+
+// The command a role's run on Claude Code's own road goes out with, opening `session` and keeping its
+// records under the test home alone.
+fn claude_command(home: &Path, cwd: &str, session: &str) -> Command {
+  let mut env = BTreeMap::new();
+
+  env.insert("CLAUDE_CONFIG_DIR".to_owned(), Some(home.join("claude").to_string_lossy().into_owned()));
+  env.insert("HOME".to_owned(), Some(home.to_string_lossy().into_owned()));
+
+  Command {
+    args: ["claude", "-p", "--session-id", session]
+      .iter()
+      .map(|word| (*word).to_owned())
+      .collect(),
+    cwd: cwd.to_owned(),
+    env,
+  }
+}
+
+// The key a run under test keeps its session by on Claude Code's own road.
+fn claude_key(ground: &Ground, command: &Command) -> SessionKey {
+  SessionKey {
+    agent: Some(RUN_SEAT.into()),
+    role: RUN_ROLE.into(),
+    path: command.cwd.clone(),
+    provider: "claude-code".into(),
+    model: "claude-sonnet-5".into(),
+    effort: "high".into(),
+    account: None,
+    command: apart_sessions::key("worker", command, &apart::records_home(ground, command)),
+  }
+}
+
+// One run apart on Claude Code's own road, naming its start's choices and the word its turn asked.
+fn door_run(
+  command: Command,
+  session: &str,
+  resume: Option<&str>,
+  resume_else: Option<&str>,
+  opened_fresh: bool,
+  asked: Resume,
+) -> apart::Apart<'static> {
+  apart::Apart {
+    agent: "turn-resume-1",
+    role: RUN_ROLE,
+    line: "worker",
+    provider: "claude-code",
+    title: "a run under test".into(),
+    command,
+    session: session.to_owned(),
+    prompt: "Spell this line.".into(),
+    model: "claude-sonnet-5".into(),
+    effort: "high".into(),
+    account: None,
+    parent: None,
+    root: None,
+    run: None,
+    resume: resume.map(str::to_owned),
+    resume_else: resume_else.map(str::to_owned),
+    fresh: opened_fresh,
+    asked,
+  }
+}
+
+// Where the program's record of `session` stands, for a session whose record opens.
+fn stand_record(ground: &Ground, command: &Command, session: &str) {
+  let record = apart::record_of(ground, command, session);
+
+  std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+  std::fs::write(&record, "").unwrap();
+}
+
+fn args_resume(args: &[String], session: &str) -> bool {
+  args.windows(2).any(|pair| pair[0] == "--resume" && pair[1] == session)
+}
+
+async fn unheld(db: &sea_orm::DatabaseConnection, session: &str) -> bool {
+  !apart_sessions::kept(db, session).await.unwrap().unwrap().held
+}
+
+// A turn asked `fresh` goes on no session its keeping agent left but on a session of its own, and keeps
+// nothing of what it answers on: the next fresh turn opens yet another session of its own, and the next
+// turn asking nothing still resumes the session the key held before them both.
+#[tokio::test]
+async fn two_turns_asked_fresh_go_on_sessions_of_their_own_and_leave_nothing_behind() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let ground = ground(&scratch, &machine);
+  let db = &ground.db;
+
+  composed_as(RUN_SEAT.to_owned(), async {
+    let held = claude_key(&ground, &claude_command(home.path(), "/work/one", "any"));
+
+    apart_sessions::keep(db, &held, "session-one", answered()).await.unwrap();
+
+    stand_record(&ground, &claude_command(home.path(), "/work/one", "run-one"), "session-one");
+
+    let mut first = door_run(
+      claude_command(home.path(), "/work/one", "run-one"),
+      "run-one",
+      None,
+      None,
+      false,
+      Resume::Fresh,
+    );
+    assert!(
+      apart::opens(&ground, &mut first).await.is_none(),
+      "a fresh run is left no key to keep under"
+    );
+    assert_eq!(first.session, "run-one", "it goes on a session of its own");
+    assert!(!first.command.args.iter().any(|word| word == "--resume"), "{:?}", first.command.args);
+
+    let mut second = door_run(
+      claude_command(home.path(), "/work/one", "run-two"),
+      "run-two",
+      None,
+      None,
+      false,
+      Resume::Fresh,
+    );
+    assert!(apart::opens(&ground, &mut second).await.is_none());
+    assert_eq!(second.session, "run-two", "the second fresh turn opens yet another session of its own");
+    assert!(!args_resume(&second.command.args, "run-one"));
+    assert!(unheld(db, "session-one").await, "the kept session was never taken");
+
+    let kept = apart_sessions::kept(db, "session-one").await.unwrap().unwrap();
+
+    assert_eq!(kept.runs, 1, "and never written again");
+
+    let mut asking = door_run(
+      claude_command(home.path(), "/work/one", "run-three"),
+      "run-three",
+      None,
+      None,
+      false,
+      Resume::Auto,
+    );
+    let key = apart::opens(&ground, &mut asking).await;
+
+    assert_eq!(key, Some(held), "its role keeps sessions, so its answer will be kept");
+    assert_eq!(
+      asking.session, "session-one",
+      "a turn naming nothing resumes what the fresh turns left untouched"
+    );
+    assert!(args_resume(&asking.command.args, "session-one"));
+  })
+  .await;
+
+  assert_eq!(
+    scratch.count(r#"SELECT COUNT(*) FROM "role_sessions""#, vec![]).await,
+    1,
+    "the fresh runs left no session of their own behind"
+  );
+}
+
+// A turn naming a session goes on that one while its record stands; where the record is gone it opens a
+// session of its own, and no session kept for the key stands in its place.
+#[tokio::test]
+async fn a_turn_naming_its_session_goes_on_that_one_and_on_none_of_the_keeps() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let ground = ground(&scratch, &machine);
+  let db = &ground.db;
+
+  composed_as(RUN_SEAT.to_owned(), async {
+    let held = claude_key(&ground, &claude_command(home.path(), "/work/one", "any"));
+
+    apart_sessions::keep(db, &held, "session-one", answered()).await.unwrap();
+
+    let command = claude_command(home.path(), "/work/one", "run-one");
+
+    stand_record(&ground, &command, "session-one");
+    stand_record(&ground, &command, "s-named");
+
+    let mut named = door_run(
+      claude_command(home.path(), "/work/one", "run-one"),
+      "run-one",
+      None,
+      None,
+      false,
+      Resume::Session {
+        id: "s-named".into(),
+      },
+    );
+    let key = apart::opens(&ground, &mut named).await;
+
+    assert_eq!(named.session, "s-named");
+    assert!(args_resume(&named.command.args, "s-named"));
+    assert!(key.is_some(), "the turn named the session, so its role's keeps still stand behind it");
+    assert!(unheld(db, "session-one").await);
+
+    let mut gone = door_run(
+      claude_command(home.path(), "/work/one", "run-two"),
+      "run-two",
+      None,
+      None,
+      false,
+      Resume::Session {
+        id: "s-gone".into(),
+      },
+    );
+
+    assert!(apart::opens(&ground, &mut gone).await.is_some());
+    assert_eq!(
+      gone.session, "run-two",
+      "where the named record is gone the turn opens a session of its own"
+    );
+    assert!(
+      !args_resume(&gone.command.args, "session-one"),
+      "the key's kept session never stands in for one the turn named"
+    );
+    assert!(unheld(db, "session-one").await);
+  })
+  .await;
+}
+
+// A job's turns are unchanged: its first turn, opened fresh by its start, opens a session of its own
+// rather than resuming what its agent kept from another job, yet keeps what it answers on for its later
+// turns, which go on the session its start names.
+#[tokio::test]
+async fn a_jobs_first_turn_still_opens_anew_and_its_later_turns_continue_what_it_opened() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let ground = ground(&scratch, &machine);
+  let db = &ground.db;
+  let carry = "What the job had read so far.";
+
+  composed_as(RUN_SEAT.to_owned(), async {
+    let held = claude_key(&ground, &claude_command(home.path(), "/checkouts/job", "any"));
+
+    apart_sessions::keep(db, &held, "other-job", answered()).await.unwrap();
+
+    stand_record(&ground, &claude_command(home.path(), "/checkouts/job", "job-first"), "other-job");
+    stand_record(&ground, &claude_command(home.path(), "/checkouts/job", "job-later"), "s-job");
+
+    let mut first = door_run(
+      claude_command(home.path(), "/checkouts/job", "job-first"),
+      "job-first",
+      None,
+      None,
+      true,
+      Resume::Auto,
+    );
+    let key = apart::opens(&ground, &mut first).await;
+
+    assert_eq!(first.session, "job-first", "the job's first turn opens a session of its own");
+    assert!(!args_resume(&first.command.args, "other-job"));
+    assert!(key.is_some(), "what it answers on is kept for the job's later turns");
+    assert!(unheld(db, "other-job").await);
+
+    let mut later = door_run(
+      claude_command(home.path(), "/checkouts/job", "job-later"),
+      "job-later",
+      Some("s-job"),
+      Some(carry),
+      false,
+      Resume::Auto,
+    );
+
+    assert!(apart::opens(&ground, &mut later).await.is_some());
+    assert_eq!(later.session, "s-job", "the job's later turn goes on the session its start names");
+    assert!(args_resume(&later.command.args, "s-job"));
+  })
+  .await;
+}
+
+// The same judgement on the other road, where a role's run goes out in a place of its own on a gateway
+// road: a turn asked `fresh` takes no kept session and is given no key; a turn naming a session goes on
+// that one; a turn naming none takes the kept session or follows the session its start named, as today.
+#[tokio::test]
+async fn the_place_road_judges_the_turns_word_about_its_session() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let ground = ground(&scratch, &machine);
+  let db = &ground.db;
+  let folder = home.path().join("work");
+
+  std::fs::create_dir_all(&folder).unwrap();
+
+  let apart = Apart {
+    provider: "deepseek".into(),
+    model: "deepseek-flash".into(),
+    cwd: folder.to_string_lossy().into_owned(),
+    role: Some(RUN_ROLE.into()),
+    ..Apart::default()
+  };
+  let trees = Trees {
+    code: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+    ..Trees::of(&ground)
+  };
+  let mapping = Mapping {
+    model: apart.model.clone(),
+    effort: Some("high".into()),
+    tier: None,
+    answer_tokens: None,
+  };
+  let composed = agency_server::lines::role::compose(&ground, &trees, &apart, RUN_ROLE, &mapping)
+    .await
+    .unwrap();
+  let session = apart_id("turn-resume-1", 1);
+
+  composed_as(RUN_SEAT.to_owned(), async {
+    let held = SessionKey {
+      agent: Some(RUN_SEAT.into()),
+      role: RUN_ROLE.into(),
+      path: composed.cwd.clone(),
+      provider: apart.provider.clone(),
+      model: apart.model.clone(),
+      effort: composed.effort.clone(),
+      account: None,
+      command: apart_sessions::key_of(
+        composed.line,
+        &composed.cwd,
+        &composed.system_path,
+        &composed.mcp_config,
+        &composed.tools_allowed,
+      ),
+    };
+
+    apart_sessions::keep(db, &held, "kept-one", answered()).await.unwrap();
+
+    let start_named = Apart {
+      resume: Some("s-start".into()),
+      resume_else: Some("what the named session held".into()),
+      ..apart.clone()
+    };
+
+    let fresh =
+      apart_opens(&ground, &session, RUN_ROLE, &start_named, &work(Resume::Fresh), &composed).await;
+
+    assert_eq!(fresh.resume, None, "asked fresh, the turn goes nowhere: not the start's session");
+    assert_eq!(fresh.instead, None, "and no words stand in for a session it never goes on");
+    assert!(fresh.key.is_none(), "nor is it given a key to keep under");
+    assert!(unheld(db, "kept-one").await);
+
+    let named = apart_opens(
+      &ground,
+      &session,
+      RUN_ROLE,
+      &apart,
+      &work(Resume::Session {
+        id: "s-turn".into(),
+      }),
+      &composed,
+    )
+    .await;
+
+    assert_eq!(named.resume.as_deref(), Some("s-turn"), "the turn's own naming goes on that one");
+    assert!(unheld(db, "kept-one").await);
+
+    let asking = apart_opens(&ground, &session, RUN_ROLE, &apart, &work(Resume::Auto), &composed).await;
+
+    assert_eq!(asking.resume.as_deref(), Some("kept-one"), "a turn naming none takes the kept session");
+    assert_eq!(asking.key, Some(held));
+
+    let continues =
+      apart_opens(&ground, &session, RUN_ROLE, &start_named, &work(Resume::Auto), &composed).await;
+
+    assert_eq!(continues.resume.as_deref(), Some("s-start"), "and follows the session its start named");
+    assert_eq!(continues.instead.as_deref(), Some("what the named session held"));
+  })
+  .await;
+}
+
+// The judgement itself, shared by both roads: the turn's word wins where it names something, `auto` is
+// no word, and the start's naming, its fresh opening and its standing-in words hold only under `auto`.
+#[test]
+fn a_turns_word_judges_the_start_and_the_agent() {
+  let goes = apart_sessions::goes(&Resume::Auto, None, None, false);
+
+  assert!(
+    goes.takes_kept && goes.keeps_after && goes.named.is_none(),
+    "a turn naming none follows the agent"
+  );
+
+  let goes = apart_sessions::goes(&Resume::Auto, Some("s-start".into()), Some("carry".into()), false);
+
+  assert_eq!((goes.named.as_deref(), goes.instead.as_deref()), (Some("s-start"), Some("carry")));
+  assert!(goes.keeps_after);
+
+  let goes = apart_sessions::goes(&Resume::Auto, None, None, true);
+
+  assert!(
+    !goes.takes_kept && goes.keeps_after,
+    "a start opened fresh opens anew yet keeps what it opened for its later turns"
+  );
+
+  let goes = apart_sessions::goes(&Resume::Fresh, Some("s-start".into()), Some("carry".into()), false);
+
+  assert!(goes.named.is_none() && goes.instead.is_none() && !goes.takes_kept && !goes.keeps_after);
+
+  let goes = apart_sessions::goes(
+    &Resume::Session {
+      id: "s-turn".into(),
+    },
+    Some("s-start".into()),
+    Some("carry".into()),
+    false,
+  );
+
+  assert_eq!(goes.named.as_deref(), Some("s-turn"), "the turn's naming wins over the start's");
+  assert!(
+    goes.instead.is_none(),
+    "the words standing in answer for the start's session, never the turn's"
+  );
+  assert!(!goes.takes_kept && goes.keeps_after);
+}

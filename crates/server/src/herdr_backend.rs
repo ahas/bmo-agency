@@ -511,6 +511,76 @@ fn apart_refused(agent: &str) -> Fault {
   fault(FaultKind::Refused, format!("{agent}: a thrown-away session keeps no agent's row"))
 }
 
+/// Where a role's run in a place of its own goes, as `apart_opens` settles it for one turn.
+pub struct ApartOpens {
+  /// The session the turn goes on, where a caller named one or the key's kept one stands; none goes on a
+  /// session of its own.
+  pub resume: Option<String>,
+  /// The words the turn goes out with where the session `resume` names stands on no record its road can
+  /// read. They answer for the session the start named, never for one a turn named in its place.
+  pub instead: Option<String>,
+  /// The key the run's answer is kept under, where its role keeps sessions and its turn's word lets a
+  /// session be kept.
+  pub key: Option<crate::apart_sessions::SessionKey>,
+}
+
+/// Settle one turn of a role's run in a place of its own: the session it goes on and the key its answer is
+/// kept under (docs/sessions.md, 「A role's session」). The turn's own word about its session wins over the
+/// start's naming: a turn asked `fresh` takes no kept session and is given no key, so it leaves no session a
+/// later run of that key resumes; a turn naming a session goes on that one alone, taking none of the keeps;
+/// `auto`, or none, goes on the session the start named, else the valid one kept for the role at its folder
+/// on this provider and model, unless the start opened fresh — a job's first turn, which the job's later
+/// turns continue.
+pub async fn apart_opens(
+  ground: &Ground,
+  session: &SessionId,
+  role: &str,
+  apart: &Apart,
+  work: &WorkParts,
+  composed: &crate::lines::role::RoleLine,
+) -> ApartOpens {
+  let goes =
+    crate::apart_sessions::goes(&work.resume, apart.resume.clone(), apart.resume_else.clone(), apart.fresh);
+  let key = if (goes.takes_kept || goes.keeps_after)
+    && crate::apart_sessions::setting(&ground.db, role, &composed.cwd).await.keeps()
+  {
+    Some(crate::apart_sessions::SessionKey {
+      agent: crate::apart_sessions::agent_at(&ground.db, role, &composed.cwd).await,
+      role: role.to_owned(),
+      path: composed.cwd.clone(),
+      provider: apart.provider.clone(),
+      model: apart.model.clone(),
+      effort: composed.effort.clone(),
+      account: None,
+      command: crate::apart_sessions::key_of(
+        composed.line,
+        &composed.cwd,
+        &composed.system_path,
+        &composed.mcp_config,
+        &composed.tools_allowed,
+      ),
+    })
+  } else {
+    None
+  };
+  let resume = match (&goes.named, &key) {
+    (Some(named), _) => Some(named.clone()),
+    (None, Some(key)) if goes.takes_kept => {
+      crate::apart_sessions::take(&ground.db, key, now_ms()).await.unwrap_or_else(|why| {
+        eprintln!("{session}: its kept session could not be read, so it opens a new one: {why:?}");
+        None
+      })
+    }
+    (None, _) => None,
+  };
+
+  ApartOpens {
+    resume,
+    instead: goes.instead,
+    key,
+  }
+}
+
 // A room's id as the store keeps it.
 fn room_number(room: &str) -> Result<i64, Fault> {
   room
@@ -3727,7 +3797,12 @@ impl HerdrSessions {
       &composed.tools_allowed,
     );
 
-    if apart.resume.is_some() && apart.resume_prefix.as_ref().is_some_and(|held| *held != prefix) {
+    // The handoff guard holds while the turn goes on the session its start named: a turn naming a session of
+    // its own or asking a fresh one goes nowhere near that one, so no prefix moved under it puts the turn back.
+    if matches!(work.resume, agent_session::Resume::Auto)
+      && apart.resume.is_some()
+      && apart.resume_prefix.as_ref().is_some_and(|held| *held != prefix)
+    {
       return Ok(Came::Back);
     }
 
@@ -3737,44 +3812,15 @@ impl HerdrSessions {
       .unwrap_or_else(|poisoned| poisoned.into_inner())
       .insert(session.clone(), prefix);
 
-    // The session the role keeps at this folder on this provider and model, where it keeps sessions.
-    let key = if crate::apart_sessions::setting(&ground.db, role, &composed.cwd).await.keeps() {
-      Some(crate::apart_sessions::SessionKey {
-        agent: crate::apart_sessions::agent_at(&ground.db, role, &composed.cwd).await,
-        role: role.to_owned(),
-        path: composed.cwd.clone(),
-        provider: apart.provider.clone(),
-        model: apart.model.clone(),
-        effort: composed.effort.clone(),
-        account: None,
-        command: crate::apart_sessions::key_of(
-          composed.line,
-          &composed.cwd,
-          &composed.system_path,
-          &composed.mcp_config,
-          &composed.tools_allowed,
-        ),
-      })
-    } else {
-      None
-    };
-    let resume = match (&apart.resume, &key) {
-      (Some(named), _) => Some(named.clone()),
-      (None, Some(key)) if !apart.fresh => {
-        crate::apart_sessions::take(&ground.db, key, now_ms()).await.unwrap_or_else(|why| {
-          eprintln!("{session}: its kept session could not be read, so it opens a new one: {why:?}");
-          None
-        })
-      }
-      (None, _) => None,
-    };
+    // Where the turn goes: its own word about its session, else the start's naming and the role's keeps.
+    let opens = apart_opens(ground, session, role, apart, work, &composed).await;
     let chat_run = composed.run(crate::lines::role::Turned {
       place: place.clone(),
       model: apart.model.clone(),
       prompt: prompt.to_owned(),
-      resume: resume.clone(),
-      // The words stand for the session its caller named, never for one this run took from its role's keeps.
-      resume_else: apart.resume_else.clone().filter(|_| apart.resume.is_some()),
+      resume: opens.resume.clone(),
+      // The words stand for the session its start named, never for one this run took from its role's keeps.
+      resume_else: opens.instead,
       env,
       cards: crate::cards::Ask {
         own: apart.demand,
@@ -3808,7 +3854,7 @@ impl HerdrSessions {
     )
     .await;
 
-    if let Some(key) = &key {
+    if let Some(key) = &opens.key {
       let kept = match &came {
         Ok(reply) if !reply.session_id.is_empty() => {
           let held = crate::apart_sessions::Answered {
@@ -3821,7 +3867,7 @@ impl HerdrSessions {
           crate::apart_sessions::keep(&ground.db, key, &reply.session_id, held).await
         }
         Ok(_) => Ok(()),
-        Err(_) => match &resume {
+        Err(_) => match &opens.resume {
           Some(held) => crate::apart_sessions::give_back(&ground.db, held).await,
           None => Ok(()),
         },

@@ -140,9 +140,18 @@ pub fn work_asked(body: &Value) -> Result<WorkAsk, Refused> {
     return Err(bad(format!("a turn's road is its session's: a turn names no {field}")));
   }
 
-  serde_json::from_value(body.clone()).map_err(|why| {
+  let asked: WorkAsk = serde_json::from_value(body.clone()).map_err(|why| {
     Refused::new(StatusCode::BAD_REQUEST, format!("the turn's own parts do not read: {why}"))
-  })
+  })?;
+
+  // The session a turn names is named outright, as the start's `continues` is: one naming nothing is refused.
+  if let Some(agent_session::Resume::Session { id }) = &asked.resume
+    && id.trim().is_empty()
+  {
+    return Err(bad("resume.id, when named, is a text that is not empty"));
+  }
+
+  Ok(asked)
 }
 
 // The accounts a role's session's turn walks: those of its agent's roads on the session's provider and model, or

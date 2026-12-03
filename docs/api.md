@@ -848,7 +848,9 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   400 without `continues`. The named session is resumed while its record stands under the login the turn goes
   out on, whatever the agent's `sessions` setting and its cache's age; where it does not stand, the turn opens
   a new session on the `continuesElse` words, or on its own prompt where the start named none
-  (`docs/sessions.md`, 「A role's session」).
+  (`docs/sessions.md`, 「A role's session」). A turn's own `resume` word stands over it: where a turn names a
+  session of its own or asks a fresh one, `continues` and the `continuesElse` that answers for it hold the
+  turns that name nothing (below).
 
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
@@ -856,12 +858,18 @@ the turn's own, every part optional: `name`, the run's name, one agency gives wh
 what a person watching reads over the run, the role's name where none is named; `chat`, the room its run's
 lines stand under, none where it names none; `unit`, the unit it runs under; `resume`, which session it goes
 on — `{ "kind": "auto" }` where it names none, `{ "kind": "fresh" }`, or `{ "kind": "session", "id": … }`
+with an `id` a text that is not empty, refused 400 otherwise. Where the turn's word names a session or asks
+a fresh one, it wins over the start's `continues`: a turn asked `fresh` goes on no session its agent kept and
+leaves no session a later run of that key resumes, whatever the agent's `sessions` setting; a turn naming a
+session goes on that one while its record stands and on a new session of its own words where it does not,
+taking none of the keeps; `auto`, or none, follows the agent's `sessions` as before
 (`docs/sessions.md`, 「A role's session」); `hearsWords`, whether words pushed into the turn reach it, true
 where it names none, so every run stands to be spoken to unless its caller says otherwise; and `variables`,
 what its program is started with beside its own. A turn's road is its session's: a turn body naming
 `provider`, `model`, `mapping`, `workKey` or `tier` is refused 400.
 
-Each turn of a role's session goes out in a pane of its own, on the session the role gives it: the one kept
+Each turn of a role's session that asks nothing of its own goes out in a pane of its own, on the session the
+role gives it: the one kept
 for the role at the path on the provider and model where the role keeps sessions and it is valid, a new one
 otherwise (`docs/sessions.md`, 「A role's session」). Agency asks nothing of such a session after a turn's
 answer: any further turn, a round among them, is its caller's. A server that starts ends every role's session

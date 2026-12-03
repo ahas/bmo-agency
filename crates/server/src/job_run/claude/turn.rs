@@ -848,6 +848,7 @@ impl Attempting<'_, '_> {
         resume: apart.resume.clone(),
         resume_else: apart.resume_else.clone(),
         fresh: apart.fresh,
+        asked: work.resume.clone(),
       },
       &mut watch,
     )
@@ -885,8 +886,12 @@ impl Attempting<'_, '_> {
 
     // The session its caller names, opened under another command than this turn's, is put back to the caller
     // before anything goes in: its prefix moved, and the caller asks it for its handoff first (docs/sessions.md,
-    // 「The handoff a job's session leaves」).
-    if apart.resume.is_some() && apart.resume_prefix.as_ref().is_some_and(|held| *held != prefix) {
+    // 「The handoff a job's session leaves」). A turn naming a session of its own or asking a fresh one goes
+    // nowhere near the session the start named, so it is put back for none of that one's prefix.
+    if matches!(work.resume, contract::Resume::Auto)
+      && apart.resume.is_some()
+      && apart.resume_prefix.as_ref().is_some_and(|held| *held != prefix)
+    {
       return Ok(Settled::Back(None));
     }
 
@@ -952,6 +957,7 @@ impl Attempting<'_, '_> {
         resume: apart.resume.clone(),
         resume_else: apart.resume_else.clone(),
         fresh: apart.fresh,
+        asked: work.resume.clone(),
       },
       &mut watch,
     )

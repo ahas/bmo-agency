@@ -121,7 +121,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `voyager` | Voyager | search | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `seeker` | Seeker | browse | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `translator` | Translator | translate | none | 1 | `translator.md` | none | policy | fresh |
-  | `transliterator` | Transliterator | search | none | 1 | none | none | policy | keep |
+  | `transliterator` | Transliterator | search | none | 1 | none | none | policy | fresh |
   | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
@@ -224,7 +224,9 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   no bundle: no web, no tool.
 - **The transliterator is the voice unit's,** asked for a slot under its name with the search line, and
   holds no bundle (the voice's `docs/boundary-api.md`). It carries no seeded prompt: the voice unit hands
-  every session its own instructions, and the search line reads no role prompt.
+  every session its own instructions, and the search line reads no role prompt. It is seeded `fresh`: one
+  line's transliteration is never carried on another's conversation, so every run of it opens a session no
+  later run resumes (「A role's sessions」).
 - **The transliterator never follows its asker,** as its declaration seeds it: a slot asked for a supervisor's
   narration goes out on its agent's own road whether it names that supervisor as `askedBy` or not, so a
   transliteration never takes a run of the engine the supervisor stands on, nor counts against that
@@ -318,7 +320,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 
 - **Whether a run goes on in the session an earlier run left is its agent's setting,** the agent row's
   `sessions`: `keep` or `fresh`. Nothing reads a line's name or a run's caller to decide it; a run whose
-  agent cannot be told keeps none.
+  agent cannot be told keeps none. The setting holds for the turns that name no session of their own: a
+  turn's own `resume` word stands over it, in either direction (`docs/sessions.md`, 「A role's session」).
 - **`keep`: a run resumes the session its own agent's last answered run left at the same path, on the same
   provider and model, while that session is valid** — inside the cache lifetime the provider declares
   for the model, and on the prefix it was opened on — and opens a new one otherwise (`docs/sessions.md`,

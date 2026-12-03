@@ -256,6 +256,7 @@ pub async fn run(ground: &Ground, account: &Account) -> Result<(), Failure> {
     resume: None,
     resume_else: None,
     fresh: false,
+    asked: agent_session::Resume::Auto,
   };
   let ending = apart::run(ground, apart, &mut Quiet)
     .await
