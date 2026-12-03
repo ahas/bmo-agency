@@ -27,6 +27,9 @@ const SAID_NO_MORE: &[&str] = &[
   "the plan says it is not finished with",
 ];
 
+/// This file itself, which must name the phrases it forbids and so is read by no sweep of its own.
+const THIS: &str = "tests/plan_words.rs";
+
 /// The repository's tracked text, NUL apart.
 fn tracked() -> Vec<String> {
   let done = Command::new("git")
@@ -39,7 +42,7 @@ fn tracked() -> Vec<String> {
 
   String::from_utf8_lossy(&done.stdout)
     .split('\0')
-    .filter(|path| !path.is_empty())
+    .filter(|path| !path.is_empty() && *path != THIS)
     .map(str::to_owned)
     .collect()
 }
