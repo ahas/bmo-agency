@@ -23,3 +23,6 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tool-call = { path = "../../crates/tool-call" }
+# The one opening of a path a caller names: the folder a run is set to work in is made beneath the caller's
+# own ground with it (docs/account-isolation.md, 「A hosted entry's path」).
+bmo-app-transport.workspace = true

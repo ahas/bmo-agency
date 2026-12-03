@@ -19,6 +19,7 @@ mod relay;
 mod secret_request;
 mod skill_put;
 mod worker_ask;
+mod worker_ask_ground;
 
 /// The token the data root's `env/agency.env` names in `agency_named_by_its_file`, written quoted.
 const FILE_TOKEN: &str = "from-file";
