@@ -153,7 +153,10 @@ const RELEASED_TEXTS: &[(&str, &str, &[&str])] = &[
   (
     "provider",
     "coder/claude-code",
-    &["1cf7cfab7e1df0b778cbea2c246a6b6e8b9a81b721c46d4cb78ef50390808ad0"],
+    &[
+      "172c130d157040a080a2ebffa7478b3231c503b4fda0db84d001e4404cd8f691",
+      "1cf7cfab7e1df0b778cbea2c246a6b6e8b9a81b721c46d4cb78ef50390808ad0",
+    ],
   ),
   (
     "role",
@@ -179,6 +182,7 @@ const RELEASED_TEXTS: &[(&str, &str, &[&str])] = &[
     "coder",
     &[
       "0a9837424a1799e808a11ec40b9111f560475116754d0876b589cc0ebdac4636",
+      "0e5694867ed994e4a16fa02f3a8730dfd0f8461a3e28ebd62064e9abd80cddca",
       "1614bb3074c9525f4356e3b7a34d65c275d4e04d8088977d5d70817a82ee22b6",
       "3d9ef44c781956b2e923cd8b7beeac0a565691b8cf28fae4a5e9fbb665eee5da",
       "45c6930aad6df5c9248411ed870720d99d7429a052b8f31b3d0d1ab673661632",
