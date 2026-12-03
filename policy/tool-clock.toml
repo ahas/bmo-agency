@@ -95,6 +95,37 @@ bound_minutes = 240
 # Why a job's turn was cut at its bound, in the job's report. `{minutes}` is the bound in minutes.
 cut = "cut at its {minutes}-minute bound: the job's turn held its item without ending, so its item is released for a rerun"
 
+[round]
+# A round whose record says a turn is still coming — a background task's notice standing queued, or gone off
+# its queue with the turn it woke writing no end line — waits while its program rests on a record that writes
+# nothing new. Two moments are counted from the record last changing, and each counts looks of the wait's own
+# pace, so nothing is timed on a clock of its own.
+#
+# The first is where a program that never took its notice up is woken: agency puts its own words into the
+# session, which takes the notice up as a turn of its own, and the item's orderer is told that this happened
+# (`job-woken`, docs/agent-control.md, 「What a round owes, read off the record」). A notice carried in on its
+# own happens in milliseconds once the program rests (measured: nine in ten within 100 ms, of 136 rests two past
+# a second and none past 6.3 s), so this moment sits far past any carry-in that comes: it covers the one that
+# does not.
+wake_after_seconds = 1800
+
+# The second is where a session that wrote nothing after such a wake is ended: its orderer is told again, the
+# program is killed and the turn is handed back as one that did not end. It is counted from the record's last
+# change, which the wake's own words are, so it is the silence past the wake that is waited out.
+kill_after_seconds = 900
+
+# The words put into a resting program at the first moment, telling it its background work ended and the turn
+# its record owes has not been opened.
+wake_words = "Your session rests with a turn its record still owes: the notice of your background work has not gone into a turn of yours. Check that work yourself now — read what it wrote, or open the log it was writing — and go on from what you find, since it may have ended while its result never reached this session. Where you cannot read it, say in one line what you are waiting for, and end your turn on that."
+
+# What the run log says where those words went in: {queued}, {owed}, {ended} as above and {seconds} the rest
+# they came after.
+woke = "The program rests with a turn still coming on its record, so its own words were put into it to take the notice up after {seconds} seconds. Counted from the record: {queued} waiting, {owed} turns owed, {ended} turns ended"
+
+# What the run log says where a session was ended for writing nothing after such a wake: the marks of `woke`,
+# {seconds} now the silence past the wake.
+killed = "The program wrote nothing for {seconds} seconds after its notice was put to it, so its session is ended and its orderer told. Counted from the record: {queued} waiting, {owed} turns owed, {ended} turns ended"
+
 [stall]
 # A job's turn that has made no progress for this long while it still works is told to its item's orderer as
 # `job-stalled`, once a stall; nothing is cut. Progress is a line of the record the model wrote, a subagent's

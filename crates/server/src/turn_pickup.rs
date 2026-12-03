@@ -31,11 +31,15 @@ use crate::door::inbox::{
 use crate::door::place_run::{HookRecord, end_run, latest_failure, read_hooks, read_run, transcript_since};
 use crate::door::record::{
   CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answered_since, at_round_end,
-  background_going, prompted_since, read_round, read_turn, turn_closed_since, turn_error,
+  background_going, duration_ends, prompted_since, read_round, read_turn, turn_closed_since, turn_coming,
+  turn_error, turns_owed,
 };
 use crate::door::stall::CallRun;
+use crate::door::stand::end_program;
 use crate::door::tool_clock::{CallVerdict, ClockNote, InProcessCut, ToolClock, Watch as ToolWatch};
-use crate::door::turn::{AsideOutcome, RoundRest, takes_words_mid_turn};
+use crate::door::turn::{
+  AsideOutcome, RestStep, RoundLook, RoundRest, kill_line, kill_looks, rest_end_line, takes_words_mid_turn,
+};
 use crate::herdr_backend::{RoadWalked, TurnEnded, close_turn_run, spent_of};
 use crate::job_stall::JobStall;
 use crate::lines::place::Place;
@@ -324,20 +328,47 @@ fn notices_of(place: &Place) -> Notices {
   }
 }
 
-/// Whether a picked-up turn read off its place's hooks is over though their stop left the place's run open
-/// (docs/sessions.md, 「A restart hands the session over」): the stop keeps the run open while the round's count
-/// still expects a turn, and the count can expect one none is coming for, so the door's own rest rule reads it,
-/// look after look — the program at rest (`at_rest`, herdr's reading of its pane) on a turn's end over a record
-/// unchanged since the last look, with no background work of the round's still going. A place whose run is not
-/// the turn's, is closed, or is a dsh pane's record is no such turn.
-pub fn rests_on_hooks(place: &Place, turn: &InFlight, at_rest: bool, rest: &mut RoundRest) -> bool {
+/// How a picked-up turn's round came to an end on its program's rest, with the line its run log carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HookEnd {
+  /// The round is read as ended on a turn's end its record is done with.
+  Round(String),
+  /// The session wrote nothing to the notice put to it and is ended: its turn is handed back as one that did
+  /// not end.
+  Session(String),
+}
+
+impl HookEnd {
+  /// The line the run log carries.
+  pub fn line(&self) -> &str {
+    match self {
+      HookEnd::Round(line) | HookEnd::Session(line) => line,
+    }
+  }
+}
+
+/// How a picked-up turn read off its place's hooks is over though their stop left the place's run open, in the
+/// words its run log carries (docs/sessions.md, 「A restart hands the session over」, docs/agent-control.md,
+/// 「What a round owes, read off the record」): the stop keeps the run open while the round's count still expects
+/// a turn, and the count can expect one none is coming for, so the door's own rest rule reads it, look after
+/// look — the program at rest (`at_rest`, herdr's reading of its pane) on a turn's end over a record unchanged
+/// since the last look, with no background work of the round's still going, or on such a rest with a turn still
+/// coming past its bound. None where the turn is not such a round's: a place whose run is not the turn's, is
+/// closed, or is a dsh pane's record.
+pub fn hook_round_end(
+  place: &Place,
+  turn: &InFlight,
+  at_rest: bool,
+  rest: &mut RoundRest,
+  every: Duration,
+) -> Option<HookEnd> {
   let Some((started_at, lines, notices)) =
     hooked_round(place, turn).filter(|_| span_named(&record_of(&place.path).1, &turn.run).is_none())
   else {
     *rest = RoundRest::default();
     crate::watches::machine_turn::park(&turn.run, false);
 
-    return false;
+    return None;
   };
   let failure = latest_failure(&place.path, started_at).is_some();
   let going = work_going(&lines, notices);
@@ -346,7 +377,28 @@ pub fn rests_on_hooks(place: &Place, turn: &InFlight, at_rest: bool, rest: &mut 
   // picked-up turn as on a live one (docs/role-agents.md, 「When an agent is busy」).
   crate::watches::machine_turn::park(&turn.run, going && at_rest);
 
-  rest.over(lines.len(), at_rest, at_round_end(&lines, notices), failure, going)
+  // This wait reads the place's hooks with no door standing: it holds no road to the program, so it waits no
+  // wake out — the silence bound ends the round, or the session where one can be ended.
+  let step = rest.step(RoundLook {
+    lines: lines.len(),
+    at_rest,
+    at_end: at_round_end(&lines, notices),
+    failure_reported: failure,
+    work_going: going,
+    turn_coming: turn_coming(&lines, notices),
+    wake_after: None,
+    kill_after: kill_looks(every),
+  });
+
+  match step {
+    RestStep::Over => {
+      Some(HookEnd::Round(rest_end_line(&turns_owed(&lines, notices), duration_ends(&lines))))
+    }
+    RestStep::Kill => {
+      Some(HookEnd::Session(kill_line(&turns_owed(&lines, notices), duration_ends(&lines))))
+    }
+    RestStep::Wake | RestStep::Waiting => None,
+  }
 }
 
 /// The round a picked-up turn stands in, read off its place's hooks: when its run opened, the lines its round
@@ -1484,15 +1536,26 @@ async fn followed(
     }
 
     // A round whose count expects a turn none is coming for is over on the door's rest rule: the place's run is
-    // closed, and the next look reads the turn's end from it.
-    if rests_on_hooks(place, turn, looked.is_some_and(|now| now.at_rest()), &mut rest) {
-      let said = format!(
-        "{}: its program rests on a turn's end with nothing of its round still going, so the turn is read ended",
-        turn.run
-      );
+    // closed, and the next look reads the turn's end from it. A turn the record says is still coming holds that
+    // rule off, up to its bound.
+    if let Some(ended) =
+      hook_round_end(place, turn, looked.is_some_and(|now| now.at_rest()), &mut rest, every)
+    {
+      let said = format!("{}: {}", turn.run, ended.line());
 
       println!("{said}");
       following.log.write(&ground.db, Line::note(&said)).await;
+
+      // A session that wrote nothing to the notice put to it is ended here, and its turn handed back as one
+      // that did not end; its orderer is told by that end. The other is the round read as ended: the next
+      // look reads the turn's end from the run the hooks closed.
+      if matches!(ended, HookEnd::Session(_)) {
+        end_program(place).await;
+        following.feed(ground, turn, place, pane).await;
+
+        return hand_back(ground, place, turn, Came::Failed(said), true).await;
+      }
+
       let _ = end_run(&place.path, now_ms());
       continue;
     }

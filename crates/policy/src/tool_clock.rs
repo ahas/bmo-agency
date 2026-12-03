@@ -8,6 +8,7 @@ use serde::Deserialize;
 pub struct ToolClock {
   pub call: CallClock,
   pub turn: TurnClock,
+  pub round: RoundClock,
   pub stall: StallClock,
 }
 
@@ -76,6 +77,25 @@ pub struct TurnClock {
   pub bound_minutes: u64,
   /// Why a job's turn was cut at its bound; `{minutes}` is the bound in minutes.
   pub cut: String,
+}
+
+/// A round that waits on a background task's notice that never opens a turn wakes its own program with
+/// agency's words and then ends it, so a session that will not take its notice up cannot keep a job open
+/// (docs/agent-control.md, 「What a round owes, read off the record」).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoundClock {
+  /// How long the program may rest on a record that writes nothing new with a turn still coming before it is
+  /// woken with agency's own words.
+  pub wake_after_seconds: u64,
+  /// How long a woken session may write nothing before it is ended.
+  pub kill_after_seconds: u64,
+  /// The words put into the resting program at the first moment.
+  pub wake_words: String,
+  /// What the run log says where those words went in; `{queued}`, `{owed}`, `{ended}` and `{seconds}`.
+  pub woke: String,
+  /// What the run log says where the session was ended for not answering them; the marks of `woke`.
+  pub killed: String,
 }
 
 /// A job's turn that has made no progress for its span is told to its item's orderer, never cut

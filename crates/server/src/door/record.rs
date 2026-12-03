@@ -1536,9 +1536,21 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
           .iter()
           .position(|held| held.taken_off_by(&entry))
           .or_else(|| (!queue.is_empty()).then_some(0));
+        let gone = at.and_then(|at| queue.remove(at));
 
-        if let Some(at) = at {
-          queue.remove(at);
+        // A background task's notice the program took off its queue while it rests opened the turn that notice
+        // woke: its own line went in ahead of this one, and the round owes and waits for that turn as it owes one
+        // a taking off opened. Read with notices apart a notice opens no turn of the round; a notice gone off
+        // while the round's own turn still works is answered inside it and opens none, which is what `opened`
+        // holds here. The notice's line stands before this one, so the turn it opened has begun.
+        if notices == Notices::Joined
+          && after_end.is_some()
+          && !opened
+          && gone.as_ref().is_some_and(Entry::notice)
+        {
+          opened = true;
+          begun = true;
+          take_off_turns += 1;
         }
       }
       Some("popAll") => queue.clear(),
@@ -1626,20 +1638,29 @@ fn queue_mark(record: &Value) -> Value {
 
 /// Whether the record says a turn the round owes is still coming that has written no end line
 /// (docs/agent-control.md, 「What a round owes, read off the record」): a background task's notice stands
-/// queued, which the program takes up as a turn of its own no sooner than its own turn has ended, or a taking
-/// off opened a turn — a notice, or words handed over — and the end lines the record holds do not reach past
-/// the turns opened so far. Entries gone off before the turn the first of them opened had begun opened one
-/// turn, so the count is of takings off and not of entries, and a round that is over holds one end line more
-/// than it holds takings off — the turn its prompt opened was opened by none of them — while a turn a taking
-/// off opened is going the two stand equal. A taking off of something the record never showed queued opens no
-/// turn and holds nothing; where a word still stands queued beside it, the count is the one the rest rule
-/// passes over. Read with notices apart, a notice is no turn the round owes.
+/// queued, which the program takes up as a turn of its own no sooner than its own turn has ended, or an entry
+/// gone off the queue opened a turn — a notice, or words handed over — and the end lines the record holds do
+/// not reach past the turns opened so far. Entries gone off before the turn the first of them opened had begun
+/// opened one turn, so the count is of entries gone off and not of every entry, and a round that is over holds
+/// one end line more than it holds goings off — the turn its prompt opened was opened by none of them — while a
+/// turn a going off opened is going the two stand equal. An entry the record never showed queued opens no turn
+/// and holds nothing; where a word still stands queued beside it, the count is the one the rest rule passes
+/// over. Read with notices apart, a notice is no turn the round owes.
 pub fn turn_coming(records: &[Value], notices: Notices) -> bool {
   let owed = turns_owed(records, notices);
   let ends = records.iter().filter(|record| is_turn_end(record)).count() as u64;
   let queued_notice = notices == Notices::Joined && owed.queued_notices > 0;
 
   queued_notice || (owed.queued == 0 && ends > 0 && ends <= owed.take_off_turns)
+}
+
+/// How many turns of the round wrote their `turn_duration` line, as the run log names the count: read
+/// narrower than a turn's end, which the stop a program writes also marks.
+pub fn duration_ends(records: &[Value]) -> usize {
+  records
+    .iter()
+    .filter(|record| kind(record) == Some("system") && text_of(record, "subtype") == Some("turn_duration"))
+    .count()
 }
 
 /// Whether the record's end is the end of a round read this way, for the rule that ends a wait a count

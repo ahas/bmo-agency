@@ -1646,3 +1646,221 @@ fn a_joined_round_is_not_over_while_work_it_put_in_the_background_still_goes() {
 
   assert_eq!(read_round(&flow, Notices::Joined).state, RoundState::Working);
 }
+
+/// the shape these programs' records hold, measured: a notice the program took up once it had rested goes in as
+/// the round's next turn, and the line that took it off the queue stands a moment behind its own line. The round
+/// is not over while that turn works, and once it has written its end the round answers with its words
+/// (docs/agent-control.md, 「What a round owes, read off the record」).
+#[test]
+fn a_notice_taken_up_after_the_turn_ended_keeps_the_round_open_till_its_own_turn_ends() {
+  let waking = vec![
+    words("the round"),
+    response("a", "Resting on the check."),
+    end(),
+    queued("enqueue", NOTICE),
+    words(NOTICE),
+    queued("remove", NOTICE),
+    response("b", "The check passed; the report is filed."),
+  ];
+
+  assert_eq!(
+    turns_owed(&waking, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 2,
+      queued_notices: 0,
+      take_off_turns: 1
+    },
+    "the notice gone off the queue opened the turn the round owes"
+  );
+  assert!(turn_coming(&waking, Notices::Joined));
+  assert!(!at_round_end(&waking, Notices::Joined));
+  assert_eq!(read_round(&waking, Notices::Joined).state, RoundState::Working);
+
+  let ended = [waking.clone(), vec![end()]].concat();
+  let round = read_round(&ended, Notices::Joined);
+
+  assert!(!turn_coming(&ended, Notices::Joined));
+  assert!(at_round_end(&ended, Notices::Joined));
+  assert_eq!(
+    (round.state, round.text.as_str()),
+    (RoundState::Ended, "Resting on the check.\n\nThe check passed; the report is filed."),
+    "the words of the turn the notice woke stand in the round's answer"
+  );
+
+  // Read apart, as a line that carries its background apart reads every round, the same lines owe the notice
+  // nothing.
+  assert_eq!(
+    turns_owed(&waking, Notices::Apart),
+    Owed {
+      queued: 0,
+      owed: 1,
+      queued_notices: 0,
+      take_off_turns: 0
+    }
+  );
+}
+
+/// the check ends while the turn still works: its notice goes off the queue inside that turn, which answers it
+/// and opens no turn of its own, so the round ends on that turn's own end line
+#[test]
+fn a_notice_taken_up_while_the_turn_works_opens_no_turn_of_its_own() {
+  let working = vec![
+    words("the round"),
+    response("a", "The check runs."),
+    step("b"),
+    queued("enqueue", NOTICE),
+    words(NOTICE),
+    queued("remove", NOTICE),
+    response("c", "The check passed, and the work goes on."),
+    end(),
+  ];
+
+  assert_eq!(
+    turns_owed(&working, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 1,
+      queued_notices: 0,
+      take_off_turns: 0
+    },
+    "the notice was answered inside the turn that was already working"
+  );
+  assert!(!turn_coming(&working, Notices::Joined));
+  assert!(at_round_end(&working, Notices::Joined));
+
+  let round = read_round(&working, Notices::Joined);
+
+  assert_eq!(round.state, RoundState::Ended);
+  assert!(round.text.contains("the work goes on"), "{}", round.text);
+}
+
+/// the check ends a moment before the turn's last words, its notice gone off the queue with no line of its own
+/// written yet: the turn absorbs it all the same and the round owes the one turn it opened with
+#[test]
+fn a_notice_answered_before_the_turn_s_last_words_owes_no_further_turn() {
+  let lines = vec![
+    words("the round"),
+    step("a"),
+    queued("enqueue", NOTICE),
+    queued("remove", NOTICE),
+    response("b", "The check passed; here is the report."),
+    end(),
+  ];
+
+  assert_eq!(
+    turns_owed(&lines, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 1,
+      queued_notices: 0,
+      take_off_turns: 0
+    }
+  );
+  assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Ended);
+}
+
+/// a compaction between the turn's end and the notice that wakes the program changes nothing the round owes:
+/// the woken turn is owed and waited for as ever
+#[test]
+fn a_compaction_between_the_turn_s_end_and_the_notice_waking_it_owes_the_same_turn() {
+  let waking = vec![
+    words("the round"),
+    response("a", "Resting on the check."),
+    end(),
+    json!({ "type": "system", "subtype": "compact_boundary" }),
+    queued("enqueue", NOTICE),
+    words(NOTICE),
+    queued("remove", NOTICE),
+    response("b", "The check passed."),
+  ];
+
+  assert_eq!(
+    turns_owed(&waking, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 2,
+      queued_notices: 0,
+      take_off_turns: 1
+    }
+  );
+  assert!(turn_coming(&waking, Notices::Joined));
+  assert!(!at_round_end(&waking, Notices::Joined));
+  assert_eq!(read_round(&waking, Notices::Joined).state, RoundState::Working);
+
+  let ended = [waking, vec![end()]].concat();
+
+  assert_eq!(read_round(&ended, Notices::Joined).state, RoundState::Ended);
+}
+
+/// two checks ending one after the other: each notice wakes a turn of its own, the round waits for the second
+/// and hands over the words of the turn it woke
+#[test]
+fn two_notices_waking_one_turn_after_the_other_owe_a_turn_each() {
+  let one = vec![
+    words("the round"),
+    response("a", "Both checks run."),
+    end(),
+    queued("enqueue", NOTICE),
+    words(NOTICE),
+    queued("remove", NOTICE),
+    response("b", "The first check passed."),
+    end(),
+  ];
+
+  assert_eq!(
+    turns_owed(&one, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 2,
+      queued_notices: 0,
+      take_off_turns: 1
+    }
+  );
+  assert_eq!(
+    read_round(&one, Notices::Joined).state,
+    RoundState::Ended,
+    "the second notice had not come yet"
+  );
+
+  let two = [
+    one,
+    vec![
+      queued("enqueue", OTHER),
+      words(OTHER),
+      queued("remove", OTHER),
+      response("c", "The second check passed."),
+    ],
+  ]
+  .concat();
+
+  assert_eq!(
+    turns_owed(&two, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 3,
+      queued_notices: 0,
+      take_off_turns: 2
+    },
+    "the second notice opened a turn of its own after the first had ended"
+  );
+  assert!(turn_coming(&two, Notices::Joined));
+  assert_eq!(read_round(&two, Notices::Joined).state, RoundState::Working);
+
+  let ended = [two, vec![end()]].concat();
+  let round = read_round(&ended, Notices::Joined);
+
+  assert_eq!(
+    (
+      round.state,
+      round.text.as_str(),
+      round.answers.last().map(|answer| answer.text.as_str())
+    ),
+    (
+      RoundState::Ended,
+      "Both checks run.\n\nThe first check passed.\n\nThe second check passed.",
+      Some("The second check passed.")
+    ),
+    "the words of the turn the last notice woke are what the round hands over last"
+  );
+}

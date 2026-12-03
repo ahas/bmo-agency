@@ -162,6 +162,11 @@ pub struct JobNotices {
   pub stalled_no_call: String,
   /// The last lines a stalled call is told with where it has written none.
   pub stalled_no_lines: String,
+  /// A job's program resting on a background task's notice that never went into a turn of its own, woken with
+  /// agency's own words: `{job}`, `{item}`, `{worker}`, `{minutes}`, `{owed}` and `{queued}`.
+  pub woken_order: String,
+  /// The same job's session still silent past the wake: the marks of `woken_order`.
+  pub wake_unanswered_order: String,
   /// A person's question past its due time: `{question}`, `{item}`, `{asker}`, `{text}` and `{choices}`.
   pub question_due_order: String,
   /// A question settled on its recommendation once its due time passed: `{question}`, `{item}`, `{answer}`

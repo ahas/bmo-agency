@@ -164,6 +164,7 @@ mod job_leases;
 mod job_list;
 mod job_notices;
 mod job_stall;
+mod job_wake;
 mod outbox;
 mod job_run {
   mod claude {

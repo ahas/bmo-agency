@@ -1003,13 +1003,20 @@ fn a_picked_up_turn_whose_stop_left_its_run_open_is_over_once_its_program_rests_
     ..in_flight("job-30", "worker-a", 1, None, None, Some(30))
   };
 
+  let every = std::time::Duration::from_millis(250);
   let place = left_open("apart-worker-a-run-30", &[]);
   let mut rest = RoundRest::default();
 
   assert_eq!(standing(&place, &turn), Standing::Going, "the stop kept the run open");
-  assert!(!rests_on_hooks(&place, &turn, false, &mut rest), "herdr reads the program working");
-  assert!(!rests_on_hooks(&place, &turn, true, &mut rest), "one look at rest is not enough");
-  assert!(rests_on_hooks(&place, &turn, true, &mut rest));
+  assert!(
+    hook_round_end(&place, &turn, false, &mut rest, every).is_none(),
+    "herdr reads the program working"
+  );
+  assert!(
+    hook_round_end(&place, &turn, true, &mut rest, every).is_none(),
+    "one look at rest is not enough"
+  );
+  assert!(hook_round_end(&place, &turn, true, &mut rest, every).is_some());
 
   let shell = [
     json!({ "type": "assistant", "timestamp": stamp(began + 3), "message": { "content": [
@@ -1021,8 +1028,43 @@ fn a_picked_up_turn_whose_stop_left_its_run_open_is_over_once_its_program_rests_
   let place = left_open("apart-worker-a-run-31", &shell);
   let mut rest = RoundRest::default();
 
-  assert!(!rests_on_hooks(&place, &turn, true, &mut rest));
-  assert!(!rests_on_hooks(&place, &turn, true, &mut rest), "its shell's notice is still to come");
+  assert!(hook_round_end(&place, &turn, true, &mut rest, every).is_none());
+  assert!(
+    hook_round_end(&place, &turn, true, &mut rest, every).is_none(),
+    "its shell's notice is still to come"
+  );
+
+  // The same round read past the bound on a turn that never came, on a wait with no road to the program: the
+  // session is ended and its turn handed back, and the line the run log carries says what the record counted.
+  // A look every 450 seconds puts the silence bound at two looks.
+  let place = left_open("apart-worker-a-run-32", &queued_notice());
+  let mut rest = RoundRest::default();
+  let pace = std::time::Duration::from_secs(450);
+  let bound = agency_server::door::turn::kill_looks(pace);
+
+  assert_eq!(bound, 2, "the bound is told in looks at the wait's own pace");
+
+  assert!(
+    hook_round_end(&place, &turn, true, &mut rest, pace).is_none(),
+    "one look of the bound's wait"
+  );
+
+  let ended =
+    hook_round_end(&place, &turn, true, &mut rest, pace).expect("the session is ended at its bound");
+
+  assert!(matches!(ended, HookEnd::Session(_)), "{ended:?}");
+  assert!(ended.line().contains("1 waiting"), "{}", ended.line());
+}
+
+// The transcript of a round whose program rested on a notice its program never took up: the notice stands in
+// its queue, and nothing else is written.
+fn queued_notice() -> Vec<serde_json::Value> {
+  vec![json!({
+    "type": "queue-operation",
+    "operation": "enqueue",
+    "timestamp": stamp(now_ms()),
+    "content": "<task-notification>\n<task-id>a60</task-id>\n<status>completed</status>\n</task-notification>",
+  })]
 }
 
 #[test]

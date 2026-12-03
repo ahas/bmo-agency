@@ -1100,7 +1100,11 @@ The owner's words:
     turn picked up then ends only on the run its hooks closed.
   - What is still queued is every entry enqueued less every one removed inside a turn and every one
     taken off the queue. A person pulling the queued words back into the input empties the queue at
-    once, and the record says so in one line.
+    once, and the record says so in one line. The two kinds of entry go off the queue in two different
+    lines: words handed over are taken off, or removed where a person pulled them back, while a background
+    task's notice is only ever removed (measured: across the records of this machine's programs, no notice
+    line carries a taking off). A notice's own line stands where it went into the record, and the line that
+    took it off the queue stands a moment behind it.
   - The round owes the turn it opened, one more for every taking off of the queue that opened a turn, and one
     more for every turn whose first words handed over came straight in as a prompt rather than off the queue: a
     push that landed after the turn had ended. Words that waited together are taken off together, before the
@@ -1113,6 +1117,13 @@ The owner's words:
     the earlier turn's end line covering the earlier one alone (measured: a second notice gone off the queue
     before the end line of the turn the first notice's taking off opened). Every turn that is not interrupted
     writes its one end line, so the end lines are counted rather than matched to the takings off.
+  - A notice the program took off its queue while it rested opens the turn that notice woke, and the round owes
+    it as it owes a taking off: the notice went in as that turn's first line, its going off written a moment
+    behind it (measured, over the records of this machine's programs: of 893 removals of a notice, 513 stand
+    after a turn's end line with no taking off of words between them, 278 before any end line, inside the
+    round's own turn, and 102 after an end line a taking off of words followed). The round would be read as
+    over within a second of that turn beginning were the going off counted for nothing. A notice gone off while a turn the round already owes still works is
+    answered inside that turn and opens none, as above.
   - A background task's notice queued twice under one task id is kept once: the later notice
     replaces the earlier, and the record has two entries enqueued, one taken off and no removal
     (measured). The queue holds one entry of that notice, so the one take-off leaves nothing standing
@@ -1132,29 +1143,48 @@ The owner's words:
     longer needs — a dev server, a stand-in — is stopped before the turn ends, since the round waits on a shell
     for as long as it runs.
   - **A stop is no end of the turn while a turn the round owes is still coming**, read with notices joined: a
-    background task's notice stands in the program's queue and has not been taken off it, or a taking off
-    opened a turn — of a notice, or of words handed over — and none of the end lines the record holds covers the
-    turns opened so far. Entries that waited together are taken off together and answered in one turn, so it is
-    the taking off that owes a turn, not every entry taken off with it; and a taking off that comes after the
+    background task's notice stands in the program's queue and has not gone off it, or an entry gone off the
+    queue opened a turn — of a notice, or of words handed over — and none of the end lines the record holds
+    covers the turns opened so far. Entries that waited together are taken off together and answered in one
+    turn, so it is the taking off that owes a turn, not every entry taken off with it; and a taking off that comes after the
     turn the one before it opened has begun — its own first line written — owes a further turn, though no end
     line stands between the two takings off.
     The program takes a queued notice up no sooner than its own turn has ended, and a notice stands queued
     across that end (measured), so the words the turn wrote before it are no answer to the caller: the door
     waits this stop out, the notice opens a turn of the program's own, and that turn's answer joins the round's
-    as above. What is handed over is the words of the first stop with nothing left coming. Nothing is timed:
-    the queue holds the notice or it does not, and the record says which.
+    as above. What is handed over is the words of the first stop with nothing left coming. What the wait turns
+    on is the record's own standing — the queue holds the notice, or a notice has gone off it and the turn it
+    woke has written no end line — with the wake and the bound of the last two bullets under it and nothing
+    else.
   - Read with notices apart, a queued notice is no word handed over and one taken off the queue owes the
     round nothing, so the round is over once every word it handed over is taken and the turn the last of
     them went into has written its end; the turns the program opens on notices are not counted.
   - So the wait for the owed end lines has a floor under it: where the program reads at rest on two
     looks in a row, its record unchanged between them and its last line of the conversation the end
-    line of a turn the round is done with — no notice standing queued, and no taking off left uncovered —
-    the round is read as over, and the run log says what the count still expected. A program with words
-    still queued takes them the moment a turn ends, so a record ending on a turn's end beside a program at
-    rest has nothing still to come. A turn a failed request ended writes no
+    line of a turn the round is done with — no notice standing queued, and no entry gone off its queue left
+    uncovered — the round is read as over, and the run log says what the count still expected. A program with
+    words still queued takes them the moment a turn ends, so a record ending on a turn's end beside a program
+    at rest has nothing still to come. A turn a failed request ended writes no
     end line: the failure hook the program reported since the words went in stands in that line's place,
     both here and where a turn come back to rest is waited on for its end line, so neither wait outlasts
     it.
+  - **A notice that never goes into a turn is woken through, and a session that stays silent is ended.** The
+    floor above cannot speak while a turn is still coming, since the record then ends on no turn's end the
+    round is done with. So a second rule holds where the program reads at rest, its record stands unchanged
+    between looks and a turn is still coming — a notice standing queued, or gone off the queue with the turn it
+    woke writing no end line. Once that rest has stood for `wake_after_seconds` of looks, agency puts its own
+    words into the session to take that notice up as a turn of its own, and the item's orderer is told that this
+    happened, under `job-woken` (below, 「An item's change is told to its orderer」). Those words are written into
+    the record, so what is counted from them is the silence that follows them: a session that writes nothing for
+    `kill_after_seconds` of looks past its wake is told to its orderer again, its program is ended, and its turn
+    is handed back as one that did not end (`policy/tool-clock.toml`, `[round]`). Neither moment is one a
+    program normally reaches: measured over the rests of this machine's programs, a notice queued while the
+    program rests is carried in in milliseconds — nine in ten within 100 ms, of 136 such rests two past a second
+    and none past 6.3 s — and a notice's whole life from being queued to being carried in runs past half an hour
+    only across a turn
+    the program is still working, which this rest is not. Where the wait holds no road to the program — a turn
+    picked up off its place's hooks after a restart — nothing is put into it, and the silence bound alone ends
+    the round and the session.
 - **A surface that takes no words mid-turn** keeps the buffer: the batch waits there and the next
   round carries it.
 - **A run's turn takes them by the same door.** A job's run, a co-work branch and every other role's run
@@ -4205,6 +4235,7 @@ view and a person's room may not mend it alone.
 | A job's turn first going out, the job moving from `starting` to `running` | the orderer | instruction, as the job runs | `job-started:<item>`, `job-started:#<item>` |
 | A job standing `starting` past the starting span (「A job that stays starting is told once more」) | the orderer | instruction, from the minute pass, once a job | `job-starting-long:<item>`, `job-starting-long:#<item>` |
 | A job's turn that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the turn's own watch, told once a stall and kept until the turn makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |
+| A job's program resting on a background task's notice that never went into a turn of its own, woken with agency's own words, and the same job's session ended for writing nothing after that wake (「What a round owes, read off the record」) | the orderer | instruction, from the turn's own watch, told at the wake and again at the end of the silence past it, kept until the turn ends | `job-woken:<item>`, `job-woken:#<item>` |
 | A job's report awaiting the one check of its review (`docs/job-review.md`, 「The checks」) | the orderer | instruction, as the report, the answer or the owner's word comes, standing until the orderer moves | `job-review:<item>`, `job-review:#<item>` |
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
 | A job's end, however it came | the orderer | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |

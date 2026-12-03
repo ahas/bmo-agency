@@ -134,6 +134,13 @@ stalled_order = "The job {job} of item #{item} on {worker} is still working but 
 stalled_call = "the tool call {tool}, its last lines:\n{lines}"
 stalled_no_call = "no tool call: the model's own turn has written nothing new"
 stalled_no_lines = "(nothing written)"
+# A job's program resting on a background task's notice that never went into a turn of its own, woken with
+# agency's own words: `{job}`, `{item}`, `{worker}`, `{minutes}` how long it rested, `{owed}` the turns its
+# record owes beside the one its program was in, and `{queued}` the entries standing in its queue.
+woken_order = "The job {job} of item #{item} on {worker} has rested {minutes} minutes on a background task's notice that never went into a turn of its own: what its record counts: turns owed {owed}, entries queued {queued}. Agency put its own words into the session to take the notice up."
+# The same job's session still silent after such a wake: the marks of `woken_order`, `{minutes}` now the wait
+# past the wake.
+wake_unanswered_order = "The job {job} of item #{item} on {worker} has written nothing for {minutes} minutes since agency's words put its background task's notice to it: what its record still counts: turns owed {owed}, entries queued {queued}."
 close_order = "The job of item #{item} ended, and item #{item} is still leased under lease {lease}: it is not closed."
 # A person's question still open past its due time: `{question}`, `{item}`, `{asker}`, `{text}` and `{choices}`.
 question_due_order = "Question #{question} on item #{item}, asked by {asker}, is still open past its due time: {text}\nChoices: {choices}"
@@ -282,6 +289,7 @@ job-failed = "Next: say it to the owner in one line with the item, the worker an
 job-awaits-close = "Next: close the item where its work and checks passed, or give its lease back so it is open again."
 job-review = "Next: run the check the review asks, and pass the report or send it back."
 job-review-parked = "Next: answer the question the review stands on, or put it to the owner."
+job-woken = "Next: see whether what the job runs in the background really reaches its session — its record should hold that run's notice and a turn that read it. Where it does not, judge which of the two says the truth for this case, the live session or the work's own log, and read that: how far it has run, how many passed and how many failed, whether errors keep piling up, and whether what the job waits for can still come at all. Then deal with it one of three ways: keep waiting, tell the job what to do, or end it. Where some other fault brought this about, mend that instead."
 job-waiting = "Next: say in one line where the asker waits that it waits and why; it goes on by itself once a road or a slot frees."
 job-starting-long = "Next: free what the job waits for, stop it and launch it on another agent, or hold the item with the reason."
 job-question-due = "Next: put it to the owner again in his own chat, and never answer it for him."

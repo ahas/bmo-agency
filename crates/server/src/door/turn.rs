@@ -23,6 +23,7 @@ use herdr::{Fault, Herdr, RUN_TOKEN, TOO_LARGE};
 use policy::door_words::DOOR_WORDS;
 use policy::fill_marks;
 use policy::resident_turn::RESIDENT_TURN;
+use policy::tool_clock::TOOL_CLOCK;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -45,12 +46,14 @@ use super::place_run::{
   latest_failure, program_drawn, read_hooks, read_run, run_variables, status_after_turn, status_file,
 };
 use super::record::{
-  COST_STATE, ChildReader, ModelSpend, Notices, Reply, ReplyWindow, RoundState, Tail, answered_since,
-  at_round_end, background_going, command_closing_since, command_words, compacted_since, ended_on_error,
-  last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures, turn_closed_since,
-  turn_coming, turn_error, turns_owed, word_written_down,
+  COST_STATE, ChildReader, ModelSpend, Notices, Owed, Reply, ReplyWindow, RoundState, Tail, answered_since,
+  at_round_end, background_going, command_closing_since, command_words, compacted_since, duration_ends,
+  ended_on_error, last_activity, prompted_since, read_round, read_turn, rests_on_error, status_figures,
+  turn_closed_since, turn_coming, turn_error, turns_owed, word_written_down,
 };
-use super::stand::{Interrupt, interrupt_program, person_turn_done, stand_resident, stood_again};
+use super::stand::{
+  Interrupt, end_program, interrupt_program, person_turn_done, stand_resident, stood_again,
+};
 use crate::control::claude_accounts;
 use crate::lines::place::{Place, resident_of};
 use crate::now_ms;
@@ -203,6 +206,18 @@ pub trait Watch {
 
   /// What became of the words last handed over.
   fn said(&mut self, _outcome: AsideOutcome) -> impl Future<Output = ()> + Send {
+    async {}
+  }
+
+  /// A background task's notice that never went into a turn of the round: agency's own words were put into the
+  /// resting program to take it up, and the caller that tells anyone tells whoever ordered the work.
+  fn notice_woken(&mut self, _stood: &RoundStanding) -> impl Future<Output = ()> + Send {
+    async {}
+  }
+
+  /// The program wrote nothing after such a wake, and its session is ended: the caller that tells anyone tells
+  /// whoever ordered the work again.
+  fn notice_killed(&mut self, _stood: &RoundStanding) -> impl Future<Output = ()> + Send {
     async {}
   }
 
@@ -479,41 +494,175 @@ pub fn standing_outcome(on_a_person: bool) -> AsideOutcome {
   if on_a_person { AsideOutcome::Waiting } else { AsideOutcome::Refused }
 }
 
-/// A round's program read at rest, look after look, for an end its count of owed turns would not see
-/// (docs/agent-control.md, 「What a round owes, read off the record」): the count can expect a turn none is coming
-/// for, so a program resting on an end the round is done with — one whose record names no turn still coming —
-/// over a record unchanged between two looks and with no background work of its own going, has nothing still to
-/// come.
+/// One look of a round whose watch waits on its record (docs/agent-control.md, 「What a round owes, read off
+/// the record」), as [`RoundRest`] reads it.
+#[derive(Clone, Copy, Debug)]
+pub struct RoundLook {
+  /// How many lines the record holds: the same on two looks in a row, the program wrote nothing between them.
+  pub lines: usize,
+  /// Whether the program reads at rest.
+  pub at_rest: bool,
+  /// Whether the record ends on a turn's end the round is done with.
+  pub at_end: bool,
+  /// Whether the program reported the failed request its latest turn ended with, which stands in for that
+  /// turn's end line.
+  pub failure_reported: bool,
+  /// Whether background work the round left still goes.
+  pub work_going: bool,
+  /// Whether the record says a turn the round owes is still coming, standing queued or gone off its queue for a
+  /// turn that has written no end line ([`turn_coming`]).
+  pub turn_coming: bool,
+  /// How many looks of such a rest put agency's own words into the program to take its notice up. None where
+  /// this wait holds no road to the program.
+  pub wake_after: Option<u32>,
+  /// How many such looks, counted from the record's last change, end a session that wrote nothing after them.
+  pub kill_after: u32,
+}
+
+/// What a round's wait is told to do on one look at a program at rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestStep {
+  /// Nothing came of the look: the round waits on.
+  Waiting,
+  /// A notice that never went into a turn: agency's own words go into the program to take it up, and whoever
+  /// ordered the work is told that this happened.
+  Wake,
+  /// The program wrote nothing after such a wake: whoever ordered the work is told again and the session is
+  /// ended.
+  Kill,
+  /// The round is over: its record ends on a turn's end the round is done with.
+  Over,
+}
+
+/// How many looks at `every` make up `seconds` of the wait, two at the least.
+fn rest_looks(seconds: u64, every: Duration) -> u32 {
+  let ms = every.as_millis().max(1) as u64;
+
+  ((seconds * 1_000).div_ceil(ms) as u32).max(2)
+}
+
+/// The look at which a program resting on a notice it never took up is woken with agency's own words.
+pub fn wake_looks(every: Duration) -> u32 {
+  rest_looks(TOOL_CLOCK.round.wake_after_seconds, every)
+}
+
+/// The look at which a session that wrote nothing after those words is ended.
+pub fn kill_looks(every: Duration) -> u32 {
+  rest_looks(TOOL_CLOCK.round.kill_after_seconds, every)
+}
+
+fn fill_round(line: &str, owed: &Owed, ended: usize, seconds: u64) -> String {
+  let counts = [
+    ("queued", owed.queued.to_string()),
+    ("owed", owed.owed.to_string()),
+    ("ended", ended.to_string()),
+    ("seconds", seconds.to_string()),
+  ];
+  let marks: Vec<(&str, &str)> = counts.iter().map(|(key, value)| (*key, value.as_str())).collect();
+
+  fill_marks(line, &marks)
+}
+
+/// What the run log says where a round was read as ended on a turn's end, with what the record counted. That
+/// line names no seconds of its own, the rest being the record's end rather than a wait cut short.
+pub fn rest_end_line(owed: &Owed, ended: usize) -> String {
+  fill_round(&DOOR_WORDS.notes.quiet, owed, ended, 0)
+}
+
+/// What the run log says where a resting program was woken with agency's own words to take its notice up.
+pub fn wake_line(owed: &Owed, ended: usize) -> String {
+  fill_round(&TOOL_CLOCK.round.woke, owed, ended, TOOL_CLOCK.round.wake_after_seconds)
+}
+
+/// What the run log says where a session was ended for writing nothing after those words.
+pub fn kill_line(owed: &Owed, ended: usize) -> String {
+  fill_round(&TOOL_CLOCK.round.killed, owed, ended, TOOL_CLOCK.round.kill_after_seconds)
+}
+
+/// What a round's wait counted when it came to one of its moments, for whoever is told of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RoundStanding {
+  /// How long the program had rested on a record that wrote nothing new, in seconds.
+  pub waited: u64,
+  /// The turns its record owed beside the one its program was in.
+  pub turns_owed: u64,
+  /// The entries standing in its queue.
+  pub queued: u64,
+}
+
+/// A round's program read at rest, look after look, for the end of a round its count of owed turns would not
+/// see (docs/agent-control.md, 「What a round owes, read off the record」). Two rests are read: the count can
+/// expect a turn none is coming for, so a program resting on an end the round is done with — one whose record
+/// names no turn still coming — over a record unchanged between two looks and with no background work of its
+/// own going has nothing still to come. And a turn the record says is coming can fail to come at all: such a
+/// rest is woken with agency's own words, and a session that writes nothing after them is ended.
 #[derive(Debug, Default)]
 pub struct RoundRest {
   rested_at: Option<usize>,
+  coming_at: Option<usize>,
+  coming_looks: u32,
+  woken: bool,
 }
 
 impl RoundRest {
-  /// One look: the record's length, whether the program reads at rest, whether the record ends on a turn's end
-  /// the round is done with, whether the program reported the failed request its latest turn ended with, and
-  /// whether background work the round left still goes. True once the round is over.
-  pub fn over(
-    &mut self,
-    count: usize,
-    at_rest: bool,
-    at_end: bool,
-    failure_reported: bool,
-    going: bool,
-  ) -> bool {
-    if going || !rests_on_an_end(at_rest, at_end, failure_reported) {
+  /// One look of the wait.
+  pub fn step(&mut self, look: RoundLook) -> RestStep {
+    if self.at_turn_end(&look) {
+      return RestStep::Over;
+    }
+
+    self.owed_rest(&look)
+  }
+
+  // The rest on a turn's end the round is done with: two looks in a row at rest, the record between them
+  // unchanged and nothing of the round going.
+  fn at_turn_end(&mut self, look: &RoundLook) -> bool {
+    if look.work_going || !rests_on_an_end(look.at_rest, look.at_end, look.failure_reported) {
       self.rested_at = None;
 
       return false;
     }
 
-    if self.rested_at == Some(count) {
+    if self.rested_at == Some(look.lines) {
       return true;
     }
 
-    self.rested_at = Some(count);
+    self.rested_at = Some(look.lines);
 
     false
+  }
+
+  // The rest on a turn that never comes: the count holds a notice queued, or one gone off the queue for a turn
+  // that writes no end line, so no turn's end the round is done with stands at the record's end and the rest
+  // above cannot speak. Such a rest is woken once with agency's own words, which are written into the record
+  // and so start the count again: the silence that follows them is what the second bound waits out.
+  fn owed_rest(&mut self, look: &RoundLook) -> RestStep {
+    if look.work_going || !look.turn_coming || !look.at_rest {
+      self.coming_at = None;
+      self.coming_looks = 0;
+      self.woken = false;
+
+      return RestStep::Waiting;
+    }
+
+    if self.coming_at == Some(look.lines) {
+      self.coming_looks += 1;
+    } else {
+      self.coming_at = Some(look.lines);
+      self.coming_looks = 1;
+    }
+
+    if self.coming_looks >= look.kill_after && (self.woken || look.wake_after.is_none()) {
+      return RestStep::Kill;
+    }
+
+    if !self.woken && look.wake_after.is_some_and(|after| self.coming_looks >= after) {
+      self.woken = true;
+
+      return RestStep::Wake;
+    }
+
+    RestStep::Waiting
   }
 }
 
@@ -2808,26 +2957,22 @@ async fn watch_turn<W: Watch>(
     && answered_since(door.lines(), from)
   {
     let mut rest = RoundRest::default();
+    let wake_after = Some(wake_looks(every));
+    let kill_after = kill_looks(every);
 
     while !door.cancelled().await {
       let notices = door.notices;
-      let (working, count, at_end, owed, ended, going) = {
+      let (working, count, at_end, coming, owed, ended, going) = {
         let records = door.lines();
         let round = records.get(from..).unwrap_or_default();
-        let ended = round
-          .iter()
-          .filter(|record| {
-            record.get("type").and_then(Value::as_str) == Some("system")
-              && record.get("subtype").and_then(Value::as_str) == Some("turn_duration")
-          })
-          .count();
 
         (
           read_round(round, notices).state == RoundState::Working,
           records.len(),
           at_round_end(round, notices),
+          turn_coming(round, notices),
           turns_owed(round, notices),
-          ended,
+          duration_ends(round),
           notices == Notices::Joined && background_going(round),
         )
       };
@@ -2859,20 +3004,86 @@ async fn watch_turn<W: Watch>(
 
       // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it
       // left running in the background writes nothing at all, so the program's resting over an unchanged record
-      // says nothing of either: its notice is still to come and wakes the program in this round.
-      if rest.over(count, now.at_rest(), at_end, door.failure_since(failed_from).is_some(), going) {
-        door
-          .watch
-          .note(&fill_marks(
-            &DOOR_WORDS.notes.quiet,
-            &[
-              ("queued", &owed.queued.to_string()),
-              ("owed", &owed.owed.to_string()),
-              ("ended", &ended.to_string()),
-            ],
-          ))
-          .await;
-        break;
+      // says nothing of either: its notice is still to come and wakes the program in this round. A notice that
+      // never goes into a turn at all is not waited out for ever: the program is woken with agency's own words
+      // and told of, and a session that stays silent after them is ended.
+      let step = rest.step(RoundLook {
+        lines: count,
+        at_rest: now.at_rest(),
+        at_end,
+        failure_reported: door.failure_since(failed_from).is_some(),
+        work_going: going,
+        turn_coming: coming,
+        wake_after,
+        kill_after,
+      });
+
+      match step {
+        RestStep::Waiting => {}
+        RestStep::Over => {
+          door.watch.note(&rest_end_line(&owed, ended)).await;
+          break;
+        }
+        RestStep::Wake => {
+          let woke = wake_line(&owed, ended);
+          let went_in = match door.push_word(pane, from, &TOOL_CLOCK.round.wake_words).await {
+            Ok(_) => {
+              let said = format!("{}: {woke}", turn.name);
+
+              println!("{said}");
+              door.watch.note(&said).await;
+              true
+            }
+            Err(fault) => {
+              let said = format!(
+                "{}: the notice's wake words did not go in: {}: {}",
+                turn.name, fault.code, fault.message
+              );
+
+              println!("{said}");
+              door.watch.note(&said).await;
+              false
+            }
+          };
+
+          if went_in {
+            door
+              .watch
+              .notice_woken(&RoundStanding {
+                waited: TOOL_CLOCK.round.wake_after_seconds,
+                turns_owed: owed.owed,
+                queued: owed.queued,
+              })
+              .await;
+          }
+        }
+        RestStep::Kill => {
+          let said = format!("{}: {}", turn.name, kill_line(&owed, ended));
+
+          println!("{said}");
+          door.watch.note(&said).await;
+          door
+            .watch
+            .notice_killed(&RoundStanding {
+              waited: TOOL_CLOCK.round.kill_after_seconds,
+              turns_owed: owed.owed,
+              queued: owed.queued,
+            })
+            .await;
+
+          // The session itself is ended: its program would not take the notice up, and its turn is handed
+          // back as one that did not end rather than held for ever.
+          if let Some((place, _)) = door.standing.as_ref() {
+            end_program(place).await;
+          }
+
+          *ending = End::Cancelled;
+
+          let shown = door.screen(pane).await;
+          let screen = door.kept_screen(&said, shown).await;
+
+          return Ok(Ending::Stopped { screen });
+        }
       }
 
       tokio::time::sleep(every).await;

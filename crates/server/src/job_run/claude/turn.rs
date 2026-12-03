@@ -37,8 +37,9 @@ use crate::door::execution::{cancelled, execution_root};
 use crate::door::record::Reply;
 use crate::door::stall::{CallRun, StallChange};
 use crate::door::tool_clock::{CallVerdict, ClockNote, SilentCall, ToolClock};
-use crate::door::turn::{Ending, Overrun, Overtime, Turn, Watch, put};
+use crate::door::turn::{Ending, Overrun, Overtime, RoundStanding, Turn, Watch, put};
 use crate::job_stall::JobStall;
+use crate::job_wake::JobWake;
 use crate::keepalive::logins;
 use crate::lines::Trees;
 use crate::lines::claude::{self, Command, Runs, Session, command_env};
@@ -827,6 +828,7 @@ impl Attempting<'_, '_> {
         .job
         .map(|job| CallAsks::new(&work.name, worker, job.job, JobService::of(ground.vars()))),
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
+      wake: self.asked.job.map(|job| JobWake::new(job.job)),
     };
     let ending = apart::run(
       ground,
@@ -936,6 +938,7 @@ impl Attempting<'_, '_> {
         .job
         .map(|job| CallAsks::new(&work.name, agent, job.job, JobService::of(ground.vars()))),
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
+      wake: self.asked.job.map(|job| JobWake::new(job.job)),
     };
     let ending = apart::run(
       ground,
@@ -1084,6 +1087,7 @@ impl Attempting<'_, '_> {
         .job
         .map(|job| CallAsks::new(&work.name, worker, job.job, JobService::of(ground.vars()))),
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
+      wake: self.asked.job.map(|job| JobWake::new(job.job)),
     };
     let ending = put(ground, &turn, &mut watch).await.map_err(Failure::error)?;
     let settled = match ending {
@@ -1177,6 +1181,9 @@ struct WorkWatch<'w> {
   asks: Option<CallAsks>,
   /// The notice of the job's turn standing still.
   stall: Option<JobStall>,
+  /// What is told of a background task's notice that never went into a turn: the wake, and the silence
+  /// past it.
+  wake: Option<JobWake>,
 }
 
 impl Watch for WorkWatch<'_> {
@@ -1216,10 +1223,28 @@ impl Watch for WorkWatch<'_> {
       asks.ended(&self.ground.db, &self.ground.events, call).await;
     }
 
-    if call.is_none()
-      && let Some(stall) = self.stall.as_mut()
-    {
-      stall.ended(&self.ground.db, self.ground.vars()).await;
+    if call.is_none() {
+      if let Some(stall) = self.stall.as_mut() {
+        stall.ended(&self.ground.db, self.ground.vars()).await;
+      }
+
+      if let Some(wake) = self.wake.as_mut() {
+        wake.ended(&self.ground.db, self.ground.vars()).await;
+      }
+    }
+  }
+
+  // A job woken to take up its background work's notice, and one silent past such a wake, are told to its
+  // item's orderer; both stand until the turn ends.
+  async fn notice_woken(&mut self, stood: &RoundStanding) {
+    if let Some(wake) = self.wake.as_mut() {
+      wake.woken(&self.ground.db, self.ground.vars(), stood).await;
+    }
+  }
+
+  async fn notice_killed(&mut self, stood: &RoundStanding) {
+    if let Some(wake) = self.wake.as_mut() {
+      wake.killed(&self.ground.db, self.ground.vars(), stood).await;
     }
   }
 

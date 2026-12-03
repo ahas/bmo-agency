@@ -2973,6 +2973,13 @@ service.
   /instructions`, under the kind `job-stalled:<item>` and the event `job-stalled:#<item>`, naming what it waits
   on; the instruction is withdrawn once the turn moves again or ends (`docs/agent-control.md`, 「A run's tool
   calls are held to a clock」).
+- **A job woken to take up its own background notice is told.** A running job's program that rests on a
+  background task's notice which never goes into a turn of its own is woken with agency's own words, and its
+  orderer is told so through the receiver's `POST /instructions`, under the kind `job-woken:<item>` and the
+  event `job-woken:#<item>`, naming how long it rested and what its record counted; where the session writes
+  nothing after that wake it is told again under the same kind, the program ended and the turn handed back as
+  one that did not end. The instruction is withdrawn once the turn ends (`docs/agent-control.md`, 「What a round
+  owes, read off the record」).
 - **A job that will wait is written waiting.** `POST /jobs` judges, as it writes the job, the wait its first
   turn will begin with, and writes that wait as its `heldFor` in the same write, so the `201` answer, the
   `job.created` event and every read of the job carry it from the start: where no road of its walk answers,
