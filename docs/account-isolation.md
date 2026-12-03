@@ -41,7 +41,10 @@ every node shares are `docs/work-nodes.md`.
   picture sent, a sound written, a picture or a document looked at, a checkpoint or a reference picture named, a
   text published, a video or a subtitle filed, a folder a worker is set to work in, a secret or a key named by its
   file. An entry that reads or writes a path of this machine by another road leaves the rule unheld, and a new
-  entry takes this one and holds it whole.
+  entry takes this one and holds it whole. An entry standing under a capability that operates the platform, such
+  as `nodes.manage` or `agents.manage`, is reached only by a supervisor of the administrator's account, who keeps
+  the machine whole at that path (`docs/tools.md`, 「The role agent tools」, 「The person-node tools」); it takes
+  this rule directly the day that capability list widens.
 - **The caller is read off its own record, never off the call,** the way a node's reach is read: the account of the
   supervisor the run stands for, else of the role agent of that name, else of the seat its run holds; a caller none
   of these names an account of is the deployment's own hand (`docs/person-nodes.md`, 「Who reaches a node」). For a
@@ -56,8 +59,9 @@ every node shares are `docs/work-nodes.md`.
   - **what the deployment keeps for the rooms it stands in:** the folders of the message-file store, the picture
     store and the outboxes that those rooms' ids name, and the picture a room of its own wears;
   - **the work folders of its own agents:** the workspace kept under the data root for every supervisor and role
-    agent whose owner account it is, where its runs work (`docs/agent-control.md`, 「Asking a worker directly」),
-    and the workbench folder of the checkout those runs work in (`docs/worker-bench.md`, 「Workbench folder」).
+    agent whose owner account it is, where its runs work (`docs/agent-control.md`, 「Asking a worker directly」).
+    A job's workbench folder is no part of it: the run of a job is the deployment's own hand and keeps the whole
+    machine (`docs/worker-bench.md`, 「Workbench folder」).
   Everything else is outside an account's ground: the owner's home, every folder of the data root but those,
   another account's home, another room's kept files, the stores' tokens and keys, and the system's own files.
 - **The ground is answered by the units that keep its folders:** the isolation home and each agent's work folder

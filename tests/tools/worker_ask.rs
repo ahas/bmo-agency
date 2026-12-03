@@ -355,3 +355,84 @@ async fn korean_words_reach_the_run_in_english_through_the_gate_the_record_names
   assert!(turn["prompt"].as_str().unwrap().ends_with("\n\nAdd a file named notes.md."), "{turn}");
   assert!(!turn["prompt"].as_str().unwrap().contains(&korean), "{turn}");
 }
+
+/// A receiver of the test's own, answering one acting-account body, and the two variables a call reads it
+/// from. A test names the answer, never the road.
+async fn receiver(answer: Value) -> BTreeMap<String, String> {
+  let answer = Arc::new(Mutex::new(answer));
+  let app = Router::new().route(
+    "/acting-account",
+    get(move || {
+      let answer = answer.clone();
+
+      async move { Json(answer.lock().unwrap().clone()) }
+    }),
+  );
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  BTreeMap::from([
+    ("RECEIVER_ADDRESS".to_owned(), format!("http://127.0.0.1:{port}")),
+    ("RECEIVER_TOKEN".to_owned(), "a-token".to_owned()),
+  ])
+}
+
+/// A call acting for an account rather than for the deployment's own hand, reading the receiver this file
+/// stands for it.
+async fn acting(home: &std::path::Path, answer: Value) -> Session {
+  let mut session = session(home);
+
+  session.owner_account = Some("60".to_owned());
+  session.variables.extend(receiver(answer).await);
+
+  session
+}
+
+// "a folder beyond the caller's own ground is refused in the one sentence, and its name is never carried to
+// agency; a folder of its own ground is carried to the slot as the place it stands at"
+#[tokio::test]
+async fn a_folder_beyond_the_callers_ground_is_refused_before_agency_hears_its_name() {
+  let home = tempfile::tempdir().unwrap();
+  let own = home.path().join("own");
+  let theirs = home.path().join("someone-else");
+  std::fs::create_dir_all(&own).unwrap();
+  std::fs::create_dir_all(theirs.join("work")).unwrap();
+  let stub = stub(&theirs, 0);
+  let held = stub.asked.clone();
+  let api = server(stub).await;
+  let session =
+    acting(home.path(), json!({ "account": 60, "administrator": false, "folders": [own] })).await;
+
+  let answer =
+    serde_json::to_string(&ask_with(&api, &session, asked("do it", &theirs.join("work"))).await).unwrap();
+
+  assert!(answer.contains("path-outside: the path is not one of the caller's own"), "{answer}");
+  assert!(held.lock().unwrap().slot.is_none(), "the folder was never named to agency");
+  assert_eq!(std::fs::read_dir(&theirs).unwrap().count(), 1, "a refused folder makes nothing");
+}
+
+#[tokio::test]
+async fn a_folder_of_the_callers_own_ground_is_carried_to_the_slot_as_the_place_it_stands_at() {
+  let home = tempfile::tempdir().unwrap();
+  let own = home.path().join("own");
+  std::fs::create_dir_all(&own).unwrap();
+  let named = own.join("the run");
+  let stub = stub(&named, 0);
+  let held = stub.asked.clone();
+  let api = server(stub).await;
+  let session =
+    acting(home.path(), json!({ "account": 60, "administrator": false, "folders": [own.clone()] })).await;
+
+  ask_with(&api, &session, asked("do it", &named)).await;
+
+  let slot = held.lock().unwrap().slot.clone().unwrap();
+
+  assert_eq!(
+    slot["path"],
+    std::fs::canonicalize(&named).unwrap().to_string_lossy().into_owned(),
+    "the run is set to the place the judged folder stands at"
+  );
+  assert!(named.is_dir(), "the folder was made beneath the caller's own ground");
+}

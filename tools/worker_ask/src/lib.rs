@@ -10,6 +10,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tool_call::{Answer, Asked, Control, Handed, Session, Turn};
 
+pub mod ground;
+
+use ground::{Reach, made_plainly};
+
 /// The entry the manifest declares.
 pub const NAMESPACE: &str = "bmo";
 pub const NAME: &str = "worker_ask";
@@ -150,14 +154,16 @@ impl Api {
   }
 }
 
-/// The folder a run works in: the named one, or the asking supervisor's scratch workspace under the data root.
-fn workspace(session: &Session, folder: Option<&str>) -> Result<PathBuf, String> {
-  if let Some(folder) = folder.filter(|folder| !folder.trim().is_empty()) {
-    let path = PathBuf::from(folder);
-
-    std::fs::create_dir_all(&path).map_err(|why| format!("{} could not be made: {why}", path.display()))?;
-
-    return Ok(path);
+/// The folder a run works in: a folder the caller named, made where its own ground reaches; the folder this
+/// entry derived for an app, made where it always stood; or, where the call named neither, the asking
+/// supervisor's own scratch workspace under the data root. Nothing is named to the caller: a folder that stands
+/// is answered as the place it stands at, which is the road the slot carries to the run.
+fn workspace(session: &Session, folder: Option<&str>, reach: Option<&Reach>) -> Result<PathBuf, String> {
+  if let Some(folder) = folder {
+    return match reach {
+      Some(reach) => reach.work_folder(folder),
+      None => made_plainly(folder),
+    };
   }
 
   let agent = session
@@ -167,9 +173,7 @@ fn workspace(session: &Session, folder: Option<&str>) -> Result<PathBuf, String>
     .unwrap_or_else(|| "chat".to_owned());
   let path = tool_call::agent_workspace(&session.data_root(), &agent);
 
-  std::fs::create_dir_all(&path).map_err(|why| format!("{} could not be made: {why}", path.display()))?;
-
-  Ok(path)
+  made_plainly(&path.to_string_lossy())
 }
 
 /// Every file path a run's log lines name as changed, under the folder the turn worked in.
@@ -214,6 +218,14 @@ pub async fn ask_with(api: &Api, session: &Session, input: AskInput) -> Answer {
     return Answer::failure("words must not be empty");
   }
 
+  // The folder as the caller named it, kept across an app's name replacing it: only what a caller named is
+  // judged against its own ground, since an app's folder is derived by this entry (docs/tools.md).
+  let named = input
+    .folder
+    .as_deref()
+    .map(str::trim)
+    .filter(|folder| !folder.is_empty())
+    .map(str::to_owned);
   let (input, guide) = match app_of(session, &input) {
     Ok(Some((folder, guide))) => (
       AskInput {
@@ -226,15 +238,20 @@ pub async fn ask_with(api: &Api, session: &Session, input: AskInput) -> Answer {
     Err(why) => return Answer::failure(why),
   };
   let owner = session.variables.get("BMO_TURN_PRIVILEGED").is_some_and(|flag| flag == "1");
-  let named = input
-    .folder
-    .as_deref()
-    .map(str::trim)
-    .filter(|folder| !folder.is_empty())
-    .map(PathBuf::from);
+  // The folder the caller named is judged against its own ground before its name is carried to any unit:
+  // beyond that ground it is refused in the one sentence, and a ground no unit can answer closes the ask rather
+  // than letting the run work anywhere (docs/account-isolation.md, 「A hosted entry's path」).
+  let reach = match named.as_deref() {
+    Some(folder) => match Reach::judge(session, folder).await {
+      Ok(reach) => Some(reach),
+      Err(why) => return Answer::failure(why),
+    },
+    None => None,
+  };
+  let worked = input.folder.as_deref().map(str::trim).filter(|folder| !folder.is_empty());
   // A checkout is judged before anything is made: one on a node is no folder here.
-  let checkout = match &named {
-    Some(folder) => checkout_of(api, folder).await,
+  let checkout = match worked {
+    Some(folder) => checkout_of(api, Path::new(folder)).await,
     None => Ok(None),
   };
 
@@ -242,7 +259,7 @@ pub async fn ask_with(api: &Api, session: &Session, input: AskInput) -> Answer {
     Ok(Some(checkout)) if checkout.node.is_some() => {
       return Answer::failure(format!(
         "{} is {}'s checkout on {}, and this tool names no folder on that node",
-        named.unwrap_or_default().display(),
+        worked.unwrap_or_default(),
         checkout.repository,
         checkout.node.unwrap_or_default()
       ));
@@ -250,7 +267,7 @@ pub async fn ask_with(api: &Api, session: &Session, input: AskInput) -> Answer {
     Ok(Some(checkout)) if !owner => {
       return Answer::failure(format!(
         "{} is {}'s checkout, which may be named only in the owner's turn; name another folder",
-        named.unwrap_or_default().display(),
+        worked.unwrap_or_default(),
         checkout.repository
       ));
     }
@@ -258,7 +275,7 @@ pub async fn ask_with(api: &Api, session: &Session, input: AskInput) -> Answer {
     Err(why) => return Answer::failure(why),
   }
 
-  let folder = match workspace(session, input.folder.as_deref()) {
+  let folder = match workspace(session, worked.or(named.as_deref()), reach.as_ref()) {
     Ok(folder) => folder,
     Err(why) => return Answer::failure(why),
   };

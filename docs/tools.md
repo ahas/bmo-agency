@@ -222,6 +222,17 @@ here.
   workspace under the data root where neither is named, made on first use; a repository's checkout may be named
   only in the owner's turn, and the run is then handed that repository's own (`docs/repositories.md`, 「What a
   run in a repository is handed」).
+- **A named folder is judged against the caller's own ground** (`docs/account-isolation.md`, 「A hosted entry's
+  path」), before its name is carried to any unit: the folders `GET /acting-account` of the receiver answers for
+  the account the call acts for, which are its home, the work folder of each agent of its own, and the kept files,
+  the pictures and the outbox of every room it stands in. The folder is made beneath one of those, the way down
+  held at every step and no step taking a link out, and the slot is handed the place it stands at, since the run
+  reads that road in another process. A folder beyond that ground is refused in the one sentence that says nothing
+  of whether it exists, and a ground no unit can answer is refused as `ground-unknown` rather than reaching the
+  machine. The platform administrator's account, a run carrying the job runner's marker and a record naming no
+  account keep the whole machine and are answered as they always were. An app names no path, so its folder is
+  never judged: this entry derives it from the app's name under the data root and makes it as it always did, as
+  it makes the scratch workspace a call naming neither is set to.
 - **Its words reach the run in English.** Words holding a letter outside the Latin script are asked of the gate
   the record names in `BMO_GATE_URL` and `BMO_GATE_TOKEN_FILE`, into English, bounded at two minutes; what the
   gate answered goes into the run's turn, and the words as written where it answered nothing in time or the
