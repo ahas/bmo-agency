@@ -106,11 +106,21 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   store once by its name, the first time the store is settled with it, with the prompt and the description
   its declaration gives. A role naming a prompt file under `prompts/roles/` takes that file's text as its
   prompt and the one sentence its declaration states as its description; a role naming none takes no
-  prompt. Every seeded role carries a description. A role the store holds is never touched by the policy
-  again, and one the owner removed stays removed, so a prompt or a description the policy gives a role the
-  store already holds reaches the row only through `PATCH /roles/{roleName}`. A role whose prompt file
-  cannot be read is not given and waits for the next settling that can read it. A role's provider prompts
-  are given apart (「A role's provider prompts」).
+  prompt. Every seeded role carries a description. Its label, bundles, description, line, sessions setting,
+  threshold, order and cap are given with it once and left to the owner after, and one the owner removed
+  stays removed.
+- **A role's prompt follows the release.** As the store is settled, the text of the file the declaration
+  names is written over the role's row whenever the row follows the release, and a role whose row already
+  holds that text is not written at all. A row stops following the release the moment a `PATCH
+  /roles/{roleName}` changes its prompt: the change marks the row the person's own, and from then on no
+  settling overwrites it, however the file moves on. The mark is the row's own column, so a followed prompt
+  is never told from a person's by comparing texts as the server starts. The console and the API say of each
+  row whether it follows the release and whether its text differs from the release's, and a marked row can be
+  put back to following, which writes the release's text into it at once. A prompt the owner emptied stays
+  empty, and a role he removed stays removed: an emptied prompt is a change of its own, and no seed is given
+  again to a name already recorded as given (`docs/store.md`, 「Its seeds」).
+- **A provider prompt follows the release the same way,** marked on its own row, so one role's Claude Code
+  prompt can be the release's while another provider's is a person's own.
 - **The seeded roles:**
 
   | Role | Label | Line | Bundles | Agents | Prompt | Provider prompts | Description | Sessions |
@@ -304,10 +314,12 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **Kept by the role and the provider,** the `role_provider_prompts` table (`docs/store.md`), each read at the
   run's start, so a change holds from the next run; set and taken away through `PATCH /roles/{roleName}`'s
   `providerPrompts`, a provider of this build each, and taken away with the role.
-- **The policy gives each one once,** its declaration's `provider_prompts` naming a file under
+- **The policy gives each one,** its declaration's `provider_prompts` naming a file under
   `prompts/roles/` by provider: given the first time the store is settled with it, to a role the store
-  already holds as much as to one seeded then, and never again, so one the owner changed stands as he left
-  it and one he took away stays away.
+  already holds as much as to one seeded then, and from then on written again whenever the release's text
+  differs, for as long as the row follows the release (`docs/store.md`, 「Its seeds」). The owner's change of
+  one marks its row his own and it stands as he left it; one he took away stays away, since a name recorded as
+  given is never given again.
 
 ## Subagents
 

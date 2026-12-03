@@ -119,24 +119,37 @@ flowchart TD
 
 - **The deployment declares each seed in agency's policy** (`policy/base-prompts.toml`): its name,
   label and seed file, with no code naming any of them.
-- **A seed is given once by its name,** as the store is settled on a start, and recorded as given
+- **A seed is given by its name,** as the store is settled on a start, and recorded as given
   (`base_prompt_seeded`): a store made before a seed was declared gains it on its next start, a prompt
-  of that name already kept is left as it stands, and a seed the owner removed stays removed. From then
-  on the archive's copy is the owner's, and the file is not read for it again.
+  of that name already kept is left as it stands, and a seed the owner removed stays removed.
+- **The text follows the release.** As the store is settled, the seed file's text is written over the row
+  whenever the row follows the release, and a row already holding that text is not written at all, so a start
+  that changed nothing moves nothing. A save through the API or the console marks the row its writer's own,
+  and no settling overwrites a row so marked, however the file moves on; the mark is the row's own column, and
+  `updated_by`, which a seed never writes, says the same of a row that predates the mark. The API and the
+  console say of each prompt whether it follows the release and whether its text differs from the release's,
+  and a marked prompt can be put back to following, which writes the release's text into it at once
+  (`docs/store.md`, 「Its seeds」).
+- **A save of a prompt's text reaches the sessions that chose it** as a reset that carries a note, and an
+  account naming the prompt opens a fresh session on its next turn. The settling's own write of a followed
+  prompt asks no reset: the text changed because a release did, and a run composes its prompt afresh when the
+  next one starts (`docs/session-resets.md`).
 - **A seed file that cannot be read** is said as the server starts and not given, so the first start
   that can read it gives it.
 
 ## Where it is kept
 
 - **In agency's store** (`base_prompts`, `agent_base_prompts`, `claude_accounts`):
-  - the base prompts: name, label, text, and when and by whom each was last saved;
+  - the base prompts: name, label, text, whether the text is the release's or the writer's own, and when and
+    by whom each was last saved;
   - the choices, one prompt to a chooser, each kept under the chooser's key: a supervisor's own name, or
     a repository's checkout key `checkout_<name>`; no name holds an underscore, so no supervisor's or
     repository's name is ever read as a key;
   - each account's base, a field of the account's own row, empty where it names none.
 - **A save overwrites:** a prompt saved replaces its label and text, a prompt removed is gone, and an
   account's base changed replaces the one it named. No earlier value is kept anywhere, so nothing can be
-  shown or put back from one.
+  restored from one; what can be put back is the release's text, by marking the prompt as following the
+  release again.
 - **Read afresh for every run,** so a save reaches the next run with no deployment.
 
 ## Saving

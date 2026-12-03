@@ -3852,9 +3852,11 @@ name = "store"
 version = "0.0.0"
 dependencies = [
  "dotenvy",
+ "hex",
  "sea-orm",
  "sea-orm-migration",
  "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
 ]

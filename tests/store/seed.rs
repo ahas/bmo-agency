@@ -288,9 +288,11 @@ async fn a_base_prompt_declared_later_reaches_a_standing_store_once() {
   assert_eq!(prompt_text(&scratch, "other").await.as_deref(), Some("You are another harness."));
   assert_eq!(choice(&scratch, "worker").await.as_deref(), Some("harness"));
 
+  // What a save through the API records: the owner's text and the mark that the row is theirs.
   scratch
     .run(
-      r#"UPDATE "base_prompts" SET "text" = 'The owner''s own.' WHERE "name" = 'harness'"#,
+      r#"UPDATE "base_prompts" SET "text" = 'The owner''s own.', "follows_release" = 0
+         WHERE "name" = 'harness'"#,
       vec![],
     )
     .await;
@@ -326,6 +328,201 @@ async fn a_prompt_already_kept_under_a_seeds_name_is_left_and_gives_no_choice() 
 // is」): the settling gives each role holding none a declaration made of its first switched-on agent of no owner, then
 // files every agent of no owner under the administrator's account once the settings name one; a declaration keeps no
 // owner, and an agent of an account or a unit keeps its own.
+// The prompts as the next release gives them: the same slots, each with a text of its own.
+fn next_release() -> Seeds {
+  let mut release = seeds();
+  let maker = release.roles.iter_mut().find(|role| role.name == "maker").expect("the seeded maker");
+  maker.prompt = Some("Make things, they say.".into());
+  maker.provider_prompts = vec![("claude-code".into(), "Use your subagents, all of them.".into())];
+
+  for prompt in &mut release.base_prompts {
+    prompt.text = format!("{} rewritten.", prompt.name);
+  }
+
+  release
+}
+
+async fn role_prompt(scratch: &Scratch, name: &str) -> Option<String> {
+  store::one(scratch.db(), r#"SELECT "prompt" FROM "roles" WHERE "name" = $1"#, vec![name.into()])
+    .await
+    .unwrap()
+    .and_then(|row| row.try_get::<Option<String>>("", "prompt").unwrap())
+}
+
+async fn provider_prompt(scratch: &Scratch, role: &str, provider: &str) -> Option<String> {
+  store::one(
+    scratch.db(),
+    r#"SELECT "prompt" FROM "role_provider_prompts" WHERE "role" = $1 AND "provider" = $2"#,
+    vec![role.into(), provider.into()],
+  )
+  .await
+  .unwrap()
+  .map(|row| row.try_get::<String>("", "prompt").unwrap())
+}
+
+// The moment a row was last written, stood back to a day no settling has seen, so a row the settling leaves
+// alone is told from one it rewrote with the same text, and no test waits on the clock.
+async fn changed_at(scratch: &Scratch, sql: &str) -> i64 {
+  store::one(scratch.db(), sql, vec![])
+    .await
+    .unwrap()
+    .map(|row| row.try_get::<i64>("", "changed").unwrap())
+    .unwrap_or(0)
+}
+
+async fn stood_back(scratch: &Scratch) {
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "updated_at" = 7 WHERE "name" = 'talker' OR "name" = 'maker'"#,
+      vec![],
+    )
+    .await;
+  scratch.run(r#"UPDATE "role_provider_prompts" SET "updated_at" = 7"#, vec![]).await;
+  scratch.run(r#"UPDATE "base_prompts" SET "updated_at" = 7"#, vec![]).await;
+}
+
+async fn moments(scratch: &Scratch) -> (i64, i64, i64) {
+  (
+    changed_at(scratch, r#"SELECT "updated_at" AS changed FROM "roles" WHERE "name" = 'maker'"#).await,
+    changed_at(scratch, r#"SELECT "updated_at" AS changed FROM "role_provider_prompts""#).await,
+    changed_at(
+      scratch,
+      r#"SELECT "updated_at" AS changed FROM "base_prompts" WHERE "name" = 'harness'"#,
+    )
+    .await,
+  )
+}
+
+#[tokio::test]
+async fn a_released_prompt_reaches_every_row_that_follows_the_release() {
+  let scratch = Scratch::blank().await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+  stood_back(&scratch).await;
+
+  settle(scratch.db(), &next_release()).await.unwrap();
+
+  assert_eq!(role_prompt(&scratch, "maker").await.as_deref(), Some("Make things, they say."));
+  assert_eq!(
+    provider_prompt(&scratch, "maker", "claude-code").await.as_deref(),
+    Some("Use your subagents, all of them.")
+  );
+  assert_eq!(prompt_text(&scratch, "harness").await.as_deref(), Some("harness rewritten."));
+
+  let moments = moments(&scratch).await;
+  assert!(
+    moments.0 > 7 && moments.1 > 7 && moments.2 > 7,
+    "each row the release rewrote says when: {moments:?}"
+  );
+}
+
+#[tokio::test]
+async fn a_prompt_a_person_changed_keeps_its_own_text() {
+  let scratch = Scratch::blank().await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+  stood_back(&scratch).await;
+
+  // What a change through the API records: the row's own text, and the mark that it is the person's.
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "prompt" = 'The owner''s word.', "follows_release" = 0 WHERE "name" = 'maker'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_provider_prompts" SET "prompt" = 'The owner''s providers.', "follows_release" = 0"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "base_prompts" SET "text" = 'The owner''s harness.', "follows_release" = 0 WHERE "name" = 'harness'"#,
+      vec![],
+    )
+    .await;
+
+  settle(scratch.db(), &next_release()).await.unwrap();
+
+  assert_eq!(role_prompt(&scratch, "maker").await.as_deref(), Some("The owner's word."));
+  assert_eq!(
+    provider_prompt(&scratch, "maker", "claude-code").await.as_deref(),
+    Some("The owner's providers.")
+  );
+  assert_eq!(prompt_text(&scratch, "harness").await.as_deref(), Some("The owner's harness."));
+  assert_eq!(
+    moments(&scratch).await,
+    (7, 7, 7),
+    "a row the release is not to touch is not written at all"
+  );
+}
+
+#[tokio::test]
+async fn a_second_start_changes_nothing_where_the_release_gave_the_same_prompts() {
+  let scratch = Scratch::blank().await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+  stood_back(&scratch).await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+
+  assert_eq!(role_prompt(&scratch, "maker").await.as_deref(), Some("Make things."));
+  assert_eq!(
+    provider_prompt(&scratch, "maker", "claude-code").await.as_deref(),
+    Some("Use your subagents.")
+  );
+  assert_eq!(prompt_text(&scratch, "harness").await.as_deref(), Some("You are a harness."));
+  assert_eq!(moments(&scratch).await, (7, 7, 7), "a start that changed no prompt wrote no row");
+}
+
+// An emptied prompt is a change of its own, so the row holds none and the mark says whose it is
+// (docs/agent-roles.md, 「The roles the policy seeds」).
+#[tokio::test]
+async fn a_prompt_the_owner_emptied_stays_empty() {
+  let scratch = Scratch::blank().await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "prompt" = NULL, "follows_release" = 0 WHERE "name" = 'maker'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(r#"UPDATE "role_provider_prompts" SET "prompt" = '', "follows_release" = 0"#, vec![])
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "base_prompts" SET "text" = '', "follows_release" = 0 WHERE "name" = 'harness'"#,
+      vec![],
+    )
+    .await;
+
+  settle(scratch.db(), &next_release()).await.unwrap();
+
+  assert_eq!(role_prompt(&scratch, "maker").await, None);
+  assert_eq!(provider_prompt(&scratch, "maker", "claude-code").await.as_deref(), Some(""));
+  assert_eq!(prompt_text(&scratch, "harness").await.as_deref(), Some(""));
+}
+
+// A role whose declaration names no prompt file holds none and still follows the release, so a release that
+// comes to name one reaches the row: nothing of the owner's was written over.
+#[tokio::test]
+async fn a_role_that_held_no_prompt_takes_the_one_a_later_release_names() {
+  let scratch = Scratch::blank().await;
+  let mut named = next_release();
+  let talker = named.roles.iter_mut().find(|role| role.name == "talker").expect("the seeded talker");
+  talker.prompt = Some("Say it plainly.".into());
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+  assert_eq!(role_prompt(&scratch, "talker").await, None);
+
+  settle(scratch.db(), &named).await.unwrap();
+
+  assert_eq!(role_prompt(&scratch, "talker").await.as_deref(), Some("Say it plainly."));
+}
+
 #[tokio::test]
 async fn the_settling_declares_each_role_and_files_every_seat_of_no_owner_under_the_administrator() {
   let scratch = Scratch::blank().await;

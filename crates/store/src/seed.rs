@@ -96,7 +96,9 @@ pub struct CatalogueSeed {
 
 /// The store brought to this build's shape and its seeds given, as one settling: the store brought to its
 /// shape (`crate::migration::up`), then every seed in one transaction. A seed given once is not given again,
-/// so a row the owner removed stays removed.
+/// so a row the owner removed stays removed. Every prompt the release gives is then written again over the
+/// rows that follow the release, so a prompt the policy changed reaches a standing store
+/// (docs/store.md, 「The prompts follow the release」).
 pub async fn settle(db: &DatabaseConnection, seeds: &Seeds) -> Result<(), Fault> {
   let made = crate::migration::up(db).await?;
 
@@ -123,8 +125,55 @@ pub async fn settle(db: &DatabaseConnection, seeds: &Seeds) -> Result<(), Fault>
     }
   }
 
+  follows_the_release(&writing, seeds, now).await?;
   agents_owned(&writing).await?;
   writing.commit().await?;
+
+  Ok(())
+}
+
+/// The prompts of this release, written over every row that follows the release (docs/store.md, 「Its
+/// seeds」). A row a person wrote holds its own text and is never read by these statements; a row the owner
+/// emptied holds none and is written only where its mark says the release gives it. A row whose text already
+/// equals the release's is left untouched, so a start that changed nothing moves nothing: neither a text,
+/// nor the moment a row was last changed, which is what a run's cached prefix is read against.
+async fn follows_the_release<C: ConnectionTrait>(db: &C, seeds: &Seeds, now: i64) -> Result<(), Fault> {
+  for prompt in &seeds.base_prompts {
+    run(
+      db,
+      r#"UPDATE "base_prompts" SET "text" = $2, "updated_at" = $3
+         WHERE "name" = $1 AND "follows_release" = 1 AND "text" <> $2"#,
+      vec![prompt.name.clone().into(), prompt.text.clone().into(), now.into()],
+    )
+    .await?;
+  }
+
+  for role in &seeds.roles {
+    if let Some(prompt) = &role.prompt {
+      run(
+        db,
+        r#"UPDATE "roles" SET "prompt" = $2, "updated_at" = $3
+           WHERE "name" = $1 AND "follows_release" = 1 AND "prompt" IS DISTINCT FROM $2"#,
+        vec![role.name.clone().into(), prompt.clone().into(), (now * 1000).into()],
+      )
+      .await?;
+    }
+
+    for (provider, text) in &role.provider_prompts {
+      run(
+        db,
+        r#"UPDATE "role_provider_prompts" SET "prompt" = $3, "updated_at" = $4
+           WHERE "role" = $1 AND "provider" = $2 AND "follows_release" = 1 AND "prompt" <> $3"#,
+        vec![
+          role.name.clone().into(),
+          provider.clone().into(),
+          text.clone().into(),
+          (now * 1000).into(),
+        ],
+      )
+      .await?;
+    }
+  }
 
   Ok(())
 }
@@ -280,8 +329,8 @@ async fn base_prompt_seed<C: ConnectionTrait>(
 
   let written = run(
     db,
-    r#"INSERT INTO "base_prompts" ("name", "label", "text", "updated_at") VALUES ($1, $2, $3, $4)
-       ON CONFLICT DO NOTHING"#,
+    r#"INSERT INTO "base_prompts" ("name", "label", "text", "updated_at", "follows_release")
+       VALUES ($1, $2, $3, $4, 1) ON CONFLICT DO NOTHING"#,
     vec![
       prompt.name.clone().into(),
       prompt.label.clone().into(),
@@ -332,8 +381,9 @@ async fn role_seed<C: ConnectionTrait>(
   run(
     db,
     r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "prompt", "position", "created_at",
-         "updated_at", "sessions", "description", "line", "provider_order", "fold_ratio", "follows_asker")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING"#,
+         "updated_at", "sessions", "description", "line", "provider_order", "fold_ratio", "follows_asker",
+         "follows_release")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13, 1) ON CONFLICT DO NOTHING"#,
     vec![
       role.name.clone().into(),
       role.label.clone().into(),
@@ -390,8 +440,8 @@ async fn provider_prompt_seed<C: ConnectionTrait>(
 
   run(
     db,
-    r#"INSERT INTO "role_provider_prompts" ("role", "provider", "prompt", "updated_at")
-       SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM "roles" WHERE "name" = $1)
+    r#"INSERT INTO "role_provider_prompts" ("role", "provider", "prompt", "updated_at", "follows_release")
+       SELECT $1, $2, $3, $4, 1 WHERE EXISTS (SELECT 1 FROM "roles" WHERE "name" = $1)
        ON CONFLICT DO NOTHING"#,
     vec![role.into(), provider.into(), text.into(), at_ms.into()],
   )

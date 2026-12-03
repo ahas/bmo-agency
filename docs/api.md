@@ -536,7 +536,12 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   of its switched-on agents names no road or follows its asker, so its runs a supervisor asks go out on that
   supervisor's road (`docs/role-slots.md`, 「A role that follows its supervisor」) and a screen shows its road as
   the supervisor's; `providerPrompts`, each text its runs are given beside its
-  prompt by the provider their program stands on (`docs/agent-roles.md`, 「A role's provider prompts」); and
+  prompt by the provider their program stands on (`docs/agent-roles.md`, 「A role's provider prompts」);
+  `promptFollowsRelease`, whether its own prompt is the release's, written again from its file at every start,
+  or a person's own, left alone; `promptDiffersFromRelease`, whether that text differs from what the release
+  gives it now, false where the release gives it none; `providerPromptsFollowing` and
+  `providerPromptsDiffering`, the providers whose prompt of the role is the release's and those whose text
+  differs from what the release gives them now; and
   what stands of it now: `running` and `waiting`, how
   many of its runs go and wait, `provider`, the provider its next run goes out on, or null where none of its
   agents' roads can answer now or none names a road, and `waitingFor`, why its runs wait, or null, null too

@@ -6,6 +6,7 @@
 pub mod connection;
 pub mod migration;
 pub mod place;
+pub mod prompt_source;
 pub mod registry;
 pub mod reset_point;
 pub mod seed;

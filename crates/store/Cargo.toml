@@ -14,8 +14,10 @@ doctest = false
 
 [dependencies]
 dotenvy.workspace = true
+hex.workspace = true
 sea-orm.workspace = true
 sea-orm-migration.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+sha2.workspace = true
 tokio.workspace = true

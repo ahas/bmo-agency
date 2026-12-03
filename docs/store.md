@@ -35,7 +35,8 @@ seeds. The other crates and the server reach the store only through it.
   - the roles: `roles`, one row a role — its name, its label, its prompt or none, its description or none,
     the bundles it gives as a JSON list, the skills its runs carry as a JSON list or none, its line, what its declaration gave the agents it was seeded with —
     a road list, a count, a sessions setting, a compaction threshold and a callability, which nothing reads
-    once its agents stand — whether its agents follow the supervisor that asks a run of them, the place a screen
+    once its agents stand — whether its agents follow the supervisor that asks a run of them, whether its prompt
+    text is the release's or a person's own, `follows_release`, the place a screen
     lists it at, and when it was made and last changed in epoch milliseconds
     — and `role_seeded`, the name of every role the policy's seed has given (`docs/agent-roles.md`, 「What a
     role row holds」);
@@ -54,7 +55,8 @@ seeds. The other crates and the server reach the store only through it.
     the share of the window they filled, and whether a run holds it now — taken by a run as it starts and
     written again once it has answered, and read for the role's session history (`docs/sessions.md`, 「A
     role's session」);
-  - the base prompts: `base_prompts`, `agent_base_prompts`, and `base_prompt_seeded`, the name of
+  - the base prompts: `base_prompts`, which marks each prompt whose text is the release's with
+    `follows_release`, `agent_base_prompts`, and `base_prompt_seeded`, the name of
     every seed the store has been given (`docs/base-prompts.md`, 「The seeds」);
   - the supervisor's own documents the owner keeps a text of: `chat_documents`, one row a document's
     name and its text, with when and by whom it was last saved (`docs/agent-documents.md`,
@@ -126,7 +128,8 @@ seeds. The other crates and the server reach the store only through it.
     back —;
     `role_slot_reservations`;
     and `place_writes`, the standing branch checkouts' list (`docs/role-slots.md`);
-  - the roles' provider prompts: `role_provider_prompts`, one row a role and a provider — the text and when it
+  - the roles' provider prompts: `role_provider_prompts`, one row a role and a provider — the text, whether it
+    is the release's or a person's own, and when it
     was set — and `role_provider_prompt_seeded`, the role and provider of each one the policy gave
     (`docs/agent-roles.md`, 「A role's provider prompts」);
   - the models and their roads: `model_catalogue`, `model_uses`, `registered_models` — a registration's
@@ -348,8 +351,23 @@ seeds. The other crates and the server reach the store only through it.
   under `prompts/roles/`, given once by the role and the provider whether the role was seeded then or before. A
   supervisor and a repository are the deployment's to add; the registry's provider is named on a road by the
   owner.
-- **The settling** brings the store to its shape (「Its tables」) and then writes every seed in one
-  transaction.
+- **The settling** brings the store to its shape (「Its tables」), then writes every seed and the release's
+  prompts in one transaction.
+- **The prompts follow the release.** A prompt the release gives — a role's own, a role's for one provider, or
+  a base prompt — is written over every row marked `follows_release` as the store is settled, and a row whose
+  text already equals the release's is not written at all, so a start that changed no prompt changes no row
+  and moves no run's cached prefix. The mark says which row is whose, so nothing is guessed from the text as
+  the server starts: the write that changes a prompt text marks its row a person's own, and a row so marked is
+  never read by these statements. Where the release gives a slot no text — a role whose declaration names no
+  prompt file, a prompt the release no longer declares — there is nothing to follow and the row stands as it
+  is. A prompt put back to following the release takes the release's text at once and waits on no start
+  (`docs/agent-roles.md`, 「The roles the policy seeds」, `docs/base-prompts.md`, 「How a seed reaches the
+  store」).
+- **The mark's beginning** is one decision over the rows that stood before it: a text equal to a text the
+  repository has given for that prompt, trailing whitespace aside, follows the release, and any other text is
+  a person's own and stays. A base prompt a caller saved is their own whatever its text, since its row already
+  names the save. The record of texts released is part of the build, so a machine that only runs the service
+  needs no repository history to settle its store.
 - **The account:** a store holding no account is given the one the seed names, the login the machine
   already has; a list the owner has written to is left alone.
 - **The supervisors' owner:** every supervisor filed under no account and no unit is filed under the account
@@ -364,10 +382,14 @@ seeds. The other crates and the server reach the store only through it.
 - **The model catalogue:** its entries are written once, as its table is made (`docs/model-catalogue.md`,
   「Where it is kept」).
 - **The roles:** each is given once by its name and recorded as given, a role of its name already held
-  left as it stands and one the owner removed left removed; the order the policy declares them in is the
-  order a screen lists them, and a role added later is listed after them.
+  left as it stands and one the owner removed left removed; its prompt is given with it and marked as the
+  release's, and reaches the row again from then on (「The prompts follow the release」); the order the policy
+  declares them in is the order a screen lists them, and a role added later is listed after them. Every other
+  field of the row — its label, bundles, description, line, sessions, threshold, order and cap — is given with
+  the role once and left to the owner after.
 - **The base prompts:** each is given once by its name and recorded as given, a prompt of its name
-  already kept left as it stands and one the owner removed left removed; the agents its declaration
+  already kept left as it stands and one the owner removed left removed, its text marked as the release's where
+  the row is written now; the agents its declaration
   names are given the choice of it only where its prompt is written (`docs/base-prompts.md`, 「The
   seeds」).
 

@@ -4492,6 +4492,18 @@ pub struct Role {
   /// the text a run of it is given beside its prompt where its program stands on a provider, by provider
   #[serde(default)]
   pub provider_prompts: std::collections::BTreeMap<String, String>,
+  /// whether its prompt is the release's, written again at each start, or a person's own, left alone
+  #[serde(default)]
+  pub prompt_follows_release: bool,
+  /// whether its prompt differs from the text the release gives it now; false where the release gives it none
+  #[serde(default)]
+  pub prompt_differs_from_release: bool,
+  /// the providers whose prompt of this role is the release's
+  #[serde(default)]
+  pub provider_prompts_following: Vec<String>,
+  /// the providers whose prompt of this role differs from the text the release gives it now
+  #[serde(default)]
+  pub provider_prompts_differing: Vec<String>,
   pub running: i64,
   pub waiting: i64,
   /// the provider its next run goes out on, or null where none of its agents' roads can answer or none

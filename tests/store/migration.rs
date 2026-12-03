@@ -9,9 +9,10 @@ use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, AGENT_DECLARATIONS, AGENT_FALLBACKS, AGENT_KIND, AGENT_LABEL, AGENT_LABELS,
   AGENT_NAMED_ONLY, BASELINE, BEFORE, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES, CUSTOM_PROVIDERS,
   DECLARATION_EDITABLE, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_START_TOLD,
-  MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE, QUEUE_NOTICES, QUEUE_TAKE,
-  REPOSITORY_HOST, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
+  MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP, POST_BASELINE, PROMPT_FOLLOWS_RELEASE,
+  QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, SEAT_PLACE,
+  SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPPORT_PER_LAUNCH,
+  TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -54,6 +55,8 @@ const CATALOGUE_GITHUB_SQL: &str = include_str!("../../crates/store/src/migratio
 const QUEUE_TAKE_SQL: &str = include_str!("../../crates/store/src/migration/queue_take.sql");
 const SEAT_PLACE_SQL: &str = include_str!("../../crates/store/src/migration/seat_place.sql");
 const REVIEW_WAITS_SQL: &str = include_str!("../../crates/store/src/migration/review_waits.sql");
+const PROMPT_FOLLOWS_RELEASE_SQL: &str =
+  include_str!("../../crates/store/src/migration/prompt_follows_release.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -117,7 +120,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
 
   let roles = columns("roles").await;
   assert_eq!(
-    roles[roles.len() - 10..],
+    roles[roles.len() - 11..],
     [
       "sessions",
       "description",
@@ -128,7 +131,8 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
       "active_model",
       "skills",
       "follows_asker",
-      "declared_by"
+      "declared_by",
+      "follows_release"
     ]
   );
   let accounts = columns("claude_accounts").await;
@@ -284,6 +288,7 @@ fn every_run() -> Vec<String> {
       QUEUE_TAKE.to_owned(),
       SEAT_PLACE.to_owned(),
       REVIEW_WAITS.to_owned(),
+      PROMPT_FOLLOWS_RELEASE.to_owned(),
     ])
     .collect()
 }
@@ -351,6 +356,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(QUEUE_TAKE_SQL).await.unwrap();
   laid.db().execute_unprepared(SEAT_PLACE_SQL).await.unwrap();
   laid.db().execute_unprepared(REVIEW_WAITS_SQL).await.unwrap();
+  laid.db().execute_unprepared(PROMPT_FOLLOWS_RELEASE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -572,4 +578,108 @@ async fn the_agent_kind_migration_marks_each_standing_record_by_what_it_already_
     ["repo none", "seat-1 none", "sup supervisor", "repo checkout", "gate none"]
   );
   assert_eq!(texts(db, &kinds("runs")).await, ["sup supervisor", "repo checkout", "seat-1 none"]);
+}
+
+// How many rows of one table stand marked as following the release.
+async fn marked(scratch: &Scratch, table: &str, of: &str) -> i64 {
+  scratch
+    .count(&format!("SELECT count(*) FROM {table} WHERE follows_release = 1 AND {of}"), vec![])
+    .await
+}
+
+// The rows standing when the mark began, told apart by the record of texts the repository released
+// (docs/store.md, 「The mark's beginning」). A text is told by what it says, trailing whitespace aside, and
+// only for the slot whose file gave it; a base prompt a caller saved is theirs whatever the text.
+#[tokio::test]
+async fn the_rows_standing_when_the_prompt_mark_began_are_told_by_the_released_texts() {
+  let scratch = Scratch::new().await;
+  let released = |file: &str| {
+    let at = |folder: &str| format!("{}/prompts/{folder}/{file}", env!("CARGO_MANIFEST_DIR"));
+
+    std::fs::read_to_string(at("roles"))
+      .or_else(|_| std::fs::read_to_string(at("base")))
+      .unwrap()
+  };
+  let (coder, producer, provider_prompt, dsh) = (
+    released("coder.md"),
+    released("producer.md"),
+    released("coder-claude-code.md"),
+    released("dsh.md"),
+  );
+
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "max_concurrent", "prompt", "position", "created_at", "updated_at")
+         VALUES ('coder', 'Coder', 1, $1, 0, 0, 0),
+                ('worker', 'Worker', 1, $1, 1, 0, 0),
+                ('producer', 'Producer', 1, $2, 2, 0, 0),
+                ('mine', 'Mine', 1, 'A word of my own, whatever any release said.', 3, 0, 0),
+                ('blank', 'Blank', 1, NULL, 4, 0, 0)"#,
+      vec![coder.into(), format!("{producer}   \n\n").into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_provider_prompts" ("role", "provider", "prompt", "updated_at")
+         VALUES ('coder', 'claude-code', $1, 0), ('coder', 'codex', $1, 0)"#,
+      vec![provider_prompt.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "base_prompts" ("name", "label", "text") VALUES ('dsh', 'DeepSeek Harness based', $1),
+         ('mine', 'Mine', 'A word of my own, whatever any release said.')"#,
+      vec![dsh.into()],
+    )
+    .await;
+
+  store::prompt_source::mark_whose_text_each_prompt_holds(scratch.db()).await.unwrap();
+
+  assert_eq!(
+    (
+      marked(&scratch, "roles", "name = 'coder'").await,
+      marked(&scratch, "roles", "name = 'producer'").await
+    ),
+    (1, 1)
+  );
+  assert_eq!(
+    (
+      marked(&scratch, "roles", "name = 'worker'").await,
+      marked(&scratch, "roles", "name = 'mine'").await
+    ),
+    (0, 0),
+    "a released text counts only for the slot its file gave it, and a text of no release is the person's"
+  );
+  assert_eq!(
+    marked(&scratch, "roles", "name = 'blank'").await,
+    0,
+    "a row holding no prompt holds no text of a release"
+  );
+  assert_eq!(
+    (
+      marked(&scratch, "role_provider_prompts", "provider = 'claude-code'").await,
+      marked(&scratch, "role_provider_prompts", "provider = 'codex'").await
+    ),
+    (1, 0),
+    "a provider prompt counts for its own role and provider"
+  );
+  assert_eq!(
+    (
+      marked(&scratch, "base_prompts", "name = 'dsh'").await,
+      marked(&scratch, "base_prompts", "name = 'mine'").await
+    ),
+    (1, 0)
+  );
+
+  // A save names its writer where a seed names nobody, and that outranks the text it left behind.
+  scratch
+    .run(r#"UPDATE "base_prompts" SET "updated_by" = 'console' WHERE "name" = 'dsh'"#, vec![])
+    .await;
+  store::prompt_source::mark_whose_text_each_prompt_holds(scratch.db()).await.unwrap();
+
+  assert_eq!(
+    marked(&scratch, "base_prompts", "name = 'dsh'").await,
+    0,
+    "a prompt a caller saved is their own"
+  );
 }
