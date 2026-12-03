@@ -60,6 +60,10 @@ every node shares are `docs/work-nodes.md`.
     and the workbench folder of the checkout those runs work in (`docs/worker-bench.md`, 「Workbench folder」).
   Everything else is outside an account's ground: the owner's home, every folder of the data root but those,
   another account's home, another room's kept files, the stores' tokens and keys, and the system's own files.
+- **The ground is answered by the units that keep its folders:** the isolation home and each agent's work folder
+  by agency (`GET /person-ground/{ownerAccount}`), the kept files of the rooms by the unit holding the rooms,
+  which hands the whole to the opening. No entry gathers folders of its own, and no unit adds a folder to
+  another's answer.
 - **A path outside the ground is refused in one sentence that tells nothing of the file.** The same refusal answers
   a path that climbs out, a folder that is not the caller's, a file that stands and a file that does not, so no
   refusal ever tells a caller whether what it named is there.

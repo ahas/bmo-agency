@@ -2452,6 +2452,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/person-ground/{ownerAccount}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's own ground as agency keeps it: its isolation home, and each of its agents' work folder. */
+        get: operations["getPersonGround"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/person-nodes": {
         parameters: {
             query?: never;
@@ -7374,6 +7391,15 @@ export interface components {
             takesJobs: boolean;
             /** @description why it takes no jobs, or null where it takes them */
             jobsRefusal: string | null;
+        };
+        /**
+         * @description PersonGround: the folders of an account's own ground that agency keeps: the home its isolation node
+         *     runs as, and the work folder kept for every agent whose owner account it is.
+         */
+        PersonGround: {
+            /** Format: int64 */
+            account: number;
+            folders: string[];
         };
         /** @description PersonNodeList: every account's node, by account. */
         PersonNodeList: {
@@ -15049,6 +15075,31 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    getPersonGround: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonGround"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listPersonNodes: {

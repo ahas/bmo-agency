@@ -4977,6 +4977,15 @@ pub struct PersonNodeList {
   pub more: bool,
 }
 
+/// PersonGround: the folders of an account's own ground that agency keeps: the home its isolation node
+/// runs as, and the work folder kept for every agent whose owner account it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonGround {
+  pub account: i64,
+  pub folders: Vec<String>,
+}
+
 /// One entry of a personal app, by its full name, as the tool host holds it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

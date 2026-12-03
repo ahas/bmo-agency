@@ -208,6 +208,9 @@
       "name": "nodes"
     },
     {
+      "name": "person-ground"
+    },
+    {
       "name": "person-nodes"
     },
     {
@@ -10466,6 +10469,52 @@
         "x-codes": [
           "unauthorized",
           "upstream-failed"
+        ]
+      }
+    },
+    "/person-ground/{ownerAccount}": {
+      "get": {
+        "operationId": "getPersonGround",
+        "tags": [
+          "person-ground"
+        ],
+        "summary": "The account's own ground as agency keeps it: its isolation home, and each of its agents' work folder.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonGround"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          }
         ]
       }
     },
@@ -24640,6 +24689,26 @@
           "jobsRefusal"
         ],
         "description": "WorkNode: one node the node service keeps, with whether it takes jobs."
+      },
+      "PersonGround": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "account",
+          "folders"
+        ],
+        "description": "PersonGround: the folders of an account's own ground that agency keeps: the home its isolation node\nruns as, and the work folder kept for every agent whose owner account it is."
       },
       "PersonNodeList": {
         "type": "object",
