@@ -1881,6 +1881,9 @@ pub struct ItemState {
   /// What the item waits on, as whoever ordered it wrote it; none where it waits on nothing. Its words are the
   /// orderer's, carried as the item holds them.
   pub wait: Option<Wait>,
+  /// What the job of it under way waits on; none where it waits on nothing, or where the answer gives no facts of
+  /// it (docs/api.md, 「item states」).
+  pub job_waiting: Option<JobWaiting>,
   /// The caller holding the item, as the job service names it.
   pub held_by: Option<String>,
   /// epoch milliseconds: the moment the state was reached where agency reads one — an ended item's end, a hold's
@@ -1917,6 +1920,49 @@ pub struct WaitPart {
   pub at: Option<i64>,
   pub raw: String,
   pub come: Option<bool>,
+}
+
+/// JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,
+/// 「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,
+/// `road`, `card`, `supply`, `work-order` or `checkout`. `since` is the epoch milliseconds the wait began, where
+/// this server reads one. The kind's own value stands under the key that names the thing it names and under no
+/// other: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card
+/// service. `resting` tells a round resting on its own background work (`true`) from a turn holding its commands
+/// open (`false`), and `waits` names each thing it stands on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobWaiting {
+  #[serde(rename = "for")]
+  pub kind: String,
+  /// epoch milliseconds.
+  pub since: Option<i64>,
+  pub resting: Option<bool>,
+  pub seat: Option<String>,
+  pub checkout: Option<String>,
+  pub service: Option<String>,
+  pub question: Option<i64>,
+  pub parked: Option<bool>,
+  pub waits: Vec<JobWait>,
+}
+
+/// JobWait: one thing a job under way stands on, as the record of the program that made it says: its `id` and
+/// `kind` (a shell, a subagent, or whatever else the program named it), the `description` its program gave it,
+/// the `command` it runs, its own `since`, and, where the run says them, how far it has come (`passed`,
+/// `failed`) and when its log last grew (`last_wrote_at`). A runner that prints no counts is no run with nothing
+/// failing, so the counts stay null.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobWait {
+  pub id: Option<String>,
+  pub kind: String,
+  pub description: Option<String>,
+  pub command: Option<String>,
+  /// epoch milliseconds.
+  pub since: i64,
+  /// epoch milliseconds.
+  pub last_wrote_at: Option<i64>,
+  pub passed: Option<i64>,
+  pub failed: Option<i64>,
 }
 
 /// WaitingCommit: one commit of an item's change that is not live yet, and the repository it waits for; none where
@@ -2733,6 +2779,8 @@ pub struct BackgroundWork {
   pub command: Option<String>,
   pub room_id: Option<i64>,
   pub agent_name: Option<String>,
+  /// The run whose program launched it, which is how a consumer ties the task to the job it belongs to.
+  pub run_name: Option<String>,
   pub launched_at: i64,
   pub status: String,
 }
@@ -3007,9 +3055,14 @@ pub struct Job {
   /// Every road the job's turns went out on, in order, each with why the road before it was left.
   #[serde(default)]
   pub roads: Vec<JobRoad>,
-  /// Why the job waits, where no provider of its order can answer now; none whenever a turn is out.
+  /// Why the job waits, where no provider of its order can answer now; none whenever a turn is out. Its words are
+  /// the job's own sentence, for its log and its notices: what a consumer words a wait from is `jobWaiting`.
   #[serde(default)]
   pub held_for: Option<String>,
+  /// What the job waits on, as one kind and its facts; none where it waits on nothing, or where the answer holds
+  /// no facts of the wait (docs/api.md, 「assignments and jobs」).
+  #[serde(default)]
+  pub job_waiting: Option<JobWaiting>,
   /// Why its turn last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or
   /// `loop` for a job stopped for its loop; none where its turns ended as they should.
   #[serde(default)]

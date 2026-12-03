@@ -1768,9 +1768,12 @@ and a turn picked up across a restart.
   runner put under the testbed writes a log of its own and leaves the task's file with the few bytes its wrapper
   echoed. So the reading takes the file the command's own tree holds open for writing that holds the most, which is
   the log a person has to open to judge the run, and falls back to the task's file where the tree writes no regular
-  file. Of that log it keeps the moment it was last seen growing, its last lines and what the runner counted. The
-  counts are read off the summary lines the lab's own runners print: Cargo's `test result:` line of a test target,
-  Bun's and Node's `N pass` and `N fail`, and the testbed's suite line `N files: N ok, N failed`. A log holds the
+  file. Of that log it keeps the moment it was last seen growing, its last lines and what the runner counted;
+  the moments and the counts of that reading are kept again for the answer that tells what a job under way waits
+  on (`docs/api.md`, 「assignments and jobs」), and the log's own path stands on this machine and is told to no
+  reader elsewhere. The counts are read off the summary lines the lab's own runners print: Cargo's `test
+  result:` line of a test target, Bun's and Node's `N pass` and `N fail`, and the testbed's suite line `N files:
+  N ok, N failed`. A log holds the
   lines of the runners it wrapped beside its own, so the counts are summed over one shape alone, the one whose last
   line stands furthest down, which is the runner the log ends under. Where a log holds no line of any of these
   shapes nothing is said of counts: a run that prints none is no run with nothing failing.

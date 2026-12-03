@@ -386,7 +386,7 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
       let sessions = owed.clone();
 
       async move {
-        agency_server::watches::machine_turn::pass(&ground.db, ground.vars()).await;
+        agency_server::watches::machine_turn::pass(&ground).await;
         // A report standing at a check this policy holds not is passed over before its waits are read again, so
         // the review goes on from where that pass leaves it (docs/job-review.md, 「The checks」).
         agency_server::job_review::pass_unheld_checks(ground.clone(), sessions.clone()).await;

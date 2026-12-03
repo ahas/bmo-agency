@@ -17,6 +17,8 @@ use serde_json::Value;
 use store::{Fault, all, run};
 
 use crate::door::tool_clock::tool_uses;
+use crate::job_waits;
+use crate::places::Ground;
 use crate::queue::orderer::JobService;
 use crate::watches::closes::{self, Close};
 
@@ -38,8 +40,19 @@ pub const ON_MODEL: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "in_turn"
 /// as each round's watch names them; and the runs whose turn waits on shell commands alone, as the turn's watch
 /// reads its open calls. Kept in the process, since the watches that name them and this one stand in the same
 /// server, and a restart picks every turn up again with watches of its own.
+///
+/// Beside the two sets the same watches keep what each wait is made of, so a read of where an item stands says
+/// what its job waits on and from when without reading a sentence: the commands a turn holds open with their own
+/// moments and words, what the rest's watch last read of each background command's log, and the question a call
+/// was seen waiting on. They stand on their own for a run the sets leave, and every one of them is let go when
+/// its turn ends.
 static PARKED: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
 static IN_COMMAND: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
+static COMMANDS: LazyLock<Mutex<BTreeMap<String, CommandTurn>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
+static LOGS: LazyLock<Mutex<BTreeMap<String, BTreeMap<String, LogFacts>>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
+static ANSWERS: LazyLock<Mutex<BTreeMap<String, Answer>>> = LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
 fn note(set: &Mutex<BTreeSet<String>>, run: &str, standing: bool) {
   let mut runs = set.lock().unwrap_or_else(PoisonError::into_inner);
@@ -61,15 +74,136 @@ pub fn parked() -> BTreeSet<String> {
   PARKED.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
+/// One shell command a turn holds open, as its record names it: what it runs, the words its program gave it for
+/// what it is, and the moment its call was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Command {
+  pub command: String,
+  pub description: Option<String>,
+  pub at: i64,
+}
+
+/// What this process reads of the commands a run's turn stands in: the moment the oldest of them was made, which
+/// is where the wait they stand for began, and each command beside its own words. No entry where the run stands
+/// in nothing, or where its record says no moment for any open call.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommandTurn {
+  pub since: i64,
+  pub commands: Vec<Command>,
+}
+
+/// What the rest's own watch read of one background command's log: the moment it was last seen growing and what
+/// the runner counted, where it prints counts. Its path is none of this: what a person reads of a run is how far
+/// it has come and when it last wrote, not where on this machine its log stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LogFacts {
+  pub wrote_at: i64,
+  pub passed: Option<i64>,
+  pub failed: Option<i64>,
+}
+
+/// The question a run's own turn is waiting on, and the moment its call was first seen waiting there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Answer {
+  pub question: i64,
+  pub since: i64,
+}
+
 /// Reads the run `run`'s open calls off its turn's `records` from `from`: the run stands in a shell command while
 /// it has a call open and every one of them names a shell command, a subagent or any other tool it waits on
-/// being work on the model.
+/// being work on the model. The same reading keeps what each command is and from when it has stood, which is what
+/// a wait told of it is made of; a run standing in nothing keeps neither.
 pub fn read_calls(run: &str, records: &[Value], from: usize) {
   let open = tool_uses(records, from);
+  let commands: Vec<Command> = open
+    .iter()
+    .filter_map(|used| {
+      let command = used.input.get("command").and_then(Value::as_str)?;
+
+      Some(Command {
+        command: command.to_owned(),
+        description: used
+          .input
+          .get("description")
+          .and_then(Value::as_str)
+          .map(str::trim)
+          .filter(|said| !said.is_empty())
+          .map(str::to_owned),
+        at: used.started_at?,
+      })
+    })
+    .collect();
   let in_command =
     !open.is_empty() && open.iter().all(|used| used.input.get("command").and_then(Value::as_str).is_some());
 
   note(&IN_COMMAND, run, in_command);
+
+  // A command kept of a run the reading leaves is no wait: a turn standing in one command beside a subagent
+  // works on the model, and only a turn whose every open call is a shell command stands in a command.
+  let turn = match (in_command, commands.iter().map(|command| command.at).min()) {
+    (true, Some(since)) => Some(CommandTurn { since, commands }),
+    _ => None,
+  };
+
+  note_turn(run, turn);
+}
+
+/// The run `run`'s turn stands in the shell commands `turn` reads, or in nothing where it reads none.
+fn note_turn(run: &str, turn: Option<CommandTurn>) {
+  let mut standing = COMMANDS.lock().unwrap_or_else(PoisonError::into_inner);
+
+  match turn {
+    Some(turn) => standing.insert(run.to_owned(), turn),
+    None => standing.remove(run),
+  };
+}
+
+/// The run `run`'s turn stands in shell commands, as this process last read them; none where it does not, or
+/// where its record has said no moment for the calls it holds open.
+pub fn command_turn(run: &str) -> Option<CommandTurn> {
+  COMMANDS.lock().unwrap_or_else(PoisonError::into_inner).get(run).cloned()
+}
+
+/// The rest's own watch read the commands the run `run` rests on as `logs`, each under the task its program named
+/// it by: what it read stands in place of what it read before, and an empty reading lets the run's whole entry go.
+pub fn note_logs(run: &str, logs: BTreeMap<String, LogFacts>) {
+  let mut read = LOGS.lock().unwrap_or_else(PoisonError::into_inner);
+
+  if logs.is_empty() {
+    read.remove(run);
+  } else {
+    read.insert(run.to_owned(), logs);
+  }
+}
+
+/// What the rest's own watch last read of the background commands the run `run` rests on, by their task; nothing
+/// where it has read none, which is also the answer for a run resting on a place standing on a node.
+pub fn logs(run: &str) -> BTreeMap<String, LogFacts> {
+  LOGS
+    .lock()
+    .unwrap_or_else(PoisonError::into_inner)
+    .get(run)
+    .cloned()
+    .unwrap_or_default()
+}
+
+/// The run `run`'s call was seen waiting on the answer to its own question `question`, first at `since`.
+pub fn note_answer(run: &str, question: i64, since: i64) {
+  let held = Answer { question, since };
+  let mut waiting = ANSWERS.lock().unwrap_or_else(PoisonError::into_inner);
+
+  match waiting.get(run) {
+    // The same question seen again: its wait began at the first reading of it, not at this one.
+    Some(kept) if kept.question == question => {}
+    _ => {
+      waiting.insert(run.to_owned(), held);
+    }
+  }
+}
+
+/// What the run `run`'s turn was last seen waiting on an answer to: its question and from when.
+pub fn answer(run: &str) -> Option<Answer> {
+  ANSWERS.lock().unwrap_or_else(PoisonError::into_inner).get(run).copied()
 }
 
 /// The runs whose turn waits on shell commands alone, as they stand now.
@@ -81,6 +215,10 @@ pub fn in_command() -> BTreeSet<String> {
 pub fn released(run: &str) {
   park(run, false);
   note(&IN_COMMAND, run, false);
+  note_turn(run, None);
+  note_logs(run, BTreeMap::new());
+
+  ANSWERS.lock().unwrap_or_else(PoisonError::into_inner).remove(run);
 }
 
 /// The testbed declaration at a checkout's root, and the records a deployment keeps under its deploy root (the
@@ -301,14 +439,16 @@ async fn closing(service: &JobService) -> Result<BTreeMap<i64, Vec<Close>>, Stri
   )
 }
 
-/// One pass: the machine's turn and the merged closes read, and each standing job marked by them. A test's ground
-/// reads nothing; a reading of the closes that fails marks no job merged.
-pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
-  if crate::job_end::test_ground(vars) {
+/// One pass: the machine's turn and the merged closes read, and each standing job marked by them. Each turn of a
+/// mark is published as that job's own change, so a read of where its item stands, and every screen that follows
+/// that event, turn with the mark rather than waiting on a reload. A test's ground reads nothing; a reading of the
+/// closes that fails marks no job merged.
+pub async fn pass(ground: &Ground) {
+  if crate::job_end::test_ground(ground.vars()) {
     return;
   }
 
-  let closes = match JobService::of(vars) {
+  let closes = match JobService::of(ground.vars()) {
     Some(service) => closing(&service).await.unwrap_or_else(|why| {
       eprintln!("machine turn: the items under a close were not read: {why}");
 
@@ -322,8 +462,34 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
     merged: Reading::merged_of(&closes),
   };
 
-  if let Err(why) = mark(db, &reading).await {
-    eprintln!("machine turn: the jobs were not marked: {}", why.detail);
+  match mark(&ground.db, &reading).await {
+    Ok(changed) => told(ground, &changed).await,
+    Err(why) => eprintln!("machine turn: the jobs were not marked: {}", why.detail),
+  }
+}
+
+/// Every job whose mark turned, told as its own change with the wait it turned into, so a screen that follows the
+/// event needs no reload. One job's read that fails tells nothing of it; the next reading tells it again, since
+/// its mark stands changed until then.
+async fn told(ground: &Ground, changed: &[i64]) {
+  let marks = match job_waits::marks(&ground.db, changed).await {
+    Some(marks) => marks,
+    None => return,
+  };
+  let mut members: Vec<Value> = Vec::with_capacity(changed.len());
+
+  for id in changed {
+    let Ok((member, _)) = crate::control::work::job(&ground.db, *id).await else {
+      continue;
+    };
+
+    members.push(member);
+  }
+
+  job_waits::carry(&ground.roots.data, &marks, &mut members);
+
+  for member in members {
+    crate::control::work::publish(ground, "job.changed", member);
   }
 }
 

@@ -169,6 +169,7 @@ mod job_list;
 mod job_notices;
 mod job_run_failing;
 mod job_stall;
+mod job_waits;
 mod job_wake;
 mod outbox;
 mod job_run {

@@ -60,6 +60,7 @@ pub mod job_notices;
 pub mod job_review;
 pub mod job_run_failing;
 pub mod job_stall;
+pub mod job_waits;
 pub mod job_wake;
 pub mod job_words;
 pub mod label_values;

@@ -1129,12 +1129,16 @@ outlived the turn that launched it (`docs/agent-control.md`, 「Background work 
 Each answers `task`, the program's id for it; `kind`, `shell` or `subagent`, or whatever else the program names
 it; `description`, what it was launched as; `command`, a shell's command, else null; `roomId`, the room the
 launching turn was in, null for work launched in no room; `agentName`, the supervisor whose program runs it, or
-null; `launchedAt`, the moment its launch was written down, which is the stop of the turn that launched it; and
-`status`, `running` on the list. The list holds the work still running and nothing that ended, was stopped, was
-lost with its program or was dropped by it, and nothing the background watch already settled; it narrows by `roomId`, and a value that does not read as a whole number is refused
-400. It is read from every supervisor's background record as it stands at the call, so it answers a launch within a
-moment of its being written, ahead of the watch's own look; an end the record does not hold — a notice the
-program took up without a submit, or work it dropped — leaves the list on the watch's look that settles it.
+null; `runName`, the run whose program launched it, which is how a consumer ties a task to the job of its own
+that rests on it; `launchedAt`, the moment its launch was written down, which is the stop of the turn that
+launched it; and `status`, `running` on the list. The list holds the work still running and nothing that ended,
+was stopped, was lost with its program or was dropped by it, and nothing the background watch already settled;
+it narrows by `roomId`, and a value that does not read as a whole number is refused 400. It is read from every
+supervisor's background record as it stands at the call, so it answers a launch within a moment of its being
+written, ahead of the watch's own look; an end the record does not hold — a notice the program took up without a
+submit, or work it dropped — leaves the list on the watch's look that settles it. A job under way that rests on
+tasks of its own answers the same tasks, beside their moments and what their logs came to, under its own
+`jobWaiting` (「assignments and jobs」).
 
 `POST /background-work/{task}/stop` stops one task the list answers, in any room, outside any turn
 (`docs/agent-control.md`, 「Background work on a line that carries it apart」); a task the list does not answer is
@@ -3069,6 +3073,27 @@ service.
   the agent it waits for. The ask is judged by the line's own rule (`docs/role-slots.md`, 「The line」) and
   not made, so the job holds no place in the line before its first turn asks. Where the line has moved by
   the time the turn asks and lets it in, its `heldFor` is cleared as the turn goes out.
+- **A job says what it waits on, as a kind and its facts.** Beside its `heldFor` sentence, which stays what the
+  job's log and its orderer's notice carry and is never something a consumer reads a kind out of, every read of a
+  job — the list, one job, and the `job.changed` event alike — answers `jobWaiting`: `for`, the kind of wait;
+  `since`, the epoch milliseconds it began, where this server keeps a moment for that kind; the kind's own value
+  under the key that names it; and `waits`, each
+  thing it stands on. A hold's kind is written by whoever opens the hold, each naming its own: `seat` (the agent
+  its item named, else its role, under `seat`), `road`, `card` (the card service under `service`), `supply`,
+  `work-order` and `checkout` (the repository under `checkout`); its `since` is the moment the hold was written,
+  where no wait stood. Two more kinds are read of what the machine's turn holds rather than of a hold:
+  `background-work`, its round resting on tasks its own program left running, and `command`, its turn standing in
+  shell commands. Each answers `resting` (`true` for the round at rest, `false` for the turn's own commands) and
+  its `waits`, each with the `id` and `kind` of the task or command, its `description` in the words the program
+  gave it, its `command`, its own `since`, and, where the run says them, how far it has come (`passed` and
+  `failed`, counted off the summary lines the lab's own runners print: a run that prints none is no run with
+  nothing failing) and when its log last grew (`lastWroteAt`). A command is no wait until it has stood as long as
+  `command_wait_seconds` (`policy/machine-turn.toml`) asks, and a job whose turn goes out on the model, or under
+  review with nothing owed it, answers `jobWaiting` null. The last kind, `answer`, is the one a person owes: the
+  question under `question`, and `parked` where the job gave its checkout up while that question waits. A job
+  under review waits on its orderer's examination, which its `review` object says with `waits`: `close` where the
+  examination reached the close and the close's turn is owed, `live` where a stage that works on the live system
+  waits for its deployment, null at any other moment of the review (`docs/job-review.md`, 「The close's turn」).
 - **A job never moves to another road.** A turn that fails for its provider's availability — its quota,
   window, balance or credential refused, its last login closing under it, or its road found unable to answer
   as the turn ends, a provider that answers it cannot serve now (a 5xx such as a service bench's 503, or a
@@ -3185,7 +3210,13 @@ the state names none.
 has ended, whether it is carried by another item, whether it is set aside, whether it is still a draft, where
 its own change stands, and last what a job of it is doing. The change's place comes before the job because a
 close's commit is merged while the examination that follows the close is still going
-(`docs/job-review.md`, 「The close's turn」):
+(`docs/job-review.md`, 「The close's turn」). It is one word for where the item stands, and it stays that word while
+a job of it waits: a job resting on its own background work, standing in a command, or held by a wait no place
+names is `working`, its report
+under examination is `reviewing`, and what each of those waits on is `jobWaiting` beside it, so a screen says the
+wait without the item's place turning into something else. Where a job cannot go out at all, the place names what
+is missing from the two codes that say so, `waiting-seat` and `waiting-model`, and `jobWaiting` says which wait
+stands behind either:
 
 | Code | The item |
 |---|---|
@@ -3200,8 +3231,8 @@ close's commit is merged while the examination that follows the close is still g
 | `closing` | its close is under way: its examination passed and permitted the commit, or the close stands in its checks |
 | `awaiting-deploy` | its commit stands on its repository's main and waits for that repository's batch deployment |
 | `deploying` | a deployment run carrying that commit is under way |
-| `waiting-seat` | its job has launched nothing yet and waits for its agent's seat |
-| `waiting-model` | its job waits for a road whose provider answers |
+| `waiting-seat` | its job waits for the seat it runs on, or for a checkout of a repository its item lends |
+| `waiting-model` | its job waits for the engine its turn runs on: a road, the supply that road runs on, its card |
 | `starting` | its job is being launched |
 | `reviewing` | its report stands under its orderer's examination |
 | `checking-live` | its job works at or past the stage of its plan that first works on the live system |
@@ -3244,6 +3275,16 @@ The facts beside the code:
   own rule and no other (`docs/agent-control.md`, 「A seat asks for an item and is answered」), so a screen never
   reads the difference out of `named` again. A consumer words a wait off these parts and of the orderer's own
   words, and never of the item's labels;
+- `jobWaiting`, what the job of it under way waits on, and null where it waits on nothing or where its row names no
+  kind of hold. It is the same object `GET /jobs` answers under the same key (「assignments and jobs」 below): the
+  kind under `for`, the moment the wait began under `since`, the kind's own value under the key that names it, and
+  each thing it stands on under `waits`. The kinds are `background-work`, its round resting on work its own
+  program left running; `command`, its turn holding nothing open but shell commands, told only once the oldest of
+  them has stood as long as `command_wait_seconds` (`policy/machine-turn.toml`) asks, since a short command is a
+  step of the work going on and no wait; `answer`, the answer its own question or the owner's word still owes it;
+  `seat`, `road`, `card`, `supply`, `work-order` and `checkout`, the six waits written before a turn goes out. The
+  facts of a run standing in the machine's turn are read of this server's own watches, so a wait held of a place on
+  a node, or of a mark no watch of this server names, is answered with its kind alone and no items;
 - `heldBy`, the caller who holds it, named by the job service;
 - `at`, the moment the state was reached where agency reads one — an ended item's end, or a hold's moment —
   else the moment the item last moved, as the job service answers it, in epoch milliseconds.

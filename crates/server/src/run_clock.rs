@@ -743,12 +743,14 @@ impl CallAsks {
   }
 
   // The question of the item still waiting for its answer, where one is. A read that fails holds nothing, so
-  // the call is asked about as it would be with no question.
+  // the call is asked about as it would be with no question. The same reading is where a wait on an answer is
+  // first seen at all, so it is kept for the read that tells what a job under way waits on (docs/api.md,
+  // 「item states」).
   async fn waiting_question(&self, item: Option<i64>) -> Option<i64> {
     let (Some(service), Some(item)) = (&self.questions, item) else { return None };
     let path = format!("/questions?itemId={item}&limit=500");
 
-    match crate::job_review::call(service, reqwest::Method::GET, &path, None).await {
+    let waiting = match crate::job_review::call(service, reqwest::Method::GET, &path, None).await {
       Ok(page) => page["items"]
         .as_array()
         .into_iter()
@@ -760,7 +762,13 @@ impl CallAsks {
 
         None
       }
+    };
+
+    if let Some(question) = waiting {
+      crate::watches::machine_turn::note_answer(&self.turn, question, crate::now_ms());
     }
+
+    waiting
   }
 
   // What the job's own work a call waited on was, and when it last moved, where the call's silence counts

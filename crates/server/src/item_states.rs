@@ -18,6 +18,7 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::all;
 
+use crate::job_waits;
 use crate::places::Ground;
 use crate::queue::orderer::JobService;
 use crate::queue::take::{self, Named};
@@ -104,15 +105,57 @@ pub struct Job {
   pub stage: Option<i64>,
   /// What a review under way waits on: `close` or `live`; none at any other moment of the review.
   pub waits: Option<String>,
-  /// Whether the job is held back before a turn goes out, for its agent's seat or for a road.
+  /// Whether the job is held back before a turn goes out, for its agent's seat, a road, its card, its supply,
+  /// the checkout it is lent or its item's work order.
   pub held: bool,
+  /// What that hold names, where the row names a kind: the wait's kind, the one thing it names, and from when.
+  pub kind: Option<job_waits::Held>,
+  /// The run its turn goes out under, and the agent whose place runs its background work.
+  pub run: Option<String>,
+  pub agent: Option<String>,
+  /// Whether the job gave its checkout up while the owner's question waits, and that question.
+  pub parked: bool,
+  pub question: Option<i64>,
+}
+
+impl Job {
+  /// The same job as the reading of what a job waits on wants it.
+  fn waiting(&self) -> job_waits::Job {
+    job_waits::Job {
+      state: self.state.clone(),
+      run: self.run.clone(),
+      agent: self.agent.clone(),
+      held: self.kind.clone(),
+      parked: self.parked,
+      question: self.question,
+    }
+  }
+
+  /// Where the wait on its hold leaves its place: a seat or the checkout it works in is `waiting-seat`, its
+  /// engine or the supply it runs on is `waiting-model`, and a work order its own launch is still reading is its
+  /// start. Once its turn is out a work order is a wait no place names, so the place stays its job's own work and
+  /// `jobWaiting` says what it stands on. A hold naming no kind, and a kind that tells no place of its own, leave
+  /// the reading of the job's own state to say it.
+  fn held_place(&self) -> Option<&'static str> {
+    let named = self.kind.as_ref()?.kind.as_str();
+
+    match named {
+      job_waits::SEAT | job_waits::CHECKOUT => Some(WAITING_SEAT),
+      job_waits::ROAD | job_waits::SUPPLY | job_waits::CARD => Some(WAITING_MODEL),
+      job_waits::WORK_ORDER if self.state == "starting" => Some(STARTING),
+      job_waits::WORK_ORDER if self.state == "running" => Some(WORKING),
+      _ => None,
+    }
+  }
 }
 
 /// What one read of a page holds in common: the checkouts its deployments are looked up in, where an item a wait
-/// names is read (every one the page names came in one call, or none did), and the moment the read was made.
+/// names is read (every one the page names came in one call, or none did), the data root whose agent places say
+/// what each job's own background work is, and the moment the read was made.
 struct Page<'a> {
   checkouts: &'a BTreeMap<String, PathBuf>,
   named: Named<'a>,
+  data: &'a Path,
   at: i64,
 }
 
@@ -133,6 +176,8 @@ pub struct Standing {
   /// What the item waits on, read of its two labels and of the things the one it named each are: null where it
   /// waits on nothing.
   pub wait: Value,
+  /// What the job of it under way waits on, where it waits on anything: its kind and its facts.
+  pub waiting: Option<job_waits::Waiting>,
 }
 
 /// A standing holding nothing of an item, the jobs read as the store answers them. A read that could not reach the
@@ -146,6 +191,7 @@ impl Default for Standing {
       live_stage: None,
       deploying: None,
       wait: Value::Null,
+      waiting: None,
     }
   }
 }
@@ -165,6 +211,7 @@ fn row(item: i64, state: &str) -> Value {
     "commit": Value::Null,
     "waitingCommits": [],
     "wait": Value::Null,
+    "jobWaiting": Value::Null,
     "heldBy": Value::Null,
     "at": Value::Null,
   })
@@ -214,6 +261,7 @@ pub fn answer(item: i64, standing: &Standing, carried: &BTreeMap<i64, Value>) ->
 
   answer["at"] = at.or(moved).into();
   answer["wait"] = standing.wait.clone();
+  answer["jobWaiting"] = standing.waiting.as_ref().map(job_waits::Waiting::carried).unwrap_or(Value::Null);
   answer
 }
 
@@ -330,14 +378,18 @@ fn judge(
 }
 
 /// The job of the item under way, and the queue's waiting where none is: a job held back before a turn goes out
-/// waits for its agent's seat while it is still being launched and for a road once it runs; a job at or past the
-/// stage its plan marks as worked on the live system is worked there, on the running system. An item with no job
-/// under way waits, its lease notwithstanding: a launch leases its item before agency writes its job.
+/// waits for the seat or the checkout it works in, or for the engine or the supply its turn runs on, and where the
+/// hold names no kind it waits for its agent's seat while it is still being launched and for a road once it runs;
+/// a job at or past the stage its plan marks as worked on the live system is worked there, on the running system.
+/// An item with no job under way waits, its lease notwithstanding: a launch leases its item before agency writes
+/// its job.
 fn job_of(item: i64, standing: &Standing) -> Value {
   let Some(job) = &standing.job else {
     return row(item, WAITING);
   };
-  let mut member = if job.held {
+  let mut member = if let Some(place) = job.held_place() {
+    row(item, place)
+  } else if job.held {
     match job.state.as_str() {
       "starting" => row(item, WAITING_SEAT),
       _ => row(item, WAITING_MODEL),
@@ -469,6 +521,7 @@ pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let page = Page {
     checkouts: &checkouts,
     named: Named::Gathered(named.as_ref()),
+    data: &ground.roots.data,
     at: read_at,
   };
 
@@ -564,6 +617,7 @@ async fn standing(
     Some(member) => wait_of(&ground.db, page, item, member).await,
     None => Value::Null,
   };
+  let waiting = job.and_then(|job| job_waits::read_of(page.data, &job.waiting()));
 
   Standing {
     item: member.cloned(),
@@ -572,6 +626,7 @@ async fn standing(
     live_stage,
     deploying,
     wait,
+    waiting,
   }
 }
 
@@ -653,7 +708,8 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i
 
   match all(
     db,
-    r#"SELECT "id", "item_id", "state", "review_stages", "review_stage", "review_waits", "held_for"
+    r#"SELECT "id", "item_id", "state", "review_stages", "review_stage", "review_waits", "held_for", "held_kind",
+              "held_of", "wait_since", "run_name", "item_agent", "review_parked", "review_question"
        FROM "jobs"
        WHERE "state" IN ('starting', 'running', 'reviewing')
          AND "item_id" IN (SELECT jsonb_array_elements($1::jsonb)::bigint)
@@ -682,6 +738,15 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i
               stage: row.try_get::<Option<i64>>("", "review_stage").ok().flatten(),
               waits: row.try_get::<Option<String>>("", "review_waits").ok().flatten(),
               held: row.try_get::<Option<String>>("", "held_for").ok().flatten().is_some(),
+              kind: row.try_get::<Option<String>>("", "held_kind").ok().flatten().map(|kind| job_waits::Held {
+                kind,
+                of: row.try_get("", "held_of").ok().flatten(),
+                since: row.try_get("", "wait_since").ok().flatten(),
+              }),
+              run: row.try_get("", "run_name").ok().flatten(),
+              agent: row.try_get("", "item_agent").ok().flatten(),
+              parked: row.try_get("", "review_parked").ok().unwrap_or(false),
+              question: row.try_get("", "review_question").ok().flatten(),
             },
           ))
         })

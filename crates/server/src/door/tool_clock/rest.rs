@@ -18,7 +18,7 @@
 //! work in the background, that work's file grown or the process writing it burning. A wait on work that still
 //! moves is therefore left alone, exactly as a wait in the foreground is.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 
 use std::path::Path;
 
@@ -29,6 +29,7 @@ use super::{
   Answered, Call, CallVerdict, ClockEvent, ClockNote, LogRead, Progress, SilentCall, ToolClock, ToolUse,
   awaited_work, holds_listener, idle_percent, made_progress, on_output, read_activity, scan, work_progress,
 };
+use crate::watches::machine_turn::LogFacts;
 
 /// Every background command of a program is its command line, run by its shell.
 const SHELL: &str = "Bash";
@@ -222,6 +223,26 @@ impl RestClock {
       }
     }
 
+    // What each command the round rests on came to in its own log, kept for the read that tells a person what
+    // their job waits on. Only the moments and the counts stand there: the log's path is this machine's, and what
+    // a reader weighs is how far the run has come and when it last wrote.
+    let read: BTreeMap<String, LogFacts> = calls
+      .iter()
+      .filter_map(|handed| {
+        let log = self.watch.calls.get(&handed.id())?.log.as_ref()?;
+
+        Some((
+          handed.task.clone(),
+          LogFacts {
+            wrote_at: log.grew_at,
+            passed: log.counts.map(|counts| counts.passed as i64),
+            failed: log.counts.map(|counts| counts.failed as i64),
+          },
+        ))
+      })
+      .collect();
+
+    crate::watches::machine_turn::note_logs(name, read);
     self.watch.hand_over_silent(&uses, now);
     self.watch.judge_stall(&uses, now);
 

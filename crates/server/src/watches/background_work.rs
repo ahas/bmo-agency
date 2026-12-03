@@ -156,6 +156,7 @@ pub fn member(task: &Task, status: &str) -> BackgroundWork {
     command: launch.command.clone(),
     room_id: launch.room.as_deref().and_then(|room| room.parse().ok()),
     agent_name: launch.agent.clone(),
+    run_name: launch.run.clone(),
     launched_at: launch.at,
     status: status.to_owned(),
   }

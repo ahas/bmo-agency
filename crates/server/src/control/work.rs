@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use super::{Call, Refused, Route, answer};
 use crate::events::Named;
 use crate::herdr_backend::turn_spent;
+use crate::job_waits;
 use crate::lines::{Trees, worker};
 use crate::now_ms;
 use crate::order::Entry;
@@ -581,8 +582,8 @@ const JOB_COLUMNS: &str = r#""id", "item_id", "lease_id", "holder_name", "assign
   "session_id", "run_id", "run_name", "room_id", "state", "outcome", "report", "token_count",
   "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "instruction",
   "started_at", "ended_at", "prompt", "prompt_english", "roads", "held_for", "chosen_by", "review_stages",
-  "review_stage", "review_round", "review_check", "rejections", "review_question", "review_parked", "item_agent",
-  "end_cause""#;
+  "review_stage", "review_round", "review_check", "rejections", "review_question", "review_parked",
+  "review_waits", "item_agent", "end_cause""#;
 
 /// What a job's turn spent, apart; none until the turn ends and where its road reported no figures.
 fn usage_of(row: &QueryResult) -> Result<Value, sea_orm::DbErr> {
@@ -1013,14 +1014,15 @@ impl Route for CreateJob {
     let id: i64 = row.try_get("", "id")?;
 
     // A job that will wait is written waiting (docs/api.md, 「assignments and jobs」), so no answer or event
-    // reads it as going out before its first turn has asked.
+    // reads it as going out before its first turn has asked. Its kind and the seat or road it waits behind are
+    // written with the sentence, in the same write.
     if let Some(waits) =
       first_wait(call.ground(), id, &resolution, &item_agent.role, &item_agent.name, &worker_name).await
     {
       run(
         &written,
-        r#"UPDATE "jobs" SET "held_for" = $1 WHERE "id" = $2"#,
-        vec![waits.into(), id.into()],
+        r#"UPDATE "jobs" SET "held_for" = $1, "held_kind" = $2, "held_of" = $3 WHERE "id" = $4"#,
+        vec![waits.why.into(), waits.kind.into(), waits.of.into(), id.into()],
       )
       .await?;
     }
@@ -1169,9 +1171,11 @@ async fn first_wait(
   role: &str,
   agent: &str,
   worker: &str,
-) -> Option<String> {
+) -> Option<job_waits::Hold> {
   let Some((taken, entry)) = resolution.going() else {
-    return Some(resolution.no_road.clone().unwrap_or_else(|| resolution.sentence()));
+    let sentence = resolution.no_road.clone().unwrap_or_else(|| resolution.sentence());
+
+    return Some(job_waits::Hold::bare(job_waits::ROAD, sentence));
   };
   // The ask its first turn makes (`OnSession::slot`), judged without being made: the same owner, road, agent
   // and checkout, and the same account: that of the agent its item named.
@@ -1199,7 +1203,13 @@ async fn first_wait(
   };
 
   match dispatch::first_ask_waits(ground, &asked, dispatch::JOB).await {
-    Ok(waits) => waits.then(|| format!("it waits for {}", seat_words(role, Some(agent)))),
+    Ok(waits) => waits.then(|| {
+      job_waits::Hold::naming(
+        job_waits::SEAT,
+        agent,
+        format!("it waits for {}", seat_words(role, Some(agent))),
+      )
+    }),
     Err(why) => {
       eprintln!("job {id}: whether its first ask would wait was not judged: {why}");
       None
@@ -2065,27 +2075,45 @@ async fn roads_kept(ground: &Ground, id: i64) -> Option<(Vec<(Road, Option<Strin
   Some((roads, values))
 }
 
-// That a job waits for a road, with the reason, or no longer does; the job told either way, and its item's
-// orderer as the wait begins.
-async fn held_for(ground: &Ground, id: i64, why: Option<&str>) {
-  hold_job(ground, id, why, why.is_some()).await;
-}
+/// That a job waits, with what it waits for and the sentence that says it (`docs/api.md`, 「assignments and
+/// jobs」), or no longer does: its `heldFor`, its kind and the one thing that kind names written, the moment its
+/// wait begun marked where none stands, the job published, and its item's orderer told of the wait where `tell`
+/// says this is where the wait begins.
+pub async fn hold_job(ground: &Ground, id: i64, hold: Option<job_waits::Hold>, tell: bool) {
+  let (why, kind, of) = match &hold {
+    Some(hold) => (Some(hold.why.clone()), Some(hold.kind), hold.of.clone()),
+    None => (None, None, None),
+  };
+  let begins = why.is_some() && tell;
 
-/// That a job waits, with the reason — for a road, or for its turn's card (docs/own-llm.md, 「An engine the
-/// arbiter stands」) — or no longer does: its `heldFor` written and the job published, and its item's orderer
-/// told of the wait where `tell` says this is where the wait begins.
-pub async fn hold_job(ground: &Ground, id: i64, why: Option<&str>, tell: bool) {
-  // A wait told begins unowed until its notice's row is written, so the sender owes one a stop cut off.
+  // A wait told begins unowed until its notice's row is written, so the sender owes one a stop cut off. The
+  // moment it began is marked as the hold is, and a hold of another kind or of other words is a new wait: its
+  // moment and its notice clocks begin again, so neither a wait that ended is read on as standing nor a wait that
+  // just began is told again at once. The read that tells what a job waits on answers that moment, and the pass
+  // that tells a long wait again fills only what stands unmarked.
   if let Err(why) = run(
     &ground.db,
-    r#"UPDATE "jobs" SET "held_for" = $1,
-         "wait_unowed_at" = CASE WHEN $1 IS NULL THEN NULL WHEN $3 THEN $4 ELSE "wait_unowed_at" END
-       WHERE "id" = $2"#,
+    r#"UPDATE "jobs" SET "held_for" = $1, "held_kind" = $2, "held_of" = $3,
+         "wait_since" = CASE
+           WHEN $1 IS NULL THEN NULL
+           WHEN "held_kind" IS DISTINCT FROM $2 OR "held_for" IS DISTINCT FROM $1 THEN $6
+           ELSE COALESCE("wait_since", $6) END,
+         "wait_told_at" = CASE
+           WHEN $1 IS NULL OR "held_kind" IS DISTINCT FROM $2 OR "held_for" IS DISTINCT FROM $1
+             THEN NULL ELSE "wait_told_at" END,
+         "wait_raised_at" = CASE
+           WHEN $1 IS NULL OR "held_kind" IS DISTINCT FROM $2 OR "held_for" IS DISTINCT FROM $1
+             THEN NULL ELSE "wait_raised_at" END,
+         "wait_unowed_at" = CASE WHEN $1 IS NULL THEN NULL WHEN $4 THEN $5 ELSE "wait_unowed_at" END
+       WHERE "id" = $7"#,
     vec![
-      why.map(str::to_owned).into(),
-      id.into(),
-      (why.is_some() && tell).into(),
+      why.into(),
+      kind.into(),
+      of.into(),
+      begins.into(),
       now_ms().into(),
+      now_ms().into(),
+      id.into(),
     ],
   )
   .await
@@ -2094,8 +2122,8 @@ pub async fn hold_job(ground: &Ground, id: i64, why: Option<&str>, tell: bool) {
   }
 
   if let Ok((member, _)) = job(&ground.db, id).await {
-    if let Some(why) = why.filter(|_| tell) {
-      tell_waiting(ground, &member, why).await;
+    if let (true, Some(hold)) = (tell, hold.as_ref()) {
+      tell_waiting(ground, &member, &hold.why).await;
     }
 
     publish(ground, "job.changed", member);
@@ -2140,7 +2168,7 @@ async fn wait_for_road(
   let mut moved = crate::order::quota_watch(ground);
   let sentence = resolution.no_road.clone().unwrap_or_else(|| resolution.sentence());
 
-  held_for(ground, job.id, Some(&sentence)).await;
+  hold_job(ground, job.id, Some(job_waits::Hold::bare(job_waits::ROAD, sentence.clone())), true).await;
   // A role with no road to follow has no walk to report: the sentence is the whole of it.
   if resolution.no_road.is_none() {
     road::went(ground, resolution, None, &[]).await;
@@ -2155,7 +2183,7 @@ async fn wait_for_road(
     }
 
     if called_off(ground, job.id).await {
-      held_for(ground, job.id, None).await;
+      hold_job(ground, job.id, None, false).await;
 
       return Ok(false);
     }
@@ -2183,7 +2211,7 @@ async fn wait_for_road(
     .road()
     .is_some()
     {
-      held_for(ground, job.id, None).await;
+      hold_job(ground, job.id, None, false).await;
       noted_line(ground, job.id, "A road is open, going out").await;
 
       return Ok(true);
@@ -2331,7 +2359,7 @@ pub async fn carry_job<C: Carrier>(
     };
 
     if std::mem::take(&mut supply_waits) {
-      held_for(ground, job.id, None).await;
+      hold_job(ground, job.id, None, false).await;
     }
 
     let why = roads
@@ -2540,7 +2568,13 @@ async fn wait_for_supply(
   waits: &mut bool,
 ) -> Result<bool, String> {
   if !std::mem::replace(waits, true) {
-    held_for(ground, job.id, Some(&closed.sentence)).await;
+    hold_job(
+      ground,
+      job.id,
+      Some(job_waits::Hold::bare(job_waits::SUPPLY, closed.sentence.clone())),
+      true,
+    )
+    .await;
     noted_line(ground, job.id, &closed.sentence).await;
 
     let account = crate::supply::account_of(ground, job.holder).await.map_err(|why| why.detail)?;
@@ -2565,7 +2599,7 @@ async fn wait_for_supply(
   tokio::time::sleep(std::time::Duration::from_secs(policy::supply::SUPPLY.wait_seconds.max(1))).await;
 
   if called_off(ground, job.id).await {
-    held_for(ground, job.id, None).await;
+    hold_job(ground, job.id, None, false).await;
 
     return Ok(false);
   }
@@ -3151,7 +3185,17 @@ pub async fn job_seat(
     if !told {
       told = true;
 
-      hold_job(ground, id, Some(&format!("it waits for {seat}")), true).await;
+      // The seat it waits behind is the agent its item named, or the role its turn asks a seat of where none was
+      // named; the same choice its sentence words, told as the fact it is (docs/api.md, 「item states」).
+      let behind = asked.wanted.agent.unwrap_or(asked.wanted.role);
+
+      hold_job(
+        ground,
+        id,
+        Some(job_waits::Hold::naming(job_waits::SEAT, behind, format!("it waits for {seat}"))),
+        true,
+      )
+      .await;
       noted_line(ground, id, &format!("Waiting for {seat}")).await;
     }
 
@@ -4013,6 +4057,8 @@ impl Route for ListJobs {
       items.reverse();
     }
 
+    carry_waiting(call.ground(), &mut items).await;
+
     Ok(answer(StatusCode::OK, page(items, more)))
   }
 }
@@ -4110,12 +4156,28 @@ impl Route for ReadJob {
       .param("jobId")
       .and_then(|id| id.parse().ok())
       .ok_or_else(|| bad("jobId is a number"))?;
+    let ground = call.ground();
+    let mut member = job(&ground.db, id).await?.0;
 
-    Ok(answer(StatusCode::OK, job(&call.ground().db, id).await?.0))
+    carry_waiting(ground, std::slice::from_mut(&mut member)).await;
+
+    Ok(answer(StatusCode::OK, member))
   }
 }
 
 crate::moved!(ReadJob);
+
+/// What each job of `members` waits on, filled in as `jobWaiting` (docs/api.md, 「assignments and jobs」). The
+/// rows are read in one query and every agent's background record once, so a page of the list costs one read of
+/// each and not one per row.
+pub(crate) async fn carry_waiting(ground: &Ground, members: &mut [Value]) {
+  let ids: Vec<i64> = members.iter().filter_map(|member| member["id"].as_i64()).collect();
+  // A wait the reading did not reach says nothing rather than refusing the page: the jobs stand on it either
+  // way, and a consumer that needs a wait reads the answer again.
+  let marks = job_waits::marks(&ground.db, &ids).await.unwrap_or_default();
+
+  job_waits::carry(&ground.roots.data, &marks, members);
+}
 
 // How often a stop looks again whether the job's turn has ended.
 const STOP_LOOK: std::time::Duration = std::time::Duration::from_millis(250);
