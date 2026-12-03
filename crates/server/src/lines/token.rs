@@ -186,9 +186,9 @@ struct Reach {
 /// capabilities, then the bundles the run's role gives — or the supervisor bundles for a supervisor, with the
 /// capabilities that operate the platform where it is the administrator's (docs/person-nodes.md, 「Who reaches a
 /// node」) — each once and narrowed by a supervisor's settings, and the line's namespaces and shown entries, with
-/// the tool host's entries that stand in for the line's servers where a supervisor's program stands on a node
-/// (docs/person-nodes.md, 「A supervisor's tools on a node」), and the namespaces the capabilities that operate the
-/// platform stand under where it holds them.
+/// the tool host's entries carrying its servers' work — those standing in where a supervisor's program stands on a
+/// node (docs/person-nodes.md, 「A supervisor's tools on a node」) and those it carries beside its servers at home —
+/// and the namespaces the capabilities that operate the platform stand under where it holds them.
 async fn capabilities(
   ground: &Ground,
   line: &str,
@@ -257,14 +257,15 @@ async fn capabilities(
   let mut shown: Vec<String> = RUN_LINES.shown(line).to_vec();
 
   // A supervisor's settings close what its brain switch and its tool limit close (docs/supervisors.md, 「Its
-  // settings」), and where its program stands on a node its record reaches the tool host's entries that carry the
-  // work of the servers its configuration leaves out there.
+  // settings」), and its record holds the capabilities of the tool host's entries carrying its servers' work: those
+  // standing in for the servers its configuration leaves out where the program stands on a node, and those standing
+  // beside the servers it keeps where the tool host carries work they do not.
   if supervisor {
     let limits = crate::supervisor_limits::Limits::of(&ground.db, &named).await?;
 
     held = limits.narrowed(held);
 
-    for hosted in limits.hosted(line) {
+    for hosted in limits.carried(line) {
       for capability in &hosted.capabilities {
         if !held.contains(capability) {
           held.push(capability.clone());

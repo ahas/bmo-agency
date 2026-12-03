@@ -160,17 +160,22 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   (`policy/run-lines.toml`, the chat line's `held`), and a limit that leaves the capability out leaves all of it
   out:
 
-  | Capability | Servers of the chat configuration | On a node, in their place | The program's own tools |
-  |---|---|---|---|
-  | `jobs.file` | `job`, `agency` | the tool host's `agency` namespace | none |
-  | `web.pages` | `explorer` | the tool host's `web` namespace | none |
-  | `documents.file` | `artifact` | the tool host's `artifact` namespace | none |
-  | `program.shell` | none | none | `Bash`, `BashOutput`, `KillShell` |
-  | `program.files` | none | none | `Read`, `Grep`, `Glob`, `LS`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `NotebookRead`, `EnterWorktree`, `ExitWorktree` |
+  | Capability | Servers of the chat configuration | On a node, in their place | At home, beside them | The program's own tools |
+  |---|---|---|---|---|
+  | `jobs.file` | `job`, `agency` | the tool host's `agency` namespace | none | none |
+  | `web.pages` | `explorer` | the tool host's `web` namespace | the tool host's `web` namespace | none |
+  | `documents.file` | `artifact` | the tool host's `artifact` namespace | none | none |
+  | `program.shell` | none | none | none | `Bash`, `BashOutput`, `KillShell` |
+  | `program.files` | none | none | none | `Read`, `Grep`, `Glob`, `LS`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `NotebookRead`, `EnterWorktree`, `ExitWorktree` |
 
   A supervisor whose program stands on a node is handed, for each capability the limit keeps, the namespace of
   the third column in place of the servers of the second, its record holding the capabilities those entries ask
-  (`docs/person-nodes.md`, 「A supervisor's tools on a node」).
+  (`docs/person-nodes.md`, 「A supervisor's tools on a node」). Where the fourth column names one, the same
+  namespace stands beside the servers at home, because the tool host carries entries they do not: the record holds
+  the capability its entries ask as well, and a tool under that namespace is reached with `bmo use`. Nothing under
+  it is shown by name there, where the server of the second column stands in the configuration and shows the
+  line's own search and page reading, so no work is shown twice. A limit leaving the capability out closes the
+  namespace and its capability at home as it closes the server.
 
 - **Every other capability stands for the tool host's entries that ask it,** reached through the tool host's
   namespaces in the chat configuration, and its grant lock refuses an entry whose capability the session record

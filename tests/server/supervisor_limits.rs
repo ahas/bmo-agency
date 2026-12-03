@@ -2,6 +2,7 @@ use agency_server::control::supervisor_settings::{Settings, saved};
 use agency_server::lines::chat::denied;
 use agency_server::supervisor_limits::{Limits, offered};
 use policy::roles::ROLES;
+use policy::run_lines::RUN_LINES;
 use serde_json::json;
 
 use crate::support::rows::supervisor;
@@ -78,6 +79,27 @@ fn a_tool_limit_keeps_only_what_it_names_and_closes_the_servers_and_program_tool
       .iter()
       .all(|tool| denied_now.split(',').any(|named| named == *tool))
   );
+}
+
+// The tool host's `web` namespace carries entries the explorer server does not, so a supervisor standing at home
+// is handed it beside that server and reaches those entries with `bmo use`, shown by no name of its own
+// (docs/supervisors.md, 「What each capability stands for」).
+#[test]
+fn a_supervisor_at_home_holds_the_web_namespace_beside_its_explorer_server_and_shows_it_by_no_name() {
+  for limits in [Limits::open(), Limits::new(true, true, Some(vec!["web.pages".to_owned()]))] {
+    assert!(limits.keeps_server("explorer"), "the server stands where the program runs at home");
+    assert_eq!(limits.namespaces("chat").iter().filter(|name| *name == "web").count(), 1, "{limits:?}");
+    assert_eq!(
+      limits.shown("chat"),
+      RUN_LINES.shown("chat").to_vec(),
+      "nothing under it is shown by name"
+    );
+  }
+
+  let closed = Limits::new(true, true, Some(vec!["room.chat".to_owned()]));
+
+  assert!(!closed.keeps_server("explorer"), "a limit leaving web.pages out closes the server");
+  assert!(!closed.namespaces("chat").contains(&"web".to_owned()), "{closed:?}");
 }
 
 #[test]

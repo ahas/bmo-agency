@@ -95,11 +95,15 @@ variables = ["BMO_GATE_URL", "BMO_GATE_TOKEN_FILE"]
 #
 # limited_keeps: the program's own tools no capability gives that a limited supervisor's program keeps: the
 #   tool search, which loads the definitions of the MCP tools it holds and reaches nothing else.
-# hosted: what stands in for a capability's servers where the supervisor's program stands on a node — a person's
-#   PC or an account's isolation node — which holds none of the addresses and secrets those servers run with
-#   (docs/person-nodes.md, 「A supervisor's tools on a node」): the tool host's namespaces its configuration and
-#   record name beside the line's, the capabilities its record holds for them, and the entries shown by name. Each
-#   is served at home by the tool host and reached over the node's link with the session's own token.
+# hosted: what the tool host carries of the capability's work: the tool host's namespaces a supervisor's
+#   configuration and record name beside the line's, the capabilities its record holds for them, and the entries
+#   shown by name. Where its program stands on a node — a person's PC or an account's isolation node — which holds
+#   none of the addresses and secrets the capability's servers run with, they stand in for those servers, served at
+#   home by the tool host and reached over the node's link with the session's own token
+#   (docs/person-nodes.md, 「A supervisor's tools on a node」).
+# hosted.at_home: whether the same namespaces and capabilities are handed beside the servers where those run at
+#   home, because the tool host carries entries there the servers do not. Nothing under them is shown by name at
+#   home, where the servers show their own, and a tool limit closes the capability the same way on both sides.
 limited_keeps = ["ToolSearch"]
 
 [[chat.held]]
@@ -107,10 +111,13 @@ capability = "jobs.file"
 servers = ["job", "agency"]
 hosted = { namespaces = ["agency"], capabilities = ["jobs.file"], shown = ["agency/file_item", "bmo/todo_list", "bmo/todo_show"] }
 
+# The tool host's `web` namespace holds entries of its own beside the explorer server's search and fetch, so it
+# stands in a home record too: reached with `bmo use`, shown by no name of its own, the explorer server staying
+# the page reader the program is shown (docs/supervisors.md, 「What each capability stands for」).
 [[chat.held]]
 capability = "web.pages"
 servers = ["explorer"]
-hosted = { namespaces = ["web"], capabilities = ["web.read"], shown = ["web/web_search", "web/web_fetch"] }
+hosted = { namespaces = ["web"], capabilities = ["web.read"], shown = ["web/web_search", "web/web_fetch"], at_home = true }
 
 [[chat.held]]
 capability = "documents.file"

@@ -137,16 +137,17 @@ pub struct Held {
   /// The program's own tools.
   #[serde(default)]
   pub tools: Vec<String>,
-  /// What stands in for its servers on the tool host where the supervisor's program stands on a node, which
-  /// holds none of the addresses and secrets those servers run with (docs/person-nodes.md, 「A supervisor's
-  /// tools on a node」); none where nothing stands in.
+  /// What the tool host carries of this capability's work, in place of its servers where those cannot stand
+  /// (docs/person-nodes.md, 「A supervisor's tools on a node」) or beside them where it carries work they do not
+  /// (`Hosted::at_home`); none where the tool host carries nothing of it.
   #[serde(default)]
   pub hosted: Option<Hosted>,
 }
 
-/// The tool host's entries that carry a capability's work for a supervisor whose program stands on a node: the
-/// namespaces its configuration and record name beside the line's, the capabilities its record holds for them,
-/// and the entries shown by name.
+/// The tool host's entries carrying a capability's work: the namespaces a supervisor's configuration and record
+/// name beside the line's, the capabilities its record holds for them, and the entries shown by name. Where the
+/// capability's servers cannot stand, because the program runs on a node holding none of the addresses and secrets
+/// they run with, these stand in their place and are shown by name.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hosted {
@@ -154,8 +155,14 @@ pub struct Hosted {
   pub namespaces: Vec<String>,
   #[serde(default)]
   pub capabilities: Vec<String>,
+  /// The entries shown by name where these stand in for the capability's servers.
   #[serde(default)]
   pub shown: Vec<String>,
+  /// Whether the namespaces and the capabilities are handed beside the servers where those run at home, because
+  /// the tool host carries work there the servers do not. Nothing under them is shown by name at home: the servers
+  /// stand in the configuration and show their own tools, so the same work is never shown twice.
+  #[serde(default)]
+  pub at_home: bool,
 }
 
 /// Every line, by its name.

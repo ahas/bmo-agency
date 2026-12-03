@@ -1224,7 +1224,9 @@ async fn a_supervisor_s_program_bypasses_permissions_and_holds_every_chat_server
   let denied = denied();
   let mut servers: Vec<String> = policy::run_lines::RUN_LINES.namespaces(LINE).to_vec();
 
-  servers.extend(["job", "agency", "artifact", "explorer"].map(str::to_owned));
+  // Beside them the tool host's `web` namespace stands at home, carrying entries the explorer server does not
+  // (docs/supervisors.md, 「What each capability stands for」).
+  servers.extend(["job", "agency", "artifact", "explorer", "web"].map(str::to_owned));
 
   for (road, args) in &launched.words {
     assert_eq!(args.first().map(String::as_str), Some("claude"), "{road}: {args:?}");
@@ -1285,6 +1287,16 @@ async fn a_limit_leaving_out(capability: &str) {
 
       for server in &entry.servers {
         assert_eq!(config[server].is_object(), stays, "{road}: {server}: {config}");
+      }
+
+      // A namespace the tool host carries beside those servers at home goes the same way.
+      for namespace in entry
+        .hosted
+        .iter()
+        .filter(|hosted| hosted.at_home)
+        .flat_map(|hosted| &hosted.namespaces)
+      {
+        assert_eq!(config[namespace].is_object(), stays, "{road}: {namespace}: {config}");
       }
     }
   }

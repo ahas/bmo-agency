@@ -5,7 +5,9 @@
 //! holds under a capability it does not name, and starts the program with no built-in tool but those it keeps. A
 //! supervisor whose settings hold neither is handed everything, as every supervisor is by default. Where its
 //! program stands on a node, the servers that run with this machine's addresses and secrets are handed as the tool
-//! host's entries that carry their work instead (docs/person-nodes.md, 「A supervisor's tools on a node」).
+//! host's entries that carry their work instead (docs/person-nodes.md, 「A supervisor's tools on a node」). Where
+//! the tool host carries entries one of those servers does not, its namespace and capability stand in the record and
+//! the configuration beside the server, reached with `bmo use` and shown by no name of their own.
 
 use policy::person_nodes::PERSON_NODES;
 use policy::roles::ROLES;
@@ -104,30 +106,42 @@ impl Limits {
   /// stands on a node: each capability's hosted entries, where the limit allows the capability; none where the
   /// program stands on no node.
   pub fn hosted(&self, line: &str) -> Vec<&'static Hosted> {
-    if !self.on_node {
-      return vec![];
+    match self.on_node {
+      true => self.carrying(line).collect(),
+      false => vec![],
     }
+  }
 
+  /// What the tool host carries of `line` for a program standing where this one does: on a node, the entries
+  /// standing in for the servers its configuration leaves out; at home, the entries carrying work its servers do
+  /// not (`Hosted::at_home`), which the configuration and the record name beside those servers.
+  pub fn carried(&self, line: &str) -> Vec<&'static Hosted> {
+    self.carrying(line).filter(|hosted| self.on_node || hosted.at_home).collect()
+  }
+
+  /// The hosted entries of each capability of `line` the limit allows, wherever the program stands.
+  fn carrying(&self, line: &str) -> impl Iterator<Item = &'static Hosted> {
     RUN_LINES
       .held(line)
       .iter()
       .filter(|held| self.allows(&held.capability))
       .filter_map(|held| held.hosted.as_ref())
-      .collect()
   }
 
-  /// The tool host's namespaces a configuration and a record of `line` name: the line's, then those the hosted
-  /// entries add, each once.
+  /// The tool host's namespaces a configuration and a record of `line` name: the line's, then those the entries it
+  /// carries add, each once.
   pub fn namespaces(&self, line: &str) -> Vec<String> {
     once_each(
       RUN_LINES
         .namespaces(line)
         .iter()
-        .chain(self.hosted(line).into_iter().flat_map(|hosted| &hosted.namespaces)),
+        .chain(self.carried(line).into_iter().flat_map(|hosted| &hosted.namespaces)),
     )
   }
 
-  /// The entries a record of `line` shows by name: the line's, then those the hosted entries show, each once.
+  /// The entries a record of `line` shows by name: the line's, then those the entries standing in for its servers
+  /// on a node show, each once. What the tool host carries beside servers that stand in the configuration is
+  /// shown by no name of its own, those servers showing their own tools.
   pub fn shown(&self, line: &str) -> Vec<String> {
     once_each(
       RUN_LINES

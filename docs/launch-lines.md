@@ -197,10 +197,12 @@
   handed none of the job, agency, artifact and explorer servers, which run with this machine's addresses and
   secrets, and the tool host's `agency`, `web` and `artifact` namespaces in their place, each where its tool limit
   keeps the capability the server stands under (`docs/person-nodes.md`, 「A supervisor's tools on a node」). A
-  hosted tool those namespaces do not show is reached with `bmo use`. The chat line names no `web` of the tool host's: the CLI's own `WebSearch` and
-  `WebFetch` are denied, and the explorer server is the search and page reader of the line. The search and
-  browse lines keep their `web` tools, since a search or a browse is the open web's work and they have no
-  explorer server of their own. The permission mode is bypass-permissions, the same words a role's run is
+  hosted tool those namespaces do not show is reached with `bmo use`. The chat line names the tool host's `web`
+  namespace at home too, beside the explorer server, for that namespace holds entries the server does not; none of
+  them is shown by name there. The CLI's own `WebSearch` and `WebFetch` are denied, and the explorer server stays
+  the search and page reader the program is shown (`docs/supervisors.md`, 「What each capability stands for」). The
+  search and browse lines keep their `web` tools, since a search or a browse is the open web's work and they have
+  no explorer server of their own. The permission mode is bypass-permissions, the same words a role's run is
   started with, and the chat line's denied list is its only restriction (`policy/run-lines.toml`, the chat
   line's `tools_denied`): the CLI's web search and fetch, its Artifact tools, the claude.ai Docs connector,
   the tools that bring a session back after its turn has ended — `Monitor`, `ScheduleWakeup` and the

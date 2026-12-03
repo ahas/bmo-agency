@@ -55,8 +55,9 @@ here.
   agent tools and the person-node tools stand under, `agency`, beside the line's (「The role agent tools」 and 「The
   person-node tools」 below). A supervisor whose program stands on a node is written the namespaces, capabilities
   and shown entries that carry the work of its line's servers there (`docs/person-nodes.md`, 「A supervisor's tools
-  on a node」). Agency's own values stand under the issuer's
-  `labels`: the line, the store's address, the agent's place where it is a resident program, and the media
+  on a node」), and one standing at home the namespaces and capabilities of the tool host's entries its own servers
+  do not carry (`docs/supervisors.md`, 「What each capability stands for」). Agency's own values stand under the
+  issuer's `labels`: the line, the store's address, the agent's place where it is a resident program, and the media
   the run's model reads natively under `reads` — each of `image`, `pdf` and `video` as
   `docs/provider-order.md` 「The media a model reads」 judges them from the road the run goes out on, with no
   `reads` at all where the model reads none; and, for a caller whose agent row stands filed under an organisation

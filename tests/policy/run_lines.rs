@@ -124,9 +124,10 @@ fn the_worker_line_works_for_a_supervisor_s_brain_and_stays_its_own() {
 }
 
 // Every server the chat line holds under a capability and starts with this machine's addresses and secrets has the
-// tool host's entries standing in for it on a node (docs/person-nodes.md, 「A supervisor's tools on a node」).
+// tool host's entries standing in for it on a node (docs/person-nodes.md, 「A supervisor's tools on a node」), and
+// the `web` namespace alone is handed beside the servers where those run at home.
 #[test]
-fn each_server_the_chat_line_holds_has_its_hosted_stand_in_on_a_node() {
+fn each_hosted_capability_stands_in_on_a_node_and_web_pages_alone_stands_at_home() {
   let hosted = |capability: &str| {
     RUN_LINES
       .held("chat")
@@ -142,6 +143,11 @@ fn each_server_the_chat_line_holds_has_its_hosted_stand_in_on_a_node() {
   assert_eq!(hosted("web.pages").capabilities, ["web.read"]);
   assert_eq!(hosted("documents.file").namespaces, ["artifact"]);
   assert_eq!(hosted("documents.file").capabilities, ["documents.file"]);
+  // The `web` namespace carries entries the explorer server does not, so it stands in a home record beside that
+  // server; what only stands in for a server on a node does not (docs/supervisors.md, 「What each capability
+  // stands for」).
+  assert!(hosted("web.pages").at_home, "the tool host's web entries are handed at home too");
+  assert!(!hosted("jobs.file").at_home && !hosted("documents.file").at_home);
   assert!(
     RUN_LINES
       .held("chat")

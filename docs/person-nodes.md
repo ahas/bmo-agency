@@ -225,6 +225,11 @@ reached the way the node already reaches the tool host: over the link, behind th
   | `web.pages` | `explorer` | the tool host's `web` namespace, the explorer service's `web_search` and `web_fetch` | `web.read` |
   | `documents.file` | `artifact` | the tool host's `artifact` namespace, the artifact service's own entries of its harness tools (the artifact service's `docs/api.md`) | `documents.file` |
 
+- **One of them is handed at home as well:** the tool host's `web` namespace carries entries the explorer server
+  does not, so a supervisor keeping `web.pages` holds that namespace and the `web.read` capability beside the
+  explorer server where its program runs at home, reaches those entries with `bmo use`, and is shown none of them by
+  name, the server showing its own (`docs/supervisors.md`, 「What each capability stands for」). The `agency` and
+  `artifact` namespaces stand on a node alone, where they stand in for servers that could not start there.
 - **The names stay the program's own:** the `agency` and `artifact` namespaces stand under the names the
   servers they replace stand under at home, and their entries keep the servers' tool names, so a supervisor calls
   `file_item` or `artifact_publish` by the same name wherever its program stands.
