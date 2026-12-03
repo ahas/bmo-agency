@@ -15612,6 +15612,13 @@
               "null"
             ]
           },
+          "runName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The run whose program launched it, which is how a consumer ties the task to the job it belongs to."
+          },
           "launchedAt": {
             "type": "integer",
             "format": "int64"
@@ -15627,6 +15634,7 @@
           "command",
           "roomId",
           "agentName",
+          "runName",
           "launchedAt",
           "status"
         ],
@@ -18637,6 +18645,17 @@
             ],
             "description": "What the item waits on, as whoever ordered it wrote it; none where it waits on nothing. Its words are the\norderer's, carried as the item holds them."
           },
+          "jobWaiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the job of it under way waits on; none where it waits on nothing, or where the answer gives no facts of\nit (docs/api.md, 「item states」)."
+          },
           "heldBy": {
             "type": [
               "string",
@@ -18665,6 +18684,7 @@
           "commit",
           "waitingCommits",
           "wait",
+          "jobWaiting",
           "heldBy",
           "at"
         ],
@@ -18763,6 +18783,141 @@
           "come"
         ],
         "description": "WaitPart: one part of what an item was set to wait on, as it was written. `kind` is the form its words are\nwritten in — `item-end`, `item-deploy`, `seat`, `moment`, or `unknown` for words naming nothing agency can\ntell whether has come — and the value of that form stands under the key it names: `item` for an item's number,\n`seat` for a seat's name, `at` for a moment in epoch milliseconds. `raw` is the part as the label holds it.\n`come` says whether that thing has come by the moment the read was made; it is null where the read could not\ntell, where the form is unknown, or where the seat whose own ask wrote the wait could not be read\n(docs/api.md, 「item states」)."
+      },
+      "JobWaiting": {
+        "type": "object",
+        "properties": {
+          "for": {
+            "type": "string"
+          },
+          "since": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "epoch milliseconds."
+          },
+          "resting": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "seat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkout": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "question": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "parked": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "waits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobWait"
+            }
+          }
+        },
+        "required": [
+          "for",
+          "since",
+          "resting",
+          "seat",
+          "checkout",
+          "service",
+          "question",
+          "parked",
+          "waits"
+        ],
+        "description": "JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,\n「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,\n`road`, `card`, `supply`, `work-order` or `checkout`. `since` is the epoch milliseconds the wait began, where\nthis server reads one. The kind's own value stands under the key that names the thing it names and under no\nother: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card\nservice. `resting` tells a round resting on its own background work (`true`) from a turn holding its commands\nopen (`false`), and `waits` names each thing it stands on."
+      },
+      "JobWait": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds."
+          },
+          "lastWroteAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "epoch milliseconds."
+          },
+          "passed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "description",
+          "command",
+          "since",
+          "lastWroteAt",
+          "passed",
+          "failed"
+        ],
+        "description": "JobWait: one thing a job under way stands on, as the record of the program that made it says: its `id` and\n`kind` (a shell, a subagent, or whatever else the program named it), the `description` its program gave it,\nthe `command` it runs, its own `since`, and, where the run says them, how far it has come (`passed`,\n`failed`) and when its log last grew (`last_wrote_at`). A runner that prints no counts is no run with nothing\nfailing, so the counts stay null."
       },
       "Job": {
         "type": "object",
@@ -18889,7 +19044,19 @@
               "string",
               "null"
             ],
-            "description": "Why the job waits, where no provider of its order can answer now; none whenever a turn is out.",
+            "description": "Why the job waits, where no provider of its order can answer now; none whenever a turn is out. Its words are\nthe job's own sentence, for its log and its notices: what a consumer words a wait from is `jobWaiting`.",
+            "default": null
+          },
+          "jobWaiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the job waits on, as one kind and its facts; none where it waits on nothing, or where the answer holds\nno facts of the wait (docs/api.md, 「assignments and jobs」).",
             "default": null
           },
           "endCause": {
@@ -18951,6 +19118,7 @@
           "instruction",
           "roads",
           "heldFor",
+          "jobWaiting",
           "endCause",
           "chosenBy",
           "review",

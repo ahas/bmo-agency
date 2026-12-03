@@ -352,6 +352,11 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
     format!("it waits for the agent {on_claude} of the worker role"),
     "{held}"
   );
+  // The same wait as a kind and its facts: the sentence is for the job's log and its notices, and a consumer
+  // words the wait off this (docs/api.md, 「assignments and jobs」).
+  assert_eq!(held["jobWaiting"]["for"], "seat", "{held}");
+  assert_eq!(held["jobWaiting"]["seat"], on_claude, "{held}");
+  assert!(held["jobWaiting"]["since"].is_number(), "the hold marked its own moment: {held}");
 
   // The agents are free again: the job is let in, its hold is let go, and its turn, with no herdr to stand
   // it in, fails: the job ends saying why, in its report and in its log.
@@ -377,6 +382,7 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   assert_eq!(ended["outcome"], "failed", "{ended}");
   assert!(!ended["report"].as_str().unwrap_or_default().is_empty(), "{ended}");
   assert_eq!(ended["heldFor"], Value::Null, "{ended}");
+  assert_eq!(ended["jobWaiting"], Value::Null, "a job whose turn went out waits on nothing: {ended}");
   assert_eq!(
     scratch
       .count(

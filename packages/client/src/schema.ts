@@ -3977,6 +3977,8 @@ export interface components {
             /** Format: int64 */
             roomId: number | null;
             agentName: string | null;
+            /** @description The run whose program launched it, which is how a consumer ties the task to the job it belongs to. */
+            runName: string | null;
             /** Format: int64 */
             launchedAt: number;
             status: string;
@@ -5138,6 +5140,11 @@ export interface components {
              *     orderer's, carried as the item holds them.
              */
             wait: components["schemas"]["Wait"] | null;
+            /**
+             * @description What the job of it under way waits on; none where it waits on nothing, or where the answer gives no facts of
+             *     it (docs/api.md, 「item states」).
+             */
+            jobWaiting: components["schemas"]["JobWaiting"] | null;
             /** @description The caller holding the item, as the job service names it. */
             heldBy: string | null;
             /**
@@ -5185,6 +5192,58 @@ export interface components {
             at: number | null;
             raw: string;
             come: boolean | null;
+        };
+        /**
+         * @description JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,
+         *     「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,
+         *     `road`, `card`, `supply`, `work-order` or `checkout`. `since` is the epoch milliseconds the wait began, where
+         *     this server reads one. The kind's own value stands under the key that names the thing it names and under no
+         *     other: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card
+         *     service. `resting` tells a round resting on its own background work (`true`) from a turn holding its commands
+         *     open (`false`), and `waits` names each thing it stands on.
+         */
+        JobWaiting: {
+            for: string;
+            /**
+             * Format: int64
+             * @description epoch milliseconds.
+             */
+            since: number | null;
+            resting: boolean | null;
+            seat: string | null;
+            checkout: string | null;
+            service: string | null;
+            /** Format: int64 */
+            question: number | null;
+            parked: boolean | null;
+            waits: components["schemas"]["JobWait"][];
+        };
+        /**
+         * @description JobWait: one thing a job under way stands on, as the record of the program that made it says: its `id` and
+         *     `kind` (a shell, a subagent, or whatever else the program named it), the `description` its program gave it,
+         *     the `command` it runs, its own `since`, and, where the run says them, how far it has come (`passed`,
+         *     `failed`) and when its log last grew (`last_wrote_at`). A runner that prints no counts is no run with nothing
+         *     failing, so the counts stay null.
+         */
+        JobWait: {
+            id: string | null;
+            kind: string;
+            description: string | null;
+            command: string | null;
+            /**
+             * Format: int64
+             * @description epoch milliseconds.
+             */
+            since: number;
+            /**
+             * Format: int64
+             * @description epoch milliseconds.
+             */
+            lastWroteAt: number | null;
+            /** Format: int64 */
+            passed: number | null;
+            /** Format: int64 */
+            failed: number | null;
         };
         /** @description Job: itemId and leaseId are the harness's references, kept as given: the harness renews the lease, and reports and closes the item in the job service from report and outcome. */
         Job: {
@@ -5243,10 +5302,17 @@ export interface components {
              */
             roads: components["schemas"]["JobRoad"][];
             /**
-             * @description Why the job waits, where no provider of its order can answer now; none whenever a turn is out.
+             * @description Why the job waits, where no provider of its order can answer now; none whenever a turn is out. Its words are
+             *     the job's own sentence, for its log and its notices: what a consumer words a wait from is `jobWaiting`.
              * @default null
              */
             heldFor: string | null;
+            /**
+             * @description What the job waits on, as one kind and its facts; none where it waits on nothing, or where the answer holds
+             *     no facts of the wait (docs/api.md, 「assignments and jobs」).
+             * @default null
+             */
+            jobWaiting: components["schemas"]["JobWaiting"] | null;
             /**
              * @description Why its turn last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or
              *     `loop` for a job stopped for its loop; none where its turns ended as they should.

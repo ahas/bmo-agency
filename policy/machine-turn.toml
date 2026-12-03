@@ -1,4 +1,13 @@
 # Which jobs stand in the machine's turn (docs/role-agents.md, 「When an agent is busy」): how often the runs
-# resting on their background work and the runs in a shell command of their turn are read, and how often the
-# standing jobs are read again against the items that carry a record of closes.
+# resting on their background work and the runs in a shell command of their turn are read, how often the
+# standing jobs are read again against the items that carry a record of closes, and from when a shell command
+# of a turn counts as a wait a person is told.
 read_seconds = 5
+
+# How long the shell commands a turn holds open must have been running before the wait they stand for is
+# answered (docs/api.md, 「item states」, 「assignments and jobs」). A command shorter than this is a step of the
+# work going on, not a wait: the row says work, not waiting. It counts from the moment the oldest open command
+# was made, which the turn's own record says, so a server restart reads the same moment again. The bound is the
+# wait's own and not the call clock's `min_seconds`: that one is when a clock starts watching a call, this one
+# is when a wait is worth telling, and the two move apart as the lab's runners change.
+command_wait_seconds = 180

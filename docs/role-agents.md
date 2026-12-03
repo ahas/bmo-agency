@@ -395,7 +395,16 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   of them that fails marks no job merged. Each job's mark is kept on its row until the next reading, and every
   turn of a mark is told in one line of the service's log, naming the job, its item, its run and the part of
   the reading that holds it, so the journal alone answers why an agent stood free or busy at a moment. A job
-  no reading names is at work, and a job that is not running is never marked.
+  no reading names is at work, and a job that is not running is never marked. Every turn of a mark is
+  published as that job's own change (`job.changed`), so a screen follows the wait with no reload of its own.
+- **The same reading keeps what each wait is made of.** Beside which part holds a run, it keeps the commands a
+  turn holds open, each with the moment its call was made and the words its program gave it for what it is,
+  what the rest's watch last read of each background command's log, and the question a call was seen standing
+  on. A read of where an item stands, or of the job itself, is worded from those facts as one kind and its own
+  values and never out of a sentence (`docs/api.md`, 「assignments and jobs」, 「item states」). A command younger
+  than `command_wait_seconds` (`policy/machine-turn.toml`) is told as the work going on rather than as a wait,
+  though all the while it holds the seat its turn holds. What a place standing on another machine runs is out
+  of this reading, and such a wait is told as holding no facts rather than as holding no wait.
 - **A seat freed by a job that waits is told with that job.** Free for one more job it is, and no idle agent:
   wherever the queue tells the seat, the telling names the job of its own that waits, its item and which part of
   the machine's turn holds it (`docs/agent-control.md`, 「When an agent is idle with a job of its own resting」).

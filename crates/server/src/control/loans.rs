@@ -11,6 +11,7 @@ use store::{all, one, run};
 
 use super::Refused;
 use super::work::{called_off, hold, hold_job, noted_line};
+use crate::job_waits::{self, Hold};
 use crate::places::Ground;
 use crate::places::loan_branch;
 use crate::queue::holds::{JOB_HOLDER, is_free, release_ended};
@@ -481,7 +482,7 @@ pub async fn lend_job(ground: &Ground, id: i64) -> Result<Option<Vec<Lent>>, Str
 
       let why = format!("it waits for a free checkout of {waits_on} to be lent");
 
-      hold_job(ground, id, Some(&why), true).await;
+      hold_job(ground, id, Some(Hold::naming(job_waits::CHECKOUT, waits_on.clone(), why)), true).await;
       noted_line(ground, id, &format!("Waiting for a free checkout of {waits_on}")).await;
     }
 

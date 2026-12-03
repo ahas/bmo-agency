@@ -15,6 +15,7 @@ use agency_server::config::Config;
 use agency_server::control::work::hold_job;
 use agency_server::job_end::delivered;
 use agency_server::job_review::reported;
+use agency_server::job_waits::{self, Hold};
 use agency_server::outbox::{Keep, Notice, owe, owed, restarted};
 use agency_server::places::Ground;
 use agency_server::queue::settings;
@@ -370,9 +371,15 @@ async fn a_job_s_wait_cut_off_by_a_restart_before_its_row_is_told_once_the_next_
   let telling = {
     let ground = ground.clone();
 
-    tokio::spawn(
-      async move { hold_job(&ground, 21, Some("no provider of the order has quota"), true).await },
-    )
+    tokio::spawn(async move {
+      hold_job(
+        &ground,
+        21,
+        Some(Hold::bare(job_waits::ROAD, "no provider of the order has quota")),
+        true,
+      )
+      .await
+    })
   };
 
   stopped_mid_call(&jobs, telling).await;

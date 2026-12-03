@@ -716,7 +716,17 @@ impl WaitTold<'_> {
     }));
 
     if let Some(job) = self.job {
-      crate::control::work::hold_job(self.ground, job, Some(&wait.sentence()), first).await;
+      crate::control::work::hold_job(
+        self.ground,
+        job,
+        Some(crate::job_waits::Hold::naming(
+          crate::job_waits::CARD,
+          wait.service.clone(),
+          wait.sentence(),
+        )),
+        first,
+      )
+      .await;
     }
   }
 

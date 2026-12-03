@@ -180,6 +180,7 @@ pub fn value(row: &sea_orm::QueryResult) -> Result<Value, sea_orm::DbErr> {
     "rejections": row.try_get::<i64>("", "rejections")?,
     "question": row.try_get::<Option<i64>>("", "review_question")?,
     "parked": row.try_get::<bool>("", "review_parked")?,
+    "waits": row.try_get::<Option<String>>("", "review_waits")?,
   }))
 }
 
@@ -913,7 +914,13 @@ async fn work_order(ground: &Ground, service: &JobService, id: i64, item: i64, a
         if !held {
           let wait = fill_marks(&JOB_REVIEW.work_order_wait, &[("item", &item.to_string()), ("why", &why)]);
 
-          crate::control::work::hold_job(ground, id, Some(&wait), true).await;
+          crate::control::work::hold_job(
+            ground,
+            id,
+            Some(crate::job_waits::Hold::bare(crate::job_waits::WORK_ORDER, wait)),
+            true,
+          )
+          .await;
           held = true;
         }
 
