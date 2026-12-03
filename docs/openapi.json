@@ -18384,13 +18384,66 @@
               "string",
               "null"
             ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitPart"
+            }
           }
         },
         "required": [
           "named",
-          "reason"
+          "reason",
+          "parts"
         ],
-        "description": "Wait: what an item waits on, as the item itself carries it. `named` is the thing a `wait` answer named, and\n`reason` the words the orderer or the supervisor left for why it waits; each is null where none was written,\nand both are the orderer's own words, which agency carries unchanged."
+        "description": "Wait: what an item waits on, as the item itself carries it. `named` is the thing a `wait` answer named, and\n`reason` the words the orderer or the supervisor left for why it waits; each is null where none was written,\nand both are the orderer's own words, which agency carries unchanged. `parts` is the same named thing read\npart by part, in the order it was written — empty where nothing was named. A consumer words the wait of these\nparts and never reads `named` itself."
+      },
+      "WaitPart": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "item": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "seat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "come": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "item",
+          "seat",
+          "at",
+          "raw",
+          "come"
+        ],
+        "description": "WaitPart: one part of what an item was set to wait on, as it was written. `kind` is the form its words are\nwritten in — `item-end`, `item-deploy`, `seat`, `moment`, or `unknown` for words naming nothing agency can\ntell whether has come — and the value of that form stands under the key it names: `item` for an item's number,\n`seat` for a seat's name, `at` for a moment in epoch milliseconds. `raw` is the part as the label holds it.\n`come` says whether that thing has come by the moment the read was made; it is null where the read could not\ntell, where the form is unknown, or where the seat whose own ask wrote the wait could not be read\n(docs/api.md, 「item states」)."
       },
       "Job": {
         "type": "object",

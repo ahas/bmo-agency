@@ -20,6 +20,7 @@ use store::all;
 
 use crate::places::Ground;
 use crate::queue::orderer::JobService;
+use crate::queue::take::{self, Named};
 use crate::watches::closes::{self, Close};
 use crate::watches::deploy_failures::{Judgement, judged};
 use crate::watches::machine_turn::{deploy_root, held_by, local_checkouts, read_json};
@@ -87,6 +88,10 @@ pub const CODES: [&str; 18] = [
 /// 「The places」).
 const PROGRESS: &str = "deploy-progress.json";
 
+/// How many items one call of the job service answers: the most its `limit` allows, so a group asked of it comes
+/// back whole.
+const PAGE: usize = 500;
+
 /// The job of an item under way, as agency's own row holds it.
 #[derive(Clone, Debug)]
 pub struct Job {
@@ -103,6 +108,14 @@ pub struct Job {
   pub held: bool,
 }
 
+/// What one read of a page holds in common: the checkouts its deployments are looked up in, where an item a wait
+/// names is read (every one the page names came in one call, or none did), and the moment the read was made.
+struct Page<'a> {
+  checkouts: &'a BTreeMap<String, PathBuf>,
+  named: Named<'a>,
+  at: i64,
+}
+
 /// What one read holds of one item before it is judged.
 #[derive(Clone, Debug)]
 pub struct Standing {
@@ -117,6 +130,9 @@ pub struct Standing {
   pub live_stage: Option<i64>,
   /// The repository whose deployment run carries one of the item's waiting commits, where one is under way.
   pub deploying: Option<String>,
+  /// What the item waits on, read of its two labels and of the things the one it named each are: null where it
+  /// waits on nothing.
+  pub wait: Value,
 }
 
 /// A standing holding nothing of an item, the jobs read as the store answers them. A read that could not reach the
@@ -129,6 +145,7 @@ impl Default for Standing {
       jobs_read: true,
       live_stage: None,
       deploying: None,
+      wait: Value::Null,
     }
   }
 }
@@ -154,21 +171,37 @@ fn row(item: i64, state: &str) -> Value {
 }
 
 /// What the item waits on, as whoever ordered it wrote it: the thing a `wait` answer named and the reason the
-/// orderer or the supervisor left under `waiting-why`. Both are the orderer's own words, carried as the item
-/// holds them and never agency's sentence, and an item waiting on nothing answers none. The consumer reads them
-/// here rather than the item's labels (docs/api.md, 「item states」).
-fn wait_of(member: &Value) -> Value {
-  let named = member["labels"][crate::queue::take::WAITING_FOR_LABEL]
-    .as_str()
-    .filter(|said| !said.trim().is_empty());
-  let reason = member["labels"][crate::watches::queue_idle::WAITING_WHY_LABEL]
-    .as_str()
-    .filter(|said| !said.trim().is_empty());
+/// orderer or the supervisor left under `waiting-why`, both the orderer's own words carried as the item holds
+/// them and never agency's sentence, beside that named thing read part by part — the form each part is written
+/// in, the value of that form, its own words, and whether it has come by the moment this read was made. An item
+/// waiting on nothing answers none. The consumer reads all of it here rather than of the item's labels, and
+/// words it as it likes (docs/api.md, 「item states」).
+async fn wait_of(db: &DatabaseConnection, page: &Page<'_>, item: i64, member: &Value) -> Value {
+  let said = |label: &str| member["labels"][label].as_str().filter(|word| !word.trim().is_empty());
+  let (named, reason) =
+    (said(take::WAITING_FOR_LABEL), said(crate::watches::queue_idle::WAITING_WHY_LABEL));
 
-  match (named, reason) {
-    (None, None) => Value::Null,
-    (named, reason) => json!({ "named": named, "reason": reason }),
+  if named.is_none() && reason.is_none() {
+    return Value::Null;
   }
+
+  // The wait was given when the item last changed, which is the moment a named item's own jobs are read from.
+  let parts = named.map(take::parts_of).unwrap_or_default();
+  let given = number(member, "changedAt").unwrap_or_default();
+  let comes = take::parts_come(db, &page.named, item, &parts, given, page.at).await;
+  let carried: Vec<Value> = parts
+    .iter()
+    .zip(comes)
+    .map(|(part, came)| {
+      let mut row = part.carried();
+
+      row["come"] = came.into();
+
+      row
+    })
+    .collect();
+
+  json!({ "named": named, "reason": reason, "parts": carried })
 }
 
 /// Where an item stands, in one code and the facts of that code. `carried` holds every item the read has of the
@@ -180,7 +213,7 @@ pub fn answer(item: i64, standing: &Standing, carried: &BTreeMap<i64, Value>) ->
   let (mut answer, at) = judge(item, member, standing, carried);
 
   answer["at"] = at.or(moved).into();
-  answer["wait"] = wait_of(member);
+  answer["wait"] = standing.wait.clone();
   answer
 }
 
@@ -420,10 +453,10 @@ pub async fn carried(
 }
 
 /// Where each of `items` stands, read as one answer (docs/api.md, 「item states」): the items from the job service,
-/// the jobs of them standing in agency's own store, the plan's live stage beside a job under way alone, and the
-/// deployment record of every repository with one of their commits waiting. An item the job service does not
-/// answer for stands as `unread`, and so does every item whose place a job of it would decide where the store did
-/// not answer the jobs at all.
+/// the jobs of them standing in agency's own store, the plan's live stage beside a job under way alone, the
+/// deployment record of every repository with one of their commits waiting, and every item their waits name read
+/// in one call for the whole page. An item the job service does not answer for stands as `unread`, and so does
+/// every item whose place a job of it would decide where the store did not answer the jobs at all.
 pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let read_at = crate::now_ms();
   let service = JobService::of(ground.vars());
@@ -432,13 +465,19 @@ pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let checkouts = local_checkouts(&ground.db).await;
   let jobs_read = under_way.is_some();
   let jobs = under_way.unwrap_or_default();
+  let named = named_items(service.as_ref(), &held).await;
+  let page = Page {
+    checkouts: &checkouts,
+    named: Named::Gathered(named.as_ref()),
+    at: read_at,
+  };
 
   // What each row still needs of its own goes on at once, so a page is answered in one round of these reads
   // rather than one per item.
   let standings = join_all(
     items
       .iter()
-      .map(|id| standing(ground, &checkouts, *id, held.get(id), jobs.get(id), jobs_read)),
+      .map(|id| standing(ground, &page, *id, held.get(id), jobs.get(id), jobs_read)),
   )
   .await;
   let rows: Vec<Value> = items
@@ -450,14 +489,60 @@ pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   json!({ "readAt": read_at, "items": rows })
 }
 
+/// The items the page's waits name, each read once, gathered in as few calls as the 500 items one call answers
+/// allows. None where the deployment names no job service, or where one of those calls failed: a wait then leaves
+/// every thing it named unknown rather than gone, which is not the same reading as none of them being there.
+/// Nothing is asked at all where no item of the page carries a `waiting-for` label, which is how a queue whose
+/// items wait on nothing is read.
+async fn named_items(
+  service: Option<&JobService>,
+  held: &BTreeMap<i64, Value>,
+) -> Option<BTreeMap<i64, Value>> {
+  let named: Vec<i64> = held
+    .values()
+    .filter_map(waiting_for)
+    .flat_map(|label| take::parts_of(label).into_iter().filter_map(|part| part.named_item()))
+    .collect::<BTreeSet<_>>()
+    .into_iter()
+    .collect();
+
+  if named.is_empty() {
+    return Some(BTreeMap::new());
+  }
+
+  let service = service?;
+  let mut gathered = BTreeMap::new();
+
+  for group in named.chunks(PAGE) {
+    match read_items(Some(service), group).await {
+      Ok(items) => gathered.extend(items),
+      Err(why) => {
+        eprintln!("item states: the items the waits named were not read: {why}");
+
+        return None;
+      }
+    }
+  }
+
+  Some(gathered)
+}
+
+/// What `member`'s `waiting-for` label holds, where it holds anything at all.
+fn waiting_for(member: &Value) -> Option<&str> {
+  member["labels"][take::WAITING_FOR_LABEL]
+    .as_str()
+    .filter(|said| !said.trim().is_empty())
+}
+
 /// What is read of one item beside what the job service and agency's own store have already answered: the plan's
-/// mark and the deployment carrying one of its commits. The plan's mark is read beside a job under way alone: it
-/// is only such a job's work that is told apart from work on the live system, and a page of the queue is mostly
-/// items with no job of theirs going. The deployment read looks at the commits of the item's record that wait,
-/// and answers nothing where none does.
+/// mark, the deployment carrying one of its commits, and what the item waits on. The plan's mark is read beside a
+/// job under way alone: it is only such a job's work that is told apart from work on the live system, and a page
+/// of the queue is mostly items with no job of theirs going. The deployment read looks at the commits of the item's
+/// record that wait, and answers nothing where none does. The wait is read of the item's two labels alone, so an
+/// item waiting on nothing costs no read at all.
 async fn standing(
   ground: &Ground,
-  checkouts: &BTreeMap<String, PathBuf>,
+  page: &Page<'_>,
   item: i64,
   member: Option<&Value>,
   job: Option<&Job>,
@@ -471,9 +556,13 @@ async fn standing(
     Some(member) => {
       let record = closes::of(member);
 
-      deploying(checkouts, &ground.roots.home, member, &record).await
+      deploying(page.checkouts, &ground.roots.home, member, &record).await
     }
     None => None,
+  };
+  let wait = match member {
+    Some(member) => wait_of(&ground.db, page, item, member).await,
+    None => Value::Null,
   };
 
   Standing {
@@ -482,6 +571,7 @@ async fn standing(
     jobs_read,
     live_stage,
     deploying,
+    wait,
   }
 }
 
@@ -532,14 +622,16 @@ fn carrier(member: &Value) -> Option<i64> {
   is_merged(member).then(|| number(member, "mergedInto")).flatten()
 }
 
-/// The items named, read at the job service in one call.
+/// The items named, read at the job service in one call. `items` holds no more than `PAGE` of them, so the answer
+/// leaves nothing asked for unread.
 async fn read_items(service: Option<&JobService>, items: &[i64]) -> Result<BTreeMap<i64, Value>, String> {
   let Some(service) = service else { return Ok(BTreeMap::new()) };
   let asked = items.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+  let limit = PAGE.to_string();
 
   Ok(
     service
-      .read("/items", &[("ids", &asked), ("limit", "500")])
+      .read("/items", &[("ids", &asked), ("limit", &limit)])
       .await?
       .as_object()
       .and_then(|answer| answer["items"].as_array().cloned())

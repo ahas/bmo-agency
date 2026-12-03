@@ -301,42 +301,45 @@ fn a_dropped_item_and_a_done_one_say_when_they_ended() {
 }
 
 #[test]
-fn an_item_set_to_wait_says_what_it_waits_on_and_why() {
-  let waiting = judged(
-    1,
-    read(item(
-      1,
-      "open",
-      json!({
-        "labels": { "waiting-for": "bmo-job, its close landed", "waiting-why": "the change before this one goes live" },
-      }),
-    )),
-    &[],
-  );
+fn the_row_carries_the_wait_the_read_made() {
+  // What an item waits on is read beside the item — of its two labels and of every thing the one it named is —
+  // and the row carries that reading whole, so a screen words a wait off one answer (docs/api.md,
+  // 「item states」).
+  let mut waiting = read(item(1, "open", json!({})));
 
+  waiting.wait = json!({
+    "named": "#4483, its close landed",
+    "reason": "the change before this one goes live",
+    "parts": [
+      { "kind": "item-end", "item": 4483, "raw": "#4483", "come": false },
+      { "kind": "unknown", "raw": "its close landed", "come": Value::Null },
+    ],
+  });
+
+  let row = judged(1, waiting, &[]);
+
+  assert_eq!(row["state"], "waiting");
   assert_eq!(
     (
-      waiting["state"].as_str(),
-      waiting["wait"]["named"].as_str(),
-      waiting["wait"]["reason"].as_str(),
+      row["wait"]["named"].as_str(),
+      row["wait"]["reason"].as_str(),
+      row["wait"]["parts"][0]["kind"].as_str(),
+      row["wait"]["parts"][0]["come"].as_bool(),
+      row["wait"]["parts"][1]["come"].clone(),
     ),
     (
-      Some("waiting"),
-      Some("bmo-job, its close landed"),
-      Some("the change before this one goes live")
+      Some("#4483, its close landed"),
+      Some("the change before this one goes live"),
+      Some("item-end"),
+      Some(false),
+      Value::Null
     ),
-    "the orderer's own words are carried unchanged, so a screen reads them here and not off the labels"
+    "the orderer's own words stand beside the parts read of them"
   );
 
-  // A wait named with no reason left says only the named thing, and an item set waiting on nothing says none.
-  let named = judged(1, read(item(1, "open", json!({ "labels": { "waiting-for": "#4483" } }))), &[]);
-  let plain = judged(1, read(item(1, "open", json!({}))), &[]);
-
-  assert_eq!(
-    (named["wait"]["named"].as_str(), named["wait"]["reason"].clone()),
-    (Some("#4483"), Value::Null)
-  );
-  assert_eq!(plain["wait"], Value::Null, "an item waiting on nothing carries no wait at all");
+  // An item waiting on nothing carries no wait at all, and so does one the read never reached.
+  assert_eq!(judged(1, read(item(1, "open", json!({}))), &[])["wait"], Value::Null);
+  assert_eq!(judged(1, Standing::default(), &[])["wait"], Value::Null, "an unread item says no wait");
 }
 
 #[test]
