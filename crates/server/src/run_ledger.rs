@@ -266,7 +266,7 @@ pub async fn close<C: ConnectionTrait>(db: &C, id: i64, closing: &Closing) -> Re
          "input_tokens" = $5, "output_tokens" = $6, "cache_read_tokens" = $7, "cache_write_tokens" = $8,
          "cost_micros" = $9,
          "tool_count" = (SELECT COUNT(*) FROM "agent_log" l
-                          WHERE l."agent" = "runs"."agent" AND l."run" = "runs"."work_unit" AND l."kind" = 'tool'
+                          WHERE l."run" = "runs"."work_unit" AND l."kind" = 'tool'
                             AND l."at" >= "runs"."started_at" AND l."at" <= $2)
        WHERE "id" = $1 AND "finished_at" IS NULL"#,
     vec![

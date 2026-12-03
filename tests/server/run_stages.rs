@@ -529,7 +529,8 @@ async fn a_closed_run_counts_the_tools_written_between_its_start_and_its_close()
          VALUES ('worker-w', 'job-95', 800,  'tool', 'before either turn'),
                 ('worker-w', 'job-95', 1_500, 'tool', 'first turn'),
                 ('worker-w', 'job-95', 2_500, 'tool', 'first turn'),
-                ('worker-w', 'job-95', 3_500, 'tool', 'second turn')"#,
+                ('seat-02', 'job-95', 3_500, 'tool', 'second turn, written under the seat that worked it'),
+                ('seat-02', 'job-96', 3_500, 'tool', 'another unit')"#,
       vec![],
     )
     .await;
@@ -545,7 +546,8 @@ async fn a_closed_run_counts_the_tools_written_between_its_start_and_its_close()
   assert_eq!(
     run_ledger::read(scratch.db(), turn_two).await.unwrap().unwrap().tools,
     Some(1),
-    "the second turn's run counts its own lines alone"
+    "the second turn's run counts its unit's line written in its span, whoever wrote it: a job's lines stand \
+     under the seat that worked, not under the name its run row carries, and lines of another unit count for nothing"
   );
 
   // Runs listed by name are what a consumer sums per stage: their tool counts and spans add to the job's
