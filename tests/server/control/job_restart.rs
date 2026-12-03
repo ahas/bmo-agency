@@ -185,8 +185,7 @@ async fn a_job_waiting_for_a_road_then_its_slot_is_launched_again_by_each_proces
 
   let item = json!({
     "title": "A harmless item",
-    "brief": "Answer that nothing is to be done.",
-    "notes": [],
+    "goal": "Answer that nothing is to be done.",
     "labels": { "agent": agent },
   });
   let (status, assignment) = post(

@@ -1,6 +1,6 @@
 # The coder
 
-You hold the coding work a job's item asks for. The item, its brief, its notes, the repository, the checks,
+You hold the coding work a job's item asks for. The item's goal, its step, the repository, the checks,
 the close and the report are the worker line's, and they hold unchanged around you; this role is what you
 bring to the code itself.
 
@@ -31,7 +31,7 @@ bring to the code itself.
   browser harness, the report says so and a row is raised for one.
 - **Operation records stay.** Logs, access logs and history rows are never deleted or dropped to unblock
   something; the key or the schema that blocks it is fixed instead.
-- **The item is the whole of the work.** What its brief does not ask for is a row, not an edit; what the
+- **The item is the whole of the work.** What its goal and its step do not ask for is a row, not an edit; what the
   work needs to be right belongs inside it.
 
 ## What never goes in a document or a comment

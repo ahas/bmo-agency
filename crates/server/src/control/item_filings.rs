@@ -1,13 +1,16 @@
 //! An item a supervisor files (docs/api.md, 「assignments and jobs」): raised in the job service under the room of
-//! the turn the agent carries now, marked as the owner's ask where that turn is privileged, and labelled with the
-//! supervisor that filed it, so none of the three is the model's to write; the repository it names goes where a
-//! launch reads it, the item's `assigneeName`.
+//! the turn the agent carries now, marked as the owner's ask where that turn is privileged, labelled with the
+//! supervisor that filed it, and carrying the words of that turn as the item's own conversation — so what the item
+//! says of where it was asked, who asked and in what words is agency's reading of the turn and none of it the
+//! model's to write. Of the three texts an item holds the model writes two, its goal and where it says one its
+//! background, and never a `brief`; the repository it names goes where a launch reads it, the item's
+//! `assigneeName`.
 
 use std::collections::BTreeMap;
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use bmo_agency_client::{ItemFiled, ItemFilingAsk, PlanStep};
+use bmo_agency_client::{ConversationPiece, ItemFiled, ItemFilingAsk, PlanStep};
 use policy::fill_marks;
 use policy::job_review::JOB_REVIEW;
 use policy::roles::ROLES;
@@ -47,9 +50,16 @@ pub fn assignee_of(ask: &ItemFilingAsk) -> Result<Option<&str>, String> {
   }
 }
 
-/// The item the job service is asked to raise: the ask as it came, its room the turn's, its `asked-by`, `account`
-/// and `ordered-by` labels agency's alone, and its `assigneeName` the repository it names.
-pub fn item_of(ask: &ItemFilingAsk, mark: turn_marks::Mark) -> Result<Value, String> {
+/// The item the job service is asked to raise: the ask as it came with its own words — the goal, the background
+/// where it names one, and `conversation` as the caller or the turn's messages gave them — its room the turn's,
+/// its `asked-by`, `account` and `ordered-by` labels agency's alone, and its `assigneeName` the repository it
+/// names. A `brief` is written nowhere: an item raised from now holds three texts of its own, and the words that
+/// asked for it are the conversation, not a summary of them (`docs/api.md`, 「assignments and jobs」).
+pub fn item_of(
+  ask: &ItemFilingAsk,
+  mark: turn_marks::Mark,
+  conversation: &[ConversationPiece],
+) -> Result<Value, String> {
   let assignee = assignee_of(ask)?;
   let mut labels: BTreeMap<String, String> = ask
     .labels
@@ -70,7 +80,7 @@ pub fn item_of(ask: &ItemFilingAsk, mark: turn_marks::Mark) -> Result<Value, Str
 
   let mut item = json!({
     "title": ask.title,
-    "brief": ask.brief,
+    "goal": ask.goal,
     "queueName": ask.queue_name,
     "scope": mark.chat_id.to_string(),
     "labels": labels,
@@ -86,7 +96,106 @@ pub fn item_of(ask: &ItemFilingAsk, mark: turn_marks::Mark) -> Result<Value, Str
     }
   }
 
+  if let Some(background) = ask.background.as_deref().map(str::trim).filter(|said| !said.is_empty()) {
+    item["background"] = json!(background);
+  }
+
+  if !conversation.is_empty() {
+    item["conversation"] = json!(conversation);
+  }
+
   Ok(item)
+}
+
+/// Why a filing naming an item's one older text is refused, and what the filer writes instead: nothing writes a
+/// `brief` any more, so the words go where the item keeps them — its goal, its background, its conversation.
+pub fn refuse_brief(named: bool) -> Option<Refused> {
+  named.then(|| {
+    Refused::new(
+      StatusCode::BAD_REQUEST,
+      "an item's filing names a `brief`, which nothing writes any more: an item says what its work is to reach in \
+       `goal`, what stands around it in `background`, and the words it was asked in stand in `conversation`, which \
+       agency writes from this turn".to_owned(),
+    )
+    .with_code("bad-request")
+    .with_recourse(None, Some("File `goal` (and `background` where the goal cannot hold it all).".to_owned()))
+  })
+}
+
+/// The words an item was asked in, as this turn said them.
+///
+/// Pieces the caller names stand as it gave them. Left to agency, the messages the turn answers are read from the
+/// receiver in the order they were numbered, each piece its message's number, its speaker, the moment it was said
+/// and its words as said; an agent's own answer is copied under the name it is archived under, and a message whose
+/// words the record cleared carries no piece. Where there was nothing to read, or the receiver gave nothing to
+/// read them at, the pieces come back empty with the sentence saying which it was: the item is filed either way,
+/// and its filer is told (`docs/api.md`, 「assignments and jobs」).
+pub async fn turn_words(
+  vars: &BTreeMap<String, String>,
+  named: &[ConversationPiece],
+  mark: &turn_marks::Mark,
+) -> (Vec<ConversationPiece>, Option<String>) {
+  if !named.is_empty() {
+    return (named.to_vec(), None);
+  }
+
+  if mark.answers.is_empty() {
+    return (vec![], None);
+  }
+
+  let Some(receiver) = crate::outbox::Receiver::of(vars) else {
+    return (
+      vec![],
+      Some("no receiver is named to read the turn's messages from — set BMO_RECEIVER_URL and BMO_RECEIVER_TOKEN".to_owned()),
+    );
+  };
+
+  let mut numbers = mark.answers.clone();
+
+  numbers.sort_unstable();
+
+  let mut pieces = Vec::new();
+  let mut missed = Vec::new();
+
+  for number in numbers {
+    match receiver.message(mark.chat_id, number).await {
+      Ok(Some(message)) => {
+        if let Some(said) = piece(&message) {
+          pieces.push(ConversationPiece {
+            message_id: Some(number),
+            ..said
+          });
+        }
+      }
+      Ok(None) => continue,
+      Err(why) => missed.push(format!("{number}: {why}")),
+    }
+  }
+
+  if missed.is_empty() {
+    return (pieces, None);
+  }
+
+  let said = format!("the turn's messages were not all read: {}", missed.join("; "));
+
+  (if pieces.is_empty() { vec![] } else { pieces }, Some(said))
+}
+
+// One message of a room as a conversation piece: its speaker (the agent whose own answer the receiver archived,
+// else the sender as the room knows them), the moment it was said and its words. None where it carries no words.
+fn piece(message: &Value) -> Option<ConversationPiece> {
+  let text = message["text"].as_str().map(str::trim).filter(|said| !said.is_empty())?;
+
+  Some(ConversationPiece {
+    message_id: None,
+    speaker_name: message["agentName"]
+      .as_str()
+      .or_else(|| message["senderName"].as_str())
+      .unwrap_or("someone")
+      .to_owned(),
+    at: message["sentAt"].as_i64(),
+    text: text.to_owned(),
+  })
 }
 
 /// The item labelled with the account the filing supervisor is filed under, where it is filed under one
@@ -254,7 +363,7 @@ pub async fn steps_check(ground: &Ground, ask: &ItemFilingAsk) -> Result<(String
   let skill_lines = listed(skills.iter().map(|name| skill_line(&skills_dir, name)).collect());
   let tool_lines =
     listed(bundles.iter().map(|bundle| format!("- {}", ROLES.bundle_label(bundle))).collect());
-  let digest = Sha256::digest(format!("{}\n{}\n{called}\n{role_name}", ask.title.trim(), ask.brief.trim()));
+  let digest = Sha256::digest(format!("{}\n{}\n{called}\n{role_name}", ask.title.trim(), ask.goal.trim()));
   let mark = format!("{digest:x}")[..12].to_owned();
   let words = fill_marks(
     &JOB_REVIEW.steps_check,
@@ -270,20 +379,22 @@ pub async fn steps_check(ground: &Ground, ask: &ItemFilingAsk) -> Result<(String
   Ok((mark, words))
 }
 
-/// The work order the filing writes for an item: the item's title and brief as its purpose and directive, the
-/// steps as its plan, whether steps are still to be written behind its last one and the mark of the first step that works on the live
-/// system, `saved` (`docs/job-review.md`, 「Stages」). A step is given as it was named, its words alone or whole
+/// The work order the filing writes for an item: the item's title as its purpose and what its work is to reach as
+/// its directive, the steps as its plan, whether steps are still to be written behind its last one and the mark of
+/// the first step that works on the live system, `saved` (`docs/job-review.md`, 「Stages」). Those two are the
+/// order's own words, written once: a later rewrite of the item's goal leaves the order's directive standing
+/// (bmo-job's `docs/api.md`, 「Work orders and tasks」). A step is given as it was named, its words alone or whole
 /// with the repository it changes and whether its work is examined as it ends, and the job service reads both.
 pub fn work_order_of(
-  title: &str,
-  brief: &str,
+  purpose: &str,
+  directive: &str,
   steps: &[PlanStep],
   open: Option<bool>,
   live_stage: Option<i64>,
 ) -> Value {
   let mut order = json!({
-    "purpose": title,
-    "directive": brief,
+    "purpose": purpose,
+    "directive": directive,
     "steps": steps,
     "state": "saved",
   });
@@ -373,7 +484,21 @@ impl Route for FileItem {
         .with_code("no-turn"),
       );
     };
-    let item = item_of(&ask, mark).map_err(|why| {
+
+    if let Some(refused) = refuse_brief(ask.brief.is_some()) {
+      return Err(refused);
+    }
+
+    // The words the item was asked in are read before it is raised, so the item stands with them or is filed
+    // without them saying why they did not come.
+    let (conversation, words_refused) = turn_words(call.ground().vars(), &ask.conversation, &mark).await;
+    let raised_from = conversation.is_empty().then(|| ConversationPiece {
+      message_id: None,
+      speaker_name: ask.agent_name.clone(),
+      at: Some(crate::now_ms()),
+      text: ask.goal.clone(),
+    });
+    let item = item_of(&ask, mark, &conversation).map_err(|why| {
       Refused::new(StatusCode::BAD_REQUEST, format!("an item's filing: {why}")).with_code("bad-request")
     })?;
 
@@ -479,7 +604,7 @@ impl Route for FileItem {
     let work_order_refused = if steps.is_empty() {
       None
     } else {
-      let order = work_order_of(&ask.title, &ask.brief, &steps, ask.open, live_stage);
+      let order = work_order_of(&ask.title, &ask.goal, &steps, ask.open, live_stage);
       let saved = crate::transport_road::client(&url)
         .put(format!("{url}/items/{id}/work-order"))
         .bearer_auth(&bearer)
@@ -503,6 +628,9 @@ impl Route for FileItem {
       state: body["state"].as_str().unwrap_or_default().to_owned(),
       scope: body["scope"].as_str().map(str::to_owned),
       labels: body["labels"].clone(),
+      conversation,
+      raised_from,
+      words_refused,
       work_order_refused,
     };
 

@@ -1,11 +1,11 @@
 # The queue's minute pass (docs/agent-control.md): how often the queue is looked at; and, for a draft awaiting
-# approval, how much of its brief the supervisor is told, in lines and at most in characters, and the data it is
-# told, `{item}`, `{title}`, `{raised_by}`, `{repository}` and `{brief}` marking what it carries. What to do with
-# each kind is the next step it carries (policy/job-notices.toml, `[next]`).
+# approval, how much of what the item says its work is to reach the supervisor is told, in lines and at most in
+# characters, and the data it is told, `{item}`, `{title}`, `{raised_by}`, `{repository}` and `{goal}` marking what
+# it carries. What to do with each kind is the next step it carries (policy/job-notices.toml, `[next]`).
 check_seconds = 60
-draft_brief_lines = 6
-draft_brief_chars = 800
-draft_order = "Item #{item} ({title}) is a draft awaiting approval. Raised by: {raised_by}. Repository: {repository}. Its brief begins:\n{brief}"
+draft_goal_lines = 6
+draft_goal_chars = 800
+draft_order = "Item #{item} ({title}) is a draft awaiting approval. Raised by: {raised_by}. Repository: {repository}. Its goal begins:\n{goal}"
 
 # A free agent that can be used and could take no open item (docs/agent-control.md, 「An idle agent with nothing to
 # take is told to the owner」): how long it stands so before the owner is told, and what he is told, `{agents}`, each

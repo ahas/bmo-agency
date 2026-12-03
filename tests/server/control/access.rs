@@ -622,10 +622,11 @@ async fn work_stands_only_on_a_repository_of_its_holder_s_side() {
     agency_server::turn_marks::Mark {
       chat_id: -8,
       privileged: true,
+      answers: Vec::new(),
     },
   );
 
-  let filing = |repository: &str| json!({ "agentName": "sup-eight", "title": "t", "brief": "b", "queueName": "todo", "repository": repository });
+  let filing = |repository: &str| json!({ "agentName": "sup-eight", "title": "t", "goal": "b", "queueName": "todo", "repository": repository });
   let (status, answer) =
     send(port, reqwest::Method::POST, "/item-filings", None, None, filing("repo-seven")).await;
 

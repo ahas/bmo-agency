@@ -383,7 +383,8 @@ pub struct Draft {
   pub parent: Option<i64>,
   /// The repository its work is in, its `assigneeName`.
   pub repository: Option<String>,
-  pub brief: String,
+  /// What the item says its work is to reach, its goal or the one text of an item raised before a goal was a field.
+  pub goal: String,
   /// The room it was asked in, where it names one itself.
   pub room: Option<i64>,
   /// The supervisor its `ordered-by` label names, where it names one: the voice its notice takes.
@@ -413,7 +414,7 @@ pub fn draft_of(item: &Value) -> Option<Draft> {
     raised_by: parent.map(|parent| format!("item #{parent}")).or(requester.map(str::to_owned)),
     parent,
     repository: item["assigneeName"].as_str().map(str::to_owned),
-    brief: item["brief"].as_str().unwrap_or_default().to_owned(),
+    goal: crate::item_words::goal(item).to_owned(),
     room: room_of(item),
     ordered_by: ordered_by_of(item),
   })
@@ -424,21 +425,21 @@ pub fn drafts_due<'a>(drafts: &'a [Draft], told: &BTreeSet<i64>) -> Vec<&'a Draf
   drafts.iter().filter(|draft| !told.contains(&draft.id)).collect()
 }
 
-/// The first lines of a brief the orderer is told, blank ones left out, cut at the policy's characters.
-pub fn brief_head(brief: &str) -> String {
-  let head = brief
+/// The first lines of what the item says its work is to reach, blank ones left out, cut at the policy's characters.
+pub fn goal_head(goal: &str) -> String {
+  let head = goal
     .lines()
     .map(str::trim_end)
     .filter(|line| !line.trim().is_empty())
-    .take(QUEUE_IDLE.draft_brief_lines)
+    .take(QUEUE_IDLE.draft_goal_lines)
     .collect::<Vec<_>>()
     .join("\n");
 
-  if head.chars().count() <= QUEUE_IDLE.draft_brief_chars {
+  if head.chars().count() <= QUEUE_IDLE.draft_goal_chars {
     return head;
   }
 
-  let mut cut: String = head.chars().take(QUEUE_IDLE.draft_brief_chars).collect();
+  let mut cut: String = head.chars().take(QUEUE_IDLE.draft_goal_chars).collect();
 
   cut.push('…');
   cut
@@ -447,7 +448,7 @@ pub fn brief_head(brief: &str) -> String {
 /// The instruction a draft awaiting approval is queued with for its orderer.
 pub fn approval_instruction(draft: &Draft, orderer: &Orderer) -> Value {
   let number = draft.id.to_string();
-  let brief = brief_head(&draft.brief);
+  let goal = goal_head(&draft.goal);
   let order = fill_marks(
     &QUEUE_IDLE.draft_order,
     &[
@@ -455,7 +456,7 @@ pub fn approval_instruction(draft: &Draft, orderer: &Orderer) -> Value {
       ("title", &draft.title),
       ("raised_by", draft.raised_by.as_deref().unwrap_or("no one named")),
       ("repository", draft.repository.as_deref().unwrap_or("none, host work")),
-      ("brief", if brief.is_empty() { "(no brief)" } else { &brief }),
+      ("goal", if goal.is_empty() { "(nothing said)" } else { &goal }),
     ],
   );
 

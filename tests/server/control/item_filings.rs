@@ -3,12 +3,15 @@
 //! names let go, the repository it names written as its `assigneeName`, where a launch reads it, and no item for an
 //! agent carrying no turn.
 
-use agency_server::control::item_filings::{item_of, live_stage_of, steps_check, work_order_of};
+use agency_server::control::item_filings::{
+  item_of, live_stage_of, refuse_brief, steps_check, turn_words, work_order_of,
+};
 use agency_server::mcp::tools;
 use agency_server::openapi::openapi;
 use agency_server::turn_marks::{self, Mark};
-use bmo_agency_client::{ItemFilingAsk, PlanStep, WrittenStep};
+use bmo_agency_client::{ConversationPiece, ItemFilingAsk, PlanStep, WrittenStep};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use crate::support::scratch::Scratch;
 use crate::support::standing;
@@ -17,7 +20,10 @@ fn ask(labels: &[(&str, &str)]) -> ItemFilingAsk {
   ItemFilingAsk {
     agent_name: "chat-agent".to_owned(),
     title: "Mend the guard".to_owned(),
-    brief: "The guard refuses a good command.".to_owned(),
+    goal: "The guard refuses a good command again, once.".to_owned(),
+    background: None,
+    conversation: vec![],
+    brief: None,
     queue_name: "todo".to_owned(),
     repository: None,
     priority: None,
@@ -38,7 +44,9 @@ fn the_owner_s_turn_stamps_his_ask_and_the_room_is_the_turn_s() {
     Mark {
       chat_id: -9_000_000_000_003,
       privileged: true,
+      answers: Vec::new(),
     },
+    &[],
   )
   .unwrap();
 
@@ -62,7 +70,9 @@ fn the_owner_s_turn_stamps_his_ask_and_the_room_is_the_turn_s() {
     Mark {
       chat_id: -5,
       privileged: false,
+      answers: Vec::new(),
     },
+    &[],
   )
   .unwrap();
 
@@ -73,6 +83,7 @@ fn the_owner_s_turn_stamps_his_ask_and_the_room_is_the_turn_s() {
 const TURN: Mark = Mark {
   chat_id: -5,
   privileged: false,
+  answers: Vec::new(),
 };
 
 #[test]
@@ -83,7 +94,7 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
     labels: [("series".to_owned(), "rustsec-2026-0101".to_owned())].into(),
     ..ask(&[])
   };
-  let item = item_of(&in_repository, TURN).unwrap();
+  let item = item_of(&in_repository, TURN, &[]).unwrap();
 
   assert_eq!(item["assigneeName"], "web", "{item}");
   assert_eq!(item["labels"], json!({ "series": "rustsec-2026-0101", "ordered-by": "chat-agent" }));
@@ -95,14 +106,14 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
     ..in_repository.clone()
   };
 
-  assert_eq!(item_of(&same, TURN).unwrap()["assigneeName"], "web");
+  assert_eq!(item_of(&same, TURN, &[]).unwrap()["assigneeName"], "web");
 
   // Host work names no repository, and its item no assignee.
   let host = ItemFilingAsk {
     assignee_name: None,
     ..ask(&[])
   };
-  let item = item_of(&host, TURN).unwrap();
+  let item = item_of(&host, TURN, &[]).unwrap();
 
   assert!(item.get("assigneeName").is_none(), "{item}");
 
@@ -111,7 +122,7 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
     assignee_name: Some("helper".to_owned()),
     ..in_repository
   };
-  let refused = item_of(&apart, TURN).unwrap_err();
+  let refused = item_of(&apart, TURN, &[]).unwrap_err();
 
   assert!(refused.contains("helper") && refused.contains("web"), "{refused}");
 }
@@ -138,17 +149,18 @@ fn a_turn_s_mark_stands_until_that_turn_ends_and_a_newer_one_stands_past_an_olde
   let mark = Mark {
     chat_id: 7,
     privileged: true,
+    answers: vec![41, 42],
   };
 
-  turn_marks::carrying("marked-agent", "run-1", mark);
-  assert_eq!(turn_marks::of("marked-agent"), Some(mark));
+  turn_marks::carrying("marked-agent", "run-1", mark.clone());
+  assert_eq!(turn_marks::of("marked-agent"), Some(mark.clone()));
 
   turn_marks::carrying(
     "marked-agent",
     "run-2",
     Mark {
       privileged: false,
-      ..mark
+      ..mark.clone()
     },
   );
   turn_marks::ended("marked-agent", "run-1");
@@ -156,7 +168,7 @@ fn a_turn_s_mark_stands_until_that_turn_ends_and_a_newer_one_stands_past_an_olde
     turn_marks::of("marked-agent"),
     Some(Mark {
       privileged: false,
-      ..mark
+      ..mark.clone()
     })
   );
 
@@ -324,7 +336,7 @@ async fn a_filing_naming_a_model_is_checked_against_its_candidates_and_refused_w
 fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
   use agency_server::control::item_filings::with_account;
 
-  let item = item_of(&ask(&[("lane", "repair")]), TURN).unwrap();
+  let item = item_of(&ask(&[("lane", "repair")]), TURN, &[]).unwrap();
 
   assert_eq!(
     with_account(item.clone(), Some(65))["labels"],
@@ -440,7 +452,7 @@ fn a_filing_says_no_mark_and_a_filing_sending_null_are_two_different_words() {
   let left_out: ItemFilingAsk = serde_json::from_value(json!({
     "agentName": "chat-agent",
     "title": "Mend the guard",
-    "brief": "The guard refuses a good command.",
+    "goal": "The guard refuses a good command again, once.",
     "queueName": "todo",
     "steps": plan(),
   }))
@@ -450,7 +462,7 @@ fn a_filing_says_no_mark_and_a_filing_sending_null_are_two_different_words() {
   let said_none: ItemFilingAsk = serde_json::from_value(json!({
     "agentName": "chat-agent",
     "title": "Mend the guard",
-    "brief": "The guard refuses a good command.",
+    "goal": "The guard refuses a good command again, once.",
     "queueName": "todo",
     "steps": plan(),
     "liveStage": null,
@@ -465,10 +477,192 @@ fn a_filing_says_no_mark_and_a_filing_sending_null_are_two_different_words() {
   let bare: ItemFilingAsk = serde_json::from_value(json!({
     "agentName": "chat-agent",
     "title": "Read the guard",
-    "brief": "Where does it refuse?",
+    "goal": "Where does the guard refuse?",
     "queueName": "todo",
   }))
   .expect("a filing of no plan read");
   assert_eq!(bare.live_stage, None);
   assert!(bare.steps.is_empty());
+}
+
+// ── the item's own words, and the words of the turn that asked for it ──────────────────────────────────────
+
+use axum::Router;
+use axum::extract::Path as Route;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::routing::get;
+use std::sync::{Arc, Mutex};
+use tokio::net::TcpListener;
+
+fn piece(number: i64, speaker: &str, said: &str) -> ConversationPiece {
+  ConversationPiece {
+    message_id: Some(number),
+    speaker_name: speaker.to_owned(),
+    at: Some(1_700_000_000_000 + number),
+    text: said.to_owned(),
+  }
+}
+
+fn marked(answers: &[i64]) -> Mark {
+  Mark {
+    chat_id: -7,
+    privileged: false,
+    answers: answers.to_vec(),
+  }
+}
+
+/// The receiver, holding the room's messages by their numbers; what it was asked for is kept.
+async fn receiver(held: Vec<(i64, Value)>) -> (BTreeMap<String, String>, Arc<Mutex<Vec<String>>>) {
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  let held = Arc::new(Mutex::new(held));
+  let asked = Arc::new(Mutex::new(Vec::new()));
+  let (served, heard) = (held.clone(), asked.clone());
+
+  let app = Router::new().route(
+    "/rooms/{room}/messages/{number}",
+    get(move |Route((room, number)): Route<(i64, i64)>| {
+      let served = served.clone();
+      let heard = heard.clone();
+
+      async move {
+        heard.lock().unwrap().push(format!("{room}/{number}"));
+
+        match served.lock().unwrap().iter().find(|(at, _)| *at == number).map(|(_, one)| one.clone()) {
+          Some(message) => axum::http::Response::builder()
+            .status(StatusCode::OK)
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(serde_json::to_string(&message).unwrap()))
+            .unwrap(),
+          None => StatusCode::NOT_FOUND.into_response(),
+        }
+      }
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  (
+    BTreeMap::from([
+      ("BMO_RECEIVER_URL".to_owned(), format!("http://127.0.0.1:{port}")),
+      ("BMO_RECEIVER_TOKEN".to_owned(), "secret".to_owned()),
+    ]),
+    asked,
+  )
+}
+
+fn message(number: i64, speaker: &str, said: &str) -> (i64, Value) {
+  (
+    number,
+    json!({ "id": number, "room": -7, "senderName": speaker, "sentAt": 1_700_000_000_000_i64 + number,
+            "text": said }),
+  )
+}
+
+/// An item says three things of itself, and agency writes only what the call names: an item with no background
+/// and no words of the room holds neither field, and nothing writes a `brief` at all.
+#[test]
+fn an_item_is_raised_with_the_words_it_named_and_no_brief() {
+  let with_words = ItemFilingAsk {
+    background: Some("  The guard stands before every launch.  ".to_owned()),
+    ..ask(&[])
+  };
+  let said = item_of(&with_words, TURN, &[piece(21, "tester", "mend the guard")]).unwrap();
+
+  assert_eq!(said["goal"], "The guard refuses a good command again, once.");
+  assert_eq!(said["background"], "The guard stands before every launch.", "trimmed as written");
+  assert_eq!(said["conversation"][0]["messageId"], 21);
+  assert_eq!(said["conversation"][0]["speakerName"], "tester");
+  assert_eq!(said["conversation"][0]["at"], 1_700_000_000_021_i64);
+  assert!(said.get("brief").is_none(), "nothing writes an item's one older text: {said}");
+
+  let bare = item_of(&ask(&[]), TURN, &[]).unwrap();
+
+  assert!(bare.get("background").is_none() && bare.get("conversation").is_none(), "{bare}");
+}
+
+#[test]
+fn a_filing_naming_an_item_s_one_older_text_is_refused_with_the_goal_named() {
+  let refused = refuse_brief(true).expect("a brief named is refused");
+
+  assert!(refused.error.contains("goal"), "{}", refused.error);
+  assert!(refused.error.contains("conversation"), "{}", refused.error);
+  assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+  assert_eq!(
+    refused.recourse.as_ref().and_then(|said| said.next.as_deref()).map(str::to_owned),
+    Some("File `goal` (and `background` where the goal cannot hold it all).".to_owned())
+  );
+  assert!(refuse_brief(false).is_none(), "a filing naming none is filed");
+}
+
+#[tokio::test]
+async fn the_turn_s_own_messages_are_copied_in_the_order_they_were_said() {
+  let (vars, asked) = receiver(vec![
+    message(21, "tester", "mend the guard, please"),
+    // An answer the receiver archived itself stands under the agent that said it.
+    (
+      22,
+      json!({ "id": 22, "room": -7, "senderName": "someone else", "agentName": "chat-agent",
+              "sentAt": 1_700_000_000_022_i64, "text": "filing it now" }),
+    ),
+    // A message whose words the record cleared carries no piece.
+    message(23, "tester", "   "),
+  ])
+  .await;
+  let ask = ask(&[]);
+
+  let (pieces, refused) = turn_words(&vars, &ask.conversation, &marked(&[23, 21, 22])).await;
+
+  assert_eq!(refused, None, "every message answered");
+  assert_eq!(
+    pieces,
+    vec![piece(21, "tester", "mend the guard, please"), piece(22, "chat-agent", "filing it now")]
+  );
+  assert_eq!(*asked.lock().unwrap(), ["-7/21", "-7/22", "-7/23"], "each read once, in order");
+}
+
+#[tokio::test]
+async fn words_that_came_to_be_read_are_the_caller_s_own_and_nothing_else_is_asked() {
+  let (vars, asked) = receiver(vec![message(21, "tester", "the room's own words")]).await;
+  let named = ItemFilingAsk {
+    conversation: vec![piece(0, "orderer", "a word handed outside the room")],
+    ..ask(&[])
+  };
+
+  let (pieces, refused) = turn_words(&vars, &named.conversation, &marked(&[21])).await;
+
+  assert_eq!(pieces, named.conversation, "what the caller named stands as it gave them");
+  assert_eq!(refused, None);
+  assert!(asked.lock().unwrap().is_empty(), "nothing was read beside what was named");
+}
+
+#[tokio::test]
+async fn a_turn_with_nothing_to_answer_writes_no_words_and_says_nothing() {
+  let (vars, asked) = receiver(vec![]).await;
+  let ask = ask(&[]);
+
+  let (pieces, refused) = turn_words(&vars, &ask.conversation, &marked(&[])).await;
+
+  assert!(pieces.is_empty() && refused.is_none(), "{pieces:?} {refused:?}");
+  assert!(asked.lock().unwrap().is_empty(), "nothing to read, so nothing asked");
+}
+
+/// A filing is never held up by a reading that failed: the item goes without the words, and the filer is told
+/// which reading failed and what to do where the words matter.
+#[tokio::test]
+async fn words_that_cannot_be_read_are_said_and_the_filing_goes_on() {
+  let ask = ask(&[]);
+  let (pieces, refused) = turn_words(&BTreeMap::new(), &ask.conversation, &marked(&[21])).await;
+
+  assert!(pieces.is_empty(), "{pieces:?}");
+  let said = refused.expect("no receiver is named");
+
+  assert!(said.contains("BMO_RECEIVER_URL"), "{said}");
+
+  let (vars, _) = receiver(vec![]).await;
+  let (pieces, refused) = turn_words(&vars, &ask.conversation, &marked(&[404])).await;
+
+  assert!(pieces.is_empty(), "{pieces:?}");
+  assert_eq!(refused, None, "a message the room does not hold is no reading that failed");
 }

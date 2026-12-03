@@ -4165,6 +4165,61 @@
         }
       }
     },
+    "/item-rewrites": {
+      "post": {
+        "operationId": "createItemRewrites",
+        "tags": [
+          "assignments-and-jobs"
+        ],
+        "summary": "Put a further instruction on an item filed already: its background and goal rewritten, this turn's messages added to its conversation and the steps its work has not begun written again, in one save.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemRewritten"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoTurn"
+          },
+          "422": {
+            "$ref": "#/components/responses/NoItem"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-turn",
+          "no-item",
+          "conflict",
+          "steps-supervisor",
+          "upstream-failed"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemRewriteAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/item-states": {
       "get": {
         "operationId": "readItemStates",
@@ -17994,6 +18049,34 @@
           "labels": {
             "description": "The item's labels, each a string."
           },
+          "conversation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationPiece"
+            },
+            "description": "The words the item was asked in, as the filing wrote them: the pieces named, or the turn's own messages read\noff the receiver, in the order they were said. Empty where neither came.",
+            "default": []
+          },
+          "raisedFrom": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationPiece"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where `conversation` came back empty, the one piece the item was raised from: the filing itself, under the\nfiling supervisor's name at the moment of the filing. Null where any piece was written, and nothing of it\nstands in the item.",
+            "default": null
+          },
+          "wordsRefused": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sentence saying why the turn's messages could not be read; null where none was to be read or they all\ncame. The item is filed either way, with an empty conversation.",
+            "default": null
+          },
           "workOrderRefused": {
             "type": [
               "string",
@@ -18008,9 +18091,46 @@
           "state",
           "scope",
           "labels",
+          "conversation",
+          "raisedFrom",
+          "wordsRefused",
           "workOrderRefused"
         ],
         "description": "ItemFiled: the item as the job service raised it."
+      },
+      "ConversationPiece": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The message the piece was copied from, where the room numbered it."
+          },
+          "speakerName": {
+            "type": "string",
+            "description": "Who said it: the sender's own name, or the agent an answer stands under where the receiver archived it itself."
+          },
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Epoch milliseconds; the moment it was said."
+          },
+          "text": {
+            "type": "string",
+            "description": "What was said, as it was said, in the language the speaker used."
+          }
+        },
+        "required": [
+          "speakerName",
+          "text"
+        ],
+        "description": "One piece of an item's conversation: a word the item was asked in, with who said it and when. An item's own\nwords are three — this conversation, its background and its goal — and only the goal is ever handed to the work\n(bmo-job's `docs/api.md`, Items, 「Its three texts」)."
       },
       "ItemFilingAsk": {
         "type": "object",
@@ -18021,8 +18141,23 @@
           "title": {
             "type": "string"
           },
-          "brief": {
-            "type": "string"
+          "goal": {
+            "type": "string",
+            "description": "What the work is to reach, in the language the asker used."
+          },
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What stands around the work; left out, the item has no background."
+          },
+          "conversation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationPiece"
+            },
+            "description": "The words the item was asked in, in the order they were said; left out, the turn's own messages stand."
           },
           "queueName": {
             "type": "string"
@@ -18093,11 +18228,11 @@
         "required": [
           "agentName",
           "title",
-          "brief",
+          "goal",
           "queueName",
           "labels"
         ],
-        "description": "ItemFilingAsk: an item a supervisor files for the turn it carries now; the agent is the one its harness\nplugin was started for, and the item's room and whether the owner asked it are agency's to read."
+        "description": "ItemFilingAsk: an item a supervisor files for the turn it carries now; the agent is the one its harness\nplugin was started for, and the item's room, whose words asked for it and which messages the turn answers are\nagency's to read."
       },
       "PlanStep": {
         "anyOf": [
@@ -18213,6 +18348,131 @@
           "itemId"
         ],
         "description": "ItemPlanAsk: an item's steps that the work has not begun, written at a time that is not a verdict\n(docs/job-review.md, 「Stages」); the agent is the one its harness plugin was started for, and only a caller the\njob service's settings mark as supervising changes the plan of a leased item."
+      },
+      "ItemRewritten": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string",
+            "description": "What the work is to reach, as the save left it."
+          },
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What stands around the work; none where the item says nothing."
+          },
+          "conversation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationPiece"
+            },
+            "description": "The words the item was asked in, whole as it now holds them: what stood, and this instruction's pieces behind\nthem. The words a rewrite took out of the item stand in its history and are answered nowhere a job is launched\nfrom."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ItemPlanned",
+            "description": "The plan as the same save left it."
+          },
+          "runningWork": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the item stood leased before the save, `run-to-end`: the words reached the item and the work under way\nwas stopped by nothing."
+          },
+          "wordsRefused": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the turn's messages could not be read, why; null where they came or none was to be read."
+          },
+          "owes": {
+            "type": "string",
+            "description": "The judgements the save leaves to the orderer, said with the goal as it now stands."
+          }
+        },
+        "required": [
+          "item",
+          "title",
+          "goal",
+          "background",
+          "conversation",
+          "plan",
+          "owes"
+        ],
+        "description": "ItemRewritten: an item's further instruction as its one save left the item, and the judgement the orderer owes\nit before it moves anything else (docs/api.md, 「assignments and jobs」)."
+      },
+      "ItemRewriteAsk": {
+        "type": "object",
+        "properties": {
+          "agentName": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the work is to reach, rewritten; left out, the goal stands as it stood."
+          },
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What stands around the work, rewritten; left out, the background stands as it stood."
+          },
+          "conversation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationPiece"
+            },
+            "description": "The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand."
+          },
+          "steps": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlanStep"
+            },
+            "description": "The steps that follow the work, as a filing gives them; left out, the steps stand."
+          },
+          "open": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether steps are still to be written behind the plan's last one; left out, it stands as it stands."
+          },
+          "liveStage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The stage that first works on the live system, counted from 1, or null where no step does; left out, the mark\nstands as it stands."
+          }
+        },
+        "required": [
+          "agentName",
+          "itemId"
+        ],
+        "description": "ItemRewriteAsk: a further instruction put on an item filed already (docs/api.md, 「assignments and jobs」) —\nits own words rewritten, the words this instruction was said in added to its conversation, and the steps its\nwork has not begun written again, all in one save. The agent is the one its harness plugin was started for."
       },
       "ItemStates": {
         "type": "object",
@@ -20586,13 +20846,13 @@
           "title": {
             "type": "string"
           },
-          "brief": {
-            "type": "string"
+          "goal": {
+            "type": "string",
+            "description": "What the work is to reach: the item's goal, or the one text of an item raised before a goal was one of its\nfields."
           },
-          "workOrder": true,
-          "notes": {
-            "type": "array",
-            "items": true
+          "stage": {
+            "type": "string",
+            "description": "The stage the job works: the words of the plan's step it stands on, empty where the item holds no plan and\nits job runs on its goal alone."
           },
           "labels": {
             "type": "object",
@@ -20631,14 +20891,13 @@
         },
         "required": [
           "title",
-          "brief",
-          "workOrder",
-          "notes",
+          "goal",
+          "stage",
           "labels",
           "scope",
           "instruction"
         ],
-        "description": "JobItem: The item's content as the harness read it from the job service; the agency reads nothing there."
+        "description": "JobItem: the item as the harness read it from the job service: its name, what its work is to reach and the\nstage of the plan it stands on, with the labels, the room and the repository a launch reads. Of the words an\nitem holds of itself only the goal is handed: its conversation, its background and the rewrites a further\ninstruction left behind stand where the job service keeps them and reach no launch."
       },
       "Borrowing": {
         "type": "object",
@@ -27095,9 +27354,23 @@
             "type": "string",
             "description": "The item's name in the queue: a short line in the asker's language."
           },
-          "brief": {
+          "goal": {
             "type": "string",
-            "description": "The run's whole instruction, in English."
+            "description": "What the work is to reach, in the language the person who asked wrote in. It holds no step, no file name and\nno repository: what is to be done is said in `steps`."
+          },
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What stands around the work, where the goal cannot hold it all; left out, the item has no background."
+          },
+          "conversation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationPiece"
+            },
+            "description": "The words the item was asked in. Leave it out: agency writes the messages of the turn you call in, each with\nwho said it and when, as they were said. Name it only for words standing in no message of that turn."
           },
           "queueName": {
             "type": "string",
@@ -27171,11 +27444,71 @@
         },
         "required": [
           "title",
-          "brief",
+          "goal",
           "queueName",
           "labels"
         ],
         "description": "FileItem: an item to file as the supervisor asks it, everything but the agent its plugin was started for."
+      },
+      "ItemRewrite": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The item the instruction is put on."
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the work is to reach, in the language the person who asked wrote in. Left out, the goal stands."
+          },
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What stands around the work; left out, the background stands."
+          },
+          "conversation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationPiece"
+            },
+            "description": "The words this instruction was said in. Leave it out: agency adds the messages of the turn you call in, each\nwith who said it and when, as they were said."
+          },
+          "steps": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlanStep"
+            },
+            "description": "The steps that follow the work, in order, each as a filing gives them; left out, the steps stand."
+          },
+          "open": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether steps are still to be written behind the plan's last one; left out, it stands."
+          },
+          "liveStage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The number, over the whole plan, of the first step that can only be worked once the item's own change stands\ndeployed, or `null` to clear the mark; left out, the mark stands."
+          }
+        },
+        "required": [
+          "itemId"
+        ],
+        "description": "ItemRewrite: a further instruction to put on an item filed already, everything but the agent its plugin was\nstarted for. The words it names move the item's own texts; the plan it names stands behind the steps the work\nhas reached, which are out of every such write's reach."
       },
       "StopJob": {
         "type": "object",
@@ -28755,7 +29088,7 @@
   "x-tools": [
     {
       "name": "file_item",
-      "description": "File an item in the job service from this turn: an item the owner asked for opens at once, any other is a draft until it is approved.",
+      "description": "File an item in the job service from this turn, with this turn's own messages as the item's conversation: an item the owner asked for opens at once, any other is a draft until it is approved.",
       "input": {
         "$ref": "#/components/schemas/FileItem"
       },
@@ -28763,6 +29096,17 @@
         "$ref": "#/components/schemas/ItemFiled"
       },
       "route": "POST /item-filings"
+    },
+    {
+      "name": "rewrite_item",
+      "description": "Put a further instruction on an item filed already: rewrite its background and goal, add this turn's messages to its conversation, and write again the steps its work has not begun, in one save; answers what the item says now and the judgement its orderer owes itself.",
+      "input": {
+        "$ref": "#/components/schemas/ItemRewrite"
+      },
+      "output": {
+        "$ref": "#/components/schemas/ItemRewritten"
+      },
+      "route": "POST /item-rewrites"
     },
     {
       "name": "stop_job",

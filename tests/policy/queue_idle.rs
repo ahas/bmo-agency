@@ -21,8 +21,8 @@ fn the_queue_is_looked_at_each_minute_and_the_take_on_its_own_shorter_clock() {
 }
 
 #[test]
-fn an_ask_s_order_a_running_job_s_line_and_a_draft_s_carry_their_marks_and_a_bounded_brief() {
-  assert!(QUEUE_IDLE.draft_brief_lines > 0 && QUEUE_IDLE.draft_brief_chars > 0);
+fn an_ask_s_order_a_running_job_s_line_and_a_draft_s_carry_their_marks_and_a_bounded_goal() {
+  assert!(QUEUE_IDLE.draft_goal_lines > 0 && QUEUE_IDLE.draft_goal_chars > 0);
 
   for (order, marks) in [
     (
@@ -49,7 +49,7 @@ fn an_ask_s_order_a_running_job_s_line_and_a_draft_s_carry_their_marks_and_a_bou
     (&QUEUE_IDLE.ask_running_job, &["{job}", "{agent}", "{state}"][..]),
     (
       &QUEUE_IDLE.draft_order,
-      &["{item}", "{title}", "{raised_by}", "{repository}", "{brief}"][..],
+      &["{item}", "{title}", "{raised_by}", "{repository}", "{goal}"][..],
     ),
   ] {
     for mark in marks {

@@ -85,6 +85,7 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
     names,
     [
       "file_item",
+      "rewrite_item",
       "stop_job",
       "review_job",
       "plan_steps",
@@ -159,7 +160,7 @@ async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no
     let mut output = BufReader::new(child.stdout.take().expect("its standard output"));
     let run = json!({
       "assignmentId": 1, "itemId": 2, "leaseId": 3, "holderName": "another-supervisor",
-      "item": { "title": "t", "brief": "b", "workOrder": null, "notes": [], "labels": {}, "scope": null },
+      "item": { "title": "t", "goal": "b", "stage": "the first step", "labels": {}, "scope": null },
     });
 
     for request in [

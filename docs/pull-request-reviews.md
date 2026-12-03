@@ -51,7 +51,7 @@ repository, and a merge lets the item that waited on the pull request go on.
   GitHub no longer names (a fork since deleted) or whose association it does not say.
 - **Anybody else's pull request waits for the owner.** It is filed as a review item all the same, but in the
   approval lane (below), which the job service does not open by itself: the item stands a draft until the
-  owner approves it, and its brief tells the worker to review and check it and send what it found as a review
+  owner approves it, and its goal tells the worker to review and check it and send what it found as a review
   comment, never to merge it — the merge of a pull request from outside is the owner's own act.
 
 ## The review item
@@ -61,11 +61,11 @@ repository, and a merge lets the item that waited on the pull request go on.
   `assigneeName`, so only a job in that repository takes it and the idle agent's notice tells the supervisor once
   an agent could take it while one of the repository's checkouts is free (`docs/agent-control.md`, 「An idle agent is
   told to the orderers of the items it could take」): its title names the repository and the pull request's number and title, and its
-  brief is the review the job runs — hold the change to the base-library rule where the repository is a
+  goal is the review the job runs — hold the change to the base-library rule where the repository is a
   base library (the general case only, the base's own tests, nothing of one asker's), run the repository's
   checks on the pull request's branch, use bmo-review where it helps, then merge it or send it back with the
   reason as a review comment on the pull request, and tell the owner's room what became of it in one line.
-  A pull request that is not the owner's own (「Who opened it」) carries the approval brief instead: the same
+  A pull request that is not the owner's own (「Who opened it」) carries the approval goal instead: the same
   review and checks, what was found left as a review comment, no merge, and the owner's room told that the merge
   waits for the owner. The words stand in `policy/pull-requests.toml`.
 - **Its labels:** `pr`, the pull request's address, by which a second delivery or the fallback finds it filed

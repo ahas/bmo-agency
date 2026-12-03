@@ -3,7 +3,7 @@
   "additionalProperties": false,
   "required": [
     "title",
-    "brief",
+    "goal",
     "queueName"
   ],
   "properties": {
@@ -11,9 +11,52 @@
       "type": "string",
       "description": "The item's name in the queue: a short line in the asker's language."
     },
-    "brief": {
+    "goal": {
       "type": "string",
-      "description": "The run's whole instruction, in English."
+      "description": "What the work is to reach, in the language the person who asked wrote in. It holds no step, no file name and no repository: what is to be done is said in `steps`."
+    },
+    "background": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What stands around the work, where the goal cannot hold it all; left out, the item has no background."
+    },
+    "conversation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "speakerName",
+          "text"
+        ],
+        "properties": {
+          "messageId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The message the piece was copied from, where the room numbered it."
+          },
+          "speakerName": {
+            "type": "string",
+            "description": "Who said it."
+          },
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Epoch milliseconds; the moment it was said."
+          },
+          "text": {
+            "type": "string",
+            "description": "What was said, as it was said, in the language the speaker used."
+          }
+        }
+      },
+      "description": "The words the item was asked in. Leave it out: agency writes the messages of the turn you call in, each with who said it and when, as they were said. Name it only for words standing in no message of that turn."
     },
     "queueName": {
       "type": "string",

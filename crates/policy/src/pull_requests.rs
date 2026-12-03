@@ -21,9 +21,9 @@ pub struct PullRequests {
   /// unattended.
   pub trusted_authors: Vec<String>,
   pub title: String,
-  pub brief: String,
-  /// The brief of a pull request that is not the owner's own.
-  pub approval_brief: String,
+  pub goal: String,
+  /// What a pull request that is not the owner's own is to reach: reviewed, never merged.
+  pub approval_goal: String,
   pub pushed: String,
   pub merged: String,
   pub merged_elsewhere: String,

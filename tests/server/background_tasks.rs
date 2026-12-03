@@ -200,6 +200,7 @@ async fn a_program_s_end_is_refused_while_a_turn_is_carried() {
     turn_marks::Mark {
       chat_id: -500,
       privileged: false,
+      answers: Vec::new(),
     },
   );
   let marked = stop_task(data.path(), "asub", None).await;

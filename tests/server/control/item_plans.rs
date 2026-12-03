@@ -140,6 +140,7 @@ fn carrying(agent: &str, run: &str) {
     Mark {
       chat_id: -5,
       privileged: false,
+      answers: Vec::new(),
     },
   );
 }

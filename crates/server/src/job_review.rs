@@ -183,8 +183,10 @@ fn stands(stage: Option<i64>, stages: &[String]) -> String {
 }
 
 /// The head every word agency hands to a worker, an orderer or the owner opens with, made here and nowhere else:
-/// the item's number and title, and where the work stands in the plan (docs/job-review.md, 「The head every word
-/// opens with」). Where the item's title cannot be read the head names the number alone.
+/// the item's number and what its work is to reach, and where the work stands in the plan (docs/job-review.md,
+/// 「The head every word opens with」). The goal is said on the head's one line as it stands, and an item raised
+/// before a goal was a field is said with the one text it was written with. Where neither can be read the head
+/// names the number alone.
 pub async fn head(
   vars: &BTreeMap<String, String>,
   item: i64,
@@ -193,12 +195,16 @@ pub async fn head(
 ) -> String {
   let stands = stands(stage, stages);
 
-  match item_title(vars, item).await {
-    Some(title) if !title.trim().is_empty() => fill_marks(
+  match item_goal(vars, item).await {
+    Some(goal) => fill_marks(
       &JOB_REVIEW.turn_head,
-      &[("item", &item.to_string()), ("title", title.trim()), ("stage", stands.as_str())],
+      &[
+        ("item", &item.to_string()),
+        ("goal", &crate::item_words::one_line(&goal)),
+        ("stage", stands.as_str()),
+      ],
     ),
-    _ => fill_marks(
+    None => fill_marks(
       &JOB_REVIEW.turn_head_untitled,
       &[("item", &item.to_string()), ("stage", stands.as_str())],
     ),
@@ -223,16 +229,14 @@ fn under(head: String, words: String) -> String {
   format!("{head}\n\n{words}")
 }
 
-// The item's own title, as its record gives it; nothing where the record cannot be read.
-async fn item_title(vars: &BTreeMap<String, String>, item: i64) -> Option<String> {
+// What the item says its work is to reach, read from its record: its goal, or the one text of an item raised
+// before a goal was a field. Nothing where the record cannot be read, or says nothing at all.
+async fn item_goal(vars: &BTreeMap<String, String>, item: i64) -> Option<String> {
   let service = service_of(vars)?;
+  let body = call(&service, reqwest::Method::GET, &format!("/items/{item}"), None).await.ok()?;
+  let goal = crate::item_words::goal(&body);
 
-  call(&service, reqwest::Method::GET, &format!("/items/{item}"), None)
-    .await
-    .ok()?
-    .get("title")?
-    .as_str()
-    .map(str::to_owned)
+  (!goal.is_empty()).then(|| goal.to_owned())
 }
 
 fn step_of(standing: &Standing, stage: i64) -> &str {
@@ -1117,8 +1121,8 @@ async fn orderer_of(
 
 /// The language a job's run writes its results for a person in, as the order to its orderer names it, read off
 /// the road its last turn answered on (docs/job-review.md, 「The checks」): on a registration that names the
-/// languages it writes, the brief's where it is one of them and English otherwise; on every other road, or where
-/// the registry cannot be read, the brief's.
+/// languages it writes, the goal's where it is one of them and English otherwise; on every other road, or where
+/// the registry cannot be read, the goal's.
 pub async fn result_language(db: &DatabaseConnection, road: Option<&Resumed>) -> String {
   let held = match road {
     Some(road) if road.provider == crate::control::registry::PROVIDER => {
@@ -1136,7 +1140,7 @@ pub async fn result_language(db: &DatabaseConnection, road: Option<&Resumed>) ->
       &JOB_REVIEW.result_language_listed,
       &[("model", &held.name), ("languages", &crate::text::listed(&held.languages))],
     ),
-    None => JOB_REVIEW.result_language_brief.clone(),
+    None => JOB_REVIEW.result_language_goal.clone(),
   }
 }
 

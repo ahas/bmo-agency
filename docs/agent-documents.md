@@ -209,17 +209,18 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **A result written for a person is written in the language of the person who asked,** whichever
   agent writes it: a job's report and the account it closes its item with, a document it files for the
   archive, a measurement report, a research write-up. The person who asked is the item's requester, else
-  its room; the item's brief names that language, and a search's result is in the language its question
+  its room; the item's goal names that language, and a search's result is in the language its question
   is asked in. Numbers, tables, code, commands, paths, identifiers, sources and
   quoted words stand as they are, and a repository's own documents, its commits and everything pushed
   with them stay English. A run of the worker line on a registration that names the languages it writes
-  is the exception: where its brief names a language outside them, it writes its results in English, and
+  is the exception: where its goal names a language outside them, it writes its results in English, and
   the person reads them through a translation (`docs/worker-language.md`, 「A model that writes only some
   languages」).
 - **Everything else is English:** a worker's reasoning, its notes and the questions it puts to the
   owner, a gate's verdict, a subagent's prompt and report, the logs; so does the supervisor wherever no
-  person in a room reads it — an item's brief and notes, a work order, a memory, a handoff note — words
-  quoted from people kept as they said them. The exceptions are the agents whose product is text a person
+  person in a room reads it — an item's steps and notes, a work order, a memory, a handoff note — words
+  quoted from people kept as they said them. An item's goal, its background and the words it was asked in are the
+  asker's own and stand in the language they were asked in. The exceptions are the agents whose product is text a person
   reads in a language of its own: a translation, a line for the voice, the news page.
 - **No document fixes the language the supervisor answers in.** It answers each person in the language it
   knows for that person — what the brain holds of them, their country and the language they usually speak, and

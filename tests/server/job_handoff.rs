@@ -239,7 +239,7 @@ async fn a_stopped_job_s_answer_is_noted_as_its_handoff_and_the_item_s_next_job_
     reqwest::Method::POST,
     "/assignments",
     Some(json!({ "itemId": 42, "holderName": "harness", "assigneeName": "helper",
-                 "item": { "title": "item 42", "brief": "Carry on.", "notes": [] } })),
+                 "item": { "title": "item 42", "goal": "Carry on." } })),
   )
   .await;
 
@@ -254,7 +254,7 @@ async fn a_stopped_job_s_answer_is_noted_as_its_handoff_and_the_item_s_next_job_
       "itemId": 42,
       "leaseId": 1,
       "holderName": "harness",
-      "item": { "title": "item 42", "brief": "Carry on.", "notes": notes, "labels": { "agent": "worker-01" } },
+      "item": { "title": "item 42", "goal": "Carry on.", "labels": { "agent": "worker-01" } },
     })),
   )
   .await;
@@ -414,7 +414,7 @@ async fn a_stopped_job_s_relaunch_sends_its_first_turn_on_the_handoff_the_stoppe
     reqwest::Method::POST,
     "/assignments",
     Some(json!({ "itemId": 110, "holderName": "harness", "assigneeName": "helper",
-                 "item": { "title": "item 110", "brief": "Carry on.", "notes": [] } })),
+                 "item": { "title": "item 110", "goal": "Carry on." } })),
   )
   .await;
 
@@ -425,7 +425,7 @@ async fn a_stopped_job_s_relaunch_sends_its_first_turn_on_the_handoff_the_stoppe
     reqwest::Method::POST,
     "/jobs",
     Some(json!({ "assignmentId": assignment["id"], "itemId": 110, "leaseId": 1, "holderName": "harness",
-                 "item": { "title": "item 110", "brief": "Carry on.", "notes": [], "labels": { "agent": "worker-01" } } })),
+                 "item": { "title": "item 110", "goal": "Carry on.", "labels": { "agent": "worker-01" } } })),
   )
   .await;
 

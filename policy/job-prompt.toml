@@ -11,11 +11,12 @@ item = "This job works on item #{item}: name it as `{item}` wherever a verb asks
 scratch = "items"
 item_database = "bmo_item_"
 
-# How much of its item's notes a job's prompt carries (docs/api.md, 「assignments and jobs」): the newest notes
-# that fit these bytes, and the line saying how many older ones were left out, with `{n}` their count.
-[notes]
-most_bytes = 4096
-left_out = "{n} older notes are left out of this prompt; they stand on the item."
+# The heading each of an item's own words stands under in a job's prompt (docs/api.md, 「assignments and jobs」):
+# what its work is to reach, and the step of its plan the work stands on. A section is written only where the item
+# has the words to fill it: an item holding no plan leaves its job on its goal alone.
+[texts]
+goal = "## Goal"
+stage = "## Stage"
 
 # What opens a job's prompt under its title where checkouts of other repositories are lent to it
 # (docs/worker-slots.md, 「A checkout lent to a job」): the heading, the line before the list, and one line a

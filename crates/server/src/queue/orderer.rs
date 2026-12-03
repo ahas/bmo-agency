@@ -312,19 +312,6 @@ impl JobService {
     self.member(&format!("/items/{id}/work-order")).await
   }
 
-  /// One item's notes, in key order.
-  pub async fn notes(&self, id: i64) -> Result<Vec<Value>, String> {
-    Ok(
-      self
-        .read(&format!("/items/{id}/notes"), &[])
-        .await?
-        .get("items")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default(),
-    )
-  }
-
   /// A question taken back by its asker (the job service's docs/api.md, `PATCH /questions/{questionId}` with
   /// `state` `withdrawn`); a question already answered or gone is left as it stands.
   pub async fn withdraw(&self, question: i64) {

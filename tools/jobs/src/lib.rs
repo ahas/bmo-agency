@@ -4,8 +4,9 @@
 //! record is held by, as the supervisor's own server asks it for the agent it was started for.
 
 use bmo_agency_client::{
-  AgencyClient, ClientFailure, FILE_ITEM, FileItem, ItemFilingAsk, ItemPlanAsk, JobReviewAsk, JobStopAsk,
-  PLAN_STEPS, PlanSteps, REVIEW_JOB, ReviewJob, STOP_JOB, StopJob,
+  AgencyClient, ClientFailure, FILE_ITEM, FileItem, ItemFilingAsk, ItemPlanAsk, ItemRewrite,
+  ItemRewriteAsk, JobReviewAsk, JobStopAsk, PLAN_STEPS, PlanSteps, REVIEW_JOB, REWRITE_ITEM, ReviewJob,
+  STOP_JOB, StopJob,
 };
 use serde_json::{Value, json};
 use tool_call::{Answer, Asked, Control, Handed, Session};
@@ -26,12 +27,18 @@ pub struct Entry {
 }
 
 /// The entries the manifest declares, in its order.
-pub const ENTRIES: [Entry; 4] = [
+pub const ENTRIES: [Entry; 5] = [
   Entry {
     name: "file_item",
     title: "File an item",
     description: FILE_ITEM,
     input: "file_item.json",
+  },
+  Entry {
+    name: "rewrite_item",
+    title: "Put a further instruction on an item",
+    description: REWRITE_ITEM,
+    input: "rewrite_item.json",
   },
   Entry {
     name: "stop_job",
@@ -88,6 +95,9 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
         let ask = ItemFilingAsk {
           agent_name: agent,
           title: item.title,
+          goal: item.goal,
+          background: item.background,
+          conversation: item.conversation,
           brief: item.brief,
           queue_name: item.queue_name,
           repository: item.repository,
@@ -102,6 +112,23 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
         };
 
         rendered(client.create_item_filings(&ask).await)
+      }
+      Err(refused) => return refused,
+    },
+    Some("rewrite_item") => match read::<ItemRewrite>(arguments) {
+      Ok(rewrite) => {
+        let ask = ItemRewriteAsk {
+          agent_name: agent,
+          item_id: rewrite.item_id,
+          goal: rewrite.goal,
+          background: rewrite.background,
+          conversation: rewrite.conversation,
+          steps: rewrite.steps,
+          open: rewrite.open,
+          live_stage: rewrite.live_stage,
+        };
+
+        rendered(client.create_item_rewrites(&ask).await)
       }
       Err(refused) => return refused,
     },

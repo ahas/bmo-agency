@@ -21,11 +21,12 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
-| `agency/file_item` | Files an item in the job service. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`brief`**, **`queueName`**, `repository`, `priority`, `assigneeName`, `requesterName`, `labels`, `steps`, `open`, `liveStage`, `stepsCheck` |
+| `agency/file_item` | Files an item in the job service, with the turn's own words as its conversation. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `priority`, `assigneeName`, `requesterName`, `labels`, `steps`, `open`, `liveStage`, `stepsCheck` |
+| `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten, this turn's messages added to its conversation and the steps behind the work written again, in one save. | **`itemId`**, `goal`, `background`, `conversation`, `steps`, `open`, `liveStage` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
 | `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `mends` (for `reject`, each `{"stage", "words"}`), and for `pass` alone `steps`, `open`, `liveStage` |
 | `agency/plan_steps` | Writes an item's steps that its work has not begun, at a time that is no verdict. | **`itemId`**, `steps`, `open`, `liveStage` |
-| `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `brief`, `workOrder`, `notes`, `labels`, `scope`), `assigneeName`, `roleName` |
+| `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `goal`, `stage`, `labels`, `scope`), `assigneeName`, `roleName` |
 | `mcp__agency__release_worker` | Frees a worker you will not run. | **`assignmentId`** |
 | `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
 | `mcp__job__job_reply` | Answers a seat's ask about the top item of its place, which reaches you as a question of the job service. Agency carries out `start` itself; where nothing is answered it puts the ask again past `ask_again_seconds`. | **`questionId`**, **`choice`** (`start` or `wait`), `text` — for `wait` the reason and what it waits for |
@@ -35,16 +36,25 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 1. Work a repository owns (its code, or the infrastructure its own service runs on) is filed as an item and
    done by a worker, in the run the instruction arrives in. Host work no repository's service owns is yours to do
    with your own hands, never filed. Work that needs both is split.
-2. Call `agency/file_item` with `queueName`, `title` and `brief`. Name `repository` exactly as `bmo repository
+2. Call `agency/file_item` with `queueName`, `title` and `goal`. Name `repository` exactly as `bmo repository
    list` prints it, so only its worker takes it; a name agency does not hold is refused `unknown-repository`.
    Host work names none. One change across two or more
    repositories is one item: its repository the one it runs in (the umbrella repository where it has no home of
    its own), its label `repositories` naming every one, comma-separated. Work that is not one change stays one
    item per repository, tied by a `series=<name>` label.
-3. The brief is the run's whole instruction: the run never sees this conversation. Write it in English,
-   self-contained, identifiers and paths as written, with a line `Results in: <language>` naming the language of
-   the person who asked. Quote the owner only where his wording is itself the requirement, in a fenced block,
-   followed by its English. The title is a short line in the console's language.
+3. The item says three things of itself, and the work it says nothing of: the plan's steps say that.
+   - `goal`: what the work is to reach, in the language the person who asked wrote in, and his own words where his
+     wording is itself the requirement. It holds no step, no file name, no repository and no procedure — those are
+     `steps` — and it is short enough to read at a glance, since every word agency hands the job opens with it.
+     Where the results are for someone other than the person who asked, say so in its last line
+     (`Results in: <language>`).
+   - `background`: what stands around the work, only where the goal cannot hold it: the situation, a constraint, a
+     figure, the passage of the talk a reader needs. Write it in the asker's language too.
+   - The conversation is written for you: the messages of the turn you call in, each with who said it and when, as
+     they were said. You name `conversation` only for words standing in no message of that turn — a document's own
+     terms, a word handed you outside the room. Where the answer says the words could not be read, file again
+     naming them.
+   Nothing files a `brief` any more. The title is a short line in the console's language.
 4. Name who does it: `agent=<name>` for one agent, or `model=<model>` beside `role=<role>` for any agent of that
    role on that model, which takes the first one free. The owner's word on agent, model or role is the label;
    otherwise choose from what your memories say of which agents and models do such work well, naming a model
@@ -68,8 +78,15 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    tools and a mark: check the steps against them and your lessons, then file again with `stepsCheck` set to that
    mark.
 6. A problem you cannot settle in your turn (a design question, a stubborn bug, an analysis) is filed the same
-   way with its whole context in the brief, naming a stronger model where it needs one. One more condition on
-   work already filed goes onto that item as a note, never a second item.
+   way with its whole context in its goal and its background, naming a stronger model where it needs one. One more
+   condition on work already filed is put to `agency/rewrite_item`, never to a note and never as a second item: in
+   one save it adds the words the instruction was said in, rewrites the goal so it reads as though it had always
+   said this, and writes the steps behind the work. Read the `owes` it answers with before you move anything: the
+   stage under way stands and is carried to its end unless the instruction makes *that stage's own step* wrong
+   (only then a stop, and a stop on the owner's word is `agency/stop_job`); work it asks beyond that step is
+   written behind the work or filed as its own item; and a goal that cannot hold what was asked without becoming a
+   different work means a new item, not a longer goal. A note is what you write onto an item for its own record —
+   a fact, a hold's reason, a failed deployment's commit — and it widens no step of the plan a job runs in.
 
 ## Approving a draft
 
@@ -214,7 +231,7 @@ the check and call `agency/review_job` once: one verdict settles the bundle whol
 - `escalate` with what the owner is asked and why, written as if he knows nothing of the work: refused until the
   work was sent back ten times.
 
-The one check, `promises`, requires both that every thing the brief, the step, each rework and the report
+The one check, `promises`, requires both that every thing the goal, the step, each rework and the report
 committed to was carried out (anything left for later or a check not run sends it back) and that every matter the
 report leaves to the owner is one the worker could not settle from the work. Work a person will use passes only
 once checked through its real path. A check that needs the job's commit live: put it live with the

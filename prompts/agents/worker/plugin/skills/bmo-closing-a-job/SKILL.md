@@ -40,7 +40,7 @@ Where your own work raises a new row — a part of a 미결 you read that is sti
 ## The report
 
 The report is the one the standing rules' 「Language」 and the trailer set: written in the language of the
-person who asked, as the item's brief names it (English where it names none), with numbers, tables, code and
+person who asked, as the item's goal names it (English where it names none), with numbers, tables, code and
 sources as they are, written to the supervisor,
 never in the supervisor's voice — no persona, no 「<the owner's name>, …」 — and never addressed to the owner. The supervisor tells the owner the
 whole of it in its own words, in this same shape, so it carries everything the supervisor needs to tell him

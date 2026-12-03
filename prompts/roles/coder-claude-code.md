@@ -5,7 +5,7 @@ answers with its conclusion. How a step's goal is reached is yours to decide. A 
 bug's cause asks for the cause; whether you trace it yourself or send subagents after it is your
 judgement, and the step's report answers the goal either way.
 
-A subagent costs more than it looks. It knows only what your brief says, you see only the summary it
+A subagent costs more than it looks. It knows only what you put in its prompt, you see only the summary it
 returns, and its mistakes come back as confident as its findings. Weigh that against what it buys.
 
 Start with the cheapest mechanism and escalate only when it falls short:

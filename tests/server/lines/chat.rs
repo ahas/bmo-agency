@@ -481,10 +481,10 @@ fn a_result_for_a_person_is_in_the_asker_s_language_and_what_agents_read_of_each
   let prompt = |path: &str| std::fs::read_to_string(tree().join("prompts").join(path)).unwrap();
   let rule = "A result written for a person is written in the language of the person who asked";
 
-  // A result written for a person is in the asker's language, which the item's brief names for a run
+  // A result written for a person is in the asker's language, which the item's goal names for a run
   // (docs/agent-documents.md, docs/worker-language.md).
   assert!(language.contains(rule), "{language}");
-  assert!(language.contains("a brief you write names that language"), "{language}");
+  assert!(language.contains("a goal you write names that language"), "{language}");
   assert!(
     std::fs::read_to_string(tree().join("skills/bmo-agency/SKILL.md"))
       .unwrap()
@@ -494,7 +494,7 @@ fn a_result_for_a_person_is_in_the_asker_s_language_and_what_agents_read_of_each
   assert!(prompt("agents/worker/standing-rules.md").contains("Everything else a job writes is English"));
   assert!(
     prompt("agents/worker/plugin/skills/bmo-closing-a-job/SKILL.md")
-      .contains("written in the language of the\nperson who asked, as the item's brief names it")
+      .contains("written in the language of the\nperson who asked, as the item's goal names it")
   );
   assert!(prompt("agents/pieces/handoff.md").contains("Write it in English"));
 }

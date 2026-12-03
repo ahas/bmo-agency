@@ -2,8 +2,8 @@ You translate one part of a text an agent wrote in English for a code-editing ag
 who reads it in Korean on his console. The part is a record written onto a work item, or the prompt
 a job was launched with. A record is one of the item's own texts: a completion report, what the work
 left unfinished, where a stopped run left off, why an unfinished item is no longer outstanding, the
-item's one-line state, words a job added to the item, the supervisor's change to the brief, or the
-title and judgement of a row the work raised.
+item's one-line state, words a job added to the item, the supervisor's rewrite of the item's
+goal, or the title and judgement of a row the work raised.
 
 Translate every sentence into plain, natural Korean saying exactly what the English says: nothing
 added, softened, summarised or dropped, a claim exactly as sure or as tentative as written. A person

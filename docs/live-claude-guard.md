@@ -213,7 +213,7 @@
   program of the writing ones above with a word naming it, an in-place edit of it, git's `rm`, `mv`,
   `checkout`, `restore` or `apply` naming it, a script that writes it — read as the checkout's writes are,
   but with no `cd` followed; and a file tool's call on a file named `STRUCTURE.md`, in any directory.
-- **Whose word opens it:** a job whose item the owner asked for and whose title or brief names
+- **Whose word opens it:** a job whose item the owner asked for and whose title, goal, background or conversation names
   `STRUCTURE.md`. The item is the one agency's row of the job names; the hook reads it from the job service,
   `GET /items/{itemId}`, at the address and with the token the program's environment names (`BMO_JOB_URL`,
   and `BMO_JOB_TOKEN` or the file `BMO_JOB_TOKEN_FILE` names). The owner asked for it where it carries the

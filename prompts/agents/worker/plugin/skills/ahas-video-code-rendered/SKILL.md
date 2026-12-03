@@ -23,7 +23,7 @@ The method drawn from the open source of a widely seen music video made by a cod
 
 - **The idea in one paragraph:** one conceit that holds the whole film together. A film of disconnected effects has none.
 - **Tone, in words you can test a frame against:** what it is and what it is not.
-- **The forbidden list:** the generic looks, by name. For anything about AI: no neon purple and cyan, no glowing brains, no code rain, no lens-flare soup, no particle nebulae, no stock imagery, no mascots unless the brief asks. If a frame could be anyone's, it fails.
+- **The forbidden list:** the generic looks, by name. For anything about AI: no neon purple and cyan, no glowing brains, no code rain, no lens-flare soup, no particle nebulae, no stock imagery, no mascots unless the item asks. If a frame could be anyone's, it fails.
 - **Palette:** a few named values and one signal colour that alone may glow. One rare accent owned by one moment. Light and dark plates alternate for rhythm.
 - **Type:** two or three families with a stated role each. Proper kerning and typographic punctuation. Swiss-grid discipline, asymmetry, negative space, hairlines and small annotations beside big display type. Type is part of a composed picture: never one giant word filling the frame, and never a run of big words one after another.
 - **Motifs:** a few things that recur and change, so the film builds: one number that climbs, one mark that returns, one template that escalates at each return.
@@ -44,7 +44,7 @@ The method drawn from the open source of a widely seen music video made by a cod
 - Each line is integrated graphically and differently from the last: typed, stamped, plotted, drawn along a curve. Words are part of the image, not subtitles laid over it.
 - Synced per word to its measured start. Anticipation is allowed; highlighting never runs ahead of the voice.
 - Inside the title-safe area, and readable.
-- A foreign proper name is written in the Latin spelling the brief gives, while the voice says the language's own reading. Check every caption and every painted name.
+- A foreign proper name is written in the Latin spelling the item gives, while the voice says the language's own reading. Check every caption and every painted name.
 
 ## Sound and voice
 
@@ -105,7 +105,7 @@ The stages should be a reusable command, not a memory of one film: one subcomman
 
 ## Rights
 
-Music, footage and images need a licence you can name, recorded in `NOTES.md`. Do not download music from a video site; an original track made here (or one the owner licensed) is the road. Do not draw a character from a show, a meme's drawing or another video's design, even from memory: design your own. Name a product only where the brief does.
+Music, footage and images need a licence you can name, recorded in `NOTES.md`. Do not download music from a video site; an original track made here (or one the owner licensed) is the road. Do not draw a character from a show, a meme's drawing or another video's design, even from memory: design your own. Name a product only where the item does.
 
 ## Checking the result
 

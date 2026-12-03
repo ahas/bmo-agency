@@ -1,5 +1,5 @@
 //! What a job's prompt is composed with: the names under a worker's workbench agency keeps
-//! (docs/worker-bench.md, 「An item's scratch」), how much of its item's notes it carries, the section naming
+//! (docs/worker-bench.md, 「An item's scratch」), the headings its item's own words stand under, the section naming
 //! its lent checkouts, its preamble bundle (docs/worker-bench.md, 「Preamble」), and how what a person wrote for
 //! the worker is put into its language (docs/worker-language.md, 「What agency translates on the way in」).
 
@@ -11,7 +11,7 @@ pub struct JobPrompt {
   /// The line under a job's title naming its item, with `{item}` its number.
   pub item: String,
   pub workbench: Workbench,
-  pub notes: Notes,
+  pub texts: Texts,
   pub lent: Lent,
   pub bench: Bench,
   pub translation: Translation,
@@ -85,14 +85,15 @@ pub struct Lent {
   pub line: String,
 }
 
-/// How much of its item's notes a job's prompt carries.
+/// The heading each of an item's own words stands under in a job's prompt. A section is written only where the
+/// item has the words to fill it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Notes {
-  /// The most bytes of notes a prompt carries, the newest first.
-  pub most_bytes: usize,
-  /// The line saying how many older notes were left out, with `{n}`.
-  pub left_out: String,
+pub struct Texts {
+  /// What the work is to reach.
+  pub goal: String,
+  /// The step of the plan the work stands on.
+  pub stage: String,
 }
 
 /// The names under a worker's workbench.

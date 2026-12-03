@@ -8,12 +8,12 @@ use serde::Deserialize;
 pub struct QueueIdle {
   /// How often the queue is looked at, in seconds.
   pub check_seconds: u64,
-  /// How many of a draft's brief's first lines the supervisor is told.
-  pub draft_brief_lines: usize,
+  /// How many first lines of what a draft says its work is to reach the supervisor is told.
+  pub draft_goal_lines: usize,
   /// The most characters of those lines the supervisor is told.
-  pub draft_brief_chars: usize,
+  pub draft_goal_chars: usize,
   /// What the supervisor is told of a draft awaiting approval: `{item}`, `{title}`, `{raised_by}`,
-  /// `{repository}` and `{brief}`.
+  /// `{repository}` and `{goal}`.
   pub draft_order: String,
   /// How long a free agent that can be used stays with nothing to take before the owner is told, in seconds.
   pub unused_seconds: i64,

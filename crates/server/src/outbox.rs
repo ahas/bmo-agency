@@ -61,6 +61,34 @@ impl Receiver {
     }
   }
 
+  /// One message of a room, as the receiver keeps it (`GET /rooms/{roomId}/messages/{messageId}`): none where it
+  /// answers that the room holds no such message. Why the receiver could not be asked is the caller's to say.
+  pub async fn message(&self, room: i64, id: i64) -> Result<Option<Value>, String> {
+    let client = bmo_app_transport::apply(
+      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
+      &self.url,
+    )
+    .build()
+    .map_err(|why| why.to_string())?;
+    let answer = client
+      .get(format!("{}/rooms/{room}/messages/{id}", self.url))
+      .bearer_auth(&self.token)
+      .send()
+      .await
+      .map_err(|why| why.to_string())?;
+    let status = answer.status();
+
+    if status == StatusCode::NOT_FOUND {
+      return Ok(None);
+    }
+
+    if !status.is_success() {
+      return Err(format!("the receiver answered {} to a room's message", status.as_u16()));
+    }
+
+    answer.json().await.map(Some).map_err(|why| why.to_string())
+  }
+
   // Where the receiver's instruction of `id` stands: `pending`, `handed` or `delivered`, none where it let the
   // instruction go, and why where the receiver could not be asked.
   async fn instruction_state(&self, id: i64) -> Result<Option<String>, String> {

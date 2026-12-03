@@ -46,6 +46,7 @@ fn the_harness_plugin_lists_exactly_the_document_s_tools() {
     listed,
     [
       "file_item",
+      "rewrite_item",
       "stop_job",
       "review_job",
       "plan_steps",

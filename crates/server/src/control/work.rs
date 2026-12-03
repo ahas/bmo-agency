@@ -817,11 +817,12 @@ pub async fn referenced(
   }
 }
 
-/// The prompt a job's worker is given: the item as the harness read it, its instruction first where it
-/// carries one.
-fn prompt_of(item: &Value, instruction: Option<&Value>) -> String {
+/// The prompt a job's worker is given: the item as the launch read it — its title, what its work is to reach and
+/// the step of its plan the work stands on — its instruction first where it carries one. The words the item was
+/// asked in, what stands around its work, its notes and the rewrites a further instruction left behind are no part
+/// of a launch (docs/api.md, 「assignments and jobs」).
+pub fn prompt_of(item: &Value, instruction: Option<&Value>) -> String {
   let title = item.get("title").and_then(Value::as_str).unwrap_or("the item");
-  let brief = item.get("brief").and_then(Value::as_str).unwrap_or_default();
   let mut prompt = format!("# {title}\n\n");
 
   // The item's number, which every verb of the job naming its item takes (docs/api.md, 「assignments and jobs」).
@@ -835,29 +836,17 @@ fn prompt_of(item: &Value, instruction: Option<&Value>) -> String {
     prompt.push('\n');
   }
 
-  if !brief.trim().is_empty() {
-    prompt.push_str(brief);
-    prompt.push('\n');
-  }
+  let texts = &policy::job_prompt::JOB_PROMPT.texts;
 
-  if let Some(order) = item.get("workOrder").filter(|order| !order.is_null()) {
-    prompt.push_str("\n## Work order\n\n");
-    prompt.push_str(&serde_json::to_string_pretty(order).unwrap_or_default());
-    prompt.push('\n');
-  }
-
-  if let Some(notes) = item.get("notes").and_then(Value::as_array).filter(|notes| !notes.is_empty()) {
-    // A handoff note stands ahead of the prompt where it is the item's newest, and is no note below it.
-    let texts: Vec<&str> = notes
-      .iter()
-      .filter(|note| !crate::job_handoff::is_handoff(note))
-      .map(|note| note.get("text").and_then(Value::as_str).or_else(|| note.as_str()).unwrap_or_default())
-      .collect();
-
-    if !texts.is_empty() {
-      prompt.push_str("\n## Notes\n\n");
-      prompt.push_str(&notes_within(&texts, policy::job_prompt::JOB_PROMPT.notes.most_bytes));
+  for (heading, words) in [
+    (&texts.goal, crate::item_words::goal(item)),
+    (&texts.stage, item.get("stage").and_then(Value::as_str).unwrap_or_default()),
+  ] {
+    if words.trim().is_empty() {
+      continue;
     }
+
+    prompt.push_str(&format!("{heading}\n\n{}\n", words.trim()));
   }
 
   prompt
@@ -909,53 +898,6 @@ pub fn under_title(prompt: &str, section: &str) -> String {
   }
 
   format!("{section}\n{prompt}")
-}
-
-/// An item's notes as a job's prompt carries them: the newest that fit `most` bytes, in their order, after a
-/// line saying how many older ones were left out where any were.
-pub fn notes_within(notes: &[&str], most: usize) -> String {
-  let mut kept = Vec::new();
-  let mut bytes = 0;
-
-  for note in notes.iter().rev() {
-    let mut line = format!("- {note}\n");
-
-    // The newest note alone past the bytes is cut at them rather than left out whole.
-    if kept.is_empty() && line.len() > most {
-      let mut cut = most.saturating_sub(5);
-
-      while !line.is_char_boundary(cut) {
-        cut -= 1;
-      }
-
-      line.truncate(cut);
-      line.push_str(" …\n");
-    }
-
-    if bytes + line.len() > most && !kept.is_empty() {
-      break;
-    }
-
-    bytes += line.len();
-    kept.push(line);
-  }
-
-  let left = notes.len() - kept.len();
-  let mut text = String::new();
-
-  if left > 0 {
-    text.push_str(&policy::fill_marks(
-      &policy::job_prompt::JOB_PROMPT.notes.left_out,
-      &[("n", &left.to_string())],
-    ));
-    text.push('\n');
-  }
-
-  for line in kept.into_iter().rev() {
-    text.push_str(&line);
-  }
-
-  text
 }
 
 /// Run an item on its assigned worker.

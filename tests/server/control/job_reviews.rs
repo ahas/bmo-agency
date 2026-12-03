@@ -288,6 +288,7 @@ fn carrying(agent: &str, run: &str) {
     Mark {
       chat_id: -5,
       privileged: false,
+      answers: Vec::new(),
     },
   );
 }
@@ -1389,7 +1390,7 @@ async fn a_job_under_review_lets_a_waiting_job_in_on_its_agent_and_its_next_stag
 // The order a check is told in names the language the run writes its results for a person in, read off the road
 // its last turn answered on: a registration naming the languages it writes says them and that an English report
 // is no reason to send the work back; a registration naming none, another road, and a job with no road kept name
-// the brief's language (docs/job-review.md, 「The checks」).
+// the goal's language (docs/job-review.md, 「The checks」).
 #[tokio::test]
 async fn the_review_names_the_language_the_run_writes_its_results_in() {
   let scratch = Scratch::new().await;
@@ -1413,20 +1414,20 @@ async fn the_review_names_the_language_the_run_writes_its_results_in() {
     prefix: None,
   };
   let db = scratch.db();
-  let brief = "Its results for a person are written in the language its brief names.";
+  let goal = "Its results for a person are written in the language its goal names.";
 
   assert_eq!(
     result_language(db, Some(&road("registered", "narrow"))).await,
-    "It ran on narrow, which writes a result for a person in English alone: where the brief names a language \
+    "It ran on narrow, which writes a result for a person in English alone: where the goal names a language \
      outside these, its results for a person are written in English and the person reads them through a \
      translation, so an English report is no reason to send the work back."
   );
 
   for other in [road("registered", "wide"), road("claude-code", "narrow"), road("registered", "gone")] {
-    assert_eq!(result_language(db, Some(&other)).await, brief, "{other:?}");
+    assert_eq!(result_language(db, Some(&other)).await, goal, "{other:?}");
   }
 
-  assert_eq!(result_language(db, None).await, brief);
+  assert_eq!(result_language(db, None).await, goal);
 }
 
 // A check told while the receiver is cut — nothing listening at its address — stays owed with its order whole,
@@ -1495,7 +1496,7 @@ async fn a_check_owed_across_a_cut_receiver_and_a_restart_names_the_run_s_result
   assert_eq!(told.last().unwrap()["kind"], "job-review:67");
   assert!(
     order.contains(
-      "so far. It ran on narrow, which writes a result for a person in English alone: where the brief names a \
+      "so far. It ran on narrow, which writes a result for a person in English alone: where the goal names a \
        language outside these, its results for a person are written in English and the person reads them \
        through a translation, so an English report is no reason to send the work back.\n\nThe check due now is \
        promises:"
@@ -3767,13 +3768,13 @@ fn no_text_of_the_review_repeats_the_head_it_opens_with() {
   }
 }
 
-// The head names the item by its number and title, and where the work stands; with no title to read it names the
-// number alone, and a job of one stage is at its one stage.
+// The head names the item by its number and what its work is to reach, and where the work stands; with
+// no goal to read it names the number alone, and a job of one stage is at its one stage.
 #[test]
 fn the_head_names_the_item_and_where_the_work_stands() {
   let fills = [
     ("item", "4541"),
-    ("title", "Break the task steps into smaller pieces"),
+    ("goal", "The road reads nothing again."),
     ("stage", "stage 3 of 11 (Verify the guard)"),
   ];
 
@@ -3782,10 +3783,7 @@ fn the_head_names_the_item_and_where_the_work_stands() {
     &fills.iter().map(|(name, value)| (*name, *value)).collect::<Vec<_>>(),
   );
 
-  assert_eq!(
-    head,
-    "Item #4541 (Break the task steps into smaller pieces), stage 3 of 11 (Verify the guard)."
-  );
+  assert_eq!(head, "Item #4541 (The road reads nothing again.), stage 3 of 11 (Verify the guard).");
 
   let stands = policy::fill_marks(
     &policy::job_review::JOB_REVIEW.turn_head_untitled,

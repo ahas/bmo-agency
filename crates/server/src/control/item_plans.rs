@@ -25,7 +25,7 @@ struct Task {
 
 /// The item's plan and its tasks as they stand: where the item holds no work order, its own title and brief, which
 /// are what a new order is made of.
-struct Standing {
+pub(super) struct Standing {
   order: Option<Value>,
   item: Value,
   /// How many steps the standing plan holds: where it holds none, no stage of it has been reached and nothing
@@ -37,7 +37,7 @@ struct Standing {
 impl Standing {
   /// The stage of the plan the work has reached: the last of its steps whose task is `done`, `skipped` or
   /// `current`, and none where no step holds work. Every step behind it is not begun and may be written.
-  fn reached(&self) -> i64 {
+  pub(super) fn reached(&self) -> i64 {
     self
       .steps
       .iter()
@@ -56,8 +56,10 @@ impl Standing {
       .map(|task| PlanStep::whole(&task.words, task.repository.clone(), task.examined))
   }
 
-  /// The purpose and directive a save is written with: the standing order's own, or the item's title and brief
-  /// where the order is being made.
+  /// The purpose and directive a save is written with: the standing order's own, or, where the order is being
+  /// made, the item's title and what its work is to reach — its goal, or the one text of an item raised before a
+  /// goal was a field. These two are written once, as the order is made: a later rewrite of the item's goal leaves
+  /// the order's directive standing (bmo-job's `docs/api.md`, 「Work orders and tasks」).
   fn head(&self) -> (String, String) {
     let order = self.order.clone().unwrap_or_else(|| self.item.clone());
 
@@ -69,9 +71,9 @@ impl Standing {
         .to_owned(),
       order["directive"]
         .as_str()
-        .or_else(|| order["brief"].as_str())
-        .unwrap_or_default()
-        .to_owned(),
+        .filter(|said| !said.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| crate::item_words::goal(&self.item).to_owned()),
     )
   }
 }
@@ -100,7 +102,7 @@ impl Given {
 
 /// The plan as this save leaves it: the steps the work has reached, whole as their tasks hold them, then the steps
 /// the orderer named. None where no steps were named, which saves the marks alone over the plan that stands.
-fn whole(standing: &Standing, through: i64, given: &Given) -> Option<Vec<PlanStep>> {
+pub(super) fn whole(standing: &Standing, through: i64, given: &Given) -> Option<Vec<PlanStep>> {
   let tail = given.steps.clone()?;
   let mut plan: Vec<PlanStep> = (1..=through).filter_map(|stage| standing.kept(stage)).collect();
 
@@ -112,7 +114,7 @@ fn whole(standing: &Standing, through: i64, given: &Given) -> Option<Vec<PlanSte
 /// Why a plan is refused where two of its steps are written alike: the job service takes a repeated title once, at
 /// its first place, since a step's title names its task, so the second of the two would stand nowhere in the plan
 /// the orderer thinks it saved.
-fn refuse_repeated(steps: &[PlanStep]) -> Option<Refused> {
+pub(super) fn refuse_repeated(steps: &[PlanStep]) -> Option<Refused> {
   let mut seen: Vec<&str> = Vec::new();
 
   let repeated = steps.iter().map(PlanStep::words).find(|words| {
@@ -139,7 +141,7 @@ fn refuse_repeated(steps: &[PlanStep]) -> Option<Refused> {
 
 /// The item's plan, its tasks and, where it holds no plan yet, the item itself (docs/job-review.md, 「Stages」).
 /// A read that cannot be made is the service's failure, never a plan of none.
-async fn standing(service: &JobService, item: i64) -> Result<Standing, Refused> {
+pub(super) async fn standing(service: &JobService, item: i64) -> Result<Standing, Refused> {
   let read = |why: String| upstream(format!("item #{item}'s plan was not read: {why}"));
   let order = service.work_order(item).await.map_err(read)?;
   let steps = match &order {
@@ -304,7 +306,7 @@ pub(super) fn upstream(why: String) -> Refused {
 
 /// Why no plan can be saved where the deployment names no caller that supervises the work: a leased item's steps
 /// move only from that caller, so the deployment's shared token is never put in its place.
-fn no_caller(item: i64) -> Refused {
+pub(super) fn no_caller(item: i64) -> Refused {
   Refused::new(
     StatusCode::BAD_GATEWAY,
     format!(

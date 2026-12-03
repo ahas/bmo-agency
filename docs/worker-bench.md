@@ -45,16 +45,16 @@ Each repository holds three things beside the work of its jobs:
   - `checks`: the commands whose passing says the change is done.
 - **Each field is required and none is empty.** A job that carries an instruction carries all four; one
   missing, empty or naming an empty entry is refused with the field it lacks. A job without an instruction
-  is a job as the item's brief states it.
-- **The job's prompt renders it first,** under the item's title and ahead of its brief: the repository,
-  the documents to read, the sentences, and the checks, each as a list in the order given. The brief,
-  work order and notes follow as they stand.
+  is a job as its item states the work.
+- **The job's prompt renders it first,** under the item's title and ahead of what the item says of its work:
+  the repository, the documents to read, the sentences, and the checks, each as a list in the order given. The
+  item's goal and the step under way follow, each under a heading of its own.
 - **A work-order step's text is composed from it,** `POST /instruction-texts`: one line naming the
   repository, the documents, the sentences and the checks, in the same order, so a step saved in the job
   service and the prompt that runs it say the same four things.
 - **Why four fields:** a small model changes code safely where it is told where, against what, to which
-  statements and how to know it is done, and nothing else; whatever the four do not carry is the item's
-  brief, which such a job may leave empty.
+  statements and how to know it is done, and nothing else; whatever the four do not carry is what the item
+  says its work is to reach and the step the work stands on.
 
 ## Preamble
 
@@ -90,7 +90,7 @@ Each repository holds three things beside the work of its jobs:
   3. the checkouts lent to the job, where any are (`docs/worker-slots.md`, 「A checkout lent to a job」)
   4. the handoff the last session on the item left, where one did (`docs/sessions.md`, 「The handoff a
      job's session leaves」)
-  5. the job's text: its instruction, brief, work order and notes
+  5. the job's text: its instruction, its item's goal and the step under way
   6. what the gate's reading attaches for the job's holder — its sheets and the rows the deployment's
      services left in that brain — where any entries came (`docs/api.md`, 「assignments and jobs」)
   7. the opening of the job's review (`docs/job-review.md`)

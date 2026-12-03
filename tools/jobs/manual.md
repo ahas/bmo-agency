@@ -1,4 +1,4 @@
-# agency/file_item, agency/stop_job, agency/review_job, agency/plan_steps
+# agency/file_item, agency/rewrite_item, agency/stop_job, agency/review_job, agency/plan_steps
 
 Each call acts for the supervisor this session is held by; no argument names another agent. The turn you call in
 decides the room an item is filed from and whether the owner asked for it.
@@ -9,7 +9,15 @@ Files an item in the job service. An item the owner asked for himself opens at o
 approver approves it.
 
 - `title` (required): the item's name in the queue, a short line in the asker's language.
-- `brief` (required): the run's whole instruction, in English. The run never sees this conversation.
+- `goal` (required): what the work is to reach, in the language the person who asked wrote in. It holds no step, no
+  file name and no repository: what is to be done is said in `steps`, and what you write here says where the work
+  has to arrive. An item the owner asked for in his own words carries them as his words read, not as you would have
+  written them.
+- `background`: what stands around the work — the situation, the constraint, the passage of the room's talk that a
+  reader needs and the goal cannot hold. Leave it out where there is nothing to add.
+- `conversation`: the words the item was asked in, left out in almost every filing: agency writes the messages of
+  the turn you call in, each with who said it and when, as they were said. Name pieces only for words that stand in
+  no message of that turn, such as a document's own terms or a word handed to you outside the room.
 - `queueName` (required): the queue it is filed in.
 - `repository`: the repository the work is in, exactly as `bmo repository list` names it, so only that
   repository's worker takes it. Leave it out for host work. One change that reaches two or more repositories is
@@ -31,12 +39,45 @@ approver approves it.
 - `priority`, `assigneeName` (the worker, the repository's name where `repository` names one), `requesterName`.
 
 ```
-bmo use agency/file_item --json '{"queueName": "<queue>", "title": "<title>", "brief": "<brief>", "repository": "<repository>", "labels": {"role": "coder", "model": "<model>"}, "steps": [{"title": "<the first question the worker is asked>", "repository": "<repository>", "examined": true}, {"title": "<the question after it>", "repository": "<another repository>"}], "open": true}'
+bmo use agency/file_item --json '{"queueName": "<queue>", "title": "<title>", "goal": "<what the work is to reach>", "background": "<what stands around it>", "repository": "<repository>", "labels": {"role": "coder", "model": "<model>"}, "steps": [{"title": "<the first question the worker is asked>", "repository": "<repository>", "examined": true}, {"title": "<the question after it>", "repository": "<another repository>"}], "open": true}'
 ```
 
-Answer: `{"id", "state" ("open" or "draft"), "scope", "labels", "workOrderRefused"}`. `workOrderRefused` is null,
-or the job service's sentence where the steps were not saved as the item's work order: file the steps again as a
-work order of the item.
+Answer: `{"id", "state" ("open" or "draft"), "scope", "labels", "conversation", "raisedFrom", "wordsRefused",
+"workOrderRefused"}`. `conversation` is the pieces the item now holds, as they were written; `raisedFrom` is null
+where it holds any, and the one piece the item was raised from — your own filing — where it holds none;
+`wordsRefused` is null, or the sentence saying why the turn's messages could not be read (file again naming the
+pieces yourself where the words matter). `workOrderRefused` is null, or the job service's sentence where the steps
+were not saved as the item's work order: file the steps again as a work order of the item.
+
+## agency/rewrite_item
+
+Puts a further instruction on an item filed already: one save rewrites the item's own words, adds the words this
+instruction was said in to its conversation, and writes again the steps its work has not begun. Use it when a
+condition is added to work already filed — that is what moves the goal, not a note.
+
+- `itemId` (required): the item.
+- `goal`: what the work is now to reach. Left out, the goal stands; it is never cleared. Rewrite it so it reads as
+  though it had always said this, in the language the person asked in, and say nothing of the words it replaces —
+  those stand in the item's history, which is never handed to the work.
+- `background`: what stands around the work now; left out, it stands.
+- `conversation`: the pieces this instruction adds, standing behind the conversation that stood. Leave it out and
+  agency adds the messages of the turn you call in, as they were said.
+- `steps`, `open`, `liveStage`: as `agency/plan_steps` gives them — the steps that **follow the work**. A step the
+  work reached stands where it stands, and a save naming another one of them is refused naming that step.
+- Name at least one of `goal`, `background` and `conversation`, or something of the plan. Steps alone, with no word
+  of the item moving, are written by `agency/plan_steps`.
+
+```
+bmo use agency/rewrite_item --json '{"itemId": <id>, "goal": "<what the work is now to reach>", "steps": [{"title": "<the next step>", "repository": "<repository>", "examined": true}]}'
+```
+
+Answer: `{"item", "title", "goal", "background", "conversation", "plan", "runningWork", "wordsRefused", "owes"}`.
+`plan` is the plan as the same save left it; `runningWork` is `run-to-end` where the item's work runs, which is the
+save saying it stopped nothing; `owes` is the judgement it leaves you, read it before you move anything: the stage
+under way stands and is carried to its end unless the instruction makes *that step* wrong (only then `stop_job`, and
+a stop on the owner's word is his to ask for), work beyond that step is written behind the work or filed as its own
+item, and where the goal as it now stands cannot hold what was asked without becoming a different work, that work is
+a **new item** rather than a longer goal.
 
 ## agency/stop_job
 
@@ -74,7 +115,7 @@ examination of its own, and the one verdict lets the whole bundle go or sends ba
     done, no later step is begun again, and the job stays at the stage it had reached. Each step named carries one
     sending back of its own.
   - `pass`: `text` (optional) is what the check found. `report` (optional) is the worker's report written again in
-    the language the brief names, where its wording needed mending: it stands beside the worker's own words, which
+    the language the goal names, where its wording needed mending: it stands beside the worker's own words, which
     are never overwritten, and is what a person is shown. `pass` alone may also name `steps`, `open` and
     `liveStage`, the plan behind the stage it passes (see `agency/plan_steps`): the steps are saved first, and the
     stage handed over in this same call is the first of them. Where the plan cannot be saved the pass changes
@@ -110,7 +151,7 @@ bmo use agency/plan_steps --json '{"itemId": <id>, "steps": [{"title": "<the sec
 ```
 
 Answer: `{"item", "steps", "open", "liveStage"}`, the plan as the save left it. Where the item holds no work order,
-the steps you name are its whole plan, under the item's own title and brief.
+the steps you name are its whole plan, under the item's own title and what its work is to reach.
 
 ## Refusals
 

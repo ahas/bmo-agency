@@ -3336,6 +3336,7 @@ impl HerdrSessions {
         crate::turn_marks::Mark {
           chat_id: room.parse().unwrap_or_default(),
           privileged: turn.context.privileged,
+          answers: turn.context.answers.clone(),
         },
       );
     }

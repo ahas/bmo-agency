@@ -79,11 +79,12 @@ mod control {
   mod harness;
   mod item_filings;
   mod item_plans;
+  mod item_rewrites;
   mod item_states;
   mod job_cut;
   mod job_end;
   mod job_log;
-  mod job_notes;
+  mod job_prompt;
   mod job_reaper;
   mod job_restart;
   mod job_resume;

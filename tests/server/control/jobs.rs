@@ -64,8 +64,7 @@ fn item() -> Value {
 fn item_of(agent: &str) -> Value {
   json!({
     "title": "A harmless item",
-    "brief": "Answer that nothing is to be done.",
-    "notes": [],
+    "goal": "Answer that nothing is to be done.",
     "labels": { "agent": agent },
   })
 }
@@ -248,7 +247,7 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
         "itemId": 41,
         "leaseId": 1,
         "holderName": "harness",
-        "item": { "title": "A harmless item", "brief": "Nothing.", "notes": [], "labels": labels },
+        "item": { "title": "A harmless item", "goal": "Nothing.", "labels": labels },
       }),
     )
     .await;
@@ -275,7 +274,7 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
         "itemId": 41,
         "leaseId": 1,
         "holderName": "harness",
-        "item": { "title": "A harmless item", "brief": "Nothing.", "notes": [], "labels": labels },
+        "item": { "title": "A harmless item", "goal": "Nothing.", "labels": labels },
       }),
     )
     .await;
@@ -578,7 +577,7 @@ async fn a_job_whose_agent_names_no_road_is_refused() {
 }
 
 // A job's small-model instruction (docs/worker-bench.md, 「A small-model instruction」): refused naming the
-// field it lacks, kept and answered whole, rendered under the item's title ahead of its brief, and
+// field it lacks, kept and answered whole, rendered under the item's title ahead of what the item says of its work, and
 // composed into the one line a work-order step is written as.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_carries_its_instruction_whole_into_its_prompt_and_a_step_s_line() {
@@ -1251,7 +1250,7 @@ async fn assigned_in(
 }
 
 fn item_labelled(labels: Value) -> Value {
-  json!({ "title": "A harmless item", "brief": "Answer that nothing is to be done.", "notes": [], "labels": labels })
+  json!({ "title": "A harmless item", "goal": "Answer that nothing is to be done.", "labels": labels })
 }
 
 // An item naming a model and a role takes, at its launch, the first free agent of that role on that model, two

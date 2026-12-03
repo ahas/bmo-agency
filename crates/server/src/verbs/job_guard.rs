@@ -278,11 +278,22 @@ impl JobGround for StoreGround {
         return false;
       }
     };
-    let names = ["title", "brief"]
+    // Where the owner's ask names the document. His own words stand in the item's conversation, and its goal,
+    // title and background are written from them; the one text of an item raised before the three were fields
+    // stands in its place (docs/live-claude-guard.md, 「Whose word opens it」).
+    let named = ["title", "goal", "brief", "background"]
       .iter()
-      .any(|part| item[part].as_str().is_some_and(|words| words.contains(STRUCTURE_DOCUMENT)));
+      .filter_map(|part| item[part].as_str())
+      .chain(
+        item["conversation"]
+          .as_array()
+          .into_iter()
+          .flatten()
+          .filter_map(|piece| piece["text"].as_str()),
+      )
+      .any(|words| words.contains(STRUCTURE_DOCUMENT));
 
-    item["labels"][ASKED_BY].as_str() == Some(OWNER) && names
+    item["labels"][ASKED_BY].as_str() == Some(OWNER) && named
   }
 }
 

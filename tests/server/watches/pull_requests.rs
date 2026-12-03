@@ -156,7 +156,7 @@ fn the_fallback_reads_every_open_pull_request_of_the_search_and_the_item_names_i
     json!({ "pr": "https://github.com/org/base-ui/pull/7", "lane": PULL_REQUESTS.lane, "head": "abc123" })
   );
   assert!(item["title"].as_str().unwrap().contains("#7 of org/base-ui"));
-  assert!(item["brief"].as_str().unwrap().contains("base-library rule"));
+  assert!(item["goal"].as_str().unwrap().contains("base-library rule"));
 }
 
 #[test]
@@ -200,8 +200,8 @@ fn only_the_owner_s_own_pull_request_is_filed_in_the_unattended_lane() {
 
     assert_eq!(item["labels"]["lane"], PULL_REQUESTS.approval_lane.as_str(), "{other:?}");
     assert_ne!(item["labels"]["lane"], PULL_REQUESTS.lane.as_str());
-    assert_eq!(item["brief"], review_item(&by("NONE"), "base-ui")["brief"]);
-    assert!(item["brief"].as_str().unwrap().contains("never merge it"), "{other:?}");
+    assert_eq!(item["goal"], review_item(&by("NONE"), "base-ui")["goal"]);
+    assert!(item["goal"].as_str().unwrap().contains("never merge it"), "{other:?}");
   }
 
   // A delivery reads who opened the pull request and where its head stands.
@@ -314,7 +314,7 @@ async fn a_delivered_pull_request_from_outside_is_filed_to_wait_for_the_owner_s_
 
   assert_eq!(filed.len(), 1, "{filed:?}");
   assert_eq!(filed[0].2["labels"]["lane"], PULL_REQUESTS.approval_lane.as_str());
-  assert!(filed[0].2["brief"].as_str().unwrap().contains("never merge it"));
+  assert!(filed[0].2["goal"].as_str().unwrap().contains("never merge it"));
 
   // A review in the approval lane counts as filed: the same opening files nothing more.
   let waiting = json!([{ "id": 5, "state": "draft",

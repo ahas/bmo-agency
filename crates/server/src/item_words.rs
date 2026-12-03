@@ -1,0 +1,34 @@
+//! The words an item holds of itself, as the job service answers them (bmo-job's `docs/api.md`, Items, 「Its three
+//! texts」): what its work is to reach stands in its `goal`, what stands around that work in its `background`, and
+//! the words it was asked in in its `conversation`, each with who said it and when. What is to be done stands in
+//! the plan's steps, never among the three.
+//!
+//! An item raised before the three were fields holds the one text it was written with, its `brief`, and is answered
+//! as it was written: every reader of a goal takes that text in its place, so no item is given words it was never
+//! asked for and no text of an item is written again by the service that reads it. Of the three, only the goal is
+//! ever handed to the work; the conversation and the background, and the rewrites a further instruction left
+//! behind, stand where the job service keeps them and reach no worker.
+
+use serde_json::Value;
+
+// The field's words, trimmed; none where the item carries no such field, or carries one with nothing in it.
+fn filled<'a>(item: &'a Value, field: &str) -> Option<&'a str> {
+  item.get(field).and_then(Value::as_str).map(str::trim).filter(|words| !words.is_empty())
+}
+
+/// What the item says its work is to reach: its goal, or the one `brief` of an item raised before a goal was one of
+/// its fields. Empty where the item holds neither, which is the caller's to say something about.
+pub fn goal(item: &Value) -> &str {
+  filled(item, "goal").or_else(|| filled(item, "brief")).unwrap_or_default()
+}
+
+/// What the item says stands around its work; none where it says nothing.
+pub fn background(item: &Value) -> Option<&str> {
+  filled(item, "background")
+}
+
+/// `words` as one line: its runs of whitespace joined by one space, so a text of its own is said in a sentence
+/// without a break in it.
+pub fn one_line(words: &str) -> String {
+  words.split_whitespace().collect::<Vec<_>>().join(" ")
+}

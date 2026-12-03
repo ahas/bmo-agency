@@ -275,13 +275,13 @@ async fn a_worker_s_rules_carry_the_report_trailer_before_its_documents_and_a_br
 
   assert!(trailer_at < rules.find("DOCUMENT docs/area.md:").unwrap(), "{rules}");
   assert!(!rules.contains("{{"), "every mark of the trailer is filled: {rules}");
-  // A job's result for a person is written in the language its brief names (docs/worker-language.md).
+  // A job's result for a person is written in the language its goal names (docs/worker-language.md).
   assert!(
     rules.contains("A result written for a person is written in the language of the person who asked"),
     "{rules}"
   );
   assert!(
-    rules.contains("in the language the item's brief names for the person who asked"),
+    rules.contains("in the language the item's goal names for the person who asked"),
     "{rules}"
   );
   assert!(rules.contains("plain-writing.md"), "{rules}");
@@ -483,12 +483,12 @@ async fn a_run_on_a_registration_naming_its_languages_is_told_them_after_the_sta
   let narrow = run("narrow", "registered").await;
   let rules = std::fs::read_to_string(&narrow.rules).unwrap();
   let piece = "# The languages this run writes its results in\n\nThe model this run stands on writes a result \
-               for a person well in English and Japanese alone. Where the brief\nnames a result language outside \
+               for a person well in English and Japanese alone. Where the goal\nnames a result language outside \
                English and Japanese, write every result for a person in English instead";
 
   assert!(rules.starts_with(&format!("{}\n\n{piece}", standing.trim_end())), "{rules}");
   assert!(
-    rules.contains("Where the brief names one of English and Japanese, or names no language"),
+    rules.contains("Where the goal names one of English and Japanese, or names no language"),
     "{rules}"
   );
   assert!(rules.contains("\n\nRULEBOOK prompts/rules/self-preservation.md"), "{rules}");

@@ -15,8 +15,8 @@ use agency_server::queue::settings;
 use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
 use agency_server::watches::queue_idle::{
-  DRAFT_TOLD_PREFIX, Draft, Open, Resting, Standing, approval_instruction, brief_head, catalogue, draft_of,
-  drafts_due, held, idle_agents, reasons, unlaunchable,
+  DRAFT_TOLD_PREFIX, Draft, Open, Resting, Standing, approval_instruction, catalogue, draft_of, drafts_due,
+  goal_head, held, idle_agents, reasons, unlaunchable,
 };
 use axum::body::Bytes;
 use axum::extract::State;
@@ -599,6 +599,20 @@ fn a_draft_names_who_raised_it_its_parent_and_its_own_room() {
     (Some(2432), Some("item #2432"), None, Some("w1"), Some("supervisor-a"))
   );
 
+  // An item that says what its work is to reach is told with those words; an item raised before a goal was
+  // a field is told with the one text it has.
+  let asked = draft_of(&json!({
+    "id": 2436, "title": "asked anew", "state": "draft", "brief": "an older text",
+    "goal": "what the work is to reach",
+  }))
+  .unwrap();
+
+  assert_eq!(asked.goal, "what the work is to reach");
+
+  let older = draft_of(&json!({"id": 2437, "title": "an older row", "brief": "do it"})).unwrap();
+
+  assert_eq!(older.goal, "do it");
+
   let asked =
     draft_of(&json!({ "id": 7, "title": "asked", "requesterName": "member", "roomId": 5 })).unwrap();
 
@@ -616,15 +630,15 @@ fn a_draft_names_who_raised_it_its_parent_and_its_own_room() {
 }
 
 #[test]
-fn a_draft_is_told_as_a_job_order_with_its_kind_event_and_the_start_of_its_brief() {
-  let brief = (1..=40).map(|line| format!("line {line}\n\n")).collect::<String>();
+fn a_draft_is_told_as_a_job_order_with_its_kind_event_and_the_start_of_its_goal() {
+  let goal = (1..=40).map(|line| format!("line {line}\n\n")).collect::<String>();
   let draft = Draft {
     id: 2434,
     title: "a follow-up".to_owned(),
     raised_by: Some("item #2432".to_owned()),
     parent: Some(2432),
     repository: Some("w1".to_owned()),
-    brief,
+    goal,
     room: None,
     ordered_by: Some("supervisor-a".to_owned()),
   };
@@ -647,14 +661,14 @@ fn a_draft_is_told_as_a_job_order_with_its_kind_event_and_the_start_of_its_brief
 
   assert_no_instruction(order);
 
-  let head = brief_head(&draft.brief);
+  let head = goal_head(&draft.goal);
 
-  assert_eq!(head.lines().count(), QUEUE_IDLE.draft_brief_lines, "{head}");
+  assert_eq!(head.lines().count(), QUEUE_IDLE.draft_goal_lines, "{head}");
   assert!(!head.contains("\n\n") && !order.contains("line 40"), "{order}");
 
-  let long = brief_head(&"x".repeat(QUEUE_IDLE.draft_brief_chars + 10));
+  let long = goal_head(&"x".repeat(QUEUE_IDLE.draft_goal_chars + 10));
 
-  assert_eq!(long.chars().count(), QUEUE_IDLE.draft_brief_chars + 1, "cut, with its mark");
+  assert_eq!(long.chars().count(), QUEUE_IDLE.draft_goal_chars + 1, "cut, with its mark");
 }
 
 type Calls = Arc<Mutex<Vec<(String, Value)>>>;

@@ -1523,14 +1523,50 @@ impl From<&str> for PlanStep {
   }
 }
 
+/// One piece of an item's conversation: a word the item was asked in, with who said it and when. An item's own
+/// words are three — this conversation, its background and its goal — and only the goal is ever handed to the work
+/// (bmo-job's `docs/api.md`, Items, 「Its three texts」).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationPiece {
+  /// The message the piece was copied from, where the room numbered it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub message_id: Option<i64>,
+  /// Who said it: the sender's own name, or the agent an answer stands under where the receiver archived it itself.
+  pub speaker_name: String,
+  /// Epoch milliseconds; the moment it was said.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub at: Option<i64>,
+  /// What was said, as it was said, in the language the speaker used.
+  pub text: String,
+}
+
 /// ItemFilingAsk: an item a supervisor files for the turn it carries now; the agent is the one its harness
-/// plugin was started for, and the item's room and whether the owner asked it are agency's to read.
+/// plugin was started for, and the item's room, whose words asked for it and which messages the turn answers are
+/// agency's to read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemFilingAsk {
   pub agent_name: String,
   pub title: String,
-  pub brief: String,
+  /// What the work is to reach, in the language the asker used.
+  pub goal: String,
+  /// What stands around the work; left out, the item has no background.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub background: Option<String>,
+  /// The words the item was asked in, in the order they were said; left out, the turn's own messages stand.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub conversation: Vec<ConversationPiece>,
+  /// An item's one older text. Named on a filing it is refused with the goal's name, since nothing writes a brief
+  /// any more; the document carries it nowhere, so a typed caller files a goal.
+  #[serde(
+    default,
+    deserialize_with = "present",
+    skip_serializing,
+    skip_serializing_if = "Option::is_none"
+  )]
+  #[schemars(skip)]
+  pub brief: Option<Option<String>>,
   pub queue_name: String,
   /// The repository the work is in, written as the item's `assigneeName`; none for host work.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1566,8 +1602,26 @@ pub struct ItemFilingAsk {
 pub struct FileItem {
   /// The item's name in the queue: a short line in the asker's language.
   pub title: String,
-  /// The run's whole instruction, in English.
-  pub brief: String,
+  /// What the work is to reach, in the language the person who asked wrote in. It holds no step, no file name and
+  /// no repository: what is to be done is said in `steps`.
+  pub goal: String,
+  /// What stands around the work, where the goal cannot hold it all; left out, the item has no background.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub background: Option<String>,
+  /// The words the item was asked in. Leave it out: agency writes the messages of the turn you call in, each with
+  /// who said it and when, as they were said. Name it only for words standing in no message of that turn.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub conversation: Vec<ConversationPiece>,
+  /// An item's one older text, which nothing writes any more: named here the filing is refused with the goal's
+  /// name, and the document carries it nowhere.
+  #[serde(
+    default,
+    deserialize_with = "present",
+    skip_serializing,
+    skip_serializing_if = "Option::is_none"
+  )]
+  #[schemars(skip)]
+  pub brief: Option<Option<String>>,
   /// The queue it is filed in.
   pub queue_name: String,
   /// The repository the work is in, by its internal name, so only that repository's worker takes it;
@@ -1622,6 +1676,19 @@ pub struct ItemFiled {
   pub scope: Option<String>,
   /// The item's labels, each a string.
   pub labels: Value,
+  /// The words the item was asked in, as the filing wrote them: the pieces named, or the turn's own messages read
+  /// off the receiver, in the order they were said. Empty where neither came.
+  #[serde(default)]
+  pub conversation: Vec<ConversationPiece>,
+  /// Where `conversation` came back empty, the one piece the item was raised from: the filing itself, under the
+  /// filing supervisor's name at the moment of the filing. Null where any piece was written, and nothing of it
+  /// stands in the item.
+  #[serde(default)]
+  pub raised_from: Option<ConversationPiece>,
+  /// The sentence saying why the turn's messages could not be read; null where none was to be read or they all
+  /// came. The item is filed either way, with an empty conversation.
+  #[serde(default)]
+  pub words_refused: Option<String>,
   /// The job service's sentence where the work order the steps make was refused; null where it was saved or no
   /// step was named.
   #[serde(default)]
@@ -1678,6 +1745,93 @@ pub struct ItemPlanned {
   pub open: bool,
   /// The stage that first works on the live system; none where the plan marks none.
   pub live_stage: Option<i64>,
+}
+
+/// ItemRewriteAsk: a further instruction put on an item filed already (docs/api.md, 「assignments and jobs」) —
+/// its own words rewritten, the words this instruction was said in added to its conversation, and the steps its
+/// work has not begun written again, all in one save. The agent is the one its harness plugin was started for.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemRewriteAsk {
+  pub agent_name: String,
+  pub item_id: i64,
+  /// What the work is to reach, rewritten; left out, the goal stands as it stood.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub goal: Option<String>,
+  /// What stands around the work, rewritten; left out, the background stands as it stood.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub background: Option<String>,
+  /// The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub conversation: Vec<ConversationPiece>,
+  /// The steps that follow the work, as a filing gives them; left out, the steps stand.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub steps: Option<Vec<PlanStep>>,
+  /// Whether steps are still to be written behind the plan's last one; left out, it stands as it stands.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub open: Option<bool>,
+  /// The stage that first works on the live system, counted from 1, or null where no step does; left out, the mark
+  /// stands as it stands.
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub live_stage: Option<Option<i64>>,
+}
+
+/// ItemRewrite: a further instruction to put on an item filed already, everything but the agent its plugin was
+/// started for. The words it names move the item's own texts; the plan it names stands behind the steps the work
+/// has reached, which are out of every such write's reach.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemRewrite {
+  /// The item the instruction is put on.
+  pub item_id: i64,
+  /// What the work is to reach, in the language the person who asked wrote in. Left out, the goal stands.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub goal: Option<String>,
+  /// What stands around the work; left out, the background stands.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub background: Option<String>,
+  /// The words this instruction was said in. Leave it out: agency adds the messages of the turn you call in, each
+  /// with who said it and when, as they were said.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub conversation: Vec<ConversationPiece>,
+  /// The steps that follow the work, in order, each as a filing gives them; left out, the steps stand.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub steps: Option<Vec<PlanStep>>,
+  /// Whether steps are still to be written behind the plan's last one; left out, it stands.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub open: Option<bool>,
+  /// The number, over the whole plan, of the first step that can only be worked once the item's own change stands
+  /// deployed, or `null` to clear the mark; left out, the mark stands.
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub live_stage: Option<Option<i64>>,
+}
+
+/// ItemRewritten: an item's further instruction as its one save left the item, and the judgement the orderer owes
+/// it before it moves anything else (docs/api.md, 「assignments and jobs」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemRewritten {
+  pub item: i64,
+  pub title: String,
+  /// What the work is to reach, as the save left it.
+  pub goal: String,
+  /// What stands around the work; none where the item says nothing.
+  pub background: Option<String>,
+  /// The words the item was asked in, whole as it now holds them: what stood, and this instruction's pieces behind
+  /// them. The words a rewrite took out of the item stand in its history and are answered nowhere a job is launched
+  /// from.
+  pub conversation: Vec<ConversationPiece>,
+  /// The plan as the same save left it.
+  pub plan: ItemPlanned,
+  /// Where the item stood leased before the save, `run-to-end`: the words reached the item and the work under way
+  /// was stopped by nothing.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub running_work: Option<String>,
+  /// Where the turn's messages could not be read, why; null where they came or none was to be read.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub words_refused: Option<String>,
+  /// The judgements the save leaves to the orderer, said with the goal as it now stands.
+  pub owes: String,
 }
 
 /// ItemStates: where items stand on their whole road, each named once, as one read of them answered it
@@ -2764,14 +2918,20 @@ pub struct AssignmentPage {
   pub more: bool,
 }
 
-/// JobItem: The item's content as the harness read it from the job service; the agency reads nothing there.
+/// JobItem: the item as the harness read it from the job service: its name, what its work is to reach and the
+/// stage of the plan it stands on, with the labels, the room and the repository a launch reads. Of the words an
+/// item holds of itself only the goal is handed: its conversation, its background and the rewrites a further
+/// instruction left behind stand where the job service keeps them and reach no launch.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobItem {
   pub title: String,
-  pub brief: String,
-  pub work_order: Option<Value>,
-  pub notes: Vec<Value>,
+  /// What the work is to reach: the item's goal, or the one text of an item raised before a goal was one of its
+  /// fields.
+  pub goal: String,
+  /// The stage the job works: the words of the plan's step it stands on, empty where the item holds no plan and
+  /// its job runs on its goal alone.
+  pub stage: String,
   /// the caller's own metadata
   pub labels: BTreeMap<String, String>,
   /// The room the item was filed from, where it names one: the room a job's end is told in.

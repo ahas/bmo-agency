@@ -582,6 +582,9 @@ fn member(id: i64, stored: &Value) -> Value {
     "id": id,
     "title": text("title", "work"),
     "brief": text("brief", ""),
+    "background": stored.get("background").cloned().unwrap_or(Value::Null),
+    "goal": text("goal", ""),
+    "conversation": stored.get("conversation").cloned().unwrap_or_else(|| json!([])),
     "state": text("state", "open"),
     "queueName": text("queueName", "todo"),
     "position": stored["position"].as_i64().unwrap_or_default(),
@@ -697,6 +700,28 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
         .unwrap_or_default();
 
       axum::Json(json!({ "items": held })).into_response()
+    }
+    (axum::http::Method::GET, _) if path.ends_with("/work-order/tasks") => {
+      let held = path
+        .strip_prefix("/items/")
+        .and_then(|rest| rest.strip_suffix("/work-order/tasks"))
+        .and_then(|id| id.parse::<i64>().ok())
+        .and_then(|id| peers.orders.lock().unwrap().get(&id).cloned());
+
+      // Every step of a plan held for a launch stands waiting: no work of the job the launch would start has
+      // reached any of them (bmo-job's docs/api.md, 「Work orders and tasks」).
+      match held {
+        Some(order) => axum::Json(json!({
+          "items": order["steps"].as_array().cloned().unwrap_or_default().iter().enumerate().map(|(at, step)| json!({
+            "stage": at + 1,
+            "title": step.as_str().or_else(|| step["text"].as_str()).unwrap_or_default(),
+            "state": "waiting",
+            "examined": true,
+          })).collect::<Vec<_>>(),
+        }))
+        .into_response(),
+        None => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response(),
+      }
     }
     (axum::http::Method::GET, _) if path.ends_with("/work-order") => {
       let held = path
@@ -1258,8 +1283,10 @@ async fn a_deployment_naming_no_supervisors_token_stops_the_take_and_says_what_t
   assert!(take::open(db).await.expect("the asks").is_empty(), "and no ask stands");
 }
 
-// The item a launch is handed over with, read from the job service itself: its brief, its notes, its saved work
-// order and its labels, with the seat the answer named written into `agent` so the run goes out on that one alone.
+// The item a launch is handed over with, read from the job service itself: what its work is to reach, the step of
+// its plan the work stands on and its labels, with the seat the answer named written into `agent` so the run goes
+// out on that one alone. The words the item was asked in, what stands around its work, its notes and the plan
+// whole reach no work (docs/api.md, 「assignments and jobs」).
 #[tokio::test]
 async fn the_run_a_start_answer_launches_carries_the_item_whole() {
   let peers = Peers::default();
@@ -1269,7 +1296,10 @@ async fn the_run_a_start_answer_launches_carries_the_item_whole() {
   peers.set(
     41,
     json!({
-      "id": 41, "title": "Mend the road", "brief": "The road reads nothing.", "state": "open",
+      "id": 41, "title": "Mend the road", "goal": "The road reads nothing again.", "state": "open",
+      "background": "The road stands before every launch.",
+      "conversation": [{ "messageId": 7, "speakerName": "tester", "at": 1_700_000_000_000_i64,
+                         "text": "mend the road, please" }],
       "queueName": GLOBAL_PLACE, "assigneeName": "w1", "scope": "-9000000000003",
       "labels": { "lane": "fix", "agent": "someone-else", "model": "claude-haiku-5" },
     }),
@@ -1284,14 +1314,40 @@ async fn the_run_a_start_answer_launches_carries_the_item_whole() {
   let carried = take::job_item(&service, &read, "coder-a").await.expect("the launch body");
 
   assert_eq!(carried["title"], "Mend the road");
-  assert_eq!(carried["brief"], "The road reads nothing.");
+  assert_eq!(carried["goal"], "The road reads nothing again.");
+  assert_eq!(carried["stage"], "read", "the plan's first step stands under way");
   assert_eq!(carried["labels"]["agent"], "coder-a", "the run goes out on the seat the answer named");
   assert_eq!(carried["labels"]["lane"], "fix", "the item's own labels stand");
   assert!(carried["labels"].get("model").is_none(), "no model is fixed over the seat's own road");
-  assert_eq!(carried["workOrder"]["steps"].as_array().map(Vec::len), Some(2), "its saved work order");
-  assert_eq!(carried["notes"].as_array().map(Vec::len), Some(1), "its notes");
   assert_eq!(carried["assigneeName"], "w1");
   assert_eq!(carried["scope"], "-9000000000003");
+
+  for field in ["notes", "workOrder", "conversation", "background", "rewrites"] {
+    assert!(carried.get(field).is_none(), "{field} reaches no launch: {carried}");
+  }
+}
+
+/// An item raised before a goal was one of its fields is launched on the one text it was written with, and an item
+/// holding no plan is launched on that text alone (bmo-job's `docs/api.md`, Items, 「Its three texts」).
+#[tokio::test]
+async fn an_item_with_no_goal_and_no_plan_launches_on_the_one_text_it_holds() {
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let service = JobService::of(&vars).expect("the job service");
+
+  peers.set(
+    42,
+    json!({
+      "id": 42, "title": "An older row", "brief": "The text it was raised with.", "goal": "",
+      "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1",
+    }),
+  );
+
+  let read = service.item(42).await.expect("read").expect("the item");
+  let carried = take::job_item(&service, &read, "coder-a").await.expect("the launch body");
+
+  assert_eq!(carried["goal"], "The text it was raised with.");
+  assert_eq!(carried["stage"], "", "no plan, so no step is under way");
 }
 
 // ── the answer `start`, and a launch that never started ─────────────────────────────────────────────────────

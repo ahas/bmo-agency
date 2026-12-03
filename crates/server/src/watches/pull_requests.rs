@@ -130,7 +130,7 @@ pub fn repository_of(remote: &str) -> Option<String> {
 }
 
 /// The review item a pull request is filed as for the worker that holds its repository: in the unattended lane
-/// where it is the owner's own, and otherwise in the approval lane with the brief that never merges.
+/// where it is the owner's own, and otherwise in the approval lane, whose goal never merges.
 pub fn review_item(request: &PullRequest, worker: &str) -> Value {
   let marks = [
     ("repository", request.repository.as_str()),
@@ -139,10 +139,10 @@ pub fn review_item(request: &PullRequest, worker: &str) -> Value {
     ("url", request.url.as_str()),
   ];
 
-  let (lane, brief) = if request.owners_own() {
-    (&PULL_REQUESTS.lane, &PULL_REQUESTS.brief)
+  let (lane, goal) = if request.owners_own() {
+    (&PULL_REQUESTS.lane, &PULL_REQUESTS.goal)
   } else {
-    (&PULL_REQUESTS.approval_lane, &PULL_REQUESTS.approval_brief)
+    (&PULL_REQUESTS.approval_lane, &PULL_REQUESTS.approval_goal)
   };
   let mut labels = json!({ "pr": request.url, "lane": lane });
 
@@ -152,7 +152,7 @@ pub fn review_item(request: &PullRequest, worker: &str) -> Value {
 
   json!({
     "title": fill_marks(&PULL_REQUESTS.title, &marks),
-    "brief": fill_marks(brief, &marks),
+    "goal": fill_marks(goal, &marks),
     "queueName": PULL_REQUESTS.queue,
     "assigneeName": worker,
     "requesterName": PULL_REQUESTS.requester,

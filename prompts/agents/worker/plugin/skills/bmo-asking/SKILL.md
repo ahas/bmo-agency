@@ -20,7 +20,7 @@ description: "How a job asks: a choice between two options or more, each genuine
   you settle and write under 정한 것: a question about something you could have looked up is worse than never
   asking. A request that is no one's to grant — a road the rules close to jobs, a node your account must not
   reach — is not asked either: it goes into the report.
-- **Never ask whether to do a thing.** What the item's brief settles, you do. `bmo job ask` refuses a do-it-or-not
+- **Never ask whether to do a thing.** What the item's goal settles, you do. `bmo job ask` refuses a do-it-or-not
   question — options that are yes and no in any dress (`Run it` and `Do not run it`, `Proceed` and `Stop`), or a
   question opened `Should I…?`, `May I…?`, `Is it ok…?` with no other way named in it — and opens nothing.
 - **It is read at a glance.** The question in a few lines, each option one short line, the reason one line,

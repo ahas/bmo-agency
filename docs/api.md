@@ -2454,7 +2454,8 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
 | POST | `/instruction-texts` | The work-order step's line composed from an instruction. |
-| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, and `asked-by=owner` where every message of that turn is the owner's. |
+| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, and `asked-by=owner` where every message of that turn is the owner's. |
+| POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/item-plans` | Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether steps are still to be written behind its last one and its live mark, saved as its work order. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
@@ -2603,10 +2604,26 @@ service.
 
 - **An item a supervisor files goes through agency,** `POST /item-filings`, so what the item says of where it
   was asked and who asked is agency's reading of the turn rather than anything the model writes. It takes the
-  `agentName` its harness plugin was started for — never one the model names — and the item's `title`,
-  `brief`, `queueName`, and where they apply `repository`, `priority`, `assigneeName`, `requesterName` and
-  `labels`, and raises it in the job service (`POST /items`) on the chat's own caller token where the
-  deployment names one:
+  `agentName` its harness plugin was started for — never one the model names — and the item's `title`, its `goal`
+  and, where there is more to the work than the goal holds, its `background`, with its `queueName`, and where they
+  apply `repository`, `priority`, `assigneeName`, `requesterName` and `labels`, and raises it in the job service
+  (`POST /items`) on the chat's own caller token where the deployment names one:
+  - **an item says three things of itself, and agency writes the one of them the turn says.** `goal` is what the
+    work is to reach, in the language the person who asked wrote in, and is required; `background` says what stands
+    around that work; `conversation` holds the words the item was asked in, each with who said it and when
+    (bmo-job's `docs/api.md`, Items, 「Its three texts」). Where the call names no conversation, agency writes that
+    turn's own messages: the numbers the turn's mark carries are read at the receiver
+    (`GET /rooms/{roomId}/messages/{messageId}`, on the receiver address and token the outbox is sent at, `docs/agent-control.md`, 「An item's change is told to its orderer」) and each becomes one
+    piece `messageId`, `speakerName` (the agent an answer stands under where the receiver archived it itself, else
+    the sender's own name), `at` and `text`, in the order they were said; a message whose words the record cleared
+    carries no piece. Nothing writes an item's `brief` any more, and a filing naming one is refused 400 with the
+    goal's name, so a filer on the old shape is told what to write rather than filing words no worker reads. What
+    the goal is not is said once, in the steps: a goal holds no step, no file name and no repository;
+  - **words agency could not read are said, and the filing goes on.** Where the turn carries no message numbers,
+    or the receiver names none or does not answer them, the item is raised with an empty conversation, the answer
+    says why (`wordsRefused`) and shows the one piece the item was raised from — the filing itself, under the
+    filing supervisor's name at the moment of the filing (`raisedFrom`) — so what stands behind the empty list is
+    seen; none of that piece is written into the item. `conversation` answers the pieces as the item now holds them;
   - its `scope` is the room of the turn that agent is carrying now;
   - `repository` names the repository the work is in, one the store holds (`GET /repositories`), and is
     written as the item's `assigneeName`, the one field a launch reads for where an item goes
@@ -2650,7 +2667,7 @@ service.
     `stepsCheck` is not the mark the check answers is refused 409 `steps-unchecked`, nothing filed, its
     sentence naming the agent the item runs on, the skills and the tools that agent holds, what the steps are
     checked against and the mark; an item naming a model is checked against the first of its candidates by
-    name, its sentence naming them all. The mark is read off the item's title and brief and that agent, or
+    name, its sentence naming them all. The mark is read off the item's title and goal and that agent, or
     the role and the model, alone, so the steps may change before the call that names it;
   - `steps`, where it names any, are the stages the item's job runs in (`docs/job-review.md`, 「Stages」). A step is
     its words, or an object of `title`, `repository` and `examined`: the one repository its work changes, or null
@@ -2663,11 +2680,15 @@ service.
     the field out is refused 400 `live-stage-unsaid` and files nothing, and one naming a stage the steps hold no
     place for is refused 400 `live-stage-beyond-plan` — the mark is read as data, and the words of a step are read
     by nothing here (`docs/job-review.md`, 「A stage that works on the live system」). Once the item is raised, its
-    work order is saved in the job service with the item's title as its purpose, its brief as its directive, these
-    steps, that mark and whether steps are still to be written behind its last one, `saved` (`PUT /items/{itemId}/work-order`); a work
+    work order is saved in the job service with the item's title as its purpose, its goal as its directive, these
+    steps, that mark and whether steps are still to be written behind its last one, `saved`
+    (`PUT /items/{itemId}/work-order`). Those two are the order's own words, written once as the item is filed: a
+    later rewrite of the item's goal rewrites the item and never the order's directive
+    (bmo-job's `docs/api.md`, 「Work orders and tasks」). A work
     order the job service refuses leaves the item raised, and the answer's `workOrderRefused` carries the job
     service's sentence, null where the work order was saved or no step was named.
-  It answers 201 with the item's `id`, `state`, `scope` and `labels`, as the job service answered them. The
+  It answers 201 with the item's `id`, `state`, `scope` and `labels`, as the job service answered them, with its
+  `conversation` as written, the `raisedFrom` piece and the `wordsRefused` sentence above. The
   job service's refusal of the item itself, a 4xx, keeps its status and its code with its sentence, a label
   naming what agency does not hold among them (422 `label_value_unknown`, `docs/agent-control.md`, 「A label
   agency does not hold is refused as it is set」); any other refusal of the job service's is 502
@@ -2681,8 +2702,8 @@ service.
   400 `bad-request`, which would change nothing. An agent carrying no turn now writes nothing: 409 `no-turn`.
   - agency reads the item's tasks (`GET /items/{itemId}/work-order/tasks`) and saves the plan whole: first every
     step the work has reached, with the `repository` and `examined` its task holds, then the steps the call names.
-    Where the item holds no work order the steps named are the plan whole, under the item's own title and brief as
-    its purpose and directive, and the order is made `saved` (`PUT /items/{itemId}/work-order`); where one stands it
+    Where the item holds no work order the steps named are the plan whole, under the item's own title and what its
+    work is to reach as its purpose and directive, and the order is made `saved` (`PUT /items/{itemId}/work-order`); where one stands it
     is changed as a merge patch (`PATCH /items/{itemId}/work-order`), which is what lets a call name its steps
     alone. A call naming its marks alone over an item holding no order is 400 `bad-request`, since such an order is
     made whole with its steps;
@@ -2694,6 +2715,36 @@ service.
     step of the plan as it will stand, a step naming several repositories, or a plan ending on a step that is not
     examined; any other refusal of the job service's is 502 `upstream-failed` with its sentence;
   - it answers 200 with the plan as it now stands: `item`, `steps` (its titles, in order), `open` and `liveStage`.
+
+- **A further instruction on an item filed already is one rewrite,** `POST /item-rewrites` (bmo-job's `docs/api.md`,
+  Items, 「Its three texts」). It takes the `agentName` its harness plugin was started for, never one the model
+  names; `itemId`; `background` and `goal` where the instruction moves them; `conversation`, the pieces this
+  instruction adds, each as a filing gives them; and `steps`, `open` and `liveStage` where the plan behind the work
+  is to be written again, the same three `POST /item-plans` takes and held to the same rules. A field the call
+  leaves out stands as it stands, and a call naming neither a word of its own nor anything of the plan is 400
+  `bad-request`, which would change nothing.
+  - **the words the turn was said in are added as they were said.** Where the call names no conversation, the
+    turn's own messages are read as a filing reads them and stand behind the conversation that stood;
+  - **one save writes the words and the plan whole.** agency reads the item's tasks and puts every step the work has
+    reached before those the call names, then asks the job service once (`POST /items/{itemId}/rewrites`), so no
+    reader ever sees a goal rewritten over a plan that was not. The words the rewrite takes out of the item become
+    one row of its rewrites there, answered at that route alone and on no read a job is launched from: no work is
+    ever told the goal it worked before this one;
+  - an agent carrying no turn now rewrites nothing: 409 `no-turn`;
+  - **the answer is what the item says now, and the judgement its orderer owes itself.** `item`, `title`, `goal`,
+    `background` and `conversation` answer the item as the save left it, `plan` is `ItemPlanned` as it now stands
+    and `runningWork` is `run-to-end` where the item stood leased before the save, which is the save saying it
+    stopped nothing. `owes` is the rule read before anything else is moved: the stage under way stands and is
+    carried to its end unless the instruction makes that stage's own step wrong, and only then is the job stopped
+    (`agency/stop_job`, on the owner's word where stopping is his); work the instruction adds beyond the step under
+    way is written behind the work as steps, or is its own item; and where the goal as it now stands cannot hold
+    what was asked without turning it into a different work, that work is filed as a new item rather than folded
+    into a longer goal;
+  - the job service is asked on the supervisors' own caller (`BMO_JOB_CHAT_TOKEN`), as a plan is, and its refusal
+    keeps its status, its code and its sentence with nothing moved: 400 `bad-request` for a word left blank or a
+    plan naming no step for its mark, 403 `steps-supervisor` where the item's work runs and the caller does not
+    supervise it, 409 `conflict` for an item that has ended or a step the work reached, and any other failure 502
+    `upstream-failed`.
 
 - **A supervisor stops a job on the owner's word,** `POST /job-stops`. It takes the `agentName` its harness
   plugin was started for, never one the model names; exactly one of `jobId`, the job, and `itemId`, the item
@@ -2856,12 +2907,15 @@ service.
 - **A job's prompt names its item under its title,** the item's number in one line that says to name it wherever a
   verb asks for the item, the close's `--todo` and `bmo todo` among them, so a job launched with no instruction
   still closes onto its item.
-- **A job's prompt carries its item's newest notes, as many as fit the policy's bytes**
-  (`policy/job-prompt.toml`, `[notes]`): the notes that do not fit are left out from the oldest, and one
-  line says how many were left out and that they stand on the item. The report trailer every job is held
-  to is no part of the prompt; it stands in the run's cached prefix (`docs/launch-lines.md`). The job keeps
-  the newest note its prompt was composed with, so a note the item gains later reaches the job by the road
-  below rather than twice.
+- **A job's prompt carries two words of its item,** each under a heading of its own (`policy/job-prompt.toml`,
+  `[texts]`), and nothing else of what the item says of itself: what its work is to reach, which is the item's
+  goal, or the one text of an item raised before a goal was one of its fields, and the step of its plan the work
+  stands on — the plan's first step whose task is neither done nor skipped, nothing where the item holds no plan or
+  has worked every step of it (`docs/job-review.md`, 「Stages」). No work order is written into a prompt, and the
+  words an item was asked in, what stands around its work, its rewrites and its notes reach no launch. A note the
+  item gains while its job runs is carried to the job by the road below, never by its prompt; the report trailer
+  every job is held to is no part of the prompt and stands in the run's cached prefix
+  (`docs/launch-lines.md`).
 - **Words and notes for a running job.** A job that is `starting`, `running` or `reviewing` takes words from
   outside it, and no word for it is lost (`docs/agent-control.md`, 「Words for a running job」):
   - **They are said to the job,** `POST /jobs/{jobId}/words`, or to any session one of its turns ran in,
@@ -2871,9 +2925,10 @@ service.
   - **A note added to the job's item while it runs is one of them.** Agency reads the job service's
     `note.created` events in its minute pass (`docs/agent-control.md`, 「An item's change is told to its
     orderer」) and hands each note on the item of a job that runs to that job, behind a paragraph naming it a
-    note of the item and who added it; a note the job's own turn wrote, the job service's own record, a note
-    the job's prompt already carried and a handoff note, which the turn that goes on opens with already (below),
-    are left out.
+    note of the item, saying who added it and saying what it does not do: it widens no step of the plan the job
+    runs in, and the stage under way stands as it is (`policy/worker-words.toml`, `[job]`). A note the job's own
+    turn wrote, the job service's own record, a note the item held before the job launched (「assignments and
+    jobs」 above) and a handoff note, which the turn that goes on opens with already (below), are left out.
   - **Each is kept on the job before it is offered,** in the store's `job_words`, so a word survives the turn
     it was said into ending, a review between stages and agency's own restart.
   - **The turn the job works now takes them at its next look,** where its provider takes words mid-turn,
@@ -2888,11 +2943,10 @@ service.
 - **A job's prompt opens on its item's handoff,** where the item holds one: the newest note the job service
   answers for the item labelled `kind` `handoff`, unless a job of the item ended answered after it was written,
   stands under the item's title, after the preamble bundle and the checkouts lent to the job where the prompt
-  carries them (`docs/worker-bench.md`, 「Preamble」), ahead of its instruction and brief, under a heading that
-  says it is the last session's own handoff, and the
-  item's notes below leave it out (`docs/sessions.md`, 「The handoff a job's session leaves」). Its notes are
-  read from the job service as the job is written, so a relaunch of the item on any agent or model opens where
-  the last session left off.
+  carries them (`docs/worker-bench.md`, 「Preamble」), ahead of its instruction and of the item's own words, under a
+  heading that says it is the last session's own handoff (`docs/sessions.md`, 「The handoff a job's session
+  leaves」). It is read from the job service as the job is written, so a relaunch of the item on any agent or model
+  opens where the last session left off, and it is no note carried to the job (above).
 - **A job's work that moves to another session leaves a handoff note on its item:** `POST
   /items/{itemId}/notes` of the job service with `text`, the handoff, `actorName` `agency`, and `labels`
   `kind` `handoff`, `job`, the job's id, and `source`, `session` where the session wrote it or `log` where it
@@ -3387,7 +3441,11 @@ called: as a job is written, and with each renewal
 while it runs, the job service's lease is set to hold fixed what its launch read; as a job is stopped, the
 job service's lease is given back, and while an ended job's lease stands for its item's close it is renewed; as a
 job is written, its item's `GET /items/{itemId}/notes` is read for its handoff, and as a job's work moves to
-another session, `POST /items/{itemId}/notes` is handed the handoff the old session left; as a job's review puts
+another session, `POST /items/{itemId}/notes` is handed the handoff the old session left; as an item is filed, its
+turn's own messages are read at the receiver's `GET /rooms/{roomId}/messages/{messageId}` and the item is raised
+with the job service's `POST /items`; as a further instruction is put on an item filed already, the item's own
+words, the words that instruction was said in and the plan behind the work are saved in one ask of the job
+service's `POST /items/{itemId}/rewrites`; as a job's review puts
 its work to the owner, the job service's `GET /questions` by `itemId` is read for a question asking the same that
 still waits, and `POST /questions` asks it only where none does (`docs/job-review.md`, 「The owner's word」); as a job's tool
 call gone silent and idle is handed over, the same read by `itemId` says whether a question of the job's item still waits,

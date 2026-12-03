@@ -18,7 +18,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The orderer** is the supervisor of the room the item's work was asked in, found as every queue notice finds
   it (`docs/agent-control.md`, 「An item's change is told to its orderer」). It examines the job's work.
 - **A stage** is one step of the item's work order, in the order the steps stand. An item whose work order holds
-  no step, or that has none, is one stage: its brief whole.
+  no step, or that has none, is one stage: its goal whole.
 - **A report** is the words a work turn of the job ended on: what the worker says it did. A turn that ends while
   background work the job left running still goes ends no work turn: the round waits for that work's notice and
   the turn it wakes, and the report is the words the last of its turns ended on (`docs/agent-control.md`, 「What
@@ -57,10 +57,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   step carried in the first prompt, the next step a pass hands over, the step a stage runs on to, a question, a
   correction, a rejection, the close's turn, the step that works on the live system and the final report; so does
   every note pushed into a job already working, and so do the orders and notices a supervisor is told. It holds two
-  things and nothing else: the item's number and its title, and where the work stands in the plan — the step's
-  number of how many, with the step's own words. A job running no plan of steps is at its one stage, and a job whose
-  stages are all behind it is at its final report; where the item's title cannot be read the head names the number
-  alone.
+  things and nothing else: the item's number and what its work is to reach, and where the work stands in the plan —
+  the step's number of how many, with the step's own words. What the work is to reach is the item's goal, said on
+  the head's one line as it stands; an item raised before a goal was one of its fields is said with the one text it
+  was written with (bmo-job's `docs/api.md`, Items, 「Its three texts」). A job running no plan of steps is at its
+  one stage, and a job whose stages are all behind it is at its final report; where the item's goal cannot be read
+  the head names the number alone.
 - **The head is not written again inside those texts.** A turn says to do *this* stage, never to do stage three of
   eleven, and an order names the round and the check without naming the item a second time: what the head above has
   said once, a text below could say differently. Every text of the review's policy is gone over by a test that holds
@@ -116,7 +118,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   under way and its report stays owed its examination. A pass writes over a plan the item already holds; an item
   holding no work order is given one by `agency/plan_steps` first.
 - **An item filed with one step goes on into a plan.** A filing that names no step leaves the job one stage: its
-  brief whole, examined once and ended. Where the plan stands `open` behind that one step, the orderer's first
+  goal whole, examined once and ended. Where the plan stands `open` behind that one step, the orderer's first
   verdict is the pass that writes what follows it, and the stage handed over with it is the first of the steps then
   named; a job launched before any step was written is not held to the shape it launched with.
 - **The plan is read from the job service as the job is launched, and again as each stage passes,** before the
@@ -317,7 +319,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **Every report of an examined stage is examined by one check,** `promises`, and costs its orderer one
   instruction and one verdict; a stage that is not examined runs on instead, its report written with no check owed
   («A stage that is not examined runs on»). The check requires both of these together:
-  - every item the work committed to — the brief, the stage's step, a rework the review sent back, each thing the
+  - every item the work committed to — the goal, the stage's step, a rework the review sent back, each thing the
     report itself says it would do — was carried out, and nothing of it was left for later;
   - every matter the report leaves to the owner, or calls the owner's to decide, stands on a ground that makes it
     the owner's: a decision only the owner can give. A matter the worker could settle from the work, the rules and
@@ -328,7 +330,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   repository holds; a document of the archive to be brought to what was decided; a check on the live system its own
   tools reach; the items the work found, filed; and a list whose decisions are the orderer's own, sorted. A report
   whose words are mixed, thin or badly written is written again by the orderer on the pass: `pass` takes a `report`,
-  the same report in the language the brief names, kept in the item's review as a `correction` entry beside the
+  the same report in the language the goal names, kept in the item's review as a `correction` entry beside the
   worker's own words, which are never overwritten, and carried onto the job's own line, which is what a screen and
   a room are told. The correction changes wording alone: numbers, commits, paths, results and what is said as not
   done stand as the worker wrote them. Sentences of the product go to the job by `correct`, which hands the exact
@@ -350,10 +352,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   owner's word are told whole with the check they come to, since nothing told them before.
 - **The result language is the run's road's:** read off the road the job's last turn answered on. A run on a
   registration that names the languages it writes (`docs/own-llm.md`, 「What a registration holds」) writes its
-  results in the brief's language where that is one of them and in English otherwise, and the instruction says
+  results in the goal's language where that is one of them and in English otherwise, and the instruction says
   so, naming the registration and its languages, and that an English report from it is no reason to send the
   work back (`docs/worker-language.md`, 「A model that writes only some languages」). Every other run writes them
-  in the language its brief names, and the instruction says that. The words are the policy's
+  in the language its goal names, and the instruction says that. The words are the policy's
   (`policy/job-review.toml`).
 - **The check due stays owed until the orderer moves.** Its instruction is a standing notice
   (`docs/agent-control.md`, 「An item's change is told to its orderer」): told again at every start of agency

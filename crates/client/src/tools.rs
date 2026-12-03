@@ -15,7 +15,10 @@ pub struct Tool {
 }
 
 /// What `file_item` does, as the supervisor's own server and the tool host's entry both say it.
-pub const FILE_ITEM: &str = "File an item in the job service from this turn: an item the owner asked for opens at once, any other is a draft until it is approved.";
+pub const FILE_ITEM: &str = "File an item in the job service from this turn, with this turn's own messages as the item's conversation: an item the owner asked for opens at once, any other is a draft until it is approved.";
+
+/// What `rewrite_item` does, as its server and the document both say it.
+pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed already: rewrite its background and goal, add this turn's messages to its conversation, and write again the steps its work has not begun, in one save; answers what the item says now and the judgement its orderer owes itself.";
 
 /// What `stop_job` does, as its server and the document both say it.
 pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.";
@@ -52,13 +55,20 @@ pub const SUPERVISOR_ACCOUNT_REMOVE: &str =
   "Remove a supervisor's own account on a chat service; the saved secret it named stays.";
 
 /// The tools the agency's MCP server lists.
-pub const TOOLS: [Tool; 15] = [
+pub const TOOLS: [Tool; 16] = [
   Tool {
     name: "file_item",
     description: FILE_ITEM,
     input: "FileItem",
     output: "ItemFiled",
     route: "POST /item-filings",
+  },
+  Tool {
+    name: "rewrite_item",
+    description: REWRITE_ITEM,
+    input: "ItemRewrite",
+    output: "ItemRewritten",
+    route: "POST /item-rewrites",
   },
   Tool {
     name: "stop_job",

@@ -27,11 +27,11 @@ screens, the rooms — is read in the owner's language by the units that show it
 - **A result written for a person is in the asker's language.** A job's report, the account it closes
   its item with, a document it files for the archive, a measurement report and a research write-up are
   written in the language of the person who asked: the item's requester, else its room, as the item's
-  brief names it, the same rule a search's result keeps with its question's language. Numbers, tables,
-  code, commands, paths, identifiers, sources and quoted words stand as they are. A brief that names no
+  goal names it, the same rule a search's result keeps with its question's language. Numbers, tables,
+  code, commands, paths, identifiers, sources and quoted words stand as they are. A goal that names no
   language leaves the result in English. A run on a model that writes only some languages is the one
   exception (「A model that writes only some languages」).
-- **Every worker reasons in English,** whatever language its brief, its item or a person writes in: its
+- **Every worker reasons in English,** whatever language its goal, its item or a person writes in: its
   thinking, its plans and what it says to itself between its tools. The worker's standing rules say so.
 - **What else a worker writes back is English:** its notes, the reasons it holds or stops an item for,
   a question it puts to the owner and a subagent's prompt and report. The worker writes in no persona
@@ -54,11 +54,11 @@ screens, the rooms — is read in the owner's language by the units that show it
   whose supported languages lack the language a person asks in or that writes it badly; they are
   settings, and no model or language is named in the code.
 - **A run on the worker line on such a registration is told the list** in the result-language piece its
-  rules carry (`docs/own-llm.md`, 「A run on the worker line is composed as on Claude」). Where its brief
+  rules carry (`docs/own-llm.md`, 「A run on the worker line is composed as on Claude」). Where its goal
   names a result language outside the list, it writes every result for a person in English: the report,
   the account it closes its item with, and every document it files for a person. It writes nothing in
   the asker's language and translates nothing; the person reads the English and a translation into
-  their own language shown beside it, made by the units that show it. Where the brief names one of the
+  their own language shown beside it, made by the units that show it. Where the goal names one of the
   listed languages, or names none, the rule above holds as written.
 - **A run on any other road writes the asker's language,** as the rule above says: a registration
   naming no languages, Claude Code, Codex and every member road alike.
@@ -77,16 +77,18 @@ screens, the rooms — is read in the owner's language by the units that show it
 - **The job run, as it hands words to a running job,** translates them: a word said to the worker and
   a note of its item alike, each as it is offered to the turn working now and as a later turn carries
   it behind its own prompt. The word is kept and logged as said (`docs/agent-control.md`, 「Words for a
-  running job」); only what goes into the turn is the English. A change to the brief is English already
-  and goes in as written.
+  running job」); only what goes into the turn is the English. A rewrite of an item's own words is no word
+  handed to a job: it reaches the work as the head of its next turn says the goal, in the language the person
+  asked in (`docs/job-review.md`, 「The head every word opens with」).
 - **An item's title is asked of the gate ahead of any job.** As the job service tells of an item raised,
   or of one changed with its state left where it stood, which is where a new title shows, agency asks the
   gate for the title's translation in a task nothing waits on, bounded like every hand-over. The gate
   keeps it, so the queue tools find it kept when a worker reads the queue, its own item and the rows
   beside it alike. A title in the Latin script asks nothing.
 - **The queue tools show the titles as the gate keeps their translations** and the rest of an item as
-  written (`docs/worker-mcp.md`): its brief is English at its source, its notes reach a running job
-  translated as words handed to it, and its questions and reports are a worker's own.
+  written (`docs/worker-mcp.md`): what an item says of itself was written in the language the person asked
+  in and is never rewritten into English, its notes reach a running job translated as words handed to it, and its
+  questions and reports are a worker's own.
 - **A co-work step's prompt** is composed by the job unit, which translates what it carries before it
   enqueues the step; an earlier stage's result is a co-worker's own English and passes untouched.
 - **The worker ask translates the task it hands a run.** `bmo/worker_ask` asks the gate for the English of
@@ -168,7 +170,7 @@ screens, the rooms — is read in the owner's language by the units that show it
   sends it to nobody: the caller that started the job reads it, and telling the owner is the chat
   agent's.
 - **A report whose words are mixed, thin or badly written is not a reason to send the work back.** The orderer
-  examining it writes the report again on the pass, in the language the brief names, and that rewriting is what a
+  examining it writes the report again on the pass, in the language the goal names, and that rewriting is what a
   person is shown; the worker's own words stand on in the item's review, unoverwritten. What is said, with its
   numbers, commits, paths and results, is the worker's and is not changed by the rewriting
   (`docs/job-review.md`, 「The checks」).

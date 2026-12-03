@@ -32,8 +32,8 @@ pub struct JobReview {
   /// The result language an order names for a run on a registration that names its languages: `{model}` and
   /// `{languages}`.
   pub result_language_listed: String,
-  /// The result language an order names for a run on any other road.
-  pub result_language_brief: String,
+  /// The result language an order names for a run on any other road: its item's goal's.
+  pub result_language_goal: String,
   /// The moves an order names before the work may be put to the owner.
   pub moves_early: String,
   /// The moves an order names once it may be.
@@ -52,9 +52,9 @@ pub struct JobReview {
   pub stage_of: String,
   /// The final report of a job of several stages.
   pub stage_final: String,
-  /// The head every word agency hands out opens with, the item's title read.
+  /// The head every word agency hands out opens with, the item's goal read.
   pub turn_head: String,
-  /// The head every word agency hands out opens with, where the item's title could not be read.
+  /// The head every word agency hands out opens with, where the item's goal could not be read.
   pub turn_head_untitled: String,
   /// A job that gave its checkout up while the owner's question waits.
   pub parked_order: String,
@@ -139,6 +139,8 @@ pub struct JobReview {
   pub steps_check: String,
   /// What a list of the steps check names where it holds nothing.
   pub steps_check_none: String,
+  /// What a further instruction is answered with: the three judgements its save leaves to the orderer, `{goal}`.
+  pub rewrite_owes: String,
   /// What a supervisor filing or launching an item that names no agent is answered with: `{item}`, the item it
   /// is for, `{role}` and `{agents}`, the role's agents a line each.
   pub agent_unnamed: String,

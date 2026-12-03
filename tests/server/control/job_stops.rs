@@ -130,6 +130,7 @@ async fn only_the_owner_s_turn_stops_a_job_and_the_stop_names_exactly_one_job() 
     Mark {
       chat_id: -5,
       privileged: false,
+      answers: Vec::new(),
     },
   );
 
@@ -145,6 +146,7 @@ async fn only_the_owner_s_turn_stops_a_job_and_the_stop_names_exactly_one_job() 
     Mark {
       chat_id: -5,
       privileged: true,
+      answers: Vec::new(),
     },
   );
   turn_marks::ended(agent, "run-1");
@@ -285,7 +287,7 @@ async fn a_stopped_job_s_turn_is_cut_short_first_and_its_checkout_takes_the_next
     reqwest::Method::POST,
     "/assignments",
     Some(json!({ "itemId": 43, "holderName": "harness", "assigneeName": "worker-a",
-                 "item": { "title": "The next item", "brief": "Carry on.", "notes": [] } })),
+                 "item": { "title": "The next item", "goal": "Carry on." } })),
   )
   .await;
 

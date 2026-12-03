@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use axum::extract::Path as Route;
 use axum::http::StatusCode;
 use axum::{Json, Router};
-use bmo_agency_client::{FileItem, PlanSteps, ReviewJob, StopJob};
+use bmo_agency_client::{FileItem, ItemRewrite, PlanSteps, ReviewJob, StopJob};
 use jobs_tool::{CAPABILITY, ENTRIES, NAMESPACE, call_with, full_name};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
@@ -35,6 +35,15 @@ async fn agency(asked: Asked) -> Control {
           "item-filings" => (
             StatusCode::CREATED,
             Json(json!({ "id": 7, "state": "draft", "scope": "-9", "labels": {} })),
+          ),
+          "item-rewrites" => (
+            StatusCode::OK,
+            Json(json!({
+              "item": 7, "title": "Mend the guard", "goal": "The guard refuses a good command once.",
+              "background": null, "conversation": [],
+              "plan": { "item": 7, "steps": [], "open": false, "liveStage": null },
+              "owes": "The goal as the save left it.",
+            })),
           ),
           _ => (StatusCode::NOT_FOUND, Json(json!({ "code": "not-found", "error": "no such job" }))),
         }
@@ -63,7 +72,7 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
     owner_account: Some("60".to_owned()),
     ..Session::default()
   };
-  let item = json!({ "title": "Check the README", "brief": "Fix the typo.", "queueName": "todo",
+  let item = json!({ "title": "Check the README", "goal": "Fix the typo.", "queueName": "todo",
     "repository": "bmo-agency" });
 
   let nobody = call_with(&control, &Session::default(), &full_name("file_item"), item.clone()).await;
@@ -75,7 +84,7 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
 
   assert!(filed.contains("\\\"id\\\":7") && filed.contains("draft"), "{filed}");
 
-  let refused = json!({ "title": "refused", "brief": "b", "queueName": "todo" });
+  let refused = json!({ "title": "refused", "goal": "b", "queueName": "todo" });
   let refused = text(&call_with(&control, &held, &full_name("file_item"), refused).await);
 
   assert!(refused.contains("\"isError\":true") && refused.contains("agent-unnamed"), "{refused}");
@@ -91,6 +100,12 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
 
   assert!(planned.contains("\"isError\":true") && planned.contains("no such job"), "{planned}");
 
+  // A further instruction asks its own route, for the holder of the record alone.
+  let rewrote = json!({ "itemId": 7, "goal": "The guard refuses a good command once." });
+  let rewrote = text(&call_with(&control, &held, &full_name("rewrite_item"), rewrote).await);
+
+  assert!(rewrote.contains("refuses a good command once"), "{rewrote}");
+
   let misfit = text(&call_with(&control, &held, &full_name("review_job"), json!({ "jobId": "x" })).await);
 
   assert!(misfit.contains("not the shape this tool takes"), "{misfit}");
@@ -103,10 +118,11 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
 
   assert_eq!(
     asked.iter().map(|(route, _)| route.as_str()).collect::<Vec<_>>(),
-    ["item-filings", "item-filings", "job-stops", "item-plans"]
+    ["item-filings", "item-filings", "job-stops", "item-plans", "item-rewrites"]
   );
   assert!(asked.iter().all(|(_, body)| body["agentName"] == "member-supervisor"), "{asked:?}");
   assert_eq!(asked[0].1["repository"], "bmo-agency");
+  assert_eq!(asked[4].1["goal"], "The guard refuses a good command once.");
 }
 
 // The property names a schema declares, and those it requires.
@@ -163,6 +179,7 @@ fn the_manifest_declares_each_entry_as_the_tool_answers_it_and_each_schema_is_it
     ("stop_job.json", generated::<StopJob>()),
     ("review_job.json", generated::<ReviewJob>()),
     ("plan_steps.json", generated::<PlanSteps>()),
+    ("rewrite_item.json", generated::<ItemRewrite>()),
   ] {
     let (properties, required) = shape(&file(name));
     let (typed, typed_required) = shape(&schema);

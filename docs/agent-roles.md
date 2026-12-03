@@ -149,7 +149,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   so its agents follow the supervisor that asks them until the owner sets an agent a road.
 - **Whatever role writes it, a result written for a person is written in the language of the person who
   asked** (`docs/agent-documents.md`): a job's report and the documents it files, in the language the item's
-  brief names for its requester, else its room; a voyager's result, in its question's language. What
+  goal names for its requester, else its room; a voyager's result, in its question's language. What
   roles read of each other stays English.
 
 ## The worker role
@@ -157,7 +157,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The role a job runs as where its item names none.** Its run works in a repository's checkout, on what
   the repository hands it — its prefix documents, the prompt that stands before the job's and its rules
   (`docs/repositories.md`) — under the worker line's standing rules.
-- **It keeps the job whole:** the brief and its notes, the work order and its tasks, the checkout and the
+- **It keeps the job whole:** its item's goal and the step under way, the checkout and the
   branch, the checks the repository declares, the close and the report. The coding passes are not its own
   (「The coder role」 below).
 - **It carries no prompt:** a job's run opens on the harness opening and the worker line's rules, with
