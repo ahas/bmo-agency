@@ -92,7 +92,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   and the work goes on without waiting for him unless he asked to approve it. Where the grounds are known the item
   is filed with the one small step its work begins with, and what follows is written as the work goes on. **Each
   step is one change of one repository, written, tested and committed in one sitting**, and the repository other
-  steps rest on is changed first, so no step waits on work a later one was to do.
+  steps rest on is changed first, so no step waits on work a later one was to do. A step's words name only what is
+  particular to that work — the behaviours it asks for, the files it touches, the test that proves it — and
+  repeat no procedure the role's own prompt holds for every job of that role, the touched tests, the job's check
+  and the commit among them: those stand in the role's prompt, where one change mends them for every step of every
+  plan, and repeating them in a step asks nothing the worker is not asked anyway.
 - **Where the work is examined is marked as the steps are written.** The investigation is examined, and so is the
   whole examination before the merge: the last step that changes a repository before the change is merged and
   examined, and any step whose work must be read before the next is handed over. A step left unexamined runs on to

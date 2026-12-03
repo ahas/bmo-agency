@@ -51,8 +51,12 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    where any agent on it will do. Code work in a repository runs as `coder`. A filing that names neither is
    answered `agent-unnamed` with the role's agents; a model no agent runs, `no-candidate`.
 5. Give `steps`, one self-contained English question the worker is asked, cut to the work and to no shape: no
-   number of stages is set, and none is given you as an example. Each step is one change of one repository, written,
-   tested and committed in one sitting, and the repository other steps rest on goes first. Mark where the work is
+   number of stages is set, and none is given you as an example. A step names only what is particular to that work
+   — the behaviours it asks for, the files it touches, the test that proves it — and repeats none of the check
+   procedure the role's own prompt already holds, the touched tests, `bmo check` and the commit among them: written
+   into every step of every item it asks nothing the worker is not asked anyway and cannot be corrected in one
+   place. Each step is one change of one repository, written, tested and committed in one sitting, and the
+   repository other steps rest on goes first. Mark where the work is
    examined: the investigation is, and the whole examination before the merge is. Give a step whole (`title`,
    `repository`, `examined`) where either field matters; a step you leave unexamined runs on to the next of itself,
    so the plan's last step is always examined. It runs on only where its turn ends with
