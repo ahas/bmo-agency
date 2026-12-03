@@ -123,7 +123,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   stage of a job of one — looks at what the job's checkouts hold, and where one of them holds a commit its
   remote's main does not, the examination has reached the close (「The close's turn」). Nothing is handed to the
   next stage over a merge that has not been made and examined: a job of one stage closes before it ends, and a
-  rejection that sends work back to a passed stage brings the close turn round again over what the rework
+  rejection that sends a committed step's work back brings the close turn round again over what the rework
   committed.
 - **One thing stops the chain:** the work order itself finished. Where its standing state has
   reached `done` the plan holds no stage left to work, so the pass that finds it ends the review there —
@@ -131,12 +131,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   stage turn, the final report among them, goes out after a finished plan. It is the state of the same reading
   that gave the pass its steps, so a plan is never both unread and finished: an unread plan stops the chain
   above, as a pass that cannot be made.
-- **A rejection may send the work back to a stage already passed.** A stage's examination can find that an
-  earlier stage's work falls short — a check that shows the implementation wrong sends it back to the stage
-  that implemented it. The rejection names that stage, and the work goes back there: that stage is the one
-  under way again, every stage after it waits again, and the rework turn is handed that stage's step with the
-  rejection's words as what is to be done. Once it passes, the stages after it are handed over again in order,
-  each examined as before. A rejection naming no stage sends back the stage under way.
+- **A rejection may send the work back to a step already reached.** An examination can find that an earlier
+  step's work falls short — a check that shows the implementation wrong sends it back to the step that
+  implemented it. The rejection names the steps that are wrong, each with what is to be mended, and one turn
+  works those alone: the steps it does not name stand done, no later step is begun again and nothing waits afresh
+  («A bundle and its one verdict»). The rework turn is handed each named step with the words given for it, and the
+  job stays at the stage it had reached. A rejection naming no step sends back the step under way.
 - **Each stage answers how many times its work was sent back:** the `rejection` entries of the item's review
   written under its number (「The record」), which the console shows on the stage's step.
 - **Once the last stage has passed, a job of more than one stage is asked for its final report** in one more
@@ -173,7 +173,36 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   with that finding, rather than leaving a stage handed to nobody.
 - **What ran on is still looked at, upstream.** Nothing a stage committed reaches a main branch but through the
   examination's permission, which no run-on gives: the close is reached only by a pass, and the stage before it is
-  examined. A rejection that sends the work back to a stage that ran on examines it then, like any stage.
+  examined. A step that ran on is read by the examination of the bundle it ended in, and a rejection that names it
+  sends its work back like any other step's.
+
+## A bundle and its one verdict
+
+- **An examined step brings its bundle.** The steps that ran on since the last examination were examined by
+  nobody: their reports come to the orderer with the report of the examined step that ends the bundle. The
+  instruction names every step of the bundle by its number, with the report that step ended on and the commits that
+  stand in the repository that step changes, and **one verdict settles the bundle whole**: the orderer's `pass`
+  lets all of them go and hands over the next stage as one move, and its `reject` sends back the steps it names.
+  A plan that marks every step examined makes bundles of one, and the examination reads and answers exactly as it
+  did before: the bundle is what unexamined steps leave behind, nothing a plan has to ask for. A job running no
+  plan of steps is examined on one bundle of one, its report alone.
+- **A rejection names the steps that are wrong, each with what is to be mended.** `reject` takes the steps it
+  sends back, each with its number and the words of what is to be mended there, beside the `text` that says why the
+  bundle fell short. **One turn works those steps alone**: the steps not named stand as their reports say, no later
+  step is begun again, and nothing already passed waits afresh — what a rejection moves is the work of the steps it
+  names, nothing else. Where it names no step, the step under way is the one sent back.
+- **The next round shows the reports of the mended steps and says the rest is unchanged.** The report the rework
+  turn ends on is the bundle's again: the instruction carries each step of it, holds the new report under each step
+  that was sent back, and says which steps stand unchanged. The examination goes on over the same bundle until one
+  verdict lets it go.
+- **The count of sendings back stands on each step named.** A rejection writes one entry of the item's review
+  under every step it names, holding the words it gave for that step, so each step shows how often its own work
+  went back — including a step that ran on unexamined and was sent back only when its bundle came to be examined.
+  The job's own count of sendings back, which is what the ceiling on putting work to the owner reads, rises once
+  for one verdict, not once per step.
+- **What one verdict settled is on the record.** The entry of a `pass` names the bundle it let go, so a later
+  reading tells which steps one examination covered, and the steps that ran on under it are read as run-on rather
+  than as examined.
 
 ## The close's turn
 
@@ -256,8 +285,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the worker that one fact and still writes the report itself.
 - **The orderer is told one check at a time:** an instruction naming the job, the item, the stage and its step,
   the round, the rejections so far, the check due now and what it requires, the language the run writes its
-  results for a person in, and the words to examine — the report, the answer to its last question, or the
-  owner's word. Where the stage was one that was to run on and did not, the words carry what was found with the
+  results for a person in, and the words to examine — the bundle of reports, each step by its number with its
+  report and its commits, the answer to its last question, or the owner's word. Where the stage was one that was to run on and did not, the words carry what was found with the
   report: the mark its turn was asked for and did not end on, the files no commit took, the commit standing in a
   repository the step does not name, or the reading that could not be made. It closes by naming the actions open on the check and saying that the verdict is the
   `review_job` call alone, so nothing is written in the room's reply for it (「What the orderer may do」). The
@@ -309,7 +338,7 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 | Action | Words | What follows |
 |---|---|---|
 | `ask` | A question for the worker on the check due | The question goes into the job's session as a turn; the worker's answer is written as the round's answer, and the orderer is told the same check again with the answer |
-| `reject` | Why the work goes back, and what is to be done; optionally the `stage` it goes back to | The rejection is counted and the words go into the job's session as a work turn — of the stage named where it names a stage already reached, of the stage under way otherwise; its report opens the next round |
+| `reject` | Why the work goes back, and the `steps` that are wrong, each with what is to be mended there | The rejection is counted once and an entry is written under each step named; the words go into the job's session as one work turn that works those steps alone, the rest of the bundle standing as it is; its report opens the next round |
 | `pass` | Optional: what the check found, the `steps` that follow this stage, `open` and `liveStage` | Where steps are named the plan is saved with them first, and the stage handed over is the first of them; the check passes and the stage with it: the next stage, the close the examination reached, the final report or the job's end follows |
 | `escalate` | What the owner is asked, and why | The work is put to the owner (「The owner's word」 below) |
 
@@ -350,8 +379,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **Past the ceiling the choice is the supervisor's own:** send it back again, or put it to the owner.
 - **An action that does not fit the job is refused:** a job not under review is 409 `not-reviewing`, an action
   outside the five 400 `bad-request`, any action but `pass` without words 400 `bad-request`, a `report`, `steps`,
-  `open` or `liveStage` carried by any action but `pass` 400 `bad-request`, a
-  `reject` naming a stage the job has not reached, or a job of one stage, 400 `bad-request`, a job
+  `open` or `liveStage` carried by any action but `pass` 400 `bad-request`, `mends` carried by any action but
+  `reject` 400 `bad-request`, a `reject` naming a step the job has not reached or no step of its plan,
+  400 `bad-request`, a job
   whose work waits on the owner's question 409 `awaits-owner` for every action but `reject` and `pass` once the
   owner has answered.
 - **Who may act:** the supervisor whose harness plugin calls, carrying a turn now (409 `no-turn` otherwise), as
@@ -428,16 +458,19 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   「Reviews」), written by agency as the move is made, its `ref` `job:<jobId>`, its stage the stage's number or
   none for the final report, and its round:
   - `opened` as the job is launched, naming the stages;
-  - `report` for each report, the worker's words whole;
+  - `report` for each report, the worker's words whole, its label saying where a stage ran on to the next
+    unexamined;
   - `question` and `answer` for each question and its answer;
-  - `rejection` for each time the work is sent back, the supervisor's words its reason, under the stage the
-    work went back to;
-  - `pass` for each check passed, its label `check` naming it;
+  - `rejection` once under each step a verdict sends back, holding the words given for that step, so a step's own
+    sendings back are read off the record;
+  - `pass` for each check passed, its label `check` naming it and its label `bundle` the numbers of the steps that
+    one verdict let go;
   - `escalation` and `ruling` for the work put to the owner and the owner's word;
   - `accepted` as the job's work is taken whole, before the job ends.
 - **An entry that could not be written is said in the job's log** and stops nothing.
-- **The rejections are counted twice:** the job keeps its own, which the ceiling reads, and the item answers
-  every rejection of its review, which the console shows as a badge on the item's row.
+- **The rejections are counted twice:** the job keeps its own, which the ceiling reads and one verdict raises
+  once however many steps it names, and the item answers every rejection of its review, which the console shows as a
+  badge on the item's row.
 
 ## The job's end
 

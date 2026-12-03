@@ -104,8 +104,28 @@ pub struct JobReview {
   pub correction_turn: String,
   /// The work sent back.
   pub rejection_turn: String,
-  /// The work sent back to a stage already passed.
-  pub rejection_back_turn: String,
+  /// The turn that works the steps a rejection named.
+  pub rejection_steps_turn: String,
+  /// One step of the steps a rejection named.
+  pub rejection_step: String,
+  /// The heading of the bundle an examined report brings.
+  pub bundle_heading: String,
+  /// One step of the bundle.
+  pub bundle_step: String,
+  /// The bundle's step whose work stands under examination now.
+  pub bundle_now: String,
+  /// The bundle's step whose work ran on unexamined.
+  pub bundle_ran_on: String,
+  /// The bundle's step that was sent back and worked again.
+  pub bundle_mended: String,
+  /// The commits standing in a bundle step's repository.
+  pub bundle_commits: String,
+  /// One commit of a bundle step's repository.
+  pub bundle_commit: String,
+  /// Where a bundle step's repository holds no commit outside its main branch.
+  pub bundle_no_commits: String,
+  /// What is said of the bundle's steps a rework did not name.
+  pub bundle_unchanged: String,
   /// A turn's prompt where the job's session could not be resumed.
   pub carried: String,
   /// What a supervisor filing an item is answered with before the item is filed.

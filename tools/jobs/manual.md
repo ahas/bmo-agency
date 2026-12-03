@@ -54,6 +54,10 @@ Answer: the job, with its `id`, `itemId`, `state`, `outcome`, `report` and the r
 Answers the check due on a job's report under review, the job a job-review instruction names. A report is
 examined by one check, `promises`, which requires both that everything the work committed to was carried out and
 that every matter the report leaves to the owner is truly the owner's to decide; one verdict settles the report.
+The instruction carries the report's **bundle**: every step of the item's plan since the last one examined, each by
+its number with the report that step ended on and the commits standing in the repository it changes. A step left
+unexamined ran on to the next of itself, so its report comes here with the examined one's rather than owing an
+examination of its own, and the one verdict lets the whole bundle go or sends back the steps it names.
 
 - `jobId` (required): the job under review.
 - `action` (required): `ask`, `correct`, `reject`, `pass` or `escalate`.
@@ -62,9 +66,11 @@ that every matter the report leaves to the owner is truly the owner's to decide;
   - `correct`: `text` is the exact sentences of the product you would have put right, each with the file and key it
     stands in or the sentence it replaces. The job puts them in word for word, mends what quotes them and commits.
     It is a correction, not a sending back: the count of times the work was sent back does not move.
-  - `reject`: `text` is why and what is to be done. `stage`, counted from one, sends the work back to an earlier
-    stage it has reached; default: the stage under way. That stage's step is handed over again and the stages after
-    it follow again.
+  - `reject`: `text` is why the bundle fell short. `mends` names the steps that are wrong, each
+    `{"stage": <counted from one>, "words": <what is to be mended there>}`, each one a step the job has reached and
+    no step twice; default: the step under way. One turn works those steps alone: the steps it does not name stand
+    done, no later step is begun again, and the job stays at the stage it had reached. Each step named carries one
+    sending back of its own.
   - `pass`: `text` (optional) is what the check found. `report` (optional) is the worker's report written again in
     the language the brief names, where its wording needed mending: it stands beside the worker's own words, which
     are never overwritten, and is what a person is shown. `pass` alone may also name `steps`, `open` and
@@ -74,10 +80,10 @@ that every matter the report leaves to the owner is truly the owner's to decide;
   - `escalate`: `text` is what the owner is asked and why, written for someone who knows nothing of the work.
 - `text`: required for every action but `pass`.
 - `report`, `steps`, `open`, `liveStage`: for `pass` only.
-- `stage`: for `reject` only.
+- `mends`: for `reject` only.
 
 ```
-bmo use agency/review_job --json '{"jobId": <id>, "action": "reject", "text": "<why, and what is to be done>", "stage": <stage>}'
+bmo use agency/review_job --json '{"jobId": <id>, "action": "reject", "text": "<why the bundle fell short>", "mends": [{"stage": <step>, "words": "<what is to be mended there>"}]}'
 ```
 
 Answer: `{"id", "itemId", "state", "review": {"stage", "stages", "round", "check", "rejections", "question"}}`.

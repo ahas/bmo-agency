@@ -23,7 +23,7 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 |---|---|---|
 | `agency/file_item` | Files an item in the job service. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`brief`**, **`queueName`**, `repository`, `priority`, `assigneeName`, `requesterName`, `labels`, `steps`, `open`, `liveStage`, `stepsCheck` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
-| `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `stage` (for `reject`), and for `pass` alone `steps`, `open`, `liveStage` |
+| `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `mends` (for `reject`, each `{"stage", "words"}`), and for `pass` alone `steps`, `open`, `liveStage` |
 | `agency/plan_steps` | Writes an item's steps that its work has not begun, at a time that is no verdict. | **`itemId`**, `steps`, `open`, `liveStage` |
 | `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `brief`, `workOrder`, `notes`, `labels`, `scope`), `assigneeName`, `roleName` |
 | `mcp__agency__release_worker` | Frees a worker you will not run. | **`assignmentId`** |
@@ -172,12 +172,16 @@ Python. A worker never puts a tool live; once its close has merged:
 ## Reviewing a job's report
 
 A job-review instruction names the job, the stage, the round, how often the work was sent back, the language its
-results are written in, and the check due. Examine the words against the check and call `agency/review_job` once:
+results are written in, and the check due. Its words are the report's **bundle**: every step of the plan since the
+last one examined, each by its number with its report and its commits — a step left unexamined ran on to the next of
+itself, and its report comes with the examined one's, owing no examination of its own. Examine the bundle against
+the check and call `agency/review_job` once: one verdict settles the bundle whole.
 
 - `ask` with your own question as `text` where the words leave the check open: it goes to the worker, and its
   answer comes back on the same check.
-- `reject` with why and what is to be done as `text`, where anything falls short; `stage` names an earlier stage
-  the shortfall is in, counted from one.
+- `reject` with why the bundle falls short as `text`, and `mends`: the steps that are wrong, each with what is to
+  be mended there. One turn works those steps alone and each carries a sending back of its own; the steps you do not
+  name stand done and nothing of them is worked again.
 - `pass` with what the check found.
 - `escalate` with what the owner is asked and why, written as if he knows nothing of the work: refused until the
   work was sent back ten times.
@@ -186,7 +190,7 @@ The one check, `promises`, requires both that every thing the brief, the step, e
 committed to was carried out (anything left for later or a check not run sends it back) and that every matter the
 report leaves to the owner is one the worker could not settle from the work. Work a person will use passes only
 once checked through its real path. A verify stage leaves nothing unconfirmed. A check that needs the job's commit live: put it live with the
-deploy tool while the job stays under review, then `reject` naming the stage that holds the check. An investigate
+deploy tool while the job stays under review, then `reject` naming the step that holds the check. An investigate
 stage's archive document goes to the owner as you pass it. The call alone is the verdict: the room hears nothing
 of it.
 

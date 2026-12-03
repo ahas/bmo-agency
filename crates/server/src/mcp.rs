@@ -190,7 +190,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
           action: review.action,
           text: review.text,
           report: review.report,
-          stage: review.stage,
+          mends: review.mends,
           steps: review.steps,
           open: review.open,
           live_stage: review.live_stage,

@@ -5231,11 +5231,10 @@ export interface components {
              */
             report?: string | null;
             /**
-             * Format: int64
-             * @description For `reject`: the stage, counted from one, the work goes back to; one already reached. None sends back the
-             *     stage under way.
+             * @description For `reject` only: the steps that are wrong, each with its number and what is to be mended there, each one a
+             *     step already reached and no step twice. Where it names none, the step under way is the one sent back.
              */
-            stage?: number | null;
+            mends?: components["schemas"]["Mended"][];
             /**
              * @description For `pass` only: the steps that follow the stage it passes, as a filing gives them. The plan is saved with
              *     them before the verdict is written, and the stage handed over is the first of them.
@@ -5249,6 +5248,19 @@ export interface components {
              *     out, the mark stands as it stands.
              */
             liveStage?: number | null;
+        };
+        /**
+         * @description Mended: one step a rejection sends back, with what is to be mended there (docs/job-review.md,
+         *     「A bundle and its one verdict」).
+         */
+        Mended: {
+            /**
+             * Format: int64
+             * @description The step of the job's plan, counted from one: one the job has reached.
+             */
+            stage: number;
+            /** @description What is to be mended in that step. */
+            words: string;
         };
         /** @description RoadBlockPage: */
         RoadBlockPage: {
@@ -8308,12 +8320,11 @@ export interface components {
              */
             report?: string | null;
             /**
-             * Format: int64
-             * @description For `reject` only: the stage, counted from one, the work goes back to — one already passed whose work the
-             *     report shows falls short, or the stage under way; left out, the stage under way is sent back. Its step is
-             *     handed over again with `text` as what is to be done, and the stages after it follow again.
+             * @description For `reject` only: the steps that are wrong, each its number and what is to be mended there. One turn works
+             *     those steps alone: the steps it does not name stand as their reports say, and no later step is begun again.
+             *     Left out, the step under way is the one sent back.
              */
-            stage?: number | null;
+            mends?: components["schemas"]["Mended"][];
             /**
              * @description For `pass` only: the steps that follow the stage it passes, in order, each its words or an object of `title`,
              *     the one `repository` its work changes and whether its work is `examined` as it ends. Every step the work has

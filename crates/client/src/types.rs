@@ -1748,6 +1748,17 @@ pub struct WaitingCommit {
   pub commit: String,
 }
 
+/// Mended: one step a rejection sends back, with what is to be mended there (docs/job-review.md,
+/// 「A bundle and its one verdict」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Mended {
+  /// The step of the job's plan, counted from one: one the job has reached.
+  pub stage: i64,
+  /// What is to be mended in that step.
+  pub words: String,
+}
+
 /// JobReviewAsk: a supervisor's move on a job's report under review, for the turn it carries now; the agent is the
 /// one its harness plugin was started for (docs/job-review.md, 「What the orderer may do」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1764,10 +1775,10 @@ pub struct JobReviewAsk {
   /// mending. It stands beside the worker's own words, which are never overwritten, and is what a person is shown.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub report: Option<String>,
-  /// For `reject`: the stage, counted from one, the work goes back to; one already reached. None sends back the
-  /// stage under way.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub stage: Option<i64>,
+  /// For `reject` only: the steps that are wrong, each with its number and what is to be mended there, each one a
+  /// step already reached and no step twice. Where it names none, the step under way is the one sent back.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub mends: Vec<Mended>,
   /// For `pass` only: the steps that follow the stage it passes, as a filing gives them. The plan is saved with
   /// them before the verdict is written, and the stage handed over is the first of them.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1801,11 +1812,11 @@ pub struct ReviewJob {
   /// then shown. The worker's own words stand on, unoverwritten.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub report: Option<String>,
-  /// For `reject` only: the stage, counted from one, the work goes back to — one already passed whose work the
-  /// report shows falls short, or the stage under way; left out, the stage under way is sent back. Its step is
-  /// handed over again with `text` as what is to be done, and the stages after it follow again.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub stage: Option<i64>,
+  /// For `reject` only: the steps that are wrong, each its number and what is to be mended there. One turn works
+  /// those steps alone: the steps it does not name stand as their reports say, and no later step is begun again.
+  /// Left out, the step under way is the one sent back.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub mends: Vec<Mended>,
   /// For `pass` only: the steps that follow the stage it passes, in order, each its words or an object of `title`,
   /// the one `repository` its work changes and whether its work is `examined` as it ends. Every step the work has
   /// reached stands where it stands; these stand behind it, and the stage handed over is the first of them. Where

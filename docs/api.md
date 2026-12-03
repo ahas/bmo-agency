@@ -2685,9 +2685,12 @@ service.
   its harness plugin was started for, never one the model names; `jobId`; `action`, one of `ask`, `reject`,
   `pass` and `escalate`; `text`, the words the action hands on, required for every action but `pass`; `pass`
   alone may also name `steps`, the steps that follow the stage it passes, with `open` and `liveStage`; and, for
-  `reject` alone, `stage`, the stage counted from 1 the work goes back to, one the job has reached
-  (`docs/job-review.md`, 「Stages」). `stage` beside any other action, or `steps`, `open` or `liveStage` beside
-  any action but `pass`, is 400 `bad-request`.
+  `reject` alone, `mends`: the steps that are wrong, each `{"stage": <number counted from 1>, "words": <what is to
+  be mended there>}`, each one a step the job has reached (`docs/job-review.md`, 「A bundle and its one verdict」).
+  The turn a rejection asks for works those steps alone: the steps it does not name stand as their reports say, no
+  later step is begun again, and one entry of the item's review is written under each step named. Where it names no
+  step, the step under way is the one sent back. `mends` beside any other action, or `steps`, `open` or `liveStage`
+  beside any action but `pass`, is 400 `bad-request`.
   - an agent carrying no turn now acts on nothing: 409 `no-turn`;
   - a job that is not `reviewing` is 409 `not-reviewing`, and one naming no job 404 `no-job`;
   - `escalate` while the job's work was sent back fewer times than the review policy's ceiling is 409
@@ -2695,6 +2698,11 @@ service.
   - a `pass` of the stage that holds the plan's last step, where the plan stands `open`, is 409 `plan-open`: its
     next steps are to be written, or the plan ended, and nothing of the review moves (`docs/job-review.md`,
     「Stages」);
+  - the instruction a report check is told with carries the **bundle**: every step of the plan since the last one
+    examined, each by its number with the report that step ended on and the commits standing in the repository it
+    changes, one verdict settling them all; where the bundle is one step, its report is told alone, as it was
+    before any step ran unexamined (`docs/job-review.md`, 「A bundle and its one verdict」); the entry a
+    `pass` writes names the steps it let go;
   - a `pass` naming `steps` saves them as the plan's tail before its verdict is written: every step the work has
     reached stands where it stands, with its `repository` and `examined`, the steps named stand behind them, and the
     stage handed over is the first of them. The plan judged for `plan-open` is the plan as this pass leaves it.

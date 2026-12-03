@@ -83,13 +83,33 @@ run_on_finished = "- The item's work order has finished, so no stage stands behi
 run_on_live = "- The next stage works on the live system, which the review holds until the item's commits stand deployed."
 run_on_unplaced = "- Agency stood no places of its own to carry the next stage's turn on, so the report waits for its examination."
 
+# The bundle an examined report brings: every step since the last examination, each with the report it ended on
+# and the commits standing in the repository it changes (docs/job-review.md, 「A bundle and its one verdict」).
+bundle_heading = "The worker's reports, every step since the last examination:"
+# One step of the bundle: `{stage}`, `{step}`, `{state}`, `{report}` and `{commits}`.
+bundle_step = "### Step {stage} ({step}){state}\n\n{report}\n\n{commits}"
+# What is said of a step of the bundle: its work stands under examination now, it ran on unexamined, or it was
+# sent back and worked again.
+bundle_now = ", under examination now"
+bundle_ran_on = ", ran on unexamined"
+bundle_mended = ", sent back and worked again"
+# The commits of a step's repository: `{commits}`, each `{repository}@{commit}`; and where it holds none.
+bundle_commits = "Its commits: {commits}"
+bundle_commit = "{repository}@{commit}"
+bundle_no_commits = "Its commits: none."
+# Said of the steps a rework did not name, so the orderer knows what is not before them again: `{steps}`.
+bundle_unchanged = "Steps {steps} were not sent back: their reports above stand as they were, and nothing of them is worked again."
+
 question_turn = "The supervisor examining your report asks, on its check {check}:\n\n{words}\n\nAnswer it in this turn. Where the question shows work missing, do that work before you answer, and say what you did."
 # The work sent back: `{words}`.
 # The product's own sentences the examiner wrote right, handed to the job to put in word for word.
 correction_turn = "The supervisor examining your report put sentences of the product right and asks you to put them in, word for word: this is a correction, not a sending back.\n\n{words}\n\nWrite each sentence where it names its file and key, mend the tests and the records that quote the sentence it replaces, commit, and end this turn naming the commit."
 rejection_turn = "The supervisor examining your report sent the work back:\n\n{words}\n\nDo what it asks now, in this checkout, then end this turn with your report of the work as it stands after it."
-# The work sent back to a stage already passed: `{words}`, `{stage}`, `{stages}` and `{step}`.
-rejection_back_turn = "The supervisor examining your report sent the work back to stage {stage} of {stages}: {step}\n\nWhat is to be done:\n\n{words}\n\nDo it now, in this checkout, then end this turn with your report of stage {stage} as it stands after it. The stages after it are handed to you again, in order, once it passes."
+# The turn that works the steps a rejection named, and one line of them: `{words}` the rejection's own reason,
+# `{count}` how many steps it named and `{steps}` one line per step; within a line, `{stage}`, `{step}` and
+# `{mend}` (docs/job-review.md, 「A bundle and its one verdict」).
+rejection_steps_turn = "The supervisor examining your report sent back {count} step(s) of this job's work, not the rest of it.\n\n{words}\n\n{steps}\n\nWork those steps alone, in this checkout, and end this turn with your report of each by its number. The other steps stand as their reports above say: do not begin them again, and do not report them as changed."
+rejection_step = "- Step {stage} ({step}): {mend}"
 # Opens a turn's prompt where the job's session could not be resumed: `{prompt}` the job's own, then the record.
 carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be resumed, so its record stands here, oldest first:\n\n{record}"
 

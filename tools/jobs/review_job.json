@@ -28,12 +28,27 @@
       ],
       "description": "The question, the reason and the rework, what the check found, or what the owner is asked and why."
     },
-    "stage": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "For `reject` only: the stage, counted from one, the work goes back to — one already passed whose work the\nreport shows falls short, or the stage under way; left out, the stage under way is sent back. Its step is\nhanded over again with `text` as what is to be done, and the stages after it follow again."
+    "mends": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stage",
+          "words"
+        ],
+        "properties": {
+          "stage": {
+            "type": "integer",
+            "description": "The step of the job's plan, counted from one: one the job has reached."
+          },
+          "words": {
+            "type": "string",
+            "description": "What is to be mended in that step."
+          }
+        }
+      },
+      "description": "For `reject` only: the steps that are wrong, each with its number and what is to be mended there.\nOne turn works those steps alone: the steps it does not name stand done, and no later step is begun again.\nLeft out, the step under way is the one sent back."
     },
     "steps": {
       "type": "array",
