@@ -36,18 +36,22 @@ room_order = "Item #{item} ({title}) has waited {minutes} minutes and nothing ca
 # `{role}`, `{provider}`, `{model}`, `{place}`), the item (`{item}`,
 # `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{work_order}`), what already runs of that
 # repository (`{running}`, each as `ask_running_job` gives it), the engine's own limit (`{limit}`), what the item
-# already waits for (`{waiting}`), the question the answer is given on (`{asked}`) and the answer the orderer already
+# already waits for (`{waiting}`), the road the seat's run would go out on now (`{road}`, `ask_road_open` or
+# `ask_road_closed` filled, nothing where the ask is told again from an event), the question the answer is given on
+# (`{asked}`) and the answer the orderer already
 # gave this seat, which stands for its run of asks (`{answered}`, `ask_run_answer` filled, nothing where the seat
 # asks with no answer of the orderer's standing behind it).
 take_seconds = 10
 ask_again_seconds = 600
 ask_order = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and asks for item #{item}.
 Item: {title}. Priority {priority}, position {position}. Asked by: {orderer}. Repository: {repository}. Its work order: {work_order}.
-Already running of that repository: {running}. Its engine: {limit}. The item already waits for: {waiting}.
+Already running of that repository: {running}. Its engine: {limit}.{road} The item already waits for: {waiting}.
 May this seat take item #{item}? Answer the question {asked} with `start`, or with `wait` naming why and what it waits for. Nothing is launched while the ask stands open, and the seat asks nothing else until it is answered.
 A `wait` that names this seat itself — `@{agent}` — means the seat takes nothing until the job it holds ends: while that job stands, the seat asks for nothing at all, and the items behind keep their place in the order with no wait written on them.
 {answered}"""
 ask_run_answer = "The answer you gave the seat's ask for item #{item} stands for this run: it waits, because {why}."
+ask_road_open = " The seat's run would go out now on {road}, which answers."
+ask_road_closed = " None of the seat's roads answers now: {why}"
 ask_running_job = "- job {job} on {agent} ({state})"
 # One of those jobs that stands in the machine's turn, so the seat asks while it holds it: `{wait}` is one of
 # the `[catalogue.why]` resting lines (docs/agent-control.md, 「When an agent is idle with a job of its own

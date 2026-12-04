@@ -795,7 +795,8 @@ pub async fn pass(
             }
 
             if now - ask.told_at >= QUEUE_IDLE.ask_again_seconds.saturating_mul(1000)
-              && let Err(why) = tell(db, vars, &service, ask, seat, item).await
+              && let Err(why) =
+                tell(db, Some(front.ground().as_ref()), vars, &service, ask, seat, item).await
             {
               eprintln!("queue: item #{} was not asked about again: {why}", ask.item);
               failed.insert(
@@ -879,7 +880,7 @@ pub async fn pass(
         continue;
       };
 
-      match asked(db, vars, &service, &asker, agent, &item, now).await {
+      match asked(db, vars, front, &service, &asker, agent, &item, now).await {
         Ok(ask) => {
           // The ask is up: a failure of an earlier look that could not put it, and one this look's own earlier
           // seat left behind, are both worked by it.
@@ -969,9 +970,11 @@ async fn carried_out(
 /// answers from no other (its docs/api.md, 「The addressee」). What the ask is worded from — the item, its orderer,
 /// its work order and notes — and the close of a question that was never told go under `service`, the deployment's
 /// own caller, which the service answers alike on those.
+#[allow(clippy::too_many_arguments)]
 async fn asked(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
+  front: &Arc<Front>,
   service: &JobService,
   asker: &JobService,
   agent: &RoleAgent,
@@ -979,8 +982,17 @@ async fn asked(
   now: i64,
 ) -> Result<Ask, String> {
   let orderer = service.orderer_of(&item.as_item()).await?;
-  let said =
-    order(db, service, agent, item, orderer.ordered_by.as_deref().unwrap_or_default(), None).await?;
+  let ground = Some(front.ground().as_ref());
+  let said = order(
+    db,
+    ground,
+    service,
+    agent,
+    item,
+    orderer.ordered_by.as_deref().unwrap_or_default(),
+    None,
+  )
+  .await?;
   let question = asker
     .ask(&json!({
       "askerName": agent.name,
@@ -996,7 +1008,7 @@ async fn asked(
     .await
     .map_err(|why| why.detail)?;
 
-  if let Err(why) = tell(db, vars, service, &ask, Some(agent), Some(item)).await {
+  if let Err(why) = tell(db, ground, vars, service, &ask, Some(agent), Some(item)).await {
     service.close_unsent(question).await;
     let_go(db, ask.id, Some("the notice reached nobody"), now)
       .await
@@ -1013,6 +1025,7 @@ async fn asked(
 /// The notice of an ask: one while it stands open, replaced and never added to.
 async fn tell(
   db: &DatabaseConnection,
+  ground: Option<&crate::places::Ground>,
   vars: &BTreeMap<String, String>,
   service: &JobService,
   ask: &Ask,
@@ -1023,6 +1036,7 @@ async fn tell(
   let orderer = service.orderer_of(&item.as_item()).await?;
   let said = order(
     db,
+    ground,
     service,
     agent,
     item,
@@ -1056,6 +1070,7 @@ async fn tell(
 /// stands for its run (docs/agent-control.md, 「What an ask carries」).
 async fn order(
   db: &DatabaseConnection,
+  ground: Option<&crate::places::Ground>,
   service: &JobService,
   agent: &RoleAgent,
   item: &Open,
@@ -1089,6 +1104,7 @@ async fn order(
       ("work_order", &work_order),
       ("running", &running_jobs(db, &repository, item.id).await?),
       ("limit", &limit),
+      ("road", &seat_road(ground, agent).await),
       ("waiting", &waiting_said(item)),
       (
         "asked",
@@ -1102,6 +1118,35 @@ async fn order(
       ),
     ],
   ))
+}
+
+/// The road the seat's run would go out on now, as its ask says it: the first of the seat's own roads, in its order,
+/// that answers, with its login, or the refusal of the first where none does (docs/agent-control.md, 「What an ask
+/// carries」). Nothing where the ground is not at hand, as for an ask told again from an event.
+async fn seat_road(ground: Option<&crate::places::Ground>, agent: &RoleAgent) -> String {
+  let Some(ground) = ground else { return String::new() };
+  let mut refused: Option<String> = None;
+
+  for entry in agent.roads() {
+    match crate::road::for_job_on(ground, Some(&agent.role), &entry, &[]).await {
+      Ok(resolution) => {
+        if let Some((road, _)) = resolution.going() {
+          return fill_marks(&QUEUE_IDLE.ask_road_open, &[("road", &road.words())]);
+        }
+
+        refused.get_or_insert_with(|| resolution.sentence());
+      }
+      Err(why) => {
+        refused.get_or_insert(why);
+      }
+    }
+  }
+
+  refused.map_or_else(String::new, |why| {
+    let why = why.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ");
+
+    fill_marks(&QUEUE_IDLE.ask_road_closed, &[("why", &why)])
+  })
 }
 
 /// The answer the orderer already gave this seat, which stands for its run of asks: the `wait` its last ask got,
@@ -2143,7 +2188,7 @@ pub async fn retold_now(
     .as_ref()
     .and_then(|item| crate::watches::queue_idle::open_of(item, false));
 
-  tell(db, vars, service, &ask, seat.as_ref(), item.as_ref()).await?;
+  tell(db, None, vars, service, &ask, seat.as_ref(), item.as_ref()).await?;
 
   Ok(true)
 }

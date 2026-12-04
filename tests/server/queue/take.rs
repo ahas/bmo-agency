@@ -928,6 +928,16 @@ async fn an_ask_is_put_for_the_top_item_in_one_notice_and_taken_back_when_the_it
     asked[0]["text"].as_str().unwrap_or_default().contains("item #40"),
     "the ask says which item"
   );
+  // It says the road the seat's run would go out on now, judged on the ground, open or closed, so a supervisor
+  // never answers a wait for a closed road of a seat whose road answers (docs/agent-control.md, 「What an ask
+  // carries」).
+  let words = asked[0]["text"].as_str().unwrap_or_default();
+
+  assert!(
+    words.contains("The seat's run would go out now on claude-code · claude-opus-5")
+      || words.contains("None of the seat's roads answers now: "),
+    "the ask says the seat's road as it stands now: {words}"
+  );
 
   // One notice stands for the open ask; another look inside its span adds none.
   assert_eq!(peers.told("queue-ask:coder-a").len(), 1);

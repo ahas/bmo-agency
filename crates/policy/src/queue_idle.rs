@@ -44,11 +44,16 @@ pub struct QueueIdle {
   pub ask_again_seconds: i64,
   /// What the supervisor is told of an ask: `{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`, `{item}`,
   /// `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{running}`, `{work_order}`, `{limit}`,
-  /// `{waiting}`, `{asked}` and `{answered}`, the answer standing for the seat's run as `ask_run_answer` gives it,
-  /// nothing where none stands.
+  /// `{waiting}`, `{road}`, the road the seat's run would go out on now as `ask_road_open` or `ask_road_closed` gives
+  /// it, `{asked}` and `{answered}`, the answer standing for the seat's run as `ask_run_answer` gives it, nothing
+  /// where none stands.
   pub ask_order: String,
   /// The answer that stands for the seat's run of asks: `{item}` and `{why}`.
   pub ask_run_answer: String,
+  /// The sentence an ask says the seat's road in where one of its roads answers now: `{road}`.
+  pub ask_road_open: String,
+  /// The sentence an ask says where none of the seat's roads answers now: `{why}`, the first road's refusal.
+  pub ask_road_closed: String,
   /// One job of the same repository already running, as `{running}` lists it: `{job}`, `{agent}` and `{state}`.
   pub ask_running_job: String,
   /// One of those jobs that stands in the machine's turn, so the seat asks while it holds it: `{job}`,

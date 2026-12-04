@@ -3825,7 +3825,10 @@ them run a browser, and whose a place is.
   item, its number, title, priority, place and who asked for it; its repository, and the jobs of that repository
   running now with the seat each runs on; the item's `role`, `model` and `agent` labels; whether the item has a
   saved work order and how many steps it holds; how many runs at once its engine's registration serves and how
-  many are at work; and what the item already waits for. Nothing of it is a list of every item the seat could
+  many are at work; the road the seat's run would go out on now — the first of the seat's own roads, in its order,
+  that answers, with its login, or the refusal of the first where none does — so a wait for a closed road is never
+  answered of a seat whose next road stands open; and what the item already waits for. An ask told again from an
+  event says no road. Nothing of it is a list of every item the seat could
   take: the seat asks about one. Where the ask is not the seat's first of its run, its words say whose answer the
   orderer already gave that seat and what it was (below), so the run is read from one notice.
 - **The ask is told once and replaced, never added to.** Its notice stands in the orderer's room under a kind of the seat's own, naming the
