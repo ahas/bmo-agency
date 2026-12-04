@@ -29,13 +29,18 @@ approver approves it.
 - `steps`: the stages the job runs in, in order, each one a self-contained English question its agent is asked: its
   words alone, or an object of `title`, the one `repository` its work changes (`null` where it changes none) and
   whether its work is `examined` as the step ends, true where left out. The plan is cut to the work and to no shape:
-  no number of stages is expected, and none is given as an example. Each step is one change of one repository,
-  written, tested and committed in one sitting, and the repository other steps rest on is changed first. A plan
-  whose last step is not examined is refused.
-  A step's words name only what is particular to its work — the behaviour, the files, the screens and the tests of
-  that change — and never a procedure the worker's own prompt holds for every job: the touched tests and the job's
-  check, the commit, the close, reading the diff, documents first, the hand check at a phone's width, the report's
-  language and shape. Neither does the goal: repeating them asks nothing the worker is not asked anyway.
+  no number of stages is expected, and none is given as an example. The steps are the item's requirements: the
+  investigation first where the grounds are not known, then one step for each requirement the goal holds, an
+  outcome a person would ask for on its own, never one requirement cut into stages of its own doing: the conditions,
+  guards and records of one behaviour are that behaviour's step. Each step is one requirement in one repository,
+  done in one sitting; a requirement that changes two takes a step in each, the repository other steps rest on
+  first. A plan whose last step is not
+  examined is refused.
+  A step states its requirement clearly, as what must be true once it is done, with what is particular to it, and
+  nothing of how, which is the agent's judgement. No step and no stage asks for what every job does anyway, which
+  the worker's own prompt and skills hold: the touched tests and the job's check, the commit, the close, reading the
+  diff, documents first, the design sweep and the hand check of a changed screen, the report's shape. Neither does
+  the goal, which alone names the language the report is written in.
 - `open`: `true` where steps are still to be written behind the plan's last one, which is how you file the goal with
   its investigation alone. The job then stays under review when it passes that step, and you write the rest with a
   `pass` or with `agency/plan_steps`. Left out, the plan holds all of its steps.

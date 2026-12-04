@@ -82,23 +82,29 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   passes a stage, and at any other time through `agency/plan_steps`. The item names the agent it runs on, or the
   model and the role whose free agent its launch takes, which the orderer chooses
   (`docs/repositories.md`, 「An agent an item names」); before it is filed its steps are checked against that
-  agent, or the first of the role's agents on that model: the first filing is answered with that
-  agent's skills and tools and what to check the steps against — the orderer's own lessons, and work those
-  skills, tools or lessons say is always done for work like it — and the item is filed by the filing that
-  names the mark that answer gave.
+  agent, or the first of the role's agents on that model: the first filing is answered with that agent's skills
+  and tools, so a step that needs one the agent does not hold is put on another agent or rewritten, and with the
+  orderer's own lessons and what a step holds, its requirement alone; the item is filed by the filing that names
+  the mark that answer gave.
 - **The plan is cut to the work, and to no shape.** No number of stages stands written down anywhere, and no step
   is given as an example to copy. Where the grounds of the work are not yet known the item is filed with its
   investigation alone and its plan standing `open`, and the steps are written from what that investigation found,
   beside the pass that carries the investigation's report or at any other time through `agency/plan_steps`; where
   its findings are not simple the investigation ends with a document of them and its voice briefing for the owner,
   and the work goes on without waiting for him unless he asked to approve it. Where the grounds are known the item
-  is filed with the one small step its work begins with, and what follows is written as the work goes on. **Each
-  step is one change of one repository, written, tested and committed in one sitting**, and the repository other
-  steps rest on is changed first, so no step waits on work a later one was to do. A step's words name only what is
-  particular to that work — the behaviours it asks for, the files it touches, the test that proves it — and
-  repeat no procedure the role's own prompt holds for every job of that role, the touched tests, the job's check
-  and the commit among them: those stand in the role's prompt, where one change mends them for every step of every
-  plan, and repeating them in a step asks nothing the worker is not asked anyway.
+  is filed with its steps.
+- **A plan's steps are its requirements.** Behind the investigation, where there is one, the plan holds one step for
+  each requirement its goal holds, an outcome a person would ask for on its own, never one requirement cut into
+  stages of its own doing: no stage stands for a check, a sweep of a screen, the tests, the documents or a reading of
+  the diff, and the conditions, guards and records of one behaviour are that behaviour's step. A step states its requirement
+  clearly, as what must be true once it is done, with what is particular to that work, and says nothing of how:
+  the way to it is the agent's judgement, which is what the investigation is for. **Each step is one requirement
+  in one repository, done in one sitting**; a requirement that changes two takes a step in each, and the repository
+  other steps rest on is changed first, so no step waits on work a later one was to do. No step repeats what every stage
+  of the role does, the touched tests, the job's check, the commit, the close, reading the diff, the design sweep
+  and the hand check of a changed screen and the report's shape among them: those stand in the role's own prompt
+  and skills, where one change mends them for every step of every plan, and repeating them asks nothing the worker
+  is not asked anyway. The language the report is written in is the goal's to name.
 - **Where the work is examined is marked as the steps are written.** The investigation is examined, and so is the
   whole examination before the merge: the last step that changes a repository before the change is merged and
   examined, and any step whose work must be read before the next is handed over. A step left unexamined runs on to

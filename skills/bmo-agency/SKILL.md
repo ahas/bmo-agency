@@ -61,12 +61,16 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    where any agent on it will do. Code work in a repository runs as `coder`. A filing that names neither is
    answered `agent-unnamed` with the role's agents; a model no agent runs, `no-candidate`.
 5. Give `steps`, one self-contained English question the worker is asked, cut to the work and to no shape: no
-   number of stages is set, and none is given you as an example. A step names only what is particular to that work
-   — the behaviours it asks for, the files it touches, the test that proves it — and repeats none of the check
-   procedure the role's own prompt already holds, the touched tests, `bmo check` and the commit among them: written
-   into every step of every item it asks nothing the worker is not asked anyway and cannot be corrected in one
-   place. Each step is one change of one repository, written, tested and committed in one sitting, and the
-   repository other steps rest on goes first. Mark where the work is
+   number of stages is set, and none is given you as an example. The steps are the item's requirements: the
+   investigation first where the grounds are not known, then one step for each requirement the goal holds, an
+   outcome a person would ask for on its own, never one requirement cut into stages of its own doing. A step states
+   its requirement clearly, as what must be true once it is done, and nothing of how, which is the worker's
+   judgement. No step and no stage asks for what every job does anyway, which the role's own prompt and skills
+   hold — the touched tests, `bmo check`, the commit, the close, reading the diff, documents first, the design sweep
+   and the hand check of a changed screen, the report's shape: written into every step of every item it asks
+   nothing the worker is not asked anyway and cannot be corrected in one place. The goal names the language the
+   report is written in. Each step is one requirement in one repository, done in one sitting; a requirement that
+   changes two takes a step in each, and the repository other steps rest on goes first. Mark where the work is
    examined: the investigation is, and the whole examination before the merge is. Give a step whole (`title`,
    `repository`, `examined`) where either field matters; a step you leave unexamined runs on to the next of itself,
    so the plan's last step is always examined. It runs on only where its turn ends with

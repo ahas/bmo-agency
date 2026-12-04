@@ -262,7 +262,7 @@ async fn a_filing_s_steps_are_checked_against_the_agent_it_runs_on_and_its_mark_
 
   assert!(words.contains("the coder role") && words.contains(&mark), "{words}");
   assert!(
-    words.contains("one change of one repository") && words.contains("still to be written behind"),
+    words.contains("one requirement in one repository") && words.contains("still to be written behind"),
     "the check says how the steps are cut and what `open` holds: {words}"
   );
 

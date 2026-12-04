@@ -25,6 +25,7 @@ const SAID_NO_MORE: &[&str] = &[
   "whether the plan is then finished with",
   "the plan is not finished with",
   "the plan says it is not finished with",
+  "always done for work like",
 ];
 
 /// This file itself, which must name the phrases it forbids and so is read by no sweep of its own.
@@ -87,6 +88,9 @@ fn the_plan_is_cut_to_the_work_where_the_words_live() {
       continue;
     }
 
-    assert!(said.contains("one change of one repository"), "{path} does not say what one step is");
+    assert!(
+      said.contains("one requirement in one repository"),
+      "{path} does not say what one step is"
+    );
   }
 }
