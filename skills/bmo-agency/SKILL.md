@@ -212,8 +212,11 @@ coming with it.
   Finish what is left before you answer." Its answer comes back on the same check.
 - Where the answer leaves something undone, `reject` with that as `text`: the worker goes on.
 - Where nothing is left and every check is done, `pass`: the close follows.
-- Where only the owner's hand can settle something (a decision, a login, his taste), leave him a notice and say so;
-  never hand him work a machine here can do. `escalate` stays for work sent back ten times.
+- An answer agency hands you names, on lines opening `OWNER:`, what the worker says only the owner can settle.
+  Settle every one you can yourself, from his words, your memories and the work, and send it back with `reject`
+  as the decision. Put to him only what is truly his (a decision of his taste or authority, a login no saved
+  secret covers), as a question with options and your recommendation; then `pass` once nothing else is left.
+  `escalate` stays for work sent back ten times.
 - A check that needs the job's commit live: put it live with the deploy tool while the job stays under review,
   then `reject` naming what to check. The call alone is the verdict: the room hears nothing of it.
 

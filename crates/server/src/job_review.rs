@@ -2728,8 +2728,13 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
 
   let Ok(rows) = all(
     db,
-    r#"SELECT "id", "review_told" FROM "jobs" WHERE "state" = 'reviewing' AND "review_check" IS NOT NULL
-         AND "review_turn" IS NULL AND "review_question" IS NULL AND "review_told" IS NOT NULL ORDER BY "id""#,
+    &format!(
+      r#"SELECT "id", "review_told" FROM "jobs" WHERE "state" = 'reviewing' AND "review_check" IS NOT NULL
+           AND "review_turn" IS NULL AND "review_question" IS NULL AND "review_told" IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM "notices" WHERE "route" <> 'withdrawal'
+             AND "key" = '{CHECK_OWED}' || "jobs"."item_id"::text)
+         ORDER BY "id""#
+    ),
     vec![],
   )
   .await
@@ -2747,6 +2752,18 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
       .lines()
       .last()
       .is_some_and(|line| line.trim() == JOB_REVIEW.done_mark);
+    let for_owner = told.words.lines().any(|line| line.trim_start().starts_with(&JOB_REVIEW.owner_mark));
+
+    // An answer naming what only the owner can settle goes to the orderer, who settles what it can and puts the
+    // rest to him (docs/job-review.md, 「The checks」).
+    if matches!(told.heard, Heard::Answer) && for_owner {
+      let Ok(standing) = standing(db, id).await else { continue };
+
+      tell_check(db, ground.vars(), id, &standing, told.heard, &told.words).await;
+      println!("job {id}: its answer names what only the owner can settle, so its orderer examines it");
+      continue;
+    }
+
     let (action, text) = match told.heard {
       Heard::Report => (Action::Ask, JOB_REVIEW.self_question.as_str()),
       Heard::Answer if !done => (Action::Correct, JOB_REVIEW.self_go_on.as_str()),

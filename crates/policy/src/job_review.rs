@@ -152,6 +152,8 @@ pub struct JobReview {
   pub self_go_on: String,
   /// The line an answer ends on where nothing is left and every check is done.
   pub done_mark: String,
+  /// What opens a line of an answer naming what only the owner can settle, which sends the answer to the orderer.
+  pub owner_mark: String,
   /// What a further instruction is answered with: the three judgements its save leaves to the orderer, `{goal}`.
   pub rewrite_owes: String,
   /// What a supervisor filing or launching an item that names no agent is answered with: `{item}`, the item it

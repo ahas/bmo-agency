@@ -136,9 +136,10 @@ steps_check_none = "(none)"
 plan_investigate = "Investigate before changing anything: find what the goal needs and where, and report what you found. Change no code in this stage."
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
-self_question = "Is anything this job is to do still unfinished, and is every check of it done? Finish what is left first. Where nothing is left and every check is done, end your answer with <<DONE>> alone on its last line. Where only the owner can settle something, say exactly what he must do or decide."
+self_question = "Is anything this job is to do still unfinished, and is every check of it done? Finish what is left first. Where nothing is left and every check is done, end your answer with <<DONE>> alone on its last line. Where only the owner can settle something, put each on a line of its own opening with OWNER: and saying exactly what he must do or decide; your supervisor reads those first."
 self_go_on = "Go on with what you said is left, then report."
 done_mark = "<<DONE>>"
+owner_mark = "OWNER:"
 plan_work = "Do the work the goal asks, building on the investigation above, until every part of the goal holds and is checked."
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.
