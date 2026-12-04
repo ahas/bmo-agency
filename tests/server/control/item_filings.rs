@@ -3,13 +3,11 @@
 //! names let go, the repository it names written as its `assigneeName`, where a launch reads it, and no item for an
 //! agent carrying no turn.
 
-use agency_server::control::item_filings::{
-  item_of, live_stage_of, refuse_brief, steps_check, turn_words, work_order_of,
-};
+use agency_server::control::item_filings::{item_of, refuse_brief, turn_words};
 use agency_server::mcp::tools;
 use agency_server::openapi::openapi;
 use agency_server::turn_marks::{self, Mark};
-use bmo_agency_client::{ConversationPiece, ItemFilingAsk, PlanStep, WrittenStep};
+use bmo_agency_client::{ConversationPiece, ItemFilingAsk};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -31,10 +29,6 @@ fn ask(labels: &[(&str, &str)]) -> ItemFilingAsk {
     assignee_name: Some("helper".to_owned()),
     requester_name: Some("a member".to_owned()),
     labels: labels.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_owned())).collect(),
-    steps: vec![],
-    open: None,
-    live_stage: None,
-    steps_check: None,
   }
 }
 
@@ -258,137 +252,6 @@ async fn an_agent_carrying_no_turn_files_no_item() {
   assert_eq!((status, body["code"].as_str()), (409, Some("no-turn")), "{body}");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_filing_s_steps_are_checked_against_the_agent_it_runs_on_and_its_mark_holds_while_they_move() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::ground_on(scratch.db().clone(), home.path());
-
-  crate::support::rows::seats(scratch.db(), "coder", &[("claude-code", "claude-opus-5")]).await;
-
-  // A filing that names no agent, or `auto`, is answered with the agents of the role it would run as, for the
-  // supervisor to name one; one the agency does not register is refused (docs/repositories.md, 「An agent an item
-  // names」).
-  for labels in [&[("role", "coder")][..], &[("role", "coder"), ("agent", "auto")][..]] {
-    let unnamed = steps_check(&ground, &ask(labels)).await.unwrap_err();
-    let said = &unnamed.error;
-
-    assert_eq!(
-      (unnamed.status.as_u16(), unnamed.code.as_deref()),
-      (409, Some("agent-unnamed")),
-      "{said}"
-    );
-    assert!(
-      said.contains("The agents of the coder role:") && said.contains("- coder-01: "),
-      "{said}"
-    );
-  }
-
-  let unknown = steps_check(&ground, &ask(&[("agent", "nobody-07")])).await.unwrap_err();
-
-  assert_eq!(
-    (unknown.status.as_u16(), unknown.code.as_deref()),
-    (422, Some("unknown-agent")),
-    "{}",
-    unknown.error
-  );
-
-  // An agent on another account's seat is refused by the seat judgement a launch passes, naming whose seat it is.
-  scratch
-    .run(
-      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "owner_account")
-         VALUES ('coder-02', 'coder', 'claude-code', 'claude-opus-5', 7)"#,
-      vec![],
-    )
-    .await;
-  crate::support::rows::settled(scratch.db()).await;
-
-  let foreign = steps_check(&ground, &ask(&[("agent", "coder-02")])).await.unwrap_err();
-
-  assert_eq!(
-    (foreign.status.as_u16(), foreign.code.as_deref()),
-    (422, Some("seat-refused")),
-    "{}",
-    foreign.error
-  );
-  assert!(foreign.error.contains("filed under account 7"), "{}", foreign.error);
-
-  let filing = ItemFilingAsk {
-    steps: vec![PlanStep::Line("Investigate the guard".to_owned())],
-    ..ask(&[("agent", "coder-01")])
-  };
-  let (mark, words) = steps_check(&ground, &filing).await.unwrap();
-
-  assert!(words.contains("the coder role") && words.contains(&mark), "{words}");
-  assert!(
-    words.contains("one requirement in one repository") && words.contains("still to be written behind"),
-    "the check says how the steps are cut and what `open` holds: {words}"
-  );
-
-  // The mark is the item's and its agent's, so the steps may move between the two filings.
-  let moved = ItemFilingAsk {
-    steps: vec!["Investigate", "Implement", "Verify"]
-      .into_iter()
-      .map(|step| PlanStep::Line(step.to_owned()))
-      .collect(),
-    ..filing.clone()
-  };
-
-  assert_eq!(steps_check(&ground, &moved).await.unwrap().0, mark);
-
-  let another = ItemFilingAsk {
-    title: "Mend another guard".to_owned(),
-    ..filing
-  };
-
-  assert_ne!(steps_check(&ground, &another).await.unwrap().0, mark);
-}
-
-// A filing naming a model and a role is checked against the first agent of the role on that model and names them
-// all; one naming a model no agent of the role runs is refused with the role's agents (docs/repositories.md, 「An
-// agent an item names」).
-#[tokio::test(flavor = "multi_thread")]
-async fn a_filing_naming_a_model_is_checked_against_its_candidates_and_refused_where_the_role_has_none() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::ground_on(scratch.db().clone(), home.path());
-
-  crate::support::rows::seats(
-    scratch.db(),
-    "coder",
-    &[
-      ("claude-code", "claude-opus-5"),
-      ("deepseek", "deepseek-flash"),
-      ("claude-code", "claude-opus-5"),
-    ],
-  )
-  .await;
-
-  let (mark, words) = steps_check(&ground, &ask(&[("model", "claude-opus-5"), ("role", "coder")]))
-    .await
-    .unwrap();
-
-  assert!(
-    words.contains("model=claude-opus-5 (coder-01, coder-03)") && words.contains(&mark),
-    "{words}"
-  );
-
-  let lacking = steps_check(&ground, &ask(&[("model", "gpt-5.6-sol"), ("role", "coder")]))
-    .await
-    .unwrap_err();
-  let said = &lacking.error;
-
-  assert_eq!(
-    (lacking.status.as_u16(), lacking.code.as_deref()),
-    (422, Some("no-candidate")),
-    "{said}"
-  );
-  assert!(
-    said.contains("model=gpt-5.6-sol") && said.contains("- coder-02: deepseek/deepseek-flash"),
-    "{said}"
-  );
-}
-
 // An item a supervisor files is labelled with the account the supervisor is filed under, so that account's console
 // reads it as theirs; one of a supervisor of the platform's carries no account (docs/api.md, 「agent filings」).
 #[test]
@@ -405,143 +268,6 @@ fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
     with_account(item, None)["labels"],
     json!({ "lane": "repair", "ordered-by": "chat-agent" })
   );
-}
-
-#[test]
-fn the_filing_writes_the_live_mark_into_its_work_order_with_the_steps() {
-  let marked =
-    work_order_of("Mend the guard", "The guard refuses a good command.", &plan(), Some(true), Some(2));
-
-  assert_eq!(marked["steps"], json!(plan()), "each step is written as it was given");
-  assert_eq!(marked["state"], "saved");
-  assert_eq!(marked["liveStage"], 2);
-  assert_eq!(marked["open"], true, "the plan says steps are still to be written behind it");
-
-  // A plan with no live stage names none and no `open` stands with nothing behind it: the marks that would stand on a
-  // saved order are left to stand.
-  let plain = work_order_of("Mend the guard", "The guard refuses a good command.", &plan(), None, None);
-
-  assert!(plain.get("liveStage").is_none(), "{plain}");
-  assert!(plain.get("open").is_none(), "{plain}");
-}
-
-/// A plan of two steps, the second of them worked only once the change is live: one given whole, with the
-/// repository it changes and whether its work is examined, and one as its words alone.
-fn plan() -> Vec<PlanStep> {
-  vec![
-    PlanStep::Line("Investigate".to_owned()),
-    PlanStep::Written(WrittenStep {
-      title: "Verify on the live system".to_owned(),
-      repository: Some("bmo-agency".to_owned()),
-      examined: true,
-    }),
-  ]
-}
-
-#[test]
-fn a_step_s_fields_stand_in_the_order_and_its_words_are_what_names_its_task() {
-  let given: Vec<PlanStep> = serde_json::from_value(json!([
-    "Look at the guard",
-    { "title": "Mend the guard", "repository": "bmo-agency" },
-    { "title": "Check it live", "repository": null, "examined": false },
-  ]))
-  .expect("steps given as lines and whole");
-
-  assert_eq!(
-    given
-      .iter()
-      .map(|step| (step.words(), step.repository(), step.examined()))
-      .collect::<Vec<_>>(),
-    vec![
-      ("Look at the guard", None, true),
-      ("Mend the guard", Some("bmo-agency"), true),
-      ("Check it live", None, false),
-    ],
-    "a line changes nothing of itself and is examined as it ends"
-  );
-
-  let order = work_order_of("Mend the guard", "The guard refuses a good command.", &given, None, None);
-
-  assert_eq!(
-    order["steps"],
-    json!([
-      "Look at the guard",
-      { "title": "Mend the guard", "repository": "bmo-agency", "examined": true },
-      { "title": "Check it live", "examined": false },
-    ]),
-    "a step given as its words is saved as its words, and one given whole carries both its fields"
-  );
-
-  // A step left without words is no step, and the plan is saved without it.
-  let blanks = [PlanStep::Line("  ".to_owned()), PlanStep::Line("Mend the guard".to_owned())];
-  let taken: Vec<PlanStep> = blanks.iter().filter_map(PlanStep::trimmed).collect();
-
-  assert_eq!(taken, vec![PlanStep::Line("Mend the guard".to_owned())]);
-}
-
-#[test]
-fn a_filing_with_steps_must_say_its_mark_and_says_a_stage_the_plan_holds() {
-  assert_eq!(live_stage_of(&plan(), Some(Some(2))).expect("a stage the plan holds"), Some(2));
-  assert_eq!(live_stage_of(&plan(), Some(None)).expect("no step works on the live system"), None);
-  // A plan with no steps has no mark to say.
-  assert_eq!(live_stage_of(&[], None).expect("no plan, no mark"), None);
-
-  let unsaid = live_stage_of(&plan(), None).expect_err("the mark was left out");
-  assert_eq!((unsaid.status.as_u16(), unsaid.code.as_deref()), (400, Some("live-stage-unsaid")));
-  assert!(unsaid.error.contains("2 steps"), "{}", unsaid.error);
-  assert_eq!(
-    unsaid.recourse.as_ref().and_then(|said| said.next.as_deref()),
-    Some("Send `liveStage` with the number of that step, or null where no step works on the live system.")
-  );
-
-  // The mark is read as data: a stage the plan holds a step for, and no word of a step is read.
-  for beyond in [0, 3, i64::MAX] {
-    let refused = live_stage_of(&plan(), Some(Some(beyond))).expect_err("no such step");
-    assert_eq!(
-      (refused.status.as_u16(), refused.code.as_deref()),
-      (400, Some("live-stage-beyond-plan")),
-      "{beyond}"
-    );
-    assert!(refused.error.contains("2 steps"), "{beyond}: {}", refused.error);
-  }
-}
-
-#[test]
-fn a_filing_says_no_mark_and_a_filing_sending_null_are_two_different_words() {
-  let left_out: ItemFilingAsk = serde_json::from_value(json!({
-    "agentName": "chat-agent",
-    "title": "Mend the guard",
-    "goal": "The guard refuses a good command again, once.",
-    "queueName": "todo",
-    "steps": plan(),
-  }))
-  .expect("a filing read");
-  assert_eq!(left_out.live_stage, None, "the field stands out of the body");
-
-  let said_none: ItemFilingAsk = serde_json::from_value(json!({
-    "agentName": "chat-agent",
-    "title": "Mend the guard",
-    "goal": "The guard refuses a good command again, once.",
-    "queueName": "todo",
-    "steps": plan(),
-    "liveStage": null,
-  }))
-  .expect("a filing read");
-  assert_eq!(said_none.live_stage, Some(None), "null says the plan holds no live stage");
-
-  // What the filing said is what the work order is written with.
-  assert_eq!(live_stage_of(&plan(), said_none.live_stage).expect("said"), None);
-
-  // And an ask read with no steps needs no mark at all.
-  let bare: ItemFilingAsk = serde_json::from_value(json!({
-    "agentName": "chat-agent",
-    "title": "Read the guard",
-    "goal": "Where does the guard refuse?",
-    "queueName": "todo",
-  }))
-  .expect("a filing of no plan read");
-  assert_eq!(bare.live_stage, None);
-  assert!(bare.steps.is_empty());
 }
 
 // ── the item's own words, and the words of the turn that asked for it ──────────────────────────────────────

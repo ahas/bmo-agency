@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use axum::extract::Path as Route;
 use axum::http::StatusCode;
 use axum::{Json, Router};
-use bmo_agency_client::{FileItem, ItemRewrite, PlanSteps, ReviewJob, StopJob};
+use bmo_agency_client::{FileItem, ItemRewrite, ReviewJob, StopJob};
 use jobs_tool::{CAPABILITY, ENTRIES, NAMESPACE, call_with, full_name};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
@@ -42,7 +42,6 @@ async fn agency(asked: Asked) -> Control {
             Json(json!({
               "item": 7, "title": "Mend the guard", "goal": "The guard refuses a good command once.",
               "background": null, "conversation": [],
-              "plan": { "item": 7, "steps": [], "open": false, "liveStage": null },
               "owes": "The goal as the save left it.",
             })),
           ),
@@ -101,11 +100,6 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
 
   assert!(stopped.contains("\"isError\":true") && stopped.contains("no such job"), "{stopped}");
 
-  let planned = json!({ "itemId": 9, "steps": ["Mend the guard"], "open": false });
-  let planned = text(&call_with(&control, &held, &full_name("plan_steps"), planned).await);
-
-  assert!(planned.contains("\"isError\":true") && planned.contains("no such job"), "{planned}");
-
   // A further instruction asks its own route, for the holder of the record alone.
   let rewrote = json!({ "itemId": 7, "goal": "The guard refuses a good command once." });
   let rewrote = text(&call_with(&control, &held, &full_name("rewrite_item"), rewrote).await);
@@ -124,12 +118,12 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
 
   assert_eq!(
     asked.iter().map(|(route, _)| route.as_str()).collect::<Vec<_>>(),
-    ["item-filings", "item-filings", "job-stops", "item-plans", "item-rewrites"]
+    ["item-filings", "item-filings", "job-stops", "item-rewrites"]
   );
   assert!(asked.iter().all(|(_, body)| body["agentName"] == "member-supervisor"), "{asked:?}");
   assert!(asked.iter().all(|(_, body)| body["place"] == "own--9_member-supervisor"), "{asked:?}");
   assert_eq!(asked[0].1["repository"], "bmo-agency");
-  assert_eq!(asked[4].1["goal"], "The guard refuses a good command once.");
+  assert_eq!(asked[3].1["goal"], "The guard refuses a good command once.");
 }
 
 // The property names a schema declares, and those it requires.
@@ -185,7 +179,6 @@ fn the_manifest_declares_each_entry_as_the_tool_answers_it_and_each_schema_is_it
     ("file_item.json", generated::<FileItem>()),
     ("stop_job.json", generated::<StopJob>()),
     ("review_job.json", generated::<ReviewJob>()),
-    ("plan_steps.json", generated::<PlanSteps>()),
     ("rewrite_item.json", generated::<ItemRewrite>()),
   ] {
     let (properties, required) = shape(&file(name));

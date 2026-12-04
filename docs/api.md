@@ -2526,7 +2526,6 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/instruction-texts` | The work-order step's line composed from an instruction. |
 | POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, and `asked-by=owner` where every message of that turn is the owner's. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
-| POST | `/item-plans` | Write an item's steps that the work has not begun, for the turn an agent is carrying now: the steps that follow the work, with whether steps are still to be written behind its last one and its live mark, saved as its work order. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
 | POST | `/pane-deaths` | A head pane died: `agent` is the key its head stands under (`docs/agent-control.md`, 「A place's key」); where it is a checkout's, every job that checkout is running ends failed with the exit `code` and the `last` stderr line as its report, and a supervisor's head ends no job. |
@@ -2672,8 +2671,9 @@ service.
   job has ended sets `frozen` to null, so what the item's next launch reads is changed freely. A lease the
   job service could not be asked to hold is said in agency's log, and the next pass asks again.
 
+
 - **The turn a supervisor's call answers for is the turn of the program it came from.** `POST /item-filings`,
-  `POST /item-plans`, `POST /item-rewrites`, `POST /job-stops` and `POST /job-reviews` each take, beside the
+  `POST /item-rewrites`, `POST /job-stops` and `POST /job-reviews` each take, beside the
   `agentName`, an optional `place`: the key of the place the calling program stands in, which its harness plugin
   was started for, or which the tool host's record of the program names. agency keeps each program's room turn by
   that place (`docs/supervisors.md`, 「A room with a program of its own」), so a call from a room's own program
@@ -2742,30 +2742,6 @@ service.
     filing supervisor's account, whose road runs the model, and is otherwise refused 422 `no-candidate`,
     nothing filed, its sentence naming the role, the model and the role's agents with their roads, and the
     agents on the model it may not take with why (`docs/repositories.md`, 「An agent an item names」);
-  - **its steps are checked before it is filed** (`docs/job-review.md`, 「Stages」): a call whose
-    `stepsCheck` is not the mark the check answers is refused 409 `steps-unchecked`, nothing filed, its
-    sentence naming the agent the item runs on, the skills and the tools that agent holds, what the steps are
-    checked against and the mark; an item naming a model is checked against the first of its candidates by
-    name, its sentence naming them all. The mark is read off the item's title and goal and that agent, or
-    the role and the model, alone, so the steps may change before the call that names it;
-  - `steps`, where it names any, are the stages the item's job runs in (`docs/job-review.md`, 「Stages」). A step is
-    its words, or an object of `title`, `repository` and `examined`: the one repository its work changes, or null
-    where it changes none, and whether its work is examined as the step ends, true where left out (the job
-    service's `docs/api.md`, 「Work orders and tasks」). `open` says whether steps are still to be written behind the plan's last one: an item
-    filed with its investigation alone and `open` true stands that its next steps are still to be written
-    (`docs/job-review.md`, 「Stages」), and a filing naming no `open` files a plan that holds all of its steps. A
-    filing that names steps must say the plan's `liveStage` outright: the number of the first stage that can only
-    be worked once the item's own change stands deployed, or `null` where no stage is such. A filing that leaves
-    the field out is refused 400 `live-stage-unsaid` and files nothing, and one naming a stage the steps hold no
-    place for is refused 400 `live-stage-beyond-plan` — the mark is read as data, and the words of a step are read
-    by nothing here (`docs/job-review.md`, 「A stage that works on the live system」). Once the item is raised, its
-    work order is saved in the job service with the item's title as its purpose, its goal as its directive, these
-    steps, that mark and whether steps are still to be written behind its last one, `saved`
-    (`PUT /items/{itemId}/work-order`). Those two are the order's own words, written once as the item is filed: a
-    later rewrite of the item's goal rewrites the item and never the order's directive
-    (bmo-job's `docs/api.md`, 「Work orders and tasks」). A work
-    order the job service refuses leaves the item raised, and the answer's `workOrderRefused` carries the job
-    service's sentence, null where the work order was saved or no step was named.
   It answers 201 with the item's `id`, `state`, `scope` and `labels`, as the job service answered them, with its
   `conversation` as written, the `raisedFrom` piece and the `wordsRefused` sentence above. The
   job service's refusal of the item itself, a 4xx, keeps its status and its code with its sentence, a label
@@ -2773,40 +2749,14 @@ service.
   agency does not hold is refused as it is set」); any other refusal of the job service's is 502
   `upstream-failed` with its sentence.
 
-- **An item's steps that the work has not begun are written at any time,** `POST /item-plans`
-  (`docs/job-review.md`, 「Stages」). It takes the `agentName` its harness plugin was started for, never one the
-  model names; `itemId`; `steps`, the steps that follow the work, each its words or an object of `title`,
-  `repository` and `examined` as a filing gives them; and `open` and `liveStage` where the orderer would move
-  either. A field the call leaves out stands as it stands, and a call naming neither steps nor either mark is
-  400 `bad-request`, which would change nothing. An agent carrying no turn now writes nothing: 409 `no-turn`.
-  - agency reads the item's tasks (`GET /items/{itemId}/work-order/tasks`) and saves the plan whole: first every
-    step the work has reached, with the `repository` and `examined` its task holds, then the steps the call names.
-    Where the item holds no work order the steps named are the plan whole, under the item's own title and what its
-    work is to reach as its purpose and directive, and the order is made `saved` (`PUT /items/{itemId}/work-order`); where one stands it
-    is changed as a merge patch (`PATCH /items/{itemId}/work-order`), which is what lets a call name its steps
-    alone. A call naming its marks alone over an item holding no order is 400 `bad-request`, since such an order is
-    made whole with its steps;
-  - the job service is asked on the supervisors' own caller (`BMO_JOB_CHAT_TOKEN`), the one its settings mark as
-    supervising the work, since a leased item's steps move only from such a caller; none named is 502
-    `upstream-failed` saying what to set, and nothing saved;
-  - the service's refusal of the plan is the answer with its status, code and sentence and nothing changed: 409
-    `conflict` naming a step the work has reached, 403 `steps-supervisor`, or 400 `bad-request` for a mark naming no
-    step of the plan as it will stand, a step naming several repositories, or a plan ending on a step that is not
-    examined; any other refusal of the job service's is 502 `upstream-failed` with its sentence;
-  - it answers 200 with the plan as it now stands: `item`, `steps` (its titles, in order), `open` and `liveStage`.
-
 - **A further instruction on an item filed already is one rewrite,** `POST /item-rewrites` (bmo-job's `docs/api.md`,
   Items, 「Its three texts」). It takes the `agentName` its harness plugin was started for, never one the model
   names; `itemId`; `background` and `goal` where the instruction moves them; `conversation`, the pieces this
-  instruction adds, each as a filing gives them; and `steps`, `open` and `liveStage` where the plan behind the work
-  is to be written again, the same three `POST /item-plans` takes and held to the same rules. A field the call
-  leaves out stands as it stands, and a call naming neither a word of its own nor anything of the plan is 400
-  `bad-request`, which would change nothing.
+  instruction adds, each as a filing gives them. A field the call leaves out stands as it stands, and a call naming
+  no word of its own is 400 `bad-request`, which would change nothing.
   - **the words the turn was said in are added as they were said.** Where the call names no conversation, the
     turn's own messages are read as a filing reads them and stand behind the conversation that stood;
-  - **one save writes the words and the plan whole.** agency reads the item's tasks and puts every step the work has
-    reached before those the call names, then asks the job service once (`POST /items/{itemId}/rewrites`), so no
-    reader ever sees a goal rewritten over a plan that was not. The words the rewrite takes out of the item become
+  - **one save writes the words.** agency asks the job service once (`POST /items/{itemId}/rewrites`). The words the rewrite takes out of the item become
     one row of its rewrites there, answered at that route alone and on no read a job is launched from: no work is
     ever told the goal it worked before this one;
   - an agent carrying no turn now rewrites nothing: 409 `no-turn`;
@@ -2843,14 +2793,8 @@ service.
   beside it, the stage's task is `done`, and the next stage's turn goes out in the same session, with nothing told
   to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The call takes the `agentName`
   its harness plugin was started for, never one the model names; `jobId`; `action`, one of `ask`, `reject`,
-  `pass` and `escalate`; `text`, the words the action hands on, required for every action but `pass`; `pass`
-  alone may also name `steps`, the steps that follow the stage it passes, with `open` and `liveStage`; and, for
-  `reject` alone, `mends`: the steps that are wrong, each `{"stage": <number counted from 1>, "words": <what is to
-  be mended there>}`, each one a step the job has reached (`docs/job-review.md`, 「A bundle and its one verdict」).
-  The turn a rejection asks for works those steps alone: the steps it does not name stand as their reports say, no
-  later step is begun again, and one entry of the item's review is written under each step named. Where it names no
-  step, the step under way is the one sent back. `mends` beside any other action, or `steps`, `open` or `liveStage`
-  beside any action but `pass`, is 400 `bad-request`.
+  `pass` and `escalate`; `text`, the words the action hands on, required for every action but `pass`. A rejection
+  sends the stage under way back whole.
   - an agent carrying no turn now acts on nothing: 409 `no-turn`;
   - a job that is not `reviewing` is 409 `not-reviewing`, and one naming no job 404 `no-job`;
   - `escalate` while the job's work was sent back fewer times than the review policy's ceiling is 409
@@ -2863,16 +2807,6 @@ service.
     changes, one verdict settling them all; where the bundle is one step, its report is told alone, as it was
     before any step ran unexamined (`docs/job-review.md`, 「A bundle and its one verdict」); the entry a
     `pass` writes names the steps it let go;
-  - a `pass` naming `steps` saves them as the plan's tail before its verdict is written: every step the work has
-    reached stands where it stands, with its `repository` and `examined`, the steps named stand behind them, and the
-    stage handed over is the first of them. The plan judged for `plan-open` is the plan as this pass leaves it.
-    Where the job service refuses the save, its status and code are the answer with its sentence and nothing of the
-    review moved, no verdict written and the report still owed its examination (409 `conflict` naming a step the
-    work has reached, 403 `steps-supervisor` where the caller the deployment names does not supervise the work,
-    400 `bad-request` where the mark names no step of the plan as it will stand or the plan would end on a step that
-    is not examined); where it could not be asked at all, 502 `upstream-failed`, likewise with nothing moved. A
-    `pass` naming steps over an item that holds no work order is 400 `bad-request`, its plan written by
-    `POST /item-plans` first;
   - a `pass` whose item's plan cannot be read, asked again as at the launch, is 502 `upstream-failed`, with
     nothing of the review moved — a plan that cannot be read is never read as the work's end;
   - it answers 200 with the move it made (`JobReviewed`): its `id`, `itemId` and the state the move left the job
@@ -3290,7 +3224,6 @@ stands behind either:
 | `waiting-model` | its job waits for the engine its turn runs on: a road, the supply that road runs on, its card |
 | `starting` | its job is being launched |
 | `reviewing` | its report stands under its orderer's examination |
-| `checking-live` | its job works at or past the stage of its plan that first works on the live system |
 | `working` | its job's turn goes on |
 | `waiting` | in the queue with no job of it under way |
 
@@ -3308,8 +3241,6 @@ The facts beside the code:
 - `job`, the job of the item under way, and none where no job of it is going;
 - `stage` and `stages`, the stage of the item's plan that job stands in, counted from 1, and how many stages
   the plan holds — both null where the job runs no plan of stages;
-- `liveStage`, the stage of the plan that first works on the live system, null where it marks none, its plan is
-  not saved, or no job of the item is going;
 - `reviewWaits`, what a review under way waits on: `close` where the examination has reached the close and the
   close's turn is owed, `live` where the stage that works on the live system waits for the deployment, and
   null at any other moment of the review;
@@ -3518,11 +3449,7 @@ tool is a thin call of one route through the agency's own client.
 - `stop_job` calls `POST /job-stops` the same way, naming the agent its server was started for, and is
   listed beside `file_item` only where the server was started for one.
 - `review_job` calls `POST /job-reviews` the same way, and is listed beside them on the same terms. Its
-  description names the four actions and that `escalate` is refused before the review policy's ceiling. Its `pass`
-  alone may name the `steps` that follow the stage it passes, with `open` and `liveStage`, which are saved before
-  the verdict is written (`docs/job-review.md`, 「Stages」).
-- `plan_steps` calls `POST /item-plans` the same way, and is listed beside them on the same terms: it writes the
-  steps of an item that the work has not begun, at any time that is not a verdict.
+  description names the four actions and that `escalate` is refused before the review policy's ceiling.
 - `assign_worker` calls `POST /assignments`, naming the repository and the role.
 - `release_worker` calls `PATCH /assignments/{assignmentId}` with `state` `released`, giving back a hold the
   harness will not run.

@@ -473,10 +473,6 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
       action: "pass".to_owned(),
       text: None,
       report: None,
-      mends: Vec::new(),
-      steps: None,
-      open: None,
-      live_stage: None,
     })
     .await
     .unwrap();

@@ -56,15 +56,13 @@ pub const WAITING_MODEL: &str = "waiting-model";
 pub const STARTING: &str = "starting";
 /// Its report stands under its orderer's examination.
 pub const REVIEWING: &str = "reviewing";
-/// Its job works at or past the stage of its plan that first works on the live system.
-pub const CHECKING_LIVE: &str = "checking-live";
 /// Its job's turn goes on.
 pub const WORKING: &str = "working";
 /// In the queue with no job of it under way.
 pub const WAITING: &str = "waiting";
 
 /// Every code the answer gives out, in the order the judgement reaches them.
-pub const CODES: [&str; 18] = [
+pub const CODES: [&str; 17] = [
   UNREAD,
   DROPPED,
   MERGED,
@@ -80,7 +78,6 @@ pub const CODES: [&str; 18] = [
   WAITING_MODEL,
   STARTING,
   REVIEWING,
-  CHECKING_LIVE,
   WORKING,
   WAITING,
 ];
@@ -169,8 +166,6 @@ pub struct Standing {
   /// Whether agency's own store answered the jobs at all. Where it did not, no job of any item is known, and a
   /// place that turns on one says `unread` rather than the `waiting` an absent job would answer.
   pub jobs_read: bool,
-  /// The stage of the item's plan that first works on the live system, read beside a job under way alone.
-  pub live_stage: Option<i64>,
   /// The repository whose deployment run carries one of the item's waiting commits, where one is under way.
   pub deploying: Option<String>,
   /// What the item waits on, read of its two labels and of the things the one it named each are: null where it
@@ -188,7 +183,6 @@ impl Default for Standing {
       item: None,
       job: None,
       jobs_read: true,
-      live_stage: None,
       deploying: None,
       wait: Value::Null,
       waiting: None,
@@ -398,8 +392,6 @@ fn job_of(item: i64, standing: &Standing) -> Value {
     row(item, STARTING)
   } else if job.state == "reviewing" {
     row(item, REVIEWING)
-  } else if works_on_the_live_system(job, standing.live_stage) {
-    row(item, CHECKING_LIVE)
   } else {
     row(item, WORKING)
   };
@@ -407,16 +399,9 @@ fn job_of(item: i64, standing: &Standing) -> Value {
   member["job"] = job.id.into();
   member["stage"] = job.stage.into();
   member["stages"] = (job.stages > 0).then_some(job.stages).into();
-  member["liveStage"] = standing.live_stage.into();
   member["reviewWaits"] = job.waits.clone().into();
 
   member
-}
-
-/// Whether the job stands at or past the stage of its plan that first works on the live system. A plan marking
-/// none, a job running no plan of stages and a stage the review has not reached yet all say no.
-fn works_on_the_live_system(job: &Job, live_stage: Option<i64>) -> bool {
-  matches!((live_stage, job.stage), (Some(live), Some(stage)) if stage >= live)
 }
 
 /// The close's place in the answer: the repository its entry waits for and the commit it stands on, with every
@@ -587,10 +572,8 @@ fn waiting_for(member: &Value) -> Option<&str> {
     .filter(|said| !said.trim().is_empty())
 }
 
-/// What is read of one item beside what the job service and agency's own store have already answered: the plan's
-/// mark, the deployment carrying one of its commits, and what the item waits on. The plan's mark is read beside a
-/// job under way alone: it is only such a job's work that is told apart from work on the live system, and a page
-/// of the queue is mostly items with no job of theirs going. The deployment read looks at the commits of the item's
+/// What is read of one item beside what the job service and agency's own store have already answered: the
+/// deployment carrying one of its commits, and what the item waits on. The deployment read looks at the commits of the item's
 /// record that wait, and answers nothing where none does. The wait is read of the item's two labels alone, so an
 /// item waiting on nothing costs no read at all.
 async fn standing(
@@ -601,10 +584,6 @@ async fn standing(
   job: Option<&Job>,
   jobs_read: bool,
 ) -> Standing {
-  let live_stage = match job {
-    Some(_) => crate::job_review::live_stage(ground.vars(), item).await,
-    None => None,
-  };
   let deploying = match member {
     Some(member) => {
       let record = closes::of(member);
@@ -623,7 +602,6 @@ async fn standing(
     item: member.cloned(),
     job: job.cloned(),
     jobs_read,
-    live_stage,
     deploying,
     wait,
     waiting,

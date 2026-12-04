@@ -51,7 +51,6 @@ fn the_harness_plugin_lists_exactly_the_document_s_tools() {
       "rewrite_item",
       "stop_job",
       "review_job",
-      "plan_steps",
       "agent_road_add",
       "agent_road_set",
       "agent_road_remove",

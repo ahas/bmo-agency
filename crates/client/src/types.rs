@@ -1432,102 +1432,6 @@ pub struct Requests {
   pub scope: Option<String>,
 }
 
-/// One step of an item's plan, as the job service's work order takes it (its `docs/api.md`, 「Work orders and
-/// tasks」): its words, which are the question the job's agent is asked at that stage, or the words with the one
-/// repository its work changes and whether its work is examined as it ends.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum PlanStep {
-  /// The step's words: it changes no repository of its own and is examined as it ends.
-  Line(String),
-  Written(WrittenStep),
-}
-
-/// A plan step given whole: its words, the one repository its work changes and whether the orderer examines the
-/// work as the step ends.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct WrittenStep {
-  /// The question its agent is asked at that stage, in the orderer's words.
-  pub title: String,
-  /// The one repository its work changes, or null where it changes none.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub repository: Option<String>,
-  /// Whether the orderer examines the work as the step ends: true where left out.
-  #[serde(default = "examined_by_default")]
-  pub examined: bool,
-}
-
-fn examined_by_default() -> bool {
-  true
-}
-
-impl PlanStep {
-  /// The step's words, which name its task in the plan.
-  pub fn words(&self) -> &str {
-    match self {
-      Self::Line(words) => words,
-      Self::Written(step) => &step.title,
-    }
-  }
-
-  /// The repository its work changes, none for a step given as its words alone.
-  pub fn repository(&self) -> Option<&str> {
-    match self {
-      Self::Line(_) => None,
-      Self::Written(step) => step.repository.as_deref(),
-    }
-  }
-
-  /// Whether the work is examined as the step ends, which a step given as its words always is.
-  pub fn examined(&self) -> bool {
-    match self {
-      Self::Line(_) => true,
-      Self::Written(step) => step.examined,
-    }
-  }
-
-  /// The step with its words and its repository trimmed, or none where it is left with no words to ask.
-  pub fn trimmed(&self) -> Option<PlanStep> {
-    let words = self.words().trim();
-
-    if words.is_empty() {
-      return None;
-    }
-
-    let taken = |repository: Option<&str>| {
-      repository.map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned)
-    };
-
-    Some(match self {
-      Self::Line(_) => Self::Line(words.to_owned()),
-      Self::Written(step) => Self::Written(WrittenStep {
-        title: words.to_owned(),
-        repository: taken(step.repository.as_deref()),
-        examined: step.examined,
-      }),
-    })
-  }
-
-  /// The step as the job service answers it on a task: its words with the fields the task holds.
-  pub fn whole(title: &str, repository: Option<String>, examined: bool) -> PlanStep {
-    match repository {
-      None if examined => Self::Line(title.to_owned()),
-      repository => Self::Written(WrittenStep {
-        title: title.to_owned(),
-        repository,
-        examined,
-      }),
-    }
-  }
-}
-
-impl From<&str> for PlanStep {
-  fn from(words: &str) -> Self {
-    Self::Line(words.to_owned())
-  }
-}
-
 /// One piece of an item's conversation: a word the item was asked in, with who said it and when. An item's own
 /// words are three — this conversation, its background and its goal — and only the goal is ever handed to the work
 /// (bmo-job's `docs/api.md`, Items, 「Its three texts」).
@@ -1588,21 +1492,6 @@ pub struct ItemFilingAsk {
   pub requester_name: Option<String>,
   #[serde(default)]
   pub labels: std::collections::BTreeMap<String, String>,
-  /// The stages the item's job runs in, in order; written as its work order.
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub steps: Vec<PlanStep>,
-  /// Whether steps are still to be written behind the plan's last one: this is how a goal is filed with its
-  /// investigation alone. Left
-  /// out, the plan the filing writes holds all of its steps.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub open: Option<bool>,
-  /// The stage of the first step that works on the live system: a number, or null where no step does. Left out
-  /// with steps standing, the filing is refused; written as its work order's mark.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-  pub live_stage: Option<Option<i64>>,
-  /// The mark the steps check answered with, once the steps were checked against it.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub steps_check: Option<String>,
 }
 
 /// FileItem: an item to file as the supervisor asks it, everything but the agent its plugin was started for.
@@ -1650,29 +1539,6 @@ pub struct FileItem {
   /// Labels of the filer's own, each a string.
   #[serde(default)]
   pub labels: std::collections::BTreeMap<String, String>,
-  /// The stages the item's job runs in, in order, each examined before the next (docs/job-review.md): each one
-  /// its words, the question its agent is asked at that stage in your words, or an object of `title`, the one
-  /// `repository` its work changes and whether its work is `examined` as it ends. The job's worker changes none of
-  /// them. No step tells the job to close the change: the examination reaches the close of itself and hands that
-  /// turn over, and one step changes one repository or none.
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub steps: Vec<PlanStep>,
-  /// Whether steps are still to be written behind the plan's last one, which
-  /// is how an item is filed with its investigation alone. Left out, the plan holds all of its steps.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub open: Option<bool>,
-  /// The number of the first step that can only be worked once the item's own change stands deployed, or `null`
-  /// where no step is such: the review holds that step and every one before it, and hands the marked step over by
-  /// itself after the deployment. A step that reads the running system to investigate an answer is not one, and
-  /// the mark stands behind every step that still changes a repository. Named steps make this field said: left
-  /// out, the filing is refused.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-  pub live_stage: Option<Option<i64>>,
-  /// Left out the first time: the filing is then refused `steps-unchecked` with the skills and tools of the
-  /// agent the item runs on and what to check the steps against. Check them, and file again with the steps as
-  /// they then stand and this set to the mark that refusal named.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub steps_check: Option<String>,
 }
 
 /// ItemFiled: the item as the job service raised it.
@@ -1698,66 +1564,6 @@ pub struct ItemFiled {
   /// came. The item is filed either way, with an empty conversation.
   #[serde(default)]
   pub words_refused: Option<String>,
-  /// The job service's sentence where the work order the steps make was refused; null where it was saved or no
-  /// step was named.
-  #[serde(default)]
-  pub work_order_refused: Option<String>,
-}
-
-/// ItemPlanAsk: an item's steps that the work has not begun, written at a time that is not a verdict
-/// (docs/job-review.md, 「Stages」); the agent is the one its harness plugin was started for, and only a caller the
-/// job service's settings mark as supervising changes the plan of a leased item.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ItemPlanAsk {
-  pub agent_name: String,
-  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub place: Option<String>,
-  pub item_id: i64,
-  /// The steps that follow the work, in order, as a filing gives them. Left out, the steps stand; an empty list
-  /// takes every step behind the work out, which ends the plan at the step the work stands on.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub steps: Option<Vec<PlanStep>>,
-  /// Whether steps are still to be written behind the plan's last one; left out, it stands as it stands.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub open: Option<bool>,
-  /// The stage that first works on the live system, counted from 1, or null where no step does; left out, the mark
-  /// stands as it stands.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-  pub live_stage: Option<Option<i64>>,
-}
-
-/// PlanSteps: an item's steps that the work has not begun, as its orderer writes them, everything but the agent
-/// its plugin was started for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PlanSteps {
-  /// The item whose plan is written.
-  pub item_id: i64,
-  /// The steps that follow the work; left out, the steps stand.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub steps: Option<Vec<PlanStep>>,
-  /// Whether steps are still to be written behind the plan's last one; left out, it stands.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub open: Option<bool>,
-  /// The stage that first works on the live system, or null where none does; left out, the mark stands.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-  pub live_stage: Option<Option<i64>>,
-}
-
-/// ItemPlanned: one item's plan as a save of it left it (docs/job-review.md, 「Stages」).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ItemPlanned {
-  pub item: i64,
-  /// The plan's steps, in order, each its words.
-  pub steps: Vec<String>,
-  /// Whether steps are still to be written behind the plan's last one.
-  pub open: bool,
-  /// The stage that first works on the live system; none where the plan marks none.
-  pub live_stage: Option<i64>,
 }
 
 /// ItemRewriteAsk: a further instruction put on an item filed already (docs/api.md, 「assignments and jobs」) —
@@ -1781,16 +1587,6 @@ pub struct ItemRewriteAsk {
   /// The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
-  /// The steps that follow the work, as a filing gives them; left out, the steps stand.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub steps: Option<Vec<PlanStep>>,
-  /// Whether steps are still to be written behind the plan's last one; left out, it stands as it stands.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub open: Option<bool>,
-  /// The stage that first works on the live system, counted from 1, or null where no step does; left out, the mark
-  /// stands as it stands.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-  pub live_stage: Option<Option<i64>>,
 }
 
 /// ItemRewrite: a further instruction to put on an item filed already, everything but the agent its plugin was
@@ -1811,16 +1607,6 @@ pub struct ItemRewrite {
   /// with who said it and when, as they were said.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
-  /// The steps that follow the work, in order, each as a filing gives them; left out, the steps stand.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub steps: Option<Vec<PlanStep>>,
-  /// Whether steps are still to be written behind the plan's last one; left out, it stands.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub open: Option<bool>,
-  /// The number, over the whole plan, of the first step that can only be worked once the item's own change stands
-  /// deployed, or `null` to clear the mark; left out, the mark stands.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-  pub live_stage: Option<Option<i64>>,
 }
 
 /// ItemRewritten: an item's further instruction as its one save left the item, and the judgement the orderer owes
@@ -1838,8 +1624,6 @@ pub struct ItemRewritten {
   /// them. The words a rewrite took out of the item stand in its history and are answered nowhere a job is launched
   /// from.
   pub conversation: Vec<ConversationPiece>,
-  /// The plan as the same save left it.
-  pub plan: ItemPlanned,
   /// Where the item stood leased before the save, `run-to-end`: the words reached the item and the work under way
   /// was stopped by nothing.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1878,9 +1662,6 @@ pub struct ItemState {
   pub stage: Option<i64>,
   /// How many stages the plan holds; none where the job runs no plan of stages.
   pub stages: Option<i64>,
-  /// The stage of the plan that first works on the live system; none where it marks none, its plan is not saved,
-  /// or no job of the item is going.
-  pub live_stage: Option<i64>,
   /// What a review under way waits on: `close` where the examination reached the close and the close's turn is
   /// owed, `live` where the stage worked on the live system waits for the deployment.
   pub review_waits: Option<String>,
@@ -1987,17 +1768,6 @@ pub struct WaitingCommit {
   pub commit: String,
 }
 
-/// Mended: one step a rejection sends back, with what is to be mended there (docs/job-review.md,
-/// 「A bundle and its one verdict」).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Mended {
-  /// The step of the job's plan, counted from one: one the job has reached.
-  pub stage: i64,
-  /// What is to be mended in that step.
-  pub words: String,
-}
-
 /// JobReviewAsk: a supervisor's move on a job's report under review, for the turn it carries now; the agent is the
 /// one its harness plugin was started for (docs/job-review.md, 「What the orderer may do」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2018,21 +1788,6 @@ pub struct JobReviewAsk {
   /// mending. It stands beside the worker's own words, which are never overwritten, and is what a person is shown.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub report: Option<String>,
-  /// For `reject` only: the steps that are wrong, each with its number and what is to be mended there, each one a
-  /// step already reached and no step twice. Where it names none, the step under way is the one sent back.
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub mends: Vec<Mended>,
-  /// For `pass` only: the steps that follow the stage it passes, as a filing gives them. The plan is saved with
-  /// them before the verdict is written, and the stage handed over is the first of them.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub steps: Option<Vec<PlanStep>>,
-  /// For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left out, it stands as it stands.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub open: Option<bool>,
-  /// For `pass` only, with `steps`: the stage that first works on the live system, or null where none does. Left
-  /// out, the mark stands as it stands.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-  pub live_stage: Option<Option<i64>>,
 }
 
 /// ReviewJob: a move on a job's report under review as the supervisor asks it, everything but the agent its
@@ -2055,24 +1810,6 @@ pub struct ReviewJob {
   /// then shown. The worker's own words stand on, unoverwritten.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub report: Option<String>,
-  /// For `reject` only: the steps that are wrong, each its number and what is to be mended there. One turn works
-  /// those steps alone: the steps it does not name stand as their reports say, and no later step is begun again.
-  /// Left out, the step under way is the one sent back.
-  #[serde(default, skip_serializing_if = "Vec::is_empty")]
-  pub mends: Vec<Mended>,
-  /// For `pass` only: the steps that follow the stage it passes, in order, each its words or an object of `title`,
-  /// the one `repository` its work changes and whether its work is `examined` as it ends. Every step the work has
-  /// reached stands where it stands; these stand behind it, and the stage handed over is the first of them. Where
-  /// the job service refuses the plan, the pass changes nothing (docs/job-review.md, 「Stages」).
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub steps: Option<Vec<PlanStep>>,
-  /// For `pass` only, with `steps`: whether steps are then still to be written behind the plan's last one. Left out, it stands as it stands.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub open: Option<bool>,
-  /// For `pass` only, with `steps`: the number of the first step that can only be worked once the item's own change
-  /// stands deployed, or null where no step is such. Left out, the mark stands as it stands.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-  pub live_stage: Option<Option<i64>>,
 }
 
 /// JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the
@@ -3002,9 +2739,6 @@ pub struct JobItem {
   /// What the work is to reach: the item's goal, or the one text of an item raised before a goal was one of its
   /// fields.
   pub goal: String,
-  /// The stage the job works: the words of the plan's step it stands on, empty where the item holds no plan and
-  /// its job runs on its goal alone.
-  pub stage: String,
   /// the caller's own metadata
   pub labels: BTreeMap<String, String>,
   /// The room the item was filed from, where it names one: the room a job's end is told in.

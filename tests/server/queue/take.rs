@@ -1377,18 +1377,17 @@ async fn the_run_a_start_answer_launches_carries_the_item_whole() {
   );
 
   let read = service.item(41).await.expect("read").expect("the item");
-  let carried = take::job_item(&service, &read, "coder-a").await.expect("the launch body");
+  let carried = take::job_item(&read, "coder-a");
 
   assert_eq!(carried["title"], "Mend the road");
   assert_eq!(carried["goal"], "The road reads nothing again.");
-  assert_eq!(carried["stage"], "read", "the plan's first step stands under way");
   assert_eq!(carried["labels"]["agent"], "coder-a", "the run goes out on the seat the answer named");
   assert_eq!(carried["labels"]["lane"], "fix", "the item's own labels stand");
   assert!(carried["labels"].get("model").is_none(), "no model is fixed over the seat's own road");
   assert_eq!(carried["assigneeName"], "w1");
   assert_eq!(carried["scope"], "-9000000000003");
 
-  for field in ["notes", "workOrder", "conversation", "background", "rewrites"] {
+  for field in ["notes", "workOrder", "stage", "conversation", "background", "rewrites"] {
     assert!(carried.get(field).is_none(), "{field} reaches no launch: {carried}");
   }
 }
@@ -1410,10 +1409,10 @@ async fn an_item_with_no_goal_and_no_plan_launches_on_the_one_text_it_holds() {
   );
 
   let read = service.item(42).await.expect("read").expect("the item");
-  let carried = take::job_item(&service, &read, "coder-a").await.expect("the launch body");
+  let carried = take::job_item(&read, "coder-a");
 
   assert_eq!(carried["goal"], "The text it was raised with.");
-  assert_eq!(carried["stage"], "", "no plan, so no step is under way");
+  assert!(carried.get("stage").is_none(), "no step is handed over: {carried}");
 }
 
 // ── the answer `start`, and a launch that never started ─────────────────────────────────────────────────────

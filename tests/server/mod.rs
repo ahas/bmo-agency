@@ -78,7 +78,6 @@ mod control {
   mod gateway_members;
   mod harness;
   mod item_filings;
-  mod item_plans;
   mod item_rewrites;
   mod item_states;
   mod job_cut;

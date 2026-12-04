@@ -23,7 +23,7 @@ capabilities = ["jobs.file"]
 namespace = "agency"
 name = "rewrite_item"
 title = "Put a further instruction on an item"
-description = "Put a further instruction on an item filed already: rewrite its background and goal, add this turn's messages to its conversation, and write again the steps its work has not begun, in one save; answers what the item says now and the judgement its orderer owes itself."
+description = "Put a further instruction on an item filed already: rewrite its background and goal, and add this turn's messages to its conversation."
 input = "rewrite_item.json"
 manual = "manual.md"
 capabilities = ["jobs.file"]
@@ -42,16 +42,7 @@ hints = { destructive = true }
 namespace = "agency"
 name = "review_job"
 title = "Review a job"
-description = "Answer the check due on a job's report under review: ask the worker, send the work back, pass it (with the steps that follow the stage, where they are still to be written), or put it to the owner."
+description = "Answer the check due on a job's report under review: ask the worker, send the work back, pass it, or put it to the owner."
 input = "review_job.json"
-manual = "manual.md"
-capabilities = ["jobs.file"]
-
-[[entry]]
-namespace = "agency"
-name = "plan_steps"
-title = "Write an item's steps not begun"
-description = "Write an item's steps that its work has not begun, at a time that is no verdict: the steps that follow the work, with whether steps are still to be written behind the plan's last one and the stage that first works on the live system."
-input = "plan_steps.json"
 manual = "manual.md"
 capabilities = ["jobs.file"]

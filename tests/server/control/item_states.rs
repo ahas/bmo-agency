@@ -110,7 +110,7 @@ fn a_call_naming_nothing_to_answer_is_refused_with_what_it_lacks() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn one_read_joins_the_item_the_job_and_the_plan_s_mark() {
+async fn one_read_joins_the_item_and_its_job() {
   let scratch = Scratch::new().await;
   let (peers, vars) = peers::stand().await;
   let home = tempfile::tempdir().unwrap();
@@ -124,9 +124,6 @@ async fn one_read_joins_the_item_the_job_and_the_plan_s_mark() {
     held.items.insert(2, held_item(2, "leased", &[("bmo-agency", "waiting-batch")]));
     held.items.insert(3, held_item(3, "leased", &[]));
     held.items.insert(4, held_item(4, "done", &[]));
-    held
-      .work_orders
-      .insert(3, json!({ "purpose": "work", "state": "saved", "liveStage": 2 }));
   }
 
   going(&scratch, 90, 3, &["Investigate", "Implement", "Verify"], 2).await;
@@ -139,14 +136,13 @@ async fn one_read_joins_the_item_the_job_and_the_plan_s_mark() {
 
   let codes: Vec<&str> = rows.iter().map(|row| row["state"].as_str().unwrap()).collect();
 
-  assert_eq!(codes, ["checking-live", "awaiting-deploy", "waiting", "done", "unread"]);
+  assert_eq!(codes, ["working", "awaiting-deploy", "waiting", "done", "unread"]);
   assert_eq!(rows[0]["item"], Value::from(3));
   assert_eq!(
     (rows[0]["job"].as_i64(), rows[0]["stage"].as_i64(), rows[0]["stages"].as_i64()),
     (Some(90), Some(2), Some(3)),
     "the row names the job under way and where its plan stands"
   );
-  assert_eq!(rows[0]["liveStage"], Value::from(2));
   assert_eq!(
     (rows[1]["repository"].as_str(), rows[1]["commit"].as_str()),
     (Some("bmo-agency"), Some("2-bmo-agency")),
@@ -154,14 +150,6 @@ async fn one_read_joins_the_item_the_job_and_the_plan_s_mark() {
   );
   assert_eq!(rows[2]["waitingCommits"].as_array().unwrap().len(), 0);
   assert_eq!(rows[4]["state"], "unread");
-
-  // A plan marking no live stage leaves the job's work on the checkout.
-  peers.lock().unwrap().work_orders.remove(&3);
-
-  let plain = item_states::read(&ground, &[3]).await;
-  let row = &plain["items"][0];
-
-  assert_eq!((row["state"].as_str(), row["liveStage"].as_i64()), (Some("working"), None));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -95,59 +95,6 @@
         "type": "string"
       },
       "description": "Labels of the filer's own, each a string."
-    },
-    "steps": {
-      "type": "array",
-      "items": {
-        "oneOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "title"
-            ],
-            "properties": {
-              "title": {
-                "type": "string",
-                "description": "The question its agent is asked at that stage, in your words."
-              },
-              "repository": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The one repository its work changes, or null where it changes none. A step that names\nseveral is refused: split it."
-              },
-              "examined": {
-                "type": "boolean",
-                "description": "Whether you examine the work as the step ends: true where left out. Where you set no\nmark on a step, its work runs on to the next of itself."
-              }
-            }
-          }
-        ]
-      },
-      "description": "The stages the item's job runs in, in order, each examined where its mark says so (docs/job-review.md):\neach one the question its agent is asked at that stage, its words alone or whole with the repository it changes and\nwhether its work is examined as it ends. The job's worker changes none of them; you write the steps behind the work\nlater, with a `pass` or with `agency/plan_steps`. No step tells the job to close the change: the examination reaches\nthe close of itself and hands that turn over."
-    },
-    "open": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Whether steps are still to be written behind the plan's\nlast one, which is how an item is filed with its investigation alone; the review then holds its last step until you\nwrite the rest. Left out, the plan holds all of its steps."
-    },
-    "liveStage": {
-      "type": ["integer", "null"],
-      "description": "The number of the first step that can only be worked once the item's own change stands deployed, or\n`null` where no step is such: the review holds that step and every one before it, and hands the marked step\nover by itself after the deployment. A step that reads the running system to investigate an answer is not\none, and the mark stands behind every step that still changes a repository. Named steps make this field\nsaid: left out, the filing is refused."
-    },
-    "stepsCheck": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Left out the first time: the filing is then refused `steps-unchecked` with the skills and tools of the\nagent the item runs on and what to check the steps against. Check them, and file again with the steps as\nthey then stand and this set to the mark that refusal named."
     }
   }
 }

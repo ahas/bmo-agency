@@ -2005,20 +2005,6 @@ pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<crate::her
   }
 }
 
-/// The stage of an item's work order that first works on the live system, where the order marks one; none where
-/// the order is not saved, marks none, or does not answer.
-pub(crate) async fn live_stage(vars: &BTreeMap<String, String>, item: i64) -> Option<i64> {
-  let service = service_of(vars)?;
-  let order = call(&service, Method::GET, &format!("/items/{item}/work-order"), None)
-    .await
-    .map_err(|why| {
-      eprintln!("item #{item}: its work order was not read for its live stage: {why}");
-    })
-    .ok()?;
-
-  order["liveStage"].as_i64()
-}
-
 // Where the job's change still stands outside the main branch of the repository it belongs to: each checkout it
 // holds whose head that main does not hold, by the name its close writes its record under. A git reading that
 // cannot be made holds no work back: the close is not owed, and a close the worker asks for is answered by the

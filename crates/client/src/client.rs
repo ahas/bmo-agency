@@ -780,14 +780,8 @@ impl AgencyClient {
     Self::answered(self.request(Method::POST, &["item-filings"]).json(body)).await
   }
 
-  /// `POST /item-plans`: Write an item's steps that the work has not begun, for the turn an agent is carrying now.
-  pub async fn create_item_plans(&self, body: &ItemPlanAsk) -> Answer<ItemPlanned> {
-    Self::answered(self.request(Method::POST, &["item-plans"]).json(body)).await
-  }
-
   /// `POST /item-rewrites`: Put a further instruction on an item filed already, for the turn an agent is carrying
-  /// now: its own words rewritten, this turn's messages added to its conversation and the steps behind the work
-  /// written again, in one save.
+  /// now: its own words rewritten and this turn's messages added to its conversation, in one save.
   pub async fn create_item_rewrites(&self, body: &ItemRewriteAsk) -> Answer<ItemRewritten> {
     Self::answered(self.request(Method::POST, &["item-rewrites"]).json(body)).await
   }

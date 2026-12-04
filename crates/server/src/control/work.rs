@@ -840,15 +840,10 @@ pub fn prompt_of(item: &Value, instruction: Option<&Value>) -> String {
 
   let texts = &policy::job_prompt::JOB_PROMPT.texts;
 
-  for (heading, words) in [
-    (&texts.goal, crate::item_words::goal(item)),
-    (&texts.stage, item.get("stage").and_then(Value::as_str).unwrap_or_default()),
-  ] {
-    if words.trim().is_empty() {
-      continue;
-    }
+  let goal = crate::item_words::goal(item);
 
-    prompt.push_str(&format!("{heading}\n\n{}\n", words.trim()));
+  if !goal.trim().is_empty() {
+    prompt.push_str(&format!("{}\n\n{}\n", texts.goal, goal.trim()));
   }
 
   prompt

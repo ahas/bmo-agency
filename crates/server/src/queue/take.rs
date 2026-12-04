@@ -2004,7 +2004,7 @@ async fn launched(
     .as_i64()
     .ok_or_else(|| Stop::from("the lease came back with no number".to_owned()))?;
 
-  if let Err(why) = taken_up(service, front, seat, item, lease_id, &holder).await {
+  if let Err(why) = taken_up(front, seat, item, lease_id, &holder).await {
     // The item is held no longer, whatever stopped the launch: an answer that was not carried out never leaves a
     // lease behind, and a kept answer waits with nothing held.
     service.give_back(lease_id).await;
@@ -2055,7 +2055,6 @@ impl From<String> for Stop {
 /// or an answer that was not read at all — the checkout is lent no longer before the sentence is given back, so a
 /// launch that never started leaves neither a lease nor a slot behind.
 async fn taken_up(
-  service: &JobService,
   front: &Arc<Front>,
   seat: &RoleAgent,
   item: &Value,
@@ -2063,7 +2062,7 @@ async fn taken_up(
   holder: &str,
 ) -> Result<(), Stop> {
   let id = item["id"].as_i64().ok_or_else(|| Stop::from("the item carries no number".to_owned()))?;
-  let held = job_item(service, item, &seat.name).await.map_err(Stop::from)?;
+  let held = job_item(item, &seat.name);
   let assignment = match front
     .posted(
       "/assignments",
@@ -2114,14 +2113,12 @@ async fn released(front: &Arc<Front>, assignment: i64) {
   }
 }
 
-/// The item as a launch hands it over: its title, what its work is to reach, the step of its plan the work stands
-/// on, its labels with its `agent` label set to the seat the answer named so the run goes out on that one alone,
+/// The item as a launch hands it over: its title, what its work is to reach, its labels with its `agent` label set to the seat the answer named so the run goes out on that one alone,
 /// its scope and its repository — read from the job service itself, so a job the queue took starts on the same
 /// thing a job handed over by hand starts on. Of what the item says of itself only the goal goes: the words it was
 /// asked in, what stands around its work, its notes and the rewrites a further instruction left behind reach no
 /// work (docs/api.md, 「assignments and jobs」).
-pub async fn job_item(service: &JobService, item: &Value, seat: &str) -> Result<Value, String> {
-  let id = item["id"].as_i64().ok_or("the item carries no number")?;
+pub fn job_item(item: &Value, seat: &str) -> Value {
   let mut labels: BTreeMap<String, String> = item["labels"]
     .as_object()
     .into_iter()
@@ -2132,36 +2129,13 @@ pub async fn job_item(service: &JobService, item: &Value, seat: &str) -> Result<
   labels.insert("agent".to_owned(), seat.to_owned());
   labels.remove("model");
 
-  Ok(json!({
+  json!({
     "title": item["title"].as_str().unwrap_or_default(),
     "goal": crate::item_words::goal(item),
-    "stage": step_under_way(service, id).await?,
     "labels": labels,
     "scope": item["scope"],
     "assigneeName": item["assigneeName"],
-  }))
-}
-
-/// The step the work stands on: the plan's first step whose task is neither done nor skipped, its words as the
-/// task holds them. Where the item holds no plan, or every step of it has been worked, no step is under way and
-/// the answer is empty: such a job runs on its item's goal alone.
-async fn step_under_way(service: &JobService, item: i64) -> Result<String, String> {
-  let Some(order) = service.work_order(item).await? else { return Ok(String::new()) };
-  // The plan the order answers bounds what a task reaches: a task standing beyond it belongs to no step.
-  let held = order["steps"].as_array().map_or(0, Vec::len) as i64;
-  let tasks = service.read(&format!("/items/{item}/work-order/tasks"), &[]).await?;
-
-  Ok(
-    tasks["items"]
-      .as_array()
-      .into_iter()
-      .flatten()
-      .filter(|task| task["stage"].as_i64().is_some_and(|stage| stage <= held))
-      .find(|task| !matches!(task["state"].as_str(), Some("done") | Some("skipped")))
-      .and_then(|task| task["title"].as_str())
-      .unwrap_or_default()
-      .to_owned(),
-  )
+  })
 }
 
 /// The ask the supervisor has let stand is put to the same supervisor again, in the one notice the room already

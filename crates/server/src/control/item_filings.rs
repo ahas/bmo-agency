@@ -10,16 +10,13 @@ use std::collections::BTreeMap;
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use bmo_agency_client::{ConversationPiece, ItemFiled, ItemFilingAsk, PlanStep};
+use bmo_agency_client::{ConversationPiece, ItemFiled, ItemFilingAsk};
 use policy::fill_marks;
 use policy::job_review::JOB_REVIEW;
-use policy::roles::ROLES;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use super::{Call, Refused, Route, answer};
 use crate::job_end::{address, token};
-use crate::lines::Trees;
 use crate::places::Ground;
 use crate::role_agents::ItemSeats;
 use crate::turn_marks;
@@ -208,27 +205,6 @@ pub fn with_account(mut item: Value, account: Option<i64>) -> Value {
   item
 }
 
-// The front matter of a skill's own file, of which its description is read.
-#[derive(serde::Deserialize)]
-struct SkillFront {
-  description: Option<String>,
-}
-
-// A skill named with the first sentence its own file describes it by, where it says one.
-fn skill_line(skills: &std::path::Path, name: &str) -> String {
-  let described = std::fs::read_to_string(skills.join(name).join("SKILL.md")).ok().and_then(|text| {
-    let text = text.replace("\r\n", "\n");
-    let (front, _) = text.strip_prefix("---\n")?.split_once("\n---")?;
-
-    serde_norway::from_str::<SkillFront>(front).ok()?.description
-  });
-
-  match described.map(|said| said.split_whitespace().collect::<Vec<_>>().join(" ")) {
-    Some(said) if !said.is_empty() => format!("- {name}: {said}"),
-    _ => format!("- {name}"),
-  }
-}
-
 /// The agent an item is filed for, and what the steps check calls it by (docs/repositories.md, 「An agent an item
 /// names」): the agent its `agent` label names, which stands over a `model` label; else, for the model its `model`
 /// label names, the first by name of the agents of the role it would run as — its `role` label's, else the role a
@@ -318,164 +294,6 @@ pub async fn no_candidate(
   );
 
   Ok((sentence, untaken))
-}
-
-/// What an item's steps are checked against before it is filed (docs/job-review.md, 「Stages」): the agent its
-/// labels name, or the first candidate for the model they name, refused where they name neither (「filed_agent」);
-/// the skills and the tools that agent holds; and the mark a filing that checked them names, read off the item
-/// and what the agent is called by alone, so the steps may change between the two filings. Answers the mark and
-/// the words the supervisor is told.
-pub async fn steps_check(ground: &Ground, ask: &ItemFilingAsk) -> Result<(String, String), Refused> {
-  let (agent, called) = filed_agent(ground, ask).await?;
-  let role_name = agent.role.clone();
-  let role = crate::agent_roles::named(&ground.db, &role_name).await?;
-  let trees = Trees::of(ground);
-  let plugin = Some(trees.agent_dir(&role_name).join("plugin"))
-    .filter(|dir| dir.exists())
-    .unwrap_or_else(|| trees.agent_dir("worker").join("plugin"));
-  let skills_dir = plugin.join("skills");
-  let named_skills = agent.skills.clone().or_else(|| role.as_ref().and_then(|role| role.skills.clone()));
-  let skills: Vec<String> = match named_skills {
-    Some(named) => named,
-    None => {
-      let mut held: Vec<String> = std::fs::read_dir(&skills_dir)
-        .map(|read| {
-          read
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .collect()
-        })
-        .unwrap_or_default();
-
-      held.sort();
-      held
-    }
-  };
-  let bundles = agent
-    .bundles
-    .clone()
-    .or_else(|| role.as_ref().map(|role| role.bundles.clone()))
-    .unwrap_or_default();
-  let listed = |lines: Vec<String>| {
-    if lines.is_empty() { JOB_REVIEW.steps_check_none.clone() } else { lines.join("\n") }
-  };
-  let skill_lines = listed(skills.iter().map(|name| skill_line(&skills_dir, name)).collect());
-  let tool_lines =
-    listed(bundles.iter().map(|bundle| format!("- {}", ROLES.bundle_label(bundle))).collect());
-  let digest = Sha256::digest(format!("{}\n{}\n{called}\n{role_name}", ask.title.trim(), ask.goal.trim()));
-  let mark = format!("{digest:x}")[..12].to_owned();
-  let words = fill_marks(
-    &JOB_REVIEW.steps_check,
-    &[
-      ("role", &role_name),
-      ("agent", &called),
-      ("skills", &skill_lines),
-      ("tools", &tool_lines),
-      ("mark", &mark),
-    ],
-  );
-
-  Ok((mark, words))
-}
-
-/// The work order the filing writes for an item: the item's title as its purpose and what its work is to reach as
-/// its directive, the steps as its plan, whether steps are still to be written behind its last one and the mark of
-/// the first step that works on the live system, `saved` (`docs/job-review.md`, 「Stages」). Those two are the
-/// order's own words, written once: a later rewrite of the item's goal leaves the order's directive standing
-/// (bmo-job's `docs/api.md`, 「Work orders and tasks」). A step is given as it was named, its words alone or whole
-/// with the repository it changes and whether its work is examined as it ends, and the job service reads both.
-pub fn work_order_of(
-  purpose: &str,
-  directive: &str,
-  steps: &[PlanStep],
-  open: Option<bool>,
-  live_stage: Option<i64>,
-) -> Value {
-  let mut order = json!({
-    "purpose": purpose,
-    "directive": directive,
-    "steps": steps,
-    "state": "saved",
-  });
-
-  if let Some(open) = open {
-    order["open"] = json!(open);
-  }
-
-  if let Some(stage) = live_stage {
-    order["liveStage"] = json!(stage);
-  }
-
-  order
-}
-
-/// The two stages every item's job runs in: the investigation, not examined, then the work, examined.
-pub fn fixed_plan() -> Vec<PlanStep> {
-  let review = &JOB_REVIEW;
-  let step = |title: &str, examined: bool| {
-    PlanStep::Written(bmo_agency_client::WrittenStep {
-      title: title.to_owned(),
-      repository: None,
-      examined,
-    })
-  };
-
-  vec![step(&review.plan_investigate, false), step(&review.plan_work, true)]
-}
-
-/// The plan's mark as the filing said it, read as data against the steps it goes with: a stage the plan holds a
-/// step for, or none where the filing said none. Nothing here reads the words of a step — a plan is judged by the
-/// model that writes it and the model that examines its stages, and the order is kept at the close, which is
-/// refused without the examination's permission (docs/job-review.md, 「A stage that works on the live system」).
-pub fn live_stage_of(steps: &[PlanStep], said: Option<Option<i64>>) -> Result<Option<i64>, Refused> {
-  if steps.is_empty() {
-    return Ok(said.flatten());
-  }
-
-  let Some(said) = said else {
-    return Err(
-      Refused::new(
-        StatusCode::BAD_REQUEST,
-        format!(
-          "The plan names {} step{}, so its filing must say which of them first works on the live system.",
-          steps.len(),
-          if steps.len() == 1 { "" } else { "s" }
-        ),
-      )
-      .with_code("live-stage-unsaid")
-      .with_recourse(
-        None,
-        Some(
-          "Send `liveStage` with the number of that step, or null where no step works on the live system."
-            .to_owned(),
-        ),
-      ),
-    );
-  };
-  let Some(stage) = said else {
-    return Ok(None);
-  };
-
-  if stage < 1 || stage as usize > steps.len() {
-    return Err(
-      Refused::new(
-        StatusCode::BAD_REQUEST,
-        format!(
-          "The plan holds {} step{}, so no stage {stage} of it works on the live system.",
-          steps.len(),
-          if steps.len() == 1 { "" } else { "s" }
-        ),
-      )
-      .with_code("live-stage-beyond-plan")
-      .with_recourse(
-        None,
-        Some("Mark a step the plan holds, or send null where no step works on the live system.".to_owned()),
-      ),
-    );
-  }
-
-  Ok(Some(stage))
 }
 
 /// One item filed for the turn an agent carries now.
@@ -573,10 +391,6 @@ impl Route for FileItem {
 
     // The plan and its mark are read before anything is filed, so an item is never raised onto a plan it would
     // have to be mended off (docs/job-review.md, 「A stage that works on the live system」).
-    // Every item runs in the same two stages, whatever steps a filing names: the investigation, which runs on, then
-    // the work, which is examined (docs/job-review.md, 「Stages」).
-    let steps = fixed_plan();
-    let live_stage = live_stage_of(&steps, ask.live_stage)?;
 
     let answered = crate::transport_road::client(&url)
       .post(format!("{url}/items"))
@@ -607,30 +421,6 @@ impl Route for FileItem {
     }
 
     let id = body["id"].as_i64().unwrap_or_default();
-    // The steps the item's job runs in, with the mark of the first one that works on the live system, saved as
-    // its work order (docs/job-review.md, 「Stages」).
-    let work_order_refused = if steps.is_empty() {
-      None
-    } else {
-      let order = work_order_of(&ask.title, &ask.goal, &steps, ask.open, live_stage);
-      let saved = crate::transport_road::client(&url)
-        .put(format!("{url}/items/{id}/work-order"))
-        .bearer_auth(&bearer)
-        .json(&order)
-        .send()
-        .await;
-
-      match saved {
-        Ok(saved) if saved.status().is_success() => None,
-        Ok(saved) => {
-          let status = saved.status();
-          let said: Value = saved.json().await.unwrap_or(Value::Null);
-
-          Some(said["error"].as_str().map_or_else(|| status.to_string(), str::to_owned))
-        }
-        Err(why) => Some(why.to_string()),
-      }
-    };
     let filed = ItemFiled {
       id,
       state: body["state"].as_str().unwrap_or_default().to_owned(),
@@ -639,7 +429,6 @@ impl Route for FileItem {
       conversation,
       raised_from,
       words_refused,
-      work_order_refused,
     };
 
     Ok(answer(StatusCode::CREATED, serde_json::to_value(filed).unwrap_or_default()))

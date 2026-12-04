@@ -92,8 +92,6 @@ pub struct Lent {
 pub struct Texts {
   /// What the work is to reach.
   pub goal: String,
-  /// The step of the plan the work stands on.
-  pub stage: String,
 }
 
 /// The names under a worker's workbench.

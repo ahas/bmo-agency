@@ -284,26 +284,12 @@ fn every_place_of_the_road_answers_its_own_code() {
       vec![],
     ),
     (
-      "its job works on the live system",
-      "checking-live",
-      {
-        let mut standing = read(item(18, "leased", json!({})));
-
-        standing.job = Some(job(96, "running", 3, Some(3)));
-        standing.live_stage = Some(3);
-
-        standing
-      },
-      vec![],
-    ),
-    (
       "its job's turn goes on",
       "working",
       {
         let mut standing = read(item(19, "leased", json!({})));
 
         standing.job = Some(job(97, "running", 3, Some(2)));
-        standing.live_stage = Some(3);
 
         standing
       },
@@ -565,28 +551,6 @@ fn a_review_names_its_stage_and_what_it_waits_on() {
     (plain["state"].as_str(), plain["stage"].as_i64(), plain["stages"].as_i64()),
     (Some("working"), None, None)
   );
-}
-
-#[test]
-fn the_live_stage_of_a_job_is_the_stage_it_stands_at_or_past() {
-  let mut before = read(item(1, "leased", json!({})));
-
-  before.job = Some(job(90, "running", 5, Some(2)));
-  before.live_stage = Some(3);
-
-  let mut at = read(item(2, "leased", json!({})));
-
-  at.job = Some(job(91, "running", 5, Some(3)));
-  at.live_stage = Some(3);
-
-  let mut past = read(item(3, "leased", json!({})));
-
-  past.job = Some(job(92, "running", 5, Some(4)));
-  past.live_stage = Some(3);
-
-  assert_eq!(judged(1, before, &[])["state"], "working");
-  assert_eq!(judged(2, at, &[])["state"], "checking-live");
-  assert_eq!(judged(3, past, &[])["state"], "checking-live");
 }
 
 #[test]

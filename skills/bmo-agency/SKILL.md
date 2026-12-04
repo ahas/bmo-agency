@@ -21,10 +21,10 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
-| `agency/file_item` | Files an item in the job service, with the turn's own words as its conversation. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `priority`, `assigneeName`, `requesterName`, `labels`, `steps`, `open`, `liveStage`, `stepsCheck` |
-| `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten, this turn's messages added to its conversation and the steps behind the work written again, in one save. | **`itemId`**, `goal`, `background`, `conversation`, `steps`, `open`, `liveStage` |
+| `agency/file_item` | Files an item in the job service, with the turn's own words as its conversation. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `priority`, `assigneeName`, `requesterName`, `labels` |
+| `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten and this turn's messages added to its conversation, in one save. | **`itemId`**, `goal`, `background`, `conversation` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
-| `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `mends` (for `reject`, each `{"stage", "words"}`), and for `pass` alone `steps`, `open`, `liveStage` |
+| `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`) |
 | `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `goal`, `stage`, `labels`, `scope`), `assigneeName`, `roleName` |
 | `mcp__agency__release_worker` | Frees a worker you will not run. | **`assignmentId`** |
 | `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
@@ -285,9 +285,8 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `not-owner` | Only the owner stops a job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
-| `steps-supervisor` | The plan of a leased item moves only from a caller the job service marks as supervising; `BMO_JOB_CHAT_TOKEN` is that caller. Tell whoever runs the machine; nothing was saved. |
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
-| `conflict`, `gone` | Where a `conflict` names a step of the plan, that step's work has begun and stands where it is: write only the steps behind it, or send the stage back for a rework of that one. Otherwise the job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
+| `conflict`, `gone` | The job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
 | `upstream-failed` | The job service did not answer; call again once it does. |
 | status 422 on a road | The road is one the agent already holds, or its account is not registered or not one its owner may use; name another road. |
 | status 404 on a road | The agent holds no road at that position; read the agent's `roads` and use a position it lists. |

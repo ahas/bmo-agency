@@ -58,55 +58,6 @@
         }
       },
       "description": "The words this instruction was said in, which stand BEHIND the conversation that stood. Leave\nit out: agency adds the messages of the turn you call in, each with who said it and when, as they were said."
-    },
-    "steps": {
-      "type": "array",
-      "items": {
-        "oneOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "title"
-            ],
-            "properties": {
-              "title": {
-                "type": "string",
-                "description": "The question its agent is asked at that stage, in your words."
-              },
-              "repository": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The one repository its work changes, or null where it changes none. One step changes\none repository or none."
-              },
-              "examined": {
-                "type": "boolean",
-                "description": "Whether you examine the work as the step ends: true where left out. A step left\nunexamined runs on to the next by itself."
-              }
-            }
-          }
-        ]
-      },
-      "description": "The steps that FOLLOW THE WORK, written with the same save as the words: every step the work\nhas reached stands where it stands, and these stand behind them. Left out, the steps stand; an empty list takes\nevery step behind the work out."
-    },
-    "open": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Whether steps are still to be written behind the plan's last one. Left out, it stands as it\nstands."
-    },
-    "liveStage": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "The number, over the whole plan, of the first step that can only be worked once the item's\nown change stands deployed, or null to clear the mark. Left out, the mark stands as it stands."
     }
   }
 }

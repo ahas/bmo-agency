@@ -111,8 +111,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   with that finding, rather than leaving a stage handed to nobody.
 - **What ran on is still looked at, upstream.** Nothing a stage committed reaches a main branch but through the
   examination's permission, which no run-on gives: the close is reached only by a pass, and the stage before it is
-  examined. A step that ran on is read by the examination of the bundle it ended in, and a rejection that names it
-  sends its work back like any other step's.
+  examined, so the investigation's report is read with the work's.
 
 ## The close's turn
 
@@ -180,14 +179,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   for the orderer writes no patch — and a sentence that is wrong because the behaviour behind it is wrong, which is
   the work and not its wording. Where a passage is so garbled that what was done cannot be told, the orderer asks
   the worker that one fact and still writes the report itself.
-- **The orderer is told one check at a time:** an instruction naming the job, the item, the stage and its step,
-  the round, the rejections so far, the check due now and what it requires, the language the run writes its
-  results for a person in, and the words to examine — the bundle of reports, each step by its number with its
-  report and its commits, the answer to its last question, or the owner's word. Where the stage was one that was to run on and did not, the words carry what was found with the
-  report: the mark its turn was asked for and did not end on, the files no commit took, the commit standing in a
-  repository the step does not name, or the reading that could not be made. It says that steps a pass writes
-  behind the work follow the plan's rule («A plan's steps are its requirements»), none that changes a repository
-  standing behind the stage marked for the live system, whose mark moves behind it instead. It closes by naming the
+- **The orderer is told one check at a time:** an instruction naming the job, the item, the stage, the round, the
+  rejections so far, the check due now and what it requires, the language the run writes its results for a person
+  in, and the words to examine — the report, the answer to its last question, or the owner's word. It closes by
+  naming the
   actions open on the check and saying that the verdict is the `review_job` call alone, so nothing is written in the
   room's reply for it (「What the orderer may do」). The supervisor writes its own questions from what it read;
   nothing composes them for it.
@@ -238,8 +233,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 | Action | Words | What follows |
 |---|---|---|
 | `ask` | A question for the worker on the check due | The question goes into the job's session as a turn; the worker's answer is written as the round's answer, and the orderer is told the same check again with the answer |
-| `reject` | Why the work goes back, and the `steps` that are wrong, each with what is to be mended there | The rejection is counted once and an entry is written under each step named; the words go into the job's session as one work turn that works those steps alone, the rest of the bundle standing as it is; its report opens the next round |
-| `pass` | Optional: what the check found, the `steps` that follow this stage, `open` and `liveStage` | Where steps are named the plan is saved with them first, and the stage handed over is the first of them; the check passes and the stage with it: the next stage, the close the examination reached, the final report or the job's end follows |
+| `reject` | Why the work goes back | The rejection is counted once; the words go into the job's session as one work turn on the stage under way; its report opens the next round |
+| `pass` | Optional: what the check found | The check passes and the stage with it: the next stage, or the close and the job's end, follows |
 | `escalate` | What the owner is asked, and why | The work is put to the owner (「The owner's word」 below) |
 
 - **The call is the verdict, and the room's reply carries nothing for it:** no action's name and no account of
@@ -260,28 +255,12 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   the review policy's ceiling, ten (`policy/job-review.toml`, `escalate_after`), `escalate` is refused 409
   `escalation-early`: the supervisor's only moves are to ask, to send it back or to pass it, and the manual
   holds it to send back whatever falls short.
-- **A stage that needs the job's own commit live is the plan's own mark, and the review hands it over.** The
-  orderer marks the first stage that can only be worked on the live system when it sets the steps, as the work
-  order's `liveStage`; the review holds every stage from that mark back until the item's record of closes is
-  empty — every commit it merged stands deployed — and hands the marked stage over by itself, saying that the
-  commits are live. Nothing is reported as not confirmed for want of a deployment, and the orderer sends nothing
-  back by hand for one. Where a plan holds no such mark and a check still needs the live system, a job never
-  deploys and moves no state of its item, so the check is reported as not confirmed naming the commit, and the
-  orderer puts the commit live and sends the stage back with the words that it is live. The job is never held to
-  wait on its own deployment.
-- **A `pass` may write the plan behind the stage it passes** (「Stages」): its `steps` are the steps that follow
-  this stage, and `open` and `liveStage` are said with them in the same save. The plan is saved before anything of
-  the verdict is written, so a save the job service refuses is the answer and nothing of the review moved: 409
-  `conflict` naming a step the work has reached, 403 `steps-supervisor` where the caller the deployment names does
-  not supervise the work, which is what `BMO_JOB_CHAT_TOKEN` names, 400 `bad-request` where the mark names no step
-  of the plan as it will stand or the plan would end on a step that is not examined, and 502 `upstream-failed`
-  where the job service could not be asked at all.
+- **A check that needs the job's own commit live is reported as not confirmed, naming the commit.** A job never
+  deploys and moves no state of its item; the orderer puts the commit live and sends the stage back saying so.
 - **Past the ceiling the choice is the supervisor's own:** send it back again, or put it to the owner.
 - **An action that does not fit the job is refused:** a job not under review is 409 `not-reviewing`, an action
-  outside the five 400 `bad-request`, any action but `pass` without words 400 `bad-request`, a `report`, `steps`,
-  `open` or `liveStage` carried by any action but `pass` 400 `bad-request`, `mends` carried by any action but
-  `reject` 400 `bad-request`, a `reject` naming a step the job has not reached or no step of its plan,
-  400 `bad-request`, a job
+  outside the five 400 `bad-request`, any action but `pass` without words 400 `bad-request`, a `report` carried by any
+  action but `pass` 400 `bad-request`, a job
   whose work waits on the owner's question 409 `awaits-owner` for every action but `reject` and `pass` once the
   owner has answered.
 - **Who may act:** the supervisor whose harness plugin calls, carrying a turn now (409 `no-turn` otherwise), as
@@ -363,10 +342,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
     `ran_on` says so, and where the job held checkouts the commit each one stood at as the report was written
     stands under `head.<repository>`, one label per repository;
   - `question` and `answer` for each question and its answer;
-  - `rejection` once under each step a verdict sends back, holding the words given for that step, so a step's own
-    sendings back are read off the record;
-  - `pass` for each check passed, its label `check` naming it and its label `bundle` the stages one verdict let
-    go, in the plan's order and divided by commas;
+  - `rejection` for each sending back, holding its words;
+  - `pass` for each check passed, its label `check` naming it;
   - `escalation` and `ruling` for the work put to the owner and the owner's word;
   - `accepted` as the job's work is taken whole, before the job ends.
 - **A label's value is one string, and what the review holds per repository or per step is written under a key of

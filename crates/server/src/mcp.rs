@@ -8,13 +8,12 @@ use std::sync::Arc;
 use bmo_agency_client::{
   AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, AddRoad, AddSupervisorAccount,
   AgencyClient, Answer, AssignWorker, Assignment, AssignmentChange, AssignmentState, ClientFailure,
-  FILE_ITEM, FallbackMove, FileItem, ItemFiled, ItemFilingAsk, ItemPlanAsk, ItemPlanned, ItemRewrite,
-  ItemRewriteAsk, ItemRewritten, Job, JobReviewAsk, JobReviewed, JobStopAsk, ListSupervisorAccounts,
-  MoveRoad, PLAN_STEPS, PlanSteps, REVIEW_JOB, REWRITE_ITEM, ReleaseWorker, RemoveRoad,
-  RemoveSupervisorAccount, ReviewJob, RoadAdd, RoleAgent, RunJob, STOP_JOB, SUPERVISOR_ACCOUNT_ADD,
-  SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE, SUPERVISOR_ACCOUNT_SET, SetRoad,
-  SetSupervisorAccount, StopJob, SupervisorAccount, SupervisorAccountChange, SupervisorAccountRemoved,
-  SupervisorAccounts,
+  FILE_ITEM, FallbackMove, FileItem, ItemFiled, ItemFilingAsk, ItemRewrite, ItemRewriteAsk, ItemRewritten,
+  Job, JobReviewAsk, JobReviewed, JobStopAsk, ListSupervisorAccounts, MoveRoad, REVIEW_JOB, REWRITE_ITEM,
+  ReleaseWorker, RemoveRoad, RemoveSupervisorAccount, ReviewJob, RoadAdd, RoleAgent, RunJob, STOP_JOB,
+  SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE, SUPERVISOR_ACCOUNT_SET,
+  SetRoad, SetSupervisorAccount, StopJob, SupervisorAccount, SupervisorAccountChange,
+  SupervisorAccountRemoved, SupervisorAccounts,
 };
 use rmcp::model::{
   CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeResult,
@@ -137,11 +136,10 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   let place = place.map(str::to_owned);
 
   if let Some(agent) = agent.map(str::to_owned) {
-    let (filed_in, rewritten_in, stopped_in, reviewed_in, planned_in) =
-      (place.clone(), place.clone(), place.clone(), place.clone(), place.clone());
+    let (filed_in, rewritten_in, stopped_in, reviewed_in) =
+      (place.clone(), place.clone(), place.clone(), place.clone());
     let stopper = agent.clone();
     let reviewer = agent.clone();
-    let planner = agent.clone();
     let rewriter = agent.clone();
 
     tools.push(tool::<FileItem, ItemFiled, _, _>(
@@ -163,10 +161,6 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           assignee_name: item.assignee_name,
           requester_name: item.requester_name,
           labels: item.labels,
-          steps: item.steps,
-          open: item.open,
-          live_stage: item.live_stage,
-          steps_check: item.steps_check,
         };
 
         async move { client.create_item_filings(&ask).await }
@@ -185,9 +179,6 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           goal: rewrite.goal,
           background: rewrite.background,
           conversation: rewrite.conversation,
-          steps: rewrite.steps,
-          open: rewrite.open,
-          live_stage: rewrite.live_stage,
         };
 
         async move { client.create_item_rewrites(&ask).await }
@@ -223,31 +214,9 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           action: review.action,
           text: review.text,
           report: review.report,
-          mends: review.mends,
-          steps: review.steps,
-          open: review.open,
-          live_stage: review.live_stage,
         };
 
         async move { client.create_job_reviews(&ask).await }
-      },
-    ));
-
-    tools.push(tool::<PlanSteps, ItemPlanned, _, _>(
-      "plan_steps",
-      PLAN_STEPS,
-      "POST /item-plans",
-      move |client, plan: PlanSteps| {
-        let ask = ItemPlanAsk {
-          agent_name: planner.clone(),
-          place: planned_in.clone(),
-          item_id: plan.item_id,
-          steps: plan.steps,
-          open: plan.open,
-          live_stage: plan.live_stage,
-        };
-
-        async move { client.create_item_plans(&ask).await }
       },
     ));
   }

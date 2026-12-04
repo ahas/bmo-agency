@@ -12,11 +12,9 @@ scratch = "items"
 item_database = "bmo_item_"
 
 # The heading each of an item's own words stands under in a job's prompt (docs/api.md, 「assignments and jobs」):
-# what its work is to reach, and the step of its plan the work stands on. A section is written only where the item
-# has the words to fill it: an item holding no plan leaves its job on its goal alone.
+# what its work is to reach, written only where the item has the words to fill it.
 [texts]
 goal = "## Goal"
-stage = "## Stage"
 
 # What opens a job's prompt under its title where checkouts of other repositories are lent to it
 # (docs/worker-slots.md, 「A checkout lent to a job」): the heading, the line before the list, and one line a

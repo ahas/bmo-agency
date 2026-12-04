@@ -1,41 +1,44 @@
 //! A further instruction put on an item filed already (docs/api.md, 「assignments and jobs」): its own words
-//! rewritten, the words of the turn the instruction arrived in added to its conversation, and the steps its work
-//! has not begun written again — asked of the job service once, so no reader ever sees a goal rewritten over a
-//! plan that was not. The words a rewrite takes out of the item become one row of its history there, answered
+//! rewritten and the words of the turn the instruction arrived in added to its conversation, asked of the job service
+//! once. The words a rewrite takes out of the item become one row of its history there, answered
 //! where no job is launched from, and the save stops nothing that runs: what it leaves to the orderer's judgement
 //! is answered with it.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use bmo_agency_client::{ConversationPiece, ItemRewriteAsk, ItemRewritten, PlanStep};
+use bmo_agency_client::{ConversationPiece, ItemRewriteAsk, ItemRewritten};
 use policy::fill_marks;
 use policy::job_review::JOB_REVIEW;
 use serde_json::{Value, json};
 
 use super::item_filings::turn_words;
-use super::item_plans::{Given, no_caller, planned, refuse_repeated, standing, upstream, whole};
 use super::{Call, Refused, Route, answer};
 use crate::queue::orderer::JobService;
 use crate::turn_marks;
 
-/// Why a rewrite naming neither an item's own word nor anything of its plan is refused: it would save the item
-/// exactly as it stands, and steps alone are written by the plan's own road.
+/// Why a rewrite naming none of an item's own words is refused: it would save the item exactly as it stands.
 pub fn unsaid(item: i64) -> Refused {
   Refused::new(
     StatusCode::BAD_REQUEST,
-    format!(
-      "item #{item}'s instruction: name the goal or the background it rewrites, or the steps it writes behind the \
-       work; naming nothing saves the item as it stands."
-    ),
+    format!("item #{item}'s instruction: name the goal or the background it rewrites; naming nothing saves the item as it stands."),
   )
   .with_code("bad-request")
-  .with_recourse(
-    None,
-    Some(
-      "Where only the plan moves, write it with `agency/plan_steps`; where the words move with it, name them here."
-        .to_owned(),
+}
+
+fn upstream(why: String) -> Refused {
+  Refused::new(StatusCode::BAD_GATEWAY, why).with_code("upstream-failed")
+}
+
+/// Why no rewrite can be saved where the deployment names no caller that supervises the work.
+fn no_caller(item: i64) -> Refused {
+  Refused::new(
+    StatusCode::BAD_GATEWAY,
+    format!(
+      "item #{item}'s instruction waits: no supervisors' token is named to save it — name BMO_JOB_CHAT_TOKEN, or \
+       BMO_JOB_CHAT_TOKEN_FILE holding a file that does."
     ),
   )
+  .with_code("upstream-failed")
 }
 
 /// The job service's refusal of a save, kept as it came: its status, its code and its sentence, since the item
@@ -53,16 +56,10 @@ fn refused(status: u16, answered: &Value, item: i64) -> Refused {
   }
 }
 
-/// The body the job service is asked to save with: the words the instruction names, the pieces this turn added,
-/// and the plan whole behind the work where the instruction names steps. A field the instruction leaves out is
-/// written nowhere, which is what lets it stand; `liveStage` given null is written as null, and that clears the
-/// mark (docs/api.md, 「assignments and jobs」).
-pub fn save_of(
-  actor: &str,
-  ask: &ItemRewriteAsk,
-  pieces: &[ConversationPiece],
-  steps: &Option<Vec<PlanStep>>,
-) -> Value {
+/// The body the job service is asked to save with: the words the instruction names and the pieces this turn added. A
+/// field the instruction leaves out is written nowhere, which is what lets it stand (docs/api.md, 「assignments and
+/// jobs」).
+pub fn save_of(actor: &str, ask: &ItemRewriteAsk, pieces: &[ConversationPiece]) -> Value {
   let mut body = json!({ "actorName": actor });
 
   if let Some(goal) = ask.goal.as_deref() {
@@ -75,21 +72,6 @@ pub fn save_of(
 
   if !pieces.is_empty() {
     body["conversation"] = json!(pieces);
-  }
-
-  if let Some(steps) = steps {
-    body["steps"] = json!(steps);
-  }
-
-  if let Some(open) = ask.open {
-    body["open"] = json!(open);
-  }
-
-  if let Some(live_stage) = ask.live_stage {
-    body["liveStage"] = match live_stage {
-      Some(stage) => json!(stage),
-      None => Value::Null,
-    };
   }
 
   body
@@ -117,13 +99,7 @@ impl Route for RewriteItem {
       );
     };
 
-    let plan = Given {
-      steps: Given::taken(ask.steps.clone()),
-      open: ask.open,
-      live_stage: ask.live_stage,
-    };
-
-    if ask.goal.is_none() && ask.background.is_none() && ask.conversation.is_empty() && plan.empty() {
+    if ask.goal.is_none() && ask.background.is_none() && ask.conversation.is_empty() {
       return Err(unsaid(ask.item_id));
     }
 
@@ -151,18 +127,7 @@ impl Route for RewriteItem {
       return Err(no_caller(ask.item_id));
     };
 
-    // The plan whole: every step the work has reached, whole as its task holds it, then those the instruction
-    // names behind them (docs/job-review.md, 「Stages」).
-    let standing = standing(&service, ask.item_id).await?;
-    let steps = whole(&standing, standing.reached(), &plan);
-
-    if let Some(steps) = &steps
-      && let Some(repeated) = refuse_repeated(steps)
-    {
-      return Err(repeated);
-    }
-
-    let body = save_of(&ask.agent_name, &ask, &pieces, &steps);
+    let body = save_of(&ask.agent_name, &ask, &pieces);
 
     let path = format!("/items/{}/rewrites", ask.item_id);
     let (status, answered) = service
@@ -174,13 +139,6 @@ impl Route for RewriteItem {
       return Err(refused(status, &answered, ask.item_id));
     }
 
-    // The plan is read back rather than answered from what was sent: the answer says what the item's work runs in
-    // as the job service saved it, marks and all.
-    let order = service
-      .work_order(ask.item_id)
-      .await
-      .map_err(|why| upstream(format!("item #{}'s plan was not read: {why}", ask.item_id)))?
-      .unwrap_or_default();
     let goal = crate::item_words::goal(&answered).to_owned();
     let owes = fill_marks(&JOB_REVIEW.rewrite_owes, &[("goal", goal.as_str())]);
 
@@ -188,7 +146,6 @@ impl Route for RewriteItem {
       item: ask.item_id,
       title: answered["title"].as_str().unwrap_or_default().to_owned(),
       conversation: serde_json::from_value(answered["conversation"].clone()).unwrap_or_default(),
-      plan: planned(ask.item_id, &order),
       background: crate::item_words::background(&answered).map(str::to_owned),
       running_work: answered["runningWork"].as_str().map(str::to_owned),
       words_refused,

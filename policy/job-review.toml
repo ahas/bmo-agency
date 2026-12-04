@@ -6,20 +6,6 @@
 escalate_after = 10
 owner_wait_seconds = 60
 actor = "agency"
-# How a work order that could not be read is asked again (docs/job-review.md, 「Stages」): after a pause that
-# doubles from the first to the longest, however long it takes, with the job's `heldFor` naming the wait. Where a
-# stage passes the same asking is bounded to `work_order_pass_asks`, since a pass is made again rather than a
-# plan that cannot be read ending a job. A deployment may name the first pause in `BMO_WORK_ORDER_PAUSE_MS`
-# instead.
-# `{item}` is the item and `{why}` what the read came to.
-work_order_first_ms = 2000
-work_order_longest_ms = 60000
-work_order_pass_asks = 3
-work_order_unread = "Item #{item}'s plan could not be read, so this stage was not passed and nothing of the review moved: {why}. Pass it again once the plan reads."
-work_order_wait = "it waits for item #{item}'s work order, which could not be read: {why}"
-# A pass of the plan's last step where steps are still to be written behind it: `{item}`, `{stage}` and
-# `{stages}`.
-plan_open = "Item #{item}'s plan stands open and stage {stage} was its last of {stages}: its next steps are to be written, or the plan ended, before this pass goes on. The job stays under review; nothing was handed over."
 # What the orderer is told: `{job}`, `{item}`, `{worker}`, `{stage}`, `{round}`, `{rejections}`, `{language}`,
 # `{check}`, `{requirement}`, `{heading}`, `{words}` and `{moves}`.
 review_order = "The job {job} on {worker} is under review: round {round}, its work sent back {rejections} times so far. {language}\n\nThe check due now is {check}: {requirement}\n\n{heading}\n\n{words}\n\nWhere all that is missing is a thing you can do yourself, pass the check and do it in this turn, saying what you did in `text`: the wording of anything the work wrote for a person (a `pass` may carry `report`, the report written again in the language the goal names, which is then what a person is shown), a sentence of the product (`correct` hands the job the sentences to put in word for word), a document of the archive to bring to what was decided, and a check on the live system your own tools reach. None of that is a sending back, and none counts as one. File no item for what a report found beside the work: what blocks this item's goal is written as a step of this item, and the rest stands in the report for the owner, whose word alone makes it work of its own. Code and its tests go back to the job, however small the change: you write no patch for it. Steps a `pass` writes behind the work follow the filing's rule: one for each requirement still to meet, stated as what must be true and nothing of how, never a stage for what every job does anyway, and none that changes a repository behind the stage marked for the live system, whose mark moves behind it instead.\n\nGive the verdict by calling review_job on job {job} with one of its actions: {moves}. The call alone is the verdict, and the room's reply says nothing of it, neither an action's name nor an account of the verdict. Where this instruction came into a turn that already wrote a reply, answer <<KEEP>> after the call to keep that reply as it is, never an empty answer, which reads as no answer at all; words the round carries from the room are answered as they would be without this instruction. Where it came in a round of its own and nothing is for the room, answer <<SKIP: <why>>>."
@@ -64,19 +50,11 @@ one_stage = "## Review\n\nEnd this turn with your report. The supervisor that or
 # A stage handed over once the one before passed, under the head that already names its number of how many and its
 # step: `{passed}`, `{stage}`, `{stages}`, `{last}` and `{step}` may be named.
 next_stage = "The review passed the stage before this one. Do this stage now."
-# The turn asking for the final report once every stage passed.
-final_turn = "Every stage passed its review. Write the final report of the whole job now: every stage, what each changed and how it was checked, the commits, and every matter left to the owner with why it is the owner's. Do no further work in this turn."
 # The turn the review hands over once its examination reached the close (docs/job-review.md, 「The close's
 # turn」): `{permitted}` names each repository and the commit the review permitted. The close is the review's own
 # turn, not a step of the plan: no other turn merges, and nothing is merged before the examination that permitted
 # it. `{stage}` and `{stages}` say where the plan stands.
 close_turn = "The review passed every stage that works before the merge and permitted {permitted} to merge. Close the change now, as this turn's own work: run the close the repository's documents give, naming every checkout the change spans, and end this turn with the report of what it merged. Nothing else on this job merges; where the close refuses, report what it refused and change nothing further."
-# The stage that works on the live system, handed over once the item's commits stand live (docs/job-review.md,
-# 「A stage that works on the live system」): `{stage}` and `{stages}`; the step's words stand in the head above it.
-# The review hands it over by itself; no supervisor sends anything back.
-live_turn = "The item's commits are live. Do this stage now, which works on the live system.\n\nEnd this turn with your report of it."
-# The review ends without another turn once the item's close has finished: `{stage}` the stage that last passed.
-closed_over = "The item's close finished as stage {stage} passed, so no further stage turn is asked and the review ends on the close."
 # A question of the review: `{check}` and `{words}`.
 # What the turn of a stage that is not examined is asked to end with, alone on its last line, where the step is
 # done whole (docs/job-review.md, 「A stage that is not examined runs on»).
@@ -91,46 +69,14 @@ run_on_finished = "- The item's work order has finished, so no stage stands behi
 run_on_live = "- The next stage works on the live system, which the review holds until the item's commits stand deployed."
 run_on_unplaced = "- Agency stood no places of its own to carry the next stage's turn on, so the report waits for its examination."
 
-# The bundle an examined report brings: every step since the last examination, each with the report it ended on
-# and the commits standing in the repository it changes (docs/job-review.md, 「A bundle and its one verdict」).
-bundle_heading = "The worker's reports, every step since the last examination:"
-# One step of the bundle: `{stage}`, `{step}` and `{state}`. Its report and its commits follow it, each where it
-# has one to tell.
-bundle_step = "### Step {stage} ({step}){state}"
-# What is said of a step of the bundle: its work stands under examination now, it ran on unexamined, or it was
-# sent back and worked again.
-bundle_now = ", under examination now"
-bundle_ran_on = ", ran on unexamined"
-bundle_mended = ", sent back and worked again"
-# The commits a step added: `{commits}`, each `{repository}@{commit}`; and where it added none.
-bundle_commits = "Its commits: {commits}"
-bundle_commit = "{repository}@{commit}"
-bundle_no_commits = "Its commits: none."
-# Said of the steps a rework did not name, so the orderer knows what is not before them again: `{steps}`.
-bundle_unchanged = "Steps {steps} were not sent back: their reports above stand as they were, and nothing of them is worked again."
-# Said over the report of the turn that worked the steps a rejection named: `{steps}`.
-bundle_worked = "This turn worked steps {steps} again."
-# Said of a step's commits where the commit the report before it stood at no longer stands in the branch.
-bundle_rebased = " (its branch was rewritten since the report before it, so every commit outside its main branch is told)"
-
 question_turn = "The supervisor examining your report asks, on its check {check}:\n\n{words}\n\nAnswer it in this turn. Where the question shows work missing, do that work before you answer, and say what you did."
 # The work sent back: `{words}`.
 # The product's own sentences the examiner wrote right, handed to the job to put in word for word.
 correction_turn = "The supervisor examining your report put sentences of the product right and asks you to put them in, word for word: this is a correction, not a sending back.\n\n{words}\n\nWrite each sentence where it names its file and key, mend the tests and the records that quote the sentence it replaces, commit, and end this turn naming the commit."
 rejection_turn = "The supervisor examining your report sent the work back:\n\n{words}\n\nDo what it asks now, in this checkout, then end this turn with your report of the work as it stands after it."
-# The turn that works the steps a rejection named, and one line of them: `{words}` the rejection's own reason,
-# `{count}` how many steps it named and `{steps}` one line per step; within a line, `{stage}`, `{step}` and
-# `{mend}` (docs/job-review.md, 「A bundle and its one verdict」).
-rejection_steps_turn = "The supervisor examining your report sent back {count} step(s) of this job's work, not the rest of it.\n\n{words}\n\n{steps}\n\nWork those steps alone, in this checkout, and end this turn with your report of each by its number. The other steps stand as their reports above say: do not begin them again, and do not report them as changed."
-rejection_step = "- Step {stage} ({step}): {mend}"
 # Opens a turn's prompt where the job's session could not be resumed: `{prompt}` the job's own, then the record.
 carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be resumed, so its record stands here, oldest first:\n\n{record}"
 
-# What a supervisor filing an item is answered with before the item is filed, so its steps are checked against
-# the agent the item runs on: `{role}`, `{agent}`, `{skills}` and `{tools}` a line each, and `{mark}`, the mark the
-# next filing names.
-steps_check = "Check this item's steps before it is filed. It runs on {agent} as the {role} role.\n\nThe skills that agent holds:\n{skills}\n\nThe tools it holds:\n{tools}\n\nRead your brain for the lessons that bear on this work. Then set the steps as the stages its job runs in, each one the question that agent is asked at that stage, in your words; the agent cannot change them. Give a step as its words, or whole with the one `repository` its work changes and whether its work is `examined` as it ends, true where left out: one step changes one repository or none, and a step you leave unexamined runs on to the next of itself once its turn ends with `<<RUN ON>>` and its work stands committed in the repository the step names. File the goal with its investigation alone and `open` true where the grounds of the work are not yet known — `open` says steps are still to be written behind the plan's last one — and write the steps from what the investigation found, beside the `pass` that carries its report or at any other time with `agency/plan_steps`. Where the findings are not simple, the investigation ends with a document of them and its voice briefing for the owner, and the work goes on without waiting for him unless he asked to approve it. Where the grounds are known, file the steps the goal's requirements make. Cut the plan to the work and to no shape: no number of stages is set for you to reach, and no step is given here as an example to copy. The steps are the requirements: behind the investigation, where there is one, one step for each requirement the goal holds, an outcome a person would ask for on its own, never one requirement cut into stages of its own doing, so the conditions, guards and records of one behaviour are that behaviour's step. Each step is one requirement in one repository, done in one sitting; a requirement that changes two takes a step in each, and the repository other steps rest on is changed first, so no step waits on work a later one was to do. A step states its requirement clearly, as what must be true once it is done, and nothing of how: the way to it is the agent's judgement, which is what the investigation is for. Only the steps the work has not begun are yours to change; those it reached stand where they stand. Mark where the work is examined as you write the steps: the investigation is examined, and the whole examination before the merge is examined. A small wrong of words the examination finds you mend yourself, in the turn of your verdict; code and its tests go back to the job.\n\nThe close is not a step of the plan. The review reaches it on its own once every stage that works before the merge has passed, permits the commit it examined, and hands the close over as a turn of its own; nothing a job wrote reaches main before that, so a step that says \"close and deploy\" is a step of the merge stage's own work, never a later stage, and a later stage never waits on a merge the plan has to ask for. Where a stage can only be worked once the change is live — a screen opened in the running console, a route called on the live service — set it as the filing's `liveStage`: the review holds every stage from that mark back until the item's commits stand deployed and hands it over by itself, saying the change is live, so the step need not. A stage that reads the running system to investigate an answer is not such a stage; the mark stands at the first one that cannot be worked before the item's own change is live, and stands behind every stage that still changes a repository. No service reads the words of a step, so you hold this judgement: a step that tells the job to close is a step to be rewritten, and a mark set ahead of a step that still writes code is a mark set too early. The filing must say the mark outright, a stage number or null, and is refused where you leave it out. A plan already saved takes or loses its mark by a change of its work order at any time, a leased item's included.\n\nAn item says three things of itself and one of them is not words about the work: its goal says what the work is to reach, its background what stands around it, its conversation the words it was asked in, and what is to be done stands in its steps alone — a goal holds no step, no file name and no repository. A condition added to work already filed is put to `agency/rewrite_item`: it rewrites the goal so the item reads as though it had always said this, adds the words the new instruction was said in and writes the steps behind the work, in one save. Where the goal as it then stands cannot hold what was asked without becoming a different work, that work is its own item, not a longer goal. A note records a fact on an item and widens no step of the plan a job runs in; a job already working carries the stage it is under way with to its end unless the instruction makes that stage's own step wrong.\n\nWhat every stage of a job does anyway stands in that agent's own prompt and skills — the touched tests and the job's check, documents first, the commit, the close, reading the diff, the design sweep and the hand check of a changed screen, the report's shape — so no step says it and no stage is set for it: a stage that holds only such work is dropped, and a line that asks for it is cut. The skills and tools above are named so a step that needs one the agent does not hold is put on another agent or rewritten. The language the report is written in is the goal's to name.\n\nThen call file_item again with the steps as they now stand and stepsCheck set to {mark}."
-steps_check_none = "(none)"
 # The two stages every item's job runs in (docs/job-review.md, 「Stages」): the supervisor writes the goal and the
 # background, and the worker investigates first, then works.
 plan_investigate = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stage, where each is checked as it is done. What you hand a subagent you do not search again yourself."
