@@ -722,17 +722,56 @@ async fn join_tcp_to_unix(listener: tokio::net::TcpListener, socket: PathBuf) {
 }
 
 // What the near end sent, done.
-/// The folders the programs placed on the node work in, each made where it is not, readable by the account alone.
-pub fn make_folders(paths: &[String]) -> Result<(), String> {
+/// The folders the programs placed on the node work in, each made where it is not, readable by the account alone,
+/// and where `shared_with` names this machine's user, on an account's isolation node, every folder made on the way
+/// opened to that user through its access list as the home is (docs/account-isolation.md, 「The isolation node」).
+pub fn make_folders(paths: &[String], shared_with: Option<u32>) -> Result<(), String> {
   for path in paths {
-    std::fs::DirBuilder::new()
-      .recursive(true)
-      .mode(0o700)
-      .create(path)
-      .map_err(|error| format!("{path}: {error}"))?;
+    // The folders of the path not standing yet, the outermost first, each made alone so each is opened.
+    let missing: Vec<&Path> = Path::new(path).ancestors().take_while(|folder| !folder.exists()).collect();
+
+    for folder in missing.into_iter().rev() {
+      match std::fs::DirBuilder::new().mode(0o700).create(folder) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+        Err(error) => return Err(format!("{}: {error}", folder.display())),
+      }
+
+      if let Some(user) = shared_with {
+        open_to(folder, user)?;
+      }
+    }
   }
 
   Ok(())
+}
+
+/// The program that changes a folder's access list, found on the search path every program of the node runs with.
+const ACCESS_LIST: &str = "setfacl";
+
+/// A folder this account's user made opened to another user through its access list: reading, writing and passing
+/// through for that user, and as the default of whatever is made in it, for that user and for the account's own, so
+/// a file the other user lays in it is the account's to read and write too.
+fn open_to(folder: &Path, user: u32) -> Result<(), String> {
+  // SAFETY: getuid reads the process's own user id and cannot fail.
+  let account = unsafe { libc::getuid() };
+  let entries = format!("u:{user}:rwx,d:u:{user}:rwx,d:u:{account}:rwx");
+  let ran = std::process::Command::new(ACCESS_LIST)
+    .arg("-m")
+    .arg(&entries)
+    .arg(folder)
+    .output()
+    .map_err(|error| format!("{}: {ACCESS_LIST} could not run: {error}", folder.display()))?;
+
+  if ran.status.success() {
+    Ok(())
+  } else {
+    Err(format!(
+      "{}: {ACCESS_LIST} said {}",
+      folder.display(),
+      String::from_utf8_lossy(&ran.stderr).trim()
+    ))
+  }
 }
 
 /// What the near end asked to be watched, and how much of each growing file it said it holds, which the files'
@@ -783,7 +822,7 @@ fn take(frame: Frame, asked: &Mutex<Asked>, keeping: &Keeping) -> Result<(), Str
       write_whole(Path::new(&path), &bytes, mode.unwrap_or(0o600))
         .map_err(|error| format!("{path}: {error}"))
     }
-    Frame::Folders { paths } => make_folders(&paths),
+    Frame::Folders { paths, shared_with } => make_folders(&paths, shared_with),
     Frame::Gone { path, .. } => match fs::remove_file(&path) {
       Ok(()) => Ok(()),
       Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),

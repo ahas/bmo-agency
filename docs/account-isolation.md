@@ -115,8 +115,12 @@ every node shares are `docs/work-nodes.md`.
   of the deployment's.
 - **It runs as a system user of the account's own,** `bmo-account-<id>`, with its own group and no other: not
   `sudo`, not `docker`, not `adm`, nor any group the owner's user is in, and no rule of sudo names it. Its home,
-  under the policy's base, is its isolation space, readable and writable by that user alone, which the owner's user
-  may pass through to the link's folder in it.
+  under the policy's base, is its isolation space, readable and writable by that user and by the owner's user alone:
+  the owner's user reaches it through the access list its folders and its shared files carry, since a hosted entry
+  runs as the owner's user and reads and writes the account's ground there (「A hosted entry's path」). A file whose
+  mode keeps it to its owner alone, such as a key or a login's credentials, stays so, and a file
+  the owner's user lays in the home is the account's user's to read and write. No other user reaches it, and
+  nothing of the access list lets the account's user reach outside its home.
 - **Its home holds everything of it:**
   - the workplace, at the default workplace root under the home (`docs/work-nodes.md`, 「The workplace on a node」):
     the deploy tree's copy, the node's own binaries built there, its data root and its herdr session;
@@ -167,6 +171,17 @@ every node shares are `docs/work-nodes.md`.
     firewall's program the sandbox stands the network rule with; a machine where
     one of them does not stand at its path, or whose system manager is not systemd, which the sandbox needs, is
     refused before any step runs, the answer naming each program missing and the path it was looked for at.
+  - **The home is opened to the owner's user by the account's own user:** each setup and sync that may write runs,
+    in the sandbox as the account's user and over what that user owns, one pass over the home's access lists. Every
+    folder gives the owner's user reading, writing and passing through, and names it and the account's user in its
+    default, so what is made in it later is opened as it is made, the folder's default standing in for the umask;
+    every file some user other than its owner could already read gives the owner's user reading, and a file whose
+    mode keeps it to its owner alone, as one made or changed to mode `600`, is left so, its mode bits unchanged,
+    since programs refuse a key or a credentials file whose mode opens it. The account's user changes its
+    own files alone, so nothing running as root writes inside the home for it. A folder the link's far end makes is
+    opened the same way as it is made (`docs/person-nodes.md`, 「Which node is a person's」), and a sync after each
+    deployment opens again what was made closed since. What the pass could not open is said in the setup's answer,
+    and the node stands all the same.
   - **No other node's table holds the user:** the firewall keeps the user a table is keyed on by its numeric
     id, and the system hands a freed id to the next system user made, so a table left standing by a user taken
     away would hold a later user given its id to the old user's ports. Each setup and sync that may write

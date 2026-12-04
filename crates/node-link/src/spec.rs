@@ -69,6 +69,11 @@ pub struct Spec {
   /// supervisor's own folder or a run's, which nothing else of the place makes there.
   #[serde(default)]
   pub folders: Vec<String>,
+  /// The user of this machine those folders are opened to through their access list, by number, on an account's
+  /// isolation node, whose home that user reaches (docs/account-isolation.md, 「The isolation node」); none on any
+  /// other node.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub folders_shared_with: Option<u32>,
   /// The verbs of the CLI's `bmo` the node may ask the home bridge to run, each the first word of its call, where
   /// it is a person's node; none where it may ask for any, as a node of the deployment's own may.
   #[serde(default)]

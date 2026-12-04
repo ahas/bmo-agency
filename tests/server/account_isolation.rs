@@ -323,6 +323,61 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
 
   assert_eq!((inside.code, inside.stdout.trim()), (0, "inside"), "{}", inside.stderr);
 
+  // The owner's user reads what the account's programs write in its home and in its scratch folder, as a hosted entry
+  // reads the account's ground there (docs/account-isolation.md, 「The isolation node」).
+  let scratch = door.run("echo scratch >/tmp/handed && mkdir -p \"$HOME/made/deeper\" && echo deeper >\"$HOME/made/deeper/file\"").await;
+
+  assert_eq!(scratch.code, 0, "{}", scratch.stderr);
+  assert_eq!(
+    std::fs::read_to_string(isolation.home.join("inside")).expect("the owner reads it"),
+    "inside\n"
+  );
+  assert_eq!(
+    std::fs::read_to_string(isolation.home.join("made/deeper/file"))
+      .expect("the owner reads a folder made later"),
+    "deeper\n"
+  );
+  assert_eq!(
+    std::fs::read_to_string(isolation.scratch().join("handed")).expect("and the scratch folder"),
+    "scratch\n"
+  );
+
+  // A file whose mode keeps it to its owner stays its own, its mode bits unchanged, while a folder made closed is
+  // opened by the next setup's pass, as a sync after a deployment opens it; and a file the owner's user lays in the
+  // home is the account's to read and write.
+  let kept = door
+    .run(
+      "echo kept >\"$HOME/key\" && chmod 600 \"$HOME/key\" && mkdir -m 700 \"$HOME/closed\" \
+       && echo shut >\"$HOME/closed/file\"",
+    )
+    .await;
+
+  assert_eq!(kept.code, 0, "{}", kept.stderr);
+
+  let again = IsolatedDoor::open(&isolation, true, &open_ports).await.expect("the door again");
+
+  assert!(
+    std::fs::read_to_string(isolation.home.join("key")).is_err(),
+    "a private file stays private"
+  );
+  assert_eq!(
+    std::fs::metadata(isolation.home.join("key")).expect("it stands").permissions().mode() & 0o777,
+    0o600,
+    "its mode bits unchanged"
+  );
+  assert_eq!(
+    std::fs::read_dir(isolation.home.join("closed"))
+      .expect("a closed folder is opened")
+      .count(),
+    1
+  );
+
+  std::fs::write(isolation.home.join("laid"), "laid\n").expect("the owner lays a file in the home");
+
+  let laid = again.run("cat \"$HOME/laid\" && echo more >>\"$HOME/laid\"").await;
+
+  assert_eq!((laid.code, laid.stdout.trim()), (0, "laid"), "{}", laid.stderr);
+
   // A command line reaches the program as it is written, the variables a program in it names its own: the setup lays
   // the node's Claude Code with one.
   let whole = door.run("printf %s '${base}/${release}/$$/%h'").await;

@@ -82,8 +82,13 @@ pub enum Frame {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     list: Option<u64>,
   },
-  /// The folders the programs placed on the node work in, each made where it is not.
-  Folders { paths: Vec<String> },
+  /// The folders the programs placed on the node work in, each made where it is not, and on an account's isolation
+  /// node opened through its access list to this machine's user, whose number `shared_with` gives.
+  Folders {
+    paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shared_with: Option<u32>,
+  },
   /// Which processes a place's running record names are alive, by the pull that watches it.
   Alive {
     pull: usize,

@@ -44,10 +44,44 @@ impl IsolatedDoor {
       drop_tables_keyed_on_user(isolation).await?;
     }
 
-    Ok(Self {
+    let door = Self {
       sandbox: isolation.sandbox(SYSTEM_PATH, ports),
       isolation: isolation.clone(),
-    })
+    };
+
+    if make {
+      door.open_home().await;
+    }
+
+    Ok(door)
+  }
+
+  // The home opened to this machine's user by the account's own user, in the sandbox, over what that user owns in it:
+  // every folder given this machine's user's reading, writing and passing through, and as its default that user's
+  // and the account's own, and every file some other than its owner may already read given that user's reading, a
+  // file whose mode keeps it to its owner alone left so, its mode bits unchanged (docs/account-isolation.md,
+  // 「Standing it up」). What it could not open is said, and the setup goes on: a hosted entry then reaches less of
+  // the account's ground, while the node stands as it did.
+  async fn open_home(&self) {
+    // SAFETY: getuid reads the process's own user id and cannot fail.
+    let owner = unsafe { libc::getuid() };
+    let home = shell_word(&self.isolation.home.display().to_string());
+    let line = format!(
+      "account=$(id -u) && find {home} -xdev -uid \"$account\" \\( \
+       -type d -exec setfacl -m \"u:{owner}:rwx,d:u:{owner}:rwx,d:u:$account:rwx\" {{}} + \
+       -o -type f -perm /077 -exec setfacl -m u:{owner}:r {{}} + \\)"
+    );
+    let ran = self.run(&line).await;
+
+    if ran.code == 0 {
+      say(&format!("{}: opened the home to this machine's user", self.isolation.node));
+    } else {
+      say(&format!(
+        "{}: the home was not opened to this machine's user whole: {}",
+        self.isolation.node,
+        said_tail(&ran.stderr)
+      ));
+    }
   }
 
   /// What the account's user holds beyond its own, or what its home lacks, each a line the node is missing: a group

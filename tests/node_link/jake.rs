@@ -77,7 +77,8 @@ fn the_folders_the_placed_programs_work_in_are_made_on_the_node() {
   std::fs::create_dir_all(&standing).unwrap();
   std::fs::write(standing.join("notes.md"), "kept").unwrap();
 
-  node_link::serve::make_folders(&[standing.display().to_string(), wanted.display().to_string()]).unwrap();
+  node_link::serve::make_folders(&[standing.display().to_string(), wanted.display().to_string()], None)
+    .unwrap();
 
   assert!(wanted.is_dir());
   assert_eq!(std::fs::read_to_string(standing.join("notes.md")).unwrap(), "kept");
@@ -117,4 +118,50 @@ async fn a_run_on_the_node_asks_the_home_bridge_and_ends_as_the_run_at_home_ende
     "agent-status status --place /h/data/agent-places/w\npayload"
   );
   assert_eq!(String::from_utf8_lossy(&err), "said\n");
+}
+
+// On an account's isolation node every folder the far end makes on the way is opened to this machine's user through
+// its access list, its default with it, so what the account's programs make in it later is opened too
+// (docs/account-isolation.md, 「The isolation node」); on any other node it is the account's alone.
+#[test]
+fn a_folder_made_on_an_isolation_node_is_opened_to_this_machine_s_user() {
+  let dir = tempfile::tempdir().unwrap();
+  let shared = dir.path().join("shared/home");
+  let alone = dir.path().join("alone");
+  let user: u32 = String::from_utf8(std::process::Command::new("id").arg("-u").output().unwrap().stdout)
+    .unwrap()
+    .trim()
+    .parse()
+    .unwrap();
+
+  node_link::serve::make_folders(&[shared.display().to_string()], Some(user)).unwrap();
+  node_link::serve::make_folders(&[alone.display().to_string()], None).unwrap();
+
+  let list = |path: &std::path::Path| {
+    String::from_utf8(
+      std::process::Command::new("getfacl")
+        .args(["-n", "--omit-header"])
+        .arg(path)
+        .output()
+        .unwrap()
+        .stdout,
+    )
+    .unwrap()
+  };
+  let opened = list(&shared);
+
+  assert!(opened.lines().any(|line| line == format!("user:{user}:rwx")), "{opened}");
+  assert!(opened.lines().any(|line| line == format!("default:user:{user}:rwx")), "{opened}");
+  assert!(opened.lines().any(|line| line == "mask::rwx"), "{opened}");
+
+  let between = list(&dir.path().join("shared"));
+
+  assert!(
+    between.lines().any(|line| line == format!("user:{user}:rwx")),
+    "a folder made on the way: {between}"
+  );
+  assert!(
+    !list(&alone).contains(&format!("user:{user}:")),
+    "a folder of any other node names no one"
+  );
 }

@@ -996,7 +996,10 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
           state.dropped = None;
           let _ = send.send(Frame::Near { node: spec.node.clone() });
           let _ = send.send(watch(spec, state));
-          let _ = send.send(Frame::Folders { paths: spec.folders.clone() });
+          let _ = send.send(Frame::Folders {
+            paths: spec.folders.clone(),
+            shared_with: spec.folders_shared_with,
+          });
           carry(spec, &send);
           pushing = Pushing::new();
         }
@@ -1038,7 +1041,10 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
               // the node's name.
               if node_path.is_some() {
                 let _ = send.send(watch(spec, state));
-                let _ = send.send(Frame::Folders { paths: spec.folders.clone() });
+                let _ = send.send(Frame::Folders {
+                  paths: spec.folders.clone(),
+                  shared_with: spec.folders_shared_with,
+                });
                 carry(spec, &send);
               }
             }

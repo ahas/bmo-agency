@@ -357,6 +357,7 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   assert_eq!(place_node(&roots.place("u7-bmo")).as_deref(), Some("account-7"));
   assert!(!pc.push.iter().any(|push| push.local == roots.place("u7-bmo")));
   assert!(pc.folders.is_empty(), "no supervisor's folder is made on a PC");
+  assert_eq!(pc.folders_shared_with, None, "a PC's folders are opened to no one");
   assert!(pc.path_head[0].ends_with("node-root/bun/bin"));
   assert_eq!(place_node(&roots.place("worker")).as_deref(), Some("n1"));
 
@@ -466,6 +467,16 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
 
   assert_eq!(spec.folders, [made(&own), made(&agency_server::sleep::folder(&roots.data, "u8-bmo"))]);
   assert!(spec.folders[1].ends_with("supervisor-homes/u8-bmo/sleep"), "{:?}", spec.folders);
+
+  // Those folders are opened to this machine's user, as the node's home is (docs/account-isolation.md, 「The
+  // isolation node」).
+  let me: u32 = String::from_utf8(std::process::Command::new("id").arg("-u").output().unwrap().stdout)
+    .unwrap()
+    .trim()
+    .parse()
+    .unwrap();
+
+  assert_eq!(spec.folders_shared_with, Some(me));
 }
 
 #[tokio::test]

@@ -917,6 +917,10 @@ pub async fn spec(
         std::iter::once(to_node(&placed.cwd)).chain(sleep)
       })
       .collect(),
+    // On an account's isolation node every folder made is opened to this machine's user, as its home is
+    // (docs/account-isolation.md, 「The isolation node」).
+    // SAFETY: getuid reads the process's own user id and cannot fail.
+    folders_shared_with: isolation.as_ref().map(|_| unsafe { libc::getuid() }),
     bridge_verbs,
     rewrite,
     runner: jake.is_some().then(|| roots.runner_socket(node)),
