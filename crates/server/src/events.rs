@@ -54,7 +54,6 @@ const INTERNAL: &[&str] = &[
   "herdr-leftovers",
   "machine-pressure",
   "nodes-moved",
-  "open-items",
   "pane-claims",
   "road-verbs",
   "room-title",

@@ -1,7 +1,7 @@
 //! What finished items left in the workbenches swept away (docs/worker-bench.md, 「An item's scratch」): every
 //! item's scratch folder and its own databases on the store's cluster, once no job of the item is open, with
-//! every empty workbench no agent's row names. Which items have an open job is the job unit's, asked at the
-//! open items point; where nobody answers, no item's scratch is touched.
+//! every empty workbench no agent's row names. Which items still stand open is read from agency's own jobs and
+//! from the job service's items; where the job service cannot be read, no item's scratch is touched.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -10,34 +10,53 @@ use std::sync::{Mutex, PoisonError};
 
 use policy::job_prompt::JOB_PROMPT;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
-use serde::Deserialize;
 use store::all;
 
 use super::Ground;
 use crate::Refusal;
-use crate::hooks::HookPoint;
+use crate::queue::orderer::JobService;
 
-/// The items a job of which is open, as the job unit answers them.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
-pub struct OpenItems {
-  pub items: Vec<i64>,
-}
+// The job service's item states an item still stands in before it is finished.
+const UNFINISHED: &str = "draft,open,leased,held";
 
-/// The point the open items are asked at: the consumer that holds the jobs answers them, or none where it
-/// cannot say, and no item's scratch is touched.
-pub struct OpenItemsHook;
+// The phases of an item's close before its work is live: a finished item whose close stands at one may come
+// back to be mended.
+const CLOSE_UNDER_WAY: &str = "open,testing,waiting-batch";
 
-impl HookPoint for OpenItemsHook {
-  type Ask = ();
-  type Answer = Option<OpenItems>;
-  const NAME: &'static str = "open-items";
+/// Every item whose scratch may still be needed: each one agency holds a job open for, a lease kept among them,
+/// and each one the job service holds unfinished or whose close is not yet live. None where the deployment
+/// names no job service or the service cannot be read, since a set read in part would sweep what is still
+/// needed.
+pub async fn open_items(ground: &Ground) -> Result<Option<BTreeSet<i64>>, Refusal> {
+  let Some(service) = JobService::of(ground.vars()) else {
+    return Ok(None);
+  };
+  let mut open: BTreeSet<i64> = all(
+    &ground.db,
+    r#"SELECT DISTINCT "item_id" FROM "jobs" WHERE "item_id" > 0
+         AND ("state" IN ('starting', 'running', 'reviewing') OR ("state" = 'ended' AND "lease_kept"))"#,
+    vec![],
+  )
+  .await?
+  .iter()
+  .filter_map(|row| row.try_get::<i64>("", "item_id").ok())
+  .collect();
 
-  fn default_answer(_ask: ()) -> Option<OpenItems> {
-    None
+  for query in [("state", UNFINISHED), ("close", CLOSE_UNDER_WAY)] {
+    match service.every_page("/items", &[query]).await {
+      Ok(items) => open.extend(items.iter().filter_map(|item| item["id"].as_i64())),
+      Err(why) => {
+        eprintln!(
+          "agency: item scratch: the open items could not be read, so no item's scratch goes: {why}"
+        );
+
+        return Ok(None);
+      }
+    }
   }
-}
 
-crate::wired!(OpenItemsHook);
+  Ok(Some(open))
+}
 
 fn names(dir: &Path) -> Vec<String> {
   std::fs::read_dir(dir)
@@ -65,7 +84,7 @@ pub struct Sweep {
 }
 
 impl Sweep {
-  /// One look: every empty workbench no agent's row names removed, and where the open items are answered and
+  /// One look: every empty workbench no agent's row names removed, and where the open items are read and
   /// changed since the last look, every item's scratch folder and database whose item has no open job.
   /// What went is answered, and said on the process's output; what could not go is said on its errors.
   pub async fn sweep(
@@ -76,8 +95,7 @@ impl Sweep {
     let benches = ground.roots.data.join("workbench");
     let mut removed = empty_benches(ground, &benches).await?;
 
-    if let Some(open) = ground.hooks.ask::<OpenItemsHook>(()).await {
-      let open: BTreeSet<i64> = open.items.into_iter().collect();
+    if let Some(open) = open_items(ground).await? {
       let changed = {
         let mut acted = self.acted_for.lock().unwrap_or_else(PoisonError::into_inner);
         let changed = acted.as_ref() != Some(&open);

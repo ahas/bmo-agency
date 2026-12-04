@@ -207,9 +207,10 @@ Each repository holds three things beside the work of its jobs:
 - **It goes once no job of the item is open.** Agency's sweep looks every minute, and acts once as its
   process starts and again whenever the set of items with an open job changes: every `items/<n>/` folder
   of every workbench whose item has no open job is removed, and every `bmo_item_<n>_…` database on the
-  store's cluster likewise dropped. Which items have an open job is the job unit's, which holds the jobs:
-  agency asks it at the open items point (`docs/api.md`, 「Hooks」), and where nobody answers, no item's
-  scratch and no database is touched. The same look removes every empty workbench folder no repository's
+  store's cluster likewise dropped. An item stays while agency holds a job of it open
+  or its lease kept, and while the job service holds it unfinished (`draft`, `open`, `leased`, `held`) or
+  its close is not yet live; where the job service is not named or cannot be read, no item's scratch and
+  no database is touched. The same look removes every empty workbench folder no repository's
   checkout names, whoever answers. A database the account cannot drop stays, and agency's journal names it.
 - **What outlives the item stays beside it,** in the workbench folder itself: the dev server's data
   copy, logins, a tool's environment several items reuse. Nothing outside `items/` is removed by the

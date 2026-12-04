@@ -1,22 +1,51 @@
-//! What finished items left in the workbenches, swept: with nobody answering which items are open, only an
-//! empty workbench no agent's row names goes; with the open items answered, every scratch folder and database
-//! of an item with no open job goes, while an open item's, a folder named for no item and what stands beside
-//! the items stay; and a look with nothing changed acts on nothing. The items' databases are a stand-in's,
-//! since the suite's cluster may be the machine's own; the store's cluster is asked only of a database of the
-//! test's own.
+//! What finished items left in the workbenches, swept: with the job service unreadable, only an empty workbench
+//! no agent's row names goes; with it read, every scratch folder and database of an item neither agency nor the
+//! job service holds open goes, while an open item's, a finished item's whose close is not yet live, a folder
+//! named for no item and what stands beside the items stay; and a look with nothing changed acts on nothing. The
+//! items' databases are a stand-in's, since the suite's cluster may be the machine's own; the store's cluster is
+//! asked only of a database of the test's own.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use agency_server::config::Config;
 use agency_server::places::Ground;
-use agency_server::places::item_sweep::{ItemDatabases, OpenItems, OpenItemsHook, StoreCluster, Sweep};
+use agency_server::places::item_sweep::{ItemDatabases, StoreCluster, Sweep};
 use agency_server::seeds::deployment;
 use agency_server::{Refusal, Service};
+use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use harness_providers::Machine;
 use policy::job_prompt::JOB_PROMPT;
+use serde_json::json;
 
+use crate::support::peers::item;
 use crate::support::scratch::Scratch;
+
+// The job service standing in: item 5 open, item 8 done with its close waiting for the batch deployment, and
+// the rest finished; while `failing` is set, it answers every read 503.
+async fn jobs(
+  State(failing): State<Arc<AtomicBool>>,
+  Query(query): Query<HashMap<String, String>>,
+) -> Response {
+  if failing.load(Ordering::SeqCst) {
+    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+  }
+
+  let items = match (query.get("state"), query.get("close")) {
+    (Some(states), None) if states.split(',').any(|state| state == "open") => {
+      vec![item(5, "open", json!({}))]
+    }
+    (None, Some(phases)) if phases.split(',').any(|phase| phase == "waiting-batch") => {
+      vec![item(8, "done", json!({}))]
+    }
+    _ => vec![],
+  };
+
+  axum::Json(json!({ "items": items, "more": false })).into_response()
+}
 
 // Databases standing in for the cluster's: the names held, and those dropped.
 struct Databases {
@@ -50,12 +79,14 @@ fn database(item: &str) -> String {
   format!("{}{item}_check", JOB_PROMPT.workbench.item_database)
 }
 
-async fn ground(scratch: &Scratch, home: &std::path::Path) -> Arc<Ground> {
+async fn ground(scratch: &Scratch, home: &std::path::Path, job_service: &str) -> Arc<Ground> {
   let machine = Machine::with_env(
-    [
+    BTreeMap::from([
       ("HOME".to_owned(), home.to_string_lossy().into_owned()),
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-    ],
+      ("BMO_JOB_URL".to_owned(), job_service.to_owned()),
+      ("BMO_JOB_TOKEN".to_owned(), "job-token".to_owned()),
+    ]),
     home.join("data"),
   );
 
@@ -69,24 +100,36 @@ async fn ground(scratch: &Scratch, home: &std::path::Path) -> Arc<Ground> {
 }
 
 #[tokio::test]
-async fn a_finished_item_s_scratch_goes_once_its_open_items_are_answered() {
+async fn a_finished_item_s_scratch_goes_once_the_open_items_are_read() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = ground(&scratch, home.path()).await;
+  let failing = Arc::new(AtomicBool::new(true));
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+  let app = axum::Router::new().fallback(jobs).with_state(failing.clone());
+  let served = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  let ground = ground(&scratch, home.path(), &address).await;
   let benches = home.path().join("data").join("workbench");
   let items = benches.join("helper").join(&JOB_PROMPT.workbench.scratch);
 
   crate::support::rows::repository(scratch.db(), "helper", "/checkouts/helper", &[]).await;
 
-  for folder in [
-    items.join("5"),
-    items.join("6"),
-    items.join("notes"),
-    benches.join("helper").join("dev-data"),
-  ] {
+  // Item 7 is finished for the job service, but agency still runs a job of it; item 10's job has ended.
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "token_count", "started_at", "prompt")
+         VALUES (7, 1, 'coder-05', 1, 'helper', 'running', 0, 0, 'p'),
+                (10, 2, 'coder-05', 2, 'helper', 'ended', 0, 0, 'p')"#,
+      vec![],
+    )
+    .await;
+
+  for folder in ["5", "6", "7", "8", "10", "notes"].map(|name| items.join(name)) {
     std::fs::create_dir_all(folder).unwrap();
   }
 
+  std::fs::create_dir_all(benches.join("helper").join("dev-data")).unwrap();
   std::fs::create_dir_all(benches.join("gone")).unwrap();
   std::fs::create_dir_all(benches.join("left")).unwrap();
   std::fs::write(benches.join("left").join("kept"), "").unwrap();
@@ -97,26 +140,30 @@ async fn a_finished_item_s_scratch_goes_once_its_open_items_are_answered() {
   };
   let sweep = Sweep::default();
 
-  // Nobody answers which items are open: only the empty workbench no row names goes.
+  // The job service cannot be read: only the empty workbench no row names goes.
   assert_eq!(sweep.sweep(&ground, &databases).await.unwrap(), ["gone/"]);
   assert!(items.join("6").is_dir() && databases.dropped.lock().unwrap().is_empty());
 
-  // The open items answered: the closed item's folder and database go, the rest stays.
-  ground
-    .hooks
-    .register::<OpenItemsHook, _, _>(|()| async { Some(OpenItems { items: vec![5] }) });
+  // The open items read: the finished items' folders and database go, the rest stays.
+  failing.store(false, Ordering::SeqCst);
 
   let removed = sweep.sweep(&ground, &databases).await.unwrap();
+  let folder = |item: &str| format!("helper/{}/{item}", JOB_PROMPT.workbench.scratch);
+  let mut gone = removed.clone();
 
-  assert_eq!(removed, [format!("helper/{}/6", JOB_PROMPT.workbench.scratch), database("6")]);
+  gone.sort();
+  assert_eq!(gone, [database("6"), folder("10"), folder("6")]);
   assert_eq!(*databases.dropped.lock().unwrap(), [database("6")]);
-  assert!(!items.join("6").exists() && items.join("5").is_dir() && items.join("notes").is_dir());
+  assert!(["5", "7", "8", "notes"].iter().all(|name| items.join(name).is_dir()));
+  assert!(!items.join("6").exists() && !items.join("10").exists());
   assert!(benches.join("helper").join("dev-data").is_dir() && benches.join("left").join("kept").exists());
 
   // Nothing changed since: nothing is acted on.
-  std::fs::create_dir_all(items.join("7")).unwrap();
+  std::fs::create_dir_all(items.join("11")).unwrap();
   assert!(sweep.sweep(&ground, &databases).await.unwrap().is_empty());
-  assert!(items.join("7").is_dir());
+  assert!(items.join("11").is_dir());
+
+  served.abort();
 }
 
 #[tokio::test]
