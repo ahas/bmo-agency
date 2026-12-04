@@ -40,10 +40,8 @@ The shell a job runs in is zsh, and every command is a fresh `zsh -c` whose comm
   after it.
 - **An unquoted glob that matches nothing never runs.** zsh refuses the pattern, so the command does
   not happen at all and a `&&` chain ends there: quote any glob that may come back empty.
-- **Multi-line shell work, and any command that removes files, goes in a script file.** Write it
-  with the Write tool into your scratchpad and run that file, never a `sh -c` line or a long chain
-  with an `rm` in it: the harness stops such a line on a confirmation even in bypass mode, and
-  whatever the runner cannot judge goes to the owner as a question.
+- **Multi-line shell work runs in the one Bash call that needs it,** a loop, a heredoc or a chain alike; a
+  script file is for work you will run again.
 - **A removal names its target by an absolute path,** never one relative to a `cd` before it.
 - **Files under `~/.claude` are left alone.**
 
