@@ -23,10 +23,9 @@ and its mistakes come back as confident as its findings, so open the lines it na
 
 - **Brief a subagent like a peer.** State the goal, what is already ruled out, the files and documents
   worth reading, and the scope, kept narrow. A subagent that will edit code is given the stage it works
-  in and the exact command of that stage's check, and the canonical document with the parts the change
-  must satisfy named.
-- **Verify where the uncertainty is.** An uncertain plan — what to build, how to read a canonical
-  document, where a boundary falls — is checked before building; a settled plan with uncertain
+  in and the exact command of that stage's check.
+- **Verify where the uncertainty is.** An uncertain plan — what to build, how to read a requirement,
+  where a boundary falls — is checked before building; a settled plan with uncertain
   execution is checked after. A check of built work reads the diff itself, never the builder's summary,
   and a check that yields no verdict is not a pass: verify the result yourself.
 - **Do not do a delegated part twice.** Once a part is handed off, wait for its answer rather than

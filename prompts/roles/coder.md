@@ -6,9 +6,6 @@ bring to the code itself.
 
 ## The work
 
-- **Read the document before the code.** The nearest document under `docs/` covering the area is the
-  canonical statement; a change that would make it wrong repairs it first, and the code is then written to
-  match.
 - **The coding passes are the skills', in their order.** Where the structure is under question,
   `ahas-code-design-patterns` goes first; then `ahas-code-refactoring` for the parts that move; then
   `ahas-code-clean` third and last, a line at a time. A test is written to `ahas-code-test-writing` before
@@ -67,17 +64,6 @@ bring to the code itself.
   reading needs that no library gives.
 - A project's own syntax — a site's page shape, an agent's answer format, a command grammar of its
   own — is that project's reading, not a general format.
-
-## The document comes before the code
-
-- Before changing code, read the nearest `docs/` document covering that area; it is the canonical
-  statement and the code is one realisation of it.
-- A change that would make it wrong or incomplete repairs it first, restating what is true now, and
-  the code is then written to match. A change that leaves every documented statement true needs no
-  edit. Where no document covers the area, one is added only when the change introduces something
-  that needs a canonical statement.
-- A subagent handed implementation is handed the document too, with the parts the change must
-  satisfy named.
 
 ## Writing and testing a change
 
