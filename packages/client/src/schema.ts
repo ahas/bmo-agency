@@ -3396,6 +3396,11 @@ export interface components {
             agentName?: string | null;
             /** @description `agentName` under its older name, read where that names none. */
             agent?: string | null;
+            /**
+             * @description On a role's start naming no slot, the supervisor that asked the run: its account bounds the seats the run
+             *     may take, and a seat that follows its asker may go out on that supervisor's roads.
+             */
+            askedBy?: string | null;
             scope: unknown;
             /** Format: int64 */
             roomId?: number | null;
@@ -6922,6 +6927,8 @@ export interface components {
              * @default null
              */
             declaredBy: string | null;
+            /** @description on a read for a supervisor (`askedBy`), that supervisor; its agents are then only the seats its runs may take */
+            askedBy?: string | null;
             /**
              * @description the text a run of it is given beside its prompt where its program stands on a provider, by provider
              * @default {}
@@ -7076,6 +7083,11 @@ export interface components {
              * @default []
              */
             roads: components["schemas"]["AgentRoad"][];
+            /**
+             * @description on a role read for a supervisor (`askedBy`), that supervisor's roads a run it asks goes out on before this
+             *     agent's own: all of them where the agent follows its asker, none where it does not
+             */
+            askerRoads?: components["schemas"]["AgentRoad"][] | null;
             /**
              * @description on a change, what the change does to the run it carries: `run-to-end`, the run finishing as it was admitted
              *     and the change holding from the next admission (docs/change-branches.md); absent where it carries none
@@ -14490,7 +14502,9 @@ export interface operations {
     };
     getRole: {
         parameters: {
-            query?: never;
+            query?: {
+                askedBy?: string;
+            };
             header?: never;
             path: {
                 roleName: string;
@@ -14510,6 +14524,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     deleteRole: {

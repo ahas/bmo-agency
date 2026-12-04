@@ -231,8 +231,9 @@ is and which one a run takes is `docs/role-agents.md`.
   thinking and answer room each of its turns takes are that supervisor's for the road, on Claude Code and on a
   provider's program standing in a place of its own alike.
 - **A slot of such a role that no supervisor asks is refused** 422 with why, and nothing starts, since it has
-  no road to go out on. A run of such a role started with no slot asks no supervisor either, so it goes out only
-  where its start names a road of its own, and is refused 422 where it names none.
+  no road to go out on. A run of such a role started with no slot asks no supervisor either unless its start
+  names one as `askedBy`, on whose roads it then goes out (`docs/api.md`, 「sessions」); naming none, it goes out
+  only where its start names a road of its own, and is refused 422 where it names none.
 - **An agent the owner sets a road goes out on that road instead,** like any role's agent; in a role holding
   agents of both kinds, only a slot let in on an agent that names none follows its asking supervisor.
 - **An agent that follows its asker while naming a road of its own** goes out on its asking supervisor's road

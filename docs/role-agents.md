@@ -114,8 +114,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   their asker, `followsAsker` on the role, false unless set; an agent says it for itself, true or false, or
   none for the role's. An agent that holds no road follows its asker whatever either says.
 - **The supervisor a run is asked for is the one its slot names as `askedBy`** (`docs/role-slots.md`, 「Who
-  takes a slot」). A caller that names none, a unit asking for its own work among them, has its run go out on
-  the agent's own road.
+  takes a slot」), **or the one a role's session started with no slot names as `askedBy`** (`docs/api.md`,
+  「sessions」): a caller that walks a role's seats itself, the research unit among them, reads the role for that
+  supervisor and names it on every session it starts. A caller that names none, a unit asking for its own work
+  among them, has its run go out on the agent's own road.
 - **What a run of such an agent goes out with on each turn** is the asking supervisor's entry on that
   supervisor's provider and the agent's own entry on any other, so a run that fell back to its own road keeps
   that road's model, effort and thinking.
@@ -322,7 +324,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   the very reason that it has none — this start names it — and one switched off is refused,
   never waited for. Naming the seat fixes its road: the run goes out on that road alone or is refused, and never
   moves to another; a seat that names no road follows the supervisor that asks the run, and a run started with
-  no slot asks no supervisor, so such a seat answers no start. Where the start names no agent, the seat is the agent the road the
+  no slot asks no supervisor unless its start names `askedBy`, so such a seat answers no start that names none.
+  A start naming `askedBy` takes only a seat that supervisor's account may take, and a seat that follows its asker
+  goes out on that supervisor's roads first and its own after them, or on the one of them the start names. Where the start names no agent, the seat is the agent the road the
   run goes out on was taken from, its role's order walked in its own order, of the place that start is for —
   a start is no item's launch, so the global place — and a seat of another place, or of none, answers no run
   that names none. The seat holds nothing against another run: no lease stands on it

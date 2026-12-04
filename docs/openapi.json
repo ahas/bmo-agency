@@ -8740,11 +8740,15 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         },
         "x-codes": [
           "unauthorized",
-          "not-found"
+          "not-found",
+          "unprocessable-entity"
         ],
         "parameters": [
           {
@@ -8754,6 +8758,15 @@
             "schema": {
               "type": "string",
               "description": ""
+            }
+          },
+          {
+            "name": "askedBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "a supervisor: the role read as that supervisor's runs see it"
             }
           }
         ]
@@ -14018,6 +14031,13 @@
               "null"
             ],
             "description": "`agentName` under its older name, read where that names none."
+          },
+          "askedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "On a role's start naming no slot, the supervisor that asked the run: its account bounds the seats the run\nmay take, and a seat that follows its asker may go out on that supervisor's roads."
           },
           "scope": true,
           "roomId": {
@@ -23038,6 +23058,13 @@
             "description": "the unit that declared it, which takes it away as it is removed; null where the policy seeded it or a person\nadded it (docs/agent-roles.md, 「A role a unit declares」)",
             "default": null
           },
+          "askedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "on a read for a supervisor (`askedBy`), that supervisor; its agents are then only the seats its runs may take"
+          },
           "providerPrompts": {
             "type": "object",
             "additionalProperties": {
@@ -23336,6 +23363,16 @@
             },
             "description": "its roads in order, a later one asked only where those above it cannot answer for a clear reason\n(docs/role-agents.md, 「An agent's roads」)",
             "default": []
+          },
+          "askerRoads": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AgentRoad"
+            },
+            "description": "on a role read for a supervisor (`askedBy`), that supervisor's roads a run it asks goes out on before this\nagent's own: all of them where the agent follows its asker, none where it does not"
           },
           "runningWork": {
             "type": [

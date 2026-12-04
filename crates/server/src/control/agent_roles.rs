@@ -536,12 +536,37 @@ impl Route for RoleRead {
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
     let released = released_prompts(&Trees::of(call.ground()).code);
+    let mut shown = view(call.ground(), &role, &released).await?;
 
-    Ok(answer(StatusCode::OK, view(call.ground(), &role, &released).await?))
+    if let Some(asked_by) = call.query("askedBy").filter(|name| !name.trim().is_empty()) {
+      let asker = crate::asker::Asker::named(call.store(), asked_by.trim()).await?;
+
+      as_asked(&mut shown, &role, &asker);
+    }
+
+    Ok(answer(StatusCode::OK, shown))
   }
 }
 
 crate::moved!(RoleRead);
+
+/// A role's answer as a run `asker` asks reads it (docs/api.md, 「roles」): only the seats its account may take,
+/// each with the asker's roads it goes out on before its own.
+fn as_asked(shown: &mut Value, role: &AgentRole, asker: &crate::asker::Asker) {
+  let agents: Vec<Value> = role
+    .agents
+    .iter()
+    .zip(shown["agents"].as_array().cloned().unwrap_or_default())
+    .filter(|(agent, _)| asker.may_take(agent))
+    .map(|(agent, mut shown)| {
+      shown["askerRoads"] = json!(asker.roads_for(role, agent));
+      shown
+    })
+    .collect();
+
+  shown["agents"] = json!(agents);
+  shown["askedBy"] = json!(asker.name);
+}
 
 /// `POST /roles`: a role added.
 pub struct RoleCreate;

@@ -3435,6 +3435,10 @@ pub struct SessionStart {
   /// `agentName` under its older name, read where that names none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub agent: Option<String>,
+  /// On a role's start naming no slot, the supervisor that asked the run: its account bounds the seats the run
+  /// may take, and a seat that follows its asker may go out on that supervisor's roads.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub asked_by: Option<String>,
   pub scope: Value,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub room_id: Option<i64>,
@@ -4727,6 +4731,9 @@ pub struct Role {
   /// added it (docs/agent-roles.md, 「A role a unit declares」)
   #[serde(default)]
   pub declared_by: Option<String>,
+  /// on a read for a supervisor (`askedBy`), that supervisor; its agents are then only the seats its runs may take
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub asked_by: Option<String>,
   /// the text a run of it is given beside its prompt where its program stands on a provider, by provider
   #[serde(default)]
   pub provider_prompts: std::collections::BTreeMap<String, String>,
@@ -4916,6 +4923,10 @@ pub struct RoleAgent {
   /// (docs/role-agents.md, 「An agent's roads」)
   #[serde(default)]
   pub roads: Vec<AgentRoad>,
+  /// on a role read for a supervisor (`askedBy`), that supervisor's roads a run it asks goes out on before this
+  /// agent's own: all of them where the agent follows its asker, none where it does not
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub asker_roads: Option<Vec<AgentRoad>>,
   /// on a change, what the change does to the run it carries: `run-to-end`, the run finishing as it was admitted
   /// and the change holding from the next admission (docs/change-branches.md); absent where it carries none
   #[serde(default, skip_serializing_if = "Option::is_none")]

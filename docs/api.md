@@ -546,6 +546,14 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   many of its runs go and wait, `provider`, the provider its next run goes out on, or null where none of its
   agents' roads can answer now or none names a road, and `waitingFor`, why its runs wait, or null, null too
   while it follows the supervisor.
+- **`GET /roles/{roleName}?askedBy=<supervisor>` answers the role as a run that supervisor asks reads it,** for a
+  caller that walks the role's seats itself with no slot (「sessions」): `askedBy`, the supervisor; `agents`, only
+  the seats that supervisor's account may take, the account its row names, else the administrator's
+  (`docs/role-slots.md`, 「Accounts」), a declaration never among them; and on each agent `askerRoads`, the
+  supervisor's roads in their order where the agent follows its asker (`followsSupervisor`), an empty list where it
+  does not (`docs/role-agents.md`, 「An agent that follows its asker」). A supervisor the store does not hold is
+  refused 422 `unknown-supervisor`. Asked with no `askedBy`, the role answers as above, every agent with no
+  `askerRoads`.
 - **`GET /roles` answers `roles`, `bundles`, `skills` and `lines`:** every role in the order a screen lists
   them, every bundle the policy declares with its `name`, `code` and `label`, the name of every skill a
   plugin of the release carries, which a role or an agent may name, and every line agency carries a role may
@@ -813,9 +821,14 @@ arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The c
   Its turns are composed as the seat, and stand where the seat's home node stands.
 - **A role the store does not hold** is refused 422 `unknown-role`; an `agent` that is none of that role's
   422 `unknown-agent`, the sentence naming the role's agents, and one the owner switched off 422 `agent-off`.
-- **`provider` and `model`**, where a start naming an `agent` names them with it, are that seat's own; either
-  differing is refused 422 `contradicts-seat`, so such a start never moves a run off its seat's road. A start
-  naming no `agent` may name a road of its own, `provider` and `model` together, and goes out on exactly that.
+- **`askedBy`** names the supervisor whose turn asked the run, which a caller learns from its own call, never from
+  what a model wrote. The run is then that supervisor's ask as a slot's run is (「A run a supervisor asks」 below).
+  A supervisor the store does not hold is refused 422 `unknown-supervisor`, and a value that is not a text that
+  is not empty 400.
+- **`provider` and `model`**, where a start naming an `agent` names them with it, are that seat's own, or, on a
+  start naming `askedBy` whose seat follows its asker, one of that supervisor's roads; anything else is refused
+  422 `contradicts-seat`, so such a start never moves a run off the roads its seat stands on. A start naming no
+  `agent` may name a road of its own, `provider` and `model` together, and goes out on exactly that.
 - **A run the role seats no agent on** — its road one none of the role's agents stands on, or one only an agent
   held for the runs that name it stands on — goes out all the same, composed as its role's preset alone and
   keeping no session (`docs/role-agents.md`, 「What a run reads off its agent」; `docs/agent-roles.md`,
@@ -824,9 +837,18 @@ arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The c
   is refused 409 `road-closed`, the sentence naming each road and why it cannot (`docs/provider-order.md`,
   「Whether a road can answer」). The start is answered at once: a run that holds no slot stands in no line, so
   nothing waits there for a road to reopen.
-- **A run that holds no slot asks no supervisor,** so a role whose order holds no road — every switched-on
-  agent naming none, or none switched on at all — or a seat naming none, is refused 422 with why where the start
-  names no `provider` (「A role that follows its supervisor」 in `docs/role-slots.md`).
+- **A run that holds no slot asks no supervisor unless its start names `askedBy`,** so where it names none, a
+  role whose order holds no road — every switched-on agent naming none, or none switched on at all — or a seat
+  naming none, is refused 422 with why where the start names no `provider` (「A role that follows its
+  supervisor」 in `docs/role-slots.md`).
+- **A run a supervisor asks** (`askedBy`) is let in only on a seat that supervisor's account may take, a seat
+  of another account refused 422 `other-account`, and where the start names no agent its role's order is walked
+  among those seats alone. A seat that follows its asker and is named with no road goes out on the supervisor's
+  roads first, in their order, and on its own road after them; one naming no road goes out on the supervisor's
+  roads alone, refused 422 with why where the supervisor names none. A run on one of the supervisor's roads takes
+  that road's effort; its turns take the supervisor's entry on that provider and the seat's own on any other; and
+  its demand's rank, named by neither `cardRank` nor `cardPool`, is that supervisor's
+  (`docs/role-agents.md`, 「An agent that follows its asker」).
 
 A role's session's first prompt carries no reference the gate reads: the gate reads a brain only for the
 supervisor a call names, and a role's session names none. A job's first prompt carries the reading's
@@ -854,9 +876,9 @@ prompt. Beside them its road is checked, and the start may name the rest below:
 - **`cardRank` and `cardPool`:** the rank a demand its turns ask stands at, a whole number of zero or more, and
   its pool, `key` and `cards`, a text that is not empty and a whole number of one or more; each refused 400
   otherwise (the arbiter's `docs/placement.md`, 「A demand's rank」, 「A pool」). Named by neither, the rank is that of
-  the supervisor that asked the session's slot, its `askedBy`, as `docs/own-llm.md` says, and there is no pool;
-  a session started with no slot was asked by no supervisor, so named by neither its demand is asked at the
-  default rank in no pool.
+  the supervisor that asked the session's slot, its `askedBy`, or the one a start with no slot names as
+  `askedBy`, as `docs/own-llm.md` says, and there is no pool; a session started with no slot and naming no
+  `askedBy` was asked by no supervisor, so named by neither its demand is asked at the default rank in no pool.
 - **`labels`:** an object the session's record carries, each key and its value written under that key of the
   record's `labels`, for the placed tools that read them; a key agency writes itself — `line`, `checkout`,
   `archive`, `role`, `place`, `reads`, `unit`, `company` and `secrets` — is refused 400. The record's `reads` holds the
@@ -1008,7 +1030,8 @@ and `reason`, why it did not go in, where it did not.
   `askedBy` of the slot it runs on; for a job, the supervisor that ordered its item, whoever launched the job —
   a launch the ordered take carried out names its seat as the job's holder, and the seat ordered nothing
   (`docs/agent-control.md`, 「An item's change is told to its orderer」). A job whose item names no orderer stands
-  as its holder. A run started with no slot was asked by no supervisor, so the owner alone may say words to it.
+  as its holder. A run started with no slot is its caller's, whose turns that caller composes whole, so the owner
+  alone may say words to it, whatever supervisor its start names as `askedBy`.
   Any other name is refused 403 `not-the-sender`; the control port's own bearer is what stands behind a name.
 - **A run's session is a role's, never a supervisor's or a room's:** any other scope's session is refused 422
   `not-a-run`. A room's words go by the room's own push (`POST /sessions/{sessionId}/turns/{turnId}/inputs`).

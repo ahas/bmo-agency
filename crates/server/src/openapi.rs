@@ -3386,16 +3386,25 @@ pub const OPERATIONS: &[Operation] = &[
     id: "getRole",
     tag: "roles",
     summary: "One role, with how many of its runs go and wait.",
-    params: &[Param {
-      name: "roleName",
-      place: "path",
-      required: true,
-      kind: "string",
-      description: "",
-    }],
+    params: &[
+      Param {
+        name: "roleName",
+        place: "path",
+        required: true,
+        kind: "string",
+        description: "",
+      },
+      Param {
+        name: "askedBy",
+        place: "query",
+        required: false,
+        kind: "string",
+        description: "a supervisor: the role read as that supervisor's runs see it",
+      },
+    ],
     body: None,
     answers: &[(200, Some("Role"), false)],
-    codes: &["not-found"],
+    codes: &["not-found", "unprocessable-entity"],
   },
   Operation {
     method: "PATCH",

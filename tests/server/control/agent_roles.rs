@@ -774,3 +774,65 @@ async fn a_roles_prompt_follows_the_release_through_a_change_and_a_start() {
     );
   }
 }
+
+// A role read for the supervisor that asks a run of it answers that supervisor, and on each seat its account
+// may take the supervisor's roads the seat goes out on before its own: all of them where the seat follows its
+// asker, none where it does not. A supervisor the store does not hold is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_read_for_a_supervisor_answers_the_roads_each_seat_follows() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let port = server.port;
+
+  crate::support::rows::supervisor(
+    scratch.db(),
+    "a-supervisor",
+    &[("provider", "deepseek".into()), ("model", "deepseek-reasoner".into())],
+  )
+  .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "owner_account" = (SELECT "owner_account" FROM "supervisors" WHERE "name" = 'a-supervisor') WHERE "role" = 'worker'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "follows_asker" = 1 WHERE "name" = 'worker-01'"#, vec![])
+    .await;
+
+  let (status, read) = ask(reqwest::Method::GET, port, "/roles/worker?askedBy=a-supervisor", None).await;
+  assert_eq!(status, 200, "{read}");
+  assert_eq!(read["askedBy"], "a-supervisor");
+  let followed: Vec<(&str, Vec<&str>)> = read["agents"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|agent| {
+      let roads = agent["askerRoads"].as_array().unwrap();
+      (
+        agent["name"].as_str().unwrap(),
+        roads.iter().map(|road| road["model"].as_str().unwrap()).collect(),
+      )
+    })
+    .collect();
+  assert_eq!(
+    followed,
+    [("worker-01", vec!["deepseek-reasoner"]), ("worker-02", vec![]), ("worker-03", vec![])],
+    "{read}"
+  );
+
+  let (status, plain) = ask(reqwest::Method::GET, port, "/roles/worker", None).await;
+  assert_eq!(status, 200, "{plain}");
+  assert!(
+    plain.get("askedBy").is_none() && plain["agents"][0].get("askerRoads").is_none(),
+    "{plain}"
+  );
+
+  let (status, refused) = ask(reqwest::Method::GET, port, "/roles/worker?askedBy=nobody", None).await;
+  assert_eq!((status, refused["code"].as_str()), (422, Some("unknown-supervisor")), "{refused}");
+}

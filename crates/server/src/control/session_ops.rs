@@ -871,6 +871,7 @@ pub async fn on_seat(
     .await
     .map_err(Refused::failed)?
     .ok_or_else(|| unknown(role))?;
+  let asker = asker_named(db, body).await?;
   let named = agent_named(body).ok();
   let seat = match named {
     Some(wanted) => Some(held.agent(wanted).ok_or_else(|| {
@@ -885,6 +886,18 @@ pub async fn on_seat(
     })?),
     None => None,
   };
+  // The roads of the asking supervisor a run goes out on before its seat's own: where the seat follows its asker,
+  // or where no seat is named and the role's runs follow theirs (docs/role-agents.md, 「An agent that follows its
+  // asker」).
+  let asker_roads: &[crate::order::Entry] = match (&asker, seat) {
+    (Some(asker), Some(seat)) => asker.roads_for(&held, seat),
+    (Some(asker), None) if held.order.follows_supervisor() || held.runs_follow() => &asker.roads,
+    _ => &[],
+  };
+  let road_named = !apart.provider.is_empty();
+  let on_asker = asker_roads
+    .iter()
+    .find(|road| road.provider == apart.provider && road.model == apart.model);
 
   if let Some(seat) = seat {
     if !seat.enabled {
@@ -894,11 +907,23 @@ pub async fn on_seat(
       );
     }
 
+    if let Some(asker) = &asker
+      && !asker.may_take(seat)
+    {
+      return Err(
+        Refused::new(
+          StatusCode::UNPROCESSABLE_ENTITY,
+          format!("The seat {} is not one the supervisor {} may take", seat.name, asker.name),
+        )
+        .with_code("other-account"),
+      );
+    }
+
     for (field, named, own) in [
       ("provider", &apart.provider, seat.provider.as_deref().unwrap_or_default()),
       ("model", &apart.model, seat.model.as_deref().unwrap_or_default()),
     ] {
-      if !named.is_empty() && named.as_str() != own {
+      if !named.is_empty() && named.as_str() != own && on_asker.is_none() {
         return Err(contradicts_seat(format!(
           "The seat {seat} goes out on the {field} {own}, not {named}",
           seat = seat.name
@@ -909,25 +934,30 @@ pub async fn on_seat(
 
   // A seat that names no road, and a role whose order is a supervisor's, go out on the road of the supervisor
   // that asks the run (docs/role-slots.md, 「A role that follows its supervisor」) — and a run that holds no
-  // slot asks no supervisor, so where the start names no road either it has no road to go out on.
+  // slot asks no supervisor unless its start names one, so where it names none and no road either it has no
+  // road to go out on.
   let own = seat.and_then(crate::role_agents::RoleAgent::entry);
-  let road_named = !apart.provider.is_empty();
 
-  if !road_named && own.is_none() && seat.is_some()
-    || !road_named && seat.is_none() && held.order.follows_supervisor()
+  if !road_named
+    && asker_roads.is_empty()
+    && (own.is_none() && seat.is_some() || seat.is_none() && held.order.follows_supervisor())
   {
+    let why = match &asker {
+      Some(asker) => format!("the supervisor {} that asks it names no road", asker.name),
+      None => "this run asks no supervisor and names no road".to_owned(),
+    };
+
     return Err(Refused::new(
       StatusCode::UNPROCESSABLE_ENTITY,
-      format!(
-        "The {role} role goes out on the road of the supervisor that asks it, and this run asks no supervisor \
-         and names no road"
-      ),
+      format!("The {role} role goes out on the road of the supervisor that asks it, and {why}"),
     ));
   }
 
-  // The road the run goes out on, answered now by the one road resolution: the seat's own road where one is
-  // named, else the road the start names, else its role's order walked in its own order.
-  let named_road = (!apart.provider.is_empty() && !apart.model.is_empty()).then(|| crate::order::Entry {
+  // The road the run goes out on, answered now by the one road resolution: the road the start names — the asking
+  // supervisor's own where it is one of the roads the run follows — or the seat's own road where it names none;
+  // else the asking supervisor's roads the run follows and then the seat's own, or the role's order, each walked
+  // in its own order.
+  let named_road = road_named.then(|| crate::order::Entry {
     provider: apart.provider.clone(),
     account: None,
     model: apart.model.clone(),
@@ -936,10 +966,33 @@ pub async fn on_seat(
     answer_tokens: None,
     advisor: None,
   });
-  let fixed = own.as_ref().or(named_road.as_ref());
+  let fixed = match (on_asker, &own) {
+    (Some(asked), _) => Some(asked.clone()),
+    (None, Some(own)) if road_named || asker_roads.is_empty() => Some(own.clone()),
+    (None, _) => named_road,
+  };
+  let followed = crate::order::Order {
+    entries: asker_roads
+      .iter()
+      .cloned()
+      .chain(
+        own
+          .iter()
+          .cloned()
+          .chain(seat.map_or_else(|| held.order.entries.clone(), |_| Vec::new()))
+          .filter(|road| {
+            !asker_roads
+              .iter()
+              .any(|asked| (&asked.provider, &asked.model) == (&road.provider, &road.model))
+          }),
+      )
+      .collect(),
+    forced: None,
+  };
+  let order = if asker_roads.is_empty() { &held.order } else { &followed };
   let asked = crate::road::Ask {
-    fixed,
-    ..crate::road::Ask::of(crate::road::Row::Role(role), &held.line, &held.order)
+    fixed: fixed.as_ref(),
+    ..crate::road::Ask::of(crate::road::Row::Role(role), &held.line, order)
   };
   let resolution = crate::road::resolve(ground, &asked).await.map_err(Refused::failed)?;
   let Some((road, entry)) = resolution.going() else {
@@ -947,19 +1000,55 @@ pub async fn on_seat(
   };
   // The seat the road was taken from, where the start named none: a start is no item's launch, so it is for the
   // global place, and a seat of another place, or of none, answers no run that names none
-  // (docs/role-agents.md, 「Which agent a run takes」).
-  let seat = seat.or_else(|| {
-    held
-      .agent_of_road(&road.provider, &road.model)
-      .filter(|agent| agent.open_to_unnamed(crate::queue::take::GLOBAL_PLACE))
+  // (docs/role-agents.md, 「Which agent a run takes」); a run a supervisor asks takes only a seat its account may.
+  let open =
+    |agent: &&crate::role_agents::RoleAgent| agent.open_to_unnamed(crate::queue::take::GLOBAL_PLACE);
+  let seat = seat.or_else(|| match &asker {
+    None => held.agent_of_road(&road.provider, &road.model).filter(open),
+    Some(asker) => held
+      .agents
+      .iter()
+      .filter(open)
+      .find(|agent| agent.enabled && agent.on(&road.provider, &road.model) && asker.may_take(agent)),
   });
+  let on_asker_road = asker_roads
+    .iter()
+    .any(|asked| (&asked.provider, &asked.model) == (&road.provider, &road.model));
+
+  // Named by no caller, its demand's rank is that of the supervisor that asks it.
+  if apart.card_rank.is_none()
+    && let Some(asker) = &asker
+  {
+    apart.card_rank = crate::cards::supervisor_rank(db, &asker.name).await;
+  }
+
   apart.role = Some(role.to_owned());
+  apart.asked_by = asker.map(|asker| asker.name);
   apart.provider = road.provider.clone();
   apart.model = road.model.clone();
-  apart.effort = seat.and_then(|agent| agent.effort.clone()).or_else(|| entry.effort.clone());
+  // A run on its asker's road takes that road's effort; any other the seat's, else the road's.
+  apart.effort = match on_asker_road {
+    true => entry.effort.clone(),
+    false => seat.and_then(|agent| agent.effort.clone()).or_else(|| entry.effort.clone()),
+  };
   apart.seat = seat.map(|agent| agent.name.to_owned());
 
   Ok(())
+}
+
+/// The supervisor a start holding no slot names as `askedBy`, none where it names none (docs/api.md,
+/// 「sessions」).
+async fn asker_named(
+  db: &sea_orm::DatabaseConnection,
+  body: &Value,
+) -> Result<Option<crate::asker::Asker>, Refused> {
+  match body.get("askedBy") {
+    None | Some(Value::Null) => Ok(None),
+    Some(Value::String(name)) if !name.trim().is_empty() => {
+      crate::asker::Asker::named(db, name.trim()).await.map(Some)
+    }
+    Some(_) => Err(bad("askedBy names the supervisor whose turn asked the run, a text that is not empty")),
+  }
 }
 
 /// Why a start naming a road of its own names one other than the seat it named has that seat's own.

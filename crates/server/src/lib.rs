@@ -11,6 +11,7 @@ pub mod agent_roles;
 pub mod apart_places;
 pub mod apart_sessions;
 pub mod apps;
+pub mod asker;
 pub mod attachments;
 pub mod background_tasks;
 pub mod call_keys;

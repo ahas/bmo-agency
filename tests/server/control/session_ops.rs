@@ -963,3 +963,96 @@ async fn the_interrupt_waits_for_the_turn_s_end_up_to_its_bound_and_no_longer() 
   assert!(!ended_within(|| async { false }, bound, look).await);
   assert_eq!(began.elapsed(), bound);
 }
+
+// A role's run that names no slot and names the supervisor that asked it as `askedBy` goes out on that
+// supervisor's road where its seat follows its asker or names no road, keeps the supervisor on its apart, and
+// is refused a supervisor the store does not hold; a seat that follows no asker keeps its own road.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_run_a_supervisor_asks_with_no_slot_goes_out_on_that_supervisors_road() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+  crate::support::grounds::deepseek_balance(&ground, 5.0).await;
+  provider_switch(scratch.db(), "codex", false).await;
+  crate::support::rows::seats(
+    scratch.db(),
+    "worker",
+    &[("deepseek", "deepseek-flash"), ("deepseek", "deepseek-flash")],
+  )
+  .await;
+  crate::support::rows::supervisor(
+    scratch.db(),
+    "a-supervisor",
+    &[("provider", "deepseek".into()), ("model", "deepseek-reasoner".into())],
+  )
+  .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "owner_account" = (SELECT "owner_account" FROM "supervisors" WHERE "name" = 'a-supervisor') WHERE "role" = 'worker'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "follows_asker" = 1 WHERE "name" = 'worker-01'"#, vec![])
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = NULL, "model" = NULL WHERE "name" = 'worker-02'"#,
+      vec![],
+    )
+    .await;
+
+  for seat in ["worker-01", "worker-02"] {
+    let body = start(json!({
+      "agentName": seat,
+      "provider": "deepseek",
+      "model": "deepseek-reasoner",
+      "askedBy": "a-supervisor",
+    }));
+    let asked = started_without_a_slot(&ground, body).await.unwrap();
+
+    assert_eq!(
+      (asked.model.as_str(), asked.seat.as_deref(), asked.asked_by.as_deref()),
+      ("deepseek-reasoner", Some(seat), Some("a-supervisor")),
+      "{seat} goes out on the road of the supervisor that asks it"
+    );
+  }
+
+  let no_road_named = start(json!({ "agentName": "worker-02", "askedBy": "a-supervisor" }));
+  let follows = started_without_a_slot(&ground, no_road_named).await.unwrap();
+
+  assert_eq!(
+    (follows.model.as_str(), follows.seat.as_deref()),
+    ("deepseek-reasoner", Some("worker-02")),
+    "a seat naming no road walks its asker's roads"
+  );
+
+  scratch
+    .run(r#"UPDATE "role_agents" SET "follows_asker" = 0 WHERE "name" = 'worker-01'"#, vec![])
+    .await;
+  let own_road = start(json!({
+    "agentName": "worker-01",
+    "provider": "deepseek",
+    "model": "deepseek-reasoner",
+    "askedBy": "a-supervisor",
+  }));
+  let refused = started_without_a_slot(&ground, own_road).await.unwrap_err();
+
+  assert_eq!(
+    refused.code.as_deref(),
+    Some("contradicts-seat"),
+    "a seat that follows no asker goes out on its own road alone: {}",
+    refused.error
+  );
+
+  let stranger = start(json!({ "agentName": "worker-01", "askedBy": "nobody" }));
+  let unknown = started_without_a_slot(&ground, stranger).await.unwrap_err();
+
+  assert_eq!(
+    (unknown.status.as_u16(), unknown.code.as_deref()),
+    (422, Some("unknown-supervisor")),
+    "{}",
+    unknown.error
+  );
+}
