@@ -2293,7 +2293,7 @@ pub async fn carry_job<C: Carrier>(
       if !answered_it_cannot_serve
         && clear
         && let Some((fallback, why)) =
-          fallback_for_job(ground, job, role, on_fallback.as_ref(), &resolution).await?
+          fallback_for_job(ground, job, role, on_fallback.as_ref(), &resolution, &left).await?
       {
         let words = format!("{}/{}", fallback.provider, fallback.model);
         let line = format!(
@@ -2697,6 +2697,7 @@ async fn fallback_for_job(
   role: Option<&str>,
   standing: Option<&crate::order::Entry>,
   refused: &road::Resolution,
+  left: &[Closed],
 ) -> Result<Option<(crate::order::Entry, String)>, String> {
   let Some(name) = item_agent_of_job(ground, job.id).await else {
     return Ok(None);
@@ -2705,13 +2706,17 @@ async fn fallback_for_job(
     return Ok(None);
   };
   let roads = agent.roads();
+  // Past the road the job stands on, its login with it, where it stands on one of the agent's roads; from the
+  // agent's first road where it stands on none, since the road its first turn was refused on is the one its item
+  // names, which need not be the agent's own (docs/role-agents.md, 「An agent's roads」).
   let from = standing
     .and_then(|standing| {
-      roads
-        .iter()
-        .position(|road| (&road.provider, &road.model) == (&standing.provider, &standing.model))
+      roads.iter().position(|road| {
+        (&road.provider, &road.model, &road.account)
+          == (&standing.provider, &standing.model, &standing.account)
+      })
     })
-    .unwrap_or(0);
+    .map_or(0, |at| at + 1);
   let mut why = refused
     .sentence()
     .lines()
@@ -2720,7 +2725,15 @@ async fn fallback_for_job(
     .collect::<Vec<_>>()
     .join(" ");
 
-  for fallback in roads.into_iter().skip(from + 1) {
+  for fallback in roads.into_iter().skip(from) {
+    // A road the job's turn just left, refused for its credential or a limit on its way, is not asked again.
+    if left.iter().any(|closed| {
+      closed.provider == fallback.provider
+        && (closed.account.is_none() || closed.account == fallback.account)
+    }) {
+      continue;
+    }
+
     let resolution = road::for_job_on(ground, role, &fallback, &[]).await?;
 
     if resolution.going().is_some() {

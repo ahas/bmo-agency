@@ -1248,6 +1248,61 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
   );
 }
 
+// A job whose first turn is refused on the road its item names, a road another agent of the role holds, moves onto
+// its own agent's first road that answers, never past it: the agent's own roads are searched from the first where
+// the job stands on none of them, each told by its login (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_refused_on_another_agent_s_road_moves_onto_its_own_agent_s_first_road() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = two_logins(&scratch, home.path()).await;
+
+  // Two agents of the role on the item's model: the first, by name, on the first login, whose road the item's
+  // model is read from; the job's own on the second login first, the first login behind it.
+  crate::support::rows::seats(
+    scratch.db(),
+    "worker",
+    &[("claude-code", ITEM_MODEL), ("claude-code", ITEM_MODEL)],
+  )
+  .await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "account" = 'default' WHERE "name" = 'worker-01'"#, vec![])
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "account" = 'second',
+           "fallbacks" = '[{"provider":"claude-code","account":"default","model":"item-model"}]'
+         WHERE "name" = 'worker-02'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(r#"UPDATE "jobs" SET "item_agent" = 'worker-02' WHERE "id" = 7"#, vec![])
+    .await;
+  // The first login rests at its limit for a day: a clear reason, read before anything goes out.
+  let until = chrono::Utc::now().timestamp() + 86_400;
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:default', $1)
+         ON CONFLICT ("key") DO UPDATE SET "value" = $1"#,
+      vec![until.to_string().into()],
+    )
+    .await;
+
+  let mut carrier = Ends {
+    ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
+    turns: vec![],
+  };
+  carry_job(&ground, &job(), &mut carrier).await.unwrap().expect("an end");
+
+  assert_eq!(
+    carrier.turns[0].0.account.as_deref(),
+    Some("second"),
+    "the job goes on on its own agent's first road, which answers"
+  );
+}
+
 // A job that moved onto its agent's fallback road stands on it to its end: where the road it left is the same
 // provider and model on another login, still resting at its limit, the job's next turn goes out on the fallback's
 // login again, with no second handoff and no second line of moving (docs/role-agents.md, 「An agent's roads」).
