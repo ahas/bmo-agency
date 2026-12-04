@@ -676,7 +676,11 @@ fn the_loop_starts_the_head_again_after_a_signal_and_stops_only_on_head_stopped(
   assert!(
     within(3_000, || {
       first = root.read("chat", "running.json")["pid"].as_i64().unwrap_or(0) as i32;
-      first > 0 && cmdline(first).starts_with("/bin/sh -c sleep 30")
+      // A shell that runs one command in its own place, as bash does, leaves the command alone in the process.
+      first > 0
+        && ["/bin/sh -c sleep 30", "sleep 30"]
+          .iter()
+          .any(|stood| cmdline(first).starts_with(stood))
     }),
     "the program never stood"
   );
