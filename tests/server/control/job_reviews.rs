@@ -490,6 +490,7 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
   let job = client
     .create_job_reviews(&JobReviewAsk {
       agent_name: agent.to_owned(),
+      place: None,
       job_id: 27,
       action: "pass".to_owned(),
       text: None,

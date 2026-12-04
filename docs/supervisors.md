@@ -574,6 +574,12 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   the agent places, its own workspace and head pane, its own prompt and tool files and its own token from the
   tool host, held by the supervisor. Its home folder, its brain, its roads, its usage and its log target are the
   supervisor's. Two turns, one in that room and one in any other, go out at once and neither waits on the other.
+- **The turn each program carries is its own.** agency keeps the room turn a supervisor carries by the place its
+  program stands in, so a turn starting or ending in a room's own program leaves the main program's turn, and
+  every other room's, as it stood. The program's agency server is started with its place (`--place`), and the
+  tool host's `agency` namespace reads it off the program's record, so every route that answers for the turn a
+  call comes from, filing, rewriting, planning, stopping and reviewing, reads the calling program's turn
+  (`docs/api.md`, 「assignments and jobs」).
 - **The main program stays as it is:** its key is the supervisor's name, its files and its command are what
   they are, so no supervisor's main program is stood again because a room of it keeps a program of its own.
 - **A room that comes to keep a program of its own** goes on from the session the supervisor held there: a

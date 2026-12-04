@@ -32,8 +32,10 @@ fn the_committed_document_is_what_the_code_generates() {
 
 #[test]
 fn the_harness_plugin_lists_exactly_the_document_s_tools() {
-  let listed: Vec<&str> =
-    agency_server::mcp::tools(Some("chat-agent")).iter().map(|tool| tool.name).collect();
+  let listed: Vec<&str> = agency_server::mcp::tools(Some("chat-agent"), None)
+    .iter()
+    .map(|tool| tool.name)
+    .collect();
   let document = agency_server::openapi::openapi();
   let stated: Vec<&str> = document["x-tools"]
     .as_array()

@@ -318,6 +318,9 @@ here.
 - **The agent is the record's holder,** the supervisor agency issued the record for, read afresh at every call: a
   filing, a stop, a review move and a plan are asked for it as its own server asks them for the agent it was
   started for, and no argument names another. A record held by nobody is refused before agency is asked.
+- **The program is the record's place,** the folder its `place` label names: each call names that place's key, so
+  it answers for the turn of the program that called, a room's own program's or the supervisor's main one's
+  (`docs/api.md`, 「assignments and jobs」).
 - **It reaches agency's server** as every tool of agency's does, at home, and asks `POST /item-filings`, `POST
   /item-rewrites`, `POST /item-plans`, `POST /job-stops` or `POST /job-reviews` (`docs/api.md`, 「assignments and jobs」). So the turn's room
   and whether the

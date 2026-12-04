@@ -89,11 +89,20 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
     Err(why) => return Answer::failure(format!("agency's server cannot be named: {why}")),
   };
   let agent = agent.to_owned();
+  // The place the record's program stands in names the program whose turn the call answers for: a room's own
+  // program's, or the supervisor's main one (docs/supervisors.md, 「A room with a program of its own」).
+  let place = session
+    .labels
+    .place
+    .as_deref()
+    .and_then(std::path::Path::file_name)
+    .map(|name| name.to_string_lossy().into_owned());
   let answered = match entry.strip_prefix(&format!("{NAMESPACE}/")) {
     Some("file_item") => match read::<FileItem>(arguments) {
       Ok(item) => {
         let ask = ItemFilingAsk {
           agent_name: agent,
+          place,
           title: item.title,
           goal: item.goal,
           background: item.background,
@@ -119,6 +128,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
       Ok(rewrite) => {
         let ask = ItemRewriteAsk {
           agent_name: agent,
+          place,
           item_id: rewrite.item_id,
           goal: rewrite.goal,
           background: rewrite.background,
@@ -136,6 +146,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
       Ok(stop) => {
         let ask = JobStopAsk {
           agent_name: agent,
+          place,
           job_id: stop.job_id,
           item_id: stop.item_id,
           reason: stop.reason,
@@ -149,6 +160,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
       Ok(review) => {
         let ask = JobReviewAsk {
           agent_name: agent,
+          place,
           job_id: review.job_id,
           action: review.action,
           text: review.text,
@@ -167,6 +179,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
       Ok(plan) => {
         let ask = ItemPlanAsk {
           agent_name: agent,
+          place,
           item_id: plan.item_id,
           steps: plan.steps,
           open: plan.open,

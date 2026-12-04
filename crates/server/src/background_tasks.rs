@@ -46,10 +46,12 @@ pub fn stop_takes(target: &Task, on_node: bool, mut running: Vec<Task>) -> (Vec<
   (running, true)
 }
 
-/// Whether agency carries a turn in the agent's program now: a room turn it marked, or a run of its own the place
-/// names still open.
+/// Whether agency carries a turn in the program standing in `place` now: a room turn it marked for that place, or a
+/// run of its own the place names still open.
 pub fn carries_turn(place: &Place, agent: &str) -> bool {
-  crate::turn_marks::of(agent).is_some()
+  let key = place.path.file_name().map(|name| name.to_string_lossy().into_owned());
+
+  crate::turn_marks::of(key.as_deref().unwrap_or(agent)).is_some()
     || read_run(&place.path).is_some_and(|run| !run.person && run.ended_at.is_none())
 }
 

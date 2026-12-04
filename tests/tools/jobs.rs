@@ -1,5 +1,6 @@
 //! The job tools on a node (docs/tools.md, 「The job tools on a node」): each entry asks its route of agency's server
-//! for the supervisor the session's record is held by, whatever its arguments say, a record held by nobody refused
+//! for the supervisor the session's record is held by, whatever its arguments say, and for the program the record's
+//! place names, a record held by nobody refused
 //! before agency is asked, and a refusal answered with agency's status, code and sentence. The manifest is held to
 //! the tool, and each input schema to the type the supervisor's own server reads.
 
@@ -14,7 +15,7 @@ use bmo_agency_client::{FileItem, ItemRewrite, PlanSteps, ReviewJob, StopJob};
 use jobs_tool::{CAPABILITY, ENTRIES, NAMESPACE, call_with, full_name};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
-use tool_call::{Control, Session};
+use tool_call::{Control, Labels, Session};
 
 type Asked = Arc<Mutex<Vec<(String, Value)>>>;
 
@@ -67,9 +68,14 @@ fn text(answer: &tool_call::Answer) -> String {
 async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
   let asked = Asked::default();
   let control = agency(asked.clone()).await;
+  // The record of a room's own program names its place, which each call names as the program it came from.
   let held = Session {
     holder_name: "member-supervisor".to_owned(),
     owner_account: Some("60".to_owned()),
+    labels: Labels {
+      place: Some("/places/own--9_member-supervisor".into()),
+      ..Labels::default()
+    },
     ..Session::default()
   };
   let item = json!({ "title": "Check the README", "goal": "Fix the typo.", "queueName": "todo",
@@ -121,6 +127,7 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
     ["item-filings", "item-filings", "job-stops", "item-plans", "item-rewrites"]
   );
   assert!(asked.iter().all(|(_, body)| body["agentName"] == "member-supervisor"), "{asked:?}");
+  assert!(asked.iter().all(|(_, body)| body["place"] == "own--9_member-supervisor"), "{asked:?}");
   assert_eq!(asked[0].1["repository"], "bmo-agency");
   assert_eq!(asked[4].1["goal"], "The guard refuses a good command once.");
 }

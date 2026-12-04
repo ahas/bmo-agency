@@ -2634,6 +2634,15 @@ service.
   job has ended sets `frozen` to null, so what the item's next launch reads is changed freely. A lease the
   job service could not be asked to hold is said in agency's log, and the next pass asks again.
 
+- **The turn a supervisor's call answers for is the turn of the program it came from.** `POST /item-filings`,
+  `POST /item-plans`, `POST /item-rewrites`, `POST /job-stops` and `POST /job-reviews` each take, beside the
+  `agentName`, an optional `place`: the key of the place the calling program stands in, which its harness plugin
+  was started for, or which the tool host's record of the program names. agency keeps each program's room turn by
+  that place (`docs/supervisors.md`, 「A room with a program of its own」), so a call from a room's own program
+  reads that program's turn, and one naming no place, or a place that is no room's own, reads the supervisor's
+  main program's; a room's own place of another supervisor's carries no turn of this one's. A turn starting or
+  ending in one program never moves what a call from another reads.
+
 - **An item a supervisor files goes through agency,** `POST /item-filings`, so what the item says of where it
   was asked and who asked is agency's reading of the turn rather than anything the model writes. It takes the
   `agentName` its harness plugin was started for — never one the model names — and the item's `title`, its `goal`

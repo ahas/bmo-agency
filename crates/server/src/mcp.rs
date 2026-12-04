@@ -130,11 +130,15 @@ where
 }
 
 /// The tools the server lists, and the document states under `x-tools`: `file_item` and `stop_job` where the
-/// server was started for an agent, whose turn its items are filed and its stops asked for.
-pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
+/// server was started for an agent, whose turn its items are filed and its stops asked for, the turn of the
+/// program standing in `place` where it was started for a room's own program.
+pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   let mut tools = vec![];
+  let place = place.map(str::to_owned);
 
   if let Some(agent) = agent.map(str::to_owned) {
+    let (filed_in, rewritten_in, stopped_in, reviewed_in, planned_in) =
+      (place.clone(), place.clone(), place.clone(), place.clone(), place.clone());
     let stopper = agent.clone();
     let reviewer = agent.clone();
     let planner = agent.clone();
@@ -147,6 +151,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       move |client, item: FileItem| {
         let ask = ItemFilingAsk {
           agent_name: agent.clone(),
+          place: filed_in.clone(),
           title: item.title,
           goal: item.goal,
           background: item.background,
@@ -175,6 +180,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       move |client, rewrite: ItemRewrite| {
         let ask = ItemRewriteAsk {
           agent_name: rewriter.clone(),
+          place: rewritten_in.clone(),
           item_id: rewrite.item_id,
           goal: rewrite.goal,
           background: rewrite.background,
@@ -195,6 +201,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       move |client, stop: StopJob| {
         let ask = JobStopAsk {
           agent_name: stopper.clone(),
+          place: stopped_in.clone(),
           job_id: stop.job_id,
           item_id: stop.item_id,
           reason: stop.reason,
@@ -211,6 +218,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       move |client, review: ReviewJob| {
         let ask = JobReviewAsk {
           agent_name: reviewer.clone(),
+          place: reviewed_in.clone(),
           job_id: review.job_id,
           action: review.action,
           text: review.text,
@@ -232,6 +240,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       move |client, plan: PlanSteps| {
         let ask = ItemPlanAsk {
           agent_name: planner.clone(),
+          place: planned_in.clone(),
           item_id: plan.item_id,
           steps: plan.steps,
           open: plan.open,
@@ -375,10 +384,10 @@ pub struct AgencyServer {
 
 impl AgencyServer {
   /// The server over the agency `client` reaches, filing items for `agent`'s turns where it names one.
-  pub fn new(client: AgencyClient, agent: Option<&str>) -> Self {
+  pub fn new(client: AgencyClient, agent: Option<&str>, place: Option<&str>) -> Self {
     Self {
       client,
-      tools: tools(agent),
+      tools: tools(agent, place),
     }
   }
 
