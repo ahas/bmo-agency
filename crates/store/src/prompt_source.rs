@@ -197,6 +197,7 @@ const RELEASED_TEXTS: &[(&str, &str, &[&str])] = &[
       "cabe54a5017652cfc1f2fa5921719bd3e43ba551d868e0261ad167a1bb21c229",
       "ce7a0638e21d898751ba84e89aef8ca64f3bfc6469790862a57762753584ae2f",
       "d0e39a6a6411a1784fce8bae10406f326c14bc70fce8a3eafa0e6a2c8b8a2aee",
+      "e0b573b0fd06be9f8ce20c334922c9716722246f30f1aa2caef218cf65e5f8a0",
     ],
   ),
   (
