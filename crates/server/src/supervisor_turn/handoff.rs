@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use indexmap::IndexMap;
 use policy::fill_marks;
+use policy::handoff::HANDOFF;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -57,6 +58,23 @@ pub enum Why {
 }
 
 impl Why {
+  /// Why the session goes, as the handoff instruction tells the session (policy/handoff.toml, `reasons`).
+  pub fn reason(self) -> &'static str {
+    let reasons = &HANDOFF.reasons;
+
+    match self {
+      Self::Limit => &reasons.full,
+      Self::Documents => &reasons.moved,
+      Self::Road => &reasons.road,
+      Self::Reset | Self::CleanReset => &reasons.reset,
+    }
+  }
+
+  /// The handoff instruction a session is sent, its reason filled in.
+  pub fn instruction(self, template: &str) -> String {
+    fill_marks(template, &[("why", self.reason())])
+  }
+
   /// The cause the receiver's room line names for it.
   pub fn cause(self) -> crate::handoff::Cause {
     match self {
@@ -184,7 +202,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
   let clean = due.why == Why::CleanReset;
   let piece = if clean { "handoff-clean.md" } else { "handoff.md" };
   let instruction = match roots.agent_file("pieces", piece) {
-    Ok(instruction) => instruction,
+    Ok(instruction) => due.why.instruction(&instruction),
     Err(why) => {
       eprintln!("supervisor {} in chat {chat_id}: the handoff instruction: {why}", supervisor.name);
       return false;

@@ -21,6 +21,8 @@ pub struct Handoff {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reasons {
+  /// A room's own session at its handoff mark, its window nearly full.
+  pub full: String,
   /// The kept session gone.
   pub lost: String,
   /// A fresh session replacing the one the agent had.

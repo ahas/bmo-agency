@@ -455,6 +455,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     `prompts/agents/pieces/handoff.md`, sent as an ordinary turn on the very run the room's turns go out
     as, so the engine reads only the instruction past what it already holds and the session writes the
     note with the whole conversation in front of it;
+  - the instruction says why the session goes, by the handover's own reason as `policy/handoff.toml` words
+    it — its window nearly full at the mark, its documents changed, its road changed or a reset asked — so a
+    session handed over for another reason is never told it filled;
   - the session consolidates its brain first, in the same turn and with its brain tools: the first of its
     unconsolidated episodes the brain answers, as many as the turn can afford and never all, each draft that
     passes the review written with the episodes it rests on as its grounds and every episode read marked

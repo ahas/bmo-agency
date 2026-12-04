@@ -499,6 +499,26 @@ fn a_result_for_a_person_is_in_the_asker_s_language_and_what_agents_read_of_each
   assert!(prompt("agents/pieces/handoff.md").contains("Write it in English"));
 }
 
+// The handoff instruction says why the session goes, so a session handed over for its road or its documents is
+// never told it filled (docs/supervisors.md, 「Its limit」).
+#[test]
+fn the_handoff_instruction_names_the_reason_the_session_goes() {
+  use agency_server::supervisor_turn::handoff::Why;
+
+  let handoff = std::fs::read_to_string(tree().join("prompts/agents/pieces/handoff.md")).unwrap();
+  let road = Why::Road.instruction(&handoff);
+  let full = Why::Limit.instruction(&handoff);
+  let documents = Why::Documents.instruction(&handoff);
+
+  assert!(road.contains("since the road its session went out on changed;"), "{road}");
+  assert!(!road.contains("nearly full") && !road.contains("{why}"), "{road}");
+  assert!(full.contains("since its window is nearly full;"), "{full}");
+  assert!(
+    documents.contains("since the documents the session's prompt is composed from changed;"),
+    "{documents}"
+  );
+}
+
 // A room's session handed over consolidates its brain in the handoff turn before it writes its note, bounded as
 // at a fold and leaving the fold's report to the receiver (docs/supervisors.md, 「Its limit」).
 #[test]
