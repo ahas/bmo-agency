@@ -135,14 +135,19 @@ impl RestClock {
     });
 
     for (used, handed) in uses.iter().zip(calls) {
+      // A command whose record names no moment it was moved, as the hooks' reading of a picked-up round leaves
+      // one, began as far as the clock can tell when the clock first sees it: its time is never counted from
+      // the epoch.
+      let started_at = if handed.started_at > 0 { handed.started_at } else { now };
+
       self.watch.calls.entry(used.id.clone()).or_insert_with(|| Call {
         name: SHELL.to_owned(),
         summary: used.summary(),
         asked_as: format!("{SHELL} {}", used.summary_of(self.watch.clock.silent.ask_chars))
           .trim_end()
           .to_owned(),
-        started_at: handed.started_at,
-        output_changed_at: handed.started_at,
+        started_at,
+        output_changed_at: started_at,
         last_progress_at: now,
         background: true,
         ..Call::default()

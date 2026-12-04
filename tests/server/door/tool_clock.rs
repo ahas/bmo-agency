@@ -1861,6 +1861,27 @@ async fn a_resting_command_that_writes_nothing_is_asked_about_within_the_window_
   assert!(pid_of(&first) > 0, "the command's start line names its process: {said:?}");
 }
 
+/// A command the round rests on whose record names no moment it was moved is counted from when the clock first
+/// sees it, so its start line never reads the epoch's age.
+#[tokio::test]
+async fn a_resting_command_with_no_moment_of_its_own_is_counted_from_when_the_clock_first_sees_it() {
+  let dir = tempfile::tempdir().unwrap();
+  let program = with_tasks(dir.path(), &[("bnone", "while :; do sleep 0.2; done")]);
+  let now = agency_server::now_ms();
+  let calls = [rested("bnone", "bmo job close --then x", 0)];
+  let mut resting = resting(60_000, i64::MAX / 4);
+  let mut said = vec![];
+
+  looked_at_rest(&mut resting, program.pid, &calls, now, &mut said).await;
+
+  let start = said
+    .iter()
+    .find(|line| line.contains("started pid="))
+    .unwrap_or_else(|| panic!("a start line: {said:?}"));
+
+  assert!(start.contains("after 0.0s"), "counted from the first look, not from the epoch: {start}");
+}
+
 /// A command the round rests on that waits on the job's own work is left alone while that work lives, however
 /// long its own output has stood still, and is asked about a window after that work was last seen: the same
 /// reading a wait in the foreground is given.
