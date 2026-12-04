@@ -1119,6 +1119,11 @@ turn on a line that carries its background apart, the chat line, spans no turn t
 its `answers` hold no `program` entry (`docs/agent-control.md`, 「Background work on a line that carries it
 apart」).
 
+A turn's end carries `compacted`, true where the program compacted its session while the turn ran, as its own
+record marks it: what the session was handed before then stands in it as a summary alone, so a consumer that
+keeps what it handed a session lets go of that record, as after a fold, rather than recording the turn's own as
+held (`docs/sessions.md`, 「Session compaction」). A road whose record marks no compaction carries it false.
+
 Every route that takes a body names the request type it reads, holding only the fields that route reads;
 `docs/openapi.json` names that type, and no route's request is a response type reused.
 

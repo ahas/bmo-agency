@@ -929,6 +929,17 @@ fn a_command_s_closing_and_the_compacted_marker_are_read_after_the_point_named()
   assert!(!compacted_since(&[boundary, word], 1));
 }
 
+#[test]
+fn a_turn_whose_program_compacted_inside_it_says_so_on_its_reply_and_an_earlier_compaction_does_not() {
+  let boundary =
+    json!({ "type": "system", "subtype": "compact_boundary", "content": "Conversation compacted" });
+  let prompt = json!({ "type": "user", "message": { "content": "go on" } });
+  let lines = [boundary, prompt, said("the answer")];
+
+  assert!(read_turn(&lines, 0).reply("s-1", vec![]).compacted);
+  assert!(!read_turn(&lines, 1).reply("s-1", vec![]).compacted);
+}
+
 const NOTICE: &str = "<task-notification>\n<task-id>a60</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/s/tasks/a60.output</output-file>\n<status>completed</status>\n<summary>Agent \"Split\" finished</summary>\n<result>Six sets made.\nAll owned.</result>\n</task-notification>";
 
 const OTHER: &str = "<task-notification>\n<task-id>a61</task-id>\n<tool-use-id>toolu_2</tool-use-id>\n<status>completed</status>\n<summary>the second run finished</summary>\n</task-notification>";

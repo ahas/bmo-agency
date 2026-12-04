@@ -502,6 +502,7 @@ pub fn exec_reply(
     last_request_usage: requests.as_ref().and_then(|requests| requests.last().cloned()),
     request_usages: requests,
     answers: Vec::new(),
+    compacted: false,
   }
 }
 

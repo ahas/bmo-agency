@@ -54,6 +54,8 @@ pub struct Reply {
   pub account: Option<String>,
   /// The answer of each turn of the program the run spanned, which `text` was built from.
   pub answers: Vec<agent_session::TurnAnswer>,
+  /// Whether the program compacted the session while the run went.
+  pub compacted: bool,
 }
 
 /// A run's answer as the session contract carries it (docs/api.md, 「sessions」, a turn's end): its text, the
@@ -731,6 +733,7 @@ pub async fn run_turn(
       context_tokens: reply.context_tokens,
       account: composed.account.clone(),
       answers: reply.answers,
+      compacted: reply.compacted,
     });
   };
   let record = ClaudeCode::records_under(&window.home, &composed.command.cwd, &session_id)
@@ -759,5 +762,6 @@ pub async fn run_turn(
     context_tokens: record.or(reply.context_tokens),
     account: composed.account.clone(),
     answers: reply.answers,
+    compacted: reply.compacted,
   })
 }

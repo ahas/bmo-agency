@@ -300,6 +300,8 @@ pub fn read_turn_on(records: &[Value], model: &str, provider: &str) -> (State, O
       last_request_usage: None,
       request_usages: None,
       answers: Vec::new(),
+      // The terminal client's record writes no line for a compaction, so none is told.
+      compacted: false,
     },
   )
 }

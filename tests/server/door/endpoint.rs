@@ -38,6 +38,7 @@ fn a_road_reply_is_the_roads_with_no_money_and_no_login() {
     last_request_usage: None,
     request_usages: None,
     answers: Vec::new(),
+    compacted: false,
   };
   let road = road_reply("registered", reply);
 

@@ -2100,7 +2100,10 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
 
   let (mut end, spent) = match &came {
     Came::Answered(reply) => (
-      TurnEnd::answered_of(&turn.run, reply.text.clone(), reply.answers.clone()),
+      TurnEnd {
+        compacted: reply.compacted,
+        ..TurnEnd::answered_of(&turn.run, reply.text.clone(), reply.answers.clone())
+      },
       spent_of(&reply.spend),
     ),
     Came::Failed(why) => (TurnEnd::failed(&turn.run, why.clone(), None), None),

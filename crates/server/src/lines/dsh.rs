@@ -918,6 +918,8 @@ pub fn reply(stdout: &str, exit_code: i32, model: &str) -> Reply {
     last_request_usage: None,
     request_usages: None,
     answers: Vec::new(),
+    // A headless run keeps no session, so nothing of it outlives a compaction.
+    compacted: false,
   }
 }
 

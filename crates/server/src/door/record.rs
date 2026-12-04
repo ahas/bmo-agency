@@ -470,6 +470,10 @@ pub struct Reply {
   /// none where the road reads no such turns.
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub answers: Vec<TurnAnswer>,
+  /// Whether the program compacted its session while the turn ran, as its own record marks it: what the session
+  /// was handed before then stands in it as a summary alone (docs/sessions.md, 「Session compaction」).
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub compacted: bool,
 }
 
 /// One of the account's windows a turn came back with: as Claude Code's status line hands it, or as a
@@ -582,6 +586,8 @@ pub struct TurnRead {
   pub error_kind: Option<String>,
   pub live_tasks: Vec<LiveTask>,
   pub workflows: Vec<RunWorkflow>,
+  /// Whether the program wrote its compacted marker within the turn.
+  pub compacted: bool,
 }
 
 impl TurnRead {
@@ -607,6 +613,7 @@ impl TurnRead {
       last_request_usage: None,
       request_usages: None,
       answers: Vec::new(),
+      compacted: self.compacted,
     }
   }
 }
@@ -689,6 +696,7 @@ pub fn read_turn(records: &[Value], from: usize) -> TurnRead {
     text: spoken,
     live_tasks,
     workflows,
+    compacted: compacted_since(records, from),
   }
 }
 

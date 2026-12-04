@@ -448,6 +448,13 @@ statements below about either are kept for a rollback to the road a deployment l
   and the going-to-nap line is not said again, and a different failure says its own piece. A fold
   that works again in that silence comes back in it, since a room told nothing about a nap is not
   told it woke from one.
+- **A compaction inside a turn is told on the turn's end.** Claude Code compacts a session on its own inside a turn
+  once the context passes its auto-compact point, and writes its compacted marker in its record; the turn's end
+  then carries `compacted` (`docs/api.md`, 「Sessions」), so the consumer that recorded what it handed the
+  session — its documents, its room's block, its notes — lets that record go as it does after a fold, and the
+  next turn hands them in full again. The words put into the working turn as the marker appears tell the session
+  that a document, rulebook or skill it read before stands in it as a summary alone and is read again whole
+  before it is acted on. dsh's terminal client writes no line for a compaction, so a turn on it carries none.
 - Nothing is launched beside a compaction: what the session has read and not yet kept it writes into
   its brain itself, as the brain's discipline asks (`docs/agent-ownership.md`, 「Who writes long-term
   memory」).

@@ -72,6 +72,7 @@ fn answered(text: &str, session: &str) -> Reply {
       text: text.into(),
       opened: Opened::Handed,
     }],
+    compacted: false,
   }
 }
 

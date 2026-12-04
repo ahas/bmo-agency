@@ -911,9 +911,10 @@ fn generation_of(settings: &Settings) -> IndexMap<String, Value> {
 // What a turn on a session came to, before it is published: a failure carries why, and the engine's error
 // where its engine ended the turn with one.
 enum Came {
-  /// The answer, with what the turn spent where its road reported it, the context it left where it read and
-  /// each turn's answer it was built from where its road read them.
-  Answered(String, Option<run_ledger::Spent>, Option<Context>, Vec<TurnAnswer>),
+  /// The answer, with what the turn spent where its road reported it, the context it left where it read,
+  /// each turn's answer it was built from where its road read them, and whether the program compacted the
+  /// session while it went.
+  Answered(String, Option<run_ledger::Spent>, Option<Context>, Vec<TurnAnswer>, bool),
   Stopped,
   Failed(String, Option<EngineError>),
   /// A job's turn, whose end is read whole where it is carried.
@@ -924,10 +925,25 @@ enum Came {
 }
 
 impl Came {
-  // The turn's end under the run it went out as.
+  // A run's answer as a turn on a session came to it.
+  fn answered(reply: &Reply) -> Self {
+    Self::Answered(
+      reply.text.clone(),
+      spent_of(&reply.spend),
+      left(reply),
+      reply.answers.clone(),
+      reply.compacted,
+    )
+  }
+
+  // The turn's end under the run it went out as. A turn whose program compacted its session says so, so its
+  // caller lets go of what it recorded the session as holding (docs/sessions.md, 「Session compaction」).
   fn end(self, run: &str) -> TurnEnd {
     match self {
-      Self::Answered(text, _, _, answers) => TurnEnd::answered_of(run, text, answers),
+      Self::Answered(text, _, _, answers, compacted) => TurnEnd {
+        compacted,
+        ..TurnEnd::answered_of(run, text, answers)
+      },
       Self::Stopped => TurnEnd::of(run, Outcome::Stopped),
       Self::Failed(why, engine) => TurnEnd::failed(run, why, engine),
       Self::Ended(end) => *end,
@@ -938,7 +954,7 @@ impl Came {
   // What the turn spent, read off the answer where it carried it and off a job's end where that did.
   fn spent(&self) -> Option<run_ledger::Spent> {
     match self {
-      Self::Answered(_, spent, _, _) => *spent,
+      Self::Answered(_, spent, _, _, _) => *spent,
       Self::Ended(end) => turn_spent(end),
       _ => None,
     }
@@ -947,7 +963,7 @@ impl Came {
   // The context the turn left, where its answer read it.
   fn context(&self) -> Option<Context> {
     match self {
-      Self::Answered(_, _, context, _) => *context,
+      Self::Answered(_, _, context, _, _) => *context,
       Self::Ended(end) => end
         .reply
         .as_ref()
@@ -2528,12 +2544,7 @@ impl HerdrSessions {
       tokio::spawn(async move { hand_over(&ground, &hold, &speaker, chat_id, due).await });
     }
 
-    Ok(Came::Answered(
-      reply.text.clone(),
-      spent_of(&reply.spend),
-      left(&reply),
-      reply.answers.clone(),
-    ))
+    Ok(Came::answered(&reply))
   }
 
   #[allow(clippy::too_many_arguments)]
@@ -2911,12 +2922,7 @@ impl HerdrSessions {
       )
       .await;
 
-    Ok(Came::Answered(
-      reply.text.clone(),
-      spent_of(&reply.spend),
-      left(&reply),
-      reply.answers.clone(),
-    ))
+    Ok(Came::answered(&reply))
   }
 
   // One turn of a supervisor of the agent scope in a room that keeps a program of its own: the shape of its one
@@ -3049,12 +3055,7 @@ impl HerdrSessions {
       )
       .await;
 
-    Ok(Came::Answered(
-      reply.text.clone(),
-      spent_of(&reply.spend),
-      left(&reply),
-      reply.answers.clone(),
-    ))
+    Ok(Came::answered(&reply))
   }
 
   // One gate's turn of a conversation: the gate's instructions as the program's whole system prompt, on the
@@ -3217,12 +3218,7 @@ impl HerdrSessions {
       tokio::spawn(seat.start_afresh());
     }
 
-    Ok(Came::Answered(
-      reply.text.clone(),
-      spent_of(&reply.spend),
-      left(&reply),
-      reply.answers.clone(),
-    ))
+    Ok(Came::answered(&reply))
   }
 
   // One turn of a conversation on the road its launch names: Claude Code's chat line on the deployment's
