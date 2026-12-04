@@ -340,7 +340,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   check is passed and the orderer does them, in the same turn where it can, and writes what it did with the pass:
   the wording of anything the work wrote for a person, in whatever language that is; a sentence of the product a
   repository holds; a document of the archive to be brought to what was decided; a check on the live system its own
-  tools reach; the items the work found, filed; and a list whose decisions are the orderer's own, sorted. A report
+  tools reach; and a list whose decisions are the orderer's own, sorted. What a report found beside the work is
+  filed as no item: what blocks the item's goal is written as a step of its plan, and the rest stands in the report
+  for the owner, whose word alone makes it work of its own. A report
   whose words are mixed, thin or badly written is written again by the orderer on the pass: `pass` takes a `report`,
   the same report in the language the goal names, kept in the item's review as a `correction` entry beside the
   worker's own words, which are never overwritten, and carried onto the job's own line, which is what a screen and
