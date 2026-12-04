@@ -271,7 +271,7 @@ async fn a_worker_s_rules_carry_the_report_trailer_before_its_documents_and_a_br
   let cwd = checkout.to_string_lossy().into_owned();
   let worker = worker_run(&ground, &trees, Some("helper"), None, "claude-opus-5", &cwd).await.unwrap();
   let rules = std::fs::read_to_string(&worker.rules).unwrap();
-  let opening = "Rules a job needs only in some situations stand in the worker's own skills";
+  let opening = "The worker's skills hold the rules a job needs only in some situations";
   let trailer_at = rules.find(opening).unwrap_or_else(|| panic!("no trailer in {rules}"));
 
   assert!(trailer_at < rules.find("DOCUMENT docs/area.md:").unwrap(), "{rules}");
