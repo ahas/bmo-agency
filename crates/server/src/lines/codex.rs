@@ -412,12 +412,11 @@ fn kind(event: &Value) -> Option<&str> {
   event.get("type").and_then(Value::as_str)
 }
 
-/// A count Codex reported, where it is a positive number; nought otherwise.
-pub fn count(value: Option<&Value>) -> i64 {
+/// A count Codex reported, nought where it is no positive number, and none where it reported none.
+pub fn count(value: Option<&Value>) -> Option<i64> {
   value
     .and_then(Value::as_f64)
-    .filter(|number| number.is_finite() && *number > 0.0)
-    .map_or(0, |number| number.floor() as i64)
+    .map(|number| if number.is_finite() && number > 0.0 { number.floor() as i64 } else { 0 })
 }
 
 /// What a run of `exec` answered: the last message it completed, where it exited cleanly; the thread it
@@ -469,8 +468,8 @@ pub fn exec_reply(
   let write = field("cache_write_input_tokens");
   let output = field("output_tokens");
   // Codex counts cached and cache-written tokens inside its input, so the ordinary input is the rest.
-  let input = (field("input_tokens") - read - write).max(0);
-  let tokens = input + output + read + write;
+  let input = field("input_tokens").map(|all| (all - read.unwrap_or(0) - write.unwrap_or(0)).max(0));
+  let tokens = [input, output, read, write].into_iter().flatten().sum::<i64>();
   let requests = thread.as_deref().and_then(|thread| turn_requests(sessions, thread));
 
   Reply {

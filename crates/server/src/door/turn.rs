@@ -2011,23 +2011,22 @@ pub fn spend_since(records: &[Value], from: usize) -> Option<Vec<ModelSpend>> {
     .filter_map(|(model, total)| {
       let earlier = before.get(model);
       let less = |name: &str| (number(Some(total), name) - number(earlier, name)).max(0.0);
-      let (input, output) = (less("inputTokens"), less("outputTokens"));
-      let (read, write) = (less("cacheReadInputTokens"), less("cacheCreationInputTokens"));
+      // A kind the status line does not name for the model stays none.
+      let kind = |name: &str| total.get(name).is_some().then(|| less(name) as i64);
+      let (input, output) = (kind("inputTokens"), kind("outputTokens"));
+      let (read, write) = (kind("cacheReadInputTokens"), kind("cacheCreationInputTokens"));
       let cost = less("costUSD");
+      let tokens = [input, output, read, write].into_iter().flatten().sum::<i64>();
 
-      [input, output, read, write, cost].iter().any(|value| *value > 0.0).then(|| {
-        let (input, output, read, write) = (input as i64, output as i64, read as i64, write as i64);
-
-        ModelSpend {
-          mode: "claude-code".to_owned(),
-          model: model.clone(),
-          tokens: input + output + read + write,
-          input_tokens: input,
-          output_tokens: output,
-          cache_read_tokens: read,
-          cache_write_tokens: write,
-          cost,
-        }
+      (tokens > 0 || cost > 0.0).then(|| ModelSpend {
+        mode: "claude-code".to_owned(),
+        model: model.clone(),
+        tokens,
+        input_tokens: input,
+        output_tokens: output,
+        cache_read_tokens: read,
+        cache_write_tokens: write,
+        cost,
       })
     })
     .collect();

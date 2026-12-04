@@ -499,8 +499,8 @@ pub struct Run {
   /// epoch milliseconds
   pub kept_until: Option<i64>,
   pub context_tokens: Option<i64>,
-  /// What the run's turn spent, the four figures of `usage` together; none on an open run or where its road
-  /// reported no figures.
+  /// What the run's turn spent, the kinds `usage` reports, together; none on an open run or where its
+  /// road reported no figures.
   pub spent_tokens: Option<i64>,
   /// What the run's turn spent, apart.
   #[serde(default)]
@@ -521,14 +521,15 @@ pub struct Run {
   pub stage: Option<i64>,
 }
 
-/// RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered.
+/// RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered and
+/// null where none of them reported that kind.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RunUsage {
-  pub input_tokens: i64,
-  pub output_tokens: i64,
-  pub cache_read_tokens: i64,
-  pub cache_write_tokens: i64,
+  pub input_tokens: Option<i64>,
+  pub output_tokens: Option<i64>,
+  pub cache_read_tokens: Option<i64>,
+  pub cache_write_tokens: Option<i64>,
 }
 
 /// LogLine:
@@ -3043,8 +3044,8 @@ pub struct Job {
   pub state: JobState,
   pub outcome: Option<String>,
   pub report: Option<String>,
-  /// What the job's turn spent, the four figures of `usage` together; 0 until it ends or where its road
-  /// reported no figures.
+  /// What the job's turns spent, the kinds `usage` reports, together; 0 until one ends or where its
+  /// road reported no figures.
   pub token_count: i64,
   /// What the job's turn spent, apart; none until it ends or where its road reported no figures.
   #[serde(default)]

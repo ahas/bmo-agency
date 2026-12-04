@@ -3763,8 +3763,8 @@ export interface components {
             contextTokens: number | null;
             /**
              * Format: int64
-             * @description What the run's turn spent, the four figures of `usage` together; none on an open run or where its road
-             *     reported no figures.
+             * @description What the run's turn spent, the kinds `usage` reports, together; none on an open run or where its
+             *     road reported no figures.
              */
             spentTokens: number | null;
             /**
@@ -3803,16 +3803,19 @@ export interface components {
          * @enum {string}
          */
         RunState: "open" | "launched" | "stopping" | "closed";
-        /** @description RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered. */
+        /**
+         * @description RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered and
+         *     null where none of them reported that kind.
+         */
         RunUsage: {
             /** Format: int64 */
-            inputTokens: number;
+            inputTokens: number | null;
             /** Format: int64 */
-            outputTokens: number;
+            outputTokens: number | null;
             /** Format: int64 */
-            cacheReadTokens: number;
+            cacheReadTokens: number | null;
             /** Format: int64 */
-            cacheWriteTokens: number;
+            cacheWriteTokens: number | null;
         };
         /** @description The body that opens a run in the ledger. */
         RunOpen: {
@@ -5282,8 +5285,8 @@ export interface components {
             report: string | null;
             /**
              * Format: int64
-             * @description What the job's turn spent, the four figures of `usage` together; 0 until it ends or where its road
-             *     reported no figures.
+             * @description What the job's turns spent, the kinds `usage` reports, together; 0 until one ends or where its
+             *     road reported no figures.
              */
             tokenCount: number;
             /**

@@ -29,10 +29,10 @@ pub fn spent_of(mode: &str, model: &str, seen: &Observation) -> Option<ModelSpen
     mode: mode.to_owned(),
     model: model.to_owned(),
     tokens: total.input_tokens + total.output_tokens + total.cache_read_tokens + total.cache_write_tokens,
-    input_tokens: total.input_tokens,
-    output_tokens: total.output_tokens,
-    cache_read_tokens: total.cache_read_tokens,
-    cache_write_tokens: total.cache_write_tokens,
+    input_tokens: Some(total.input_tokens),
+    output_tokens: Some(total.output_tokens),
+    cache_read_tokens: Some(total.cache_read_tokens),
+    cache_write_tokens: Some(total.cache_write_tokens),
     cost: total.cost,
   })
 }

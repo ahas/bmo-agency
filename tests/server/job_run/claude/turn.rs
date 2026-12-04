@@ -205,10 +205,10 @@ fn an_answered_turn_ends_with_its_whole_reply_what_it_went_out_on_its_spans_and_
       mode: "claude-code".into(),
       model: "claude-opus-5".into(),
       tokens: 10,
-      input_tokens: 4,
-      output_tokens: 3,
-      cache_read_tokens: 2,
-      cache_write_tokens: 1,
+      input_tokens: Some(4),
+      output_tokens: Some(3),
+      cache_read_tokens: Some(2),
+      cache_write_tokens: Some(1),
       cost: 0.5,
     }],
     live_tasks: vec![LiveTask {
@@ -253,7 +253,7 @@ fn an_answered_turn_ends_with_its_whole_reply_what_it_went_out_on_its_spans_and_
     (carried.session_id.as_deref(), carried.account.as_deref(), carried.context_tokens),
     (Some("harness-1"), Some("acct-a"), Some(50_000))
   );
-  assert_eq!((carried.spend[0].cache_read_tokens, carried.spend[0].cost), (2, Some(0.5)));
+  assert_eq!((carried.spend[0].cache_read_tokens, carried.spend[0].cost), (Some(2), Some(0.5)));
   assert_eq!(carried.live_tasks[0].description, "a watch");
   assert_eq!(carried.workflows[0].status.as_deref(), Some("done"));
   assert_eq!(carried.request_usages.unwrap()[0].output_tokens, 3);
@@ -498,10 +498,10 @@ async fn an_answered_job_turns_usage_is_recorded_under_its_agent_and_the_run_it_
       mode: String::new(),
       model: "claude-opus-5".into(),
       tokens: 1_200,
-      input_tokens: 200,
-      output_tokens: 1_000,
-      cache_read_tokens: 0,
-      cache_write_tokens: 0,
+      input_tokens: Some(200),
+      output_tokens: Some(1_000),
+      cache_read_tokens: Some(0),
+      cache_write_tokens: Some(0),
       cost: 0.5,
     }],
     ..Reply::default()

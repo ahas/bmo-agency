@@ -88,22 +88,45 @@ pub struct Closing {
   pub spent: Option<Spent>,
 }
 
-/// What a run's turn spent, each figure summed over the models that answered it.
+/// What a run's turn spent, each figure summed over the models that answered it and none where no model
+/// reported that kind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Spent {
-  pub input_tokens: i64,
-  pub output_tokens: i64,
-  pub cache_read_tokens: i64,
-  pub cache_write_tokens: i64,
+  #[serde(default)]
+  pub input_tokens: Option<i64>,
+  #[serde(default)]
+  pub output_tokens: Option<i64>,
+  #[serde(default)]
+  pub cache_read_tokens: Option<i64>,
+  #[serde(default)]
+  pub cache_write_tokens: Option<i64>,
   /// What it cost, in millionths of a US dollar, summed over the models that answered; nought where none said.
   #[serde(default)]
   pub cost_micros: i64,
 }
 
 impl Spent {
-  /// The four figures together.
+  /// The figures reported, together.
   pub fn total(&self) -> i64 {
-    self.input_tokens + self.output_tokens + self.cache_read_tokens + self.cache_write_tokens
+    [self.input_tokens, self.output_tokens, self.cache_read_tokens, self.cache_write_tokens]
+      .into_iter()
+      .flatten()
+      .sum()
+  }
+
+  /// Whether any kind was reported at all.
+  pub fn reported(&self) -> bool {
+    [self.input_tokens, self.output_tokens, self.cache_read_tokens, self.cache_write_tokens]
+      .iter()
+      .any(Option::is_some)
+  }
+}
+
+/// Two figures of one kind added: a kind neither reported stays none, and one reported by either counts.
+pub fn added(held: Option<i64>, more: Option<i64>) -> Option<i64> {
+  match (held, more) {
+    (None, None) => None,
+    (held, more) => Some(held.unwrap_or(0) + more.unwrap_or(0)),
   }
 }
 
@@ -165,22 +188,15 @@ impl Run {
   // What the run's turn spent, none where its closing named nothing.
   fn spent_of(row: &QueryResult) -> Result<Option<Spent>, Refusal> {
     let figure = |column: &str| row.try_get::<Option<i64>>("", column);
-    let (Some(input_tokens), Some(output_tokens), Some(cache_read_tokens), Some(cache_write_tokens)) = (
-      figure("input_tokens")?,
-      figure("output_tokens")?,
-      figure("cache_read_tokens")?,
-      figure("cache_write_tokens")?,
-    ) else {
-      return Ok(None);
+    let spent = Spent {
+      input_tokens: figure("input_tokens")?,
+      output_tokens: figure("output_tokens")?,
+      cache_read_tokens: figure("cache_read_tokens")?,
+      cache_write_tokens: figure("cache_write_tokens")?,
+      cost_micros: figure("cost_micros").ok().flatten().unwrap_or_default(),
     };
 
-    Ok(Some(Spent {
-      input_tokens,
-      output_tokens,
-      cache_read_tokens,
-      cache_write_tokens,
-      cost_micros: figure("cost_micros").ok().flatten().unwrap_or_default(),
-    }))
+    Ok(spent.reported().then_some(spent))
   }
 }
 
@@ -274,10 +290,10 @@ pub async fn close<C: ConnectionTrait>(db: &C, id: i64, closing: &Closing) -> Re
       closing.finished_at.into(),
       closing.outcome.clone().into(),
       closing.context_tokens.into(),
-      closing.spent.map(|spent| spent.input_tokens).into(),
-      closing.spent.map(|spent| spent.output_tokens).into(),
-      closing.spent.map(|spent| spent.cache_read_tokens).into(),
-      closing.spent.map(|spent| spent.cache_write_tokens).into(),
+      closing.spent.and_then(|spent| spent.input_tokens).into(),
+      closing.spent.and_then(|spent| spent.output_tokens).into(),
+      closing.spent.and_then(|spent| spent.cache_read_tokens).into(),
+      closing.spent.and_then(|spent| spent.cache_write_tokens).into(),
       closing.spent.map(|spent| spent.cost_micros).filter(|cost| *cost > 0).into(),
     ],
   )
@@ -440,9 +456,12 @@ pub async fn spent_by_round<C: ConnectionTrait>(
               SUM("cache_write_tokens")::bigint AS "cache_write_tokens", SUM("cost_micros")::bigint AS "cost_micros",
               MIN("started_at") AS "first_at", MAX("started_at") AS "last_at"
        FROM "runs"
-       WHERE "round" IS NOT NULL AND "input_tokens" IS NOT NULL AND "started_at" >= $1 AND "started_at" <= $2{kept}
+       WHERE "round" IS NOT NULL
+         AND COALESCE("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens") IS NOT NULL
+         AND "started_at" >= $1 AND "started_at" <= $2{kept}
        GROUP BY "round"
-       ORDER BY SUM("input_tokens" + "output_tokens" + "cache_read_tokens" + "cache_write_tokens") DESC, "round""#
+       ORDER BY SUM(COALESCE("input_tokens", 0) + COALESCE("output_tokens", 0) + COALESCE("cache_read_tokens", 0)
+         + COALESCE("cache_write_tokens", 0)) DESC, "round""#
     ),
     vec![after.into(), before.into()],
   )

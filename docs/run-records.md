@@ -151,7 +151,8 @@ about a message is not agency's: the judgement records belong to the units that 
   up where agency restarted while it went (`docs/sessions.md`, 「A restart hands the session over」),
   which also files the lines of the program's record the log does not yet hold — with how the turn ended,
   the tokens its context carried and what the turn spent: its input, output, cache-read and cache-write
-  tokens, each summed over the models that answered it, and none where its road reported no figures.
+  tokens, each summed over the models that answered it and none where no model reported that kind, and none
+  at all where its road reported no figures. A kind a road does not report is kept as none, never as 0.
 - **A job's turn is a run opened by agency's job runner** (`docs/api.md`, 「assignments and jobs」) as the
   turn goes out: its role the job's role, its unit the job's run name, the one its log lines are written
   under, its room the job's, and its `stage`, the stage of the item's work order the turn works as the job's

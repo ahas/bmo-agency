@@ -59,10 +59,10 @@ fn answered(text: &str, session: &str) -> Reply {
       mode: "registered".into(),
       model: TAKEN.into(),
       tokens: 3_000,
-      input_tokens: 2_500,
-      output_tokens: 500,
-      cache_read_tokens: 1_000,
-      cache_write_tokens: 0,
+      input_tokens: Some(2_500),
+      output_tokens: Some(500),
+      cache_read_tokens: Some(1_000),
+      cache_write_tokens: Some(0),
       cost: 0.002,
     }],
     context_ratio: Some(0.25),
@@ -99,7 +99,7 @@ fn a_turn_answered_in_a_place_apart_ends_naming_the_session_it_answered_on() {
   assert_eq!((kept.mode.as_str(), kept.model.as_deref()), ("registered", Some(TAKEN)));
   assert_eq!((kept.context_tokens, kept.context_ratio), (Some(50_000), Some(0.25)));
   assert_eq!(kept.spend.len(), 1);
-  assert_eq!((kept.spend[0].input_tokens, kept.spend[0].output_tokens), (2_500, 500));
+  assert_eq!((kept.spend[0].input_tokens, kept.spend[0].output_tokens), (Some(2_500), Some(500)));
 
   let went = end.went_out.expect("the end names the road it went out on");
   assert_eq!(

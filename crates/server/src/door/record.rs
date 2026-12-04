@@ -21,6 +21,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::events::Event;
+use crate::run_ledger::added;
 
 /// The provider every reading here is filed under.
 pub const CLAUDE_CODE: &str = "claude-code";
@@ -368,18 +369,24 @@ fn blocks_of(record: &Value) -> &[Value] {
   record.pointer("/message/content").and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
-fn count(usage: Option<&Value>, name: &str) -> i64 {
+// One kind a request's usage reports, none where it does not report it.
+fn reported(usage: Option<&Value>, name: &str) -> Option<i64> {
   usage
     .and_then(|usage| usage.get(name))
     .and_then(|value| value.as_i64().or_else(|| value.as_f64().map(|value| value as i64)))
-    .unwrap_or(0)
+}
+
+// One kind for a sum where an unreported kind adds nothing.
+fn count(usage: Option<&Value>, name: &str) -> i64 {
+  reported(usage, name).unwrap_or(0)
 }
 
 fn number_of(value: Option<&Value>) -> Option<f64> {
   value.and_then(Value::as_f64).filter(|value| value.is_finite())
 }
 
-/// One model's share of what a turn spent.
+/// One model's share of what a turn spent: `tokens` the kinds it reported together, and each kind none
+/// where the model did not report it.
 #[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelSpend {
@@ -387,10 +394,14 @@ pub struct ModelSpend {
   pub mode: String,
   pub model: String,
   pub tokens: i64,
-  pub input_tokens: i64,
-  pub output_tokens: i64,
-  pub cache_read_tokens: i64,
-  pub cache_write_tokens: i64,
+  #[serde(default)]
+  pub input_tokens: Option<i64>,
+  #[serde(default)]
+  pub output_tokens: Option<i64>,
+  #[serde(default)]
+  pub cache_read_tokens: Option<i64>,
+  #[serde(default)]
+  pub cache_write_tokens: Option<i64>,
   #[serde(default)]
   pub cost: f64,
 }
@@ -630,24 +641,25 @@ pub fn read_turn(records: &[Value], from: usize) -> TurnRead {
       mode: CLAUDE_CODE.to_owned(),
       model,
       tokens: 0,
-      input_tokens: 0,
-      output_tokens: 0,
-      cache_read_tokens: 0,
-      cache_write_tokens: 0,
+      // A kind no response of the model reported stays none.
+      input_tokens: None,
+      output_tokens: None,
+      cache_read_tokens: None,
+      cache_write_tokens: None,
       // The record carries the four token counts and no price; a figure nobody reported is left at
       // nothing rather than worked out from a table that would go out of date.
       cost: 0.0,
     });
-    let input = count(usage, "input_tokens");
-    let output = count(usage, "output_tokens");
-    let read = count(usage, "cache_read_input_tokens");
-    let write = count(usage, "cache_creation_input_tokens");
+    let input = reported(usage, "input_tokens");
+    let output = reported(usage, "output_tokens");
+    let read = reported(usage, "cache_read_input_tokens");
+    let write = reported(usage, "cache_creation_input_tokens");
 
-    held.input_tokens += input;
-    held.output_tokens += output;
-    held.cache_read_tokens += read;
-    held.cache_write_tokens += write;
-    held.tokens += input + output + read + write;
+    held.input_tokens = added(held.input_tokens, input);
+    held.output_tokens = added(held.output_tokens, output);
+    held.cache_read_tokens = added(held.cache_read_tokens, read);
+    held.cache_write_tokens = added(held.cache_write_tokens, write);
+    held.tokens += [input, output, read, write].into_iter().flatten().sum::<i64>();
   }
 
   // How much the model was holding on its last request of the turn, which the fold's clock is read

@@ -8,10 +8,10 @@ fn spent(model: &str, tokens: i64) -> ModelSpend {
     mode: "claude-code".into(),
     model: model.into(),
     tokens,
-    input_tokens: 0,
-    output_tokens: 0,
-    cache_read_tokens: 0,
-    cache_write_tokens: 0,
+    input_tokens: Some(0),
+    output_tokens: Some(0),
+    cache_read_tokens: Some(0),
+    cache_write_tokens: Some(0),
     cost: 0.0,
   }
 }

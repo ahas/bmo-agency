@@ -280,6 +280,12 @@ pub fn read_rollout(lines: &[Value], run: &Run, provider: &str) -> Reading {
   let input: i64 = requests.iter().map(|one| one.input_tokens).sum();
   let read: i64 = requests.iter().map(|one| one.cache_read_tokens).sum();
   let write: i64 = requests.iter().map(|one| one.cache_write_tokens).sum();
+  // Codex names its cache write only where it made one, so the kind stays none where no count of the
+  // turn names it.
+  let write_reported = counts
+    .iter()
+    .filter_map(|event| event.pointer("/info/last_token_usage"))
+    .any(|usage| usage.get("cache_write_input_tokens").is_some());
   let output: i64 = requests.iter().map(|one| one.output_tokens).sum();
   // The windows the newest count carried, which a failed request writes too.
   let windows = counts
@@ -328,10 +334,10 @@ pub fn read_rollout(lines: &[Value], run: &Run, provider: &str) -> Reading {
           mode: provider.to_owned(),
           model,
           tokens,
-          input_tokens: input,
-          output_tokens: output,
-          cache_read_tokens: read,
-          cache_write_tokens: write,
+          input_tokens: Some(input),
+          output_tokens: Some(output),
+          cache_read_tokens: Some(read),
+          cache_write_tokens: write_reported.then_some(write),
           cost: 0.0,
         }]
       },

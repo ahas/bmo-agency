@@ -40,10 +40,10 @@ fn the_tap_s_figures_are_the_reply_s_spend_and_its_last_request() {
       mode: "openrouter".into(),
       model: "model-a".into(),
       tokens: 106,
-      input_tokens: 30,
-      output_tokens: 6,
-      cache_read_tokens: 60,
-      cache_write_tokens: 10,
+      input_tokens: Some(30),
+      output_tokens: Some(6),
+      cache_read_tokens: Some(60),
+      cache_write_tokens: Some(10),
       cost: 0.5,
     }]
   );

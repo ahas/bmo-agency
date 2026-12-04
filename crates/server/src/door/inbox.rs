@@ -233,12 +233,13 @@ pub fn read_turn_on(records: &[Value], model: &str, provider: &str) -> (State, O
       .and_then(|usage| usage.get(name))
       .and_then(Value::as_f64)
       .filter(|count| count.is_finite())
-      .map_or(0, |count| count as i64)
+      .map(|count| count as i64)
   };
   // The share read from the cache counts toward the turn's tokens as the progress line shows it, and is
   // none where the upstream reported none.
   let (input, output, cache_read) =
     (tokens("inputTokens"), tokens("outputTokens"), tokens("cacheReadTokens"));
+  let tokens = [input, output, cache_read].into_iter().flatten().sum::<i64>();
   let state = if turn.iter().any(|record| kind(record) == Some("interrupted")) {
     State::Interrupted
   } else if turn.iter().any(|record| matches!(kind(record), Some("end" | "failed"))) {
@@ -278,17 +279,18 @@ pub fn read_turn_on(records: &[Value], model: &str, provider: &str) -> (State, O
       context_tokens: used,
       session_usage: None,
       windows: vec![],
-      spend: if input + output + cache_read == 0 {
+      spend: if tokens == 0 {
         vec![]
       } else {
+        // The program reports no cache write, so that kind stays none.
         vec![ModelSpend {
           mode: provider.to_owned(),
           model,
-          tokens: input + output + cache_read,
+          tokens,
           input_tokens: input,
           output_tokens: output,
           cache_read_tokens: cache_read,
-          cache_write_tokens: 0,
+          cache_write_tokens: None,
           cost: 0.0,
         }]
       },

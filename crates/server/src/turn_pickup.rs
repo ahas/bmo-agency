@@ -2209,9 +2209,8 @@ pub async fn reap_dead(ground: &Ground) -> usize {
 // The road a picked-up chat turn walked, from its start to now.
 fn road_walked(chat_id: i64, turn: &InFlight, provider: &str, reply: Option<&Reply>) -> RoadWalked {
   let spend = reply.map_or(&[][..], |reply| reply.spend.as_slice());
-  let reported = !spend.is_empty();
-  let sum = |pick: fn(&crate::door::record::ModelSpend) -> i64| {
-    reported.then(|| spend.iter().map(pick).sum::<i64>())
+  let sum = |pick: fn(&crate::door::record::ModelSpend) -> Option<i64>| {
+    spend.iter().map(pick).fold(None, crate::run_ledger::added)
   };
 
   RoadWalked {

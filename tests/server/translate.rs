@@ -575,7 +575,12 @@ async fn a_translation_on_the_registry_names_no_wait_and_is_waited_for_however_l
 fn what_a_translation_spent_is_what_the_gateway_s_answer_counts() {
   let spent = spent_of(&json!({ "usage": { "prompt_tokens": 41, "completion_tokens": 7 } })).unwrap();
 
-  assert_eq!((spent.input_tokens, spent.output_tokens, spent.total()), (41, 7, 48));
+  assert_eq!((spent.input_tokens, spent.output_tokens, spent.total()), (Some(41), Some(7), 48));
+  assert_eq!(
+    (spent.cache_read_tokens, spent.cache_write_tokens),
+    (None, None),
+    "the gateway counts no cache, so neither kind is answered as 0"
+  );
   assert_eq!(
     spent_of(&json!({ "usage": { "prompt_tokens": 3 } })).map(|spent| spent.total()),
     Some(3)

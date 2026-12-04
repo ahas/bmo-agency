@@ -632,9 +632,8 @@ impl JobSpend {
                     {qualify}"started_at", {qualify}"ended_at",
                     {qualify}"input_tokens", {qualify}"output_tokens", {qualify}"cache_read_tokens",
                     {qualify}"cache_write_tokens", {qualify}"cost_micros",
-                    ({qualify}"input_tokens" IS NOT NULL AND {qualify}"output_tokens" IS NOT NULL
-                      AND {qualify}"cache_read_tokens" IS NOT NULL
-                      AND {qualify}"cache_write_tokens" IS NOT NULL) AS "split"
+                    (COALESCE({qualify}"input_tokens", {qualify}"output_tokens", {qualify}"cache_read_tokens",
+                      {qualify}"cache_write_tokens") IS NOT NULL) AS "split"
              FROM "jobs" AS "j"{join}
              WHERE "j"."started_at" >= $1 AND "j"."started_at" <= $2{keep}
            ) AS "spent"
@@ -812,10 +811,10 @@ async fn by_round(
         turns: Some(round.turns),
         first_at: round.first_at,
         last_at: round.last_at,
-        input_tokens: Some(round.spent.input_tokens),
-        output_tokens: Some(round.spent.output_tokens),
-        cache_read_tokens: Some(round.spent.cache_read_tokens),
-        cache_write_tokens: Some(round.spent.cache_write_tokens),
+        input_tokens: round.spent.input_tokens,
+        output_tokens: round.spent.output_tokens,
+        cache_read_tokens: round.spent.cache_read_tokens,
+        cache_write_tokens: round.spent.cache_write_tokens,
         unsplit_jobs: 0,
         unsplit_tokens: 0,
         context_tokens: None,

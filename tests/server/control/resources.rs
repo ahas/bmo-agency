@@ -325,7 +325,8 @@ async fn usage_by_repository_folds_its_checkouts_and_sums_the_four_kinds_apart()
     ("site-w2", "ended", now - 2_000, 10, "1, 2, 3, 4"),
     ("site-w9", "running", now - 2_500, 0, "NULL, NULL, NULL, NULL"),
     ("site@node-1", "ended", now - 1_000, 7, "NULL, NULL, NULL, NULL"),
-    ("gone-w3", "ended", now - 1_000, 5, "NULL, NULL, NULL, NULL"),
+    // A road that reports no cache leaves those kinds none, and its job still counts apart.
+    ("gone-w3", "ended", now - 1_000, 5, "3, 2, NULL, NULL"),
   ] {
     scratch
       .run(
@@ -355,8 +356,8 @@ async fn usage_by_repository_folds_its_checkouts_and_sums_the_four_kinds_apart()
       },
       {
         "key": "gone-w3", "tokens": 5, "jobs": 1, "firstAt": now - 1_000, "lastAt": now - 1_000,
-        "inputTokens": null, "outputTokens": null, "cacheReadTokens": null, "cacheWriteTokens": null,
-        "unsplitJobs": 1, "unsplitTokens": 5, "contextTokens": null, "costUsd": null,
+        "inputTokens": 3, "outputTokens": 2, "cacheReadTokens": null, "cacheWriteTokens": null,
+        "unsplitJobs": 0, "unsplitTokens": 0, "contextTokens": null, "costUsd": null,
       },
     ])
   );

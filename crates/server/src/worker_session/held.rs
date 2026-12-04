@@ -399,8 +399,13 @@ pub async fn remember(
       .map_or((0, 0), |last| (last.cache_read_tokens, last.input_tokens + last.cache_write_tokens))
   } else {
     (
-      reply.spend.iter().map(|spend| spend.cache_read_tokens).sum(),
-      reply.spend.iter().map(|spend| spend.input_tokens + spend.cache_write_tokens).sum(),
+      reply.spend.iter().filter_map(|spend| spend.cache_read_tokens).sum(),
+      reply
+        .spend
+        .iter()
+        .flat_map(|spend| [spend.input_tokens, spend.cache_write_tokens])
+        .flatten()
+        .sum(),
     )
   };
   let answered = reply.model.clone().unwrap_or_else(|| run.line.model.clone());

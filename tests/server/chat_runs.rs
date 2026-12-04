@@ -287,10 +287,10 @@ async fn spent_turn(
 
 fn spent(input_tokens: i64, output_tokens: i64) -> Option<run_ledger::Spent> {
   Some(run_ledger::Spent {
-    input_tokens,
-    output_tokens,
-    cache_read_tokens: 100,
-    cache_write_tokens: 10,
+    input_tokens: Some(input_tokens),
+    output_tokens: Some(output_tokens),
+    cache_read_tokens: Some(100),
+    cache_write_tokens: Some(10),
     cost_micros: 0,
   })
 }
@@ -311,6 +311,13 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
   spent_turn(&scratch, "chat:-5:2", "round:-5:1", now - 20_000, spent(200, 20)).await;
   let silent = spent_turn(&scratch, "chat:-5:3", "round:-5:1", now - 10_000, None).await;
   spent_turn(&scratch, "chat:-5:4", "round:-5:2", now - 5_000, spent(10, 1)).await;
+  // A road that reports no cache: its round still counts, the cache kinds none.
+  let uncached = run_ledger::Spent {
+    input_tokens: Some(5),
+    output_tokens: Some(1),
+    ..run_ledger::Spent::default()
+  };
+  spent_turn(&scratch, "chat:-5:5", "round:-5:3", now - 4_000, Some(uncached)).await;
 
   let read = run_ledger::read(scratch.db(), first).await.unwrap().unwrap();
 
@@ -319,13 +326,13 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
 
   let rounds = run_ledger::spent_by_round(scratch.db(), now - 60_000, now, None).await.unwrap();
 
-  assert_eq!(rounds.len(), 2, "{rounds:?}");
+  assert_eq!(rounds.len(), 3, "{rounds:?}");
   assert_eq!(
     (rounds[0].round.as_str(), rounds[0].turns),
     ("round:-5:1", 2),
     "a silent turn is no part"
   );
-  assert_eq!(rounds[0].spent.input_tokens, 1200);
+  assert_eq!(rounds[0].spent.input_tokens, Some(1200));
   assert_eq!(rounds[0].spent.total(), 1200 + 70 + 200 + 20);
   assert_eq!((rounds[0].first_at, rounds[0].last_at), (now - 30_000, now - 20_000));
 
@@ -351,11 +358,15 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
   let groups = usage["groups"].as_array().unwrap();
 
   assert_eq!(status, 200, "{usage}");
-  assert_eq!(groups.len(), 2, "{usage}");
+  assert_eq!(groups.len(), 3, "{usage}");
   assert_eq!((&groups[0]["key"], &groups[0]["turns"]), (&json!("round:-5:1"), &json!(2)));
   assert_eq!(groups[0]["tokens"], 1200 + 70 + 200 + 20);
   assert_eq!(groups[0]["outputTokens"], 70);
   assert_eq!((&groups[0]["unsplitJobs"], &groups[0]["unsplitTokens"]), (&json!(0), &json!(0)));
   assert_eq!(groups[0]["firstAt"], now - 30_000);
   assert_eq!(groups[1]["key"], "round:-5:2");
+  assert_eq!(
+    (&groups[2]["key"], &groups[2]["tokens"], &groups[2]["cacheReadTokens"]),
+    (&json!("round:-5:3"), &json!(6), &Value::Null)
+  );
 }

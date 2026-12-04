@@ -562,9 +562,10 @@ pub fn spent_of(answer: &Value) -> Option<run_ledger::Spent> {
   let count = |name: &str| answer.pointer(&format!("/usage/{name}")).and_then(Value::as_i64);
   let (input, output) = (count("prompt_tokens"), count("completion_tokens"));
 
+  // The gateway counts no cache, so those two kinds stay none.
   (input.is_some() || output.is_some()).then(|| run_ledger::Spent {
-    input_tokens: input.unwrap_or(0),
-    output_tokens: output.unwrap_or(0),
+    input_tokens: input,
+    output_tokens: output,
     ..run_ledger::Spent::default()
   })
 }

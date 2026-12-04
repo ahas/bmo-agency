@@ -1097,8 +1097,9 @@ work order a job turn's run works (`docs/run-records.md`, 「The run ledger」),
 and on a job's turn opened before the stage stood kept. A chat turn's, a role session's turn's and a
 job turn's run answer
 what the turn spent once it is closed: `usage`, its `inputTokens`, `outputTokens`, `cacheReadTokens` and
-`cacheWriteTokens` summed over the models that answered, and `spentTokens`, the four together; both are
-null on a run whose road reported no figures, and on an open run. Every turn of a round, each question,
+`cacheWriteTokens` summed over the models that answered, each null where no model reported that kind, and
+`spentTokens`, the kinds reported together; both are null on a run whose road reported no figures, and on an
+open run. A kind no model reported is never answered as 0. Every turn of a round, each question,
 item and check of the draft process among them, is a run of its own under the round.
 
 The list answers the newest runs first, `limit` of them (50 where it names none, at most 500), and pages
@@ -1751,9 +1752,9 @@ support checkout or before `@<node>` for a node checkout (`docs/worker-slots.md`
 sums its base, support and node checkouts; a checkout no repository holds now is a group of its own under
 its own name. Each group carries `tokens`, what the jobs' models spent; `jobs`, how many jobs are behind the
 figure; `firstAt` and `lastAt`, the span they cover; `inputTokens`, `outputTokens`, `cacheReadTokens` and
-`cacheWriteTokens`, the spend apart summed over the jobs whose turns reported all four kinds, each null
-where no job of the group did; `unsplitJobs` and `unsplitTokens`, the jobs that spent tokens without
-reporting all four kinds and the `tokens` those jobs spent, a job that spent nothing counting in neither; and
+`cacheWriteTokens`, the spend apart summed over the jobs whose turns reported it apart, each null
+where no job of the group reported that kind; `unsplitJobs` and `unsplitTokens`, the jobs that spent tokens
+without reporting any kind apart and the `tokens` those jobs spent, a job that spent nothing counting in neither; and
 `contextTokens`, the tokens the roles' sessions answered in the span carry. A `model` group's are those of
 the sessions on its model; an `agent` group's those of the sessions opened in the directory its checkout
 stands at now (`docs/worker-slots.md`); a `repository` group's the sum over the distinct directories of
@@ -1762,7 +1763,7 @@ standing at the same directory as another checkout carries the same sessions, an
 that directory once. It is null where no such session answered in the span, for a checkout that
 stands nowhere now, and for every `user` and `room` group, since a session records neither the holder nor
 the room of the jobs it served. `round` groups the
-chat turns' runs instead, those started in the span that name a round and report the four kinds, by that
+chat turns' runs instead, those started in the span that name a round and report any kind apart, by that
 round: each group's `tokens` is what its turns spent, `turns` how many there were, a field only a round's
 group carries, the four kinds the spend apart, and `firstAt` and `lastAt` the span they cover; its `jobs`,
 `unsplitJobs` and `unsplitTokens` are 0 and its `contextTokens` null. Every group has the `UsageGroup` shape
@@ -3131,9 +3132,10 @@ service.
 - **A job's turn is a run of the ledger.** As the turn goes out, the job's runner opens a run under the
   job's run name, its role, its repository and its room, and the job carries it as `runId`; as the turn
   ends the run is closed with how it ended, the tokens its context held and what it spent. A job answers
-  `usage`, what its turn spent: `inputTokens`, `outputTokens`, `cacheReadTokens` and `cacheWriteTokens`,
-  each summed over the models that answered it, and `tokenCount`, the four together. `usage` is null, and
-  `tokenCount` 0, until the turn ends and where its road reported no figures.
+  `usage`, what its turns spent: `inputTokens`, `outputTokens`, `cacheReadTokens` and `cacheWriteTokens`,
+  each summed over the models that answered them and null where none of them reported that kind, and
+  `tokenCount`, the kinds reported together. `usage` is null, and `tokenCount` 0, until a turn ends and where
+  its road reported no figures.
 - **A job's end releases its assignment, its slot and its checkout,** whichever way it ended, so the next
   job can take them. Its slot is every request asked under the job's owner, `job-<id>`, given back as that
   owner's release gives it back, whatever its lease is bound to (`docs/role-slots.md`, 「The line」); no

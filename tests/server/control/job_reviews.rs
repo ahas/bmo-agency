@@ -2910,10 +2910,10 @@ async fn a_stage_that_ran_on_keeps_what_its_turn_cost() {
   running(&scratch, "worker-c", 68, 108, &["Cut the guard", "Verify the guard"]).await;
 
   let spent = agency_server::run_ledger::Spent {
-    input_tokens: 100,
-    output_tokens: 50,
-    cache_read_tokens: 0,
-    cache_write_tokens: 0,
+    input_tokens: Some(100),
+    output_tokens: Some(50),
+    cache_read_tokens: Some(0),
+    cache_write_tokens: Some(0),
     cost_micros: 4000,
   };
 

@@ -43,7 +43,7 @@ async fn spent_run(scratch: &Scratch, agent: &str, input: i64, cost_micros: i64,
     outcome: "done".to_owned(),
     context_tokens: None,
     spent: Some(Spent {
-      input_tokens: input,
+      input_tokens: Some(input),
       cost_micros,
       ..Spent::default()
     }),

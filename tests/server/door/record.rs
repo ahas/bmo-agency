@@ -105,8 +105,11 @@ fn the_answer_is_the_last_thing_said_and_the_cost_every_line_the_turn_added() {
   let spend = &turn.spend[0];
 
   assert_eq!(spend.tokens, 33_330 + 31_080 + 2 + 122 + 64_410 + 161 + 2 + 5);
-  assert_eq!((spend.input_tokens, spend.output_tokens), (4, 127));
-  assert_eq!((spend.cache_read_tokens, spend.cache_write_tokens), (33_330 + 64_410, 31_080 + 161));
+  assert_eq!((spend.input_tokens, spend.output_tokens), (Some(4), Some(127)));
+  assert_eq!(
+    (spend.cache_read_tokens, spend.cache_write_tokens),
+    (Some(33_330 + 64_410), Some(31_080 + 161))
+  );
 }
 
 #[test]
@@ -117,7 +120,7 @@ fn what_came_before_the_turn_is_not_the_turn_s_and_a_co_worker_s_lines_are_paid_
   ];
   let turn = read_turn(&records, 1);
 
-  assert_eq!((turn.text.as_str(), turn.spend[0].output_tokens), ("this one", 7));
+  assert_eq!((turn.text.as_str(), turn.spend[0].output_tokens), ("this one", Some(7)));
 
   let turn = read_turn(
     &[
@@ -131,7 +134,7 @@ fn what_came_before_the_turn_is_not_the_turn_s_and_a_co_worker_s_lines_are_paid_
   assert_eq!(turn.text, "the answer");
   assert_eq!(
     turn.spend.iter().map(|one| (one.model.as_str(), one.output_tokens)).collect::<Vec<_>>(),
-    [("claude-opus-5", 4_010), ("claude-haiku-4-5", 30)]
+    [("claude-opus-5", Some(4_010)), ("claude-haiku-4-5", Some(30))]
   );
 }
 
@@ -292,7 +295,15 @@ fn a_round_is_going_until_its_end_line_and_a_word_taken_inside_it_leaves_nothing
   assert_eq!(
     read_turn(&[json!({ "type": "user" }), step("a"), response("b", "answer"), end()], 0).spend[0]
       .input_tokens,
-    13
+    Some(13)
+  );
+  assert_eq!(
+    {
+      let spend = &read_turn(&[json!({ "type": "user" }), response("b", "answer"), end()], 0).spend[0];
+      (spend.cache_read_tokens, spend.cache_write_tokens, spend.tokens)
+    },
+    (None, None, 15),
+    "a kind the transcript's usage does not carry is none, not 0"
   );
 
   let lines = [
@@ -722,7 +733,7 @@ fn a_reader_from_the_end_holds_only_what_the_record_gained_and_what_a_whole_read
   assert_eq!(read_turn(records, from).text, "the turn's answer");
   assert_eq!(
     agency_server::door::turn::spend_since(records, from).unwrap()[0].input_tokens,
-    30,
+    Some(30),
     "the spend is measured from the account line before the turn"
   );
   assert_eq!(rests_apart(records), rests_apart(whole.look()));
@@ -821,10 +832,10 @@ fn spent(mode: &str, model: &str, tokens: i64) -> ModelSpend {
     mode: mode.into(),
     model: model.into(),
     tokens,
-    input_tokens: tokens,
-    output_tokens: 0,
-    cache_read_tokens: 0,
-    cache_write_tokens: 0,
+    input_tokens: Some(tokens),
+    output_tokens: Some(0),
+    cache_read_tokens: Some(0),
+    cache_write_tokens: Some(0),
     cost: 0.5,
   }
 }

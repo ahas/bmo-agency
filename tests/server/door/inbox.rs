@@ -39,7 +39,11 @@ fn an_answer_carries_dsh_tokens_and_a_failure_carries_no_answer() {
     (State::Ended, None, "done", Some("free/other"))
   );
   assert_eq!(reply.spend.iter().map(|one| one.tokens).collect::<Vec<_>>(), vec![34]);
-  assert_eq!(reply.spend[0].cache_read_tokens, 0);
+  assert_eq!(
+    (reply.spend[0].cache_read_tokens, reply.spend[0].cache_write_tokens),
+    (None, None),
+    "a kind the program did not report is none, not 0"
+  );
 
   // The share the cache gave counts toward the turn's tokens beside the input and output.
   let (_, _, reply) = read_turn(
@@ -58,7 +62,7 @@ fn an_answer_carries_dsh_tokens_and_a_failure_carries_no_answer() {
       .iter()
       .map(|one| (one.tokens, one.input_tokens, one.cache_read_tokens))
       .collect::<Vec<_>>(),
-    vec![(104, 30, 70)]
+    vec![(104, Some(30), Some(70))]
   );
 
   let (state, error, reply) = read_turn(

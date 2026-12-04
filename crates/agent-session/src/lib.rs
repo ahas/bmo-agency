@@ -327,17 +327,18 @@ pub enum Opened {
   Program,
 }
 
-/// What one model of a turn spent.
+/// What one model of a turn spent: `tokens` the kinds it reported together, and each kind none where the
+/// model did not report it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Spend {
   pub mode: Option<String>,
   pub model: String,
   pub tokens: i64,
-  pub input_tokens: i64,
-  pub output_tokens: i64,
-  pub cache_read_tokens: i64,
-  pub cache_write_tokens: i64,
+  pub input_tokens: Option<i64>,
+  pub output_tokens: Option<i64>,
+  pub cache_read_tokens: Option<i64>,
+  pub cache_write_tokens: Option<i64>,
   pub cost: Option<f64>,
 }
 

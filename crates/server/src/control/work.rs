@@ -585,26 +585,27 @@ const JOB_COLUMNS: &str = r#""id", "item_id", "lease_id", "holder_name", "assign
   "review_stage", "review_round", "review_check", "rejections", "review_question", "review_parked",
   "review_waits", "item_agent", "end_cause""#;
 
-/// What a job's turn spent, apart; none until the turn ends and where its road reported no figures.
+/// What a job's turns spent, apart, each kind none where no turn reported it; none until a turn ends
+/// and where its road reported no figures.
 fn usage_of(row: &QueryResult) -> Result<Value, sea_orm::DbErr> {
   let figure = |column: &str| row.try_get::<Option<i64>>("", column);
+  let (input, output, read, write) = (
+    figure("input_tokens")?,
+    figure("output_tokens")?,
+    figure("cache_read_tokens")?,
+    figure("cache_write_tokens")?,
+  );
 
-  Ok(
-    match (
-      figure("input_tokens")?,
-      figure("output_tokens")?,
-      figure("cache_read_tokens")?,
-      figure("cache_write_tokens")?,
-    ) {
-      (Some(input), Some(output), Some(read), Some(write)) => json!({
-        "inputTokens": input,
-        "outputTokens": output,
-        "cacheReadTokens": read,
-        "cacheWriteTokens": write,
-      }),
-      _ => Value::Null,
-    },
-  )
+  Ok(if [input, output, read, write].iter().any(Option::is_some) {
+    json!({
+      "inputTokens": input,
+      "outputTokens": output,
+      "cacheReadTokens": read,
+      "cacheWriteTokens": write,
+    })
+  } else {
+    Value::Null
+  })
 }
 
 /// One job as its routes answer it.
@@ -1629,10 +1630,10 @@ pub(crate) async fn written_end(
       spent.as_ref().map_or(0, Spent::total).into(),
       now.into(),
       id.into(),
-      spent.map(|spent| spent.input_tokens).into(),
-      spent.map(|spent| spent.output_tokens).into(),
-      spent.map(|spent| spent.cache_read_tokens).into(),
-      spent.map(|spent| spent.cache_write_tokens).into(),
+      spent.and_then(|spent| spent.input_tokens).into(),
+      spent.and_then(|spent| spent.output_tokens).into(),
+      spent.and_then(|spent| spent.cache_read_tokens).into(),
+      spent.and_then(|spent| spent.cache_write_tokens).into(),
     ],
   )
   .await
@@ -1996,10 +1997,10 @@ fn with_roads(report: Option<String>, roads: &[(Road, Option<String>)]) -> Optio
 fn summed(spent: Option<Spent>, more: Option<Spent>) -> Option<Spent> {
   match (spent, more) {
     (Some(spent), Some(more)) => Some(Spent {
-      input_tokens: spent.input_tokens + more.input_tokens,
-      output_tokens: spent.output_tokens + more.output_tokens,
-      cache_read_tokens: spent.cache_read_tokens + more.cache_read_tokens,
-      cache_write_tokens: spent.cache_write_tokens + more.cache_write_tokens,
+      input_tokens: crate::run_ledger::added(spent.input_tokens, more.input_tokens),
+      output_tokens: crate::run_ledger::added(spent.output_tokens, more.output_tokens),
+      cache_read_tokens: crate::run_ledger::added(spent.cache_read_tokens, more.cache_read_tokens),
+      cache_write_tokens: crate::run_ledger::added(spent.cache_write_tokens, more.cache_write_tokens),
       cost_micros: spent.cost_micros + more.cost_micros,
     }),
     (spent, more) => spent.or(more),

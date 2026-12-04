@@ -468,10 +468,10 @@ async fn the_runs_of_one_items_two_jobs_answer_their_stages_in_one_list() {
     &closing(
       60_000,
       Some(Spent {
-        input_tokens: 100,
-        output_tokens: 40,
-        cache_read_tokens: 900,
-        cache_write_tokens: 10,
+        input_tokens: Some(100),
+        output_tokens: Some(40),
+        cache_read_tokens: Some(900),
+        cache_write_tokens: Some(10),
         cost_micros: 5_000,
       }),
     ),

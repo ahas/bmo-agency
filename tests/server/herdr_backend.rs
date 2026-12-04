@@ -117,10 +117,10 @@ fn a_road_sums_what_each_model_reported_and_none_where_none_reported() {
     mode: "claude-code".into(),
     model: model.into(),
     tokens: input + 1,
-    input_tokens: input,
-    output_tokens: 1,
-    cache_read_tokens: 10,
-    cache_write_tokens: 0,
+    input_tokens: Some(input),
+    output_tokens: Some(1),
+    cache_read_tokens: Some(10),
+    cache_write_tokens: Some(0),
     cost: 0.0,
   };
   let started = std::time::Instant::now();

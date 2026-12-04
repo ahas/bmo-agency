@@ -200,8 +200,7 @@ impl RoadWalked {
     spend: &[ModelSpend],
     context_ratio: Option<f64>,
   ) -> Self {
-    let reported = !spend.is_empty();
-    let sum = |pick: fn(&ModelSpend) -> i64| reported.then(|| spend.iter().map(pick).sum::<i64>());
+    let sum = |pick: fn(&ModelSpend) -> Option<i64>| spend.iter().map(pick).fold(None, run_ledger::added);
 
     Self {
       stage: SUPERVISOR_RUNNER.turn_stage.clone(),
@@ -940,14 +939,15 @@ fn left(reply: &Reply) -> Option<Context> {
   carried_of(reply.context_tokens, reply.context_ratio)
 }
 
-/// What a turn's models spent, each figure summed over them; none where they reported nothing.
+/// What a turn's models spent, each figure summed over them and none where none of them reported that kind;
+/// none at all where they reported nothing.
 pub fn spent_of(spend: &[ModelSpend]) -> Option<run_ledger::Spent> {
   (!spend.is_empty()).then(|| {
     spend.iter().fold(run_ledger::Spent::default(), |sum, one| run_ledger::Spent {
-      input_tokens: sum.input_tokens + one.input_tokens,
-      output_tokens: sum.output_tokens + one.output_tokens,
-      cache_read_tokens: sum.cache_read_tokens + one.cache_read_tokens,
-      cache_write_tokens: sum.cache_write_tokens + one.cache_write_tokens,
+      input_tokens: run_ledger::added(sum.input_tokens, one.input_tokens),
+      output_tokens: run_ledger::added(sum.output_tokens, one.output_tokens),
+      cache_read_tokens: run_ledger::added(sum.cache_read_tokens, one.cache_read_tokens),
+      cache_write_tokens: run_ledger::added(sum.cache_write_tokens, one.cache_write_tokens),
       cost_micros: sum.cost_micros + crate::supply::reservations::micros(one.cost),
     })
   })
@@ -3051,7 +3051,12 @@ impl HerdrSessions {
     let held: i64 = reply
       .spend
       .iter()
-      .map(|spent| spent.input_tokens + spent.cache_read_tokens + spent.output_tokens)
+      .map(|spent| {
+        [spent.input_tokens, spent.cache_read_tokens, spent.output_tokens]
+          .into_iter()
+          .flatten()
+          .sum::<i64>()
+      })
       .sum();
 
     if let Some(seat) = seat
@@ -4782,16 +4787,17 @@ pub fn apart_ended(
   }
 }
 
-// What a job's turn spent, each figure summed over the models that answered it; none where it reported none.
+// What a job's turn spent, each figure summed over the models that answered it and none where none of them
+// reported that kind; none at all where it reported none.
 pub fn turn_spent(end: &TurnEnd) -> Option<run_ledger::Spent> {
   let spend = &end.reply.as_ref()?.spend;
 
   (!spend.is_empty()).then(|| {
     spend.iter().fold(run_ledger::Spent::default(), |sum, one| run_ledger::Spent {
-      input_tokens: sum.input_tokens + one.input_tokens,
-      output_tokens: sum.output_tokens + one.output_tokens,
-      cache_read_tokens: sum.cache_read_tokens + one.cache_read_tokens,
-      cache_write_tokens: sum.cache_write_tokens + one.cache_write_tokens,
+      input_tokens: run_ledger::added(sum.input_tokens, one.input_tokens),
+      output_tokens: run_ledger::added(sum.output_tokens, one.output_tokens),
+      cache_read_tokens: run_ledger::added(sum.cache_read_tokens, one.cache_read_tokens),
+      cache_write_tokens: run_ledger::added(sum.cache_write_tokens, one.cache_write_tokens),
       cost_micros: sum.cost_micros + crate::supply::reservations::micros(one.cost.unwrap_or_default()),
     })
   })

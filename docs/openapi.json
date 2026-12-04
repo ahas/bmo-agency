@@ -15024,7 +15024,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "What the run's turn spent, the four figures of `usage` together; none on an open run or where its road\nreported no figures."
+            "description": "What the run's turn spent, the kinds `usage` reports, together; none on an open run or where its\nroad reported no figures."
           },
           "usage": {
             "anyOf": [
@@ -15116,19 +15116,31 @@
         "type": "object",
         "properties": {
           "inputTokens": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "outputTokens": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "cacheReadTokens": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "cacheWriteTokens": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           }
         },
@@ -15138,7 +15150,7 @@
           "cacheReadTokens",
           "cacheWriteTokens"
         ],
-        "description": "RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered."
+        "description": "RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered and\nnull where none of them reported that kind."
       },
       "RunOpen": {
         "type": "object",
@@ -19005,7 +19017,7 @@
           "tokenCount": {
             "type": "integer",
             "format": "int64",
-            "description": "What the job's turn spent, the four figures of `usage` together; 0 until it ends or where its road\nreported no figures."
+            "description": "What the job's turns spent, the kinds `usage` reports, together; 0 until one ends or where its\nroad reported no figures."
           },
           "usage": {
             "anyOf": [
