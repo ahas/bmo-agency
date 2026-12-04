@@ -67,6 +67,10 @@ about a message is not agency's: the judgement records belong to the units that 
 - **A job's lines keep the metadata their writer filed.** The run log's line shape answers it as
   `metadata`, the JSON object itself or null where none was kept; a pane program's shell call carries
   Claude Code's `toolUseResult.bashEditDiff` there (`docs/api.md`, 「log-lines」).
+- **Every line read off an assistant message keeps the request it answers,** whoever's line it is: a
+  supervisor's turn and a role's run keep `request` alone of what their writer filed beside a line, so a room
+  reading a turn as it goes counts what each request spent without waiting for the turn's end, and the rest of
+  a writer's metadata stays a job's.
 - It is bounded three ways — a per-line cut, the last few thousand lines per supervisor or role, and
   an age —
   pruned by the writer as it goes, and over the whole table by agency's own clock: by its server as

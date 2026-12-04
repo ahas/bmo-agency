@@ -182,3 +182,52 @@ async fn a_job_s_line_numbered_past_another_writer_s_is_filed_once_more_and_neve
 
   assert_eq!(texts, ["the turn's first line", "a word said to the job", "the turn's second line"]);
 }
+
+// A supervisor's line keeps the request its message answers, so a room reading the turn as it goes counts its spend,
+// and leaves the rest of what its writer filed; a job's line keeps all of it.
+#[tokio::test]
+async fn every_line_keeps_the_request_it_answers_and_a_jobs_line_keeps_the_rest_too() {
+  let scratch = Scratch::new().await;
+  let metadata = || {
+    agency_server::run_log::json::Json::parse(
+      r#"{"toolUseResult":{"bashEditDiff":{"files":[]}},"request":{"id":"msg_1","usage":{"output_tokens":42}}}"#,
+    )
+  };
+  let line = || Line {
+    kind: "text",
+    text: "words".into(),
+    metadata: metadata(),
+    ..Line::default()
+  };
+
+  RunLog::new(target("supervisor-a", "turn-1", None))
+    .write(scratch.db(), line())
+    .await
+    .unwrap();
+  RunLog::new(target("worker", "job-run-2", Some(43)))
+    .write(scratch.db(), line())
+    .await
+    .unwrap();
+
+  let kept = |run: &'static str| {
+    let db = scratch.db().clone();
+
+    async move {
+      let rows =
+        store::all(&db, r#"SELECT "metadata" FROM "agent_log" WHERE "run" = $1"#, vec![run.into()])
+          .await
+          .unwrap();
+
+      rows[0].try_get::<Option<String>>("", "metadata").unwrap().unwrap()
+    }
+  };
+  let supervisor: serde_json::Value = serde_json::from_str(&kept("turn-1").await).unwrap();
+  let job: serde_json::Value = serde_json::from_str(&kept("job-run-2").await).unwrap();
+
+  assert_eq!(
+    supervisor,
+    serde_json::json!({ "request": { "id": "msg_1", "usage": { "output_tokens": 42 } } })
+  );
+  assert_eq!(job["request"]["usage"]["output_tokens"], 42);
+  assert!(job.get("toolUseResult").is_some(), "{job}");
+}

@@ -244,7 +244,12 @@ impl RunLog {
     let (clipped, cut) = preview(&text, cap);
     let keeps_detail = job_id.is_some();
     let detail = (keeps_detail && cut).then(|| text.clone());
-    let metadata = if keeps_detail { line.metadata.as_ref().map(Json::stringify) } else { None };
+    let metadata = if keeps_detail {
+      line.metadata.clone()
+    } else {
+      line.metadata.as_ref().and_then(request_only)
+    };
+    let metadata = metadata.as_ref().map(Json::stringify);
     let detail_length = detail.as_deref().unwrap_or(&clipped).chars().count() as i64;
     let metadata_length = metadata.as_deref().map_or(0, |held| held.chars().count() as i64);
     let row = one(
@@ -641,6 +646,14 @@ fn with_diffs(metadata: Json, diffs: Vec<Json>) -> Json {
   }
 
   Json::Object(fields)
+}
+
+// What a line that is no job's keeps of its writer's metadata: the request its message answers, which a reader of
+// the run as it goes counts its spend by (docs/run-records.md, 「Agent log」); none where the line names none.
+fn request_only(metadata: &Json) -> Option<Json> {
+  let request = metadata.get("request")?;
+
+  Some(Json::Object(vec![("request".to_owned(), request.clone())]))
 }
 
 // One agent's own lines held to the run log's bounds.
