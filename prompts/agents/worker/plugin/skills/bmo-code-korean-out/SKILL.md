@@ -1,7 +1,7 @@
 ---
 name: "bmo-code-korean-out"
 bundle: worker
-version: "1.1.0"
+version: "1.2.0"
 description: "Taking the Korean out of a bundle of code files as the Korean-in-the-code ledger asks: a fixed sentence a person reads into the bot's language pack, text only an agent reads and comments into English, test input into neutral English or a check by key, data left alone. Use when an item hands you a bundle of files or a directory to clear of Korean, or before writing any Korean into a code file."
 ---
 
@@ -43,8 +43,7 @@ Then sort each literal by who reads it:
 5. Another unit never imports the pack: it answers with an English message and a status code, and
    a line a person reads is rendered by bmo-web, as its `docs/language-pack.md` 「What other units
    read」 says.
-6. Repair the document describing the feature where it says where its words stand.
-7. Tests asserting the moved line check it by key (bundle kind B).
+6. Tests asserting the moved line check it by key (bundle kind B).
 
 ## Bundle kind B: test input and expectations
 

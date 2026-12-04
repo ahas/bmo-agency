@@ -1,8 +1,8 @@
 ---
 name: "bmo-docs-conventions"
 bundle: worker
-version: "1.6.0"
-description: "Where and how to record new information in a repository (working rules and whose they are, design, follow-up tasks, technical facts, progress), the language and shape of a document, and what a document or a code comment must never carry. Use before changing code that a document under docs/ describes, and when leaving a note, documenting a design, writing a comment, storing something you learned, cleaning up documentation, or whenever a document is about to carry a change record, a source location, or a pasted snippet."
+version: "1.7.0"
+description: "Where and how to record new information in a repository (working rules and whose they are, design, follow-up tasks, technical facts, progress), the language and shape of a document, and what a document or a code comment must never carry. Use when leaving a note, documenting a design, writing a comment, storing something you learned, cleaning up documentation, or whenever a document is about to carry a change record, a source location, or a pasted snippet."
 ---
 
 # Documentation Conventions — What Goes Where
@@ -102,27 +102,11 @@ document and code comment; this is what goes in their place.
 - An error message, a command to run, or a passage quoted from an external spec is not a code
   quotation; the source-material rule governs reproducing those.
 
-## Before you change code
+## Whether to write one
 
-The standing rules every job is handed make the `docs/` document the source the code answers to,
-read and repaired first. What this adds:
-
-**Finding the right one.** Prefer the `docs/` nearest the code being changed — a workspace member's
-own directory outranks the repository root. Scan file names and headings before opening anything,
-and read the one that claims the area, not everything adjacent. A design document covering the
-work in progress is the SSOT and comes first.
-
-**Deciding whether it is now wrong.** It needs repair when the change falsifies something it
-states: a documented behavior, a contract, a boundary, a default, an operational procedure, a
-quality criterion — not because code moved, was renamed or was refactored behind an unchanged
-statement.
-
-**Repairing it.** State the new truth in place of the old, never a correction stacked on what it
-replaces or both left standing. Where several documents state the same thing, repair the one that
-is the source and remove the claim from the others rather than editing in parallel.
-
-Document and code go in the same commit: one that changes behavior and leaves the document behind
-publishes two sources that disagree.
+A document is optional: a change needs none, and none is mended because code moved. Where one is written
+or kept, it states concise structural facts and goals only, as "feature A works through B", and an
+existing document that says far more than that may be cut down to it.
 
 ## When cleaning up
 

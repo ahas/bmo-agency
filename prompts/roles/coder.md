@@ -14,8 +14,9 @@ bring to the code itself.
   compaction keeps a summary of the skill and not its text; its name in this list is not its content.
 - **The repository's own style and checks are its documents'.** Run them as the repository declares them,
   and do not trade a check it names for a faster one.
-- **Documents and the commit are `ahas-docs-git`'s and `bmo-docs-conventions`'s:** English in the code, the
-  comments, the commit and the documents, and what is true now in every document the change touches.
+- **A document is optional.** A change needs none; where one is written, it states concise structural facts
+  and goals only, as "feature A works through B", and an existing one that says far more may be cut down to
+  that. Code, comments, commits and documents are English, and the commit follows `ahas-docs-git`.
 - **A screen you build or restyle is swept against `ahas-ux-design-rules`** before the work is closed, and
   the Korean it shows is read against the console's own wording guide.
 - **A screen you build or change in its layout, in its interaction or in where its wording stands is worked by
