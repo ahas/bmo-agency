@@ -133,6 +133,11 @@ async fn server(stub: Stub) -> Api {
   }
 }
 
+/// No variable beyond the record's own, so what the shell running the suite holds reaches no ask.
+fn bare(_: &str) -> Option<String> {
+  None
+}
+
 fn session(root: &std::path::Path) -> Session {
   Session {
     variables: BTreeMap::from([
@@ -159,7 +164,7 @@ async fn a_slot_waits_in_line_and_the_worker_run_answers_with_its_words_and_the_
   let stub = stub(&folder, 3);
   let held = stub.asked.clone();
   let api = server(stub).await;
-  let answer = ask_with(&api, &session(home.path()), asked("add a file", &folder)).await;
+  let answer = ask_with(&api, &bare, &session(home.path()), asked("add a file", &folder)).await;
   let answer = serde_json::to_string(&answer).unwrap();
 
   assert!(answer.contains("Done in"), "{answer}");
@@ -205,7 +210,7 @@ async fn a_repository_checkout_outside_the_owners_turn_and_one_on_a_node_are_ref
 
   for (folder, said) in [("/work/bmo-w1", "owner's turn"), ("/work/bmo-n3", "on n3")] {
     let answer = serde_json::to_string(
-      &ask_with(&api, &session(home.path()), asked("do it", std::path::Path::new(folder))).await,
+      &ask_with(&api, &bare, &session(home.path()), asked("do it", std::path::Path::new(folder))).await,
     )
     .unwrap();
 
@@ -237,16 +242,17 @@ async fn an_app_s_run_works_in_its_folder_of_my_apps_led_by_the_guide() {
   let refused = |answer: tool_call::Answer| serde_json::to_string(&answer).unwrap();
 
   assert!(
-    refused(ask_with(&api, &owned, app(Some("/work/x"), "weekly_summary")).await).contains("not both")
+    refused(ask_with(&api, &bare, &owned, app(Some("/work/x"), "weekly_summary")).await)
+      .contains("not both")
   );
   assert!(
-    refused(ask_with(&api, &session(home.path()), app(None, "weekly_summary")).await)
+    refused(ask_with(&api, &bare, &session(home.path()), app(None, "weekly_summary")).await)
       .contains("acts for no person")
   );
-  assert!(refused(ask_with(&api, &owned, app(None, "../up")).await).contains("no app's name"));
+  assert!(refused(ask_with(&api, &bare, &owned, app(None, "../up")).await).contains("no app's name"));
   assert!(held.lock().unwrap().slot.is_none(), "nothing was asked");
 
-  let answer = refused(ask_with(&api, &owned, app(None, "weekly_summary")).await);
+  let answer = refused(ask_with(&api, &bare, &owned, app(None, "weekly_summary")).await);
 
   assert!(answer.contains("Done in"), "{answer}");
 
@@ -269,7 +275,8 @@ async fn empty_words_are_refused_before_a_slot_is_asked() {
   let held = stub.asked.clone();
   let api = server(stub).await;
   let answer =
-    serde_json::to_string(&ask_with(&api, &session(home.path()), asked("  ", home.path())).await).unwrap();
+    serde_json::to_string(&ask_with(&api, &bare, &session(home.path()), asked("  ", home.path())).await)
+      .unwrap();
 
   assert!(answer.contains("words must not be empty"), "{answer}");
   assert!(held.lock().unwrap().slot.is_none());
@@ -319,7 +326,7 @@ async fn agency_is_asked_where_the_data_roots_env_file_names_it() {
     app: None,
   };
 
-  ask_with(&api, &session(agency.root.path()), input).await;
+  ask_with(&api, &bare, &session(agency.root.path()), input).await;
 
   agency.assert_asked_under_the_files_token();
 }
@@ -344,7 +351,7 @@ async fn korean_words_reach_the_run_in_english_through_the_gate_the_record_names
   // Korean words, their syllables counted out rather than written into the test.
   let korean: String = (0..5).map(|at| char::from_u32(0xac00 + at * 29).unwrap()).collect();
 
-  ask_with(&api, &session, asked(&korean, &folder)).await;
+  ask_with(&api, &bare, &session, asked(&korean, &folder)).await;
 
   let held = held.lock().unwrap();
   let translated = held.translated.clone().unwrap();
@@ -406,7 +413,8 @@ async fn a_folder_beyond_the_callers_ground_is_refused_before_agency_hears_its_n
     acting(home.path(), json!({ "account": 60, "administrator": false, "folders": [own] })).await;
 
   let answer =
-    serde_json::to_string(&ask_with(&api, &session, asked("do it", &theirs.join("work"))).await).unwrap();
+    serde_json::to_string(&ask_with(&api, &bare, &session, asked("do it", &theirs.join("work"))).await)
+      .unwrap();
 
   assert!(answer.contains("path-outside: the path is not one of the caller's own"), "{answer}");
   assert!(held.lock().unwrap().slot.is_none(), "the folder was never named to agency");
@@ -425,7 +433,7 @@ async fn a_folder_of_the_callers_own_ground_is_carried_to_the_slot_as_the_place_
   let session =
     acting(home.path(), json!({ "account": 60, "administrator": false, "folders": [own.clone()] })).await;
 
-  ask_with(&api, &session, asked("do it", &named)).await;
+  ask_with(&api, &bare, &session, asked("do it", &named)).await;
 
   let slot = held.lock().unwrap().slot.clone().unwrap();
 

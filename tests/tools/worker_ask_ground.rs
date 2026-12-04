@@ -100,6 +100,11 @@ impl Ground {
   }
 }
 
+/// No variable beyond the record's own, so what the shell running the suite holds reaches no call.
+fn bare(_: &str) -> Option<String> {
+  None
+}
+
 /// A call acting for its account in a turn of its own, reading the receiver the variables name.
 fn call(root: &Path, mut variables: BTreeMap<String, String>) -> Session {
   variables.insert("BMO_DATA_DIR".to_owned(), root.to_string_lossy().into_owned());
@@ -116,7 +121,7 @@ fn call(root: &Path, mut variables: BTreeMap<String, String>) -> Session {
 async fn own_reach(ground: &Ground) -> Reach {
   let (_, variables) = receiver(ground.answer(false)).await;
 
-  Reach::of(&call(ground.root.path(), variables))
+  Reach::of(&call(ground.root.path(), variables), &bare)
     .await
     .expect("the receiver answers the ground")
 }
@@ -186,7 +191,9 @@ async fn a_hand_that_names_no_account_makes_the_folder_as_it_always_did() {
     variables: BTreeMap::from([("BMO_DATA_DIR".to_owned(), ground.text(ground.root.path()).clone())]),
     ..Session::default()
   };
-  let reached = Reach::of(&session).await.expect("a hand naming no account keeps the machine whole");
+  let reached = Reach::of(&session, &bare)
+    .await
+    .expect("a hand naming no account keeps the machine whole");
   let named = ground.theirs.join("as-written");
 
   let stands = reached.work_folder(&ground.text(&named)).expect("anywhere of this machine");
@@ -202,7 +209,7 @@ async fn a_jobs_run_keeps_todays_behaviour_and_asks_nothing() {
   let (stand, variables) = receiver(ground.answer(false)).await;
   let mut session = call(ground.root.path(), variables);
   session.variables.insert("BMO_TASK_LOCKED".to_owned(), "1".to_owned());
-  let reached = Reach::of(&session).await.expect("a job's run is the deployment's own hand");
+  let reached = Reach::of(&session, &bare).await.expect("a job's run is the deployment's own hand");
   let named = ground.theirs.join("from-a-job");
 
   let stands = reached.work_folder(&ground.text(&named)).expect("anywhere of this machine");
@@ -212,11 +219,27 @@ async fn a_jobs_run_keeps_todays_behaviour_and_asks_nothing() {
 }
 
 #[tokio::test]
+async fn a_jobs_marker_the_environment_alone_holds_keeps_the_machine_whole() {
+  let ground = Ground::new();
+  let (stand, variables) = receiver(ground.answer(false)).await;
+  let session = call(ground.root.path(), variables);
+  let job = |name: &str| (name == "BMO_TASK_LOCKED").then(|| "1".to_owned());
+
+  let reached = Reach::of(&session, &job).await.expect("a job's run is the deployment's own hand");
+
+  assert!(
+    matches!(reached, Reach::Machine),
+    "the environment's marker stands where the record names none"
+  );
+  assert_eq!(stand.count(), 0, "the receiver is asked nothing for a job's run");
+}
+
+#[tokio::test]
 async fn the_administrators_account_keeps_the_machine_whole() {
   let ground = Ground::new();
   let (stand, variables) = receiver(ground.answer(true)).await;
   let session = call(ground.root.path(), variables);
-  let reached = Reach::of(&session).await.expect("the administrator keeps the machine whole");
+  let reached = Reach::of(&session, &bare).await.expect("the administrator keeps the machine whole");
   let named = ground.theirs.join("as-administrator");
 
   let stands = reached.work_folder(&ground.text(&named)).expect("any folder, as it was");
@@ -227,7 +250,7 @@ async fn the_administrators_account_keeps_the_machine_whole() {
 
 /// The reason a call's ground could not be read, panicking where it was read instead.
 async fn refused(session: &Session) -> String {
-  match Reach::of(session).await {
+  match Reach::of(session, &bare).await {
     Ok(_) => panic!("a ground was read where none should have been"),
     Err(why) => why,
   }
@@ -300,7 +323,7 @@ async fn the_receiver_is_read_from_the_data_roots_env_file_when_the_call_names_n
     ..Session::default()
   };
 
-  let reached = Reach::of(&session)
+  let reached = Reach::of(&session, &bare)
     .await
     .expect("the file names the receiver, as a deployment writes it");
 

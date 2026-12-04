@@ -21,6 +21,15 @@ use bmo_app_transport::Ground;
 use serde_json::Value;
 use tool_call::Session;
 
+/// The variables a call reads where its record names none: this process's environment as the tool runs, and
+/// whatever a caller hands in its place, so a test's answer does not turn on the shell it runs in.
+pub type Environment = dyn Fn(&str) -> Option<String> + Send + Sync;
+
+/// This process's own environment, the one a placed tool reads.
+pub fn process_environment(name: &str) -> Option<String> {
+  std::env::var(name).ok()
+}
+
 /// The job runner's marker: a run carrying it is the deployment's own hand and keeps the machine whole.
 const JOB_VARIABLE: &str = "BMO_TASK_LOCKED";
 
@@ -53,18 +62,19 @@ impl Reach {
   /// The reach of the call the record stands for: the machine whole for a hand acting for no account, for a
   /// run carrying the job runner's marker, and for the administrator's account; those folders of its own for
   /// every other account, read from the receiver once, for the turn's supervisor.
-  pub async fn of(session: &Session) -> Result<Self, String> {
-    if !names_account(session) || stands(session, JOB_VARIABLE) {
+  /// A variable the record does not name is read from `environment`.
+  pub async fn of(session: &Session, environment: &Environment) -> Result<Self, String> {
+    if !names_account(session) || stands(session, environment, JOB_VARIABLE) {
       return Ok(Self::Machine);
     }
 
-    let agent = variable(session, tool_call::AGENT_VARIABLE).ok_or_else(|| {
+    let agent = variable(session, environment, tool_call::AGENT_VARIABLE).ok_or_else(|| {
       format!(
         "{UNKNOWN}: the call acts for an account but names no supervisor's turn, so whose folders are its own \
          cannot be read"
       )
     })?;
-    let (address, token) = receiver(session).ok_or_else(|| {
+    let (address, token) = receiver(session, environment).ok_or_else(|| {
       format!(
         "{UNKNOWN}: the receiver is named nowhere this call reads, so whose folders are the caller's own cannot \
          be read; it stands in {RECEIVER_FILE} under the data root, or in {RECEIVER_ADDRESS} and {RECEIVER_TOKEN}"
@@ -94,8 +104,8 @@ impl Reach {
   /// Whether this call may work a folder at all, judged from its words alone and with nothing of the disk
   /// touched: a folder beyond the ground is refused before its name is carried to any unit, and a call whose
   /// ground cannot be read is refused rather than reaching the machine.
-  pub async fn judge(session: &Session, named: &str) -> Result<Self, String> {
-    let reach = Self::of(session).await?;
+  pub async fn judge(session: &Session, environment: &Environment, named: &str) -> Result<Self, String> {
+    let reach = Self::of(session, environment).await?;
 
     reach.reaches(named)?;
 
@@ -214,26 +224,26 @@ fn names_account(session: &Session) -> bool {
   session.owner_account.as_deref().is_some_and(|account| !account.trim().is_empty())
 }
 
-/// One variable of the call: the record's own variables name it first, then this process's environment.
-fn variable(session: &Session, name: &str) -> Option<String> {
+/// One variable of the call: the record's own variables name it first, then the environment.
+fn variable(session: &Session, environment: &Environment, name: &str) -> Option<String> {
   let held =
     |value: Option<String>| value.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
 
-  held(session.variables.get(name).cloned()).or_else(|| held(std::env::var(name).ok()))
+  held(session.variables.get(name).cloned()).or_else(|| held(environment(name)))
 }
 
 /// Whether a marker of the call's own stands.
-fn stands(session: &Session, name: &str) -> bool {
-  variable(session, name).is_some()
+fn stands(session: &Session, environment: &Environment, name: &str) -> bool {
+  variable(session, environment, name).is_some()
 }
 
 /// The receiver's boundary, as a placed tool finds it: the record's variables, then the environment, then
 /// this file under the call's data root. Each line's value is taken after its first `=` as it stands, since a
 /// token holds `#` and `$`.
-fn receiver(session: &Session) -> Option<(String, String)> {
+fn receiver(session: &Session, environment: &Environment) -> Option<(String, String)> {
   let kept = env_file(&session.data_root().join(RECEIVER_FILE));
   let named = |name: &str| {
-    variable(session, name)
+    variable(session, environment, name)
       .or_else(|| kept.get(name).cloned())
       .filter(|value| !value.trim().is_empty())
   };

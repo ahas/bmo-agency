@@ -12,7 +12,7 @@ use tool_call::{Answer, Asked, Control, Handed, Session, Turn};
 
 pub mod ground;
 
-use ground::{Reach, made_plainly};
+use ground::{Environment, Reach, made_plainly, process_environment};
 
 /// The entry the manifest declares.
 pub const NAMESPACE: &str = "bmo";
@@ -209,11 +209,12 @@ fn changed(lines: &[Value], folder: &Path) -> Vec<String> {
 
 /// One worker ask, answered with the run's words and the files it changed.
 pub async fn ask(session: &Session, input: AskInput) -> Answer {
-  ask_with(&Api::from_record(session), session, input).await
+  ask_with(&Api::from_record(session), &process_environment, session, input).await
 }
 
-/// The same ask against the server the caller names, for a test of the refusals and the round trip.
-pub async fn ask_with(api: &Api, session: &Session, input: AskInput) -> Answer {
+/// The same ask against the server the caller names, reading what the record does not name from `environment`
+/// rather than this process's own, for a test of the refusals and the round trip.
+pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, input: AskInput) -> Answer {
   if input.words.trim().is_empty() {
     return Answer::failure("words must not be empty");
   }
@@ -242,7 +243,7 @@ pub async fn ask_with(api: &Api, session: &Session, input: AskInput) -> Answer {
   // beyond that ground it is refused in the one sentence, and a ground no unit can answer closes the ask rather
   // than letting the run work anywhere (docs/account-isolation.md, 「A hosted entry's path」).
   let reach = match named.as_deref() {
-    Some(folder) => match Reach::judge(session, folder).await {
+    Some(folder) => match Reach::judge(session, environment, folder).await {
       Ok(reach) => Some(reach),
       Err(why) => return Answer::failure(why),
     },
