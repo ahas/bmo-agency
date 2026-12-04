@@ -377,6 +377,14 @@ pub trait Provider: Sync {
     None
   }
 
+  /// Whether a run of it thinks, given the thinking switch its road names, the effort word the run goes out
+  /// with and the model's own default where one is known (docs/provider-order.md, 「Effort and thinking」): the
+  /// switch where the road names one, and otherwise what the effort says, which a provider whose words say it
+  /// of a run answers for itself.
+  fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
+    switch.unwrap_or_else(|| level_thinks(effort, held))
+  }
+
   /// The files and folders its program keeps of one session it ran in `cwd` on `model`, wherever they
   /// would stand, whether or not they do; none for a provider whose program keeps nothing of a
   /// session on this machine (docs/supervisors.md, 「A session in each room」). `logins` are the
@@ -427,6 +435,13 @@ pub trait Provider: Sync {
 /// providers, the default provider order.
 pub const ARCHIVE_PROVIDERS: [&str; 6] =
   ["claude-code", "codex", "openrouter", "registered", "deepseek", "anthropic"];
+
+/// Whether a run thinks by its effort alone, where nothing names a switch and the effort's word says nothing of
+/// thinking: a run that names an effort thinks at that depth, and one that names none takes the model's own, else
+/// the line's own, which thinks.
+pub fn level_thinks(effort: &str, held: Option<bool>) -> bool {
+  if effort.is_empty() { held.unwrap_or(true) } else { true }
+}
 
 /// The providers this build carries, in the order a screen offers them, Claude Code first as the
 /// program a line's own code spawns on.

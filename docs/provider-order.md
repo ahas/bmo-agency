@@ -256,8 +256,12 @@ person's run goes out inside its road is `docs/supply.md`.
 - **The levels are one scale:** `low`, `medium`, `high`, `xhigh` and `max`. A road names a level once, and
   the provider turns it into its own word.
 - **Each provider answers for itself,** declared beside its harness, never in a table of providers: which
-  levels a run of one model takes, whether the thinking switch reaches its runs, and the effort word a run
-  goes out with.
+  levels a run of one model takes, whether the thinking switch reaches its runs, the effort word a run
+  goes out with, and whether a run thinks where its road names no switch. That last is read off the road's
+  effort word where the provider's own words say it — DeepSeek's, Codex's and OpenRouter's `none` is a run that
+  does not think, and a registered model's `thinking` and `no-thinking` say it outright — and otherwise a run
+  that names an effort thinks at that depth, and one that names none takes the model's own, else the line's
+  own. No line or runner reads a provider's word for itself.
 
   | Provider | Levels | Thinking off | Thinking on |
   |---|---|---|---|

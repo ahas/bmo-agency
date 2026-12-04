@@ -13,6 +13,10 @@ use crate::{Machine, Provider, Reason};
 
 pub struct Registered;
 
+/// A registration's effort words: whether it thinks, and whether it does not.
+const THINKING: &str = "thinking";
+const NO_THINKING: &str = "no-thinking";
+
 impl Registered {
   /// Where the gateway's key file stands.
   pub fn key_file(machine: &Machine) -> PathBuf {
@@ -105,8 +109,8 @@ impl Provider for Registered {
 
     match thinking {
       None => mapped.map(str::to_owned),
-      Some(true) => Some("thinking".to_owned()),
-      Some(false) => Some("no-thinking".to_owned()),
+      Some(true) => Some(THINKING.to_owned()),
+      Some(false) => Some(NO_THINKING.to_owned()),
     }
   }
 
@@ -114,10 +118,19 @@ impl Provider for Registered {
   // for none (docs/own-llm.md, 「How requests go」).
   fn claude_effort(&self, word: &str) -> Option<&'static str> {
     match word {
-      "thinking" => Some("medium"),
-      "no-thinking" => Some("low"),
+      THINKING => Some("medium"),
+      NO_THINKING => Some("low"),
       _ => None,
     }
+  }
+
+  // A registration's words say outright whether it thinks; a run naming neither keeps the registration's own.
+  fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
+    switch.unwrap_or(match effort {
+      THINKING => true,
+      NO_THINKING => false,
+      _ => held.unwrap_or(true),
+    })
   }
 
   // A run on a registration that carries tools is Claude Code on the gateway, whose events name its session as

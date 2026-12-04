@@ -208,11 +208,13 @@ pub async fn gateway_command(
 ) -> Result<(agent_host::place::ResidentCommand, String), Refusal> {
   let trees = Trees::of(ground);
   let home = held.home.clone();
-  let thinking = on.thinking.unwrap_or(match on.effort {
-    "thinking" => true,
-    "no-thinking" => false,
-    _ => held.thinking,
-  });
+  // Whether the run thinks is the answer of the provider it goes out on — a member's road, else the registry's —
+  // which reads its own words (docs/provider-order.md, 「Effort and thinking」).
+  let provider: &dyn Provider = match held.road.and_then(harness_providers::provider) {
+    Some(member) => member,
+    None => &Registered,
+  };
+  let thinking = provider.run_thinks(on.thinking, on.effort, Some(held.thinking));
 
   std::fs::create_dir_all(&home).map_err(|why| fault(format!("{}: {why}", home.display())))?;
   ready_config(config_file(&home), Some(on.cwd.to_owned())).await;

@@ -17,6 +17,9 @@ use crate::{Machine, Offered, OfferedModel, Offering, PlaceCache, Provider, Read
 
 pub struct Codex;
 
+/// The reasoning effort of a Codex run that does not think.
+const NO_THINKING: &str = "none";
+
 impl Provider for Codex {
   fn name(&self) -> &'static str {
     "codex"
@@ -66,7 +69,7 @@ impl Provider for Codex {
             "id": one.member.name,
             "name": one.member.label.clone().unwrap_or_else(|| one.member.name.clone()),
             "contextLength": one.context_tokens,
-            "defaultReasoningEffort": if one.thinking { "medium" } else { "none" },
+            "defaultReasoningEffort": if one.thinking { "medium" } else { NO_THINKING },
             "supportedReasoningEfforts": &CODEX.declared.effort.words,
           })
         })
@@ -106,6 +109,12 @@ impl Provider for Codex {
 
   fn claude_effort(&self, word: &str) -> Option<&'static str> {
     CODEX.claude.as_ref().and_then(|claude| claude.word(word))
+  }
+
+  // `none` is the reasoning effort of a Codex run that does not think, as its catalogue gives a model that thinks
+  // by no default.
+  fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
+    switch.unwrap_or_else(|| effort != NO_THINKING && crate::level_thinks(effort, held))
   }
 
   fn session_records(

@@ -301,8 +301,10 @@ pub async fn compose(
   let effort = effort_of(ground, machine, turn.provider, turn.model, mapped, Some(&reasoning))
     .await?
     .unwrap_or_default();
-  // A road that names no thinking thinks unless its effort is none, as every supervisor's step does.
-  let thinking = reasoning.thinking.unwrap_or(effort != "none");
+  // Whether the turn thinks is its provider's answer, which reads its own words (docs/provider-order.md, 「Effort
+  // and thinking」).
+  let thinking = harness_providers::provider(turn.provider)
+    .is_none_or(|provider| provider.run_thinks(reasoning.thinking, &effort, None));
   let system = system_prompt_file(&trees, &format!("supervisor-{}", turn.agent), turn.system)?;
   let roots = supervisor_prompt::Roots {
     assets: trees.code.clone(),

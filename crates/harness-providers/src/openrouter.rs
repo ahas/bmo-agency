@@ -16,6 +16,9 @@ use crate::{Machine, Offered, OfferedModel, Offering, PlaceCache, Provider, Read
 
 pub struct OpenRouter;
 
+/// OpenRouter's reasoning effort for a run that does not reason.
+const NO_THINKING: &str = "none";
+
 /// The end of a model id OpenRouter serves at no cost.
 const FREE_SUFFIX: &str = ":free";
 
@@ -152,6 +155,11 @@ impl Provider for OpenRouter {
 
   fn claude_effort(&self, word: &str) -> Option<&'static str> {
     OPENROUTER.claude.as_ref().and_then(|claude| claude.word(word))
+  }
+
+  // `none` is OpenRouter's reasoning effort for a run that does not reason.
+  fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
+    switch.unwrap_or_else(|| effort != NO_THINKING && crate::level_thinks(effort, held))
   }
 
   fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {

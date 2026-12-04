@@ -15,6 +15,9 @@ use crate::{Machine, Offered, OfferedModel, Offering, PlaceCache, Provider, Read
 
 pub struct DeepSeek;
 
+/// DeepSeek's own effort word for a run that does not think.
+const NO_THINKING: &str = "none";
+
 impl DeepSeek {
   /// Where the road's key file stands, for the balance's reading.
   pub fn key_file(machine: &Machine) -> PathBuf {
@@ -155,7 +158,7 @@ impl Provider for DeepSeek {
     levels: &[String],
   ) -> Option<String> {
     if thinking == Some(false) {
-      return Some("none".to_owned());
+      return Some(NO_THINKING.to_owned());
     }
 
     match level {
@@ -166,6 +169,11 @@ impl Provider for DeepSeek {
 
   fn claude_effort(&self, word: &str) -> Option<&'static str> {
     DEEPSEEK.claude.as_ref().and_then(|claude| claude.word(word))
+  }
+
+  // `none` is DeepSeek's own word for a run that does not think; any other word takes the model's own.
+  fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
+    switch.unwrap_or_else(|| effort != NO_THINKING && crate::level_thinks(effort, held))
   }
 
   fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {

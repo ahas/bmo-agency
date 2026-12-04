@@ -50,9 +50,11 @@ pub async fn step_of(
 
   if provider != registry::PROVIDER {
     let held = held_thinking(ground, machine, provider, &mapping.model).await?;
-    let thinking = mapping
-      .thinks()
-      .unwrap_or_else(|| if effort.is_empty() { held.unwrap_or(true) } else { effort != "none" });
+    let found = harness_providers::provider(provider)
+      .ok_or_else(|| format!("{provider} is no provider of this build"))?;
+    // Whether the step thinks is its provider's answer, which reads its own words (docs/provider-order.md,
+    // 「Effort and thinking」).
+    let thinking = found.run_thinks(mapping.thinks(), &effort, held);
 
     return Ok(Step {
       provider: provider.to_owned(),

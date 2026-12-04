@@ -8,4 +8,5 @@ mod deepseek;
 mod openrouter;
 mod providers;
 mod registered;
+mod thinking;
 mod toolbook;
