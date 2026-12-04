@@ -24,6 +24,11 @@ turn_stage = "chat"
 # The note a session hands over with is no note where it says only this.
 no_note = "none"
 
+# How long a room's own program stands with no turn before it is let go, its session kept for the next turn
+# (docs/supervisors.md, 「A room with a program of its own」): about a Claude Code program's memory and a seat
+# on the model server weighed against the second it takes to stand it again.
+own_room_idle_seconds = 1800
+
 # Where a turn is cut short (「A turn that goes nowhere」, 「A turn's time bound」): repetition first, the cap on
 # its calls after it, and its time bound, which holds on every supervisor's turn whatever its provider declares.
 [limits]

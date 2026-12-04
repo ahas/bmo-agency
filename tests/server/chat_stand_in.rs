@@ -61,6 +61,7 @@ fn chat_run(home: &std::path::Path) -> ChatRun {
   ChatRun {
     line: "chat",
     agent: "chat-agent".into(),
+    place: "chat-agent".into(),
     model: "claude-model".into(),
     effort: "high".into(),
     advisor: None,

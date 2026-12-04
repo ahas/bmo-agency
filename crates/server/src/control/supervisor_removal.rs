@@ -49,6 +49,9 @@ pub(super) struct Left {
   pub(super) db: DatabaseConnection,
   data_root: PathBuf,
   home: Option<Home>,
+  /// The keys and workspaces of the places its rooms' own programs stand in (docs/supervisors.md, 「A room with a
+  /// program of its own」).
+  own: Vec<(String, Option<Home>)>,
   roots: Roots,
   brain: Arc<dyn Brain>,
 }
@@ -59,6 +62,15 @@ impl Left {
       db: call.store().clone(),
       data_root: call.data_root(),
       home: call.places().and_then(|places| places.ground.home_of(agent, agent)),
+      own: crate::supervisor_turn::own_rooms::places_of(&call.data_root(), agent)
+        .into_iter()
+        .skip(1)
+        .map(|key| {
+          let home = call.places().and_then(|places| places.ground.home_of(&key, &key));
+
+          (key, home)
+        })
+        .collect(),
       roots: roots(call),
       brain: call.ground().peers.brain.clone(),
     }
@@ -95,6 +107,24 @@ impl Left {
 
     for path in host.into_iter().chain([crate::places::locks::agent_lock_path(&self.data_root, agent)]) {
       removed(&path, &mut left);
+    }
+
+    for (key, home) in &self.own {
+      Place::of(&self.data_root, key).release_now().await;
+
+      if let Some(home) = home
+        && let Err(fault) = home.close().await
+      {
+        left.push(format!("the workspace of {key}: {}", fault.message));
+      }
+
+      removed(&Place::of(&self.data_root, key).path, &mut left);
+
+      let host = agent_host::layout::Layout::new(&self.data_root).agent_files(key);
+
+      for path in host.into_iter().chain([crate::places::locks::agent_lock_path(&self.data_root, key)]) {
+        removed(&path, &mut left);
+      }
     }
 
     if forget_brain && let Err(fault) = self.brain.forget(agent).await {

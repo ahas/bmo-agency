@@ -47,6 +47,7 @@ use tokio::task::JoinHandle;
 use crate::costs::{Cost, Records};
 use crate::door::{Door, Seat};
 use crate::lines::{Line, Lines, Pass};
+use crate::seat_waits::SeatWaits;
 use crate::streams::{SESSION_HEADER, Streams};
 use crate::supply::{Payer, Supply};
 use crate::table::Owner;
@@ -105,6 +106,8 @@ pub struct Front {
   stall: Duration,
   /// The block each program session's streamed answer is writing.
   streams: Streams,
+  /// What each program session's request waits on in its registration's line.
+  seat_waits: SeatWaits,
   /// The call keys, the personal supply and the reservations, as the store last read.
   supply: Supply,
   /// Where each request's cost is written down.
@@ -347,6 +350,7 @@ impl Front {
       lines: Arc::new(Lines::default()),
       stall,
       streams: Streams::default(),
+      seat_waits: SeatWaits::default(),
       supply,
       records,
       on_status: Box::new(on_status),
@@ -608,7 +612,28 @@ impl Front {
       // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
       // holds both places until its answer ends.
       let pass = match model.as_deref() {
-        Some(named) if carding => self.lines.enter(named).await,
+        Some(named) if carding => {
+          let entered = self.lines.enter(named);
+
+          tokio::pin!(entered);
+
+          // A request that does not get its place at once is marked waiting under its session while it waits,
+          // so the turn behind it can say it waits on the server's concurrency.
+          match futures_util::FutureExt::now_or_never(&mut entered) {
+            Some(pass) => pass,
+            None => {
+              let since = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as i64);
+              let _mark = session
+                .as_deref()
+                .filter(|session| !session.is_empty())
+                .map(|session| self.seat_waits.mark(session, named, since));
+
+              entered.await
+            }
+          }
+        }
         _ => None,
       };
       let door = self.door.as_ref().filter(|_| carding && self.stands());
@@ -912,6 +937,22 @@ async fn open_block(
   }
 }
 
+/// What a program session's request waits on in its registration's line, behind the key; 404 where none waits.
+async fn waiting(
+  State(front): State<Arc<Front>>,
+  axum::extract::Path(session): axum::extract::Path<String>,
+  headers: HeaderMap,
+) -> Response {
+  if !carries_key(&headers, &front.key) {
+    return refused();
+  }
+
+  match front.seat_waits.waiting(&session) {
+    Some(waiting) => axum::Json(waiting).into_response(),
+    None => StatusCode::NOT_FOUND.into_response(),
+  }
+}
+
 /// One request's cost, as the child's costs hook hands it, written down; only the gateway's own key is taken,
 /// so no caller writes a record.
 async fn cost(State(front): State<Arc<Front>>, headers: HeaderMap, body: Bytes) -> Response {
@@ -933,6 +974,7 @@ async fn cost(State(front): State<Arc<Front>>, headers: HeaderMap, body: Bytes) 
 pub fn router(front: Arc<Front>) -> Router {
   Router::new()
     .route("/gateway/streams/{session}", axum::routing::get(open_block))
+    .route("/gateway/waits/{session}", axum::routing::get(waiting))
     .route("/gateway/costs", axum::routing::post(cost))
     .fallback(
       |State(front): State<Arc<Front>>, request: Request| async move { front.handle(request).await },

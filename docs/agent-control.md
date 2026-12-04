@@ -63,7 +63,9 @@ The owner's words:
 > Stand every agent provider up interactively. A request with no tools to a registered model can't be, so leave it as the exception. It is abstracted anyway, so it is the same interface.
 
 - **Every supervisor has one pane that stays.** It is the head pane of the supervisor's standing
-  workspace (「What goes where」). It does not come and go with the work, and the workspace holds
+  workspace (「What goes where」). A room that keeps a program of its own adds a workspace and a head pane of
+  its own while that program stands, keyed by that room's place (`docs/supervisors.md`, 「A room with a
+  program of its own」). It does not come and go with the work, and the workspace holds
   nothing else of the supervisor's: no shell tab, no drawn status beside it, no pane opened for one turn.
 - **Every run of a role has a pane of its own,** opened for the run in a workspace of its own and closed
   with it (`docs/agents.md`, 「A run in a pane of its own」). Nothing of a role stands between its runs —
@@ -276,10 +278,12 @@ The owner's words:
   (`docs/agents.md`, 「No print mode」).
 - **A supervisor is resident when its current provider declares an interactive surface and its line
   keeps a session.** That is every supervisor (`docs/supervisors.md`, 「One runner」) and
-  nothing else. Its turns follow one another on one program: the rounds of a supervisor of the `agent`
+  nothing else. Its turns follow one another on its main program: the rounds of a supervisor of the `agent`
   scope come off one common queue, and the turns of one of the `room` scope in its rooms take the
-  supervisor's own lock in turn.
-  - A supervisor of the `room` scope keeps a session in each room it answers, and its one program goes on in the session of
+  main program's lock in turn. A room that keeps a program of its own stands that program in a place of its
+  own beside the main one, and its turns follow one another there alone (`docs/supervisors.md`, 「A room with a
+  program of its own」).
+  - A supervisor of the `room` scope keeps a session in each room it answers, and its main program goes on in the session of
     the room its turn is for: a turn for another room changes the command, which starts the program
     again on that room's session in the same pane (「The interactive surface a provider declares」).
 - **Every run of a role stands apart:** a job's turn, a worker ask, a co-work branch, a search, a browse,
@@ -309,7 +313,7 @@ The owner's words:
   the bot's waits on another run's pane; two runs that are let into one folder a caller named — a
   scratch folder, which no checkout lock covers — are two programs working there side by side.
 - **A supervisor's program is guarded by its own turn order** (「Which agents are resident」): one turn at
-  a time per supervisor, its keepalive and its fold skipping a round while a turn is at work in it.
+  a time per program of the supervisor's, its keepalive and its fold skipping a round while a turn is at work in it.
 - **A run reads working while its program carries its turn,** and a repository's checkout reads free only
   once no run holds its lock. The queue reads that state, so a second launch is never written into a
   checkout a run already holds.
@@ -318,7 +322,8 @@ The owner's words:
 
 - **A supervisor and a repository's checkout are two name spaces** (`docs/agents.md`, 「Two axes」), so
   what a place keeps under a name is kept under its key, which tells the two apart. A supervisor's key is its
-  name. A checkout's is its name behind the checkout mark, `checkout_`, which no supervisor's name can hold and
+  name, and the key of a program a room keeps of its own is `own-<room>_<supervisor>`, which no supervisor's name
+  can be, since none holds an underscore, and no checkout's key, which begins with its own mark. A checkout's is its name behind the checkout mark, `checkout_`, which no supervisor's name can hold and
   which keeps the key a plain name a folder takes as it is.
 - **The key stands wherever a place is keyed:** its workspace's agent token and its head's mark and
   argument, its place's folder under the data root, its agent lock, the folder the files said with words are

@@ -794,6 +794,13 @@ never the model's name.
     path names, as `index`, `kind` and `bytes`, or 404 where none is open. The path stands under
     `/gateway/`, which no route of the child's takes.
   - The count rides on the bytes going back: nothing is held back for it and nothing is written down.
+- **A request waiting for its place in line is marked under its session.** A model request that does not
+  get its place in its registration's line at once, since the registration already runs as many requests
+  as it serves, is held for the session its request names, with the registration and the moment it began
+  to wait, until it is let in or its caller goes.
+  - `GET /gateway/waits/{session}` behind the gateway's key answers that wait as `model` and `since`, or 404
+    where the session's request waits on nothing. A supervisor's turn reads it to say it waits for
+    `server-concurrency` (`docs/api.md`, 「sessions」).
 - **What holds for every entry:**
   - An OpenAI-compatible backend is asked at its chat completions path; left to itself the gateway asks
     the Responses API, which an engine's front may answer with a 404.

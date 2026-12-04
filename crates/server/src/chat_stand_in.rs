@@ -389,7 +389,7 @@ async fn deliver(
 
   match run_turn(
     ground,
-    &run.agent,
+    &run.place,
     run.line,
     &step.provider,
     &composed,

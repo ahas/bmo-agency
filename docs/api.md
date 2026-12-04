@@ -754,9 +754,12 @@ a choice among options, which that shape cannot answer; no run on the worker lin
 job asks its supervisor through the job service's question, which the supervisor settles or puts to the owner
 (`docs/launch-lines.md`, 「Worker line」).
 
-A job's run is a role's run at its checkout. A session is started at one scope — `agent` or `room` for a
-supervisor, `role` for a role's run, or `conversation` — and the scope says what is kept. Its id names its
-owner and the scope: the supervisor's name alone for its session, `<supervisor>@<room>` for a room's, and a
+A job's run is a role's run at its checkout. A session is started at one scope — `agent`, `room` or `own-room`
+for a supervisor, `role` for a role's run, or `conversation` — and the scope says what is kept. `own-room` names
+a room, `roomId`, whose turns stand on a program of their own beside the supervisor's other rooms, in the shape
+of the supervisor's own scope (`docs/supervisors.md`, 「A room with a program of its own」). Its id names its
+owner and the scope: the supervisor's name alone for its session, `<supervisor>@<room>` for a room's,
+`<supervisor>@own-<room>` for a room with a program of its own, and a
 number the service gives it for a role's run (`<role>@run:<n>`) and a conversation
 (`<supervisor>@conversation:<n>`), so every start of one of those is a session of its own; a number whose
 role's session's place the process before left standing for a turn picked up across a restart is passed over.
@@ -1032,8 +1035,11 @@ the turn waits before its program is put to work it names the wait, typed: `for`
 past its notice without taking the turn, or whose node's far end could not listen on a port the program reaches
 home through (`docs/work-nodes.md`, 「When a node drops」), or `node-link`, a person's node whose link is not
 heard, on which a turn of its account waits before it starts (`docs/person-nodes.md`, 「Which node is a
-person's」) —, `service`, the card
-service or the node, `reason`, why it waits as it stands now — the master's reason, the master unreached, the
+person's」), or `server-concurrency`, a seat on the model server, whose registration already runs as many
+requests at once as it serves, so the gateway holds the turn's request in its line until one ends
+(`docs/own-llm.md`, 「The gateway」); this one is shown while the program is already at work, looked at on the
+engine wait's clock and let go once the request is let in —, `service`, the card
+service, the node or the registration, `reason`, why it waits as it stands now — the master's reason, the master unreached, the
 gateway taking the granted card's entry into its table, or the program on the node not yet taking the turn, or the port its far end could not listen on, or the node's link not heard —,
 and `since`, the moment in epoch milliseconds the wait began. A `node-program` wait the bound overtakes ends
 the turn `unsubmitted`, its `reason` saying how long the program stood on which node, or which port its far end
@@ -3520,8 +3526,9 @@ was launched in, under the sort `background` (`docs/agent-control.md`, 「Backgr
 apart」); after a
 chat program's first turn, that same route is handed one fact for each of the session's servers its
 program did not attach (`docs/agent-control.md`, 「dsh's providers: OpenRouter and DeepSeek」); and before a supervisor's turn opens a fresh
-session in place of one it had, the receiver's `POST /handoffs/{agentName}` is asked for the old session's
-handoff, with `reason` and `room` where the turn names one, while agency still names the session, and
+session in place of one it had, the receiver's `POST /handoffs/{sessionId}` is asked for the old session's
+handoff — the supervisor's name for its one session across rooms, `<supervisor>@own-<room>` for the session of
+a room with a program of its own — with `reason` and `room` where the turn names one, while agency still names the session, and
 waited on (`docs/sessions.md`, 「A restart hands the session over」); and every minute the job service's `GET /queues`, `GET /items` with `state`
 `open`, `GET /items` with `state` `draft` and `GET /items` with `state` `held` are read, and its events as a page, `GET /events` with `Accept:
 application/json` past the cursor agency keeps, narrowed to `item.created`, `item.changed`, `note.created`,

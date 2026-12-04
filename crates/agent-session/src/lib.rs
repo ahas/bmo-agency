@@ -36,6 +36,10 @@ pub enum Scope {
   Agent,
   /// One session for each room, named by the room's id.
   Room(String),
+  /// The session of a room whose turns stand on a program of their own beside the agent's other rooms, named
+  /// by the room's id; it keeps the shape of the agent's own scope (docs/supervisors.md, 「A room with a program
+  /// of its own」).
+  OwnRoom(String),
   /// A worker's session, kept for the work it is given.
   Worker,
   /// A session apart: a co-work branch's or a runner line's, ended by its caller; a branch's turn opens a
@@ -637,6 +641,9 @@ pub enum WaitKind {
   NodeProgram,
   /// A person's node whose link is not heard, which a turn of its account waits on before it starts.
   NodeLink,
+  /// A seat on the model server, whose registration already runs as many requests at once as it serves: the
+  /// gateway holds the turn's request in its line until one ends.
+  ServerConcurrency,
 }
 
 /// The context a session's last request carried against the window of the registration it stands on.

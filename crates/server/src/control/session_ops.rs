@@ -270,6 +270,7 @@ pub fn scope_value(scope: &Scope) -> Value {
   match scope {
     Scope::Agent => json!({ "kind": "agent" }),
     Scope::Room(room) => json!({ "kind": "room", "room": room }),
+    Scope::OwnRoom(room) => json!({ "kind": "own-room", "room": room }),
     Scope::Worker => json!({ "kind": "worker" }),
     Scope::Apart(apart) => json!({
       "kind": "role",
@@ -340,6 +341,11 @@ pub fn scope_read(body: &Value) -> Result<Scope, Refused> {
       Some(Value::Number(room)) => Ok(Scope::Room(room.to_string())),
       _ => Err(bad("a room's scope names its room")),
     },
+    Some("own-room") => match scope.get("room") {
+      Some(Value::String(room)) if !room.is_empty() => Ok(Scope::OwnRoom(room.clone())),
+      Some(Value::Number(room)) => Ok(Scope::OwnRoom(room.to_string())),
+      _ => Err(bad("a room's scope names its room")),
+    },
     Some("role" | "apart") => {
       let named = |field: &str| text(scope, field).map(|value| value.trim().to_owned());
       let todo = match scope.get("todo") {
@@ -375,7 +381,7 @@ pub fn scope_read(body: &Value) -> Result<Scope, Refused> {
         cwd: scope.get("cwd").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_owned(),
       }))
     }
-    _ => Err(bad("scope.kind is agent, room, role or conversation")),
+    _ => Err(bad("scope.kind is agent, room, own-room, role or conversation")),
   }
 }
 
@@ -388,6 +394,7 @@ fn scope_word(scope: &Scope) -> &'static str {
   match scope {
     Scope::Agent => "agent",
     Scope::Room(_) => "room",
+    Scope::OwnRoom(_) => "own-room",
     Scope::Worker => "worker",
     Scope::Apart(_) => "role",
     Scope::Conversation(_) => "conversation",
@@ -396,7 +403,7 @@ fn scope_word(scope: &Scope) -> &'static str {
 
 fn room_id(scope: &Scope) -> Option<i64> {
   match scope {
-    Scope::Room(room) => room.parse().ok(),
+    Scope::Room(room) | Scope::OwnRoom(room) => room.parse().ok(),
     _ => None,
   }
 }
@@ -414,6 +421,13 @@ pub fn scope_asked(body: &Value) -> Result<Scope, Refused> {
           .and_then(super::whole)
           .ok_or_else(|| bad("a room's scope names its roomId"))?;
         Ok(Scope::Room(room.to_string()))
+      }
+      "own-room" => {
+        let room = body
+          .get("roomId")
+          .and_then(super::whole)
+          .ok_or_else(|| bad("a room's scope names its roomId"))?;
+        Ok(Scope::OwnRoom(room.to_string()))
       }
       "apart" | "role" => {
         let options = body.get("options").cloned().unwrap_or(Value::Null);
@@ -453,7 +467,7 @@ pub fn scope_asked(body: &Value) -> Result<Scope, Refused> {
           cwd: field("cwd").map(str::to_owned).unwrap_or_default(),
         }))
       }
-      other => Err(bad(format!("scope is agent, room, role or conversation, not {other}"))),
+      other => Err(bad(format!("scope is agent, room, own-room, role or conversation, not {other}"))),
     };
   }
 

@@ -172,6 +172,7 @@ mod job_stall;
 mod job_waits;
 mod job_wake;
 mod outbox;
+mod own_rooms;
 mod job_run {
   mod claude {
     mod failure;

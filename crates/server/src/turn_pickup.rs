@@ -217,6 +217,11 @@ pub enum Standing {
 pub fn place_name_of(data: &std::path::Path, turn: &InFlight) -> String {
   let session = SessionId(turn.session.clone());
 
+  // A room's own program stands in the room's place, which its session's id names.
+  if let (agent, agent_session::Scope::OwnRoom(room)) = crate::herdr_backend::scope_of(&session) {
+    return crate::supervisor_turn::own_rooms::place_key(&agent, &room);
+  }
+
   if !crate::herdr_backend::is_apart(&session) {
     return turn.agent.clone();
   }

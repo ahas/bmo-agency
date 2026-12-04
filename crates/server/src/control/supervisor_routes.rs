@@ -1020,7 +1020,12 @@ impl Route for SupervisorDelete {
       return Err(Refused::new(StatusCode::CONFLICT, seeded).with_code("seeded"));
     }
 
-    if !force && held(&agent_lock_path(&call.data_root(), &name)) {
+    let data_root = call.data_root();
+    let running = crate::supervisor_turn::own_rooms::places_of(&data_root, &name)
+      .iter()
+      .any(|key| held(&agent_lock_path(&data_root, key)));
+
+    if !force && running {
       let running = fill_marks(&words.running, &[("label", &label)]);
 
       return Err(Refused::new(StatusCode::CONFLICT, running).with_code("running"));

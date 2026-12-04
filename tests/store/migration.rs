@@ -9,10 +9,10 @@ use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, AGENT_DECLARATIONS, AGENT_FALLBACKS, AGENT_KIND, AGENT_LABEL, AGENT_LABELS,
   AGENT_NAMED_ONLY, BASELINE, BEFORE, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES, CUSTOM_PROVIDERS,
   DECLARATION_EDITABLE, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_ORDERED_BY,
-  JOB_STANDING_ROAD, JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_TABLES, OWNERSHIP,
-  POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST, REVIEW_WAITS,
-  ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS,
-  SUPERVISOR_NAME_TAG, SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
+  JOB_STANDING_ROAD, JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES,
+  OWNERSHIP, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST,
+  REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -61,6 +61,7 @@ const JOB_ORDERED_BY_SQL: &str = include_str!("../../crates/store/src/migration/
 const RUN_STAGE_SQL: &str = include_str!("../../crates/store/src/migration/run_stage.sql");
 const JOB_HELD_KIND_SQL: &str = include_str!("../../crates/store/src/migration/job_held_kind.sql");
 const JOB_STANDING_ROAD_SQL: &str = include_str!("../../crates/store/src/migration/job_standing_road.sql");
+const OWN_ROOMS_SQL: &str = include_str!("../../crates/store/src/migration/own_rooms.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -158,7 +159,10 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   let settings = columns("supervisor_settings").await;
   assert_eq!(settings[settings.len() - 3..], ["saved_settings", "brain_on", "tools_allowed"]);
   let room_sessions = columns("room_sessions").await;
-  assert_eq!(room_sessions[room_sessions.len() - 3..], ["rowid", "spent_calls", "spent_ms"]);
+  assert_eq!(
+    room_sessions[room_sessions.len() - 4..],
+    ["rowid", "spent_calls", "spent_ms", "own_program"]
+  );
   // The ledger row of a job turn keeps the stage of the item's work order it works, counted from 1;
   // a run working no stage names none (docs/run-records.md, 「The run ledger」).
   let runs = columns("runs").await;
@@ -301,6 +305,7 @@ fn every_run() -> Vec<String> {
       RUN_STAGE.to_owned(),
       JOB_HELD_KIND.to_owned(),
       JOB_STANDING_ROAD.to_owned(),
+      OWN_ROOMS.to_owned(),
     ])
     .collect()
 }
@@ -373,6 +378,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(RUN_STAGE_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_HELD_KIND_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_STANDING_ROAD_SQL).await.unwrap();
+  laid.db().execute_unprepared(OWN_ROOMS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

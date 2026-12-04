@@ -43,6 +43,7 @@ mod m20271206_000002_job_ordered_by;
 mod m20271207_000001_run_stage;
 mod m20271207_000002_job_held_kind;
 mod m20271208_000001_job_standing_road;
+mod m20271208_000002_own_rooms;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -164,9 +165,13 @@ pub const JOB_HELD_KIND: &str = m20271207_000002_job_held_kind::NAME;
 /// The migration that keeps, on a job, the road of its agent it moved onto, its account with it.
 pub const JOB_STANDING_ROAD: &str = m20271208_000001_job_standing_road::NAME;
 
+/// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
+/// of the agent scope holds in such a room.
+pub const OWN_ROOMS: &str = m20271208_000002_own_rooms::NAME;
+
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 74] = [
+pub const OWN_TABLES: [&str; 75] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -218,6 +223,7 @@ pub const OWN_TABLES: [&str; 74] = [
   "clock_asks",
   "room_sessions",
   "room_session_turns",
+  "own_room_sessions",
   "supervisor_settings",
   "supervisor_accounts",
   "supervisor_sleep",
@@ -403,6 +409,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271207_000001_run_stage::Migration),
       Box::new(m20271207_000002_job_held_kind::Migration),
       Box::new(m20271208_000001_job_standing_road::Migration),
+      Box::new(m20271208_000002_own_rooms::Migration),
     ]
   }
 

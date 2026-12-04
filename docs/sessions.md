@@ -228,7 +228,7 @@ statements below about either are kept for a rollback to the road a deployment l
   what the next one needs before anything replaces it. A room's own session whose documents moved, whose
   window filled, whose road moved or whose reset was asked writes it in one more turn agency runs on it
   (`docs/supervisors.md`, 「Its limit」, 「A session in each room」).
-  The one session across rooms is asked through the receiver's `POST /handoffs/{agentName}`, and the ask
+  The one session across rooms is asked through the receiver's `POST /handoffs/{sessionId}`, and the ask
   is waited on:
   - **what counts as replacing a session:** a session the turn does not resume — its prompt documents
     moved, the owner asked a reset, its provider, model, effort or login moved — and a session the agent
@@ -277,7 +277,7 @@ statements below about either are kept for a rollback to the road a deployment l
   - the ask above tells it for the one session across rooms, whether or not a program still stood to be
     asked;
   - where a session the agent had is gone and its program no longer stands, so nothing is asked, agency
-    tells the receiver all the same: `POST /handoffs/{agentName}` with `ask` false asks no session and only
+    tells the receiver all the same: `POST /handoffs/{sessionId}` with `ask` false asks no session and only
     writes the line, with the cause `other`;
   - a room's own session, whose handover agency makes itself, is told the same way once its new generation
     opens — with its note, without one, or clean — with `room`, the cause its handover was owed for
@@ -692,7 +692,7 @@ statements below about either are kept for a rollback to the road a deployment l
   wrote as it closed. A room's own session whose prompt moved, whose window filled, whose road moved or
   whose reset was asked writes that note in one more turn agency asks of it before the new generation
   opens. The one session across rooms is
-  asked through the receiver's `POST /handoffs/{agentName}`, while agency still names the session and
+  asked through the receiver's `POST /handoffs/{sessionId}`, while agency still names the session and
   the standing program can answer; the receiver asks that session for its file, and the next session's
   first turn opens on the receiver's note (`docs/supervisors.md`, 「Its limit」; the receiver's
   `docs/unified-bmo.md`, 「Replacing the session」). A room's session opened because the session it had is

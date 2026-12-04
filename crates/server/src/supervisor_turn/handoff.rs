@@ -234,11 +234,23 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
       return false;
     }
   };
+  // The handoff goes into the program the room's turns go into: the main one, or the room's own.
+  let place = match super::own_rooms::room_place(&db, &supervisor.name, chat_id).await {
+    Ok(place) => place,
+    Err(why) => {
+      eprintln!(
+        "supervisor {} in chat {chat_id}: where its program stands: {}",
+        supervisor.name, why.detail
+      );
+      supervisor.name.clone()
+    }
+  };
   let composed = compose(
     ground,
     &machine,
     &SupervisorTurn {
       agent: &supervisor.name,
+      place: &place,
       chat_id,
       provider: due.provider.name(),
       model: &model,
@@ -308,7 +320,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
   let _going = going(&ground.events, &supervisor.name, &run_name, chat_id);
   let replied = run_turn(
     ground,
-    &supervisor.name,
+    &place,
     crate::lines::chat::LINE,
     due.provider.name(),
     &composed,

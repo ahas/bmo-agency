@@ -197,10 +197,13 @@ where
   {
     let checkout = token::record_checkout(ground, &place.path, &program.command.cwd.to_string_lossy());
     let deadline = u64::try_from(now_ms()).unwrap_or_default() + RECORD_BACKSTOP.as_millis() as u64;
+    // A room's own program is the supervisor's, whose token it holds (docs/supervisors.md, 「A room with a
+    // program of its own」).
+    let holder = crate::supervisor_turn::own_rooms::supervisor_of(&home.agent);
     let issued = token::issue_for_program(
       ground,
       line,
-      &home.agent,
+      holder,
       &place.path,
       &checkout,
       &program.command.env,

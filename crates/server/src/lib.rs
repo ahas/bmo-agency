@@ -33,6 +33,7 @@ pub mod supervisor_turn {
   pub mod guard;
   pub mod handoff;
   pub mod overtaken;
+  pub mod own_rooms;
   pub mod replacement;
   pub mod reset;
   pub mod run;

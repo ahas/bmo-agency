@@ -289,7 +289,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - the room's queue: words gathered for the queue's delay, the window that keeps it listening, and quiet
     instructions taken into the next turn; in a turn of the window shape, a wait the session asks for and
     words said while the turn works put into it where its provider takes them;
-  - one turn at a time per supervisor, since its turns go into its one program;
+  - one turn at a time in each of the supervisor's programs: its main program, which every room's turns go
+    into, and the program of each room that keeps one of its own (「A room with a program of its own」 below);
   - the session the turn goes on in, kept by the supervisor's session scope;
   - the turn run in the supervisor's resident program, on its road;
   - the answer sent into the room under the supervisor's own identity, and handed back to the receiver as
@@ -315,9 +316,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **A supervisor of the `agent` scope keeps one session across every room,** each turn carrying its room's
   block.
 - **A supervisor of the `room` scope keeps one session in each room it answers** (「A session in each room」
-  below). Its one program goes on in the session of the room the turn is for: a turn for another room changes
+  below). Its main program goes on in the session of the room the turn is for: a turn for another room changes
   the command's session, and the program is started again on it in the same pane.
-- **One turn at a time per supervisor,** whatever its scope.
+- **One turn at a time per program,** whatever its scope: the main program takes the turns of every room
+  but those that keep a program of their own, and each of those takes its own room's turns alone.
 
 ### What a provider declares for a conversation
 
@@ -362,7 +364,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - a fresh session of a supervisor is never opened without the handoff (`docs/sessions.md`, 「A restart
     hands the session over」).
 - **No supervisor holds a slot.** A supervisor is not a role and has no cap: its turns are bounded by its
-  one program.
+  programs, one turn at a time in each.
 - **Its home is its own folder under the data root, `supervisor-homes/<name>`,** kept across deployments:
   its shell starts there, the files it makes for itself go there, and on Claude Code its program's records
   are named after that folder's real path (`docs/sessions.md`).
@@ -383,8 +385,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   room's — and the turn's prompt is the round the receiver composes: its new words with the room's block, the
   reference and the draft process's question, never the conversation again. The program keeps that, so the turn
   goes on from the one before and the engine computes only what is new (「The session's scope」 above).
-- **One turn at a time in the supervisor's program.** Turns of two rooms take the supervisor's own lock in
-  turn, since they go into one program.
+- **One turn at a time in the supervisor's main program.** Turns of two rooms take the main program's lock in
+  turn, since they go into one program; a room with a program of its own takes its own lock and waits on no
+  other room (「A room with a program of its own」 below).
 - **The system prompt is handed to the harness as a file,** composed for each turn (「What a turn is
   given」 below). It is the same bytes from one turn to the next until what it is composed of changes.
 - **A changed system prompt hands the session over,** since the program standing in the pane read the old
@@ -544,11 +547,52 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   restart of the service leaves it standing as well. Taken down, the place holds no program, its pane
   serves the host, and the next turn in any room stands the program on the session that turn goes on
   in.
-- **It never cuts a turn.** It is done only under the supervisor's own lock, taken without waiting;
+- **It never cuts a turn.** It is done only under the lock of the program it takes down, taken without waiting;
   where a turn holds the lock, that turn has stood the program on its own session, and nothing is taken
   down.
 - **Only a program on an ended session goes:** one standing on another room's session is left as it
   is. The session token the program carried is taken back from the tool host with it.
+
+## A room with a program of its own
+
+- **A room may keep a program of its own for every supervisor that answers in it.** The caller says so as it
+  starts the session: the `own-room` scope with the room's id (`docs/api.md`, 「sessions」). Which rooms do is
+  the caller's to know; agency keeps no list of them and reads nothing of a room beyond what a start and a turn
+  hand in.
+- **Its session is `<supervisor>@own-<room>`,** whatever the supervisor's scope, so it is told apart from the
+  main program's sessions by its id alone: at a restart, when a program is taken down, and when the supervisor
+  is removed, no caller is there to say the room stands apart.
+- **It keeps the supervisor's own scope's shape.**
+  - A supervisor of the `room` scope goes on in the room's session row as in any room (「A session in each
+    room」 above), and its handover, its limit and its reset are that row's.
+  - A supervisor of the `agent` scope goes on in a session of the window shape of that room alone, kept as a
+    lane session row by the session's id: its harness session, the provider and model it was opened on, the
+    hash of its system prompt and when that last changed. Its replacement is the receiver's, as the one session
+    across rooms is (「Its limit」 above).
+- **Its program stands in a place of its own,** keyed `own-<room>_<supervisor>`, which no supervisor's name and
+  no checkout's key can be: its own lock, its own folder under
+  the agent places, its own workspace and head pane, its own prompt and tool files and its own token from the
+  tool host, held by the supervisor. Its home folder, its brain, its roads, its usage and its log target are the
+  supervisor's. Two turns, one in that room and one in any other, go out at once and neither waits on the other.
+- **The main program stays as it is:** its key is the supervisor's name, its files and its command are what
+  they are, so no supervisor's main program is stood again because a room of it keeps a program of its own.
+- **A room that comes to keep a program of its own** goes on from the session the supervisor held there: a
+  room's own session row moves with it, and a supervisor of the `agent` scope opens its lane session on the
+  receiver's note, as any replacement of that session does.
+- **It stands from the first word and is let go once it has stood idle.**
+  - The first turn in the room stands the program; the session it went on in is kept when it goes.
+  - A program of a room of its own that has carried no turn for `own_room_idle_seconds`
+    (`policy/supervisor-runner.toml`) is taken down by the settle pass under its own lock, taken without
+    waiting, so it never cuts a turn, and its workspace is closed; the next turn resumes the kept session in a
+    workspace stood afresh. One the running process has seen no turn of counts as idle from the first pass that
+    finds it standing.
+  - The keepalive and the cache warmer warm the supervisor's main program alone: a room's own program keeps its
+    cache by its own turns and is let go once idle, so no ping of one program ever lands in the other.
+  - A program on a registration whose engine serves all of its runs at once waits for a seat at the gateway,
+    and its turn says so (`docs/api.md`, 「sessions」, `server-concurrency`).
+- **A restart picks it up** as any supervisor turn is: a turn in flight is found by its session's id, which
+  names its place.
+- **Removing the supervisor** waits on every program of it and takes every place of it away.
 
 ## Starting it afresh
 
@@ -779,7 +823,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **Every supervisor's turn on a room's words, or on its own across rooms, is held to a bound:** thirty
   minutes (`policy/supervisor-runner.toml`, `[limits]` `minutes`), whatever its provider declares. It counts
-  from the moment the agent's one program is held for the turn, so the wait behind another room's turn and for
+  from the moment the program the turn goes into is held for it, so the wait behind another room's turn and for
   an engine's card is not counted; the wait for the engine's line at the gateway is. Where the provider declares
   the turn guard's limits, the bound holds the words rather than one run of them, as the net does: a run starts
   from the minutes the runs before it on the same words ran.
@@ -800,7 +844,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 ## A supervisor's long work
 
-A supervisor answers every round in its own session, and its one program holds one turn at a time, so a
+A supervisor answers every round in its own session, and each of its programs holds one turn at a time, so a
 turn that runs long holds every room it answers. Work longer than moments therefore never holds a reply:
 the supervisor answers the room first, in a few words saying what it will do, and puts the work behind the
 reply, where the result comes back to the same room when it is done. The chat manual says it in a line, and the
