@@ -3,5 +3,6 @@
 
 mod contract;
 mod lines;
+mod seat_waits;
 mod streams;
 mod table;

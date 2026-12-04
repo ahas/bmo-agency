@@ -394,6 +394,7 @@ fn apart_run(
   ChatRun {
     line: "chat",
     agent: "apart-run-1".into(),
+    place: "apart-run-1".into(),
     model: TAKEN.into(),
     effort: "high".into(),
     advisor: None,

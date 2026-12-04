@@ -57,6 +57,9 @@ pub fn lost_session(said: &str) -> bool {
 /// One turn's run as its runner asks for it.
 pub struct SupervisorTurn<'a> {
   pub agent: &'a str,
+  /// The key of the place the program stands in: the supervisor's name for its main program, a room's own key
+  /// for a room that keeps a program of its own (docs/supervisors.md, 「A room with a program of its own」).
+  pub place: &'a str,
   pub chat_id: i64,
   pub provider: &'a str,
   pub model: &'a str,
@@ -305,7 +308,7 @@ pub async fn compose(
   // and thinking」).
   let thinking = harness_providers::provider(turn.provider)
     .is_none_or(|provider| provider.run_thinks(reasoning.thinking, &effort, None));
-  let system = system_prompt_file(&trees, &format!("supervisor-{}", turn.agent), turn.system)?;
+  let system = system_prompt_file(&trees, &format!("supervisor-{}", turn.place), turn.system)?;
   let roots = supervisor_prompt::Roots {
     assets: trees.code.clone(),
     data: trees.data.clone(),
@@ -316,7 +319,8 @@ pub async fn compose(
 
   let cwd = folder.to_string_lossy().into_owned();
   let limits = crate::supervisor_limits::Limits::of(&ground.db, turn.agent).await?;
-  let mcp = super::chat::mcp_config(ground, &trees, turn.agent, &limits, &super::chat::acting(&own))?;
+  let mcp =
+    super::chat::mcp_config(ground, &trees, turn.agent, turn.place, &limits, &super::chat::acting(&own))?;
   // The turn's own variables, which the place holds for the run while the program keeps none of them.
   let variables = [
     ("BMO_TURN_CHAT", turn.chat_id.to_string()),
@@ -458,7 +462,7 @@ pub async fn compose(
     )
   };
   let Some(gateway) = gateway else {
-    let place = Place::of(&trees.data, turn.agent);
+    let place = Place::of(&trees.data, turn.place);
     let settings =
       write_place_settings(&place.path, serde_json::Map::new(), &status_root(ground), holds())?;
     let mut env =

@@ -265,12 +265,13 @@ impl Watch for Watched<'_> {
   }
 }
 
-// The lock an agent's one program is held under while a turn of it runs.
+// The lock a program of an agent is held under while a turn of it runs, by the key of the place it stands in.
 fn agent_lock(ground: &Ground, agent: &str) -> std::path::PathBuf {
   agent_lock_path(&ground.roots.data, agent)
 }
 
-/// The agent's resident program taken down where it stands on one of the sessions named, which its rooms no
+/// The agent's resident program, in whichever of its places it stands (docs/supervisors.md, 「A room with a program of
+/// its own」), taken down where it stands on one of the sessions named, which its rooms no
 /// longer go on in (docs/supervisors.md, 「The program on an ended session」): its place left holding none and the
 /// session token it carried taken back, so the next turn stands it on that turn's own session. A turn holding the
 /// agent's lock has stood the program on its own session and is never cut, so the lock is only tried. Answers
@@ -351,25 +352,46 @@ pub async fn let_go_overtaken(
   }
 
   // So does its place, which its program went on writing into after the reset emptied it.
-  let place = crate::lines::place::place_of(&ground.roots.data, agent);
+  for key in super::own_rooms::places_of(&ground.roots.data, agent) {
+    let place = crate::lines::place::place_of(&ground.roots.data, &key);
 
-  if let Err(why) = crate::door::place_run::forget_records(&place, Some(session)) {
-    eprintln!("supervisor {agent}: its place's records of its overtaken turn were not taken out: {why}");
+    if let Err(why) = crate::door::place_run::forget_records(&place, Some(session)) {
+      eprintln!("supervisor {agent}: its place's records of its overtaken turn were not taken out: {why}");
+    }
   }
 }
 
 // How a program is taken down: asked to end, or killed where it must write nothing more.
-enum Release {
+pub(crate) enum Release {
   Asked,
   Killed,
 }
 
+// Every place of the agent tried in turn, its main one first; answers whether any program was taken down.
 async fn take_down(
   ground: &Ground,
   agent: &str,
   release: Release,
   ended: impl Fn(&Program) -> bool,
 ) -> bool {
+  let mut taken = false;
+
+  for key in super::own_rooms::places_of(&ground.roots.data, agent) {
+    taken |= take_down_in(ground, &key, &release, &ended).await;
+  }
+
+  taken
+}
+
+/// The program standing in one place taken down where it stands on a session `ended` names, under the place's
+/// lock taken without waiting, so a turn holding it is never cut. Answers whether it was taken down.
+pub(crate) async fn take_down_in(
+  ground: &Ground,
+  key: &str,
+  release: &Release,
+  ended: impl Fn(&Program) -> bool,
+) -> bool {
+  let agent = key;
   let Some(_held) = try_hold(&agent_lock(ground, agent)) else {
     return false;
   };
@@ -432,6 +454,14 @@ fn failed(ending: &Ending) -> String {
 pub async fn placed(ground: &Ground, agent: &str) -> Result<Option<(String, Option<String>)>, Refusal> {
   if let Some(row) = AgentRow::supervisor_named(&ground.db, agent).await? {
     return Ok(Some((row.shown().to_owned(), row.node)));
+  }
+
+  // A room's own program stands where its supervisor does, shown by the supervisor's label and the room
+  // (docs/supervisors.md, 「A room with a program of its own」).
+  if let Some((supervisor, room)) = super::own_rooms::place_named(agent)
+    && let Some(row) = AgentRow::supervisor_named(&ground.db, supervisor).await?
+  {
+    return Ok(Some((format!("{} #{room}", row.shown()), row.node)));
   }
 
   if crate::places::gate_places::recorded_place(&ground.roots.data, agent) {
@@ -619,7 +649,17 @@ pub async fn run_turn(
       timings: Timings::default(),
     };
 
-    put(ground, &turn, &mut watched).await.map(|ending| match ending {
+    let concurrency = crate::streaming::concurrency_watch(ground, &composed.session, &run, shown);
+    let put = put(ground, &turn, &mut watched);
+
+    tokio::pin!(concurrency, put);
+
+    let ended = tokio::select! {
+      ended = &mut put => ended,
+      () = &mut concurrency => unreachable!("the concurrency watch never ends by itself"),
+    };
+
+    ended.map(|ending| match ending {
       Ending::Answered { reply, .. } => Ok(*reply),
       Ending::Errored { error, kind } => Err(NoAnswer::Errored { error, kind }),
       Ending::Unsubmitted { why, .. } => Err(NoAnswer::Unsubmitted(why)),
@@ -664,7 +704,7 @@ pub async fn run_turn(
     let _ = settings::forget(&ground.db, &format!("{EXECUTION_CANCEL_PREFIX}{run}")).await;
   }
 
-  if super::overtaken::overtaken(&ground.db, agent, composed.began).await {
+  if super::overtaken::overtaken(&ground.db, super::own_rooms::supervisor_of(agent), composed.began).await {
     return Err(NoAnswer::Overtaken);
   }
 

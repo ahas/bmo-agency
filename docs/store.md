@@ -195,7 +195,9 @@ seeds. The other crates and the server reach the store only through it.
     and its ending, when it ended and the reading the ending stood on — opened as the turn opens, written
     as its wait looks and closed with its ending (`docs/agent-control.md`, 「Telling that a turn's program
     is gone」); a row ended a week ago goes as a turn's next row is opened;
-  - the supervisors' room sessions and settings: `room_sessions`, `room_session_turns`,
+  - the supervisors' room sessions and settings: `room_sessions`, `room_session_turns`, `own_room_sessions`, the
+    session a supervisor of the agent scope holds in a room with a program of its own (`docs/supervisors.md`, 「A
+    room with a program of its own」),
     `supervisor_settings` (`docs/supervisors.md`, 「Its settings」), and `supervisor_sleep`, one row a supervisor's
     sleep — whether it sleeps, its own hour or none, the day it last slept for and when it last tried
     (`docs/sleep.md`, 「Its setting」);

@@ -122,6 +122,7 @@ pub struct SupervisorRunner {
   pub answer_stage: String,
   pub turn_stage: String,
   pub no_note: String,
+  pub own_room_idle_seconds: u64,
   pub limits: Limits,
   pub words: Words,
   pub blocks: Blocks,

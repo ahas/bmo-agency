@@ -79,6 +79,9 @@ pub struct RoomContext {
 #[derive(Clone)]
 pub struct ChatLaunch<'a> {
   pub agent: &'a str,
+  /// The key of the place the program stands in: the agent's name for its main program, a room's own key for a
+  /// room that keeps a program of its own (docs/supervisors.md, 「A room with a program of its own」).
+  pub place: &'a str,
   pub chat_id: i64,
   pub room: RoomContext,
   pub via: Option<&'a str>,
@@ -98,8 +101,11 @@ pub struct ChatRun {
   /// The line the run composes under — `chat`, `gate` or `worker` — which its stand-in roads name its
   /// program, prompt and files by. The fallback mechanism is one; only the line it runs differs.
   pub line: &'static str,
-  /// The agent whose turn it is, whose work key, place, lock and records the run stands under.
+  /// The agent whose turn it is, whose work key and records the run stands under.
   pub agent: String,
+  /// The key of the place, the lock and the files the run's program stands under: the agent's name, or a room's
+  /// own key for a room that keeps a program of its own.
+  pub place: String,
   pub model: String,
   pub effort: String,
   pub tier: Option<String>,
@@ -377,14 +383,17 @@ pub async fn server_digest(ground: &Ground) -> Option<String> {
 /// since this line is the one writer. `owner` is the variables naming whom the program acts as, its account or its
 /// unit, which the artifact server is handed in its own configuration (docs/agent-ownership.md, 「What the
 /// supervisor's row carries」).
+/// The tool configuration of a supervisor's program, written under the key of the place the program stands in, so
+/// two programs of one supervisor never write one file (docs/supervisors.md, 「A room with a program of its own」).
 pub fn mcp_config(
   ground: &Ground,
   trees: &Trees,
   agent: &str,
+  place: &str,
   limits: &Limits,
   owner: &[(String, String)],
 ) -> Result<PathBuf, Refusal> {
-  let path = trees.agents.join(format!("chat.{agent}.mcp.json"));
+  let path = trees.agents.join(format!("chat.{place}.mcp.json"));
   let text = format!(
     "{}\n",
     Ordered::map([("mcpServers", harness_servers(ground, agent, limits, owner))]).pretty()
@@ -751,10 +760,10 @@ pub async fn chat_run(
   let composed = composed_system(ground, &trees, agent, launch.cwd, launch.base_persona).await?;
   let (system, system_hash, parts, persona) =
     (composed.system, composed.hash, composed.parts, composed.persona);
-  let system_path = system_prompt_file(&trees, agent, &system)?;
+  let system_path = system_prompt_file(&trees, launch.place, &system)?;
   let limits = Limits::of(&ground.db, agent).await?;
   let own = crate::supervisors::own_variables(&ground.db, agent).await?;
-  let mcp = mcp_config(ground, &trees, agent, &limits, &acting(&own))?;
+  let mcp = mcp_config(ground, &trees, agent, launch.place, &limits, &acting(&own))?;
   let plugin_dir = crate::attachments::supervisor_plugin(ground, agent).await?;
   let mut env: BTreeMap<String, String> = ground.env().clone();
 
@@ -782,6 +791,7 @@ pub async fn chat_run(
   Ok(ChatRun {
     line: LINE,
     agent: agent.to_owned(),
+    place: launch.place.to_owned(),
     model,
     effort,
     tier,
@@ -831,7 +841,7 @@ impl ChatRun {
     let trees = Trees::of(ground);
     let system = parts.compose(&trees, tools)?;
 
-    system_prompt_file(&trees, &format!("{}.{program}", self.agent), &system)
+    system_prompt_file(&trees, &format!("{}.{program}", self.place), &system)
   }
 
   /// The run's log told why its system prompt does not open with the brain's base persona, where it does not.
@@ -914,7 +924,7 @@ pub async fn compose_prepared(
   }
 
   let opened = uuid::Uuid::new_v4().to_string();
-  let place = Place::of(&trees.data, &run.agent);
+  let place = Place::of(&trees.data, &run.place);
   let holds = Holds {
     shell_guard: true,
     ..Holds::of_line(LINE)
@@ -993,6 +1003,7 @@ pub fn gate_run(
   Ok(ChatRun {
     line: LINE,
     agent: agent.to_owned(),
+    place: agent.to_owned(),
     advisor: None,
     model: gate.model.clone().unwrap_or_default(),
     effort: effort.clone(),

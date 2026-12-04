@@ -158,6 +158,7 @@ async fn launched(scratch: &Scratch, home: &Path, socket: &Path) -> ChatRun {
   let ground = Ground::new(&service, &machine, None);
   let launch = ChatLaunch {
     agent: "chat-agent",
+    place: "chat-agent",
     chat_id: -5,
     room: RoomContext {
       chat_id: -5,
@@ -564,6 +565,7 @@ async fn a_chat_with_no_folder_of_its_own_works_in_the_deploy_link() {
 
   let launch = ChatLaunch {
     agent: "chat-agent",
+    place: "chat-agent",
     chat_id: -5,
     room: RoomContext {
       chat_id: -5,
@@ -765,7 +767,8 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), &[]).unwrap();
+  let path =
+    mcp_config(&ground, &Trees::of(&ground), "chat-agent", "chat-agent", &Limits::open(), &[]).unwrap();
   let text = std::fs::read_to_string(&path).unwrap();
 
   // No token stands in the configuration by value: each server is handed the file it stands in, and the job
@@ -803,8 +806,15 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
 
   // Another supervisor's configuration carries the same servers, agency's own plugin among them, under its
   // own name.
-  let supervisor =
-    mcp_config(&ground, &Trees::of(&ground), "supervisor-agent", &Limits::open(), &[]).unwrap();
+  let supervisor = mcp_config(
+    &ground,
+    &Trees::of(&ground),
+    "supervisor-agent",
+    "supervisor-agent",
+    &Limits::open(),
+    &[],
+  )
+  .unwrap();
   let config: serde_json::Value =
     serde_json::from_str(&std::fs::read_to_string(&supervisor).unwrap()).unwrap();
   let agency = config["mcpServers"]["agency"]["args"].as_array().unwrap();
@@ -816,7 +826,8 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   // A supervisor whose tool limit leaves filing jobs out holds neither the job service's server nor agency's own,
   // and keeps every server the limit does not close.
   let limits = Limits::new(true, true, Some(vec!["web.pages".to_owned()]));
-  let limited = mcp_config(&ground, &Trees::of(&ground), "limited-agent", &limits, &[]).unwrap();
+  let limited =
+    mcp_config(&ground, &Trees::of(&ground), "limited-agent", "limited-agent", &limits, &[]).unwrap();
   let config: serde_json::Value =
     serde_json::from_str(&std::fs::read_to_string(&limited).unwrap()).unwrap();
 
@@ -899,7 +910,8 @@ async fn the_job_server_a_supervisor_s_config_names_starts_and_answers_on_the_pl
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), &[]).unwrap();
+  let path =
+    mcp_config(&ground, &Trees::of(&ground), "chat-agent", "chat-agent", &Limits::open(), &[]).unwrap();
   let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
   let job = &config["mcpServers"]["job"];
   let words = |value: &serde_json::Value| -> Vec<String> {
@@ -1063,6 +1075,7 @@ struct Launched {
 fn chat_launch(cwd: &str) -> ChatLaunch<'_> {
   ChatLaunch {
     agent: "chat-agent",
+    place: "chat-agent",
     chat_id: -5,
     room: RoomContext {
       chat_id: -5,
@@ -1211,6 +1224,7 @@ async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {
     &machine,
     &agency_server::lines::pieces::SupervisorTurn {
       agent: "chat-agent",
+      place: "chat-agent",
       chat_id: -5,
       provider: "deepseek",
       model: "deepseek-flash",
@@ -1498,7 +1512,8 @@ async fn the_chat_s_agency_plugin_is_named_through_the_deploy_link_and_never_a_r
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", &Limits::open(), &[]).unwrap();
+  let path =
+    mcp_config(&ground, &Trees::of(&ground), "chat-agent", "chat-agent", &Limits::open(), &[]).unwrap();
   let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
   let command = config["mcpServers"]["agency"]["command"].as_str().unwrap_or_else(|| panic!("{config}"));
 
@@ -1520,6 +1535,7 @@ async fn pieces_words(scratch: &Scratch, home: &Path) -> Vec<String> {
     &machine,
     &agency_server::lines::pieces::SupervisorTurn {
       agent: "chat-agent",
+      place: "chat-agent",
       chat_id: -5,
       provider: "claude-code",
       model: "claude-model",

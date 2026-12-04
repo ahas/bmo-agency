@@ -63,12 +63,13 @@ use crate::session_questions::Questions;
 use crate::supervisor_turn::guard::{Spent, spent_out, turn_bound};
 use crate::supervisor_turn::handoff::{Due, Speaker, Why, hand_over};
 use crate::supervisor_turn::overtaken;
+use crate::supervisor_turn::own_rooms::Lane;
 use crate::supervisor_turn::run::{NoAnswer, Reply, Tally, let_go, run_turn};
 use crate::supervisor_turn::sessions::{self, Harness, Kept, RoomSession, harness_road};
 use crate::watches::machine::keep_worker_job;
 use crate::worker_session;
 use crate::worker_session::fold::{Folded, fold};
-use crate::worker_session::records::{self, note_answer, slot_account};
+use crate::worker_session::records::{self, slot_account};
 use crate::{Refusal, now_ms};
 
 // What a worker's session is told apart by in its id, after its agent.
@@ -295,6 +296,13 @@ pub async fn keep_agent_session(
 }
 
 /// The session contract over herdr, on the places the server stands.
+/// The room a supervisor's room turn is for, and whether its session names it as keeping a program of its own.
+#[derive(Clone, Copy)]
+struct InRoom {
+  chat_id: i64,
+  own: bool,
+}
+
 pub struct HerdrSessions {
   places: Places,
   // The turn each session carries while it goes, with the run it goes out as, which the interrupt stops:
@@ -325,6 +333,8 @@ pub struct HerdrSessions {
   // What each session's turns wrote of their answers, shared with the pickup of the turns a process before
   // this one left in flight.
   outputs: Arc<Outputs>,
+  // When each room's own program last carried a turn, by its place's key, so one that stood idle is let go.
+  own_used: Mutex<HashMap<String, Instant>>,
   // The context each room's and agent's session was left with by its last turn that read one.
   left: Mutex<HashMap<SessionId, Context>>,
   // The runs cut because the slot their session was bound to was given back, each with the reason its end
@@ -399,6 +409,7 @@ pub fn id_of(agent: &str, scope: &Scope) -> Option<SessionId> {
   let id = match scope {
     Scope::Agent => agent.to_owned(),
     Scope::Room(room) => format!("{agent}@{room}"),
+    Scope::OwnRoom(room) => crate::supervisor_turn::own_rooms::session_id(agent, room),
     Scope::Worker => format!("{agent}@{WORKER}"),
     Scope::Apart(_) | Scope::Conversation(_) => return None,
   };
@@ -417,7 +428,10 @@ pub fn scope_of(id: &SessionId) -> (String, Scope) {
   match id.0.rsplit_once('@') {
     None => (id.0.clone(), Scope::Agent),
     Some((agent, WORKER)) => (agent.to_owned(), Scope::Worker),
-    Some((agent, room)) => (agent.to_owned(), Scope::Room(room.to_owned())),
+    Some((agent, marker)) => match crate::supervisor_turn::own_rooms::room_marked(marker) {
+      Some(room) => (agent.to_owned(), Scope::OwnRoom(room.to_owned())),
+      None => (agent.to_owned(), Scope::Room(marker.to_owned())),
+    },
   }
 }
 
@@ -1009,6 +1023,7 @@ impl HerdrSessions {
       questions: Questions::default(),
       deaf: Mutex::default(),
       outputs,
+      own_used: Mutex::default(),
       left: Mutex::default(),
       cut: Mutex::default(),
       interrupted: Mutex::default(),
@@ -1060,12 +1075,20 @@ impl HerdrSessions {
   /// made. One already being made is not made twice, and an agent in a turn keeps its session until the
   /// turn ends, when its end makes the replacement.
   pub async fn settle_owed(&self, agent: &str) -> bool {
+    self.settle_owed_on(Lane::Main(agent)).await
+  }
+
+  /// The replacement a lane's session owes made as `settle_owed` makes it: the one session across rooms, or the
+  /// session of a room with a program of its own (docs/supervisors.md, 「A room with a program of its own」).
+  pub async fn settle_owed_on(&self, lane: Lane<'_>) -> bool {
     let ground = self.ground();
     let db = &ground.db;
-    let Some(why) = crate::supervisor_turn::replacement::owed(db, agent).await.ok().flatten() else {
+    let agent = lane.agent();
+    let key = lane.session();
+    let Some(why) = crate::supervisor_turn::replacement::owed(db, &key).await.ok().flatten() else {
       return false;
     };
-    let session = SessionId(agent.to_owned());
+    let session = SessionId(key.clone());
 
     if self.turn_run(&session).is_some() || self.handing().contains(&session) {
       return false;
@@ -1075,13 +1098,13 @@ impl HerdrSessions {
       .replacing
       .lock()
       .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .insert(agent.to_owned())
+      .insert(key.clone())
     {
       return false;
     }
 
     let made = async {
-      let held = agent_session(db, agent).await.map_err(store_fault)?;
+      let held = lane.held(db).await.map_err(store_fault)?;
       let kept_session = held.is_some();
 
       if let Some(held_session) = held {
@@ -1101,8 +1124,8 @@ impl HerdrSessions {
           by: None,
         };
 
-        self.handed_off(&mut log, agent, false, true, asking).await;
-        keep_agent_session(db, agent, None).await.map_err(store_fault)?;
+        self.handed_off(&mut log, lane, false, true, asking).await;
+        lane.keep(db, None).await.map_err(store_fault)?;
         // The program stood on the session that just went, so it ends with it rather than waiting for the
         // next turn to stand it again: the pane stops showing the road it went out on, the session token it
         // carried goes back to the tool host, and the next turn stands the road the row names now
@@ -1117,22 +1140,20 @@ impl HerdrSessions {
 
         log.write(db, Line::note(note.clone())).await;
 
-        if let Some(session) = id_of(agent, &Scope::Agent) {
-          ground.events.publish(SystemPromptChanged {
-            session: session.0,
-            run: log.run().to_owned(),
-          });
-        }
+        ground.events.publish(SystemPromptChanged {
+          session: key.clone(),
+          run: log.run().to_owned(),
+        });
       }
 
-      crate::supervisor_turn::replacement::settle(db, agent).await.map_err(store_fault)?;
-      println!("{agent}: its session was replaced outside any turn ({why})");
+      crate::supervisor_turn::replacement::settle(db, &key).await.map_err(store_fault)?;
+      println!("{key}: its session was replaced outside any turn ({why})");
 
       Ok::<bool, Fault>(kept_session)
     }
     .await;
 
-    self.replacing.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(agent);
+    self.replacing.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&key);
     self.replaced.notify_waiters();
 
     match made {
@@ -1158,6 +1179,19 @@ impl HerdrSessions {
     }
 
     self.settle_owed(agent).await;
+
+    // Each room with a program of its own holds a session of that shape, which owes the same.
+    for chat_id in crate::supervisor_turn::own_rooms::held_rooms(&ground.db, agent).await {
+      let lane = Lane::Own { agent, chat_id };
+
+      if let Err(why) =
+        crate::supervisor_turn::replacement::owe(&ground.db, &lane.session(), &HANDOFF.reasons.road).await
+      {
+        eprintln!("{}: the replacement its moved road owes was not written down: {why}", lane.session());
+      }
+
+      self.settle_owed_on(lane).await;
+    }
   }
 
   /// What a supervisor's sessions held replaced because its road moved — its provider, model, effort, thinking or
@@ -1355,11 +1389,56 @@ impl HerdrSessions {
     }
   }
 
+  /// Every room's own program that has carried no turn for its idle span let go: taken down under its own lock,
+  /// taken without waiting, so no turn is cut, and its workspace closed; the session it stood on is kept for the
+  /// room's next turn (docs/supervisors.md, 「A room with a program of its own」). One this process has seen no turn
+  /// of is counted idle from the first pass that finds it standing.
+  pub async fn release_idle_own(&self) {
+    let ground = self.ground();
+    let idle = Duration::from_secs(SUPERVISOR_RUNNER.own_room_idle_seconds);
+    let names = std::fs::read_dir(crate::lines::place::places_dir(&ground.roots.data))
+      .into_iter()
+      .flatten()
+      .flatten()
+      .map(|entry| entry.file_name().to_string_lossy().into_owned())
+      .filter(|name| crate::supervisor_turn::own_rooms::place_named(name).is_some());
+
+    for key in names {
+      if crate::lines::place::Place::of(&ground.roots.data, &key).program_alive().is_none() {
+        continue;
+      }
+
+      let since = *self
+        .own_used
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .entry(key.clone())
+        .or_insert_with(Instant::now);
+
+      if since.elapsed() < idle {
+        continue;
+      }
+
+      let release = crate::supervisor_turn::run::Release::Asked;
+
+      if crate::supervisor_turn::run::take_down_in(ground, &key, &release, |_| true).await {
+        self.own_used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&key);
+
+        if let Some(home) = ground.home_of(&key, &key)
+          && let Err(why) = home.close().await
+        {
+          eprintln!("{key}: the workspace of its idle program was not closed: {}", why.message);
+        }
+      }
+    }
+  }
+
   /// A pass over every conversational agent: one whose session owes a replacement, or holds a prompt that has
   /// moved under it, is replaced while it is quiet, and every room whose own session owes a handover is handed
   /// over while it carries no turn. Run at the server's start, when documents are reloaded, and on the
   /// keepalive clock, so a moved document is settled before anyone asks.
   pub async fn settle_pass(&self) {
+    self.release_idle_own().await;
     self.settle_rooms().await;
 
     let ground = self.ground();
@@ -1429,8 +1508,11 @@ impl HerdrSessions {
     let kept = crate::turn_pickup::in_flight(&db).await.unwrap_or_default();
 
     for (agent, chat_id) in owing {
-      let busy = id_of(&agent, &Scope::Room(chat_id.to_string()))
-        .is_some_and(|session| self.turn_run(&session).is_some())
+      let room = chat_id.to_string();
+      let busy = [Scope::Room(room.clone()), Scope::OwnRoom(room)]
+        .iter()
+        .filter_map(|scope| id_of(&agent, scope))
+        .any(|session| self.turn_run(&session).is_some())
         || kept.iter().any(|turn| turn.agent == agent && turn.chat_id == Some(chat_id));
 
       if !busy {
@@ -1635,12 +1717,13 @@ impl HerdrSessions {
   /// What the sessions of a room moved away were left with, no longer held under ids that name no session.
   pub fn room_moved(&self, from: i64) {
     let room = Scope::Room(from.to_string());
+    let own = Scope::OwnRoom(from.to_string());
 
     self
       .left
       .lock()
       .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .retain(|session, _| scope_of(session).1 != room);
+      .retain(|session, _| ![&room, &own].contains(&&scope_of(session).1));
   }
 
   fn deaf(&self) -> std::sync::MutexGuard<'_, HashSet<SessionId>> {
@@ -1905,6 +1988,8 @@ impl HerdrSessions {
       Scope::Worker => Ok(row),
       Scope::Room(room) if conversational.is_some() => room_number(room).map(|_| row),
       Scope::Room(_) => Err(fault(FaultKind::Refused, format!("{agent} is not a conversational agent"))),
+      Scope::OwnRoom(room) if conversational.is_some() => room_number(room).map(|_| row),
+      Scope::OwnRoom(_) => Err(fault(FaultKind::Refused, format!("{agent} is not a conversational agent"))),
       Scope::Agent
         if conversational
           .as_ref()
@@ -1950,6 +2035,16 @@ impl HerdrSessions {
       }
       _ => self.checked(agent, scope).await.map(Some),
     }
+  }
+
+  // Whether the agent keeps one session across its rooms, so a room's own program goes on in a session of that
+  // shape for the room alone (docs/supervisors.md, 「A room with a program of its own」).
+  async fn keeps_one(&self, agent: &str) -> bool {
+    crate::conversational::settings(&self.ground().db, agent)
+      .await
+      .ok()
+      .flatten()
+      .is_some_and(|settings| settings.scope == crate::conversational::Scope::Agent)
   }
 
   // Whether a provider is one this build carries and the owner has switched on.
@@ -2005,13 +2100,15 @@ impl HerdrSessions {
   async fn handed_off(
     &self,
     log: &mut RunLog,
-    agent: &str,
+    lane: Lane<'_>,
     resuming: bool,
     kept: bool,
     asking: Asking<'_>,
   ) {
     let ground = self.ground();
     let gone = asking.cause == Cause::Other;
+    let key = lane.session();
+    let agent = key.as_str();
 
     // A room's own session is not asked through the receiver. When its prompt or its road moved, a reset of it
     // was asked or its window filled, agency asks it for its own handoff note and tells the receiver once the
@@ -2025,7 +2122,7 @@ impl HerdrSessions {
       return;
     }
 
-    let session = SessionId(agent.to_owned());
+    let session = SessionId(key.clone());
 
     // A turn the receiver's handoff sends on the session lent to it is that handoff's own: it asks for none,
     // since the receiver lines an ask up behind the one under way, which waits on this very turn.
@@ -2034,7 +2131,9 @@ impl HerdrSessions {
       return;
     }
 
-    let standing = crate::lines::place::Place::of(&ground.roots.data, agent).program_alive().is_some();
+    let standing = crate::lines::place::Place::of(&ground.roots.data, &lane.place())
+      .program_alive()
+      .is_some();
 
     if !crate::handoff::replaces(kept, resuming, standing) {
       if gone && !resuming {
@@ -2095,16 +2194,18 @@ impl HerdrSessions {
     }
   }
 
-  // One turn of a supervisor in a room, carried by its resident program on its room's session.
+  // One turn of a supervisor in a room, carried by its resident program on its room's session; `room` says which
+  // room and whether the turn's session names it as one keeping a program of its own.
   async fn room_turn(
     &self,
     agent: &str,
-    chat_id: i64,
+    room: InRoom,
     run: &str,
     prompt: &str,
     context: &TurnContext,
     shown: OutputWatch<'_>,
   ) -> Result<Came, Fault> {
+    let InRoom { chat_id, own } = room;
     let ground = self.ground();
     let db = ground.db.clone();
     let failed = |why: String| Ok(Came::Failed(why, None));
@@ -2121,6 +2222,12 @@ impl HerdrSessions {
     // A handover the room's session owes, or one a reset or a road moved under it calls for, is made before
     // anything is opened, so the turn opens on its note (docs/supervisors.md, 「A session in each room」).
     self.room_replaced_ahead(agent, chat_id, provider, &model).await;
+
+    // The place the room's turns stand in: the supervisor's main place, or the room's own where it keeps a program
+    // of its own; a room that moved between the two takes its session along (docs/supervisors.md, 「A room with
+    // a program of its own」).
+    let place = crate::supervisor_turn::own_rooms::moved_to(ground, agent, chat_id, own).await;
+    let scope = if own { Scope::OwnRoom(chat_id.to_string()) } else { Scope::Room(chat_id.to_string()) };
 
     let hold = &self.places.kept.reset;
     let keeping = hold.keeping().await;
@@ -2157,6 +2264,9 @@ impl HerdrSessions {
       .room_session(agent, chat_id, provider, &model)
       .await
       .map_err(|why| fault(FaultKind::Refused, detail(why)))?;
+    crate::supervisor_turn::own_rooms::mark(&db, agent, chat_id, own)
+      .await
+      .map_err(store_fault)?;
     let limits = &SUPERVISOR_RUNNER.limits;
     let guarded = provider.declared().resident.as_ref().is_some_and(|resident| resident.turn_limits);
 
@@ -2209,7 +2319,7 @@ impl HerdrSessions {
     if changed {
       log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_changed.clone())).await;
 
-      if let Some(session) = id_of(agent, &Scope::Room(chat_id.to_string())) {
+      if let Some(session) = id_of(agent, &scope) {
         ground.events.publish(SystemPromptChanged {
           session: session.0,
           run: run.to_owned(),
@@ -2233,7 +2343,7 @@ impl HerdrSessions {
       self
         .handed_off(
           &mut log,
-          agent,
+          Lane::Main(agent),
           session.harness.is_some(),
           false,
           Asking {
@@ -2250,6 +2360,7 @@ impl HerdrSessions {
     let mut asked = self
       .room_run(
         &mut log,
+        &place,
         &pinned.speaker,
         provider,
         &model,
@@ -2274,7 +2385,7 @@ impl HerdrSessions {
       self
         .handed_off(
           &mut log,
-          agent,
+          Lane::Main(agent),
           false,
           false,
           Asking {
@@ -2289,6 +2400,7 @@ impl HerdrSessions {
       asked = self
         .room_run(
           &mut log,
+          &place,
           &pinned.speaker,
           provider,
           &model,
@@ -2419,6 +2531,7 @@ impl HerdrSessions {
   async fn room_run(
     &self,
     log: &mut RunLog,
+    place: &str,
     speaker: &Speaker,
     provider: &'static dyn harness_providers::Provider,
     model: &str,
@@ -2462,6 +2575,7 @@ impl HerdrSessions {
         &ground.machine(),
         &SupervisorTurn {
           agent: &speaker.name,
+          place,
           chat_id: session.chat_id,
           provider: provider.name(),
           model,
@@ -2488,7 +2602,7 @@ impl HerdrSessions {
       };
       let reply = run_turn(
         ground,
-        &speaker.name,
+        place,
         crate::lines::chat::LINE,
         provider.name(),
         &composed,
@@ -2521,7 +2635,7 @@ impl HerdrSessions {
   // its harness no longer holds is let go, and the turn asked again once on a fresh one.
   async fn agent_turn(
     &self,
-    agent: &str,
+    lane: Lane<'_>,
     run: &str,
     prompt: &str,
     context: &TurnContext,
@@ -2530,6 +2644,8 @@ impl HerdrSessions {
   ) -> Result<Came, Fault> {
     let ground = self.ground();
     let db = ground.db.clone();
+    let agent = lane.agent();
+    let place = lane.place();
     let Some(room) = &context.room else {
       return Err(fault(
         FaultKind::Refused,
@@ -2547,11 +2663,11 @@ impl HerdrSessions {
     // A replacement of the session being made outside any turn is waited for, and the turn opens on what it
     // leaves (docs/sessions.md, 「Session replacement」).
     if !handoff {
-      self.wait_replaced(agent).await;
+      self.wait_replaced(&lane.session()).await;
     }
 
-    let mut held = agent_session(&db, agent).await.map_err(store_fault)?;
-    let last_mode = agent_last_mode(&db, agent).await.map_err(store_fault)?;
+    let mut held = lane.held(&db).await.map_err(store_fault)?;
+    let last_mode = lane.last_mode(&db).await.map_err(store_fault)?;
     // A session the last answer left on a road other than Claude Code is resumed on that road; one left on
     // Claude Code is Claude's, and a road other than Claude Code opens a session of its own.
     let road_resume = if last_mode.as_deref() == Some(CHAT_PROVIDER) { None } else { held.clone() };
@@ -2565,7 +2681,7 @@ impl HerdrSessions {
     // A turn of the receiver's handoff goes out on the road the session last answered on where the row now names
     // another, so the program holding the session writes the note (docs/sessions.md, 「A restart hands the session
     // over」).
-    let handoff_road = if handoff { answered_road(&db, agent).await } else { None };
+    let handoff_road = if handoff { answered_road(&db, lane).await } else { None };
     let handoff_model = handoff_road.as_ref().map(|road| road.model.as_str());
 
     // A reset the owner asked of the supervisor's one session closes it before this turn opens a new one,
@@ -2574,7 +2690,7 @@ impl HerdrSessions {
     let waiting = if handoff {
       None
     } else {
-      sessions::waiting_reset(&db, agent, None).await.map_err(store_fault)?
+      sessions::waiting_reset(&db, agent, lane.reset_room()).await.map_err(store_fault)?
     };
 
     if let Some(reset) = waiting {
@@ -2588,9 +2704,13 @@ impl HerdrSessions {
         by: reset.by,
       };
 
-      self.handed_off(&mut log, agent, false, true, asking).await;
-      keep_agent_session(&db, agent, None).await.map_err(store_fault)?;
-      sessions::settle_reset_agent(&db, agent).await.map_err(store_fault)?;
+      self.handed_off(&mut log, lane, false, true, asking).await;
+      lane.keep(&db, None).await.map_err(store_fault)?;
+      match lane.reset_room() {
+        None => sessions::settle_reset_agent(&db, agent).await,
+        Some(chat_id) => sessions::settle_reset(&db, agent, chat_id).await,
+      }
+      .map_err(store_fault)?;
       held = None;
       log
         .write(&db, Line::note(policy::supervisor_runner::SUPERVISOR_RUNNER.log.cleared.clone()))
@@ -2604,7 +2724,7 @@ impl HerdrSessions {
     let line_run = match crate::lines::chat::chat_run(
       ground,
       &ground.machine(),
-      &launch_on(agent, room, context, road_resume, handoff_model, None),
+      &launch_on(agent, &place, room, context, road_resume, handoff_model, None),
       prompt,
       false,
     )
@@ -2614,7 +2734,7 @@ impl HerdrSessions {
       Err(why) => return Ok(Came::Failed(why.detail, None)),
     };
     let hash = line_run.system_hash.clone();
-    let recorded = sessions::agent_system_hash(&db, agent).await.map_err(store_fault)?;
+    let recorded = lane.system_hash(&db).await.map_err(store_fault)?;
     // The receiver's handoff turn is one more turn of the session whose prompt moved: it reads the prompt the
     // session holds, so it is no second move.
     let moved = !handoff && sessions::prompt_moved(held.is_some(), recorded.as_deref(), &hash);
@@ -2623,13 +2743,13 @@ impl HerdrSessions {
       // The documents the prompt is composed from moved under a session the agent already had: this turn goes
       // on in that session, sent the prompt as it now is, and the replacement is owed, made once the turn has
       // ended and the agent is quiet (docs/sessions.md, 「Session replacement」).
-      crate::supervisor_turn::replacement::owe(&db, agent, &HANDOFF.reasons.moved)
+      crate::supervisor_turn::replacement::owe(&db, &lane.session(), &HANDOFF.reasons.moved)
         .await
         .map_err(store_fault)?;
       log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_moved_owed.clone())).await;
     }
 
-    sessions::mark_agent_system(&db, agent, &hash).await.map_err(store_fault)?;
+    lane.mark_system(&db, &hash).await.map_err(store_fault)?;
 
     let asked = match crate::on_heap(|| {
       road_turn(
@@ -2653,7 +2773,7 @@ impl HerdrSessions {
           crate::on_heap(|| {
             self.handed_off(
               &mut log,
-              agent,
+              lane,
               held.is_some(),
               false,
               Asking {
@@ -2671,7 +2791,7 @@ impl HerdrSessions {
         let mut asked = crate::on_heap(|| {
           self.agent_run(
             &mut log,
-            agent,
+            lane,
             room,
             context,
             prompt,
@@ -2692,7 +2812,7 @@ impl HerdrSessions {
           crate::on_heap(|| {
             self.handed_off(
               &mut log,
-              agent,
+              lane,
               false,
               false,
               Asking {
@@ -2705,12 +2825,12 @@ impl HerdrSessions {
             )
           })
           .await;
-          keep_agent_session(&db, agent, None).await.map_err(store_fault)?;
+          lane.keep(&db, None).await.map_err(store_fault)?;
 
           let carried = aside::carried(run, prompt);
 
           asked = crate::on_heap(|| {
-            self.agent_run(&mut log, agent, room, context, &carried, None, handoff_model, began, shown)
+            self.agent_run(&mut log, lane, room, context, &carried, None, handoff_model, began, shown)
           })
           .await;
         }
@@ -2764,12 +2884,10 @@ impl HerdrSessions {
       &reply.spend,
       reply.context_ratio,
     ));
-    self.record_usage(agent, &reply, run).await;
+    self.record_usage_on(lane, &reply, run).await;
 
     if !reply.session_id.is_empty() {
-      keep_agent_session(&db, agent, Some((&reply.session_id, room.chat_id)))
-        .await
-        .map_err(store_fault)?;
+      lane.keep(&db, Some((&reply.session_id, room.chat_id))).await.map_err(store_fault)?;
     }
 
     log
@@ -2790,6 +2908,23 @@ impl HerdrSessions {
       left(&reply),
       reply.answers.clone(),
     ))
+  }
+
+  // One turn of a supervisor of the agent scope in a room that keeps a program of its own: the shape of its one
+  // session across rooms, on a session of that room alone (docs/supervisors.md, 「A room with a program of its
+  // own」).
+  async fn own_room_turn(
+    &self,
+    agent: &str,
+    chat_id: i64,
+    run: &str,
+    prompt: &str,
+    context: &TurnContext,
+    shown: OutputWatch<'_>,
+  ) -> Result<Came, Fault> {
+    let lent = self.handing().contains(&SessionId(Lane::Own { agent, chat_id }.session()));
+
+    self.agent_turn(Lane::Own { agent, chat_id }, run, prompt, context, shown, lent).await
   }
 
   // One turn of a conversation the caller opened, on the provider and model its scope names: the chat
@@ -2814,6 +2949,7 @@ impl HerdrSessions {
     let held = self.held_harness(&turn.session);
     let launch = launch_on(
       agent,
+      agent,
       &room,
       &turn.context,
       held.clone(),
@@ -2836,8 +2972,15 @@ impl HerdrSessions {
       && held.is_some()
       && lost_session(said)
     {
-      let fresh =
-        launch_on(agent, &room, &turn.context, None, Some(&conversation.model), Some(&conversation.cwd));
+      let fresh = launch_on(
+        agent,
+        agent,
+        &room,
+        &turn.context,
+        None,
+        Some(&conversation.model),
+        Some(&conversation.cwd),
+      );
       asked = self.conversation_asked(&mut log, agent, &fresh, conversation, turn, began, shown).await;
     }
 
@@ -3131,7 +3274,7 @@ impl HerdrSessions {
   async fn agent_run(
     &self,
     log: &mut RunLog,
-    agent: &str,
+    lane: Lane<'_>,
     room: &RoomBlock,
     context: &TurnContext,
     prompt: &str,
@@ -3140,9 +3283,10 @@ impl HerdrSessions {
     began: i64,
     shown: OutputWatch<'_>,
   ) -> Result<Reply, NoAnswer> {
-    let launch = launch_on(agent, room, context, resume, model, None);
+    let place = lane.place();
+    let launch = launch_on(lane.agent(), &place, room, context, resume, model, None);
     self
-      .agent_run_launched(log, agent, &launch, prompt, &context.answers, began, shown)
+      .agent_run_launched(log, &place, &launch, prompt, &context.answers, began, shown)
       .await
   }
 
@@ -3183,10 +3327,18 @@ impl HerdrSessions {
 
   // What a supervisor's run spent is its own: its last answer written and its usage published.
   async fn record_usage(&self, agent: &str, reply: &Reply, run: &str) {
-    let ground = self.ground();
+    self.record_usage_on(Lane::Main(agent), reply, run).await;
+  }
 
-    if let Err(why) =
-      note_answer(&ground.db, agent, &reply.mode, Some(&reply.model), reply.effort.as_deref()).await
+  // What a run on a lane spent: its last answer written on that lane, and its usage published as the
+  // supervisor's.
+  async fn record_usage_on(&self, lane: Lane<'_>, reply: &Reply, run: &str) {
+    let ground = self.ground();
+    let agent = lane.agent();
+
+    if let Err(why) = lane
+      .note_answer(&ground.db, &reply.mode, Some(&reply.model), reply.effort.as_deref())
+      .await
     {
       eprintln!("supervisor {agent}: its last answer was not written: {}", why.detail);
     }
@@ -3214,7 +3366,7 @@ impl HerdrSessions {
     let row = self.admitted(&agent, &scope).await?;
     let at = now_ms();
     let room = match &scope {
-      Scope::Room(room) => Some(room.clone()),
+      Scope::Room(room) | Scope::OwnRoom(room) => Some(room.clone()),
       Scope::Agent => turn.context.room.as_ref().map(|room| room.chat_id.to_string()),
       Scope::Worker | Scope::Apart(_) | Scope::Conversation(_) => None,
     };
@@ -3475,10 +3627,25 @@ impl HerdrSessions {
         None => crate::on_heap(|| self.conversation_turn(&turn, &agent, conversation, &run, shown)).await,
       },
       (Scope::Worker, _) => Err(no_worker_scope(&turn.session)),
-      (Scope::Room(room), _) => match room_number(room) {
+      (Scope::OwnRoom(room), _) if self.keeps_one(&agent).await => match room_number(room) {
         Ok(chat_id) => {
+          let turn_of = crate::on_heap(|| {
+            self.own_room_turn(&agent, chat_id, &run, &turn.prompt, &turn.context, shown)
+          });
+
+          crate::on_heap(|| supplied_turn(self.ground(), &agent, Some(chat_id), &run, ledger, turn_of))
+            .await
+        }
+        Err(refused) => Err(refused),
+      },
+      (Scope::Room(room) | Scope::OwnRoom(room), _) => match room_number(room) {
+        Ok(chat_id) => {
+          let room = InRoom {
+            chat_id,
+            own: matches!(scope, Scope::OwnRoom(_)),
+          };
           let turn_of =
-            crate::on_heap(|| self.room_turn(&agent, chat_id, &run, &turn.prompt, &turn.context, shown));
+            crate::on_heap(|| self.room_turn(&agent, room, &run, &turn.prompt, &turn.context, shown));
 
           crate::on_heap(|| supplied_turn(self.ground(), &agent, Some(chat_id), &run, ledger, turn_of))
             .await
@@ -3486,8 +3653,9 @@ impl HerdrSessions {
         Err(refused) => Err(refused),
       },
       (Scope::Agent, _) => {
-        let turn_of =
-          crate::on_heap(|| self.agent_turn(&agent, &run, &turn.prompt, &turn.context, shown, lent));
+        let turn_of = crate::on_heap(|| {
+          self.agent_turn(Lane::Main(&agent), &run, &turn.prompt, &turn.context, shown, lent)
+        });
 
         crate::on_heap(|| supplied_turn(self.ground(), &agent, None, &run, ledger, turn_of)).await
       }
@@ -3496,9 +3664,17 @@ impl HerdrSessions {
     self.ended(&turn.session, &run);
     crate::turn_marks::ended(&agent, &run);
 
+    if let Scope::OwnRoom(room) = &scope {
+      self
+        .own_used
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(crate::supervisor_turn::own_rooms::place_key(&agent, room), Instant::now());
+    }
+
     // A session opened without its handoff is told so until a turn begun after it has answered.
     if matches!(came, Ok(Came::Answered(..)))
-      && matches!(scope, Scope::Agent | Scope::Room(_))
+      && matches!(scope, Scope::Agent | Scope::Room(_) | Scope::OwnRoom(_))
       && let Err(why) =
         crate::supervisor_turn::replacement::answered_since(&self.ground().db, &turn.session.0, at).await
     {
@@ -3518,7 +3694,33 @@ impl HerdrSessions {
       (Scope::Agent, None) => {
         self.settle_owed(&agent).await;
       }
-      (Scope::Room(room), backend) => {
+      (Scope::OwnRoom(room), backend) if self.keeps_one(&agent).await => {
+        if let Ok(chat_id) = room_number(room) {
+          match backend {
+            Some(backend) => {
+              let agent = agent.clone();
+
+              tokio::spawn(async move {
+                backend
+                  .settle_owed_on(Lane::Own {
+                    agent: &agent,
+                    chat_id,
+                  })
+                  .await;
+              });
+            }
+            None => {
+              self
+                .settle_owed_on(Lane::Own {
+                  agent: &agent,
+                  chat_id,
+                })
+                .await;
+            }
+          }
+        }
+      }
+      (Scope::Room(room) | Scope::OwnRoom(room), backend) => {
         if let Ok(chat_id) = room_number(room) {
           match backend {
             Some(backend) => {
@@ -3544,7 +3746,7 @@ impl HerdrSessions {
         let spent = came.spent();
         let context = came.context();
 
-        if let (Some(context), Scope::Room(_) | Scope::Agent) = (context, &scope) {
+        if let (Some(context), Scope::Room(_) | Scope::OwnRoom(_) | Scope::Agent) = (context, &scope) {
           self
             .left
             .lock()
@@ -3922,7 +4124,20 @@ impl HerdrSessions {
     }
 
     match &scope {
-      Scope::Room(room) => {
+      Scope::OwnRoom(room) if self.keeps_one(&agent).await => {
+        let chat_id = room_number(room)?;
+
+        self
+          .fold_resident(
+            Lane::Own {
+              agent: &agent,
+              chat_id,
+            },
+            session,
+          )
+          .await
+      }
+      Scope::Room(room) | Scope::OwnRoom(room) => {
         let chat_id = room_number(room)?;
         let Some(pinned) = pinned(ground, &agent).await? else {
           return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
@@ -3954,7 +4169,7 @@ impl HerdrSessions {
         self.forget_left(session);
         Ok(())
       }
-      Scope::Agent => self.fold_resident(&agent, session).await,
+      Scope::Agent => self.fold_resident(Lane::Main(&agent), session).await,
       Scope::Worker => {
         let (Some(row), Some(held)) = (row, self.latest_worker(&agent).await?) else {
           return Err(fault(FaultKind::Unknown, format!("{session} has not been opened")));
@@ -3985,8 +4200,10 @@ impl HerdrSessions {
   // compaction」): the fold word put in on the command that program stands on, so that nothing of the turn
   // restarts it or moves the session, under the lock every turn of that program holds. An inbox program takes
   // no command and folds itself.
-  async fn fold_resident(&self, agent: &str, session: &SessionId) -> Result<(), Fault> {
+  async fn fold_resident(&self, lane: Lane<'_>, session: &SessionId) -> Result<(), Fault> {
     let ground = self.ground();
+    let agent = lane.agent();
+    let place = lane.place();
     let supervisor = crate::supervisors::named(&ground.db, agent)
       .await
       .map_err(|why| store_fault(why.into()))?;
@@ -3999,10 +4216,10 @@ impl HerdrSessions {
       return Err(refused);
     }
 
-    let Some(held) = agent_session(&ground.db, agent).await.map_err(store_fault)? else {
+    let Some(held) = lane.held(&ground.db).await.map_err(store_fault)? else {
       return Err(fault(FaultKind::Unknown, format!("{session} has not been opened")));
     };
-    let Some(standing) = crate::lines::place::Place::of(&ground.roots.data, agent).program() else {
+    let Some(standing) = crate::lines::place::Place::of(&ground.roots.data, &place).program() else {
       return Err(fault(FaultKind::Refused, format!("{session} has no program standing to fold it")));
     };
 
@@ -4043,7 +4260,7 @@ impl HerdrSessions {
     let came = crate::on_heap(|| {
       run_turn(
         ground,
-        agent,
+        &place,
         crate::lines::chat::LINE,
         &provider,
         &composed,
@@ -4240,7 +4457,7 @@ impl Sessions for HerdrSessions {
         FaultKind::Refused,
         format!("{session} is handed over on its change route, not switched"),
       )),
-      Scope::Agent | Scope::Room(_) => Err(fault(
+      Scope::Agent | Scope::Room(_) | Scope::OwnRoom(_) => Err(fault(
         FaultKind::Refused,
         format!("{session} goes out on the provider and model its agent's row names"),
       )),
@@ -4300,12 +4517,16 @@ impl Sessions for HerdrSessions {
     self.admitted(&agent, &scope).await?;
 
     let ground = self.ground();
-    let place = crate::lines::place::place_of(&ground.roots.data, &agent).to_string_lossy().into_owned();
+    let key = match &scope {
+      Scope::OwnRoom(room) => crate::supervisor_turn::own_rooms::place_key(&agent, room),
+      _ => agent.clone(),
+    };
+    let place = crate::lines::place::place_of(&ground.roots.data, &key).to_string_lossy().into_owned();
 
     match &scope {
       // A room's session is readable from its start, before its first turn opens a generation: it stands
       // then on the provider and model its agent's row names, at generation 0.
-      Scope::Room(room) => {
+      Scope::Room(room) | Scope::OwnRoom(room) => {
         let held = sessions::session(&ground.db, &agent, room_number(room)?).await.map_err(store_fault)?;
         let road = held.as_ref().and_then(|held| held.harness.as_ref()).map(|harness| &harness.road);
         let (provider, model) = match road.and_then(|road| road.split_once("::")) {
@@ -4504,7 +4725,18 @@ impl Sessions for HerdrSessions {
     let ground = self.ground();
 
     match &scope {
-      Scope::Room(room) => {
+      Scope::OwnRoom(room) if self.keeps_one(&agent).await => {
+        let lane = Lane::Own {
+          agent: &agent,
+          chat_id: room_number(room)?,
+        };
+
+        if let Some(held) = lane.held(&ground.db).await.map_err(store_fault)? {
+          let_go(ground, &agent, &[held]).await;
+          lane.keep(&ground.db, None).await.map_err(store_fault)?;
+        }
+      }
+      Scope::Room(room) | Scope::OwnRoom(room) => {
         let chat_id = room_number(room)?;
         let held = sessions::session(&ground.db, &agent, chat_id).await.map_err(store_fault)?;
 
@@ -4564,7 +4796,7 @@ impl Sessions for HerdrSessions {
     // session's harness may have named the agent itself rather than the session's id.
     let mut holders = vec![session.0.as_str()];
 
-    if matches!(scope, Scope::Room(_)) && agent.as_str() != session.0.as_str() {
+    if matches!(scope, Scope::Room(_) | Scope::OwnRoom(_)) && agent.as_str() != session.0.as_str() {
       holders.push(agent.as_str());
     }
 
@@ -4582,15 +4814,36 @@ impl Sessions for HerdrSessions {
   async fn list(&self) -> Result<Vec<Session>, Fault> {
     let db = &self.ground().db;
     let mut sessions = vec![];
-    let rooms = all(db, "SELECT agent, chat_id FROM room_sessions ORDER BY agent, chat_id", vec![])
-      .await
-      .map_err(|why| store_fault(why.into()))?;
+    let rooms = all(
+      db,
+      "SELECT agent, chat_id, own_program FROM room_sessions ORDER BY agent, chat_id",
+      vec![],
+    )
+    .await
+    .map_err(|why| store_fault(why.into()))?;
 
     for row in rooms {
       let agent: String = row.try_get("", "agent").map_err(|why| store_fault(why.into()))?;
       let chat_id: i64 = row.try_get("", "chat_id").map_err(|why| store_fault(why.into()))?;
+      let own: bool = row.try_get("", "own_program").map_err(|why| store_fault(why.into()))?;
+      let room = chat_id.to_string();
 
-      sessions.extend(listed(agent, Scope::Room(chat_id.to_string())));
+      sessions.extend(listed(agent, if own { Scope::OwnRoom(room) } else { Scope::Room(room) }));
+    }
+
+    let own = all(
+      db,
+      r#"SELECT "agent", "chat_id" FROM "own_room_sessions" WHERE "session_id" IS NOT NULL ORDER BY "session""#,
+      vec![],
+    )
+    .await
+    .map_err(|why| store_fault(why.into()))?;
+
+    for row in own {
+      let agent: String = row.try_get("", "agent").map_err(|why| store_fault(why.into()))?;
+      let chat_id: i64 = row.try_get("", "chat_id").map_err(|why| store_fault(why.into()))?;
+
+      sessions.extend(listed(agent, Scope::OwnRoom(chat_id.to_string())));
     }
 
     let across = all(
@@ -4647,10 +4900,9 @@ fn road_of(supervisor: &crate::supervisors::Supervisor) -> Option<(String, Optio
 // caller handed in for where the agent's brain gives none, on the session named.
 // The road the supervisor's session last answered on, where its row now names another: its provider and model as
 // the row keeps its last answer. None where they are one, or the row keeps no last answer.
-async fn answered_road(db: &sea_orm::DatabaseConnection, agent: &str) -> Option<crate::road::Road> {
-  let held = crate::supervisors::named(db, agent).await.ok().flatten()?;
-  let provider = held.last_mode.filter(|mode| !mode.is_empty())?;
-  let model = held.last_model.filter(|model| !model.is_empty())?;
+async fn answered_road(db: &sea_orm::DatabaseConnection, lane: Lane<'_>) -> Option<crate::road::Road> {
+  let held = crate::supervisors::named(db, lane.agent()).await.ok().flatten()?;
+  let (provider, model) = lane.last_answered(db).await?;
   let names = held.road.as_ref().map(|road| (road.provider.as_str(), road.model.as_str()));
 
   (names != Some((provider.as_str(), model.as_str()))).then_some(crate::road::Road {
@@ -4677,6 +4929,7 @@ async fn stop_asked(ground: &Ground, run: &str) {
 // own.
 fn launch_on<'a>(
   agent: &'a str,
+  place: &'a str,
   room: &RoomBlock,
   context: &'a TurnContext,
   resume: Option<String>,
@@ -4685,6 +4938,7 @@ fn launch_on<'a>(
 ) -> ChatLaunch<'a> {
   ChatLaunch {
     agent,
+    place,
     chat_id: room.chat_id,
     room: RoomContext {
       chat_id: room.chat_id,

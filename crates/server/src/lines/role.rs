@@ -127,7 +127,8 @@ impl RoleLine {
 
     ChatRun {
       line: self.line,
-      agent: turned.place,
+      agent: turned.place.clone(),
+      place: turned.place,
       advisor: None,
       model: turned.model,
       effort: self.effort,
