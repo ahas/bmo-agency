@@ -196,11 +196,11 @@ impl Borrower {
           hold(ground, self.item, &holder, &member.name, crate::agent_roles::job_role()).await?;
         let assignment_id = assignment["id"].as_i64().unwrap_or_default();
 
-        made(ground, member, assignment_id).await?;
+        let checkout = made(ground, member, assignment_id).await?;
 
         return Ok(Lending::Lent(Lent {
           repository: repository.to_owned(),
-          checkout: (*member).clone(),
+          checkout,
           assignment_id,
           fresh: true,
         }));
@@ -223,11 +223,11 @@ impl Borrower {
         Ok(super::support_growth::Growth::Grown(grown)) => {
           let assignment_id = grown.assignment["id"].as_i64().unwrap_or_default();
 
-          made(ground, &grown.checkout, assignment_id).await?;
+          let checkout = made(ground, &grown.checkout, assignment_id).await?;
 
           return Ok(Lending::Lent(Lent {
             repository: repository.to_owned(),
-            checkout: grown.checkout,
+            checkout,
             assignment_id,
             fresh: true,
           }));
@@ -355,10 +355,18 @@ async fn give_up(ground: &Ground, assignment_id: i64) -> Result<(), Refused> {
 }
 
 // The lent checkout's worktree made where it is missing, as a launch makes it (docs/worker-slots.md, 「Names and
-// places」); a worktree that cannot be made lets the loan go, refused with why.
-async fn made(ground: &Ground, checkout: &Worker, assignment_id: i64) -> Result<(), Refused> {
-  let Err(why) = crate::places::checkouts::ensure_support_checkout(ground, &checkout.name).await else {
-    return Ok(());
+// places」), and the checkout read again, since parking what an ended job left in it can move its folder under the
+// data root; a worktree that cannot be made lets the loan go, refused with why.
+async fn made(ground: &Ground, checkout: &Worker, assignment_id: i64) -> Result<Worker, Refused> {
+  let why = match crate::places::checkouts::ensure_support_checkout(ground, &checkout.name).await {
+    Ok(()) => {
+      return Ok(
+        crate::queue::workers::worker_row(&ground.db, &checkout.name)
+          .await?
+          .unwrap_or_else(|| checkout.clone()),
+      );
+    }
+    Err(why) => why,
   };
 
   give_up(ground, assignment_id).await?;

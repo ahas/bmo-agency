@@ -29,7 +29,19 @@ const COPY = "agency_ts_copy_";
 // `crates/store/src/migration.rs` runs them: what a store this process makes has to be the store the
 // server's own migration leaves, or a column the TypeScript side reads would be missing only in its tests.
 const MIGRATION_DIR = join(import.meta.dir, "..", "..", "..", "crates", "store", "src", "migration");
-const MIGRATIONS: readonly string[] = ["baseline.sql"];
+const MIGRATIONS: readonly string[] = [
+  "baseline.sql", "platform_ownership.sql", "slot_seat_units.sql", "unit_reach.sql", "subject_settings.sql",
+  "front_tables_gone.sql", "supervisor_name_tag.sql", "supervisor_accounts.sql", "job_start_told.sql",
+  "job_end_cause.sql", "agent_fallbacks.sql", "agent_label.sql", "queue_notices.sql",
+  "transliterator_own_road.sql", "card_window.sql", "node_owners.sql", "road_accounts.sql",
+  "custom_providers.sql", "role_declarer.sql", "agent_named_only.sql", "repository_host.sql",
+  "agent_kind.sql", "agent_labels.sql", "job_close_merged.sql", "support_per_launch.sql",
+  "account_names_per_owner.sql", "agent_declarations.sql", "declaration_editable.sql",
+  "catalogue_pieces.sql", "catalogue_github.sql", "queue_take.sql", "seat_place.sql", "review_waits.sql",
+  "prompt_follows_release.sql", "job_ordered_by.sql", "run_stage.sql", "job_held_kind.sql",
+  "job_standing_road.sql", "own_rooms.sql", "supervisor_research_road.sql", "run_tools_recounted.sql",
+  "support_paths.sql",
+];
 
 let swept: Promise<void> | null = null;
 let made: Promise<string> | null = null;

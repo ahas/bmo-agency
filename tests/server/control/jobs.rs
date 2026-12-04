@@ -14,7 +14,7 @@ use harness_providers::ARCHIVE_PROVIDERS;
 use serde_json::{Value, json};
 
 use crate::support::binary;
-use crate::support::rows::{repository, supports};
+use crate::support::rows::{checkout_at, repository, supports};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -781,7 +781,7 @@ async fn a_job_borrows_a_support_checkout_with_its_session_token_until_it_no_lon
 
   assert_eq!(code, Some(0), "{said}");
   assert!(
-    out.contains(&format!("{other}-w2")),
+    out.contains(&checkout_at(scratch.db(), "other-w2").await),
     "it prints where the support checkout stands: {out}"
   );
 

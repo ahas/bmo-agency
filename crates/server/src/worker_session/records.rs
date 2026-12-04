@@ -35,8 +35,12 @@ pub async fn checkout_path(db: &impl ConnectionTrait, checkout: &str) -> Result<
   if let Some((base, slot)) = checkout
     .rsplit_once("-w")
     .and_then(|(base, slot)| Some((base, slot.parse::<i64>().ok()?)))
-    && let Some(row) =
-      one(db, r#"SELECT "path", "umbrella" FROM "repositories" WHERE "name" = $1"#, vec![base.into()]).await?
+    && let Some(row) = one(
+      db,
+      r#"SELECT "path", "umbrella" FROM "repositories" WHERE "name" = $1"#,
+      vec![base.into()],
+    )
+    .await?
   {
     let path: String = row.try_get("", "path")?;
     let umbrella = row.try_get::<i64>("", "umbrella").is_ok_and(|umbrella| umbrella != 0);

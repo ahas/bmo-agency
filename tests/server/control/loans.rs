@@ -20,7 +20,7 @@ use serde_json::json;
 
 use crate::support::git::{at, git};
 use crate::support::grounds::seeded_with;
-use crate::support::rows::{repository, supports};
+use crate::support::rows::{checkout_at, repository, supports};
 use crate::support::scratch::Scratch;
 use crate::support::stand_in::StandIn;
 use crate::support::{binary, standing};
@@ -160,7 +160,8 @@ async fn a_launch_lends_each_repository_its_item_names_on_the_job_s_branch_and_n
 
   // A support worktree of each, the one recorded already and the other's made for the loan, each on the job's
   // branch.
-  let (web_support, support) = (format!("{}-w2", at(&web)), format!("{}-w2", at(&ui)));
+  let (web_support, support) =
+    (checkout_at(scratch.db(), "web-w2").await, checkout_at(scratch.db(), "ui-w2").await);
 
   assert_eq!(lent_to(&scratch, 21).await, vec!["ui-w2".to_owned(), "web-w2".to_owned()]);
   assert_eq!(standing_branch(&web_support).as_deref(), Some("work/210"));
@@ -261,7 +262,8 @@ async fn loans_stand_through_a_review_round_and_a_paused_job_parks_them_and_take
 
   lend_job(&ground, 23).await.unwrap().expect("lent");
 
-  let (web_support, support) = (format!("{}-w2", at(&web)), format!("{}-w2", at(&ui)));
+  let (web_support, support) =
+    (checkout_at(scratch.db(), "web-w2").await, checkout_at(scratch.db(), "ui-w2").await);
 
   std::fs::write(Path::new(&web_support).join("notes.md"), "the job's work\n").unwrap();
   std::fs::write(Path::new(&support).join("README.md"), "changed\n").unwrap();
@@ -448,6 +450,8 @@ async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_chec
       break;
     }
   }
+
+  let support = checkout_at(scratch.db(), "other-w2").await;
 
   assert!(lent.as_deref().is_some_and(|line| line.contains(&support)), "{lent:?}");
 

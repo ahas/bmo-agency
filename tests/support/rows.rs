@@ -164,3 +164,13 @@ pub async fn supports(db: &DatabaseConnection, repository: &str, count: i64) {
     .await;
   }
 }
+
+/// Where a checkout stands by its name, as its record reads now: a support checkout made under the data root's
+/// workbench, or beside its base where its record names no folder (docs/worker-slots.md, 「Names and places」).
+pub async fn checkout_at(db: &DatabaseConnection, name: &str) -> String {
+  match agency_server::worker_session::records::checkout_path(db, name).await {
+    Ok(Some(path)) => path,
+    Ok(None) => panic!("{name} has no record"),
+    Err(_) => panic!("{name}'s record cannot be read"),
+  }
+}

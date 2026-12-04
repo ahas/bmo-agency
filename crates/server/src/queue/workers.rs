@@ -146,10 +146,17 @@ pub const JOB_TREE: &str = "tree";
 /// name: an empty folder for a base that is no git checkout; for a git checkout, the base's path below `root`,
 /// mirrored under the job tree, so the sibling repositories the code reaches by relative paths stand where it looks
 /// for them (「Names and places」). A base outside `root` stands at the tree's top.
-pub fn job_tree_path(data_root: &std::path::Path, name: &str, base_cwd: &str, root: Option<&std::path::Path>) -> String {
+pub fn job_tree_path(
+  data_root: &std::path::Path,
+  name: &str,
+  base_cwd: &str,
+  root: Option<&std::path::Path>,
+) -> String {
   let top = data_root.join("workbench").join(name).join(JOB_TREE);
   let base = super::paths::resolve(base_cwd);
-  let below = root.and_then(|root| base.strip_prefix(root).ok()).filter(|below| below.components().next().is_some());
+  let below = root
+    .and_then(|root| base.strip_prefix(root).ok())
+    .filter(|below| below.components().next().is_some());
 
   match below {
     Some(below) => top.join(below),
@@ -171,9 +178,8 @@ pub fn job_tree_of(cwd: &str, base_cwd: &str) -> Option<(std::path::PathBuf, std
     let (top, below) = at.split_at(at.len() - depth);
     let mirrored = &of[..of.len() - depth];
 
-    (top.last()?.as_os_str() == JOB_TREE && below == &of[of.len() - depth..]).then(|| {
-      (top.iter().collect(), mirrored.iter().collect())
-    })
+    (top.last()?.as_os_str() == JOB_TREE && below == &of[of.len() - depth..])
+      .then(|| (top.iter().collect(), mirrored.iter().collect()))
   })
 }
 
@@ -214,7 +220,9 @@ pub fn support_worker(base: &Worker, slot: i64, path: Option<&str>) -> Worker {
   let cwd = if base.umbrella {
     super::paths::resolve(&base.cwd).display().to_string()
   } else {
-    path.filter(|path| !path.is_empty()).map_or_else(|| support_path(&base.cwd, slot), str::to_owned)
+    path
+      .filter(|path| !path.is_empty())
+      .map_or_else(|| support_path(&base.cwd, slot), str::to_owned)
   };
 
   Worker {
@@ -239,7 +247,10 @@ fn support_slots(repository: &Repository, recorded: &[QueryResult]) -> Vec<(i64,
     .iter()
     .filter(|row| row.try_get::<String>("", "repository").is_ok_and(|of| of == repository.name))
     .filter_map(|row| {
-      Some((row.try_get::<i64>("", "slot").ok()?, row.try_get::<Option<String>>("", "path").ok().flatten()))
+      Some((
+        row.try_get::<i64>("", "slot").ok()?,
+        row.try_get::<Option<String>>("", "path").ok().flatten(),
+      ))
     })
     .collect()
 }

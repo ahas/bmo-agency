@@ -12,8 +12,8 @@ use store::migration::{
   JOB_STANDING_ROAD, JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES,
   OWNERSHIP, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST,
   REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS,
-  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPPORT_PER_LAUNCH,
-  TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
+  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPPORT_PATHS,
+  SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -67,6 +67,7 @@ const SUPERVISOR_RESEARCH_ROAD_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_research_road.sql");
 const RUN_TOOLS_RECOUNTED_SQL: &str =
   include_str!("../../crates/store/src/migration/run_tools_recounted.sql");
+const SUPPORT_PATHS_SQL: &str = include_str!("../../crates/store/src/migration/support_paths.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -313,6 +314,7 @@ fn every_run() -> Vec<String> {
       OWN_ROOMS.to_owned(),
       SUPERVISOR_RESEARCH_ROAD.to_owned(),
       RUN_TOOLS_RECOUNTED.to_owned(),
+      SUPPORT_PATHS.to_owned(),
     ])
     .collect()
 }
@@ -387,6 +389,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(JOB_STANDING_ROAD_SQL).await.unwrap();
   laid.db().execute_unprepared(OWN_ROOMS_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_RESEARCH_ROAD_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPPORT_PATHS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

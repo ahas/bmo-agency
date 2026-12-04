@@ -65,7 +65,8 @@ pub fn mirror(cwd: &str, base_cwd: &str) -> Result<(), String> {
         continue;
       }
 
-      std::os::unix::fs::symlink(entry.path(), &link).map_err(|why| format!("{}: {why}", link.display()))?;
+      std::os::unix::fs::symlink(entry.path(), &link)
+        .map_err(|why| format!("{}: {why}", link.display()))?;
     }
 
     at.push(step);

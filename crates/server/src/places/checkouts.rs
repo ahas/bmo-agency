@@ -44,8 +44,9 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
     return Ok(());
   };
 
-  let Some(checkout) =
-    crate::queue::workers::worker_row(&ground.db, worker).await.map_err(|refused| refused.detail)?
+  let Some(checkout) = crate::queue::workers::worker_row(&ground.db, worker)
+    .await
+    .map_err(|refused| refused.detail)?
   else {
     return Ok(());
   };
@@ -95,7 +96,7 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
     make_worktree(&base_cwd, &cwd, &bun)
   })
   .await
-    .map_err(|why| format!("{worker}: {why}"))?
+  .map_err(|why| format!("{worker}: {why}"))?
 }
 
 /// A standing support worktree put on its base's main, detached, and set up again, where nothing in it is open:
@@ -584,7 +585,12 @@ async fn fresh_path(
     return Ok(None);
   };
 
-  Ok(Some(super::job_trees::new_checkout_path(&ground.roots.data, &checkout.name, repository, &every)))
+  Ok(Some(super::job_trees::new_checkout_path(
+    &ground.roots.data,
+    &checkout.name,
+    repository,
+    &every,
+  )))
 }
 
 /// What an ended job left in a support checkout cleared now, where no job is at work in it (docs/worker-slots.md,
@@ -622,9 +628,14 @@ pub async fn clear_after_job(ground: &Ground, worker: &str) -> Result<(), String
     .await
     .map_err(|why| format!("{worker}: the lock of {}: {why}", checkout.cwd))?;
 
+  // A checkout something holds again, a job lent it or the next job's launch, is not taken from under it: a
+  // launch parks what an ended job left itself (`ensure_support_checkout`), and a loan works on what stands.
   if crate::queue::holds::job_at_work(&ground.db, worker)
     .await
     .map_err(|refused| refused.detail)?
+    || !crate::queue::holds::is_free(&ground.db, worker)
+      .await
+      .map_err(|refused| refused.detail)?
   {
     return Ok(());
   }

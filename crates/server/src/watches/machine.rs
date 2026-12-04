@@ -255,7 +255,8 @@ pub async fn room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<Ro
         &MACHINE_ROOM.launch_memory_available_gb.held,
         &[("value", &tenth(reading.mem_available_gb)), ("limit", &shown(limit))],
       ));
-    } else if let share = machine_limit(db, "launch_job_memory_gb", &MACHINE_ROOM.launch_job_memory_gb).await?
+    } else if let share =
+      machine_limit(db, "launch_job_memory_gb", &MACHINE_ROOM.launch_job_memory_gb).await?
       && share > 0.0
     {
       // Only where the owner set a share: a job is then reckoned to grow to the most one job at work holds now

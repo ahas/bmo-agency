@@ -1464,7 +1464,11 @@ fn the_catalogue_names_the_idle_agents_and_why_each_waiting_item_does_not_start(
     "{text}"
   );
   assert!(lines[first("3")].ends_with("no coder agent switched on runs model-none"), "{text}");
-  assert!(lines[first("4")].ends_with("every checkout w2 names is at work, and none is made for it on this machine"), "{text}");
+  assert!(
+    lines[first("4")]
+      .ends_with("every checkout w2 names is at work, and none is made for it on this machine"),
+    "{text}"
+  );
   assert!(lines[first("5")].ends_with("its queue held-queue gives no lease"), "{text}");
   assert!(
     first("1") < first("2") && first("4") < first("5"),
