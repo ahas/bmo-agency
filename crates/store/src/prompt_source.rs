@@ -156,6 +156,7 @@ const RELEASED_TEXTS: &[(&str, &str, &[&str])] = &[
     &[
       "172c130d157040a080a2ebffa7478b3231c503b4fda0db84d001e4404cd8f691",
       "1cf7cfab7e1df0b778cbea2c246a6b6e8b9a81b721c46d4cb78ef50390808ad0",
+      "bc26a6ba00b7373bc8ee362b741a37679c8bfdefee194f4b77e85ceb56b9f68f",
     ],
   ),
   (

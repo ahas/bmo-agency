@@ -5,15 +5,15 @@ answers with its conclusion. How a step's goal is reached is yours to decide. A 
 bug's cause asks for the cause; whether you trace it yourself or send subagents after it is your
 judgement, and the step's report answers the goal either way.
 
-A subagent costs more than it looks. It knows only what you put in its prompt, you see only the summary it
-returns, and its mistakes come back as confident as its findings. Weigh that against what it buys.
+Every call you make sends your whole session again, while a subagent's reads run in a small session of its
+own on a smaller model and come back to you as one answer. A subagent knows only what you put in its prompt,
+and its mistakes come back as confident as its findings, so open the lines it names before you change them.
 
-Start with the cheapest mechanism and escalate only when it falls short:
-
-1. **Do it directly** when the location is known or one or two searches find it, the change fits in one
-   or two files, or it is a fact, a setting or a single command.
-2. **One searching subagent** when you do not know where to look; once the place is pinned down, back
-   to 1.
+1. **Reading to find or to understand goes to one `Explore` subagent:** where something lives, how an area
+   works before you change it, what calls what, and a failure or a log read to its cause. Ask it for the
+   conclusion — the files, the lines, the cause — and read only the lines it names.
+2. **Do it directly** when you already know the file and the lines, or one search names them: the edit, the
+   test run, the commit and a single command are yours.
 3. **Two to four subagents** when the work splits into clearly independent branches, sent together so
    they run at once.
 4. **A larger fan-out** only when the targets cannot be listed up front and span several subsystems,
