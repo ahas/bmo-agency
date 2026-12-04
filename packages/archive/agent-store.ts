@@ -109,12 +109,13 @@ export class AgentStore {
     return await this.sql.get("SELECT name, label, path, node, umbrella, pinned_provider, pinned_model FROM repositories WHERE name = ?", name) as RepositoryRow | null;
   }
 
-  // Whether a repository has a support checkout at a slot: one its launches recorded (docs/worker-slots.md, 「A
-  // checkout for every launch」).
-  private async standsAt(of: RepositoryRow, slot: number): Promise<boolean> {
-    if (slot < firstSupportSlot) return false;
+  // A repository's support checkout at a slot, one its launches recorded (docs/worker-slots.md, 「A checkout for
+  // every launch」): the folder its record names under the data root's workbench, or beside the base for one
+  // recorded before the folders moved (「Names and places」); none where the slot is not recorded.
+  private async standsAt(of: RepositoryRow, slot: number): Promise<{ path: string | null } | null> {
+    if (slot < firstSupportSlot) return null;
 
-    return await this.sql.get("SELECT 1 AS held FROM support_checkouts WHERE repository = ? AND slot = ?", of.name, slot) !== null;
+    return await this.sql.get("SELECT path FROM support_checkouts WHERE repository = ? AND slot = ?", of.name, slot) as { path: string | null } | null;
   }
 
   // A checkout by its name: a repository's base, a support checkout `<base>-w<slot>` its launches recorded, which
@@ -130,8 +131,10 @@ export class AgentStore {
       const of = await this.repository(support[1]!);
       const slot = Number(support[2]);
 
-      if (of !== null && await this.standsAt(of, slot)) {
-        const cwd = Number(of.umbrella) === 1 ? of.path : `${of.path}-w${slot}`;
+      const recorded = of === null ? null : await this.standsAt(of, slot);
+
+      if (of !== null && recorded !== null) {
+        const cwd = Number(of.umbrella) === 1 ? of.path : recorded.path ?? `${of.path}-w${slot}`;
 
         return checkoutOf(of, name, `${of.label ?? of.name}#${slot}`, cwd, nonEmpty(of.node), of.name);
       }

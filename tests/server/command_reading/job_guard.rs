@@ -8,6 +8,7 @@ use agency_server::command_reading::job_guard::JobGround;
 use agency_server::command_reading::testbed::Classified;
 use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
 use agency_server::verbs::agent_status::{CLOSED_INPUT, Refuses, shell_hook};
+use agency_server::verbs::job_guard::through_trees;
 use serde_json::{Value, json};
 
 const HOME: &str = "/home/tester";
@@ -336,6 +337,45 @@ async fn a_write_into_another_worker_s_checkout_is_refused_with_the_verb_that_bo
   assert!(reason.contains("it edits a file there"), "{reason}");
   assert_eq!(file_answer("Write", "/home/tester/repos/agency/src/a.rs", &stand).await, None);
   assert_eq!(file_answer("Read", "/home/tester/repos/web-w2/src/a.ts", &stand).await, None);
+}
+
+// A job's worktree in its job tree reaches the sibling repositories through the tree's links (docs/worker-slots.md,
+// 「Names and places」): a write through a link is a write in the checkout it names, refused as one, while the job's
+// own worktree, standing in the tree where its base's link would, stays its own.
+#[tokio::test]
+async fn a_write_through_a_job_tree_s_link_is_a_write_in_the_checkout_it_names() {
+  let tree = "/home/tester/data/workbench/agency-w2/tree";
+  let checkouts = Checkouts {
+    own: vec![format!("{tree}/agency")],
+    foreign: vec![
+      ForeignCheckout {
+        worker: "web".into(),
+        repository: "web".into(),
+        cwd: "/home/tester/repos/web".into(),
+      },
+      ForeignCheckout {
+        worker: "agency".into(),
+        repository: "agency".into(),
+        cwd: "/home/tester/repos/agency".into(),
+      },
+    ],
+    sealed: vec![],
+  };
+  let stand = Stand {
+    checkouts: through_trees(checkouts, &[(tree.into(), "/home/tester/repos".into())]),
+    ..Stand::default()
+  };
+  let reason = refused(answered(&format!("echo x > {tree}/web/a.md"), JOB, &stand).await);
+
+  assert!(reason.contains("web's checkout"), "{reason}");
+
+  let reason = file_answer("Edit", &format!("{tree}/web/src/a.ts"), &stand).await.unwrap();
+
+  assert!(reason.contains("it edits a file there"), "{reason}");
+  assert_eq!(file_answer("Write", &format!("{tree}/agency/src/a.rs"), &stand).await, None);
+  assert!(
+    refused(answered("echo x > /home/tester/repos/web/a.md", JOB, &stand).await).contains("web's checkout")
+  );
 }
 
 #[tokio::test]

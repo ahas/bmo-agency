@@ -276,7 +276,7 @@ impl JobGround for StoreGround {
 // that checkout, and an umbrella's tracked files reached through the tree are its own. Each `(top, mirrored)` is a
 // job tree's top and the folder it mirrors. The job's own worktree stands in its tree where its base's link would,
 // so no spelling lands on a folder the job writes in.
-fn through_trees(mut checkouts: Checkouts, trees: &[(PathBuf, PathBuf)]) -> Checkouts {
+pub fn through_trees(mut checkouts: Checkouts, trees: &[(PathBuf, PathBuf)]) -> Checkouts {
   let own = checkouts.own.clone();
   let spelled = |cwd: &str| -> Vec<String> {
     trees
