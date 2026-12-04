@@ -682,7 +682,10 @@ async fn account_change(ground: &crate::places::Ground, args: &AgentsArgs) -> Re
     let given = if credential_given {
       let space = crate::secret_spaces::of_owner(ground, held.owner_account);
 
-      credential().with_secret_under(Some(held.credential.kind()), data_root, space).await.map(Some)
+      credential()
+        .with_secret_under(Some(held.credential.kind()), data_root, space)
+        .await
+        .map(Some)
     } else {
       Ok(None)
     };
