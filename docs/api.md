@@ -309,7 +309,8 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   services」); `sessionScope`,
   `turnShape`, `brainFolder`, `repository`, the repository its TODO items go to; its road, `provider`, `model`, `effort`,
   `thinking`, `answerTokens` and `advisor` (below), every turn of it going out there; `cardRank`, the rank of the demands of
-  the runs for it, or null; `warming`, for each provider whether its prefix is kept warm there; `foldRatio`, its
+  the runs for it, or null; `researchRoad`, the road the researches it asks go out on (`docs/supervisors.md`,
+  「The road its researches take」); `warming`, for each provider whether its prefix is kept warm there; `foldRatio`, its
   compaction threshold; `gates`, `voice` and `sampling`; `seeded`, true for a supervisor the deployment seeds,
   which `DELETE` refuses 409 `seeded`, and which the platform's own call or the administrator's alone takes off with
   `PATCH` naming `seeded: false`, any other caller refused 403 `forbidden`, so a supervisor no longer seeded can be
@@ -384,8 +385,10 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   with `field` `nameTag`), `icon` (one icon name of the console's set, at most eighty characters with no space, or
   null or blank for the role's, else refused 400 with `field` `icon`), the road —
   `provider` and `model`, both or neither, `effort`, `thinking`, `answerTokens` and `advisor` —, `warming`, `foldRatio`,
-  `cardRank` (a whole number of zero or more, or null for none), `repository`, `gates`, `sampling` and
-  `voice`, each judged as the registration judges it; a road's fields it does not name keep what the road
+  `cardRank` (a whole number of zero or more, or null for none), `researchRoad` (`{"kind": "agent"}` or null
+  for the research agents' own, `{"kind": "supervisor"}`, or `{"kind": "chosen"}` with `provider` and `model`
+  judged as a supervisor's road is, else refused 400 with `field` `researchRoad`), `repository`, `gates`,
+  `sampling` and `voice`, each judged as the registration judges it; a road's fields it does not name keep what the road
   holds, except that a changed provider or model drops the effort, thinking, answer ceiling and advisor the body
   does not name, since they were the old model's. `aliases` is the whole list of the supervisor's call names, or
   null or an empty list for none: at most ten, each one to forty characters once trimmed and holding no comma,
@@ -552,8 +555,10 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   (`docs/role-slots.md`, 「Accounts」), a declaration never among them; and on each agent `askerRoads`, the
   supervisor's roads in their order where the agent follows its asker (`followsSupervisor`), an empty list where it
   does not (`docs/role-agents.md`, 「An agent that follows its asker」). A supervisor the store does not hold is
-  refused 422 `unknown-supervisor`. Asked with no `askedBy`, the role answers as above, every agent with no
-  `askerRoads`.
+  refused 422 `unknown-supervisor`. Beside them `askerResearchRoads` answers the roads that supervisor's research
+  setting names, which a research it asks walks before any seat (`docs/supervisors.md`, 「The road its researches
+  take」), empty where it takes the research agents' own. Asked with no `askedBy`, the role answers as above,
+  every agent with no `askerRoads`.
 - **`GET /roles` answers `roles`, `bundles`, `skills` and `lines`:** every role in the order a screen lists
   them, every bundle the policy declares with its `name`, `code` and `label`, the name of every skill a
   plugin of the release carries, which a role or an agent may name, and every line agency carries a role may
@@ -828,7 +833,8 @@ arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The c
 - **`provider` and `model`**, where a start naming an `agent` names them with it, are that seat's own, or, on a
   start naming `askedBy` whose seat follows its asker, one of that supervisor's roads; anything else is refused
   422 `contradicts-seat`, so such a start never moves a run off the roads its seat stands on. A start naming no
-  `agent` may name a road of its own, `provider` and `model` together, and goes out on exactly that.
+  `agent` may name a road of its own, `provider` and `model` together, and goes out on exactly that, as the
+  research setting of the supervisor its `askedBy` names holds it where it names that road.
 - **A run the role seats no agent on** — its road one none of the role's agents stands on, or one only an agent
   held for the runs that name it stands on — goes out all the same, composed as its role's preset alone and
   keeping no session (`docs/role-agents.md`, 「What a run reads off its agent」; `docs/agent-roles.md`,

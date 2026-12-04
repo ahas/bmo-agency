@@ -33,7 +33,7 @@ use crate::places::Ground;
 use crate::places::locks::{agent_lock_path, held};
 use crate::queue::settings;
 use crate::road::{self, Ask, Row};
-use crate::supervisors::{self, Supervisor};
+use crate::supervisors::{self, ResearchRoad, Supervisor};
 
 /// The most characters a supervisor's name tag holds.
 const NAME_TAG_MOST: usize = 40;
@@ -111,6 +111,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "warming": supervisor.warming,
     "foldRatio": supervisor.fold_ratio,
     "cardRank": supervisor.card_rank,
+    "researchRoad": supervisor.research_road,
     "gates": gates_view(db, &supervisor.name).await?,
     "voice": supervisor.voice,
     "sampling": sampling,
@@ -372,6 +373,33 @@ async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<
     })?;
 
   Ok(judged.entries.into_iter().next())
+}
+
+// The road the researches a supervisor asks go out on as a body names it (docs/supervisors.md, 「The road its
+// researches take」): the research agents' own for null, the supervisor's own roads, or one road chosen for them,
+// judged as a supervisor's road is, its account against the supervisor's owner; the held one where it names none.
+async fn research_road_of(ground: &Ground, body: &Value, held: &Supervisor) -> Result<ResearchRoad, Refused> {
+  const SHAPE: &str = "A research road is null, {\"kind\": \"agent\"}, {\"kind\": \"supervisor\"}, or \
+                       {\"kind\": \"chosen\"} with its provider and model.";
+  let Some(named) = body.get("researchRoad") else {
+    return Ok(held.research_road.clone());
+  };
+  match named.get("kind").and_then(Value::as_str) {
+    _ if named.is_null() => Ok(ResearchRoad::Agent),
+    Some("agent") => Ok(ResearchRoad::Agent),
+    Some("supervisor") => Ok(ResearchRoad::Supervisor),
+    Some("chosen") => {
+      let road = road_of(ground, named, None)
+        .await
+        .map_err(|refused| refused.with_field("researchRoad"))?
+        .ok_or_else(|| bad("researchRoad", SHAPE))?;
+      super::role_agents::account_judged(&ground.db, &road, held.owner_account, held.owner_unit)
+        .await
+        .map_err(|refused| refused.with_field("researchRoad"))?;
+      Ok(ResearchRoad::Chosen(road))
+    }
+    _ => Err(bad("researchRoad", SHAPE)),
+  }
 }
 
 // The advisor a body names over the one a kept road holds: a word trimmed, none for null or nothing.
@@ -646,6 +674,7 @@ impl Route for SupervisorChange {
       (Some(held), Some(road)) => road.moved_from(held),
       (held, road) => held != road,
     };
+    let research_road = research_road_of(call.ground(), &body, &held).await?;
     let fold_ratio = fold_ratio_of(&body)?.unwrap_or(held.fold_ratio);
     let repository = repository_of(call.store(), &body).await?.unwrap_or(held.repository.clone());
     let label = match body.get("label") {
@@ -740,7 +769,7 @@ impl Route for SupervisorChange {
       r#"UPDATE "supervisors" SET "label" = $2, "provider" = $3, "model" = $4, "effort" = $5, "thinking" = $6,
            "answer_tokens" = $7, "warming" = $8, "fold_ratio" = $9, "repository" = $10, "voice" = $11,
            "updated_at" = $12, "card_rank" = $13, "aliases" = $14, "advisor" = $15, "name_tag" = $16, "icon" = $17,
-           "account" = $18
+           "account" = $18, "research_road" = $19
          WHERE "name" = $1"#,
       vec![
         name.clone().into(),
@@ -761,6 +790,11 @@ impl Route for SupervisorChange {
         name_tag.into(),
         icon.into(),
         road.as_ref().and_then(|road| road.account.clone()).into(),
+        match research_road {
+          ResearchRoad::Agent => None,
+          kept => Some(serde_json::to_string(&kept).map_err(Refused::failed)?),
+        }
+        .into(),
       ],
     )
     .await?;

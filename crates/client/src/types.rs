@@ -4542,6 +4542,9 @@ pub struct Supervisor {
   /// the rank of the demands of the runs for it, where it holds one
   #[serde(default)]
   pub card_rank: Option<u32>,
+  /// the road the researches it asks go out on (docs/supervisors.md, 「The road its researches take」)
+  #[serde(default)]
+  pub research_road: ResearchRoad,
   pub gates: Value,
   pub voice: Option<String>,
   pub sampling: Option<Value>,
@@ -4627,6 +4630,40 @@ pub struct SupervisorRegistered {
   pub brain: BrainBirth,
 }
 
+/// Which road a supervisor's researches take.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum ResearchRoadKind {
+  /// the research agents' own, as their role and seats give it
+  #[default]
+  #[serde(rename = "agent")]
+  Agent,
+  /// the supervisor's own roads, in their order
+  #[serde(rename = "supervisor")]
+  Supervisor,
+  /// the one road `provider` and `model` name
+  #[serde(rename = "chosen")]
+  Chosen,
+}
+
+/// ResearchRoad: the road the researches a supervisor asks go out on (docs/supervisors.md, 「The road its
+/// researches take」).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ResearchRoad {
+  pub kind: ResearchRoadKind,
+  /// the chosen road's provider; on `chosen` alone
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider: Option<String>,
+  /// the chosen road's account, where the provider holds logins
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub account: Option<String>,
+  /// the chosen road's model; on `chosen` alone
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub model: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub effort: Option<String>,
+}
+
 /// SupervisorChange: the fields a change of a supervisor names.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -4664,6 +4701,9 @@ pub struct SupervisorChange {
   /// the rank of the demands of the runs for it; null for none
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub card_rank: Option<Option<u32>>,
+  /// the road the researches it asks go out on; `{"kind": "agent"}` for the research agents' own
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub research_road: Option<ResearchRoad>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub repository: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4734,6 +4774,10 @@ pub struct Role {
   /// on a read for a supervisor (`askedBy`), that supervisor; its agents are then only the seats its runs may take
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub asked_by: Option<String>,
+  /// on a read for a supervisor (`askedBy`), the roads that supervisor's research setting names, which a research
+  /// it asks goes out on before any its seats follow or hold; empty where it takes the research agents' own
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub asker_research_roads: Option<Vec<AgentRoad>>,
   /// the text a run of it is given beside its prompt where its program stands on a provider, by provider
   #[serde(default)]
   pub provider_prompts: std::collections::BTreeMap<String, String>,

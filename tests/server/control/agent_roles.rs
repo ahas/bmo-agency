@@ -836,3 +836,60 @@ async fn a_role_read_for_a_supervisor_answers_the_roads_each_seat_follows() {
   let (status, refused) = ask(reqwest::Method::GET, port, "/roles/worker?askedBy=nobody", None).await;
   assert_eq!((status, refused["code"].as_str()), (422, Some("unknown-supervisor")), "{refused}");
 }
+
+#[tokio::test]
+async fn a_supervisors_research_road_is_kept_and_answered_on_a_role_read_for_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  crate::support::grounds::deepseek_road(home.path());
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let port = server.port;
+
+  crate::support::rows::supervisor(
+    scratch.db(),
+    "a-supervisor",
+    &[("provider", "deepseek".into()), ("model", "deepseek-reasoner".into())],
+  )
+  .await;
+  let researched = |read: &Value| -> Vec<String> {
+    read["askerResearchRoads"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|road| format!("{}/{}", road["provider"].as_str().unwrap(), road["model"].as_str().unwrap()))
+      .collect()
+  };
+  let path = "/roles/worker?askedBy=a-supervisor";
+
+  let (_, read) = ask(reqwest::Method::GET, port, path, None).await;
+  assert!(researched(&read).is_empty(), "the research agents' own road by default: {read}");
+
+  let chosen = json!({ "researchRoad": { "kind": "chosen", "provider": "deepseek", "model": "deepseek-flash" } });
+  let (status, changed) =
+    ask(reqwest::Method::PATCH, port, "/supervisors/a-supervisor", Some(chosen)).await;
+  assert_eq!(status, 200, "{changed}");
+  assert_eq!(
+    (changed["researchRoad"]["kind"].as_str(), changed["researchRoad"]["model"].as_str()),
+    (Some("chosen"), Some("deepseek-flash"))
+  );
+  let (_, read) = ask(reqwest::Method::GET, port, path, None).await;
+  assert_eq!(researched(&read), ["deepseek/deepseek-flash"]);
+
+  let own = json!({ "researchRoad": { "kind": "supervisor" } });
+  let (status, changed) = ask(reqwest::Method::PATCH, port, "/supervisors/a-supervisor", Some(own)).await;
+  assert_eq!(status, 200, "{changed}");
+  let (_, read) = ask(reqwest::Method::GET, port, path, None).await;
+  assert_eq!(researched(&read), ["deepseek/deepseek-reasoner"], "the supervisor's own roads");
+
+  let back = json!({ "researchRoad": null });
+  let (status, changed) = ask(reqwest::Method::PATCH, port, "/supervisors/a-supervisor", Some(back)).await;
+  assert_eq!((status, changed["researchRoad"]["kind"].as_str()), (200, Some("agent")), "{changed}");
+
+  let wrong = json!({ "researchRoad": { "kind": "elsewhere" } });
+  let (status, refused) = ask(reqwest::Method::PATCH, port, "/supervisors/a-supervisor", Some(wrong)).await;
+  assert_eq!((status, refused["field"].as_str()), (400, Some("researchRoad")), "{refused}");
+}

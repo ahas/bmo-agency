@@ -18,6 +18,9 @@ pub struct Asker {
   /// settings name no administrator.
   pub account: Option<String>,
   pub roads: Vec<Entry>,
+  /// The roads its researches go out on before any a seat follows or holds: none where they take the research
+  /// agents' own (docs/supervisors.md, 「The road its researches take」).
+  pub research_roads: Vec<Entry>,
 }
 
 impl Asker {
@@ -36,6 +39,7 @@ impl Asker {
       name: supervisor.name.clone(),
       account,
       roads: supervisor.roads(),
+      research_roads: supervisor.research_roads(),
     })
   }
 
@@ -56,5 +60,10 @@ impl Asker {
   /// Its road on this provider and model, where it holds one.
   pub fn road_on(&self, provider: &str, model: &str) -> Option<&Entry> {
     self.roads.iter().find(|road| road.provider == provider && road.model == model)
+  }
+
+  /// The road its researches go out on with this provider and model, where its research setting names one.
+  pub fn research_road_on(&self, provider: &str, model: &str) -> Option<&Entry> {
+    self.research_roads.iter().find(|road| road.provider == provider && road.model == model)
   }
 }

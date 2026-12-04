@@ -118,6 +118,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   「sessions」): a caller that walks a role's seats itself, the research unit among them, reads the role for that
   supervisor and names it on every session it starts. A caller that names none, a unit asking for its own work
   among them, has its run go out on the agent's own road.
+- **A research a supervisor asks walks that supervisor's research setting first** (`docs/supervisors.md`, 「The
+  road its researches take」); where the setting takes the research agents' own, following is as above.
 - **What a run of such an agent goes out with on each turn** is the asking supervisor's entry on that
   supervisor's provider and the agent's own entry on any other, so a run that fell back to its own road keeps
   that road's model, effort and thinking.

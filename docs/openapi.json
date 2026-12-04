@@ -21830,6 +21830,13 @@
             "description": "the rank of the demands of the runs for it, where it holds one",
             "default": null
           },
+          "researchRoad": {
+            "$ref": "#/components/schemas/ResearchRoad",
+            "description": "the road the researches it asks go out on (docs/supervisors.md, 「The road its researches take」)",
+            "default": {
+              "kind": "agent"
+            }
+          },
           "gates": true,
           "voice": {
             "type": [
@@ -21877,6 +21884,7 @@
           "warming",
           "foldRatio",
           "cardRank",
+          "researchRoad",
           "gates",
           "voice",
           "sampling",
@@ -21962,6 +21970,65 @@
           "advisor"
         ],
         "description": "AgentRoad: one road of a supervisor's or an agent's list (docs/role-agents.md, 「An agent's roads」)."
+      },
+      "ResearchRoad": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ResearchRoadKind"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the chosen road's provider; on `chosen` alone"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the chosen road's account, where the provider holds logins"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the chosen road's model; on `chosen` alone"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "description": "ResearchRoad: the road the researches a supervisor asks go out on (docs/supervisors.md, 「The road its\nresearches take」)."
+      },
+      "ResearchRoadKind": {
+        "oneOf": [
+          {
+            "type": "string",
+            "const": "agent",
+            "description": "the research agents' own, as their role and seats give it"
+          },
+          {
+            "type": "string",
+            "const": "supervisor",
+            "description": "the supervisor's own roads, in their order"
+          },
+          {
+            "type": "string",
+            "const": "chosen",
+            "description": "the one road `provider` and `model` name"
+          }
+        ],
+        "description": "Which road a supervisor's researches take."
       },
       "SupervisorRegistered": {
         "type": "object",
@@ -22913,6 +22980,17 @@
             "minimum": 0,
             "description": "the rank of the demands of the runs for it; null for none"
           },
+          "researchRoad": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchRoad"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the road the researches it asks go out on; `{\"kind\": \"agent\"}` for the research agents' own"
+          },
           "repository": {
             "type": [
               "string",
@@ -23064,6 +23142,16 @@
               "null"
             ],
             "description": "on a read for a supervisor (`askedBy`), that supervisor; its agents are then only the seats its runs may take"
+          },
+          "askerResearchRoads": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AgentRoad"
+            },
+            "description": "on a read for a supervisor (`askedBy`), the roads that supervisor's research setting names, which a research\nit asks goes out on before any its seats follow or hold; empty where it takes the research agents' own"
           },
           "providerPrompts": {
             "type": "object",

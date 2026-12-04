@@ -566,6 +566,7 @@ fn as_asked(shown: &mut Value, role: &AgentRole, asker: &crate::asker::Asker) {
 
   shown["agents"] = json!(agents);
   shown["askedBy"] = json!(asker.name);
+  shown["askerResearchRoads"] = json!(asker.research_roads);
 }
 
 /// `POST /roles`: a role added.

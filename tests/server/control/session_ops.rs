@@ -1046,6 +1046,22 @@ async fn a_roles_run_a_supervisor_asks_with_no_slot_goes_out_on_that_supervisors
     refused.error
   );
 
+  // A start naming no seat on the road the supervisor's research setting names goes out on it as the setting
+  // holds it, its effort with it.
+  scratch
+    .run(
+      r#"UPDATE "supervisors" SET "research_road" = '{"kind":"chosen","provider":"deepseek","model":"deepseek-flash","effort":"high"}' WHERE "name" = 'a-supervisor'"#,
+      vec![],
+    )
+    .await;
+  let researched = start(json!({ "provider": "deepseek", "model": "deepseek-flash", "askedBy": "a-supervisor" }));
+  let research = started_without_a_slot(&ground, researched).await.unwrap();
+
+  assert_eq!(
+    (research.model.as_str(), research.effort.as_deref(), research.asked_by.as_deref()),
+    ("deepseek-flash", Some("high"), Some("a-supervisor")),
+  );
+
   let stranger = start(json!({ "agentName": "worker-01", "askedBy": "nobody" }));
   let unknown = started_without_a_slot(&ground, stranger).await.unwrap_err();
 

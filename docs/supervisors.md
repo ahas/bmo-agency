@@ -28,6 +28,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Its card rank:** the rank the demands of every run for it are asked at on an engine the arbiter stands, the
   lower first, or none for the default (`docs/own-llm.md`, 「An engine the arbiter stands」). What the rank
   means is the arbiter's; which supervisor stands at which is the owner's to set here.
+- **The road its researches take:** which road the researches it asks go out on (「The road its researches
+  take」 below).
 - **Its cache warming, switched per provider:** for each provider, whether its resident
   program's prefix is kept warm while it is idle on that provider (`docs/keepalive-schedule.md`). A
   supervisor is the only thing agency warms.
@@ -38,6 +40,18 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Its draft questions** are the receiver's, kept by the receiver and shown on the supervisor's page in the
   console; agency holds none of them and names the supervisor a session is for, so the receiver reads the
   supervisor's own (「What a session's state names」 below).
+
+## The road its researches take
+
+- **A supervisor's row says which road the researches it asks go out on,** the same setting on every supervisor
+  of every account: the research agents' own, the default, as their role and seats give it; the supervisor's own
+  roads, in their order; or one road chosen for them, judged as a supervisor's road is.
+- **A research names the supervisor whose turn asked it as `askedBy`,** and reads its role for that supervisor
+  (`docs/api.md`, 「roles」): `askerResearchRoads` holds the roads the setting names, which the research walks first,
+  each started naming no seat and that road whole, before the roads its seats follow and then their own. A road
+  the setting names that cannot take the run now is passed over as any road that cannot is
+  (`docs/provider-order.md`, 「Whether a road can answer」), and the walk goes on to the next.
+- **A model named for one research outranks the setting,** since such a run goes out on the road it names alone.
 
 ## Its call names
 

@@ -6476,6 +6476,13 @@ export interface components {
              * @default null
              */
             cardRank: number | null;
+            /**
+             * @description the road the researches it asks go out on (docs/supervisors.md, 「The road its researches take」)
+             * @default {
+             *       "kind": "agent"
+             *     }
+             */
+            researchRoad: components["schemas"]["ResearchRoad"];
             gates: unknown;
             voice: string | null;
             sampling: unknown;
@@ -6522,6 +6529,22 @@ export interface components {
             /** @default null */
             advisor: string | null;
         };
+        /**
+         * @description ResearchRoad: the road the researches a supervisor asks go out on (docs/supervisors.md, 「The road its
+         *     researches take」).
+         */
+        ResearchRoad: {
+            kind: components["schemas"]["ResearchRoadKind"];
+            /** @description the chosen road's provider; on `chosen` alone */
+            provider?: string | null;
+            /** @description the chosen road's account, where the provider holds logins */
+            account?: string | null;
+            /** @description the chosen road's model; on `chosen` alone */
+            model?: string | null;
+            effort?: string | null;
+        };
+        /** @description Which road a supervisor's researches take. */
+        ResearchRoadKind: "agent" | "supervisor" | "chosen";
         /** @description SupervisorRegistered: a supervisor registered, and what became of its brain. */
         SupervisorRegistered: {
             supervisor: components["schemas"]["Supervisor"];
@@ -6858,6 +6881,8 @@ export interface components {
              * @description the rank of the demands of the runs for it; null for none
              */
             cardRank?: number | null;
+            /** @description the road the researches it asks go out on; `{"kind": "agent"}` for the research agents' own */
+            researchRoad?: components["schemas"]["ResearchRoad"] | null;
             repository?: string | null;
             gates?: {
                 [key: string]: boolean;
@@ -6929,6 +6954,11 @@ export interface components {
             declaredBy: string | null;
             /** @description on a read for a supervisor (`askedBy`), that supervisor; its agents are then only the seats its runs may take */
             askedBy?: string | null;
+            /**
+             * @description on a read for a supervisor (`askedBy`), the roads that supervisor's research setting names, which a research
+             *     it asks goes out on before any its seats follow or hold; empty where it takes the research agents' own
+             */
+            askerResearchRoads?: components["schemas"]["AgentRoad"][] | null;
             /**
              * @description the text a run of it is given beside its prompt where its program stands on a provider, by provider
              * @default {}

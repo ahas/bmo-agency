@@ -966,10 +966,16 @@ pub async fn on_seat(
     answer_tokens: None,
     advisor: None,
   });
+  // A start naming no seat on a road the asking supervisor's research setting names goes out on that road as the
+  // setting holds it (docs/supervisors.md, 「The road its researches take」).
+  let on_research = match (&asker, seat) {
+    (Some(asker), None) => asker.research_road_on(&apart.provider, &apart.model).cloned(),
+    _ => None,
+  };
   let fixed = match (on_asker, &own) {
     (Some(asked), _) => Some(asked.clone()),
     (None, Some(own)) if road_named || asker_roads.is_empty() => Some(own.clone()),
-    (None, _) => named_road,
+    (None, _) => on_research.clone().or(named_road),
   };
   let followed = crate::order::Order {
     entries: asker_roads
@@ -1011,9 +1017,10 @@ pub async fn on_seat(
       .filter(open)
       .find(|agent| agent.enabled && agent.on(&road.provider, &road.model) && asker.may_take(agent)),
   });
-  let on_asker_road = asker_roads
-    .iter()
-    .any(|asked| (&asked.provider, &asked.model) == (&road.provider, &road.model));
+  let on_asker_road = on_research.is_some()
+    || asker_roads
+      .iter()
+      .any(|asked| (&asked.provider, &asked.model) == (&road.provider, &road.model));
 
   // Named by no caller, its demand's rank is that of the supervisor that asks it.
   if apart.card_rank.is_none()

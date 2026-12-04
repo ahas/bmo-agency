@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
 use sea_orm::{ConnectionTrait, QueryResult};
 use store::{Fault, all, one};
 
@@ -132,6 +133,8 @@ pub struct Supervisor {
   pub fold_ratio: f64,
   /// The rank of the demands of the runs for it, where it holds one.
   pub card_rank: Option<u32>,
+  /// The road the researches it asks go out on (docs/supervisors.md, 「The road its researches take」).
+  pub research_road: ResearchRoad,
   pub builtin: bool,
   /// What its last turn went out on.
   pub last_mode: Option<String>,
@@ -198,6 +201,12 @@ impl Supervisor {
       warming: serde_json::from_str(&warming).unwrap_or_default(),
       fold_ratio: row.try_get("", "fold_ratio")?,
       card_rank: row.try_get::<Option<i32>>("", "card_rank")?.and_then(|rank| u32::try_from(rank).ok()),
+      research_road: row
+        .try_get::<Option<String>>("", "research_road")
+        .ok()
+        .flatten()
+        .and_then(|kept| serde_json::from_str(&kept).ok())
+        .unwrap_or_default(),
       builtin: row.try_get::<i64>("", "builtin")? != 0,
       last_mode: row.try_get("", "last_mode")?,
       last_model: row.try_get("", "last_model")?,
@@ -236,6 +245,16 @@ impl Supervisor {
     self.road.iter().cloned().chain(self.later.iter().cloned()).collect()
   }
 
+  /// The roads the researches it asks go out on before any a research agent follows or holds, in order: none
+  /// where they go out on the research agents' own (docs/supervisors.md, 「The road its researches take」).
+  pub fn research_roads(&self) -> Vec<Entry> {
+    match &self.research_road {
+      ResearchRoad::Agent => Vec::new(),
+      ResearchRoad::Supervisor => self.roads(),
+      ResearchRoad::Chosen(road) => vec![road.clone()],
+    }
+  }
+
   /// Its roads as the road judgement takes them: its list in order, nothing forced over it
   /// (docs/provider-order.md, 「Whether a road can answer」).
   pub fn order(&self) -> Order {
@@ -244,6 +263,18 @@ impl Supervisor {
       forced: None,
     }
   }
+}
+
+/// Which road the researches a supervisor asks go out on (docs/supervisors.md, 「The road its researches take」),
+/// as its row keeps it and its answer shows it: the research agents' own, the supervisor's own roads, or one
+/// road chosen for them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ResearchRoad {
+  #[default]
+  Agent,
+  Supervisor,
+  Chosen(Entry),
 }
 
 /// The line a row keeps these call names in, joined by a comma and a space, or none for no name.
