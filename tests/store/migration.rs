@@ -11,8 +11,8 @@ use store::migration::{
   DECLARATION_EDITABLE, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_ORDERED_BY,
   JOB_STANDING_ROAD, JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES,
   OWNERSHIP, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST,
-  REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPPORT_PER_LAUNCH,
+  REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS,
+  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPPORT_PER_LAUNCH,
   TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
@@ -65,6 +65,8 @@ const JOB_STANDING_ROAD_SQL: &str = include_str!("../../crates/store/src/migrati
 const OWN_ROOMS_SQL: &str = include_str!("../../crates/store/src/migration/own_rooms.sql");
 const SUPERVISOR_RESEARCH_ROAD_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_research_road.sql");
+const RUN_TOOLS_RECOUNTED_SQL: &str =
+  include_str!("../../crates/store/src/migration/run_tools_recounted.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -310,6 +312,7 @@ fn every_run() -> Vec<String> {
       JOB_STANDING_ROAD.to_owned(),
       OWN_ROOMS.to_owned(),
       SUPERVISOR_RESEARCH_ROAD.to_owned(),
+      RUN_TOOLS_RECOUNTED.to_owned(),
     ])
     .collect()
 }
@@ -605,6 +608,43 @@ async fn the_agent_kind_migration_marks_each_standing_record_by_what_it_already_
     ["repo none", "seat-1 none", "sup supervisor", "repo checkout", "gate none"]
   );
   assert_eq!(texts(db, &kinds("runs")).await, ["sup supervisor", "repo checkout", "seat-1 none"]);
+}
+
+// "a closed run whose nought counted none of the tool lines its span holds is counted again by its span, and a real
+// nought stays"
+#[tokio::test]
+async fn the_run_tools_migration_counts_again_a_nought_that_counted_none_of_its_lines() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"INSERT INTO "runs" ("id", "agent", "work_unit", "depth", "started_at", "finished_at", "tool_count") VALUES
+         (1, 'repo', 'job-1', 0, 100, 200, 0),
+         (2, 'repo', 'job-1', 0, 300, 400, 0),
+         (3, 'repo', 'job-2', 0, 100, 200, 2),
+         (4, 'repo', 'job-3', 0, 100, NULL, NULL),
+         (5, 'repo', 'job-4', 0, 100, 200, 0);
+       INSERT INTO "agent_log" ("agent", "run", "at", "kind", "text") VALUES
+         ('seat-1', 'job-1', 150, 'tool', 'a call within the first span'),
+         ('seat-1', 'job-1', 180, 'tool', 'another call within the first span'),
+         ('seat-1', 'job-1', 250, 'tool', 'a call between the spans'),
+         ('seat-1', 'job-1', 350, 'note', 'no call within the second span'),
+         ('seat-1', 'job-2', 150, 'tool', 'a call that was counted'),
+         ('seat-1', 'job-3', 150, 'tool', 'a call of a run still open'),
+         ('seat-1', 'job-5', 150, 'tool', 'another unit''s call stays its own')"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(RUN_TOOLS_RECOUNTED_SQL).await.unwrap();
+
+  assert_eq!(
+    texts(
+      db,
+      r#"SELECT "id" || ' ' || COALESCE("tool_count"::text, 'none') AS "text" FROM "runs" ORDER BY "id""#
+    )
+    .await,
+    ["1 2", "2 0", "3 2", "4 none", "5 0"]
+  );
 }
 
 // How many rows of one table stand marked as following the release.

@@ -121,7 +121,10 @@ about a message is not agency's: the judgement records belong to the units that 
   its title where its opener names one, its room, its depth, when it started and finished in epoch
   milliseconds, its outcome, the tokens its context carried as it ended, how many tool calls its log lines
   held under its unit within its own span as it closed, every `tool` line under that name written between the
-  run's start and its close, a branch's among them, so the runs of one unit divide its lines by their spans,
+  run's start and its close, a branch's among them, so the runs of one unit divide its lines by their spans;
+  a closed run standing at nought while `tool` lines of its unit stand within its span was counted under its
+  agent's name alone, which a job's lines never stand under, and the store's migration counts it again by its
+  span, so a real nought alone stays nought;
   the stage of the item's work order its turn works where the run is a job's turn, and whether it
   is the run of a turn agency carries. A run keeps the first closing it was given (`docs/api.md`, 「runs」).
 - **A run says what kind of place its agent is,** in `agent_kind`, as a log line does: `supervisor` for a chat

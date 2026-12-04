@@ -45,6 +45,7 @@ mod m20271207_000002_job_held_kind;
 mod m20271208_000001_job_standing_road;
 mod m20271208_000002_own_rooms;
 mod m20271209_000001_supervisor_research_road;
+mod m20271209_000002_run_tools_recounted;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -165,6 +166,9 @@ pub const RUN_STAGE: &str = m20271207_000001_run_stage::NAME;
 pub const JOB_HELD_KIND: &str = m20271207_000002_job_held_kind::NAME;
 /// The migration that keeps, on a job, the road of its agent it moved onto, its account with it.
 pub const JOB_STANDING_ROAD: &str = m20271208_000001_job_standing_road::NAME;
+/// The migration that counts a closed run's calls again by its span where its nought counted none of the tool
+/// lines that span holds.
+pub const RUN_TOOLS_RECOUNTED: &str = m20271209_000002_run_tools_recounted::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -414,6 +418,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271208_000001_job_standing_road::Migration),
       Box::new(m20271208_000002_own_rooms::Migration),
       Box::new(m20271209_000001_supervisor_research_road::Migration),
+      Box::new(m20271209_000002_run_tools_recounted::Migration),
     ]
   }
 
