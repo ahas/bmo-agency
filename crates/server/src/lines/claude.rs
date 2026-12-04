@@ -428,6 +428,10 @@ pub fn endpoint_launch(account: &Account, model: &str, effort: &str) -> Result<C
   })
 }
 
+/// The variable Claude Code reads its thinking off by: `0` for a run that does not think (docs/launch-lines.md,
+/// 「The model, the effort and the thinking are the road's」).
+pub const THINKING_TOKENS: &str = "MAX_THINKING_TOKENS";
+
 pub fn command_env(
   process: &BTreeMap<String, String>,
   account: Option<&Account>,
@@ -444,7 +448,7 @@ pub fn command_env(
   env.extend(account_env(account, runs)?);
 
   if !thinking {
-    env.insert("MAX_THINKING_TOKENS".to_owned(), Some("0".to_owned()));
+    env.insert(THINKING_TOKENS.to_owned(), Some("0".to_owned()));
   }
 
   Ok(env)
@@ -455,8 +459,9 @@ pub const COMPACT_SHARE: &str = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE";
 
 /// What a pane running the line's own command is handed, by name: the search path, every `BMO_`
 /// variable but the job runner's marker, the marker where the launcher holds it, the line's own
-/// variables and the login's, and the run's name last. The login is the account's own where the run
-/// stands on one, and the machine's where it stands on none.
+/// variables and the login's, the thinking switch where the run turns thinking off, and the run's name
+/// last. The login is the account's own where the run stands on one, and the machine's where it stands on
+/// none.
 pub fn line_environment(
   command: &Command,
   name: &str,
@@ -490,6 +495,10 @@ pub fn line_environment(
     if let Some(value) = set(variable) {
       env.insert(variable.to_owned(), value);
     }
+  }
+
+  if let Some(value) = set(THINKING_TOKENS) {
+    env.insert(THINKING_TOKENS.to_owned(), value);
   }
 
   env.insert(RUN_NAME.to_owned(), name.to_owned());

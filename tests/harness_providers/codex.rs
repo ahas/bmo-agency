@@ -159,3 +159,19 @@ fn the_key_files_answer_only_while_they_are_private_and_hold_keys() {
   .unwrap();
   assert!(Codex.missing(&machine).is_some());
 }
+
+// A Codex run whose road turns thinking off goes out at `low`, as its row of the effort table says; otherwise a level
+// the run chose reaches it where its model takes it, and the mapping's word stands (docs/provider-order.md, 「Effort
+// and thinking」).
+#[test]
+fn a_codex_run_that_must_not_think_goes_out_at_low() {
+  let levels = vec!["low".to_owned(), "medium".to_owned(), "high".to_owned()];
+
+  assert_eq!(Codex.run_effort(Some("high"), Some(false), Some("medium"), &levels), Some("low".into()));
+  assert_eq!(
+    Codex.run_effort(Some("high"), Some(true), Some("medium"), &levels),
+    Some("medium".into())
+  );
+  assert_eq!(Codex.run_effort(Some("high"), None, Some("max"), &levels), Some("high".into()));
+  assert_eq!(Codex.claude_effort("low"), Some("low"));
+}

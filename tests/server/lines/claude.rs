@@ -213,7 +213,16 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
   assert!(!env.contains_key("CLAUDECODE"));
   assert!(!env.contains_key("HOME"));
   assert!(!env.contains_key("BMO_TASK_LOCKED"));
-  assert!(!env.contains_key("MAX_THINKING_TOKENS"));
+  // A run that turns thinking off says so to the program, as Claude Code reads it (docs/launch-lines.md).
+  assert_eq!(env["MAX_THINKING_TOKENS"], "0");
+
+  let thinking = Command {
+    args: vec![],
+    cwd: "/w".into(),
+    env: command_env(&process, None, &Runs::OwnLogin, true).unwrap(),
+  };
+
+  assert!(!line_environment(&thinking, "bmo-job-41", None).contains_key("MAX_THINKING_TOKENS"));
 }
 
 #[test]

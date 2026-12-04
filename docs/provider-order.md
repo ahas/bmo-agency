@@ -271,6 +271,10 @@ person's run goes out inside its road is `docs/supply.md`.
   | DeepSeek | `low` to `max`, as the backend's effort through Claude Code's effort word | effort `none`, reasoning off | the model's own |
   | Registered models | none | effort `no-thinking` | effort `thinking` |
 
+- **A road's own thinking switch reaches its provider as an agent's choice does,** in a supervisor's step, a
+  pieces-shaped turn and a role's run alike, so the row above is the word the run goes out with: a DeepSeek road
+  that turns thinking off goes out at `none`, a Codex one at `low`, a registered one at `no-thinking` and one that
+  turns it on at `thinking`; on Claude Code the switch is the program's environment, whatever the word.
 - **A level the road's model does not take is refused as the road is written,** and a road written before
   the model's catalogue named its levels runs at the provider's default for that run.
 - **What a run went out with is what its record, its session's key and its prefix digest carry,** so a

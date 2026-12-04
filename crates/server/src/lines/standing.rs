@@ -310,7 +310,7 @@ pub async fn gateway_command(
   }
 
   if !thinking {
-    env.insert("MAX_THINKING_TOKENS".to_owned(), Some("0".to_owned()));
+    env.insert(claude::THINKING_TOKENS.to_owned(), Some("0".to_owned()));
   }
 
   // The program's own error stream goes to the place, where the pane's loop and a person both read it. A

@@ -773,12 +773,22 @@ async fn lay(
   model: Option<String>,
 ) -> Result<WorkerRun, Refusal> {
   let entry = crate::order::role_entry(&ground.db, role, provider).await.map_err(fault)?;
+  let switch = entry.thinks();
   let model = model.unwrap_or(entry.model);
+  // The entry's own switch reaches its provider beside the agent's choice, and whether the run thinks is that
+  // provider's answer (docs/provider-order.md, 「Effort and thinking」).
+  let chosen = Reasoning {
+    thinking: run.reasoning.as_ref().and_then(|reasoning| reasoning.thinking).or(switch),
+    level: run.reasoning.as_ref().and_then(|reasoning| reasoning.level.clone()),
+  };
 
-  run.effort =
-    effort_of(ground, machine, provider, &model, entry.effort.as_deref(), run.reasoning.as_ref())
-      .await?
-      .unwrap_or_default();
+  run.effort = effort_of(ground, machine, provider, &model, entry.effort.as_deref(), Some(&chosen))
+    .await?
+    .unwrap_or_default();
+
+  if let Some(found) = harness_providers::provider(provider) {
+    run.thinking = found.run_thinks(chosen.thinking, &run.effort, None);
+  }
   run.model = model;
   run.tier = None;
 

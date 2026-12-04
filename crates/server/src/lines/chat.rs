@@ -1369,7 +1369,7 @@ pub async fn compose_stand_in(
     .env
     .iter()
     .filter(|(name, _)| {
-      !CLAUDE_CODE.launch.variables.contains_key(*name) && name.as_str() != "MAX_THINKING_TOKENS"
+      !CLAUDE_CODE.launch.variables.contains_key(*name) && name.as_str() != super::claude::THINKING_TOKENS
     })
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect();

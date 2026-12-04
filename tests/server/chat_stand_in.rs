@@ -501,3 +501,45 @@ fn the_chat_s_own_launch_stands_on_claude_code_in_its_agent_s_home_and_a_named_f
   );
   assert!(std::path::Path::new(&folder).is_dir());
 }
+
+// A supervisor's step hands its road's own thinking switch to its provider's effort word: a DeepSeek road that turns
+// thinking off goes out at DeepSeek's `none` and does not think, and one that names no switch goes out at its effort
+// and thinks (docs/provider-order.md, 「Effort and thinking」).
+#[tokio::test]
+async fn a_step_hands_its_road_s_thinking_switch_to_its_provider_s_effort_word() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+
+  crate::support::grounds::deepseek_road(home.path());
+  supervisor(
+    scratch.db(),
+    "chat-agent",
+    &[
+      ("provider", "deepseek".into()),
+      ("model", "deepseek-flash".into()),
+      ("effort", "high".into()),
+      ("thinking", "off".into()),
+    ],
+  )
+  .await;
+
+  let ground = ground_on(scratch.db().clone(), home.path(), &[]);
+  let machine = ground.machine();
+  let reasoning = Reasoning::default();
+  let off = agency_server::stand_in::step_of(&ground, &machine, "chat-agent", "deepseek", &reasoning, None)
+    .await
+    .unwrap();
+
+  assert_eq!((off.effort.as_str(), off.thinking), ("none", false));
+
+  scratch
+    .run(r#"UPDATE "supervisors" SET "thinking" = NULL WHERE "name" = 'chat-agent'"#, vec![])
+    .await;
+
+  let named =
+    agency_server::stand_in::step_of(&ground, &machine, "chat-agent", "deepseek", &reasoning, None)
+      .await
+      .unwrap();
+
+  assert_eq!((named.effort.as_str(), named.thinking), ("high", true));
+}

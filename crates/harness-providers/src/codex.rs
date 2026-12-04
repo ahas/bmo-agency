@@ -20,6 +20,10 @@ pub struct Codex;
 /// The reasoning effort of a Codex run that does not think.
 const NO_THINKING: &str = "none";
 
+/// The effort a Codex run whose road turns thinking off goes out at (docs/provider-order.md, 「Effort and
+/// thinking」).
+const THINKING_OFF: &str = "low";
+
 impl Provider for Codex {
   fn name(&self) -> &'static str {
     "codex"
@@ -109,6 +113,25 @@ impl Provider for Codex {
 
   fn claude_effort(&self, word: &str) -> Option<&'static str> {
     CODEX.claude.as_ref().and_then(|claude| claude.word(word))
+  }
+
+  // A run whose road turns thinking off goes out at `low`; a level the run chose reaches it where its model takes
+  // it, and the mapping's word otherwise.
+  fn run_effort(
+    &self,
+    mapped: Option<&str>,
+    thinking: Option<bool>,
+    level: Option<&str>,
+    levels: &[String],
+  ) -> Option<String> {
+    if thinking == Some(false) {
+      return Some(THINKING_OFF.to_owned());
+    }
+
+    match level {
+      Some(level) if levels.iter().any(|one| one == level) => Some(level.to_owned()),
+      _ => mapped.map(str::to_owned),
+    }
   }
 
   // `none` is the reasoning effort of a Codex run that does not think, as its catalogue gives a model that thinks

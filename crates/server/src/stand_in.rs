@@ -42,8 +42,14 @@ pub async fn step_of(
 ) -> Result<Step, String> {
   let db = &ground.db;
   let mapping = crate::order::row_entry(db, key, provider, supervisor).await?;
+  // The road's own switch reaches its provider beside the agent's choice, so a provider that says thinking by an
+  // effort word says it (docs/provider-order.md, 「Effort and thinking」).
+  let chosen = Reasoning {
+    thinking: reasoning.thinking.or(mapping.thinks()),
+    level: reasoning.level.clone(),
+  };
   let effort =
-    effort_of(ground, machine, provider, &mapping.model, mapping.effort.as_deref(), Some(reasoning))
+    effort_of(ground, machine, provider, &mapping.model, mapping.effort.as_deref(), Some(&chosen))
       .await
       .map_err(|why| why.detail)?
       .unwrap_or_default();

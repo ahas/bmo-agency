@@ -34,8 +34,8 @@
 - **The model, the effort and the thinking are the road's.** A supervisor's turn and a role's run go out with
   the model, the effort level and the thinking its road names (`docs/provider-order.md`, 「Effort and
   thinking」). On Claude Code the level is the
-  `--effort` word and thinking off is `MAX_THINKING_TOKENS=0` in the environment, so no flag moves that
-  is not already the line's. Where the entry names nothing, each line below is as written: a road naming no
+  `--effort` word and thinking off is `MAX_THINKING_TOKENS=0` in the environment, handed to the pane the
+  program stands in beside the line's own variables, so no flag moves that is not already the line's. Where the entry names nothing, each line below is as written: a road naming no
   effort hands the program no `--effort` word at all, and it stands at its own level. A pieces-shaped turn reads
   its road the same way as a window-shaped one, its effort and its thinking taken from the road it goes out on.
 - **The advisor is the road's too, on Claude Code's own road alone.** A road naming one puts `--advisor` and
