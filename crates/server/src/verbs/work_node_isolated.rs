@@ -165,6 +165,11 @@ impl SetupHands for IsolatedHands<'_> {
   fn say(&self, line: &str) {
     say(line);
   }
+
+  // The node stands on this machine and runs against its own C library, so it runs this machine's builds as they are.
+  fn runs_this_machines_builds(&self) -> bool {
+    true
+  }
 }
 
 impl IsolatedHands<'_> {

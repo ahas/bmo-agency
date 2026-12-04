@@ -45,7 +45,10 @@ side of a remote agent, the rotation, and what a dropped node does.
      env files and the data root left out — its Bun workspace under `packages/` and its screen kit under `screen-kit/` (`docs/person-nodes.md`,
      「Personal screens」) installed there, and the
      node's own host, pane and link binaries built there, since this machine's binaries are linked
-     against a newer C library than a node may have. They are built in a workspace of their own under `<root>/build`, the crates they are
+     against a newer C library than a node may have. An account's isolation node stands on this machine and runs
+     against its own C library, so it builds nothing: the deploy tree's own three binaries are copied into its
+     workplace, each put in place as a built one is, and no Rust toolchain is installed there for them
+     (`docs/account-isolation.md`, 「Standing it up」). They are built in a workspace of their own under `<root>/build`, the crates they are
      made of (the agent host, the store beneath it, the pane head and the node link) each at the path it
      holds in the repository, with the node link's node build manifest and the repository's lockfile,
      so a node builds those crates alone and nothing of the server's; the manifest's members, package
@@ -58,7 +61,8 @@ side of a remote agent, the rotation, and what a dropped node does.
      program as Claude Code by that name and reads no state of a pane whose program it does not know: the release this machine's `claude` reports,
      fetched by the node from Claude Code's release downloads for the node's processor and C library, checked
      against the checksum the release's manifest names, and renamed into place, where the one standing reports
-     another release or none. It never updates itself, since every program of the workplace runs it with its
+     another release or none; on an account's isolation node this machine's own executable of that release is
+     copied in place of the download, the download taken only where none stands here. It never updates itself, since every program of the workplace runs it with its
      updater off; the next setup or sync brings it to the release this machine runs then. A check, which copies
      nothing, finds it missing where it does not stand or does not run;
   5. the node's data root, `<root>/data`, which holds the node's agent places and nothing of the

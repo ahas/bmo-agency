@@ -745,7 +745,7 @@ async fn a_teardown_first_marks_its_workplace_as_being_taken_down() {
   use agency_server::verbs::work_node_teardown::{TAKEN_DOWN, withdraw};
 
   let scratch = crate::support::scratch::Scratch::new().await;
-  let node = format!("account-95{}", std::process::id());
+  let node = format!("account-91{}", std::process::id());
 
   scratch
     .run(
@@ -784,7 +784,7 @@ async fn a_home_its_user_left_standing_is_taken_away_by_the_next_teardown() {
 
   let scratch = crate::support::scratch::Scratch::new().await;
   let data = tempfile::tempdir().expect("a data root");
-  let account = format!("94{}", std::process::id());
+  let account = format!("92{}", std::process::id());
   let isolation = Isolation::of_account(&account).expect("a login id");
 
   remove_user(&isolation.user);

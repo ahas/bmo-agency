@@ -421,6 +421,9 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
     ["account-8"],
     "its node is stood up, and none for the administrator's"
   );
+  // While its setup is under way the next pass comes soon, so its link stands as its workplace turns ready
+  // (docs/account-isolation.md, 「Standing it up」).
+  assert_eq!(settled.preparing, ["account-8"], "a setup under way brings the next pass soon");
   assert_eq!(place_node(&roots.place("u8-bmo")).as_deref(), Some("account-8"));
   assert_eq!(place_node(&roots.place("u9-bmo")), None);
 
@@ -443,6 +446,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   let settled = settle(db, &LogsInToOne, &units, &roots).await.unwrap();
 
   assert!(settled.setting_up.is_empty(), "a ready node is not stood up again");
+  assert!(settled.preparing.is_empty(), "a ready node brings no pass sooner");
   assert_eq!(settled.started, ["account-8"]);
 
   let spec = Spec::read(&roots.spec_path("account-8")).unwrap();

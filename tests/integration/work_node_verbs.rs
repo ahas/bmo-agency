@@ -67,6 +67,9 @@ struct Hands {
   copy_code: bool,
   /// Whether a copy lands on the node.
   lands: bool,
+  /// Whether the node runs this machine's builds, as an isolation node does.
+  this_machine: bool,
+  copies: Mutex<Vec<(String, String)>>,
   said: Mutex<Vec<String>>,
 }
 
@@ -79,8 +82,10 @@ impl SetupHands for Hands {
     self.copy_code
   }
 
-  fn copy<'a>(&'a self, _from: &'a str, _to: &'a str) -> BoxFuture<'a, (bool, String)> {
+  fn copy<'a>(&'a self, from: &'a str, to: &'a str) -> BoxFuture<'a, (bool, String)> {
     let lands = self.lands;
+
+    self.copies.lock().unwrap().push((from.to_owned(), to.to_owned()));
 
     Box::pin(async move { (lands, if lands { String::new() } else { "the node timed out".to_owned() }) })
   }
@@ -92,6 +97,10 @@ impl SetupHands for Hands {
   fn say(&self, line: &str) {
     self.said.lock().unwrap().push(line.to_owned());
   }
+
+  fn runs_this_machines_builds(&self) -> bool {
+    self.this_machine
+  }
 }
 
 fn hands(copy_code: bool) -> Hands {
@@ -99,6 +108,8 @@ fn hands(copy_code: bool) -> Hands {
     install: false,
     copy_code,
     lands: true,
+    this_machine: false,
+    copies: Mutex::new(Vec::new()),
     said: Mutex::new(Vec::new()),
   }
 }
@@ -132,6 +143,7 @@ fn place(node_token: bool) -> SetupPlace<'static> {
     rust: None,
     bun: None,
     claude: None,
+    claude_program: None,
     session: "bmo".into(),
     far_end: None,
     signs_in_there: false,
@@ -786,4 +798,67 @@ fn a_node_is_offered_only_the_logins_whose_runs_go_out_on_it() {
   assert!(offered_on_node(&person, Some(67), Some(1)));
   assert!(!offered_on_node(&platform, Some(67), Some(1)));
   assert!(!offered_on_node(&administrator, Some(67), Some(1)));
+}
+
+// A node running this machine's builds, as an account's isolation node on this machine does, is given the deploy tree's
+// three node binaries and this machine's Claude Code as they are, each renamed over its place, and nothing is built,
+// no toolchain installed and nothing fetched there; a node elsewhere still builds its own (docs/work-nodes.md, 「The
+// workplace on a node」).
+#[tokio::test]
+async fn a_node_running_this_machine_s_builds_is_given_them_and_builds_and_fetches_nothing() {
+  let shell = StandIn::new(&[HOME]);
+  let mut given = hands(true);
+
+  given.install = true;
+  given.this_machine = true;
+
+  let mut here = place(false);
+
+  here.claude = Some("2.1.336".into());
+  here.claude_program = Some("/opt/claude/versions/2.1.336".into());
+  set_up_workplace(&shell, &here, &given).await;
+
+  let ran = shell.ran();
+  let copies = given.copies.lock().unwrap().clone();
+
+  assert!(!ran.iter().any(|command| command.contains("cargo build")), "nothing is built: {ran:?}");
+  assert!(
+    !ran.iter().any(|command| command.contains("sh.rustup.rs")),
+    "no toolchain is installed: {ran:?}"
+  );
+  assert!(
+    !ran.iter().any(|command| command.contains("BMO_CLAUDE_RELEASE")),
+    "Claude Code is not fetched: {ran:?}"
+  );
+
+  for one in ["pane-head", "agent-host", "node-link"] {
+    assert!(
+      copies.iter().any(|(from, to)| from == &format!("/h/deploy/bin/{one}")
+        && to.ends_with(&format!("/deploy/bin/.{one}.new"))),
+      "{one} is copied from the deploy tree: {copies:?}"
+    );
+    assert!(
+      ran
+        .iter()
+        .any(|command| command.contains(&format!("bin/.{one}.new")) && command.contains("mv -f")),
+      "{one} is renamed over its place: {ran:?}"
+    );
+  }
+
+  assert!(
+    copies.iter().any(
+      |(from, to)| from == "/opt/claude/versions/2.1.336" && to.ends_with("/bin/claude-code/.claude.new")
+    ),
+    "this machine's Claude Code is copied: {copies:?}"
+  );
+
+  // A node elsewhere builds its own binaries from the copied code.
+  let elsewhere_shell = StandIn::new(&[HOME]);
+  let elsewhere = hands(true);
+
+  set_up_workplace(&elsewhere_shell, &place(false), &elsewhere).await;
+  assert!(
+    elsewhere_shell.ran().iter().any(|command| command.contains("cargo build")),
+    "a node elsewhere builds"
+  );
 }

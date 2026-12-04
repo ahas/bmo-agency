@@ -433,6 +433,10 @@ pub struct Settled {
   pub setting_up: Vec<String>,
   /// The workplaces not ready whose check was started again (docs/work-nodes.md, 「The workplace on a node」).
   pub checking: Vec<String>,
+  /// The isolation nodes of placed accounts whose setup is under way, started in this pass or running since an earlier
+  /// one, so the next pass comes soon and stands each link as its workplace turns ready (docs/account-isolation.md,
+  /// 「Standing it up」).
+  pub preparing: Vec<String>,
   /// The agents whose program stood on a node several accounts share on a login lent to their account, let go
   /// (docs/supply.md, 「The lendable accounts」).
   pub withdrawn: Vec<String>,
@@ -1153,7 +1157,8 @@ pub async fn settle(
       continue;
     }
 
-    let due = match held.iter().find(|place| place.node == node) {
+    let workplace = held.iter().find(|place| place.node == node);
+    let due = match workplace {
       None => true,
       Some(place) => {
         place.state != "ready"
@@ -1162,7 +1167,12 @@ pub async fn settle(
     };
 
     if due && units.set_up(&node).await {
-      settled.setting_up.push(node);
+      settled.setting_up.push(node.clone());
+      settled.preparing.push(node);
+    } else if workplace.is_none_or(|place| place.state != "ready")
+      && units.running(&setup_unit(&node)).await
+    {
+      settled.preparing.push(node);
     }
   }
 

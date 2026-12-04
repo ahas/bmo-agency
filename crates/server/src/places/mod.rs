@@ -40,7 +40,7 @@ pub use self::ground::{
 };
 use self::locks::{lock_path, try_hold};
 use self::nodes::NodeList;
-use crate::clock::every;
+use crate::clock::{every, paced};
 use crate::lines::place::Place;
 use crate::now_ms;
 use crate::watches::links::{self, Systemd};
@@ -55,6 +55,9 @@ const BASE_MAINS_PASS: Duration = Duration::from_secs(10 * 60);
 const SERVERS_PASS: Duration = Duration::from_secs(10 * 60);
 const NODES_PASS: Duration = Duration::from_secs(60);
 const LINKS_PASS: Duration = Duration::from_secs(60);
+/// How soon the links are settled again while an isolation node's setup is under way, so its link stands as its
+/// workplace turns ready rather than at the next minute (docs/account-isolation.md, 「Standing it up」).
+const LINKS_SOON: Duration = Duration::from_secs(5);
 
 /// What the places keep across their passes for as long as the process stands: the node list as the
 /// last pass saw it, the turns that keep two passes over one thing from running at once, the hold a
@@ -192,10 +195,10 @@ impl Places {
 
       let linking = self.clone();
 
-      tokio::spawn(every("node links' clock", Duration::ZERO, LINKS_PASS, move || {
+      tokio::spawn(paced("node links' clock", LINKS_PASS, move || {
         let places = linking.clone();
 
-        async move { places.settle_links().await }
+        async move { places.settle_links().await.map(|soon| if soon { LINKS_SOON } else { LINKS_PASS }) }
       }));
 
       let sweeping = self.clone();
@@ -238,13 +241,14 @@ impl Places {
   }
 
   /// The links to the work nodes brought to what the store says, each one started, stopped, being
-  /// brought up or skipped said on the process's output; as it starts, every minute, and whenever the
-  /// workers move. A process on a copy of the data root keeps none.
-  pub async fn settle_links(&self) -> Result<(), String> {
+  /// brought up or skipped said on the process's output; as it starts, every minute, every few seconds while an
+  /// isolation node's setup is under way, and whenever the workers move. Whether the setup of an isolation node is
+  /// under way, which brings the next pass soon. A process on a copy of the data root keeps none.
+  pub async fn settle_links(&self) -> Result<bool, String> {
     let ground = &self.ground;
 
     if !ground.roots.own_data_root() {
-      return Ok(());
+      return Ok(false);
     }
 
     let settled =
@@ -270,7 +274,7 @@ impl Places {
       println!("node link {}: skipped, {}", skipped.node, skipped.why);
     }
 
-    Ok(())
+    Ok(!settled.preparing.is_empty())
   }
 }
 

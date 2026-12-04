@@ -98,6 +98,9 @@ pub struct SetupPlace<'a> {
   /// The Claude Code release this machine runs, which the workplace's own copy is laid at; none where this
   /// machine runs none, and the copy standing is left as it is.
   pub claude: Option<String>,
+  /// This machine's Claude Code executable of that release, its links read through, which a node running this
+  /// machine's builds is given in place of a download; none where it does not stand.
+  pub claude_program: Option<String>,
   /// The herdr session the node's agents stand in, apart from any session a person keeps there.
   pub session: String,
   /// Where the link's far end stands on the node as a service of the account's own, listening at the node's
@@ -128,6 +131,12 @@ pub trait SetupHands: Sync {
   /// The node saved as a machine of this herdr, or nothing done where herdr does not reach it.
   fn add_machine(&self) -> BoxFuture<'_, (bool, String)>;
   fn say(&self, line: &str);
+  /// Whether the node runs this machine's own builds as they are: the deploy tree's binaries and this machine's
+  /// Claude Code copied there, with nothing built, no Rust toolchain installed and nothing fetched, as a node on this
+  /// very machine may (docs/work-nodes.md, 「The workplace on a node」). A node elsewhere builds its own.
+  fn runs_this_machines_builds(&self) -> bool {
+    false
+  }
 }
 
 /// What a setup came to.
@@ -205,7 +214,7 @@ struct Tool {
   version: Option<(&'static str, String)>,
 }
 
-fn tools(bun: Option<&str>, root: &str) -> Vec<Tool> {
+fn tools(bun: Option<&str>, root: &str, builds: bool) -> Vec<Tool> {
   // The runtime of this machine's version, installed into the workplace with a home of its own, so neither
   // the account's runtime nor its shell files are touched.
   let own = join(root, "bun");
@@ -243,6 +252,85 @@ fn tools(bun: Option<&str>, root: &str) -> Vec<Tool> {
       version: None,
     },
   ]
+  .into_iter()
+  // A node running this machine's builds builds nothing, so it needs no toolchain.
+  .filter(|tool| builds || tool.name != "cargo")
+  .collect()
+}
+
+/// The agent host standing on an old binary ended, so the link's far end starts the new one.
+fn end_old_agent_host(data: &str) -> String {
+  format!(
+    r#"(held=$(grep -o '"pid":[0-9]*' {} 2>/dev/null | cut -d: -f2); if [ -n "$held" ]; then kill "$held" 2>/dev/null; fi; true)"#,
+    shell_word(&join(data, "executions/agent-host/claim"))
+  )
+}
+
+/// One program of this machine laid at a path of the node as it is: copied beside the path and renamed over it, since a
+/// program running there refuses to be written over but not to be replaced, and left runnable.
+async fn copy_this_machines_program(
+  shell: &dyn SetupShell,
+  hands: &dyn SetupHands,
+  from: &str,
+  to: &str,
+) -> ShellRun {
+  let (folder, name) = to.rsplit_once('/').unwrap_or((".", to));
+  let beside = format!("{folder}/.{name}.new");
+  let made = shell.run(&format!("mkdir -p {}", shell_word(folder))).await;
+
+  if made.code != 0 {
+    return made;
+  }
+
+  let (laid, said) = hands.copy(from, &beside).await;
+
+  if !laid {
+    return ShellRun {
+      code: COPY_FAILED,
+      stdout: String::new(),
+      stderr: said,
+    };
+  }
+
+  shell
+    .run(&format!(
+      "chmod 755 {beside} && mv -f {beside} {to}",
+      beside = shell_word(&beside),
+      to = shell_word(to)
+    ))
+    .await
+}
+
+/// The code a program's copy that did not land is answered with.
+const COPY_FAILED: i32 = 1;
+
+/// This machine's own node binaries laid in the workplace as they are, each as a built one is put in place, then the
+/// agent host standing on the old one ended, for a node that runs this machine's builds.
+async fn lay_this_machines_binaries(
+  shell: &dyn SetupShell,
+  hands: &dyn SetupHands,
+  root: &str,
+  from_deploy: &str,
+  deploy: &str,
+  data: &str,
+) -> Result<(), String> {
+  for one in NODE_BINARIES {
+    let laid = copy_this_machines_program(
+      shell,
+      hands,
+      &format!("{}/bin/{one}", from_deploy.trim_end_matches('/')),
+      &join(deploy, &format!("bin/{one}")),
+    )
+    .await;
+
+    if laid.code != 0 {
+      return Err(format!("{one} could not be laid: {}", last_lines(&laid.said(), 3)));
+    }
+  }
+
+  shell.run(&with_path(root, &end_old_agent_host(data))).await;
+
+  Ok(())
 }
 
 /// The program that lays the workplace's own Claude Code on the node, run by the workplace's runtime: the release
@@ -427,7 +515,7 @@ pub async fn set_up_workplace(
   hands.say(&format!("{node}: home {home}, workplace {root}"));
 
   // The tools, each installed into the account where it is missing and the setup may install.
-  for tool in tools(place.bun.as_deref(), &root) {
+  for tool in tools(place.bun.as_deref(), &root, !hands.runs_this_machines_builds()) {
     let standing = match looked(shell, &root, tool.name).await {
       Ok(standing) => standing,
       Err(why) => {
@@ -589,73 +677,79 @@ pub async fn set_up_workplace(
         missing.push(format!("code: bun install failed: {}", last_lines(&install.stderr, 3)));
       }
 
-      hands.say(&format!("{node}: building pane-head, agent-host and node-link there"));
+      if hands.runs_this_machines_builds() {
+        hands.say(&format!("{node}: laying this machine's pane-head, agent-host and node-link there"));
 
-      // In a workspace of their own beside the code, from the crates they are made of and the
-      // repository's lockfile: the whole workspace names a git dependency a node may not reach.
-      let build = join(&root, "build");
-      let target = join(&root, "cargo-target");
-      let toolchain = place
-        .rust
-        .as_ref()
-        .map(|rust| format!("RUSTUP_TOOLCHAIN={} ", shell_word(rust)))
-        .unwrap_or_default();
-      // Each crate at the path it holds in the repository, so the paths between them read as they do there.
-      let parent = |one: &str| one.rsplit_once('/').map_or("", |(above, _)| above).to_owned();
-      let copies = NODE_CRATES
-        .iter()
-        .map(|one| {
-          format!(
-            "mkdir -p {above} && cp -r {} {above}/",
-            shell_word(&join(&deploy, one)),
-            above = shell_word(&join(&build, &parent(one)))
-          )
-        })
-        .collect::<Vec<_>>()
-        .join(" && ");
-      let steps = [
-        format!("rm -rf {}", shell_word(&build)),
-        format!("mkdir -p {} {}", shell_word(&build), shell_word(&join(&deploy, "bin"))),
-        copies,
-        format!(
-          "cp {} {}",
-          shell_word(&join(&deploy, "crates/node-link/node-build.toml")),
-          shell_word(&join(&build, "Cargo.toml"))
-        ),
-        format!(
-          "cp {} {}",
-          shell_word(&join(&deploy, "Cargo.lock")),
-          shell_word(&join(&build, "Cargo.lock"))
-        ),
-        format!("cd {}", shell_word(&build)),
-        format!("{toolchain}CARGO_TARGET_DIR={} cargo build --release -q", shell_word(&target)),
-        // Each binary copied beside the one in place and renamed over it, since a binary running there — the
-        // far end, the agent host — refuses to be written over but not to be replaced.
-        NODE_BINARIES
+        if let Err(why) =
+          lay_this_machines_binaries(shell, hands, &root, &place.deploy, &deploy, &data).await
+        {
+          missing.push(format!("binaries: {why}"));
+        }
+      } else {
+        hands.say(&format!("{node}: building pane-head, agent-host and node-link there"));
+
+        // In a workspace of their own beside the code, from the crates they are made of and the
+        // repository's lockfile: the whole workspace names a git dependency a node may not reach.
+        let build = join(&root, "build");
+        let target = join(&root, "cargo-target");
+        let toolchain = place
+          .rust
+          .as_ref()
+          .map(|rust| format!("RUSTUP_TOOLCHAIN={} ", shell_word(rust)))
+          .unwrap_or_default();
+        // Each crate at the path it holds in the repository, so the paths between them read as they do there.
+        let parent = |one: &str| one.rsplit_once('/').map_or("", |(above, _)| above).to_owned();
+        let copies = NODE_CRATES
           .iter()
           .map(|one| {
-            let into = join(&deploy, &format!("bin/{one}"));
-            let beside = join(&deploy, &format!("bin/.{one}.new"));
-
             format!(
-              "cp {} {beside} && mv -f {beside} {into}",
-              shell_word(&join(&target, &format!("release/{one}"))),
-              beside = shell_word(&beside),
-              into = shell_word(&into),
+              "mkdir -p {above} && cp -r {} {above}/",
+              shell_word(&join(&deploy, one)),
+              above = shell_word(&join(&build, &parent(one)))
             )
           })
           .collect::<Vec<_>>()
-          .join(" && "),
-        // The agent host standing on the old binary ends, and the link's far end starts the new one.
-        format!(
-          r#"(held=$(grep -o '"pid":[0-9]*' {} 2>/dev/null | cut -d: -f2); if [ -n "$held" ]; then kill "$held" 2>/dev/null; fi; true)"#,
-          shell_word(&join(&data, "executions/agent-host/claim"))
-        ),
-      ];
-      let built = shell.run(&with_path(&root, &steps.join(" && "))).await;
+          .join(" && ");
+        let steps = [
+          format!("rm -rf {}", shell_word(&build)),
+          format!("mkdir -p {} {}", shell_word(&build), shell_word(&join(&deploy, "bin"))),
+          copies,
+          format!(
+            "cp {} {}",
+            shell_word(&join(&deploy, "crates/node-link/node-build.toml")),
+            shell_word(&join(&build, "Cargo.toml"))
+          ),
+          format!(
+            "cp {} {}",
+            shell_word(&join(&deploy, "Cargo.lock")),
+            shell_word(&join(&build, "Cargo.lock"))
+          ),
+          format!("cd {}", shell_word(&build)),
+          format!("{toolchain}CARGO_TARGET_DIR={} cargo build --release -q", shell_word(&target)),
+          // Each binary copied beside the one in place and renamed over it, since a binary running there — the
+          // far end, the agent host — refuses to be written over but not to be replaced.
+          NODE_BINARIES
+            .iter()
+            .map(|one| {
+              let into = join(&deploy, &format!("bin/{one}"));
+              let beside = join(&deploy, &format!("bin/.{one}.new"));
 
-      if built.code != 0 {
-        missing.push(format!("binaries: the build failed: {}", last_lines(&built.stderr, 3)));
+              format!(
+                "cp {} {beside} && mv -f {beside} {into}",
+                shell_word(&join(&target, &format!("release/{one}"))),
+                beside = shell_word(&beside),
+                into = shell_word(&into),
+              )
+            })
+            .collect::<Vec<_>>()
+            .join(" && "),
+          end_old_agent_host(&data),
+        ];
+        let built = shell.run(&with_path(&root, &steps.join(" && "))).await;
+
+        if built.code != 0 {
+          missing.push(format!("binaries: the build failed: {}", last_lines(&built.stderr, 3)));
+        }
       }
     }
   }
@@ -671,7 +765,10 @@ pub async fn set_up_workplace(
   {
     hands.say(&format!("{node}: laying Claude Code {release} at {own_claude}"));
 
-    let laid = shell.run(&with_path(&root, &lay_claude(&own_claude, release))).await;
+    let laid = match place.claude_program.as_deref().filter(|_| hands.runs_this_machines_builds()) {
+      Some(program) => copy_this_machines_program(shell, hands, program, &own_claude).await,
+      None => shell.run(&with_path(&root, &lay_claude(&own_claude, release))).await,
+    };
 
     claude = claude_release(shell, &root, &own_claude).await;
 

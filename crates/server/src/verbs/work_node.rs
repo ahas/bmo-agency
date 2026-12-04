@@ -699,6 +699,7 @@ async fn stand(
     rust: local_version("rustc", &["--version"], Some("rustc ")),
     bun: local_version("bun", &["--version"], None),
     claude: local_version("claude", &["--version"], None).and_then(|said| claude_release_of(&said)),
+    claude_program: local_program("claude"),
     session: HERDR_SESSION.to_owned(),
     far_end: matches!(door, Door::Hub(_)).then(person_far_end),
     signs_in_there: isolation.is_some(),

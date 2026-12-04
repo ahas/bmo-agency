@@ -187,6 +187,10 @@ every node shares are `docs/work-nodes.md`.
     away would hold a later user given its id to the old user's ports. Each setup and sync that may write
     therefore takes away, once the user stands, every table of the policy's prefix but the user's own that is keyed
     on the user's id; a table it cannot read or take away leaves the setup refused, said.
+  - **It runs this machine's own builds:** the node stands on this machine, so the deploy tree's own binaries and
+    this machine's Claude Code are copied into its workplace as they are, and nothing is built, no Rust toolchain
+    installed and no Claude Code fetched there (`docs/work-nodes.md`, 「The workplace on a node」), which keeps a new
+    account's first setup to the copies and the runtime's install.
   - **Then every step of a node's setup,** each command run in the sandbox as the account's user: the tools
     installed into its home, the code copied, the binaries built, the herdr session stood.
   - **A copy is written by the account's user alone:** the owner's user reads the tree and streams it, and the
