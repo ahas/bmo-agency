@@ -45,6 +45,9 @@ continued = "This job already ran on {from}, which stopped answering ({why}). It
 # The line its report ends with where it went out on more than one road, and each road's part of it.
 moved = "The job ran on {roads}."
 road = "{road} until it stopped answering ({why})"
+# The line a job's run log and its next prompt carry where its turn on the fallback road it moved onto ended on a
+# question nobody is coming to answer, so it leaves that road for its agent's first road that answers.
+fallback_blocked = "The job's fallback road {road} cannot carry it: its program stood at a question nobody is coming to answer, so the job goes back to the first road of its agent that answers, waiting for one where none does."
 # How often a job waiting for a road asks the resolution again, in seconds.
 wait_seconds = 60
 

@@ -69,6 +69,8 @@ pub struct Job {
   pub moved: String,
   /// With `{road}` and `{why}`.
   pub road: String,
+  /// With `{road}`.
+  pub fallback_blocked: String,
   /// How often a job waiting for a road asks again, in seconds.
   pub wait_seconds: u64,
 }

@@ -1440,3 +1440,99 @@ async fn a_job_whose_turn_its_provider_refused_for_spent_credit_goes_on_on_its_a
   );
   assert!(ended.2.as_deref().is_some_and(|report| report.contains("Done.")), "{:?}", ended.2);
 }
+
+// A job whose turn on the fallback road it moved onto ends on a question nobody is coming to answer is not ended:
+// it leaves that road, waits for its agent's first road held with the road wait while that road rests, and goes
+// out on it once it reopens, opening on the handoff (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_its_fallback_road_cannot_carry_waits_for_its_first_road_and_goes_on_there() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = two_logins(&scratch, home.path()).await;
+  let agent: String = store::one(
+    scratch.db(),
+    r#"SELECT "name" FROM "role_agents" WHERE "role" = 'worker' AND "provider" = 'deepseek' ORDER BY "name" LIMIT 1"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap()
+  .try_get("", "name")
+  .unwrap();
+
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'claude-code', "account" = 'default', "model" = $2,
+           "fallbacks" = '[{"provider":"claude-code","account":"second","model":"item-model"}]'
+         WHERE "name" = $1"#,
+      vec![agent.clone().into(), ITEM_MODEL.into()],
+    )
+    .await;
+  scratch
+    .run(r#"UPDATE "jobs" SET "item_agent" = $1 WHERE "id" = 7"#, vec![agent.into()])
+    .await;
+  // The first login rests at its limit for a day: a clear reason, read before anything goes out.
+  let until = chrono::Utc::now().timestamp() + 86_400;
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:default', $1)
+         ON CONFLICT ("key") DO UPDATE SET "value" = $1"#,
+      vec![until.to_string().into()],
+    )
+    .await;
+
+  let mut carrier = Ends {
+    ends: VecDeque::from([
+      TurnEnd {
+        failure: Some(Failure::Person),
+        ..TurnEnd::of("job-7", agent_session::Outcome::Blocked)
+      },
+      TurnEnd::answered("job-7", "Done."),
+    ]),
+    turns: vec![],
+  };
+  let reopen = async {
+    while job_column(&scratch, "held_kind").await.is_none() {
+      tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let held = (job_column(&scratch, "held_kind").await, job_column(&scratch, "state").await);
+
+    scratch
+      .run(r#"DELETE FROM "settings" WHERE "key" = 'rest_until:default'"#, vec![])
+      .await;
+    ground.events.publish(DeploymentResting::of(RestKind::Limit, "default", 0));
+    held
+  };
+  let carried_job = job();
+  let (carried, held) = tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::join!(carry_job(&ground, &carried_job, &mut carrier), reopen)
+  })
+  .await
+  .expect("woken by the road reopening, not the clock");
+  let (_, outcome, report, _) = carried.unwrap().expect("an end");
+
+  assert_eq!(held.0.as_deref(), Some("road"), "the job rests on the road wait");
+  assert_ne!(held.1.as_deref(), Some("ended"), "the job did not end while it waited");
+  assert_eq!(carrier.turns.len(), 2, "{:?}", carrier.turns);
+  assert_eq!(
+    carrier.turns[0].0.account.as_deref(),
+    Some("second"),
+    "the first turn went out on the fallback"
+  );
+  assert_eq!(
+    carrier.turns[1].0.account.as_deref(),
+    Some("default"),
+    "the job went back to its first road"
+  );
+  assert!(carrier.turns[1].2.contains("## The last session's handoff"), "{}", carrier.turns[1].2);
+  assert_eq!(outcome, None, "the job ends on its answer, never blocked");
+  assert!(report.as_deref().is_some_and(|report| report.contains("Done.")), "{report:?}");
+  assert_eq!(
+    job_column(&scratch, "standing_road").await,
+    None,
+    "the job no longer stands on the fallback"
+  );
+  assert_eq!(job_column(&scratch, "held_for").await, None);
+}

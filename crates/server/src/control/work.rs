@@ -2247,10 +2247,14 @@ pub async fn carry_job<C: Carrier>(
   // The fallback road of the job's agent the job moved onto, where it did, in this turn or an earlier one: it stays
   // there to its end, so a turn of a job that moved goes out on that road again without asking the road it left
   // (docs/role-agents.md, 「An agent's roads」).
-  let mut on_fallback: Option<crate::order::Entry> = match standing_road(ground, job.id).await {
-    Some(standing) => Some(standing),
-    None => own_road_on(ground, job.id, item).await,
-  };
+  let standing = standing_road(ground, job.id).await;
+  // The model the job was asked on, written back on its row where it leaves a fallback that cannot carry it; none
+  // where the job stood on a fallback before this carrying began, whose row names that fallback's alone.
+  let asked_on = item.filter(|_| standing.is_none()).cloned();
+  // The job's own agent's road for its item's model, the road it goes out on first; a road it stands on that is not
+  // this one is a fallback it moved onto.
+  let own_road = own_road_on(ground, job.id, item).await;
+  let mut on_fallback: Option<crate::order::Entry> = standing.or_else(|| own_road.clone());
   // Why the job moved onto its fallback, kept for the road the next turn goes out on.
   let mut fell_back_why: Option<String> = None;
   let mut left: Vec<Closed> = vec![];
@@ -2316,6 +2320,17 @@ pub async fn carry_job<C: Carrier>(
         left.clear();
         last = None;
         last_stop = None;
+        continue;
+      }
+
+      // A fallback road that cannot carry the job, with none below it that answers, is left for the top of its
+      // agent's list, its own road for the item's model where it has one, the road it left passed over: the job goes
+      // out on the first road that answers or waits for one, never ending for it (docs/role-agents.md, 「An agent's
+      // roads」). A fallback whose provider answered that it cannot serve now is waited for on its block instead,
+      // the session it had kept.
+      if !answered_it_cannot_serve && on_fallback.is_some() && on_fallback != own_road {
+        on_fallback = own_road.clone();
+        fallback_left(ground, job.id, asked_on.as_ref()).await;
         continue;
       }
 
@@ -2430,6 +2445,41 @@ pub async fn carry_job<C: Carrier>(
     // 「The facts told」).
     if end.outcome == agent_session::Outcome::Answered {
       road::answered(ground, &resolution, &taken).await;
+    }
+
+    // A turn on the fallback road the job moved onto that ended on a question nobody is coming to answer is that
+    // road unable to carry the job, never the job's end: the road is passed over and the job asks its agent's list
+    // again (docs/cache-fallback.md, 「Who receives that failure」).
+    if end.outcome == agent_session::Outcome::Blocked
+      && on_fallback.is_some()
+      && on_fallback != own_road
+      && !called_off(ground, job.id).await
+    {
+      let line =
+        policy::fill_marks(&policy::roads::ROADS.job.fallback_blocked, &[("road", &taken.words())]);
+
+      noted_line(ground, job.id, &line).await;
+      eprintln!("job {}: {line}", job.id);
+
+      let handoff = crate::job_handoff::road_stopped(ground, job.id).await;
+
+      prompt = crate::job_handoff::ahead(&handoff.text, &continued(&taken, &line, job.prompt));
+      keep_turn_words(&ground.db, job.id, Some(&prompt)).await;
+      if walked.is_empty() {
+        left.push(Closed {
+          account: taken.account.clone(),
+          ..Closed::plain(&taken.provider, line)
+        });
+      } else {
+        left.extend(walked.iter().map(|account| Closed {
+          account: Some(account.clone()),
+          ..Closed::plain(&taken.provider, line.clone())
+        }));
+      }
+      refused_everywhere = false;
+      last_stop = None;
+      last = None;
+      continue;
     }
 
     // A job asked to stop goes out on no further road, whatever its turn came to.
@@ -2788,6 +2838,23 @@ async fn own_road_on(ground: &Ground, job: i64, item: Option<&Pin>) -> Option<cr
     .roads()
     .into_iter()
     .find(|road| road.provider == item.provider && road.model == item.model)
+}
+
+/// The job's row moved off the fallback road it stood on, so a relaunch asks its agent's list from the top again;
+/// the model it was asked on is written back where it is known.
+async fn fallback_left(ground: &Ground, job: i64, asked_on: Option<&Pin>) {
+  let _ = store::run(
+    &ground.db,
+    r#"UPDATE "jobs" SET "standing_road" = NULL,
+         "item_provider" = COALESCE($1, "item_provider"), "item_model" = COALESCE($2, "item_model")
+       WHERE "id" = $3"#,
+    vec![
+      asked_on.map(|pin| pin.provider.clone()).into(),
+      asked_on.map(|pin| pin.model.clone()).into(),
+      job.into(),
+    ],
+  )
+  .await;
 }
 
 /// The road of its agent the job moved onto in an earlier turn, its account with it, as its row keeps it; none

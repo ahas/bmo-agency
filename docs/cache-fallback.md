@@ -625,6 +625,11 @@ When a demotion first catches — when a healthy session first drops — two thi
     answer kept as the road's block, and the job waits for that block to open, its sentence in `heldFor`,
     however long that takes, then goes out again, keeping the session it had, and no other provider or model is
     tried. It is never failed for that. A failure of the work itself moves nothing and ends the job as it stands.
+  - **A job its fallback road cannot carry waits for its road too.** A job that moved onto a fallback road of its
+    agent and whose turn there ends on a question nobody is coming to answer, or whose road there stops
+    answering with no road below it that answers, is never ended for it: it leaves that road, goes out on its
+    agent's first road where that answers, and otherwise waits for it held with the road wait, then goes out
+    again once it opens (`docs/role-agents.md`, 「An agent's roads」).
   - **A job every road of which refused it ends on that refusal.** Where every road of its agent's list ended
     on its account's refusal, the job ends failed with that failure,
     naming each account a person must sign in to, rather than holding its seat and its checkout until the
