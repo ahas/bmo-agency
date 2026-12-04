@@ -1485,3 +1485,71 @@ async fn the_chat_s_agency_plugin_is_named_through_the_deploy_link_and_never_a_r
   assert_eq!(command, at(&link.join("bin").join("bmo-agency")));
   assert!(!command.contains("deploy-releases"), "{command}");
 }
+
+// The words `chat-agent`'s pieces-shaped turn in its room goes out with on Claude Code's own road.
+async fn pieces_words(scratch: &Scratch, home: &Path) -> Vec<String> {
+  let machine = launch_machine(home);
+  let variables: HashMap<String, String> = HashMap::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let ground = Ground::new(&service, &machine, None);
+  let generation = indexmap::IndexMap::new();
+
+  agency_server::lines::pieces::compose(
+    &ground,
+    &machine,
+    &agency_server::lines::pieces::SupervisorTurn {
+      agent: "chat-agent",
+      chat_id: -5,
+      provider: "claude-code",
+      model: "claude-model",
+      system: "the supervisor's system prompt",
+      prompt: "hello",
+      privileged: true,
+      resume: None,
+      card: None,
+      run: "run-1",
+      answers: &[],
+      generation: &generation,
+      began: 1,
+    },
+  )
+  .await
+  .unwrap()
+  .command
+  .args
+}
+
+// A pieces-shaped turn goes out at the effort its road names, and a road that names none hands the program no
+// effort word at all (docs/launch-lines.md, 「The model, the effort and the thinking are the road's」).
+#[tokio::test]
+async fn a_pieces_turn_goes_out_at_its_road_s_effort_and_names_none_where_the_road_names_none() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  supervisor(
+    scratch.db(),
+    "chat-agent",
+    &[
+      ("session_scope", "room".into()),
+      ("turn_shape", "pieces".into()),
+      ("model", "claude-model".into()),
+      ("effort", "high".into()),
+      ("thinking", "on".into()),
+    ],
+  )
+  .await;
+
+  let words = pieces_words(&scratch, home.path()).await;
+
+  assert_eq!(after(&words, "--effort"), Some("high"), "{words:?}");
+
+  scratch
+    .run(r#"UPDATE "supervisors" SET "effort" = NULL WHERE "name" = 'chat-agent'"#, vec![])
+    .await;
+
+  let words = pieces_words(&scratch, home.path()).await;
+
+  assert!(!words.iter().any(|word| word == "--effort"), "{words:?}");
+  assert_eq!(after(&words, "--model"), Some("claude-model"));
+}

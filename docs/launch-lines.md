@@ -35,9 +35,12 @@
   the model, the effort level and the thinking its road names (`docs/provider-order.md`, 「Effort and
   thinking」). On Claude Code the level is the
   `--effort` word and thinking off is `MAX_THINKING_TOKENS=0` in the environment, so no flag moves that
-  is not already the line's. Where the entry names nothing, each line below is as written.
+  is not already the line's. Where the entry names nothing, each line below is as written: a road naming no
+  effort hands the program no `--effort` word at all, and it stands at its own level. A pieces-shaped turn reads
+  its road the same way as a window-shaped one, its effort and its thinking taken from the road it goes out on.
 - **The advisor is the road's too, on Claude Code's own road alone.** A road naming one puts `--advisor` and
-  its model right after `--effort` on the chat line, the worker line and the runner lines, as the server's lines
+  its model right after the effort word, or after the model where the road names no effort, on the chat line,
+  the worker line and the runner lines, as the server's lines
   compose them; a road naming none, and every road the gateway serves, carries no such word, so the line of a
   road that names none is the line as written. The flag goes out only where the program would attach the
   advisor to the model the run really goes out on, judged by the provider's declared pairings, since the program

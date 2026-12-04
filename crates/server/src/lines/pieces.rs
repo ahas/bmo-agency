@@ -18,6 +18,7 @@ use policy::chat_line::CHAT_LINE;
 use policy::fill_marks;
 use policy::providers::Turns;
 use policy::providers::registered::REGISTERED;
+use policy::run_lines::RUN_LINES;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
 use serde_json::Value;
 
@@ -25,11 +26,12 @@ use super::chat::{Hands, Words, denied, standing_words};
 use super::claude::{Command, Runs, Session, command_env, line_environment};
 use super::place::{Holds, Place, write_place_settings};
 use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
-use super::worker::{effort_of, reasoning_of, system_prompt_file};
+use super::worker::{Reasoning, effort_of, system_prompt_file};
 use super::{Trees, fault};
 use crate::Refusal;
 use crate::control::claude_accounts::{self, Account};
 use crate::control::registry::{self, Registration};
+use crate::order::Entry;
 use crate::places::Ground;
 use crate::places::trust::config_file;
 
@@ -111,11 +113,13 @@ pub struct Window {
 }
 
 /// What the place's settings ask of the program: the shell guard every conversational agent's program
-/// carries, and a person's typed line put in as typed, since only the supervisor's typed lines are
-/// composed.
+/// carries, its own background work carried apart as the chat line declares, so the work's end comes back to
+/// the room it was launched in (docs/agent-control.md, 「Background work on a line that carries it apart」),
+/// and a person's typed line put in as typed, since only the supervisor's typed lines are composed.
 pub fn holds() -> Holds {
   Holds {
     shell_guard: true,
+    carry_background: RUN_LINES.background_apart(LINE),
     ..Holds::default()
   }
 }
@@ -278,11 +282,27 @@ pub async fn compose(
 ) -> Result<ComposedTurn, Refusal> {
   let trees = Trees::of(ground);
   let own = crate::supervisors::own_variables(&ground.db, turn.agent).await?;
-  let reasoning = reasoning_of(ground, turn.agent).await?;
-  let thinking = reasoning.thinking.unwrap_or(false);
-  let effort = effort_of(ground, machine, turn.provider, turn.model, None, Some(&reasoning))
+  let supervisor = crate::supervisors::named(&ground.db, turn.agent)
+    .await
+    .map_err(|why| fault(why.detail))?;
+  // The road the turn goes out on, as the supervisor's row names it: the effort and the thinking are that
+  // road's (docs/launch-lines.md, 「The model, the effort and the thinking are the road's」).
+  let road = supervisor.as_ref().and_then(|supervisor| {
+    supervisor
+      .roads()
+      .into_iter()
+      .find(|road| road.provider == turn.provider && road.model == turn.model)
+  });
+  let reasoning = Reasoning {
+    thinking: road.as_ref().and_then(Entry::thinks),
+    level: None,
+  };
+  let mapped = road.as_ref().and_then(|road| road.effort.as_deref());
+  let effort = effort_of(ground, machine, turn.provider, turn.model, mapped, Some(&reasoning))
     .await?
     .unwrap_or_default();
+  // A road that names no thinking thinks unless its effort is none, as every supervisor's step does.
+  let thinking = reasoning.thinking.unwrap_or(effort != "none");
   let system = system_prompt_file(&trees, &format!("supervisor-{}", turn.agent), turn.system)?;
   let roots = supervisor_prompt::Roots {
     assets: trees.code.clone(),
@@ -409,9 +429,8 @@ pub async fn compose(
   let kept = limits.kept();
   // The advisor goes out on the supervisor's own road on Claude Code alone; a road the gateway serves takes none
   // (docs/provider-order.md, 「The advisor」).
-  let advisor = crate::supervisors::named(&ground.db, turn.agent)
-    .await
-    .map_err(|why| fault(why.detail))?
+  let advisor = supervisor
+    .as_ref()
     .and_then(|supervisor| supervisor.road())
     .filter(|road| road.provider == turn.provider && road.model == turn.model)
     .and_then(|road| road.advisor_taken());
@@ -466,7 +485,7 @@ pub async fn compose(
       session: session.id().to_owned(),
       prompt: turn.prompt.to_owned(),
       model: turn.model.to_owned(),
-      effort: Some(effort),
+      effort: (!effort.is_empty()).then_some(effort),
       placement: None,
       window: None,
       account: login.map(|login| login.id),

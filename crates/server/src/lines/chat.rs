@@ -1069,14 +1069,13 @@ pub enum Hands<'a> {
 /// own place, nothing of this machine but the one configuration handed, the program's own commands off where
 /// they are not reachable, and its permission mode with what it is denied, or shown and allowed.
 pub fn words(line: &Words<'_>) -> Result<Vec<String>, Refusal> {
-  let mut args: Vec<String> = vec!["claude".to_owned()];
+  let mut args: Vec<String> = vec!["claude".to_owned(), "--model".to_owned(), line.model.to_owned()];
 
-  args.extend([
-    "--model".to_owned(),
-    line.model.to_owned(),
-    "--effort".to_owned(),
-    line.effort.to_owned(),
-  ]);
+  // A road that names no effort leaves the program at its own, so no empty word is handed it.
+  if !line.effort.is_empty() {
+    args.extend(["--effort".to_owned(), line.effort.to_owned()]);
+  }
+
   args.extend(super::claude::advisor_words(line.model, line.advisor));
   args.extend(["--system-prompt-file".to_owned(), line.system.to_string_lossy().into_owned()]);
   args.extend([

@@ -260,6 +260,38 @@ fn a_supervisor_s_place_guards_its_shell_and_carries_its_background_on_its_stop_
   assert!(!carries_background(dir.path()), "a place with no settings carries nothing");
 }
 
+// A pieces-shaped supervisor's turn goes out on the chat line too, so its background work's end is carried to its
+// room as a window-shaped one's is, while a typed line stays as typed.
+#[test]
+fn a_pieces_supervisor_s_place_carries_its_background_and_composes_no_typed_line() {
+  let dir = tempfile::tempdir().unwrap();
+  let place = dir.path().join("place");
+  let path =
+    write_place_settings(&place, Map::new(), Path::new("/deploy"), agency_server::lines::pieces::holds())
+      .unwrap();
+  let settings: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+  let hook = |kind: &str, flags: &str| {
+    format!(
+      "'/deploy/bin/bmo-agency' 'agent-status' '{kind}' '--place' '{}'{flags}",
+      place.display()
+    )
+  };
+
+  assert_eq!(
+    settings["hooks"]["Stop"][0]["hooks"][0]["command"],
+    hook("stop", " '--carry-background'")
+  );
+  assert_eq!(
+    settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"],
+    hook("submit", " '--carry-background'")
+  );
+  assert_eq!(
+    settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
+    hook("shell", " '--refuse-claude'")
+  );
+  assert!(carries_background(&place));
+}
+
 #[test]
 fn a_command_that_opts_in_carries_each_bmo_variable_under_a_name_no_scrub_drops() {
   let mut env = BTreeMap::from([
