@@ -224,3 +224,46 @@ fn each_tools_placing_step_allows_exactly_what_its_manifest_asks_for() {
     assert!(placements.contains_key(tool), "a deployment step puts {tool}, which declares entries");
   }
 }
+
+/// The files each placing step copies into a tool's placed folder, by the tool, as its `cp` names them under
+/// `tools/`.
+fn copied(testbed: &Value) -> BTreeMap<String, BTreeSet<String>> {
+  let steps = testbed["deploy"]["step"].as_array().unwrap();
+  let lines = steps.iter().flat_map(|step| text(step, &["command"]).lines());
+  let mut copied: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+
+  for words in lines
+    .filter_map(shlex::split)
+    .filter(|words| words.first().is_some_and(|word| word == "cp"))
+  {
+    for word in &words[1..] {
+      if let Some((tool, file)) = word.strip_prefix("tools/").and_then(|rest| rest.split_once('/'))
+        && !file.starts_with(".placed")
+      {
+        copied.entry(tool.to_owned()).or_default().insert(file.to_owned());
+      }
+    }
+  }
+
+  copied
+}
+
+// A placing step that leaves out a file its manifest names fails the deployment before the flip, so every input
+// schema and manual a tool's entries name is copied with it.
+#[test]
+fn each_tools_placing_step_copies_every_file_its_manifest_names() {
+  let testbed = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("testbed.toml"));
+  let copied = copied(&testbed);
+
+  for tool in placements(&testbed).keys() {
+    let manifest = read(&tools().join(tool).join("tool.toml"));
+    let entries = manifest.get("entry").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let held = copied.get(tool).cloned().unwrap_or_default();
+
+    for entry in entries {
+      for file in ["input", "manual"].into_iter().filter_map(|key| entry.get(key).and_then(Value::as_str)) {
+        assert!(held.contains(file), "{tool}'s placing step copies {file}, which its manifest names");
+      }
+    }
+  }
+}
