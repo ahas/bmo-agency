@@ -11,8 +11,9 @@ approver approves it.
 - `title` (required): the item's name in the queue, a short line in the asker's language.
 - `goal` (required): what the work is to reach, in the language the person who asked wrote in. It holds no step, no
   file name and no repository: what is to be done is said in `steps`, and what you write here says where the work
-  has to arrive. An item the owner asked for in his own words carries them as his words read, not as you would have
-  written them.
+  has to arrive. The goal and the step under way are all the worker is handed of the item, so every condition
+  of the work stands in one of the two, never in `background` alone. An item the owner asked for in his own words
+  carries them as his words read, not as you would have written them.
 - `background`: what stands around the work — the situation, the constraint, the passage of the room's talk that a
   reader needs and the goal cannot hold. Leave it out where there is nothing to add.
 - `conversation`: the words the item was asked in, left out in almost every filing: agency writes the messages of
@@ -31,6 +32,10 @@ approver approves it.
   no number of stages is expected, and none is given as an example. Each step is one change of one repository,
   written, tested and committed in one sitting, and the repository other steps rest on is changed first. A plan
   whose last step is not examined is refused.
+  A step's words name only what is particular to its work — the behaviour, the files, the screens and the tests of
+  that change — and never a procedure the worker's own prompt holds for every job: the touched tests and the job's
+  check, the commit, the close, reading the diff, documents first, the hand check at a phone's width, the report's
+  language and shape. Neither does the goal: repeating them asks nothing the worker is not asked anyway.
 - `open`: `true` where steps are still to be written behind the plan's last one, which is how you file the goal with
   its investigation alone. The job then stays under review when it passes that step, and you write the rest with a
   `pass` or with `agency/plan_steps`. Left out, the plan holds all of its steps.

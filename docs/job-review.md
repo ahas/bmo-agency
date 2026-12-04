@@ -145,12 +145,13 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   opens the lowest one whose task is not `done` or `skipped`, read from the work order's tasks, and what
   passed stands passed. Where the tasks are all passed the last stage opens, and its pass ends the review
   as any last stage's does.
-- **The first turn is handed the first stage alone.** Its prompt is the item's, as any job's, with the plan of
-  every stage shown and the one stage it is to do named, and it says that the turn ends with the report of that
-  stage, after which the stage is examined.
-- **A stage passed hands the next one over** as a turn in the same session: the stage's number, how many there
-  are, its step, and that this turn too ends with its report. The stage that holds the last step is said to be
-  the last. How many there are, and which step each is, come from the plan as this pass read it.
+- **The first turn is handed the first stage alone.** Its prompt is the item's, as any job's: the goal and the step
+  under way, under the head that names the stage's number of how many. No other stage is shown, and nothing the
+  worker's own prompt already says of how a turn ends and is examined is said again: the words after the head say
+  only that the turn works that stage alone.
+- **A stage passed hands the next one over** as a turn in the same session: the head names the stage's number, how
+  many there are and its step, and the words after it say only that the stage before passed. The stage that holds
+  the last step is said to be the last. How many there are, and which step each is, come from the plan as this pass read it.
 - **A plan still open hands nothing over.** Where the plan stands `open` and the stage that passes is its last,
   the pass is answered 409 `plan-open` with the sentence that its next steps are to be written or the plan ended:
   nothing of the review moves, so the job stays under review with its check due and its worker is given no turn.

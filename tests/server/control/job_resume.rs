@@ -311,8 +311,13 @@ async fn a_work_order_whose_service_drops_the_connection_is_asked_again_and_the_
     "the head names the item and the step: {words}"
   );
   assert!(
-    words.contains("Do this stage alone now: find the cause"),
-    "the step is told once: {words}"
+    words.contains("Do this stage alone."),
+    "the turn is told to work that stage alone: {words}"
+  );
+  assert_eq!(
+    words.matches("find the cause").count(),
+    1,
+    "the step is told once, in the head: {words}"
   );
 
   {

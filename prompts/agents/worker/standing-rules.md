@@ -47,10 +47,11 @@ says, and every subagent a job's program opens and every line the owner types in
   calls for it, in a few English words a later job's situation would hold — the repository, the tool, the check
   or the kind of task, and what goes wrong there. A lesson whose situation does not come back is never read, so
   the situation is named as a later job would meet it, not as this job happened to.
-- **Read it before the work, by your situation:** `brain_list` with `situation` set to the words of the goal,
-  the repository and the area you are about to touch, which brings out the lessons whose situation they meet;
-  and again by `situation` when the work reaches something new — a check that fails, a tool that refuses, a
-  machine that behaves oddly. Follow what it says, or say in the report why it no longer holds.
+- **Read it before the work, by your situation:** `brain_list` with `situation` set to two or three words a
+  lesson's situation would hold — the repository, the tool or the check, never a sentence, since the situation is
+  matched as one phrase — and asked again with other words where it answers nothing; and again by `situation`
+  when the work reaches something new — a check that fails, a tool that refuses, a machine that behaves oddly.
+  Follow what it says, or say in the report why it no longer holds.
 - **Write the job's lessons once its work is done, before its close:** what a later job would do differently in
   the same situation — a cause found the hard way, a pitfall of a tool, a check or a machine, a correction the
   owner gave. One lesson a call, of type `tip`, or `check` for a thing to verify each time; its source
