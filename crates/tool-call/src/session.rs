@@ -9,6 +9,8 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::secret_space::{SecretSpace, Unreadable};
+
 /// The variable naming the data root the record's tools read.
 pub const DATA_ROOT_VARIABLE: &str = "BMO_DATA_DIR";
 
@@ -58,6 +60,10 @@ pub struct Labels {
   /// The company that unit stands in, where the account service answered it as the record was issued.
   #[serde(default)]
   pub company: Option<i64>,
+  /// The secret space the caller's secrets stand in (docs/tools.md, 「Whose secret space」), none where the
+  /// caller's standing could not be read as the record was issued.
+  #[serde(default)]
+  pub secrets: Option<String>,
 }
 
 /// One session's record, its field names camel case as the tool host writes them.
@@ -93,6 +99,11 @@ impl Session {
   /// The data root the run reads, as its variables name it.
   pub fn data_root(&self) -> PathBuf {
     self.variables.get(DATA_ROOT_VARIABLE).map_or_else(PathBuf::new, PathBuf::from)
+  }
+
+  /// The secret space the record names for its caller; unreadable where it names none.
+  pub fn secret_space(&self) -> Result<SecretSpace, Unreadable> {
+    self.labels.secrets.as_deref().and_then(|label| label.parse().ok()).ok_or(Unreadable)
   }
 
   /// The store's address.

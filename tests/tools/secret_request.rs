@@ -17,11 +17,16 @@ fn session(data: &Path, owner: Option<&str>, chat: Option<&str>) -> Session {
     variables.insert(CHAT_VARIABLE.to_owned(), chat.to_owned());
   }
 
-  Session {
+  let mut session = Session {
     variables,
     owner_account: owner.map(str::to_owned),
     ..Session::default()
-  }
+  };
+
+  // The space a record names a person who is no administrator, and the platform's for a caller of no account.
+  session.labels.secrets =
+    Some(owner.map_or_else(|| "platform".to_owned(), |owner| format!("users/{owner}")));
+  session
 }
 
 fn fields(name: &str, fields: &[&str]) -> RequestInput {
@@ -137,6 +142,70 @@ fn a_person_s_session_reads_their_own_space_and_names_them_on_the_link() {
   assert!(saved.contains(&own.join("mail-imap").display().to_string()), "{saved}");
 }
 
+// "an administrator's secret in the platform space is found": the record names an administrator's session the
+// platform space, so the file the console saved into `env/` itself is answered saved, and an unsaved one's link names
+// the person, whose save the console puts in that same space
+#[test]
+fn an_administrator_s_session_reads_the_platform_space() {
+  let data = tempfile::tempdir().unwrap();
+  let administrator = || {
+    let mut session = session(data.path(), Some("7"), Some("-1001"));
+
+    session.labels.secrets = Some("platform".to_owned());
+    session
+  };
+  let env = data.path().join("env");
+
+  std::fs::create_dir_all(&env).unwrap();
+  std::fs::write(env.join("demo-token"), "the-value").unwrap();
+
+  let saved = text(&request_with(
+    &administrator(),
+    &fields("demo-token", &["TOKEN"]),
+    Some("https://console.example"),
+  ));
+
+  assert!(saved.contains(&format!("is saved at {}", env.join("demo-token").display())), "{saved}");
+  assert!(!saved.contains("the-value"), "{saved}");
+
+  let unsaved = text(&request_with(
+    &administrator(),
+    &fields("other-token", &["TOKEN"]),
+    Some("https://console.example"),
+  ));
+
+  assert!(unsaved.contains("No secret other-token is saved"), "{unsaved}");
+  assert!(unsaved.contains("&user=7"), "{unsaved}");
+}
+
+// "a standing that cannot be read is answered as unreadable and never as missing": a record naming no space says
+// nothing of whether the secret is saved, names no path and writes no link, wherever a file of the name stands
+#[test]
+fn a_session_whose_standing_was_not_read_is_answered_unreadable() {
+  let data = tempfile::tempdir().unwrap();
+  let env = data.path().join("env");
+
+  std::fs::create_dir_all(env.join("users").join("8")).unwrap();
+  std::fs::write(env.join("mail-imap"), "x").unwrap();
+  std::fs::write(env.join("users").join("8").join("mail-imap"), "x").unwrap();
+
+  for label in [None, Some("users/../7"), Some("")] {
+    let mut unread = session(data.path(), Some("8"), Some("-1001"));
+
+    unread.labels.secrets = label.map(str::to_owned);
+
+    let answer =
+      text(&request_with(&unread, &fields("mail-imap", &["USER"]), Some("https://console.example")));
+
+    assert!(answer.contains("cannot be read now"), "{label:?}: {answer}");
+    assert!(!answer.contains("No secret") && !answer.contains("saved at"), "{label:?}: {answer}");
+    assert!(
+      !answer.contains("rooms/") && !answer.contains(&env.display().to_string()),
+      "{label:?}: {answer}"
+    );
+  }
+}
+
 // "a unit's session is answered its unit's own place instead": its space is the unit's, and an unsaved secret is
 // answered the unit's secret store on the console's organisation screen with what to save there, needing no room;
 // with no company named, no link is written
@@ -148,6 +217,7 @@ fn a_unit_s_session_reads_the_unit_s_space_and_is_answered_its_secret_store() {
 
     session.labels.unit = Some(12);
     session.labels.company = company;
+    session.labels.secrets = Some("units/12".to_owned());
     session
   };
   let own = data.path().join("env").join("units").join("12");

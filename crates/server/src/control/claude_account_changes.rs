@@ -3,6 +3,7 @@
 //! credential, turned on or off, put in order, removed, and chosen to run on now. What is kept is where
 //! a credential is reached, never a credential.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -11,6 +12,7 @@ use policy::fill_marks;
 use regex::Regex;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde_json::Value;
+use tool_call::secret_space::{SecretSpace, Unreadable};
 
 use super::Refused;
 use super::claude_accounts::{Account, Credential, CredentialKind, EndpointModels, accounts};
@@ -98,16 +100,17 @@ impl CredentialGiven {
   }
 
   /// The same parts with the secret an `api-key` account's key sits in resolved under the data root's
-  /// `env/`: a change names the secret, never a path, as the person's `users/<user>/<name>` for a person's
-  /// account or a plain name for the platform's (docs/cache-fallback.md, 「The Claude Code road is a list of
-  /// accounts」). A key file given for another kind is left as it was given; `held` is the kind of the
-  /// account changed, none for one added.
-  pub fn with_secret_under(
+  /// `env/`, in the secret space of the account's owner as `space` answers it (docs/tools.md, 「Whose secret
+  /// space」): a change names the secret by its plain name, or by its whole address in that space, never another
+  /// path (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」). The space is asked only where
+  /// a secret is named; one that cannot be read refuses the change. A key file given for another kind is left as it
+  /// was given; `held` is the kind of the account changed, none for one added.
+  pub async fn with_secret_under(
     mut self,
     held: Option<CredentialKind>,
     data_root: &Path,
-    user: Option<i64>,
-  ) -> Result<Self, String> {
+    space: impl Future<Output = Result<SecretSpace, Unreadable>>,
+  ) -> Result<Self, SecretRefused> {
     let kind = self.kind.or(held).unwrap_or(CredentialKind::Directory);
 
     if kind != CredentialKind::ApiKey {
@@ -115,13 +118,32 @@ impl CredentialGiven {
     }
 
     if let Some(named) = self.key_file.as_deref().map(str::trim).filter(|named| !named.is_empty()) {
-      let path =
-        secret_path(data_root, user, named).ok_or_else(|| CONTROL_WORDS.accounts.secret_name.clone())?;
+      let space = space.await.map_err(|_| SecretRefused::SpaceUnreadable)?;
+      let path = secret_path(data_root, &space, named).ok_or(SecretRefused::Name)?;
 
       self.key_file = Some(path.to_string_lossy().into_owned());
     }
 
     Ok(self)
+  }
+}
+
+/// Why the secret an `api-key` account's key sits in was not resolved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretRefused {
+  /// The name is neither a plain name nor an address in the owner's space: the caller's to fix.
+  Name,
+  /// The owner's standing could not be read, so their space is not known: nobody's to fix but the account service.
+  SpaceUnreadable,
+}
+
+impl SecretRefused {
+  /// The sentence the refusal is said in.
+  pub fn sentence(self) -> String {
+    match self {
+      Self::Name => CONTROL_WORDS.accounts.secret_name.clone(),
+      Self::SpaceUnreadable => CONTROL_WORDS.accounts.secret_space_unreadable.clone(),
+    }
   }
 }
 
@@ -133,21 +155,13 @@ pub fn plain_secret(name: &str) -> Option<&str> {
   (!name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0'])).then_some(name)
 }
 
-/// The path a secret named for an `api-key` account's key stands at under the data root's `env/`: a person's
-/// `users/<user>/<name>`, named by its plain name or by that whole path, and the platform's plain name;
-/// none for a name that is neither.
-pub fn secret_path(data_root: &Path, user: Option<i64>, named: &str) -> Option<PathBuf> {
-  let env = data_root.join("env");
+/// The path a secret named for an `api-key` account's key stands at in `space` under the data root: named by its
+/// plain name or by its whole address in that space; none for a name that is neither.
+pub fn secret_path(data_root: &Path, space: &SecretSpace, named: &str) -> Option<PathBuf> {
+  let named = named.trim();
+  let name = space.name_at(named).or_else(|| plain_secret(named))?;
 
-  match user {
-    None => plain_secret(named).map(|name| env.join(name)),
-    Some(user) => {
-      let space = format!("users/{user}/");
-      let name = named.trim().strip_prefix(&space).unwrap_or(named);
-
-      plain_secret(name).map(|name| env.join("users").join(user.to_string()).join(name))
-    }
-  }
+  Some(space.folder(data_root).join(name))
 }
 
 fn no_such(id: &str) -> String {

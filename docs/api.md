@@ -856,7 +856,7 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   default rank in no pool.
 - **`labels`:** an object the session's record carries, each key and its value written under that key of the
   record's `labels`, for the placed tools that read them; a key agency writes itself — `line`, `checkout`,
-  `archive`, `role`, `place`, `reads`, `unit` and `company` — is refused 400. The record's `reads` holds the
+  `archive`, `role`, `place`, `reads`, `unit`, `company` and `secrets` — is refused 400. The record's `reads` holds the
   media the run's model reads natively, as `docs/provider-order.md` 「The media a model reads」 judges them from
   the road the run goes out on.
 - **`toolsAllowed`:** the capabilities the record keeps, of those the line and the session's role give it; a
@@ -1778,7 +1778,7 @@ reader's work (「Who a caller acts for」).
 `GET /personal-supply` answers, for a person's call, `items`, each key's `id`, `road` (`codex`, `deepseek` or
 `openrouter`), `secret`, `place`, `enabled`, `refusedAt` and `addedAt`; and for the administrator's or the
 deployment's own, `people`, each person's `user` and the `roads` their keys serve, and no key's secret. `POST`
-takes `road` and `secret`, one plain file name under the person's `users/<user>/` space, and answers 201 with
+takes `road` and `secret`, one plain file name in the person's secret space (`docs/tools.md`, 「Whose secret space」), and answers 201 with
 the key, last of that person's keys of the road; a key the person already holds for the road is refused 409
 `conflict`, a road no gateway member serves 422 `unknown-road`,
 a secret that is not one plain name 400 with `field`, and a call naming no person 403 `forbidden`. `PATCH`
@@ -1824,7 +1824,7 @@ PC, through the person's own headers alone; a call naming no person is refused 4
 each local AI's `name` as they gave it, `model`, the registration's key on the registry's provider (`registered::<the
 registration's name>`), `url`, `modelName`, the model the server serves, `keyName`, the name of their secret or
 null, `contextTokens`, `enabled` and `addedAt`. `PUT /personal-models/{name}` takes `url`, an `http` chat
-completions address, `modelName`, `keyName`, one plain name in their `users/<user>/` space or null, and
+completions address, `modelName`, `keyName`, one plain name in their secret space or null, and
 `contextTokens` where they name one, and answers 201 for one made and 200 for one changed; refused 403
 `personal-local-ai-withheld` where the chain forbids it, 409 `no-pc` where the person holds no PC of their own, 400
 with `field` for a name, an address, a model, a key's name or a window out of their rules, and 503
@@ -3558,7 +3558,11 @@ It asks the chain's routes through the base library `bmo-chain` (bmo-chat's `doc
 that declares its kinds. Where none is named, agency stands alone: no account heads any unit, and every chained setting says nothing, so
 its default stands. Whether a person heads a unit is the chain's answer of who writes the unit's link of the
 resource's kind, `GET /chain/kinds/{key}/links/unit:<id>` in the person's name answered with `writable` true, and the units under a unit are
-`GET /units/{unit}/subtree` in the reader's name. The authority is asked, as a record is issued for a person's account and as a resident program's turn begins, for the
+`GET /units/{unit}/subtree` in the reader's name. Whether a person is a platform administrator, whose secrets
+stand in the platform's space, is the account service's `GET /users/{user}` answering `administrator`, asked as a
+record is issued for the person, as a place of their MCP server is handed its secrets, as an `api-key` account or a
+local AI of theirs names its secret, and by the model gateway on each beat for every person whose own key it lays
+(`docs/tools.md`, 「Whose secret space」). The authority is asked, as a record is issued for a person's account and as a resident program's turn begins, for the
 declared kinds with `GET /chain/kinds` and for each app's two settings for that person with `GET
 /chain/kinds/{key}/resolve?person=` (`docs/tools.md`, 「The apps a person reaches」). As its server stands, and
 again where a resolution finds one undeclared, it declares the settings its prompt layers read with `PUT

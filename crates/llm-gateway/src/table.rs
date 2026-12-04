@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use store::registry::{RegisteredAddress, Registration};
+use tool_call::secret_space::SecretSpace;
 
 use crate::supply::{Payer, PersonalKey};
 
@@ -83,36 +84,43 @@ pub struct Personal {
   pub owner: Owner,
 }
 
-// Whether a secret's name names one file of the person's folder and nothing outside it.
-fn plain_name(secret: &str) -> bool {
-  !secret.is_empty() && secret != "." && secret != ".." && !secret.contains(['/', '\0'])
-}
-
 /// The personal members the rows of personal supply lay: for each person and road, the open row with the
 /// lowest place, and beside each member of that road one more, `<member>@u<account>`, on the person's
-/// secret `users/<account>/<secret>` under the data root's `env/`, of no road of its own, so no road's model
-/// list names it; and for each organisation unit's rows the same, `<member>@o<unit>` on the unit's secret
-/// `units/<unit>/<secret>`. A row turned off, found refused or naming a secret outside its owner's folder lays
-/// none.
-pub fn personal_members(members: &[Member], keys: &[PersonalKey]) -> Vec<Personal> {
-  let mut first: BTreeMap<(Owner, &str), &PersonalKey> = BTreeMap::new();
+/// secret in the space their standing names (docs/tools.md, 「Whose secret space」), its address under the data
+/// root's `env/`, of no road of its own, so no road's model list names it; and for each organisation unit's rows
+/// the same, `<member>@o<unit>` on the unit's secret `units/<unit>/<secret>`. `spaces` holds the space each
+/// person's standing last named; a person it holds none for, a row turned off or found refused and a row naming
+/// a secret outside its owner's folder lay none.
+pub fn personal_members(
+  members: &[Member],
+  keys: &[PersonalKey],
+  spaces: &BTreeMap<i64, SecretSpace>,
+) -> Vec<Personal> {
+  let space_of = |owner: Owner| match owner {
+    Owner::Organisation(unit) => Some(SecretSpace::Unit(unit)),
+    Owner::Personal(account) | Owner::Owned(account) => spaces.get(&account).cloned(),
+  };
+  let mut first: BTreeMap<(Owner, &str), (&PersonalKey, String)> = BTreeMap::new();
 
-  for key in keys.iter().filter(|key| key.open() && plain_name(&key.secret)) {
+  for key in keys.iter().filter(|key| key.open()) {
     let Some(owner) = key.owner() else { continue };
-    let held = first.entry((owner, key.road.as_str())).or_insert(key);
-    if (key.place, key.id) < (held.place, held.id) {
-      *held = key;
+    let Some(space) = space_of(owner) else { continue };
+    let address = space.address(&key.secret);
+    if space.name_at(&address) != Some(key.secret.as_str()) {
+      continue;
+    }
+    let held = first.entry((owner, key.road.as_str())).or_insert((key, address.clone()));
+    if (key.place, key.id) < (held.0.place, held.0.id) {
+      *held = (key, address);
     }
   }
 
   first
     .into_iter()
-    .flat_map(|((owner, road), key)| {
-      let (mark, folder, account) = match owner {
-        Owner::Organisation(unit) => (format!("o{unit}"), format!("units/{unit}"), None),
-        Owner::Personal(account) | Owner::Owned(account) => {
-          (format!("u{account}"), format!("users/{account}"), Some(account))
-        }
+    .flat_map(|((owner, road), (_, address))| {
+      let (mark, account) = match owner {
+        Owner::Organisation(unit) => (format!("o{unit}"), None),
+        Owner::Personal(account) | Owner::Owned(account) => (format!("u{account}"), Some(account)),
       };
 
       members
@@ -122,7 +130,7 @@ pub fn personal_members(members: &[Member], keys: &[PersonalKey]) -> Vec<Persona
           member: Member {
             name: format!("{}@{mark}", member.name),
             road: None,
-            key_file: format!("{folder}/{}", key.secret),
+            key_file: address.clone(),
             account,
             ..member.clone()
           },

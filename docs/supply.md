@@ -37,8 +37,8 @@ platform pays for takes it.
 | OpenRouter | none | an OpenRouter key, a personal member of the gateway |
 | The registry's provider | none | a local AI of their own on their PC, an OpenAI-compatible address with an optional key (「A person's local AI」) |
 
-- **A key is the person's secret in the console's secret store,** the file `users/<user>/<name>` under the data
-  root's `env/`; agency is handed the name alone and reads the file only where a run or the gateway hands its key
+- **A key is the person's secret in the console's secret store,** the file of its name in
+  their secret space under the data root's `env/` (`docs/tools.md`, 「Whose secret space」); agency is handed the name alone and reads the file only where a run or the gateway hands its key
   on. Its value never enters the store, a log line, a response or a command line.
 - **A Claude login or an `api-key` account of a person is a Claude account whose `owner_account` is that person**
   (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」). A login is signed in on the person's

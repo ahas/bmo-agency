@@ -4812,8 +4812,8 @@ export interface components {
             /** @description An endpoint account's base URL. */
             endpoint?: string | null;
             /**
-             * @description An endpoint account's key file, or the secret an `api-key` account's key sits in: the person's own
-             *     `users/<user>/<name>` or a plain name, or the platform's plain name.
+             * @description An endpoint account's key file, or the secret an `api-key` account's key sits in: a plain name or its
+             *     address in its owner's secret space (docs/tools.md, 「Whose secret space」).
              */
             keyFile?: string | null;
             /** @description An endpoint account's model ids by family word. */

@@ -200,8 +200,8 @@ When a demotion first catches — when a healthy session first drops — two thi
     paid by the request rather than by a subscription window, so it has no usage windows, and its key
     neither expires nor renews.
   - **An `api-key` account** is Claude Code on Anthropic's own API with an Anthropic API key: it names a
-    configuration home of its own and the secret holding the key under the data root's `env/`, a person's
-    `users/<user>/<name>`, an organisation unit's `units/<unit>/<name>` or a plain name for the platform's, and
+    configuration home of its own and the secret holding the key under the data root's `env/`, its address in its owner's secret
+    space (`docs/tools.md`, 「Whose secret space」), a plain name for the platform's, and
     the workspace its requests are spent in where the key belongs to no one workspace, a workspace's id. It is
     paid by the request, so it has no usage windows, and its key neither expires nor renews.
 - **What is kept is where a credential is, never a credential.** No token, no key and no file body

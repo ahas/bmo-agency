@@ -16,6 +16,7 @@ use policy::roles::ROLES;
 use policy::run_lines::RUN_LINES;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use tool_call::secret_space;
 
 use super::fault;
 use crate::Refusal;
@@ -436,26 +437,25 @@ async fn issued_for(
 // their secrets are read from (docs/tools.md, 「The owner and the runner a record names」): the account a person's
 // caller acts for, the administrator's among them; none for the deployment's own callers. The administrator's
 // tools run on this machine, under this deployment's node link; a person's on their PC, through its link's runner socket, where the PC's link spec names the account as the one it
-// runs personal tools for; and an account on a shared PC or with no PC is named no runner.
+// runs personal tools for; and an account on a shared PC or with no PC is named no runner. The secret space is the
+// one 「Whose secret space」 answers, named under the `secrets` label as well; where the caller's standing cannot be
+// read the record names none, and the record is issued all the same.
 async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>) -> Result<(), Refusal> {
   let acting = acting_for(&ground.db, &ground.roots.data, caller).await?;
   let account = acting.account;
-  // The folder the record is handed secrets from: the unit's where the caller's agent row is filed under a
-  // unit, whatever account it otherwise acts for; else the account's own space; else none, and the record
-  // names no owner.
-  let space = match (acting.unit, &account) {
-    (Some(unit), _) => Some(unit_secret_space(ground, unit)),
-    (None, Some(account)) => Some(secret_space_of(ground, account).await?),
-    _ => None,
-  };
 
   unit_labels(ground, &mut request.labels, acting.unit).await;
+  // The space is agency's to name: a label the request came with never stands in for it.
+  request.labels.remove(secret_space::LABEL);
 
-  if space.is_none() && account.is_none() {
+  if acting.unit.is_none() && account.is_none() {
     return Ok(());
   }
 
-  request.secret_space = space;
+  if let Ok(space) = crate::secret_spaces::of(ground, acting.unit, account.as_deref()).await {
+    request.labels.insert(secret_space::LABEL.to_owned(), json!(space.to_string()));
+    request.secret_space = Some(space.folder(&ground.roots.data));
+  }
 
   if let Some(account) = &account {
     request.runner = runner_of(ground, account).await?;
@@ -484,27 +484,6 @@ async fn unit_labels(ground: &Ground, labels: &mut Map<String, Value>, unit: Opt
   {
     labels.insert("company".to_owned(), json!(company));
   }
-}
-
-/// The folder an organisation unit's secrets stand in, which the runs of agents filed under it are handed the
-/// secrets they name from (docs/accounts.md, 「The secret store」): the console's secret store's space of the
-/// unit, the data root's `env/units/<unit>/`.
-pub fn unit_secret_space(ground: &Ground, unit: i64) -> PathBuf {
-  ground.roots.data.join("env").join("units").join(unit.to_string())
-}
-
-/// The folder an account's secrets stand in, which its personal tools are handed the secrets they name from
-/// (docs/person-nodes.md, 「The network and secrets of a call」): the console's secret store's space of the person,
-/// the data root's `env/users/<account>/`, and the administrator's, the data root's `env/` itself (bmo-web's
-/// `docs/accounts.md`, 「The secret store」).
-pub async fn secret_space_of(ground: &Ground, account: &str) -> Result<PathBuf, Refusal> {
-  let env = ground.roots.data.join("env");
-
-  if crate::account_isolation::owners_own(&ground.db, account).await? {
-    return Ok(env);
-  }
-
-  Ok(env.join("users").join(account))
 }
 
 /// The runner an account's personal tools run on (docs/person-nodes.md, 「Personal tools on a PC」): the
@@ -575,7 +554,10 @@ pub async fn issue_screen_session(
     withheld_apps_file: None,
     owner_account: Some(account.to_owned()),
     runner: Some(runner),
-    secret_space: Some(secret_space_of(ground, account).await?),
+    secret_space: crate::secret_spaces::of(ground, None, Some(account))
+      .await
+      .ok()
+      .map(|space| space.folder(&ground.roots.data)),
     labels,
     ttl_ms: Some(SCREEN_SESSION_MS),
   };

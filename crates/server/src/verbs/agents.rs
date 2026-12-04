@@ -261,7 +261,7 @@ pub async fn agents(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Said, VerbEr
   }
 
   if args.account_add.is_some() || args.account_set.is_some() || args.account_remove.is_some() {
-    return account_change(&stand.ground.db, &stand.ground.roots.data, args).await;
+    return account_change(stand.ground, args).await;
   }
 
   let mut said = Said {
@@ -581,11 +581,9 @@ fn account_line(account: &claude_accounts::Account) -> String {
 
 // Registering an account, renaming one, pointing it at another credential and removing one — the same
 // things the console's own panel does, for a hand that has a shell and no browser.
-async fn account_change(
-  db: &DatabaseConnection,
-  data_root: &Path,
-  args: &AgentsArgs,
-) -> Result<Said, VerbError> {
+async fn account_change(ground: &crate::places::Ground, args: &AgentsArgs) -> Result<Said, VerbError> {
+  let db = &ground.db;
+  let data_root = ground.roots.data.as_path();
   let mut said = Said::default();
   let kind = match args.kind.as_deref() {
     None => None,
@@ -637,9 +635,10 @@ async fn account_change(
     }
 
     // An api-key account's key is named as the platform's secret, resolved under the data root's env/.
-    let given = match credential().with_secret_under(None, data_root, None) {
+    let platform = async { Ok(tool_call::secret_space::SecretSpace::Platform) };
+    let given = match credential().with_secret_under(None, data_root, platform).await {
       Ok(given) => given,
-      Err(why) => return Ok(said.misread(why)),
+      Err(why) => return Ok(said.misread(why.sentence())),
     };
 
     if let Err(refused) = changes::add(db, name, &given, base.clone()).await {
@@ -680,12 +679,16 @@ async fn account_change(
 
     // A credential given in part keeps the parts the account already holds; the id never moves. An api-key
     // account's secret is resolved in its owner's space under the data root's env/.
-    let given = match credential_given
-      .then(|| credential().with_secret_under(Some(held.credential.kind()), data_root, held.owner_account))
-      .transpose()
-    {
+    let given = if credential_given {
+      let space = crate::secret_spaces::of_owner(ground, held.owner_account);
+
+      credential().with_secret_under(Some(held.credential.kind()), data_root, space).await.map(Some)
+    } else {
+      Ok(None)
+    };
+    let given = match given {
       Ok(given) => given,
-      Err(why) => return Ok(said.misread(why)),
+      Err(why) => return Ok(said.misread(why.sentence())),
     };
 
     if let Err(refused) =

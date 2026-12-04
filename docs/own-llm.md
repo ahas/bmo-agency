@@ -272,7 +272,8 @@ never the model's name.
   - its name is `u<account>-` and the name the person gave, so no two people's collide and the registry's rule
     holds; its label is the name they gave;
   - its one address stands on their PC, node label `pc`: the address as they gave it, plain `http`, its key the
-    file of their own secret, `users/<account>/<name>` under `env/`, which agency neither writes nor removes;
+    file of their own secret, its address in their secret space as the address is written (`docs/tools.md`,
+    「Whose secret space」), which agency neither writes nor removes;
   - its window is the one the person names within the registry's bounds, else the policy's
     (`policy/supply.toml`, `[local_ai]`), and its answer size the policy's;
   - it is on or off, the person's switch: one off offers no personal supply and its address is carried by no link.
@@ -484,8 +485,8 @@ never the model's name.
   - An address set through `PUT /models/{modelKey}/addresses/{node}` may name a key file the console's secret
     store wrote in the platform's space, one plain file name under `env/`. Agency keeps the name alone and
     neither writes, reads back nor removes that file.
-  - A person's local AI names the file of the person's own secret, `users/<account>/<name>`, which agency keeps
-    the name of alone, as a named key file (「A person's local AI」).
+  - A person's local AI names the file of the person's own secret, its address in their secret space, which
+    agency keeps the name of alone, as a named key file (「A person's local AI」).
   - A removed address or registration takes away the files agency wrote for it, and leaves a file it did
     not write where it is.
 - **Who handles the files:** the harness-machine crate writes, takes away and checks them, for agency's
@@ -589,8 +590,11 @@ never the model's name.
 - **A person's own key for a gateway road is a member of its own** (`docs/supply.md`, 「What a person
   brings」): for the first open row of personal supply a person holds for a road, the launcher lays beside
   each member of that road, whoever owns it, one more under `<member>@u<account>`, its `key_file` the person's secret,
-  `users/<account>/<name>` under `env/` — a secret that is not one plain file name lays none — and no road of its
-  own, so no road's model list names it. Its key
+  its address in the space the account service's standing names for them (`docs/tools.md`, 「Whose secret space」)
+  — a secret that is not one plain file name lays none — and no road of its own, so no road's model list names it.
+  Each person's space is asked once a beat; where their standing cannot be read the space last named for them
+  stands, so a beat the account service misses moves no key, and a person never yet named a space lays no member
+  until one is. Its key
   reaches the child's environment alone, as every member's does.
 - **The store's personal supply is read on each beat,** as the registry is, so a key added, turned off or
   found refused reaches the gateway without a restart.

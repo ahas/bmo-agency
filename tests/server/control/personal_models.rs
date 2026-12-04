@@ -23,19 +23,28 @@ use crate::support::scratch::Scratch;
 
 const KEY: &str = "local-secret";
 
-// The account service standing in: `supply.personal-local-ai` off for person 8, every other kind saying nothing.
+// The account service standing in: `supply.personal-local-ai` off for person 8, every other kind saying nothing;
+// account 1 a platform administrator, every other a member.
 async fn account_service() -> String {
-  let app = axum::Router::new().route(
-    "/chain/kinds/{key}/resolve",
-    axum::routing::get(
-      |axum::extract::Path(key): axum::extract::Path<String>,
-       axum::extract::Query(query): axum::extract::Query<BTreeMap<String, String>>| async move {
-        let off = key == "supply.personal-local-ai" && query.get("person").map(String::as_str) == Some("8");
+  let app = axum::Router::new()
+    .route(
+      "/chain/kinds/{key}/resolve",
+      axum::routing::get(
+        |axum::extract::Path(key): axum::extract::Path<String>,
+         axum::extract::Query(query): axum::extract::Query<BTreeMap<String, String>>| async move {
+          let off =
+            key == "supply.personal-local-ai" && query.get("person").map(String::as_str) == Some("8");
 
-        axum::Json(json!({ "value": if off { json!(false) } else { Value::Null } }))
-      },
-    ),
-  );
+          axum::Json(json!({ "value": if off { json!(false) } else { Value::Null } }))
+        },
+      ),
+    )
+    .route(
+      "/users/{user}",
+      axum::routing::get(|axum::extract::Path(user): axum::extract::Path<String>| async move {
+        axum::Json(json!({ "id": user, "administrator": user == "1" }))
+      }),
+    );
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
 

@@ -10,6 +10,7 @@ use llm_gateway::table::{
 };
 use serde_json::{Value, json};
 use store::registry::{RegisteredAddress, Registration};
+use tool_call::secret_space::SecretSpace;
 
 fn registration(name: &str, addresses: Vec<RegisteredAddress>) -> Registration {
   Registration {
@@ -422,6 +423,12 @@ fn personal_key(id: i64, owner_account: i64, road: &str, secret: &str, place: i6
   }
 }
 
+// Account 7 a member, its own space; account 9 a platform administrator, the platform's; account 11 a person
+// whose standing was never read.
+fn spaces() -> BTreeMap<i64, SecretSpace> {
+  BTreeMap::from([(7, SecretSpace::Person("7".into())), (9, SecretSpace::Platform)])
+}
+
 #[test]
 fn a_persons_lowest_open_key_of_a_road_lays_one_personal_member_beside_each_member_of_that_road() {
   let members = [
@@ -443,8 +450,9 @@ fn a_persons_lowest_open_key_of_a_road_lays_one_personal_member_beside_each_memb
     },
     personal_key(5, 7, "deepseek", "../outside", 1),
     personal_key(6, 9, "deepseek", "flash-mine", 4),
+    personal_key(7, 11, "deepseek", "flash-unnamed", 0),
   ];
-  let personal = personal_members(&members, &keys);
+  let personal = personal_members(&members, &keys, &spaces());
   let laid: Vec<(&str, &str, i64)> = personal
     .iter()
     .map(|one| (one.member.name.as_str(), one.member.key_file.as_str(), owner_number(one.owner)))
@@ -455,9 +463,10 @@ fn a_persons_lowest_open_key_of_a_road_lays_one_personal_member_beside_each_memb
     [
       ("router-a@u7", "users/7/router-first", 7),
       ("router-b@u7", "users/7/router-first", 7),
-      ("flash@u9", "users/9/flash-mine", 9),
+      ("flash@u9", "flash-mine", 9),
     ],
-    "a key turned off, found refused or outside the person's folder lays none"
+    "a key stands in the space the person's standing names, and one turned off, found refused, outside the \
+     person's folder or of a person whose space was never named lays none"
   );
   assert_eq!(
     personal[0].member,
@@ -518,7 +527,7 @@ fn a_units_lowest_open_key_of_a_road_lays_one_member_of_the_unit_beside_each_mem
     unit_key(2, "org-first", 1),
     personal_key(3, 7, "deepseek", "mine", 1),
   ];
-  let personal = personal_members(&members, &keys);
+  let personal = personal_members(&members, &keys, &spaces());
   let laid: Vec<(&str, &str, Owner)> = personal
     .iter()
     .map(|one| (one.member.name.as_str(), one.member.key_file.as_str(), one.owner))

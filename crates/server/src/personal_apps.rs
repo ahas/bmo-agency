@@ -47,6 +47,7 @@ pub enum Fault {
   NoOlder(String),
   NotFound(String),
   SecretMissing(String),
+  SpaceUnreadable,
 }
 
 impl From<Fault> for Refused {
@@ -95,6 +96,12 @@ impl From<Fault> for Refused {
         format!("the person's secret space holds no secret {name}, which the MCP server asks for"),
       )
       .with_code("secret-missing"),
+      Fault::SpaceUnreadable => Refused::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "The account service could not be asked the person's standing, so the space their secrets stand in is not \
+         known",
+      )
+      .with_code("access-unchecked"),
     }
   }
 }
@@ -335,8 +342,9 @@ fn secret_name(name: &str) -> bool {
 }
 
 /// The secrets a place of an MCP server carries (docs/person-nodes.md, 「MCP servers」): each read from the
-/// account's secret space as the tool host's relay reads it, its bytes in base64 by its name; one the space holds no
-/// file of is refused, naming it and never what it holds.
+/// account's secret space as the tool host's relay reads it (docs/tools.md, 「Whose secret space」), its bytes in
+/// base64 by its name; one the space holds no file of is refused, naming it and never what it holds, and a space
+/// the account's standing could not name refuses them all.
 pub async fn read_secrets(
   ground: &Ground,
   account: &str,
@@ -344,9 +352,14 @@ pub async fn read_secrets(
 ) -> Result<BTreeMap<String, String>, Fault> {
   use base64::Engine;
 
-  let space = crate::lines::token::secret_space_of(ground, account)
+  if names.is_empty() {
+    return Ok(BTreeMap::new());
+  }
+
+  let space = crate::secret_spaces::of(ground, None, Some(account))
     .await
-    .map_err(|refusal| Fault::Refused(refusal.detail))?;
+    .map_err(|_| Fault::SpaceUnreadable)?
+    .folder(&ground.roots.data);
   let mut read = BTreeMap::new();
 
   for name in names {

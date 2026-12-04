@@ -54,6 +54,7 @@ pub struct LocalAiWords {
   /// With `{name}`.
   pub unknown: String,
   pub unchecked: String,
+  pub key_space: String,
   pub candidate: String,
   pub no_port: String,
 }

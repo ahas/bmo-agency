@@ -1,7 +1,7 @@
 # bmo/secret_request
 
 Ask for a secret: a key, a token, a password, a login or a file a unit or a setting reads by its file name under
-the data root's `env/`. The call answers one of two things, and it never opens the file:
+the data root's `env/`. The call answers whether it is saved, and it never opens the file:
 
 - **Saved:** a file of that name already exists in the folder this session's secrets are saved into. The answer is
   its name and path. Go on with the work using it by that name: hand the path to the program or setting that
@@ -14,6 +14,9 @@ the data root's `env/`. The call answers one of two things, and it never opens t
   link to that unit's secret store in the console, with the name, the shape and the purpose to save it under. Send
   the link and those words where a head of the unit reads them; only a head of the unit can save there. A save there
   puts no line in any room, so call again later: the work goes on once the call answers the secret saved.
+- **Cannot be read:** the account service did not answer, as this session was issued, whether its person is a
+  platform administrator, so the folder their secrets are saved into is not known. The secret is not known to be
+  missing: say so, ask for no value and send no link.
 
 ## Arguments
 
@@ -39,6 +42,8 @@ Give `kind` or `fields`, never both.
   saying the work waits for the console's saved line.
 - Not saved, and the console's address is not set: `No secret <name> is saved, and the console's address is not
   set ...`. Say that the console's address is not set in agency's settings, and ask for no value in its place.
+- Cannot be read: `Whether a secret <name> is saved cannot be read now: ...`. Say that it could not be checked, and
+  ask for no value and send no link in its place.
 - Not saved, for a unit: `No secret <name> is saved in organisation unit <unit>'s space. Send this link where a head
   of the unit reads it: <link>`, then what to save there and that the work waits until a later call answers it
   saved. Where the unit's company could not be read, the answer says so and writes no link: say so, and ask for no

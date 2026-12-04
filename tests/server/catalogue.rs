@@ -410,6 +410,11 @@ async fn account_service(chain: Chain) -> String {
       "/units/{unit}",
       get(|UrlPath(unit): UrlPath<i64>| async move { axum::Json(json!({ "id": unit, "heads": [HEAD], "left": [], "path": [] })) }),
     )
+    // Every person here is a member, whose secrets stand in their own space (docs/tools.md, 「Whose secret space」).
+    .route(
+      "/users/{user}",
+      get(|UrlPath(user): UrlPath<i64>| async move { axum::Json(json!({ "id": user, "administrator": false })) }),
+    )
     .route(
       "/units/{unit}/subtree",
       get(|| async {

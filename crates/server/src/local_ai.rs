@@ -15,9 +15,11 @@ use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
 use store::{all, one};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tool_call::secret_space::SecretSpace;
 
 use crate::Refusal;
 use crate::chain::{self, Subject};
+use crate::control::Refused;
 use crate::control::supply_test::Outcome;
 use crate::places::Ground;
 
@@ -31,14 +33,25 @@ pub fn given_name(account: i64, registration: &str) -> Option<&str> {
   registration.strip_prefix(&format!("u{account}-"))
 }
 
-/// The file of a person's secret under the data root's `env/`, as their local AI's address names it.
-pub fn key_file(account: i64, secret: &str) -> String {
-  format!("users/{account}/{secret}")
+/// The file of a person's secret under the data root's `env/`, as their local AI's address names it: its address
+/// in the secret space their standing names (docs/tools.md, 「Whose secret space」), asked as the address is
+/// written; refused where that standing cannot be read.
+pub async fn key_file(ground: &Ground, account: i64, secret: &str) -> Result<String, Refused> {
+  let space = crate::secret_spaces::of_owner(ground, Some(account)).await.map_err(|_| {
+    Refused::new(hyper::StatusCode::SERVICE_UNAVAILABLE, &SUPPLY.local_ai.words.key_space)
+      .with_code("access-unchecked")
+  })?;
+
+  Ok(space.address(secret))
 }
 
-/// The secret's name a key file of the person's names, none for any other file.
+/// The secret's name a key file of the person's names, in their own space or the platform's, whichever their
+/// standing named as it was written; none for any other file.
 pub fn secret_of(account: i64, key_file: &str) -> Option<String> {
-  key_file.strip_prefix(&format!("users/{account}/")).map(str::to_owned)
+  SecretSpace::Person(account.to_string())
+    .name_at(key_file)
+    .or_else(|| SecretSpace::Platform.name_at(key_file))
+    .map(str::to_owned)
 }
 
 /// One local AI of a person's, as its registration and its one address hold it.

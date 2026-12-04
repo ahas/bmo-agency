@@ -473,7 +473,8 @@ fn retired(id: &str) -> Fault {
 const CONVERSATION_PROVIDER: &str = "claude-code";
 
 /// The labels keys agency writes into a record itself, which a start's labels may not name.
-const OWN_LABELS: [&str; 8] = ["line", "checkout", "archive", "role", "place", "reads", "unit", "company"];
+const OWN_LABELS: [&str; 9] =
+  ["line", "checkout", "archive", "role", "place", "reads", "unit", "company", "secrets"];
 
 // What a thrown-away session's start names of a runner line whose instructions its caller hands in whole:
 // the line, the instructions, the labels its record carries and the capabilities that record keeps; and the

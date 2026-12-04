@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tool_call::secret_space::{SecretSpace, Unreadable};
 use tool_call::{Answer, Asked, Handed, Session, Turn};
 
 /// The entry the manifest declares.
@@ -53,17 +54,10 @@ pub fn secret_name(name: &str) -> bool {
     && name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '_' | '-'))
 }
 
-/// The folder the session's secrets are saved into: the unit's own under the data root's `env/` where the session's
-/// agent row stands filed under an organisation unit, else the person's own where it acts for a person, else
-/// `env/` itself.
-pub fn space(session: &Session) -> PathBuf {
-  let env = session.data_root().join("env");
-
-  match (session.labels.unit, owner(session)) {
-    (Some(unit), _) => env.join("units").join(unit.to_string()),
-    (None, Some(account)) => env.join("users").join(account),
-    (None, None) => env,
-  }
+/// The folder the session's secrets are saved into: the space its record names (docs/tools.md, 「Whose secret
+/// space」), none where the caller's standing could not be read.
+pub fn space(session: &Session) -> Result<PathBuf, Unreadable> {
+  session.secret_space().map(|space| space.folder(&session.data_root()))
 }
 
 fn owner(session: &Session) -> Option<&str> {
@@ -100,7 +94,14 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
     ));
   }
 
-  let saved = space(session).join(name);
+  let Ok(space) = session.secret_space() else {
+    return Answer::text(format!(
+      "Whether a secret {name} is saved cannot be read now: the account service did not answer this session's \
+       standing as it was issued, so the space its secrets stand in is not known. Say so, ask for no value and send \
+       no link: it is not known missing. The standing is read again when this session is next issued."
+    ));
+  };
+  let saved = space.folder(&session.data_root()).join(name);
 
   if saved.is_file() {
     return Answer::text(format!(
@@ -127,7 +128,7 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
     return Answer::failure("say in a few words what the secret is for");
   }
 
-  if let Some(unit) = session.labels.unit {
+  if let SecretSpace::Unit(unit) = space {
     return unit_request(session, unit, name, &shape, purpose, &saved, console);
   }
 

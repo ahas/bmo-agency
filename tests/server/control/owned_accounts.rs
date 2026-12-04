@@ -92,6 +92,34 @@ async fn accounts_of_four(scratch: &Scratch, home: &std::path::Path) {
     .await;
 }
 
+// The account service standing in for people's standing, named in the data root's env file: account 1 a platform
+// administrator, account 8 one whose standing it does not answer, every other a member.
+async fn standing(home: &std::path::Path) {
+  let app = axum::Router::new().route(
+    "/users/{user}",
+    axum::routing::get(|axum::extract::Path(user): axum::extract::Path<String>| async move {
+      match user.as_str() {
+        "8" => (
+          axum::http::StatusCode::SERVICE_UNAVAILABLE,
+          axum::Json(json!({ "code": "unavailable" })),
+        ),
+        _ => (
+          axum::http::StatusCode::OK,
+          axum::Json(json!({ "id": user, "administrator": user == "1" })),
+        ),
+      }
+    }),
+  );
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+  let env = home.join("data/env");
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  std::fs::create_dir_all(&env).unwrap();
+  std::fs::write(env.join("web.env"), format!("WEB_ADDRESS={address}\nWEB_TOKEN=standing-token\n"))
+    .unwrap();
+}
+
 fn ids(accounts: &[bmo_agency_client::FallbackAccount]) -> Vec<&str> {
   accounts.iter().map(|account| account.id.as_str()).collect()
 }
@@ -156,6 +184,7 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
   let home = tempfile::tempdir().unwrap();
 
   accounts_of_four(&scratch, home.path()).await;
+  standing(home.path()).await;
 
   let key = home.path().join("data/env/users/7/anthropic");
 
@@ -179,6 +208,36 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
   assert_eq!(ids(&added.accounts), ["seven", keyed.id.as_str()]);
   assert_eq!((keyed.user_id, keyed.credential_kind.as_str()), (Some(7), "api-key"));
   assert_eq!(keyed.key_file.as_deref(), key.to_str());
+
+  // The administrator's secret stands in the platform space, where the console saves it (docs/tools.md, 「Whose
+  // secret space」).
+  std::fs::write(home.path().join("data/env/anthropic"), "sk-ant-api-test\n").unwrap();
+  let administrator = client(port, Some(("1", "member")));
+  let added = administrator
+    .change_fallback(&change(json!({
+      "action": "add-account", "name": "platform-keyed", "kind": "api-key", "path": login, "keyFile": "anthropic"
+    })))
+    .await
+    .unwrap();
+  let platform_keyed = added.accounts.iter().find(|account| account.name == "platform-keyed").unwrap();
+
+  assert_eq!(
+    platform_keyed.key_file.as_deref(),
+    home.path().join("data/env/anthropic").to_str(),
+    "an administrator's secret is named in the platform space"
+  );
+
+  // A person whose standing cannot be read is told so, and the secret is not judged missing or misnamed.
+  assert_eq!(
+    refused(
+      client(port, Some(("8", "member")))
+        .change_fallback(&change(json!({
+          "action": "add-account", "name": "unread", "kind": "api-key", "path": login, "keyFile": "anthropic"
+        })))
+        .await
+    ),
+    (503, "access-unchecked".to_owned())
+  );
 
   // Another's account stands nowhere for them, and the platform's order and choice are not theirs.
   for asked in [

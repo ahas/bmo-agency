@@ -5,7 +5,7 @@
 //! The port is 18030 unless named; a check stands a launcher of its own on another. The store is the one the
 //! server runs on, found as every reader of it finds it (docs/store.md, 「Connecting」).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -20,7 +20,7 @@ use llm_gateway::door::Door;
 use llm_gateway::front::{Front, Status, router};
 use llm_gateway::keys::read_key;
 use llm_gateway::lines::lines_of;
-use llm_gateway::supply::{self, Supply};
+use llm_gateway::supply::{self, PersonalKey, Supply};
 use llm_gateway::table::{
   HOOKS, Personal, Table, gateway_table_with_personal, laid_instances, owners, personal_members,
   table_digest,
@@ -30,6 +30,8 @@ use store::open_read;
 use store::registry::{Registration, registrations};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
+use tool_call::account_service::AccountService;
+use tool_call::secret_space::{SecretSpace, ask_administrator};
 
 fn home() -> PathBuf {
   PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty()).unwrap_or_else(|| "/".into()))
@@ -140,6 +142,28 @@ fn write_status(path: &Path, status: &Status) {
 struct Last {
   members: Vec<Member>,
   registry: Vec<Registration>,
+  /// The secret space each person with personal supply was last named, kept while their standing cannot be read.
+  spaces: BTreeMap<i64, SecretSpace>,
+}
+
+/// Each person with personal supply's secret space asked again (docs/tools.md, 「Whose secret space」); a standing
+/// that cannot be read leaves the space last named for them standing, and a person never named one has none.
+async fn name_spaces(data_root: &Path, keys: &[PersonalKey], spaces: &mut BTreeMap<i64, SecretSpace>) {
+  let accounts: BTreeSet<i64> = keys.iter().filter_map(|key| key.owner_account).collect();
+  if accounts.is_empty() {
+    return;
+  }
+  let service = AccountService::read(data_root, named);
+
+  for account in accounts {
+    let account_name = account.to_string();
+    match ask_administrator(&service, &account_name).await {
+      Ok(administrator) => {
+        spaces.insert(account, SecretSpace::of_person(&account_name, administrator));
+      }
+      Err(why) => eprintln!("llm-gateway: account {account}'s standing was not read: {why}"),
+    }
+  }
 }
 
 async fn refresh(
@@ -148,6 +172,7 @@ async fn refresh(
   store: &str,
   master: Option<&Master>,
   members_path: &Path,
+  data_root: &Path,
   last: &mut Last,
 ) {
   let current = match members::read(members_path) {
@@ -166,7 +191,9 @@ async fn refresh(
     Ok(reading) => front.supply().know(reading),
     Err(fault) => eprintln!("llm-gateway: the call keys and supply could not be read: {fault}"),
   }
-  let personal = personal_members(&current, &front.supply().personal());
+  let keys = front.supply().personal();
+  name_spaces(data_root, &keys, &mut last.spaces).await;
+  let personal = personal_members(&current, &keys, &last.spaces);
   // A registry not settled yet — the gateway coming up before the bot — reads as nothing to serve for now,
   // and one that cannot be read leaves the last good one standing for the owners and no new table.
   let read = registry(store).await;
@@ -296,13 +323,14 @@ async fn main() -> ExitCode {
   let refreshing = tokio::spawn({
     let (front, place) = (Arc::clone(&front), Arc::clone(&place));
     let members_path = members_path.clone();
+    let data_root = data_root.clone();
     async move {
       let mut last = Last::default();
       let mut beat = tokio::time::interval(refresh_every);
       beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
       loop {
         beat.tick().await;
-        refresh(&front, &place, &store, master.as_ref(), &members_path, &mut last).await;
+        refresh(&front, &place, &store, master.as_ref(), &members_path, &data_root, &mut last).await;
       }
     }
   });

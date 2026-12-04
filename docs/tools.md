@@ -63,7 +63,8 @@ here.
   `reads` at all where the model reads none; and, for a caller whose agent row stands filed under an organisation
   unit (「The owner and the runner a record names」), the unit's number under `unit` and its company's under
   `company`, the company read from the account service as the record is issued and left out where it cannot be
-  read; an apart
+  read; the secret space the record's caller is answered (「Whose secret space」) under `secrets`, left out where
+  none could be named; an apart
   session's caller adds labels of its own beside them (`docs/api.md`, 「sessions」), which agency's tools do not read. The turn's own variables stand in `variables`, beside the
   deployment's variables the run's line names in `policy/run-lines.toml` for the placed tools that read
   them, each where the deployment sets it in agency's environment — the chat and worker lines'
@@ -161,13 +162,34 @@ here.
   - none for an account on a shared PC, an account with no PC, or a PC whose link has no spec yet, so a call of a
     personal tool fails saying no runner is named.
 - **And the folder that account's secrets stand in,** `secretSpace`, which a call of a personal tool naming secrets
-  is handed them from (`docs/person-nodes.md`, 「The network and secrets of a call」): the console's secret store's
-  space of the account, the data root's `env/users/<account>/`, and the data root's `env/` itself for the
-  administrator's (bmo-web's `docs/accounts.md`, 「The secret store」). A caller whose agent row stands filed under
-  an organisation unit — the row's unit, no account — is handed that unit's space, `env/units/<unit>/`, whatever
-  account it otherwise acts for.
+  is handed them from (`docs/person-nodes.md`, 「The network and secrets of a call」): the space 「Whose secret
+  space」 answers for the caller, and none where it answers none, so the tool host refuses such a call.
 - **It is judged as the record is issued,** as the grants are, so a session issued again reads the account and its
   PC afresh.
+## Whose secret space
+
+- **One answer says which folder under the data root's `env/` a caller's secrets stand in,** the console's secret
+  store's own rule (bmo-web's `docs/accounts.md`, 「The secret store」): the shared module `tool_call::secret_space`
+  gives it, and every part of agency that reads or names a person's or a unit's secret takes the space from it.
+- **A unit's caller is answered the unit's space,** `env/units/<unit>/`, where its agent row stands filed under an
+  organisation unit, whatever account it otherwise acts for; no standing is read for it.
+- **A person's space follows their standing, read from the account service as the space is asked for:** the
+  account service's user read, `GET /users/{user}` (`docs/api.md`, 「Calls agency makes」), answering
+  `administrator`. A platform administrator, of whom there may be several, is answered the platform space, `env/`
+  itself; any other person their own space, `env/users/<account>/`. No setting of agency's names the
+  administrator for this.
+- **A standing that cannot be read names no space,** never a person's own in its place: no account service named,
+  none answering, an answer other than success, a body with no `administrator` true or false, a user the console
+  does not hold. Each consumer answers it as unreadable, and none answers a secret missing for it.
+- **What no account owns is the platform's,** in `env/` with no standing read: a key file of the deployment's own,
+  a row of supply or a registration no account owns.
+- **A secret's address** is its path under `env/`: the name alone in the platform space, `users/<account>/<name>`
+  in a person's, `units/<unit>/<name>` in a unit's. A key file a row keeps is that address, named as the row is
+  written; the model gateway asks each owner's space afresh as it reads its rows (`docs/own-llm.md`, 「Personal
+  members」).
+- **A non-administrator is never shown the platform space:** no answer made for them names a path under it or
+  says whether a file stands there.
+
 ## Agency's server as a tool reaches it
 
 - **A tool reaches agency's server** on the port and with the token `AGENCY_CONTROL_PORT` and
@@ -187,12 +209,11 @@ here.
   on no dot and not ending in `.previous`; `kind`, a registered kind's key, or `fields`, the field keys the reader
   expects, a trailing `*` marking a hidden value, one of the two; and `for`, what it is for. A name of another
   shape, both of `kind` and `fields` or neither, and an empty purpose are refused.
-- **The space it reads** is the space the record is handed secrets from (「The owner and the runner a record names」):
-  `env/units/<unit>` under the record's data root where its labels name a `unit`, else `env/users/<account>` where
-  the record names the account the session acts for (`docs/agent-ownership.md`, 「What the supervisor's row
-  carries」), else `env/` itself. A file of the name
-  standing there is answered as saved, with its name and its path; the tool never opens it, and no answer carries a
-  value.
+- **The space it reads** is the record's, its `secrets` label (「Whose secret space」). A file of the name standing
+  there is answered as saved, with its name and its path; the tool never opens it, and no answer carries a value.
+  A record with no `secrets` label, its caller's standing not read, is answered that the space could not be named
+  and the call is to be made again once the account service answers, with no word on whether the secret is saved
+  and no link.
 - **Where none is saved, it answers the console's request link:** the console's public address,
   `BMO_CONSOLE_ADDRESS` in the tool's own environment, else in `env/agency.env` under the data root, joined by one
   slash to `rooms/<chat>`, the chat the turn answers (`tool_call::Turn`), then the query `secret=<name>`,

@@ -37,5 +37,6 @@ sha2.workspace = true
 sqlx.workspace = true
 sse-stream.workspace = true
 store = { path = "../store" }
+tool-call = { path = "../tool-call" }
 tokio.workspace = true
 url.workspace = true

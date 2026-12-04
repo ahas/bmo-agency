@@ -12,7 +12,9 @@ use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use serde_json::{Value, json};
 
-use super::claude_account_changes::{self as changes, BasePromptGiven, CredentialGiven, Owning};
+use super::claude_account_changes::{
+  self as changes, BasePromptGiven, CredentialGiven, Owning, SecretRefused,
+};
 use super::claude_accounts::{
   self, Account, CredentialKind, EndpointModels, Judging, SEED_ACCOUNT, accounts, walk_for,
 };
@@ -234,6 +236,17 @@ fn bad(error: impl Into<String>) -> Refused {
   Refused::failed(error.into())
 }
 
+// An account's secret not resolved: a name the caller fixes, or an owner's standing the account service did not
+// answer, which is no fault of the call's.
+fn secret_refused(refused: SecretRefused) -> Refused {
+  match refused {
+    SecretRefused::Name => bad(refused.sentence()),
+    SecretRefused::SpaceUnreadable => {
+      Refused::new(StatusCode::SERVICE_UNAVAILABLE, refused.sentence()).with_code("access-unchecked")
+    }
+  }
+}
+
 /// The accounts a caller reads (docs/api.md, 「Who a caller acts for」): a person their own alone, and the
 /// platform its own.
 pub(super) async fn account_views(judging: Judging<'_>, acting: Acting) -> Result<Vec<Value>, Refused> {
@@ -328,6 +341,7 @@ pub fn base_prompt_given(body: &Value) -> Result<BasePromptGiven, Refused> {
 /// changes their own accounts alone and pins what it adds to them; ordering and choosing the accounts is the
 /// platform's (docs/api.md, 「Who a caller acts for」).
 async fn own_change(
+  ground: &crate::places::Ground,
   judging: Judging<'_>,
   acting: Acting,
   action: &str,
@@ -353,8 +367,9 @@ async fn own_change(
       let name = text("name").ok_or_else(|| bad(CONTROL_WORDS.accounts.name_needed.as_str()))?;
 
       let given = credential_given(body)?
-        .with_secret_under(None, judging.data_root, acting.person())
-        .map_err(bad)?;
+        .with_secret_under(None, judging.data_root, crate::secret_spaces::of_owner(ground, acting.person()))
+        .await
+        .map_err(secret_refused)?;
 
       if given.path.as_deref().is_none_or(|path| path.trim().is_empty()) {
         return Err(bad(CONTROL_WORDS.accounts.credential_path.as_str()));
@@ -382,8 +397,13 @@ async fn own_change(
       let held = accounts(db).await?.into_iter().find(|one| one.id == id);
       let owner = held.as_ref().and_then(|one| one.owner_account);
       let given = credential_given(body)?
-        .with_secret_under(held.map(|one| one.credential.kind()), judging.data_root, owner)
-        .map_err(bad)?;
+        .with_secret_under(
+          held.map(|one| one.credential.kind()),
+          judging.data_root,
+          crate::secret_spaces::of_owner(ground, owner),
+        )
+        .await
+        .map_err(secret_refused)?;
       let lendable = match body.get("lendable") {
         None | Some(Value::Null) => None,
         Some(Value::Bool(lendable)) => Some(*lendable),
@@ -470,7 +490,9 @@ impl Route for FallbackChange {
     let body = call.body().await?;
     let action = body.get("action").and_then(Value::as_str).unwrap_or_default();
 
-    if let Some(answered) = own_change(Judging::of(call.ground()), acting, action, &body).await? {
+    if let Some(answered) =
+      own_change(call.ground(), Judging::of(call.ground()), acting, action, &body).await?
+    {
       return Ok(answered);
     }
 

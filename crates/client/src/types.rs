@@ -4100,8 +4100,8 @@ pub struct FallbackChange {
   /// An endpoint account's base URL.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub endpoint: Option<String>,
-  /// An endpoint account's key file, or the secret an `api-key` account's key sits in: the person's own
-  /// `users/<user>/<name>` or a plain name, or the platform's plain name.
+  /// An endpoint account's key file, or the secret an `api-key` account's key sits in: a plain name or its
+  /// address in its owner's secret space (docs/tools.md, 「Whose secret space」).
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub key_file: Option<String>,
   /// An endpoint account's model ids by family word.

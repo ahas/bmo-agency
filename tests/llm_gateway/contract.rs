@@ -225,6 +225,22 @@ fn command() -> Command {
   }
 }
 
+// The account service standing in for people's standing on a loopback port of its own: account 1 a platform
+// administrator, as `ADMINISTRATOR` names it in the settings, every other a member.
+async fn standing() -> String {
+  let app = axum::Router::new().route(
+    "/users/{user}",
+    axum::routing::get(|axum::extract::Path(user): axum::extract::Path<String>| async move {
+      axum::Json(json!({ "id": user, "administrator": user == "1" }))
+    }),
+  );
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  address
+}
+
 struct World {
   dir: tempfile::TempDir,
   store: Scratch,
@@ -252,6 +268,12 @@ impl World {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     private(&root.join("data/env/llm-gateway.key"), &format!("{GATEWAY_KEY}\n"), 0o600);
+    let standing = standing().await;
+    private(
+      &root.join("data/env/web.env"),
+      &format!("WEB_ADDRESS={standing}\nWEB_TOKEN=standing-token\n"),
+      0o600,
+    );
     private(&root.join("data/env/alpha-llm.token"), "alpha-key\n", 0o600);
     std::fs::create_dir_all(root.join("bin")).unwrap();
     std::fs::write(root.join("bin/standin.ts"), STANDIN).unwrap();
@@ -381,6 +403,9 @@ impl World {
       command.env("AGENCY_ARBITER_URL", master);
     }
     command.env_remove("LLM_GATEWAY_STALL_MS").env_remove("BMO_LLM_GATEWAY_MEMBERS");
+    // The account service is the world's own stand-in, named in its env file, never the one the worker's environment
+    // names.
+    command.env_remove("WEB_ADDRESS").env_remove("WEB_TOKEN").env_remove("WEB_TOKEN_FILE");
     if let Some(ms) = self.stall_ms {
       command.env("LLM_GATEWAY_STALL_MS", ms.to_string());
     }
@@ -1830,9 +1855,18 @@ async fn the_administrators_personal_member_answers_the_administrators_call_key_
     "context_tokens": 131072, "answer_tokens": 8192, "thinking": false,
   }]));
   private(&world.root().join("data/env/openrouter.key"), "platform-key\n", 0o600);
-  private(&world.root().join("data/env/users/1/router-own"), "person-key\n", 0o600);
+  // The administrator's secret stands in the platform space, where the console saves it (docs/tools.md, 「Whose
+  // secret space」).
+  private(&world.root().join("data/env/router-own"), "person-key\n", 0o600);
   let world = world.start().await;
-  world.serving_holding("router-flash@u1").await;
+  let table = world.serving_holding("router-flash@u1").await;
+
+  let started = world.events("started");
+  let child = started.iter().find(|entry| entry["table"] == table.as_str()).unwrap();
+  assert_eq!(
+    child["env"]["BMO_KEY_ROUTER_OWN"], "person-key",
+    "the administrator's key is read from the platform space"
+  );
 
   let (status, _, answer) = chat_on(&world, "call-key-one", "router-flash@u1").await;
   assert_eq!(status, 200, "{answer}");

@@ -379,7 +379,9 @@ async fn local_tried(
     let key = match text("keyName") {
       None => None,
       Some(secret) => {
-        Some(crate::local_ai::key_file(person, &super::personal_models::checked_secret(secret)?))
+        let secret = super::personal_models::checked_secret(secret)?;
+
+        Some(crate::local_ai::key_file(ground, person, &secret).await?)
       }
     };
 

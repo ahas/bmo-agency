@@ -17,6 +17,7 @@ mod manifests;
 mod person_nodes;
 mod relay;
 mod secret_request;
+mod secret_space;
 mod skill_put;
 mod worker_ask;
 mod worker_ask_ground;

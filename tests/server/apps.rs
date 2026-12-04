@@ -43,7 +43,8 @@ fn table() -> Table {
 }
 
 /// The account service standing in on a loopback port of its own, behind the token `chain-token`: the kinds it lists
-/// are the two apps' settings and a setting that is no app's.
+/// are the two apps' settings and a setting that is no app's; account 9 is a platform administrator, account 66 one
+/// it cannot answer the standing of, and every other a member.
 async fn account_service(table: Table) -> String {
   let kinds = json!({ "kinds": [
     { "key": "app.almanac.offered" }, { "key": "app.almanac.on" },
@@ -76,6 +77,21 @@ async fn account_service(table: Table) -> String {
           axum::Json(json!({ "kind": key, "subject": { "person": person }, "value": value, "layers": [] }))
         },
       ),
+    )
+    .route(
+      "/users/{user}",
+      axum::routing::get(|Path(user): Path<String>| async move {
+        match user.as_str() {
+          "66" => (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            axum::Json(json!({ "code": "unavailable" })),
+          ),
+          _ => (
+            axum::http::StatusCode::OK,
+            axum::Json(json!({ "id": user, "administrator": user == "9" })),
+          ),
+        }
+      }),
     )
     .route(
       "/units/{unit}",
@@ -376,7 +392,8 @@ fn empty_registry(home: &std::path::Path) -> String {
 // "A record names the account it acts for and the runner its personal tools run on" (docs/tools.md, 「The owner and
 // the runner a record names」): a person's on the runner socket of the PC whose link runs that person's personal tools,
 // the administrator's and the deployment's own supervisors' as the administrator's on this machine's node link, and a
-// caller of no account none.
+// caller of no account none; and the secret space 「Whose secret space」 names, a member's own, the administrator's the
+// platform's, and none where the standing cannot be read.
 #[tokio::test]
 async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tools_run_on() {
   let scratch = Scratch::new().await;
@@ -384,7 +401,10 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
   let home = tempfile::tempdir().unwrap();
   let socket = home.path().join("mcp-host.sock");
   let issued = issuing_host(&socket);
+  let address = account_service(table()).await;
   let more = BTreeMap::from([
+    ("WEB_ADDRESS".to_owned(), address),
+    ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
     ("BMO_MCP_HOST_SOCKET".to_owned(), socket.to_string_lossy().into_owned()),
     ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
     (agency_server::personal_apps::POCKET_VARIABLE.to_owned(), empty_registry(home.path())),
@@ -396,6 +416,7 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
     .await;
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
+  rows::supervisor(db, "u66", &[("owner_account", 66i64.into())]).await;
   rows::supervisor(db, "keeper", &[]).await;
   scratch
     .run(
@@ -443,6 +464,7 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
     json!(ground.roots.data.join("env").join("users").join("8")),
     "{person}"
   );
+  assert_eq!(person["labels"]["secrets"], "users/8", "{person}");
 
   let administrators = json!({ "command": [
     ground.roots.deploy.join("bin").join("node-link"),
@@ -461,7 +483,18 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
     assert_eq!(record["ownerAccount"], "9", "{agent}: {record}");
     assert_eq!(record["runner"], administrators, "{agent}: {record}");
     assert_eq!(record["secretSpace"], json!(ground.roots.data.join("env")), "{agent}: {record}");
+    assert_eq!(record["labels"]["secrets"], "platform", "{agent}: {record}");
   }
+
+  // A person whose standing the account service does not answer is issued a record all the same, naming no space,
+  // which the tool host refuses a secret of and the secret request answers unreadable.
+  let unread = issue("u66").await;
+
+  assert_eq!(unread["ownerAccount"], "66", "{unread}");
+  assert!(
+    unread.get("secretSpace").is_none() && unread["labels"].get("secrets").is_none(),
+    "{unread}"
+  );
 
   let stray = issue("stray").await;
 
@@ -526,6 +559,7 @@ async fn a_unit_s_record_names_the_unit_and_its_company_and_its_space() {
     json!(ground.roots.data.join("env").join("units").join("12")),
     "{unit}"
   );
+  assert_eq!(unit["labels"]["secrets"], "units/12", "{unit}");
 
   let person = issue("u8").await;
 
