@@ -2487,8 +2487,8 @@ async fn ending(ground: Arc<Ground>, id: i64, standing: &mut Standing, agent: &s
 /// What the examination owes the stage the plan marks for the live system, standing where it stands. While the
 /// item's record still holds a commit waiting to go live, the wait is written and the pass that reads what is live
 /// hands the turn. Where nothing waits, a stage that still lies ahead goes out at once; a stage whose own round
-/// was just answered is owed nothing further and the examination goes on past it (docs/job-review.md,
-/// 「A stage that works on the live system」). Answers whether it took the round.
+/// was just answered, or one the work has already passed, is owed nothing further and the examination goes on past
+/// it (docs/job-review.md, 「A stage that works on the live system」). Answers whether it took the round.
 async fn live_owed(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
@@ -2496,7 +2496,9 @@ async fn live_owed(
   standing: &mut Standing,
   live: i64,
 ) -> Result<bool, Refused> {
-  let worked = standing.stage == Some(live);
+  // The work stands at the marked stage or past it: a step written behind the mark passing does not hand the marked
+  // stage over again, which would send the job back and forth between the two.
+  let worked = standing.stage.is_some_and(|stage| stage >= live);
   let waiting = match standing_record(ground.vars(), standing.item).await {
     Ok(closes) => !closes.is_empty(),
     // A record that cannot be read is no proof that anything went live: the wait stands, and the pass that

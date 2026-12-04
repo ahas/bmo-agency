@@ -849,6 +849,52 @@ async fn the_live_stage_handed_over_with_nothing_left_to_deploy_stands_at_that_s
   turn_marks::ended(agent, "run-a1");
 }
 
+// A step written behind the stage the plan marks for the live system, once the work passed that stage: its round
+// passing with nothing of the change waiting goes on to the final report, and the marked stage is not handed over
+// again (docs/job-review.md, 「A stage that works on the live system」).
+#[tokio::test]
+async fn a_step_behind_the_live_mark_passing_goes_on_without_the_marked_stage_again() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "past-live-chat-agent";
+
+  carrying(agent, "run-p1");
+
+  // Three stages with the second marked for the live system and the third written behind it, under way, and an
+  // item whose record of closes is empty: the third stage's mend is merged and live.
+  peers.lock().unwrap().items.insert(93, item(93, "leased", json!({ "roomId": -5 })));
+  peers
+    .lock()
+    .unwrap()
+    .work_orders
+    .insert(93, json!({ "state": "saved", "liveStage": 2 }));
+  running(
+    &scratch,
+    "worker-p",
+    79,
+    93,
+    &["Implement", "Check it once it is live", "Mend what the check found"],
+  )
+  .await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 3 WHERE "id" = 79"#, vec![]).await;
+  agency_server::job_review::reported(&ground, 79, "Mended; the mend is merged and live.", None, true)
+    .await;
+
+  let (status, member) = review(port, agent, 79, "pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    stands(&scratch, 79).await,
+    json!({ "stage": null, "waits": null, "turn": "final" }),
+    "the stage behind the mark goes on to the final report, and the marked stage is not handed over again"
+  );
+
+  until_state(port, 79, "stopped").await;
+  turn_marks::ended(agent, "run-p1");
+}
+
 // The close's turn went out, the job merged and its deployment finished before the examination read the close's
 // report: that report passing hands the stage the plan marks for the live system, standing at that stage, and that
 // stage's own round passing goes on to the final report

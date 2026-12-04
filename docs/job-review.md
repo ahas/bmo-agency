@@ -320,6 +320,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the next one at once, without waiting for the hourly flush.
 - **A job whose stage waits is not held on its agent:** it stays under review with no turn going out, and its
   agent is free for other work until the stage is handed over (`docs/role-agents.md`, 「When an agent is busy」).
+- **The marked stage is owed once the work stands behind it, and never again once the work is past it.** A stage
+  written behind the mark that passes with nothing of the change waiting goes on to what follows it, and the marked
+  stage the work already passed is not handed over again; one that passes while a commit of the change still waits
+  to go live holds the marked stage for that commit as any wait does, and the work goes on from there once it is
+  live.
 
 ## The checks
 
@@ -352,9 +357,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   results for a person in, and the words to examine — the bundle of reports, each step by its number with its
   report and its commits, the answer to its last question, or the owner's word. Where the stage was one that was to run on and did not, the words carry what was found with the
   report: the mark its turn was asked for and did not end on, the files no commit took, the commit standing in a
-  repository the step does not name, or the reading that could not be made. It closes by naming the actions open on the check and saying that the verdict is the
-  `review_job` call alone, so nothing is written in the room's reply for it (「What the orderer may do」). The
-  supervisor writes its own questions from what it read; nothing composes them for it.
+  repository the step does not name, or the reading that could not be made. It says that steps a pass writes
+  behind the work follow the plan's rule («A plan's steps are its requirements»), none that changes a repository
+  standing behind the stage marked for the live system, whose mark moves behind it instead. It closes by naming the
+  actions open on the check and saying that the verdict is the `review_job` call alone, so nothing is written in the
+  room's reply for it (「What the orderer may do」). The supervisor writes its own questions from what it read;
+  nothing composes them for it.
 - **A report's words are told with the check that comes due,** once a round. An answer to a question and the
   owner's word are told whole with the check they come to, since nothing told them before.
 - **The result language is the run's road's:** read off the road the job's last turn answered on. A run on a
