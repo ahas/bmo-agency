@@ -17,10 +17,8 @@ them.
 
 ## Rules
 
-- **`docs/` is canonical.** `docs/api.md` is the boundary contract, every route and event agency
-  exposes or calls. Read the document covering a change first. A change that would make it wrong
-  repairs the document first, stating what is true now, and the code is then written to match. A change
-  to the boundary API changes `docs/api.md` in the same commit and follows the version rule below.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - **herdr is one backend.** `crates/agent-session` declares the session contract, eleven operations:
   start, switch a session's provider and model, send a turn, push words into a working turn, read state,
   answer the question a turn stands on, read what the latest turn has written so far, interrupt, fold,
@@ -91,7 +89,6 @@ them.
   `Cargo.toml` is the workspace and the root package, which is never published and exists to hold
   `tests/`. The TypeScript packages are a Bun workspace of their own under `packages/`. `tests/layout.rs` fails
   on another build tool's manifest at the root.
-- **Documents state what is true now**: no change history, no quoted source and no file-and-line pins.
 
 ## Layout
 
@@ -106,7 +103,7 @@ them.
   bmo-ui's release (`docs/person-nodes.md`, 「Personal screens」).
 - `policy/`: the TOML files agency's fixed numbers and words stand in, read by `crates/policy`.
 - `prompts/`: the prompts agency composes an agent's launch from.
-- `docs/`: the canonical documents.
+- `docs/`: the documents.
 - `deploy/`: the service units. agency's server and the agent host carry the restart mark, the model gateway
   the binary mark, so a deployment restarts it only where its launcher changed; herdr's carries none, since
   herdr is a runtime agency stands on.
