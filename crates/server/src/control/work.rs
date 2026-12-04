@@ -1509,8 +1509,8 @@ pub async fn job_turn_ended(ground: &Ground, id: i64, end: agent_session::TurnEn
 // closed in the ledger, and the job kept running with the words of its next turn, the road's stop ahead of the
 // words the turn carried, to go on in the session the pickup kept once the road answers again. It goes on
 // through the session contract where one stands, and otherwise through the launches that follow the pickup at
-// the server's start. A job asked to stop, or whose road is not known, ends as its turn did. Answers whether the
-// job waits.
+// the server's start. A job asked to stop, whose road is not known or whose road no failure blocks ends as its
+// turn did. Answers whether the job waits.
 async fn waits_for_road(ground: &Ground, id: i64, ledger: i64, end: &agent_session::TurnEnd) -> bool {
   let Some(stopped) = road::stopped_answering(end, JOB_WORK_KEY) else {
     return false;
@@ -1535,6 +1535,15 @@ async fn waits_for_road(ground: &Ground, id: i64, ledger: i64, end: &agent_sessi
   else {
     return false;
   };
+
+  // The road's block is what holds the job until the road answers; a road no failure blocks, one on a provider
+  // that holds logins, has nothing to wait on.
+  road::leave(ground, &taken, &stopped).await;
+
+  if road::block_until(ground, &taken).await.is_none() {
+    return false;
+  }
+
   let carried = match kept_turn_words(&ground.db, id).await {
     Some(words) => words,
     None => match job(&ground.db, id).await {
@@ -1549,7 +1558,6 @@ async fn waits_for_road(ground: &Ground, id: i64, ledger: i64, end: &agent_sessi
 
   noted_line(ground, id, &line).await;
   eprintln!("job {id}: {line}");
-  road::leave(ground, &taken, &stopped).await;
   closed(ground, ledger, "failed", None, turn_spent(end)).await;
   keep_turn_words(&ground.db, id, Some(&continued(&taken, &stopped, &carried))).await;
 

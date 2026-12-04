@@ -171,6 +171,28 @@ async fn a_picked_up_turn_whose_request_was_refused_still_ends_failed() {
 }
 
 #[tokio::test]
+async fn a_picked_up_turn_on_a_road_no_failure_blocks_still_ends_failed() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground_on(&scratch, home.path(), &closed_port().await);
+
+  running_job(&scratch).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "roads" = '[{"provider":"claude-code","model":"opus","account":"tester"}]'
+         WHERE "id" = 41"#,
+      vec![],
+    )
+    .await;
+  job_turn_ended(&ground, 41, TurnEnd::failed("job-41", REFUSED, None)).await;
+
+  let (state, outcome, _, _) = read_job(&scratch).await;
+
+  assert_ne!(state, "running", "nothing would hold the job on a road no block closes");
+  assert_eq!(outcome.as_deref(), Some("failed"));
+}
+
+#[tokio::test]
 async fn a_gateway_road_is_down_while_the_gateway_cannot_serve() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
