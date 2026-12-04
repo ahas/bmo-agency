@@ -78,6 +78,7 @@ fn a_round_resting_on_its_own_work_says_each_task_and_how_far_it_has_come() {
   let run = "job-waits-rest";
   let resting = task("t1", "shell", "the suite of bmo-agency", "bmo test suite", 40 * MINUTE, run);
   let another_run = task("t2", "subagent", "another job's own work", "", MINUTE, "job-of-another");
+  let wrote_at = now() - MINUTE;
 
   machine_turn::park(run, true);
   machine_turn::note_logs(
@@ -85,7 +86,7 @@ fn a_round_resting_on_its_own_work_says_each_task_and_how_far_it_has_come() {
     BTreeMap::from([(
       "t1".to_owned(),
       machine_turn::LogFacts {
-        wrote_at: now() - MINUTE,
+        wrote_at,
         passed: Some(2_228),
         failed: Some(0),
       },
@@ -103,7 +104,7 @@ fn a_round_resting_on_its_own_work_says_each_task_and_how_far_it_has_come() {
   assert_eq!(waiting.waits[0].command.as_deref(), Some("bmo test suite"));
   assert_eq!(waiting.waits[0].passed, Some(2_228), "how far the runner counted is told");
   assert_eq!(waiting.waits[0].failed, Some(0));
-  assert_eq!(waiting.waits[0].wrote_at, Some(now() - MINUTE), "and when its log last grew");
+  assert_eq!(waiting.waits[0].wrote_at, Some(wrote_at), "and when its log last grew");
   assert_eq!(waiting.since, Some(waiting.waits[0].since), "the wait began with its oldest task");
 
   machine_turn::released(run);
