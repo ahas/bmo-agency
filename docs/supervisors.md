@@ -721,6 +721,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     nothing focused.
   - **A follow pane is a standing pane,** told apart by the standing mark its command line carries, so
     no sweep of leftovers closes it, as none closes a head or a dev server.
+  - **A supervisor whose program stands on a node keeps no follow tab:** the verb reads this machine's store,
+    which no program of a node reaches, an isolation node's sandbox among them, so its room sessions are read on
+    the console's supervisor page and with the verb on this machine.
 - **A failure says nothing in the supervisor's name,** but for one its engine ended. The turn ends
   failed with its reason, which the console shows on the turn's line. A turn cut short is told to the
   room in the road's own voice (「A turn that goes nowhere」 below).

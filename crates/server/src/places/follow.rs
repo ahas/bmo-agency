@@ -108,8 +108,18 @@ async fn tabs(ground: &Ground, agent: &str) -> Result<Vec<(String, Launch)>, Ref
   Ok(wanted)
 }
 
+/// Whether an agent keeps follow tabs: one whose program stands on a node keeps none, since the verb reads this
+/// machine's store, which no program of a node reaches (docs/supervisors.md, 「What a turn shows」).
+pub fn keeps_follow_tabs(row: &AgentRow) -> bool {
+  row.node.is_none()
+}
+
 /// One agent's follow panes brought to its sessions, one pass at a time for the agent.
 pub async fn stand(ground: &Ground, turns: &FollowTurns, row: &AgentRow) -> Result<(), String> {
+  if !keeps_follow_tabs(row) {
+    return Ok(());
+  }
+
   let turn = turns.of(&row.name);
   let _held = turn.lock().await;
   let wanted = tabs(ground, &row.name).await.map_err(|refusal| refusal.detail)?;

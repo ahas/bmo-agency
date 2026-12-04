@@ -36,3 +36,26 @@ async fn a_room_names_no_title_until_its_owner_answers_one() {
 
   assert_eq!(hooks.ask::<RoomTitle>(7).await.as_deref(), Some("room 7"));
 }
+
+// A supervisor standing on a node keeps no follow tab, since the verb reads this machine's store, which no program
+// of a node reaches; one standing here keeps them (docs/supervisors.md, 「What a turn shows」).
+#[test]
+fn a_supervisor_on_a_node_keeps_no_follow_tab() {
+  use agency_server::places::AgentRow;
+  use agency_server::places::follow::keeps_follow_tabs;
+
+  let row = |node: Option<&str>| AgentRow {
+    name: "supervisor-a".into(),
+    kind: "chat".into(),
+    label: None,
+    herdr_label: None,
+    node: node.map(str::to_owned),
+    cwd: None,
+    dev_command: None,
+    support_of: None,
+    resting: false,
+  };
+
+  assert!(keeps_follow_tabs(&row(None)));
+  assert!(!keeps_follow_tabs(&row(Some("account-8"))));
+}
