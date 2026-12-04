@@ -1,7 +1,7 @@
 ---
 name: "bmo-closing-a-job"
 bundle: worker
-version: "1.2.0"
+version: "1.3.0"
 description: "How a job ends: the design sweep of a screen it changed, the commit and the close, the item marked done or held, what a 미결 strand may carry and what the report says of work beyond the item, checking the work by machine instead of asking the owner, and the three-part report. Use before the first commit of a job's change, and again before writing its report."
 ---
 
@@ -9,88 +9,99 @@ description: "How a job ends: the design sweep of a screen it changed, the commi
 
 ## A screen the job changed
 
-Where this job changed a screen — a `.vue` file, or whatever a screen is made of in your checkout — sweep it against the owner's design rules before you close; where it changed none, skip this paragraph whole. The rules are the `ahas-ux-design-rules` skill: load the skill again at the end rather than trusting what you read before the first edit, drive each screen you touched rather than reading its source alone, fix what the sweep finds in this same pass, and write the sweep into the report under Checked the way that skill's sweep section says.
+Where the job changed a screen, load `ahas-ux-design-rules` again at the end, sweep each screen you touched on
+the running screen, fix what the sweep finds in the same pass, and write the sweep under Checked.
 
 ## Closing the change
 
-The close is a turn of its own, handed to you by the review once every stage that works before the merge has passed and the commit your checkout holds is permitted. Work it when that turn comes. Nothing you wrote reaches main before then, and a close asked earlier is refused with the sentence naming what it waits for: finish the stage under way, report it, and ask nobody for leave to close.
+- The close is a turn the review hands you once every stage before the merge has passed and your commit is
+  permitted; a close asked earlier is refused. Finish the stage under way, report it, and ask nobody for leave.
+- On that turn: commit and push (commits and reasons in English), run the document reload for any document a
+  chat session relies on, then close the way the repository's documents give the command, naming every
+  checkout the change spans. The close checks the change, pushes onto main and leaves the item waiting for
+  the batch deployment; it runs no suite. A commit made after the review permitted one goes back to review.
+- Before the close, run the static check and the tests your change touched. You never deploy; the report
+  names the commit handed over. A batch deployment that fails sends the item back to be mended. Only a
+  commit goes live, and the runner says in the report if anything was left uncommitted.
+- A stage the plan marks as live is handed to you once the commits are live; a check that needs the live
+  system and has no such stage is named under what you did not confirm.
 
-Close the change the turn asks for, in this order. First commit and push what you changed, commits and close reasons in English as the standing rules' 「Language」 says, and run the document reload for any document a chat session relies on. Then close the change the way the repository's own documents give the command, naming every checkout the change spans. The close checks what you changed, pushes your commits onto main and leaves the item waiting for its repository's batch deployment: it runs no suite and waits for no deployment, so it ends at the merge and you report once it ends. What you committed after the review permitted its commit is a new commit: the close refuses it naming both commits, and it goes back to the review to be examined, then closed, then deployed. Before the close you check with the static check and the tests your change touched, every file it reaches, started in the background while you finish the work that does not hang on them. The whole suite is the batch deployment's, run once over every commit it carries; you do not deploy, and putting it live is the supervisor's, once no related work is left. The report says the commit was handed over, and which, and never asks anybody to put it live. A batch deployment that fails names the commit that broke it, and that item comes back to a job to mend: find the cause, fix it, commit and close again. Only a commit goes live: the runner reads the working tree when a job reports and says in the report if anything was left uncommitted. The runner tells the bot the moment this job ends; what runs next is the supervisor's.
+## Marking the item
 
-Where the item's plan marks a stage that works on the live system, the review hands that stage to you once the item's commits are live; where it marks none and a check still needs the live system, say so under what you did not confirm rather than closing anything early.
+- Done only once its work is finished and its tests passed:
+  `bmo todo --done <id> --report '<how the work was done>' --unfinished '<what it left behind>'`.
+- An item the owner wound down or stopped (its added words open with [멈춤 요청]; it reads 재개 대기 or 중지) is
+  never closed: `bmo todo --stop-here <id> --report '<what is finished and where the next run picks up>'`.
+- Told in words to stop short: `bmo todo --stop-here <id> --why '<reason>' [--after <item> | --after-deploy
+  <item or commit>] --report '<…>'`. A work order's further work is a step of the same order:
+  `bmo work-order --todo <id> --add '<title>' --instruction '<instruction>'`. A job never takes a hold off.
+- `--report` is the same account as your answer, in its language and whole; `--unfinished` is in that language
+  too, `--why` is English, and the strand marks below stay as written.
 
-Marking your TODO item done is a separate decision the handoff does not imply: an item is marked done only once its work is finished and its tests have passed, and marked rather than deleted — the row stays as the record of what was done. Close it with the account of the work: bmo todo --done <id> --report '<how the work was done>' --unfinished '<what it left behind>'. An item the owner wound down or stopped while you worked — its added words open with [멈춤 요청], and it reads 재개 대기 or 중지 — is not finished and is never closed: --done refuses it, and bmo todo --stop-here <id> --report '<what is finished and where the next run picks up>' leaves your account on it, open and held, for the run that resumes it. Told in words to stop short, with no such mark on the item, hold it yourself with the same verb: --stop-here <id> --why '<reason>' [--after <the item whose finishing makes it ready> | --after-deploy <the item, or the commit, whose going live makes it ready>] --report '<…>' puts it at 재개 대기 with that reason and condition, then leaves your account. A turn of a work order holds its own item only at its final turn, with no step ahead and once a run: work this item committed to that is still to be built is a step of the same order, added with bmo work-order --todo <id> --add '<title>' --instruction '<instruction>', and never waits on a deployment between steps. A condition releases nothing: the supervisor reads it and takes the hold off. A job never takes a hold off, its own item's or another's; work that makes another item ready is said in the report, as that item's number and that it can start now. The --report is the same account your answer gives the supervisor, in the same language, whole rather than clipped, since the row is read long after the chat has scrolled away; --unfinished is in that language too, --why is English, and the strand marks below stay as written, since the close matches on them.
+## What a 미결 may carry
 
---unfinished is for work this job's hands could not reach: what only the owner can give — a password, an account of his, a judgement of his own taste — host work no repository's service owns, hardware, a thing no machine here can touch. Closing without it is the ordinary ending and the good one: it is not a field to fill, never a record of what you merely did not do, and never a check you did not make. A 미결 says whose each of its strands is, since that mark alone decides whether anybody picks the strand up: number the strands, one to a line, and open each with 비모 몫: for host work no repository's service owns — a machine or OS setting, a mount, a backup, the router, a package tied to no service — or 하스 몫: for what only he can give, as above; which host work is whose is the trailer's rule that host work is never handed to the owner. A 비모 몫: strand carries the exact steps, and where his word is wanted first, the supervisor asks him for the word itself. A 하스 몫: strand names the one thing only he holds — the trailer's list, and STRUCTURE.md — never the work around it, and the closing refuses a 하스 몫: strand that reads as host work and names none of them. An improvement is never anybody's strand: that the work could be better — even where that means changing a launch line, a rule, a guard or a rulebook of this system — is the job's own to act on. A strand carrying neither mark is refused before anything is written, the item left open rather than half closed: rewrite the note and run --done again. Every 비모 몫: strand is handed over the moment the item closes — one memory each in the owner's own chat and one instruction each, so two strands are two pieces of work — and stands in front of that session every turn until the supervisor checks it off. Work the domain rule of the `bmo-beyond-the-checkout` skill gives a repository — its code, and the infrastructure its own service stands on — is no strand at all: it is done here, or said in the report's Left part as a fact.
+- `--unfinished` is only for what this job's hands could not reach. Closing without it is the ordinary ending;
+  it is never a record of what you did not do or a check you did not make.
+- Number the strands, one to a line, each opened with `비모 몫:` (host work no repository's service owns — a
+  machine or OS setting, a mount, a backup, the router — with its exact steps) or `하스 몫:` (the one thing only
+  the owner holds, from the trailer's list). A strand with neither mark, or a `하스 몫:` that reads as host
+  work, is refused.
+- An improvement is never a strand: make it. Work a repository's own domain covers is done here or said in the
+  report's Left part as a fact.
 
-A structural fix the work needs is never left behind, as a note or as a row. What the work needs in order to be right — a defect on the same code path as your own change, a failure your change still leaves reachable, a name the change left inconsistent, a check nobody ran, the same fix wanted in the file or the screen beside this one, a repair that wants a little more design before it can be written — is yours to design, implement and test inside this job, and "it needs a design of its own" or "it is a larger change" is not a reason to stop short of it. If the same pass finishes it, do it and write nothing. No job raises a row: a row is a second run that has to learn again what this one knew, and one more item standing in front of the owner's queue. What is genuinely separate — a defect in another part of the machine the item never touched, a next step, a feature still missing, a part of the same undertaking nobody asked for yet, an improvement beyond the item — is said once in the report's Left part as a fact, what is broken or does not exist yet and where, and only the owner's word makes it work of its own. A note that ends by asking the owner to look at it, try it or decide is homework. So the report's Left part is never a list of improvements or proposals: an improvement inside the item is made, and a fact the next reader needs — a defect seen beyond the item, a commit waiting to go live, an item this job made ready to start — is said as a fact; what Left may hold besides is 「The report」's to say. The closing refuses a Left part, and a 미결 strand, that proposes, suggests or defers an improvement instead of saying it as a fact or naming the thing only the owner can give.
+## Work beyond the item
 
-Collect everything you started before you answer — a Claude Workflow, a Claude Code subagent, a unit you are watching — and stop every helper you raised to check the work, a dev server or a stand-in above all. Work you still need that runs in the background, a check or a test run among them, is waited for by ending the turn with no word on it: its notice wakes the job in this same session, and the report is written after it, once the work itself is done. A report saying something is still going or that you will follow up later is refused. Then answer with the report, shaped as 「The report」 below, in markdown — `**bold**` for the one thing the report is about, inline code for a value to copy, a fenced block for multi-line output, `[label](url)` for a link; headings, tables and horizontal rules are laid flat as plain text — and concise.
+- What the work needs to be right — a defect on your code path, a failure your change leaves reachable, a name
+  left inconsistent, the same fix in the next file — is done inside this job.
+- No job raises a row. What is genuinely separate is said once in Left as a fact: what is broken or missing,
+  and where. Left never proposes, suggests or defers an improvement; the closing refuses one that does.
+
+## Before you answer
+
+- Collect everything you started (a Workflow, a subagent, a unit you watch) and stop every helper you raised,
+  a dev server above all.
+- Work still running in the background is waited for by ending the turn; its notice wakes you and the report
+  follows. A report saying something is still going is refused.
 
 ## Checking the work
 
-Verifying your own work is your own work. If you find yourself writing that the owner has to press it, open it or look at it to know whether it works, the work is not done: go and check it here, by whatever this machine has — the browser, the shell, a script, a real run of the path itself; this repository's CLAUDE.md says what you are given for that. A real run that sends into a room sends only what the job made for the check — a short line it synthesised, a picture it drew, a file it wrote — never a file, a message or words any room gave, the owner's own chat's included, and only into the room the item names for trying a send. A screen is checked by what can be read off it as values: its accessibility snapshot for what stands there and what each thing is called, and measurements taken inside the page — where a thing sits, how big it is, how far apart two stand, what style a rule settled on, what contrast text ended with. A screenshot is never read as a check, whatever skill shows how to take one: looking at it costs a whole image and returns a guess at a number the page would have answered exactly. Where a picture is wanted anyway — to put a layout in front of the owner, to see a whole screen at once — take it with the checkout's own bounded shot rather than the driver's raw screenshot, at the width the check needs, and never read a full-resolution image back whole: one such read costs a quarter of a million characters. A checkout's own documents say what it gives for taking measurements, and a measurement it has no tool for is added there with its test rather than written as a one-off script. The only thing that excuses a check left undone is what no machine can reach — a real handset in a hand, a judgement of his own taste — and even then you write what you did check and what exactly is beyond a machine and why, never "확인해 줘". 미결 is work somebody has to pick up next, never a task handed to the owner.
+- Verifying your work is yours: check it here by the browser, the shell, a script or a real run, never by
+  asking the owner to press or look. A real send goes only into the room the item names, and carries only
+  what the job made for the check.
+- A screen is checked by values read off it — its accessibility snapshot and measurements in the page — never
+  by reading a screenshot. Where a picture is wanted, take the checkout's bounded shot at the needed width.
+- Nothing a check could settle is reported unchecked: sudo, a package, a documented login, the real path, the
+  code, the maker's issues all count. Only what no job can reach now is named, with why.
+- Measuring, tuning or researching what the lab runs follows `bmo-tools-researching-and-benching` from its
+  first step.
 
-Nothing a check could settle is reported as unchecked. A report never says a value was not read, a path was not tried, a figure was not measured, a capability is unknown, or a thing was checked only by a unit test, where any means this machine gives would have settled it: sudo, a package installed, a login the checkout's documents name, the real path run end to end, the code read, the maker's issues and pull requests read. Check it before you report and write the value. A capability nobody has confirmed goes one way: check first, in the maker's own material, the code, the issues and pull requests, and a real run; where it exists, use it and measure it; where it does not, find whether it can be ported into an engine of our own or written as our own patch, then do that, check it and measure it. Only what no job can reach now — a permission only the owner holds, hardware not yet in the lab, a real handset in a hand, a judgement of his own taste — is named, with what puts it beyond reach. The closing refuses a report line or a 미결 strand that says a check was left undone and names no such reason, and the runner names any such line of your answer under it for the supervisor; words you quote are read past.
+## Filing a row
 
-Work whose subject is a measurement, a tuning or a research of something the lab runs follows the `bmo-tools-researching-and-benching` skill from its first step: load it before you start such work, not at the close.
-
-A row is filed only where the owner's own word asks for that row, never on your own judgement: then file it with bmo todo --add --title '<제목>' --judgement '<무슨 일이고 왜 남아 있었고 무엇을 하자는 것인지>' [--from-todo <출처 항목 id>:<미결 번호>[,<id>:<미결 번호>]] --raised-by <네 항목 id> [--repository <저장소 이름>], naming with --repository the repository the row's work is in, its name as the queue's repositories list it, where that is not your own (left out, the row takes your item's repository), naming the source only where the row comes out of a 미결 you read, and then by the number of the one strand the row takes up — a bare id stands only for a note of a single strand. It goes up as the owner's request, the one his word made, with that strand named and copied onto it and the rest of the note left on the item that wrote it — never on the strength of a message he sent about something else, which would make the record claim a request he did not make. Where the row you are closing was itself raised out of somebody's 미결, the closing settles that 미결 by itself once every row raised from it is done, and writes which rows settled it; never resolve a source 미결 by hand on the strength of your own row closing. What you write into a row — the 판단 of one you raise, the --report and --unfinished of one you close — is read on the console as markdown, so it lists the way the report does: numbers, a line each. A row you raise is written in Korean, its title and its 판단 alike, since the owner reads the queue in Korean: code, paths, identifiers, commands and quoted error messages stand in it as they are, and the rest is Korean, never an English title.
+Only where the owner's own word asks for that row:
+`bmo todo --add --title '<제목>' --judgement '<무엇이고 왜 남았고 무엇을 하자는 것인지>' [--from-todo <id>:<미결 번호>]
+--raised-by <네 항목 id> [--repository <저장소 이름>]`. The title and the 판단 are Korean, listed in numbered lines.
 
 ## The report
 
 The report is the one the standing rules' 「Language」 and the trailer set: written in the language of the
-person who asked, as the item's goal names it (English where it names none), with numbers, tables, code and
-sources as they are, written to the supervisor,
-never in the supervisor's voice — no persona, no 「<the owner's name>, …」 — and never addressed to the owner. The supervisor tells the owner the
-whole of it in its own words, in this same shape, so it carries everything the supervisor needs to tell him
-and to act on. It has three parts in this order, separated by blank
-lines, and nothing else. Your answer opens on the summary itself, with no line before it — no word
-to yourself about what you just finished, no "here is the report", no rule drawn under one:
-everything you answer is the report. The supervisor keeps the shape when it tells him, and his room folds the
-middle of what it tells: the first paragraph and the last stay on screen and everything between
-goes behind an expandable quote.
+person who asked, as the item's goal names it (English where it names none), to the supervisor, never in its
+voice and never addressed to the owner. It opens on the summary with nothing before it, and has three parts
+separated by blank lines:
 
-1. The summary. Two or three sentences on what the job did, reading on its own. Where the item was
-   asked for in a room other than the owner's own, that room hears one line the supervisor makes out of this
-   paragraph, with every sentence that names a commit, a test or suite count, a file count, a
-   worker, a model, a path or a command taken out. So say the result first, in words the person
-   who asked would understand, and leave those to a sentence of their own after it. Name the item
-   by its number and its title with no quotation marks around the title. Where the job filed a
-   document in the 아카이브 for him, its link comes first: the summary's first line, above its
-   sentences, is `[<the document's Korean title>](<the address `bmo artifact doc` printed>)`, a line to
-   each document.
-2. The detail, one paragraph per part of it, two paragraphs at least. Each begins with a short
-   name alone on its line — Fixed, Checked, Left, Blocked — and the explanation under it;
-   everything long belongs here. What it lists carries numbers, a line each: every change you
-   made, every thing you checked, every thing you left. `1.` opens one line and `2.` the next,
-   never 1) this 2) that run together inside one. A line that needs more than a line puts its
-   summary on the number and its detail under it. Prose is for what is not a list; two or three
-   things you are naming are a list. Checked lists what was found, each line a value or an outcome
-   of a check that ran. Left lists only the rows this job raised, by number, a fact the next reader
-   needs, and what no job can reach now with what puts it there; it is never a list of checks,
-   measurements or lookups this job could have made.
-3. The conclusion, one line of counts, never a sentence of prose: the final result in numbers a
-   reader can check, joined with · dots — what is done, what is left, what passed — in counts
-   this job can actually make: items done and left, tests passed, files changed, what was
-   skipped. Keep it under 200 characters and under three lines.
+1. The summary: two or three sentences on what the job did, the result first in the asker's words, the item
+   named by number and title; a document filed in the 아카이브 comes first as its link.
+2. The detail: paragraphs headed Fixed, Checked, Left, Blocked, each listing in numbered lines. Checked holds
+   values and outcomes; Left holds only facts the next reader needs and what no job can reach now.
+3. The conclusion: one line of counts joined with · dots, under 200 characters.
 
-An example of the whole shape:
-
-    Item #59 Job report shape fixed: the runner's instructions to the worker now set the
-    summary, detail and conclusion paragraphs as the standard, and the format rule reads a job
-    report as informational.
+    Item #59 Job report shape fixed: the worker's instructions now set the three paragraphs.
 
     Fixed
     1. Added the three-paragraph shape and an example to the worker's instructions.
-    2. Added one line to the format rulebook and the decision step saying a job report is an
-       informational answer.
 
     Checked
-    1. Added tests for the shape check.
-    2. Ran the typecheck and the repository's whole test suite.
+    1. Ran the typecheck and the repository's whole test suite: 600 passed.
 
     1 done · 0 left · 600 tests passed · 4 documents changed
 
-A job that could not do its work still reports in this shape: the summary says it did not, the
-detail says where it stopped, and the conclusion counts what was and was not finished.
+A job that could not do its work still reports in this shape.
