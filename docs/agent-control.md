@@ -3741,13 +3741,13 @@ them run a browser, and whose a place is.
   | `launch_memory_available_gb` | 4 | `MemAvailable` is under it |
   | `launch_load_per_thread` | 2 | the one-minute load divided by the thread count is at or above it |
   | `launch_disk_free_gb` | 20 | the free space of the data root's disk is under it, in gigabytes |
-  | `launch_job_memory_gb` | 2 | `MemAvailable`, less what the jobs at work are still to grow into and one more job's share, is under `launch_memory_available_gb` |
+  | `launch_job_memory_gb` | none | `MemAvailable`, less what the jobs at work are still to grow into and one more job's share, is under `launch_memory_available_gb` |
   | `launch_jobs` | none | the jobs at work number at least the owner's count |
   | `launch_browser_jobs` | none | the jobs with a browser running number at least the owner's count |
 
-- **A job's share of memory is reckoned ahead.** A job launched a minute ago holds little yet; its dev
-  server, its typecheck and its browser come later. So each job at work is reckoned to grow to
-  `launch_job_memory_gb`, or to the most one job at work holds in the standing now where that is more, since a
+- **A launch waits only on memory the machine lacks now,** unless the owner sets a share. With
+  `launch_job_memory_gb` set positive in the settings, a job's share is reckoned ahead: each job at work is
+  reckoned to grow to it, or to the most one job at work holds in the standing now where that is more, since a
   heavy job's dev server and typecheck pass the limit's share, and what it still lacks of that — the share less what its place holds in the
   standing, none where it holds more — is taken from `MemAvailable` before the launch is judged, with one
   more share for the job to be launched. It is judged only where the plain `launch_memory_available_gb` is

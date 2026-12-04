@@ -688,7 +688,7 @@ fn kept_held(standing: &Standing, item: &Open, ask: &Ask) -> (&'static str, Stri
   if !standing.free_for(item.assignee.as_deref()) {
     let repository = item.assignee.as_deref().unwrap_or("its repository");
 
-    return (CODE_CHECKOUT, format!("{seat}; no checkout of {repository} is free yet"));
+    return (CODE_CHECKOUT, format!("{seat}; every checkout {repository} names is at work"));
   }
 
   (CODE_KEPT, format!("{seat}; its launch is being carried out"))

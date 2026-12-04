@@ -44,11 +44,13 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
     return Ok(());
   };
 
-  if crate::queue::workers::worker_row(&ground.db, worker)
-    .await
-    .map_err(|refused| refused.detail)?
-    .is_some_and(|checkout| checkout.umbrella)
-  {
+  let Some(checkout) =
+    crate::queue::workers::worker_row(&ground.db, worker).await.map_err(|refused| refused.detail)?
+  else {
+    return Ok(());
+  };
+
+  if checkout.umbrella {
     return Ok(());
   }
 
@@ -57,9 +59,20 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
   let lock = locks::lock_path(&ground.roots.data, cwd);
   let _held = locks::hold(lock).await.map_err(|why| format!("{worker}: the lock of {cwd}: {why}"))?;
 
-  if let Some((job, item)) = left_by_ended_job(ground, worker).await? {
-    cleared(ground, worker, cwd, base_cwd, job, item).await?;
-  }
+  // What an ended job left is parked and its folder taken away first; a record made before the folders moved
+  // under the data root names its new folder after it, which is where the worktree is made.
+  let cwd = match left_by_ended_job(ground, worker).await? {
+    Some((job, item)) => {
+      cleared(ground, &checkout, base_cwd, job, item).await?;
+
+      crate::queue::workers::worker_row(&ground.db, worker)
+        .await
+        .map_err(|refused| refused.detail)?
+        .map_or_else(|| cwd.to_owned(), |checkout| checkout.cwd)
+    }
+    None => cwd.to_owned(),
+  };
+  let cwd = cwd.as_str();
 
   if !Path::new(base_cwd).join(".git").exists() {
     return std::fs::create_dir_all(cwd).map_err(|why| format!("{worker}: {cwd}: {why}"));
@@ -77,8 +90,11 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
       .map_err(|why| format!("{worker}: {why}"))?;
   }
 
-  tokio::task::spawn_blocking(move || make_worktree(&base_cwd, &cwd, &bun))
-    .await
+  tokio::task::spawn_blocking(move || {
+    super::job_trees::mirror(&cwd, &base_cwd)?;
+    make_worktree(&base_cwd, &cwd, &bun)
+  })
+  .await
     .map_err(|why| format!("{worker}: {why}"))?
 }
 
@@ -503,49 +519,72 @@ async fn left_by_ended_job(ground: &Ground, worker: &str) -> Result<Option<(i64,
   })
 }
 
-// What job `job` of `item` left in a support checkout cleared, under the checkout's lock the caller holds, and the
-// checkout marked cleared through that job; a worktree that cannot be cleared says why and stays as it stands.
+// What job `job` of `item` left in a support checkout parked on its branch and the checkout's folder taken away,
+// under the checkout's lock the caller holds, and the checkout marked cleared through that job; its record stays,
+// so the next launch of its slot makes the folder afresh from main, and a record made before the folders moved
+// under the data root is pointed at its folder there. A worktree that cannot be parked says why and stays as it
+// stands.
 async fn cleared(
   ground: &Ground,
-  worker: &str,
-  cwd: &str,
+  checkout: &crate::queue::workers::Worker,
   base_cwd: &str,
   job: i64,
   item: i64,
 ) -> Result<(), String> {
-  let (cwd, base_cwd) = (cwd.to_owned(), base_cwd.to_owned());
-  // A worktree, whose `.git` is a file, is parked and cleared; the folder of a repository whose base is no git
-  // checkout is emptied; and anything else where a worktree belongs, a clone of its own among it, is somebody's
+  let worker = checkout.name.clone();
+  let (moving, base) = (checkout.clone(), base_cwd.to_owned());
+  // A worktree, whose `.git` is a file, is parked and taken away; the folder of a repository whose base is no git
+  // checkout is taken away; and anything else where a worktree belongs, a clone of its own among it, is somebody's
   // and is left alone.
   let done = tokio::task::spawn_blocking(move || {
-    if !Path::new(&base_cwd).join(".git").exists() {
-      super::loan_branch::empty(&cwd)
-    } else if Path::new(&cwd).join(".git").is_file() {
-      super::loan_branch::clear(&cwd, &base_cwd, item)
-    } else {
-      Ok(())
+    let git_base = Path::new(&base).join(".git").exists();
+
+    if git_base && Path::new(&moving.cwd).join(".git").is_file() {
+      super::loan_branch::clear(&moving.cwd, &base, item)?;
     }
+
+    super::job_trees::take_away(&moving, &base)
   })
   .await
   .map_err(|why| format!("{worker}: {why}"))?;
 
-  if let Err(why) = done {
-    eprintln!("{worker}: what job {job} left was not cleared: {why}");
+  let gone = match done {
+    Ok(gone) => gone,
+    Err(why) => {
+      eprintln!("{worker}: what job {job} left was not cleared: {why}");
 
-    return Ok(());
-  }
+      return Ok(());
+    }
+  };
+  let path = match gone {
+    true => fresh_path(ground, checkout).await?,
+    false => None,
+  };
 
   run(
     &ground.db,
-    r#"UPDATE "support_checkouts" SET "cleared_through" = $2
+    r#"UPDATE "support_checkouts" SET "cleared_through" = $2, "path" = COALESCE("path", $3)
        WHERE "repository" || '-w' || "slot"::text = $1 AND "cleared_through" < $2"#,
-    vec![worker.into(), job.into()],
+    vec![worker.clone().into(), job.into(), path.into()],
   )
   .await
   .map_err(|why| why.to_string())?;
-  println!("{worker}: what job {job} left was parked and cleared");
+  println!("{worker}: what job {job} left was parked and its folder taken away");
 
   Ok(())
+}
+
+// The folder under the data root a support checkout's next launch makes it at, where its record keeps none.
+async fn fresh_path(
+  ground: &Ground,
+  checkout: &crate::queue::workers::Worker,
+) -> Result<Option<String>, String> {
+  let every = crate::repositories::every(&ground.db).await.map_err(|fault| fault.to_string())?;
+  let Some(repository) = every.iter().find(|repository| repository.name == checkout.repository()) else {
+    return Ok(None);
+  };
+
+  Ok(Some(super::job_trees::new_checkout_path(&ground.roots.data, &checkout.name, repository, &every)))
 }
 
 /// What an ended job left in a support checkout cleared now, where no job is at work in it (docs/worker-slots.md,
@@ -591,7 +630,7 @@ pub async fn clear_after_job(ground: &Ground, worker: &str) -> Result<(), String
   }
 
   match left_by_ended_job(ground, worker).await? {
-    Some((job, item)) => cleared(ground, worker, &checkout.cwd, &base.cwd, job, item).await,
+    Some((job, item)) => cleared(ground, &checkout, &base.cwd, job, item).await,
     None => Ok(()),
   }
 }

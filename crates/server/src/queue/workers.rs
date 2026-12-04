@@ -132,9 +132,49 @@ pub fn support_name(base: &str, slot: i64) -> String {
   format!("{base}-w{slot}")
 }
 
-/// A support worktree's directory, beside the base's checkout.
+/// A support worktree's directory as it stood before each one kept its own folder under the data root: beside the
+/// base's checkout. A record holding no folder of its own stands there until its job's end takes it away.
 fn support_path(base_cwd: &str, slot: i64) -> String {
   format!("{}-w{slot}", super::paths::resolve(base_cwd).display())
+}
+
+/// The folder a support checkout's job tree stands in, inside its workbench (docs/worker-slots.md, 「Names and
+/// places」).
+pub const JOB_TREE: &str = "tree";
+
+/// Where a support checkout of a base on this machine is made, under the data root's workbench folder of its own
+/// name: an empty folder for a base that is no git checkout; for a git checkout, the base's path below `root`,
+/// mirrored under the job tree, so the sibling repositories the code reaches by relative paths stand where it looks
+/// for them (「Names and places」). A base outside `root` stands at the tree's top.
+pub fn job_tree_path(data_root: &std::path::Path, name: &str, base_cwd: &str, root: Option<&std::path::Path>) -> String {
+  let top = data_root.join("workbench").join(name).join(JOB_TREE);
+  let base = super::paths::resolve(base_cwd);
+  let below = root.and_then(|root| base.strip_prefix(root).ok()).filter(|below| below.components().next().is_some());
+
+  match below {
+    Some(below) => top.join(below),
+    None => top,
+  }
+  .to_string_lossy()
+  .into_owned()
+}
+
+/// A job tree's top and the real folder it mirrors, read off a support checkout's folder and its base's: the
+/// checkout ends in the base's last folders below a folder named the job tree, and the mirrored folder is the
+/// base's path less those. None for a checkout that stands in no job tree.
+pub fn job_tree_of(cwd: &str, base_cwd: &str) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+  let (cwd, base) = (super::paths::resolve(cwd), super::paths::resolve(base_cwd));
+  let at: Vec<_> = cwd.components().collect();
+  let of: Vec<_> = base.components().collect();
+
+  (1..at.len().min(of.len())).find_map(|depth| {
+    let (top, below) = at.split_at(at.len() - depth);
+    let mirrored = &of[..of.len() - depth];
+
+    (top.last()?.as_os_str() == JOB_TREE && below == &of[of.len() - depth..]).then(|| {
+      (top.iter().collect(), mirrored.iter().collect())
+    })
+  })
 }
 
 /// What a support worktree is called on a screen.
@@ -167,14 +207,14 @@ pub fn repository_named_by(checkout: &str, held: impl Fn(&str) -> bool) -> Optio
   [Some(checkout), support_base, node_base].into_iter().flatten().find(|name| held(name))
 }
 
-/// What a repository's support checkout is when it is the one at `slot`: a folder of its own beside the base, or
-/// for an umbrella the umbrella's own folder, which none of its jobs writes (docs/worker-slots.md, 「An umbrella
-/// repository」).
-pub fn support_worker(base: &Worker, slot: i64) -> Worker {
+/// What a repository's support checkout is when it is the one at `slot`: the folder its record keeps, else one
+/// beside the base as a record made before the folders moved under the data root has it, or for an umbrella the
+/// umbrella's own folder, which none of its jobs writes (docs/worker-slots.md, 「An umbrella repository」).
+pub fn support_worker(base: &Worker, slot: i64, path: Option<&str>) -> Worker {
   let cwd = if base.umbrella {
     super::paths::resolve(&base.cwd).display().to_string()
   } else {
-    support_path(&base.cwd, slot)
+    path.filter(|path| !path.is_empty()).map_or_else(|| support_path(&base.cwd, slot), str::to_owned)
   };
 
   Worker {
@@ -190,14 +230,17 @@ pub fn support_worker(base: &Worker, slot: i64) -> Worker {
 
 /// The support checkouts every repository's launches have recorded, as their rows read.
 const RECORDED: &str =
-  r#"SELECT "repository", "slot" FROM "support_checkouts" ORDER BY "repository", "slot""#;
+  r#"SELECT "repository", "slot", "path" FROM "support_checkouts" ORDER BY "repository", "slot""#;
 
-// The slots a repository's support checkouts stand at: the ones its launches recorded.
-fn support_slots(repository: &Repository, recorded: &[QueryResult]) -> Vec<i64> {
+// The slots a repository's support checkouts stand at, each with the folder its record keeps: the ones its
+// launches recorded.
+fn support_slots(repository: &Repository, recorded: &[QueryResult]) -> Vec<(i64, Option<String>)> {
   recorded
     .iter()
     .filter(|row| row.try_get::<String>("", "repository").is_ok_and(|of| of == repository.name))
-    .filter_map(|row| row.try_get::<i64>("", "slot").ok())
+    .filter_map(|row| {
+      Some((row.try_get::<i64>("", "slot").ok()?, row.try_get::<Option<String>>("", "path").ok().flatten()))
+    })
     .collect()
 }
 
@@ -210,7 +253,7 @@ fn supports(
 ) -> Vec<Worker> {
   let mut held: Vec<Worker> = support_slots(repository, recorded)
     .into_iter()
-    .map(|slot| support_worker(base, slot))
+    .map(|(slot, path)| support_worker(base, slot, path.as_deref()))
     .collect();
 
   for row in nodes {

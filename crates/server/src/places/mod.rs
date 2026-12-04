@@ -21,6 +21,7 @@ pub mod heads;
 pub mod home;
 pub mod idle_supports;
 pub mod item_sweep;
+pub mod job_trees;
 pub mod loan_branch;
 pub mod locks;
 pub mod nodes;

@@ -257,11 +257,26 @@ async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts()
 
   assert_eq!((jobs, browser_jobs, browsers), (2, 1, 3));
 
-  // 8GB available, less the 1.2GB w1 and the 1.7GB w2 still lack of their 2GB shares and 2GB for one more.
+  // 8GB available is room while no share is set: only the memory the machine lacks now holds a launch.
   let growing = Machine {
     standing: standing(reading(Some(1.0), 8.0, 10.0, 100.0)),
     down: false,
   };
+
+  assert_eq!(
+    room(db, &growing).await.unwrap().held,
+    Vec::<String>::new(),
+    "no growth is reckoned unless the owner set a share"
+  );
+
+  // With the owner's share of 2GB, 8GB available less the 1.2GB w1 and the 1.7GB w2 still lack of it and 2GB for
+  // one more.
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('machine_limit:launch_job_memory_gb', '2')"#,
+      vec![],
+    )
+    .await;
 
   assert_eq!(
     room(db, &growing).await.unwrap().held,
@@ -270,6 +285,10 @@ async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts()
     ],
     "the jobs at work are reckoned to grow"
   );
+
+  scratch
+    .run(r#"DELETE FROM "settings" WHERE "key" = 'machine_limit:launch_job_memory_gb'"#, vec![])
+    .await;
 
   let short = Machine {
     standing: standing(reading(Some(5.04), 3.5, 50.0, 12.0)),

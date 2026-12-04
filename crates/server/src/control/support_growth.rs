@@ -137,16 +137,33 @@ pub(crate) async fn grow(
 
   let (slot, recorded) = next_slot(&written, &repository.name, holding.holder).await?;
 
+  // A new slot's folder stands under the data root's workbench, by its name (docs/worker-slots.md, 「Names and
+  // places」).
   if !recorded {
+    let every = crate::repositories::every(&written).await?;
+    let path = crate::places::job_trees::new_checkout_path(
+      &ground.roots.data,
+      &support_name(&repository.name, slot),
+      repository,
+      &every,
+    );
+
     run(
       &written,
-      r#"INSERT INTO "support_checkouts" ("repository", "slot", "made_at") VALUES ($1, $2, $3)"#,
-      vec![repository.name.clone().into(), slot.into(), now_ms().into()],
+      r#"INSERT INTO "support_checkouts" ("repository", "slot", "made_at", "path") VALUES ($1, $2, $3, $4)"#,
+      vec![repository.name.clone().into(), slot.into(), now_ms().into(), path.into()],
     )
     .await?;
   }
 
-  let checkout = support_worker(&Worker::base(repository), slot);
+  let path = one(
+    &written,
+    r#"SELECT "path" FROM "support_checkouts" WHERE "repository" = $1 AND "slot" = $2"#,
+    vec![repository.name.clone().into(), slot.into()],
+  )
+  .await?
+  .and_then(|row| row.try_get::<Option<String>>("", "path").ok().flatten());
+  let checkout = support_worker(&Worker::base(repository), slot, path.as_deref());
   let id = write_hold(&written, holding.item_id, holding.holder, &checkout.name, holding.role).await?;
 
   written.commit().await.map_err(|why| Refused::failed(why.to_string()))?;

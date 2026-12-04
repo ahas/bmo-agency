@@ -20,7 +20,7 @@ use crate::command_reading::writes::{
 use crate::control::claude_accounts::{accounts, machine_config_dir};
 use crate::queue::holds::JOB_HOLDER;
 use crate::queue::paths::resolve;
-use crate::queue::workers::{Worker, workers};
+use crate::queue::workers::{Worker, job_tree_of, workers};
 use store::{all, one, run};
 
 /// The testbed's binary, found on the path as every caller finds it.
@@ -245,9 +245,9 @@ impl JobGround for StoreGround {
       })
       .collect();
 
-    Checkouts {
+    let checkouts = Checkouts {
       sealed,
-      own: writes_in.into_iter().map(path).collect(),
+      own: writes_in.iter().map(|checkout| path(checkout)).collect(),
       foreign: others
         .into_iter()
         .filter(|checkout| !checkout.umbrella)
@@ -257,8 +257,62 @@ impl JobGround for StoreGround {
           cwd: path(checkout),
         })
         .collect(),
-    }
+    };
+    let trees: Vec<(PathBuf, PathBuf)> = writes_in
+      .iter()
+      .filter_map(|checkout| {
+        let base = known.iter().find(|base| base.name == checkout.repository())?;
+
+        job_tree_of(&checkout.cwd, &base.cwd)
+      })
+      .collect();
+
+    through_trees(checkouts, &trees)
   }
+}
+
+// The checkouts again as a job tree's links spell them (docs/worker-slots.md, 「Names and places」): the sibling
+// repositories beside a job's worktree are links to their base checkouts, so a write through a link is a write in
+// that checkout, and an umbrella's tracked files reached through the tree are its own. Each `(top, mirrored)` is a
+// job tree's top and the folder it mirrors. The job's own worktree stands in its tree where its base's link would,
+// so no spelling lands on a folder the job writes in.
+fn through_trees(mut checkouts: Checkouts, trees: &[(PathBuf, PathBuf)]) -> Checkouts {
+  let own = checkouts.own.clone();
+  let spelled = |cwd: &str| -> Vec<String> {
+    trees
+      .iter()
+      .filter_map(|(top, mirrored)| {
+        let below = Path::new(cwd).strip_prefix(mirrored).ok()?;
+
+        Some(top.join(below).to_string_lossy().trim_end_matches('/').to_owned())
+      })
+      .filter(|cwd| !own.contains(cwd))
+      .collect()
+  };
+  let foreign: Vec<ForeignCheckout> = checkouts
+    .foreign
+    .iter()
+    .flat_map(|checkout| {
+      spelled(&checkout.cwd).into_iter().map(|cwd| ForeignCheckout {
+        cwd,
+        ..checkout.clone()
+      })
+    })
+    .collect();
+  let sealed: Vec<SealedTree> = checkouts
+    .sealed
+    .iter()
+    .flat_map(|tree| {
+      spelled(&tree.cwd).into_iter().map(|cwd| SealedTree {
+        cwd,
+        ..tree.clone()
+      })
+    })
+    .collect();
+
+  checkouts.foreign.extend(foreign);
+  checkouts.sealed.extend(sealed);
+  checkouts
 }
 
 // The files an umbrella's git tracks, relative to its folder, `STRUCTURE.md` left out for any job to mend; none where git

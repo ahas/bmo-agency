@@ -23,8 +23,8 @@ fn job_role() -> &'static str {
 // The provider a checkout's kept sessions stand on: its program is Claude Code's.
 const PROVIDER: &str = super::PROVIDER;
 
-/// The folder a checkout works in, read off its repository's row: the base's path, a support worktree's beside
-/// it, or the path a node checkout stands at; none for a name no repository holds.
+/// The folder a checkout works in, read off its repository's row: the base's path, a support checkout's as its
+/// record keeps it, or the path a node checkout stands at; none for a name no repository holds.
 pub async fn checkout_path(db: &impl ConnectionTrait, checkout: &str) -> Result<Option<String>, Refusal> {
   if let Some(row) =
     one(db, r#"SELECT "path" FROM "repositories" WHERE "name" = $1"#, vec![checkout.into()]).await?
@@ -36,11 +36,28 @@ pub async fn checkout_path(db: &impl ConnectionTrait, checkout: &str) -> Result<
     .rsplit_once("-w")
     .and_then(|(base, slot)| Some((base, slot.parse::<i64>().ok()?)))
     && let Some(row) =
-      one(db, r#"SELECT "path" FROM "repositories" WHERE "name" = $1"#, vec![base.into()]).await?
+      one(db, r#"SELECT "path", "umbrella" FROM "repositories" WHERE "name" = $1"#, vec![base.into()]).await?
   {
     let path: String = row.try_get("", "path")?;
+    let umbrella = row.try_get::<i64>("", "umbrella").is_ok_and(|umbrella| umbrella != 0);
+    let recorded = one(
+      db,
+      r#"SELECT "path" FROM "support_checkouts" WHERE "repository" = $1 AND "slot" = $2"#,
+      vec![base.into(), slot.into()],
+    )
+    .await?
+    .and_then(|row| row.try_get::<Option<String>>("", "path").ok().flatten());
+    let base = crate::queue::workers::Worker {
+      name: base.to_owned(),
+      label: String::new(),
+      cwd: path,
+      support_of: None,
+      support_slot: None,
+      node: None,
+      umbrella,
+    };
 
-    return Ok(Some(format!("{}-w{slot}", crate::queue::paths::resolve(&path).display())));
+    return Ok(Some(crate::queue::workers::support_worker(&base, slot, recorded.as_deref()).cwd));
   }
 
   if let Some((base, node)) = checkout.split_once('@')

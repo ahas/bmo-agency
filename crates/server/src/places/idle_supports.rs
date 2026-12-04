@@ -171,7 +171,11 @@ async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<boo
       return Ok(false);
     }
 
-    git(Path::new(base), &["worktree", "remove", "--force", &checkout.cwd]).await?;
+    let (moving, base) = (checkout.clone(), base.to_owned());
+
+    tokio::task::spawn_blocking(move || super::job_trees::take_away(&moving, &base))
+      .await
+      .map_err(|why| why.to_string())??;
   }
 
   run(
@@ -261,14 +265,14 @@ async fn settle(ground: &Ground, repository: &Repository, now: i64, pass: &mut P
     .map_err(fault)?;
 
     if wrote > 0 {
-      pass.recorded.push(support_worker(&base, slot).name);
+      pass.recorded.push(support_worker(&base, slot, None).name);
     }
   }
 
   let idle_ms = WORKERS.support_idle_hours * 3_600_000;
   let rows = all(
     &ground.db,
-    r#"SELECT "slot", "made_at" FROM "support_checkouts" WHERE "repository" = $1 ORDER BY "slot""#,
+    r#"SELECT "slot", "made_at", "path" FROM "support_checkouts" WHERE "repository" = $1 ORDER BY "slot""#,
     vec![repository.name.clone().into()],
   )
   .await
@@ -277,7 +281,8 @@ async fn settle(ground: &Ground, repository: &Repository, now: i64, pass: &mut P
   for row in rows {
     let slot: i64 = row.try_get("", "slot").map_err(|why| why.to_string())?;
     let made_at: i64 = row.try_get("", "made_at").map_err(|why| why.to_string())?;
-    let checkout = support_worker(&base, slot);
+    let path: Option<String> = row.try_get("", "path").map_err(|why| why.to_string())?;
+    let checkout = support_worker(&base, slot, path.as_deref());
 
     if let Err(why) = super::checkouts::clear_after_job(ground, &checkout.name).await {
       eprintln!("{}: what its last job left was not cleared: {why}", checkout.name);

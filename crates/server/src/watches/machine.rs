@@ -255,12 +255,13 @@ pub async fn room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<Ro
         &MACHINE_ROOM.launch_memory_available_gb.held,
         &[("value", &tenth(reading.mem_available_gb)), ("limit", &shown(limit))],
       ));
-    } else {
-      // A job is reckoned to grow to the most one job at work holds now where that passes the limit's share, so
-      // the share follows what the jobs on this machine reach: a dev server and a typecheck pass the limit.
-      let share = machine_limit(db, "launch_job_memory_gb", &MACHINE_ROOM.launch_job_memory_gb)
-        .await?
-        .max(largest_job_gb(&working, &standing));
+    } else if let share = machine_limit(db, "launch_job_memory_gb", &MACHINE_ROOM.launch_job_memory_gb).await?
+      && share > 0.0
+    {
+      // Only where the owner set a share: a job is then reckoned to grow to the most one job at work holds now
+      // where that passes the share, so the share follows what the jobs on this machine reach. With none set the
+      // memory the machine has now is the whole judgement (docs/agent-control.md, 「Room on the machine」).
+      let share = share.max(largest_job_gb(&working, &standing));
       let growth = still_to_grow(&working, &standing, share);
 
       if reading.mem_available_gb - growth - share < limit {

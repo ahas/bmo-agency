@@ -1,11 +1,11 @@
 //! A support checkout held for every launch (docs/worker-slots.md, 「A checkout for every launch」): each launch of a
 //! repository on this machine is held a checkout of its own, never its base, while an agent of the item's is left
-//! free and the machine has room, and is refused once either runs out; the job's launch makes its worktree, or an
-//! empty folder for host work; and what an ended job left is parked on its branch and cleared
-//! (「A support checkout after its job」).
+//! free and the machine has room, and is refused once either runs out; the job's launch makes its own copy under
+//! the data root's workbench, or an empty folder for host work; and what an ended job left is parked on its branch
+//! and its copy taken away (「A support checkout after its job」).
 
 use agency_server::control::preamble::Bench;
-use agency_server::places::checkouts::ensure_support_checkout;
+use agency_server::places::checkouts::{clear_after_job, ensure_support_checkout};
 use agency_server::places::loan_branch::{clear, standing_branch};
 use policy::fill_marks;
 use policy::job_prompt::JOB_PROMPT;
@@ -170,6 +170,8 @@ async fn two_items_of_one_repository_start_together_each_in_a_worktree_of_its_ow
   let base = home.path().join("helper");
 
   std::fs::create_dir_all(&data).unwrap();
+  std::fs::create_dir_all(home.path().join("sibling")).unwrap();
+  std::fs::write(home.path().join("sibling").join("shared.txt"), "read by path\n").unwrap();
   git(&["init", "-q", "-b", "main", &at(&base)]);
   git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
   helper(&scratch, home.path()).await;
@@ -194,7 +196,9 @@ async fn two_items_of_one_repository_start_together_each_in_a_worktree_of_its_ow
   also.unwrap();
 
   for name in &taken {
-    let slot = home.path().join(name);
+    // Each job's own copy stands under the data root's workbench, in a tree mirroring the folder its base stands
+    // in, so the sibling it reaches by a relative path is there beside it.
+    let slot = data.join("workbench").join(name).join("tree").join("helper");
 
     assert_eq!(
       git(&["-C", &at(&slot), "rev-parse", "HEAD"]),
@@ -202,11 +206,91 @@ async fn two_items_of_one_repository_start_together_each_in_a_worktree_of_its_ow
       "{name}"
     );
     assert_eq!(git(&["-C", &at(&slot), "branch", "--show-current"]), "", "{name} detached");
+    assert_eq!(
+      std::fs::read_to_string(slot.join("../sibling/shared.txt")).unwrap(),
+      "read by path\n",
+      "{name} reaches its sibling"
+    );
   }
+
+  assert!(!home.path().join("helper-w2").exists(), "nothing is made beside the base");
+}
+
+// A job's own copy is taken away once its job has ended: what it left is parked on the job's branch first, then the
+// worktree and its whole job tree go, the links beside it removed as links, and the next launch of the slot makes a
+// fresh copy from main.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ended_job_s_copy_is_parked_and_taken_away() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let base = home.path().join("helper");
+
+  std::fs::create_dir_all(&data).unwrap();
+  std::fs::create_dir_all(home.path().join("sibling")).unwrap();
+  std::fs::write(home.path().join("sibling").join("kept.txt"), "the sibling's own\n").unwrap();
+  git(&["init", "-q", "-b", "main", &at(&base)]);
+
+  for (key, value) in [
+    ("user.name", "tester"),
+    ("user.email", "tester@example.com"),
+    ("commit.gpgsign", "false"),
+  ] {
+    git(&["-C", &at(&base), "config", key, value]);
+  }
+
+  git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
+  helper(&scratch, home.path()).await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let (status, held) = assign(server.port, 85).await;
+
+  assert_eq!(status, 201, "{held}");
+
+  let name = held["workerName"].as_str().unwrap_or_default().to_owned();
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  ensure_support_checkout(&ground, &name).await.unwrap();
+
+  let tree = data.join("workbench").join(&name).join("tree");
+  let slot = tree.join("helper");
+
+  std::fs::write(slot.join("draft.md"), "the job's work\n").unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "run_id", "run_name", "room_id", "state", "started_at", "prompt")
+         VALUES (901, 85, 9, 'harness', 10, $1, 100, 'job-901', 5, 'done', 0, 'work')"#,
+      vec![name.clone().into()],
+    )
+    .await;
+  release(server.port, held["id"].as_i64().unwrap()).await;
+
+  clear_after_job(&ground, &name).await.unwrap();
+
+  assert!(!tree.exists(), "the job tree is gone");
+  assert_eq!(
+    std::fs::read_to_string(home.path().join("sibling").join("kept.txt")).unwrap(),
+    "the sibling's own\n",
+    "a link's target stays"
+  );
+  assert_eq!(
+    git(&["-C", &at(&base), "show", "work/85:draft.md"]),
+    "the job's work",
+    "parked on the job's branch"
+  );
+
+  ensure_support_checkout(&ground, &name).await.unwrap();
+
+  assert!(!slot.join("draft.md").exists(), "the next copy is fresh from main");
+  assert_eq!(
+    git(&["-C", &at(&slot), "rev-parse", "HEAD"]),
+    git(&["-C", &at(&base), "rev-parse", "main"])
+  );
 }
 
 // An item naming no repository goes to the repository marked for host work, one added with no git directory: each
-// launch is held an empty folder of its own beside it, so two start at once, and the job is told it stands in no
+// launch is held an empty workbench of its own under the data root, so two start at once, and the job is told it stands in no
 // checkout and borrows a repository it changes.
 #[tokio::test(flavor = "multi_thread")]
 async fn host_work_starts_in_an_empty_workbench_of_its_own() {
@@ -237,7 +321,7 @@ async fn host_work_starts_in_an_empty_workbench_of_its_own() {
 
   ensure_support_checkout(&ground, &name).await.unwrap();
 
-  let folder = data.join("worker-homes").join(&name);
+  let folder = data.join("workbench").join(&name).join("tree");
 
   assert!(folder.is_dir(), "{}", folder.display());
   assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "empty");

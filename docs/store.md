@@ -46,7 +46,8 @@ seeds. The other crates and the server reach the store only through it.
     and model or none, whether it is an umbrella, whether it takes host work, one row at most, and the sampling a run on a pinned registration is sent (`docs/repositories.md`,
     「What a repository row holds」); `repository_node_checkouts`, its checkouts on the work nodes; and
     `support_checkouts`, the support checkouts a repository's launches have made, each its repository,
-    slot and when it was recorded (`docs/worker-slots.md`, 「A checkout for every launch」);
+    slot, when it was recorded and the folder it stands at, none for one made beside its base before the folders
+    moved (`docs/worker-slots.md`, 「A checkout for every launch」);
   - what ran: `agent_log`, `agent_executions`, `execution_attempts`, `branch_agents` and `session_resets`,
     each naming the supervisor or the role and path a line, an execution or a reset is of;
   - the sessions roles keep: `role_sessions`, one row a session a role's run opened — the role, the path,
