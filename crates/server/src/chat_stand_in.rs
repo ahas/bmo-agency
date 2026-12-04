@@ -180,7 +180,8 @@ pub async fn road_step(
   reasoning: &crate::lines::worker::Reasoning,
   supervisor: Option<&str>,
 ) -> Result<Step, String> {
-  let mut step = step_of(ground, machine, key, &taken.provider, reasoning, supervisor).await?;
+  let mut step =
+    step_of(ground, machine, key, &taken.provider, Some(&taken.model), reasoning, supervisor).await?;
 
   if step.model != taken.model {
     if taken.provider == registry::PROVIDER {

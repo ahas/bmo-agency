@@ -186,7 +186,7 @@ pub async fn work_of(
   let role = apart.role.clone().unwrap_or_else(|| crate::agent_roles::job_role().to_owned());
   let answer_tokens = match apart.provider.as_str() {
     "" => None,
-    provider => crate::order::row_entry(db, &role, provider, apart.asked_by.as_deref())
+    provider => crate::order::road_entry(db, &role, provider, &apart.model, apart.asked_by.as_deref())
       .await
       .ok()
       .and_then(|entry| entry.answer_tokens),

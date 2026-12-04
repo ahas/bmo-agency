@@ -585,3 +585,34 @@ pub async fn row_entry<C: sea_orm::ConnectionTrait>(
     .cloned()
     .ok_or_else(|| format!("the {row} role's order holds no entry for {provider}"))
 }
+
+/// The entry a role's run goes out on for the one road it stands on: the asking supervisor's research setting's
+/// own where that setting names this very road and no agent of the role stands on it, since a research it asks
+/// goes out on such a road as the setting holds it (docs/supervisors.md, 「The road its researches take」); the
+/// row's entry for the provider otherwise, so a seat on its own road keeps its own.
+pub async fn road_entry<C: sea_orm::ConnectionTrait>(
+  db: &C,
+  row: &str,
+  provider: &str,
+  model: &str,
+  supervisor: Option<&str>,
+) -> Result<Entry, String> {
+  let seated = crate::agent_roles::named(db, row)
+    .await
+    .map_err(|why| why.detail)?
+    .is_some_and(|role| role.agent_of_road(provider, model).is_some());
+
+  if !seated
+    && let Some(name) = supervisor
+    && crate::supervisors::named(db, row).await.map_err(|why| why.detail)?.is_none()
+    && let Some(asker) = crate::supervisors::named(db, name).await.map_err(|why| why.detail)?
+    && let Some(entry) = asker
+      .research_roads()
+      .into_iter()
+      .find(|road| road.provider == provider && road.model == model)
+  {
+    return Ok(entry);
+  }
+
+  row_entry(db, row, provider, supervisor).await
+}

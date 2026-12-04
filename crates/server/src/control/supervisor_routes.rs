@@ -378,7 +378,11 @@ async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<
 // The road the researches a supervisor asks go out on as a body names it (docs/supervisors.md, 「The road its
 // researches take」): the research agents' own for null, the supervisor's own roads, or one road chosen for them,
 // judged as a supervisor's road is, its account against the supervisor's owner; the held one where it names none.
-async fn research_road_of(ground: &Ground, body: &Value, held: &Supervisor) -> Result<ResearchRoad, Refused> {
+async fn research_road_of(
+  ground: &Ground,
+  body: &Value,
+  held: &Supervisor,
+) -> Result<ResearchRoad, Refused> {
   const SHAPE: &str = "A research road is null, {\"kind\": \"agent\"}, {\"kind\": \"supervisor\"}, or \
                        {\"kind\": \"chosen\"} with its provider and model.";
   let Some(named) = body.get("researchRoad") else {

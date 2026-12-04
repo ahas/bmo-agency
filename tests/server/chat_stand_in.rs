@@ -527,9 +527,10 @@ async fn a_step_hands_its_road_s_thinking_switch_to_its_provider_s_effort_word()
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
   let machine = ground.machine();
   let reasoning = Reasoning::default();
-  let off = agency_server::stand_in::step_of(&ground, &machine, "chat-agent", "deepseek", &reasoning, None)
-    .await
-    .unwrap();
+  let off =
+    agency_server::stand_in::step_of(&ground, &machine, "chat-agent", "deepseek", None, &reasoning, None)
+      .await
+      .unwrap();
 
   assert_eq!((off.effort.as_str(), off.thinking), ("none", false));
 
@@ -538,9 +539,62 @@ async fn a_step_hands_its_road_s_thinking_switch_to_its_provider_s_effort_word()
     .await;
 
   let named =
-    agency_server::stand_in::step_of(&ground, &machine, "chat-agent", "deepseek", &reasoning, None)
+    agency_server::stand_in::step_of(&ground, &machine, "chat-agent", "deepseek", None, &reasoning, None)
       .await
       .unwrap();
 
   assert_eq!((named.effort.as_str(), named.thinking), ("high", true));
+}
+
+// A role's run a supervisor asks on the road that supervisor's research setting chose goes out mapped by the
+// setting, its effort with it, though no agent of the role stands on that road's provider, where the same road asked
+// by no supervisor finds no entry in the role's order; once a seat stands on that road, a run on it keeps the seat's
+// own entry, asked or not (docs/supervisors.md, 「The road its researches take」).
+#[tokio::test]
+async fn a_run_on_its_askers_research_road_is_mapped_by_that_setting() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+
+  crate::support::grounds::deepseek_road(home.path());
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+  crate::support::rows::seats(scratch.db(), "voyager", &[("claude-code", "claude-opus-5")]).await;
+  supervisor(
+    scratch.db(),
+    "a-supervisor",
+    &[(
+      "research_road",
+      r#"{"kind":"chosen","provider":"deepseek","model":"deepseek-flash","effort":"max"}"#.into(),
+    )],
+  )
+  .await;
+
+  let machine = ground.machine();
+  let reasoning = Reasoning::default();
+  let step = |supervisor: Option<&'static str>| {
+    agency_server::stand_in::step_of(
+      &ground,
+      &machine,
+      "voyager",
+      "deepseek",
+      Some("deepseek-flash"),
+      &reasoning,
+      supervisor,
+    )
+  };
+
+  let asked = step(Some("a-supervisor")).await.unwrap();
+  assert_eq!((asked.model.as_str(), asked.effort.as_str()), ("deepseek-flash", "max"));
+
+  let unasked = step(None).await.err().unwrap();
+  assert!(unasked.contains("holds no entry for deepseek"), "{unasked}");
+
+  crate::support::rows::seats(scratch.db(), "voyager", &[("deepseek", "deepseek-flash")]).await;
+  let seated = step(Some("a-supervisor")).await.unwrap();
+  let own = step(None).await.unwrap();
+
+  assert_eq!(
+    (seated.model.as_str(), seated.effort.as_str()),
+    (own.model.as_str(), own.effort.as_str())
+  );
+  assert_ne!(seated.effort, "max", "a seat on its own road keeps its own entry");
 }

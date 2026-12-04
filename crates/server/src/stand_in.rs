@@ -31,17 +31,22 @@ pub struct Step {
 /// (docs/role-slots.md, 「A role that follows its supervisor」); on a registered model, the registration's
 /// own run settings with the answer room the key's work is given — never below the floor its own work
 /// declares, nor, where the run thinks, below its thinking floor as far as a quarter of the registration's
-/// window allows.
+/// window allows. Where the step's model is known, the asking supervisor's research setting maps a road it names
+/// (docs/supervisors.md, 「The road its researches take」).
 pub async fn step_of(
   ground: &Ground,
   machine: &Machine,
   key: &str,
   provider: &str,
+  model: Option<&str>,
   reasoning: &Reasoning,
   supervisor: Option<&str>,
 ) -> Result<Step, String> {
   let db = &ground.db;
-  let mapping = crate::order::row_entry(db, key, provider, supervisor).await?;
+  let mapping = match model {
+    Some(model) => crate::order::road_entry(db, key, provider, model, supervisor).await?,
+    None => crate::order::row_entry(db, key, provider, supervisor).await?,
+  };
   // The road's own switch reaches its provider beside the agent's choice, so a provider that says thinking by an
   // effort word says it (docs/provider-order.md, 「Effort and thinking」).
   let chosen = Reasoning {

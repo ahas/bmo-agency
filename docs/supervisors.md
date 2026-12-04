@@ -48,7 +48,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   roads, in their order; or one road chosen for them, judged as a supervisor's road is.
 - **A research names the supervisor whose turn asked it as `askedBy`,** and reads its role for that supervisor
   (`docs/api.md`, 「roles」): `askerResearchRoads` holds the roads the setting names, which the research walks first,
-  each started naming no seat and that road whole, before the roads its seats follow and then their own. A road
+  each started naming no seat and that road whole, before the roads its seats follow and then their own; each turn
+  of a run on such a road goes out on the setting's entry for it where no agent of the role stands on it. A road
   the setting names that cannot take the run now is passed over as any road that cannot is
   (`docs/provider-order.md`, 「Whether a road can answer」), and the walk goes on to the next.
 - **A model named for one research outranks the setting,** since such a run goes out on the road it names alone.

@@ -868,7 +868,8 @@ async fn a_supervisors_research_road_is_kept_and_answered_on_a_role_read_for_it(
   let (_, read) = ask(reqwest::Method::GET, port, path, None).await;
   assert!(researched(&read).is_empty(), "the research agents' own road by default: {read}");
 
-  let chosen = json!({ "researchRoad": { "kind": "chosen", "provider": "deepseek", "model": "deepseek-flash" } });
+  let chosen =
+    json!({ "researchRoad": { "kind": "chosen", "provider": "deepseek", "model": "deepseek-flash" } });
   let (status, changed) =
     ask(reqwest::Method::PATCH, port, "/supervisors/a-supervisor", Some(chosen)).await;
   assert_eq!(status, 200, "{changed}");

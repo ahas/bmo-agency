@@ -1054,7 +1054,8 @@ async fn a_roles_run_a_supervisor_asks_with_no_slot_goes_out_on_that_supervisors
       vec![],
     )
     .await;
-  let researched = start(json!({ "provider": "deepseek", "model": "deepseek-flash", "askedBy": "a-supervisor" }));
+  let researched =
+    start(json!({ "provider": "deepseek", "model": "deepseek-flash", "askedBy": "a-supervisor" }));
   let research = started_without_a_slot(&ground, researched).await.unwrap();
 
   assert_eq!(
