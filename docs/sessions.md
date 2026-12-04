@@ -420,7 +420,10 @@ statements below about either are kept for a rollback to the road a deployment l
     started with that share as its auto-compact point (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` on Claude Code), on a
     registration the lesser of it and the share the answer ceiling leaves (`docs/own-llm.md`, 「A turn at the
     input limit」); a seat whose row names none compacts at its program's own point. The share is no word of the
-    command, so a change of it moves no session's prefix;
+    command, so a change of it moves no session's prefix. Claude Code reads it against its auto-compact window,
+    and on a model whose own window is 1M a share set makes that window the whole 1M, the window the status
+    line's used share then counts against as well: so the seat's threshold is a share of the whole window there,
+    and the turn's end and the turn's inside fold at the same point;
   - **a chat session on a resident program that carries its own turns folds itself.** dsh takes no
     command through the inbox its turns arrive by, every line put there reaching the model, so the fold is
     its own compaction: the overlay its program stands on names the session's fold ratio as dsh's
