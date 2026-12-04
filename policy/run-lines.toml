@@ -161,8 +161,10 @@ carries.subagents = []
 #   claude.ai Docs connector, named by its server so every tool it serves is covered, the tools that
 #   bring a session back after its turn has ended, which a job, whose turn's end is its answer, has no
 #   use for, and the CLI's own question tool, whose choice among options the session contract cannot
-#   answer and a job's pane has nobody to answer; a job asks its supervisor through bmo job ask; and the
-#   program's own tools no job is asked to use, the same the chat line names beside its own.
+#   answer and a job's pane has nobody to answer; a job asks its supervisor through bmo job ask; the program's
+#   worktree tools, since a job works in the checkout it was handed and a worktree of its own would take its work
+#   out of what its close merges; its notebook editor, since no repository holds a notebook; and the program's
+#   own tools no job is asked to use, the same the chat line names beside its own.
 [worker]
 needs = []
 keeps_session = true
@@ -188,7 +190,7 @@ shown = [
 tools_denied = [
   "WebSearch", "WebFetch", "Artifact", "ArtifactCheck", "ArtifactComments", "ArtifactData",
   "mcp__claude_ai_Claude_Docs", "Monitor", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",
-  "AskUserQuestion",
+  "AskUserQuestion", "EnterWorktree", "ExitWorktree", "NotebookEdit",
   "DesignSync", "EnterPlanMode", "ExitPlanMode", "PushNotification", "RemoteTrigger", "ReportFindings",
   "SendFeedback", "SendToProject", "SendToProjectContext",
 ]
