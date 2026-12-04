@@ -70,6 +70,9 @@ deploy_flush_read_seconds = 60
 deploy_flush_why = "Hourly flush of the deploy queue, carrying {items}"
 deploy_flush_item = "#{item}"
 deploy_live_order = "The deployment of {repository} at commit {commit} (unit {unit}) went live{by}. The waiting items it carries: {items}"
+# A deployment that laid nothing down, its record naming the live commit as `containedIn` (docs/agent-control.md,
+# 「A deployment's start and its end are told」): the same marks, and {live} the commit live, short.
+deploy_unchanged_order = "The deployment of {repository} at commit {commit} (unit {unit}) laid nothing down{by}: {live}, the commit live, already contains {commit}, so nothing was changed; to take the repository back to an older release, use testbed/deploy_rollback. The waiting items it carries: {items}"
 # A deployment first seen running (docs/agent-control.md, 「A deployment's start and its end are told」): the same
 # marks; `deploy_by_flush` is `{by}` for a deployment the flush started, nothing otherwise.
 deploy_started_order = "A deployment of {repository} at commit {commit} (unit {unit}) started{by}. The waiting items it carries: {items}"
@@ -318,6 +321,6 @@ job-starting-long = "Next: free what the job waits for, stop it and launch it on
 job-question-due = "Next: put it to the owner again in his own chat, and never answer it for him."
 job-question-settled = "Next: say in one line where the asker waits what it was settled on; the job goes on with the answer."
 question-awaits-answer = "Next: put it to the owner in his own chat in his language, with its choices and that he has a minute, and never answer it for him."
-deploy-live = "Next: close every item whose every commit is now live, and say once in the room what went live and what still waits; agency takes each live commit's entry off its item's record by itself."
+deploy-live = "Next: close every item whose every commit is now live, and say once in the room what the notice says of the deployment, what went live or that nothing was laid down, and what still waits; agency takes each live commit's entry off its item's record by itself."
 deploy-failed = "Next: name the commit that broke it from the failing step, send that item back (what failed as a note, launched again) and keep the rest waiting for the next batch; its mend is examined, closed and deployed like any other change."
 

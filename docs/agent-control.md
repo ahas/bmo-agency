@@ -4609,7 +4609,13 @@ view and a person's room may not mend it alone.
     The record names the run's unit, its repository, its commit, the stages it entered and, once it ended, its
     outcome and why. A run first seen running is told as started (`deploy-started`), with its repository, its
     commit, its unit and the items it carries. A run whose outcome is `live` is told as live (`deploy-live`), with
-    the same, so the supervisor closes each item whose every commit is now live. A refusal tells nothing. A run
+    the same, so the supervisor closes each item whose every commit is now live. A run whose record names the
+    live commit as `containedIn` laid nothing down, since the commit live already contains the one it was asked
+    for: it is told under the same event, since its commit is served and the items it carries close alike, but
+    never as having gone live: it says that nothing was laid down, which commit is live and already contains
+    the one asked, that nothing was changed, and that the testbed's `testbed/deploy_rollback` takes the
+    repository back to an older release, as the testbed's own answer says (the testbed's `docs/deploy.md`,
+    「The deployment line」). A refusal tells nothing. A run
     that ended `failed`, `rolled-back` or `stopped` is told (`deploy-failed`); so is a run whose unit ended with
     no outcome written, which is told as cut off.
   - **A record written over is read from the journal.** Two deployments of one repository may run side by
