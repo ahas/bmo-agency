@@ -37,6 +37,9 @@
       ],
       "@agency/test-support/*": [
         "../tests/packages/support/*"
+      ],
+      "@agency/office/*": [
+        "./office/*"
       ]
     }
   },
@@ -45,6 +48,7 @@
     "archive",
     "support",
     "client",
+    "office",
     "../tests/packages"
   ]
 }

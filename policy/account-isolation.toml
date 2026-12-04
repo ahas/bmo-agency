@@ -20,6 +20,10 @@ scratch_folder = "tmp"
 # itself, in seconds.
 setup_again_seconds = 3600
 
+# How long laying one of a turn's files on the node may take, in seconds: past it the turn goes on with the words
+# naming the file where it stands on this machine (docs/account-isolation.md, 「A room's files on the node」).
+lay_seconds = 60
+
 # The folder that stands only where systemd is the system manager, which the sandbox's transient units need.
 system_manager_mark = "/run/systemd/system"
 

@@ -249,6 +249,26 @@ every node shares are `docs/work-nodes.md`.
   node」); its running record and its transcripts come back. No other token of the deployment's goes, and nothing
   else of the data root's credential folder is sent.
 
+## A room's files on the node
+
+A person's file reaches the receiver's room store on this machine, under the data root, and a supervisor on an
+isolation node cannot read the data root. So the turn that hands the file over lays it on the node first.
+
+- **The caller names the files.** A turn and the words pushed into a working turn carry the paths their words name
+  as `files` (`docs/api.md`, 「sessions」); agency lays nothing a person merely typed.
+- **Each is laid at the path the link reads it at:** the node's link record maps this machine's roots to the
+  node's, so a file under the data root lands at the same place under the node's data root.
+- **Only what the link would send goes:** a regular file that stands under a root the link sends a program's files
+  from, the data root among them, never one under the data root's credential directory. Anything else is left as
+  the words name it.
+- **The account's own user writes it,** in the sandbox the link runs in, with the file streamed into it; nothing
+  of the owner's user writes into the home, where a link the account's user laid could lead it elsewhere. A file
+  already standing there at the same length is not written again.
+- **The words name the node's path once it is laid,** and the path as it was where the laying failed or ran past
+  its bound (`policy/account-isolation.toml`); the turn goes on either way.
+- **On any other node nothing is laid,** since only an isolation node stands on this machine to be written
+  before the turn goes, and the words go as they are.
+
 ## Where it is checked
 
 - **The isolation itself is a test of the repository's,** each with a real user made by the setup's own first step

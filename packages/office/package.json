@@ -1,0 +1,12 @@
+{
+  "name": "@agency/office",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./*.ts"
+  },
+  "dependencies": {
+    "officeparser": "8.9.0"
+  }
+}

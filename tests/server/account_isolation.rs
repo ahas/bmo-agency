@@ -8,7 +8,9 @@
 //! opened again, which leaves the account its ports (docs/account-isolation.md, 「Standing it up」). A
 //! copy into the node whose writing side ends early fails at once, which needs no user. The teardown takes such a
 //! user away again with its home, its processes and its firewall table, refuses any node that is no isolation node,
-//! and finds nothing to do where nothing stands (docs/account-isolation.md, 「Taking it down」).
+//! and finds nothing to do where nothing stands (docs/account-isolation.md, 「Taking it down」). A room's file a
+//! turn names is laid on the node by the account's user, and its program there reads it (docs/account-isolation.md, 「A
+//! room's files on the node」).
 
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
@@ -410,6 +412,40 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
   let listed = door.run(&format!("ls {}", shown(&homes))).await;
 
   assert_eq!(listed.stdout.split_whitespace().collect::<Vec<_>>(), [isolation.user.as_str()]);
+
+  // A room's file a turn names is laid on the node by the account's own user in the link's sandbox, and its program
+  // there reads it at the path the words now name (docs/account-isolation.md, 「A room's files on the node」).
+  let ground = tempfile::tempdir().expect("a data root");
+  let sent = ground.path().join("collected/42/Quarterly plan é.xlsx");
+  let node_data = isolation.home.join(".local/share/bmo-node/data");
+  let spec = node_link::spec::Spec {
+    node: "account-check".into(),
+    rewrite: vec![(shown(ground.path()), shown(&node_data))],
+    follow: vec![shown(ground.path())],
+    withheld: vec![ground.path().join("env")],
+    local: Some(node_link::spec::Local {
+      run_as: isolation.sandbox("/usr/bin:/bin", &open_ports),
+      herdr: isolation.herdr_socket(),
+    }),
+    ..Default::default()
+  };
+  let record = agency_server::watches::links::spec_file(ground.path(), "account-check");
+
+  std::fs::create_dir_all(sent.parent().expect("its folder")).expect("the room's folder");
+  std::fs::write(&sent, "sheet\n").expect("the room's file");
+  std::fs::create_dir_all(record.parent().expect("its folder")).expect("the node's folder");
+  std::fs::write(&record, serde_json::to_string(&spec).expect("the record")).expect("the link record");
+
+  let words = format!("[attached file saved at {}]", shown(&sent));
+  let named =
+    agency_server::turn_files::laid(ground.path(), Some("account-check"), &words, &[shown(&sent)]).await;
+  let there = node_data.join("collected/42/Quarterly plan é.xlsx");
+
+  assert_eq!(named, format!("[attached file saved at {}]", shown(&there)));
+
+  let read = door.run(&format!("cat '{}'", shown(&there))).await;
+
+  assert_eq!((read.code, read.stdout.as_str()), (0, "sheet\n"), "{}", read.stderr);
 
   // The owner's user keeps the machine: its sudo, its files and the tokens the account was refused.
   assert!(owner_runs("sudo -n true"));

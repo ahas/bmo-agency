@@ -3361,9 +3361,28 @@ impl HerdrSessions {
     }
   }
 
+  // A room's and a supervisor's words with the room files they name laid on the node the supervisor stands on
+  // (docs/account-isolation.md, 「A room's files on the node」); any other session's words go as they are.
+  async fn files_laid(&self, agent: &str, scope: &Scope, words: &str, files: &[String]) -> String {
+    if files.is_empty() || !matches!(scope, Scope::Room(_) | Scope::Agent) {
+      return words.to_owned();
+    }
+
+    let ground = self.ground();
+    let node = match crate::supervisor_turn::run::placed(ground, agent).await {
+      Ok(placed) => placed.and_then(|(_, node)| node),
+      Err(why) => {
+        eprintln!("{agent}: a turn's files were not laid, since its node does not read: {why:?}");
+        None
+      }
+    };
+
+    crate::turn_files::laid(&ground.roots.data, node.as_deref(), words, files).await
+  }
+
   // A turn's end published as `turn-ended`, before its send is answered with it.
   // One turn sent into a session and carried to its end.
-  async fn sent(&self, turn: Turn) -> Result<TurnEnd, Fault> {
+  async fn sent(&self, mut turn: Turn) -> Result<TurnEnd, Fault> {
     let (agent, scope) = self.scope_held(&turn.session)?;
 
     // There is no worker scope: a run in a repository is a role's session on its slot (docs/api.md,
@@ -3373,6 +3392,9 @@ impl HerdrSessions {
     }
 
     let row = self.admitted(&agent, &scope).await?;
+
+    turn.prompt = self.files_laid(&agent, &scope, &turn.prompt, &turn.context.files).await;
+
     let at = now_ms();
     let room = match &scope {
       Scope::Room(room) | Scope::OwnRoom(room) => Some(room.clone()),
@@ -4476,7 +4498,13 @@ impl Sessions for HerdrSessions {
     }
   }
 
-  async fn push(&self, session: &SessionId, turn: i64, words: &str) -> Result<Aside, Fault> {
+  async fn push(
+    &self,
+    session: &SessionId,
+    turn: i64,
+    words: &str,
+    files: &[String],
+  ) -> Result<Aside, Fault> {
     let (agent, scope) = self.scope_held(session)?;
 
     self.admitted(&agent, &scope).await?;
@@ -4496,7 +4524,8 @@ impl Sessions for HerdrSessions {
     if self.deaf().contains(session) {
       return Ok(Aside::Refused);
     }
-    let Some(mut offer) = aside::offer(&run, words) else {
+    let words = self.files_laid(&agent, &scope, words, files).await;
+    let Some(mut offer) = aside::offer(&run, &words) else {
       return Ok(Aside::Refused);
     };
     let said = |outcome: AsideOutcome| match outcome {

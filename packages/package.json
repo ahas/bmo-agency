@@ -7,7 +7,8 @@
     "agent",
     "archive",
     "support",
-    "client"
+    "client",
+    "office"
   ],
   "scripts": {
     "check": "bunx tsc --noEmit",

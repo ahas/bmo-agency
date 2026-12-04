@@ -79,6 +79,8 @@ struct ContextRead {
   item: Option<i64>,
   #[serde(default)]
   gate: Option<GateRead>,
+  #[serde(default)]
+  files: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -239,6 +241,7 @@ pub fn context_read(body: &Value) -> Result<TurnContext, Refused> {
 
   Ok(TurnContext {
     key: named(read.key),
+    files: read.files,
     room: read.room.map(|room| RoomBlock {
       chat_id: room.chat_id,
       text: room.text,
@@ -1276,8 +1279,9 @@ impl Route for SessionPush {
     let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
     let turn = turn_asked(&call)?;
     let words = text(&body, "words")?.to_owned();
+    let files = files_named(&body)?;
 
-    Ok(match backend(&call)?.push(&session, turn, &words).await {
+    Ok(match backend(&call)?.push(&session, turn, &words, &files).await {
       Ok(said) => answer(StatusCode::CREATED, json!({ "words": words, "said": said_word(said) })),
       Err(fault) => faulted(fault),
     })
@@ -1285,6 +1289,16 @@ impl Route for SessionPush {
 }
 
 crate::moved!(SessionPush);
+
+// The files pushed words hand over, as a turn's context names them (docs/api.md, 「sessions」): none where the body
+// names none.
+fn files_named(body: &Value) -> Result<Vec<String>, Refused> {
+  match body.get("files") {
+    None | Some(Value::Null) => Ok(vec![]),
+    Some(files) => serde_json::from_value(files.clone())
+      .map_err(|_| bad("files, when named, is a list of paths").with_field("files")),
+  }
+}
 
 fn said_word(said: Aside) -> &'static str {
   match said {

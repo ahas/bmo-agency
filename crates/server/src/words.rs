@@ -194,7 +194,7 @@ pub async fn to_session(
 
   write_line(&ground, &at, "prompt", Some(WORD_LINE), &prompt).await?;
 
-  let said = sessions.push(&session, turn, &prompt).await.map_err(faulted)?;
+  let said = sessions.push(&session, turn, &prompt, &[]).await.map_err(faulted)?;
   let (word, note) = account_of(said, &apart.provider);
 
   write_line(&ground, &at, "note", Some(WORD_LINE), &note).await?;

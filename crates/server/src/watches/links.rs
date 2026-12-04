@@ -35,15 +35,16 @@ const PUSHED_PLACE_FILES: [&str; 4] = ["program.json", "settings.json", "run.jso
 const PULLED_PLACE_FILES: [&str; 2] = [node_link::serve::PLACE_RECORD, "start-failed.json"];
 
 /// The variables a program on a node is started with, of those this machine's launch gave it: among them the
-/// console's public address and the account a supervisor acts for with the mark of a deployment's own run beside
+/// deploy tree and the code root, each read as the node's copy of it, the console's public address and the account a supervisor acts for with the mark of a deployment's own run beside
 /// it, which its key and its documents are chosen by, and a
 /// gateway road's own, its address, model names, headers, waits and tool search, so the program reaches the
 /// gateway the link carries (docs/work-nodes.md, 「The model gateway on a node」). An auth token is never among them,
 /// and an API key only as a person's own `api-key` account hands it to a run of that person, whose node alone it
 /// goes to (docs/supply.md, 「What a person brings」).
-const NODE_ENV_KEEP: [&str; 27] = [
+const NODE_ENV_KEEP: [&str; 28] = [
   "BMO_AGENT_PLACE",
   "BMO_CONSOLE_ADDRESS",
+  "BMO_DEPLOY_DIR",
   "BMO_SOURCE_DIR",
   "BMO_MCP_TOKEN",
   crate::supervisors::ACCOUNT_VARIABLE,
@@ -251,7 +252,7 @@ impl Roots {
 
   /// Where a node's link spec is written.
   pub fn spec_path(&self, node: &str) -> PathBuf {
-    self.node_dir(node).join("link.json")
+    spec_file(&self.data, node)
   }
 
   /// Where a node's setup leaves its record: its herdr session and socket, the commit its copy holds, and on a PC
@@ -264,6 +265,11 @@ impl Roots {
   pub fn place(&self, agent: &str) -> PathBuf {
     Place::of(&self.data, agent).0
   }
+}
+
+/// Where a node's link spec stands under the data root `data`.
+pub fn spec_file(data: &Path, node: &str) -> PathBuf {
+  data.join("nodes").join(node).join("link.json")
 }
 
 /// What starts and stops a link's unit, which a test stands in for.

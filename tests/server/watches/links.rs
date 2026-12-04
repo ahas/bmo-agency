@@ -350,6 +350,9 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   assert!(pc.env_keep.iter().any(|kept| kept == "ANTHROPIC_BASE_URL"));
   assert!(pc.env_keep.iter().any(|kept| kept == "ANTHROPIC_API_KEY"));
   assert!(!pc.env_keep.iter().any(|kept| kept.starts_with("ANTHROPIC_AUTH")));
+  // The deploy tree goes as the node's copy of it, so a program there finds the code it runs on
+  // (docs/office-files.md).
+  assert!(pc.env_keep.iter().any(|kept| kept == "BMO_DEPLOY_DIR"));
   // An account's node asks its bridge for the policy's verbs alone (docs/person-nodes.md, 「Who reaches a node」).
   assert_eq!(pc.bridge_verbs.as_ref(), Some(&policy::person_nodes::PERSON_NODES.bridge_verbs));
   // The supervisor's place goes to its account's isolation node, never to the PC, which holds no session

@@ -3568,6 +3568,10 @@ pub struct TurnSend {
   /// The round of the room the turn belongs to, which the turn's run keeps.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub round: Option<String>,
+  /// The room files the prompt names, each a path on agency's machine, laid on the node the session's program
+  /// stands on where that is an isolation node of this machine.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub files: Option<Vec<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub job: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3603,6 +3607,9 @@ pub struct TurnInterrupt {
 #[serde(rename_all = "camelCase")]
 pub struct TurnWords {
   pub words: String,
+  /// The room files the words name, laid as a turn's are.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub files: Option<Vec<String>>,
 }
 
 /// One of the values the API accepts.

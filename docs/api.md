@@ -935,6 +935,15 @@ its key.
 A turn's context may name `round`, the receiver's name for the round of the room the turn belongs to,
 which the turn's run keeps (「runs」 below).
 
+**A turn names the files its words hand over.** Its context may name `files`, each a path on this machine its
+prompt names, a file of the room a person sent; none where it names none. Where the session's program stands on
+a node of this machine, an account's isolation node, each file the node's link would send along with a program
+that names it is laid on the node at the path the link reads it at, written by the account's own user, and the
+prompt names that path in its place (`docs/account-isolation.md`, 「A room's files on the node」). A file
+that is not there, that may not go or that could not be laid is left as the words name it. On a program of
+this machine, or on a node of another machine, the words go as they are. Words pushed into a working turn name
+their files the same way, as `files` beside `words`.
+
 A turn on the chat line ends its system prompt with the base persona: the base layer of the agent's own
 brain, read at the turn's launch (「Calls agency makes」). The turn context's `basePersona` is the fallback,
 standing in that place only where the brain gives none (`docs/sessions.md`, 「Document reload」).

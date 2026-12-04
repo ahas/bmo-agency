@@ -13,6 +13,8 @@ pub struct AccountIsolation {
   pub scratch_folder: String,
   /// How long after a setup that left something missing it is run again by the links pass, in seconds.
   pub setup_again_seconds: i64,
+  /// How long laying one of a turn's files on the node may take, in seconds.
+  pub lay_seconds: u64,
   /// The folder that stands only where systemd is the system manager, which the sandbox needs.
   pub system_manager_mark: String,
   /// The words ahead of every program's command line, with `{user}`, `{home}`, `{scratch}`, `{path}`, `{nft}` and

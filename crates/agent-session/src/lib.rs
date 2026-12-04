@@ -158,11 +158,14 @@ pub struct RoomBlock {
 /// answers is the owner's or no person's message opened it; the messages it answers; the moment it took its
 /// words, in epoch milliseconds, which is the moment it is sent where none is named; the round of the room
 /// it belongs to, as the caller names it; the job a worker's turn is of; a work turn's parts; a gate's one
-/// turn; and the key its caller re-attaches to it by, which the backend keeps with the turn across its own
-/// restart and names on its end. A backend carries each part as the line declares and judges none of it.
+/// turn; the key its caller re-attaches to it by, which the backend keeps with the turn across its own
+/// restart and names on its end; and the files of this machine its prompt hands over, which a backend whose
+/// program stands elsewhere lays where that program reads them. A backend carries each part as the line
+/// declares and judges none of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TurnContext {
   pub key: Option<String>,
+  pub files: Vec<String>,
   pub room: Option<RoomBlock>,
   pub round: Option<String>,
   pub via: Option<String>,
@@ -771,13 +774,15 @@ pub trait Sessions: Send + Sync {
   /// One turn sent into a session and carried until it ends, answered with its end.
   fn send_turn(&self, turn: Turn) -> impl Future<Output = Result<TurnEnd, Fault>> + Send;
 
-  /// Words pushed into the turn a session is working, named by its id. A backend that cannot put words
-  /// into a working turn refuses them, which changes nothing.
+  /// Words pushed into the turn a session is working, named by its id, with the files of this machine they hand
+  /// over, as a turn's context names them. A backend that cannot put words into a working turn refuses them,
+  /// which changes nothing.
   fn push(
     &self,
     _session: &SessionId,
     _turn: i64,
     _words: &str,
+    _files: &[String],
   ) -> impl Future<Output = Result<Aside, Fault>> + Send {
     async { Ok(Aside::Refused) }
   }

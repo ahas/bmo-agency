@@ -70,6 +70,7 @@ fn a_turns_context_reads_every_part_it_names_and_none_of_what_it_does_not() {
       answers: vec![7, 8],
       began: Some(1_000),
       round: Some("round:-5:1000:1".into()),
+      files: vec![],
       job: None,
       work: None,
       gate: None,

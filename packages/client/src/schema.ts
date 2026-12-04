@@ -3608,6 +3608,11 @@ export interface components {
             began?: number | null;
             /** @description The round of the room the turn belongs to, which the turn's run keeps. */
             round?: string | null;
+            /**
+             * @description The room files the prompt names, each a path on agency's machine, laid on the node the session's program
+             *     stands on where that is an isolation node of this machine.
+             */
+            files?: string[] | null;
             /** Format: int64 */
             job?: number | null;
             /** Format: int64 */
@@ -3646,6 +3651,8 @@ export interface components {
         /** @description The body that pushes words into a working turn. */
         TurnWords: {
             words: string;
+            /** @description The room files the words name, laid as a turn's are. */
+            files?: string[] | null;
         };
         /** @description What became of words said to a run or a worker. */
         WordsSent: {

@@ -98,7 +98,8 @@ them.
 - `tools/`: the tools agency provides to the tool host, `worker_ask`, `secret_request`, `app_put`, `skill_put`, `relay`,
   `deepseek_top_up`, `jobs`, `agents` and `person-nodes`, each a folder with its `tool.toml` and the crate of its
   executable (`docs/tools.md`).
-- `packages/`: the TypeScript packages, `agent`, `archive` and `support`, one Bun workspace.
+- `packages/`: the TypeScript packages, `agent`, `archive`, `client`, `support` and `office` (`docs/office-files.md`), one Bun
+  workspace.
 - `screen-kit/`: what a personal app's screen is built with on a person's PC, a Bun project of its own vendoring
   bmo-ui's release (`docs/person-nodes.md`, 「Personal screens」).
 - `policy/`: the TOML files agency's fixed numbers and words stand in, read by `crates/policy`.
