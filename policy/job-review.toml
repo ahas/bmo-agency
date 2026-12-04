@@ -54,7 +54,7 @@ next_stage = "The review passed the stage before this one. Do this stage now."
 # turn」): `{permitted}` names each repository and the commit the review permitted. The close is the review's own
 # turn, not a step of the plan: no other turn merges, and nothing is merged before the examination that permitted
 # it. `{stage}` and `{stages}` say where the plan stands.
-close_turn = "The review passed every stage that works before the merge and permitted {permitted} to merge. Close the change now, as this turn's own work: run the close the repository's documents give, naming every checkout the change spans, and end this turn with the report of what it merged. Nothing else on this job merges; where the close refuses, report what it refused and change nothing further."
+close_turn = "The review passed every stage that works before the merge and permitted {permitted} to merge. Close the change now, as this turn's own work: commit nothing new, run the close the repository's documents give, naming every checkout the change spans, and end this turn with the report of what it merged. Nothing else on this job merges; where the close refuses, report what it refused and change nothing further."
 # A question of the review: `{check}` and `{words}`.
 # What the turn of a stage that is not examined is asked to end with, alone on its last line, where the step is
 # done whole (docs/job-review.md, 「A stage that is not examined runs on»).
@@ -73,7 +73,10 @@ question_turn = "The supervisor examining your report asks, on its check {check}
 # The work sent back: `{words}`.
 # The product's own sentences the examiner wrote right, handed to the job to put in word for word.
 correction_turn = "The supervisor examining your report put sentences of the product right and asks you to put them in, word for word: this is a correction, not a sending back.\n\n{words}\n\nWrite each sentence where it names its file and key, mend the tests and the records that quote the sentence it replaces, commit, and end this turn naming the commit."
-rejection_turn = "The supervisor examining your report sent the work back:\n\n{words}\n\nDo what it asks now, in this checkout, then end this turn with your report of the work as it stands after it."
+rejection_turn = "The supervisor examining your report sent the work back:\n\n{words}\n\nDo what it asks now, in this checkout, commit every change it made, then end this turn with your report of the work as it stands after it, naming the commits."
+# The work sent back by agency itself where a pass would carry it past its last stage, to the close or to the job's
+# end, while a checkout of the job holds files no commit took (docs/job-review.md, 「The close's turn」): `{found}`.
+uncommitted_turn = "The review cannot take the work as it stands: files of it stand in no commit, and only a commit is ever merged, so the work was sent back.\n\n{found}\n\nCommit every change that belongs to the work in the checkout it stands in, take out what does not belong to it, and end this turn with your report naming the commits. No later turn commits for you: the close is handed over only for commits that already stand."
 # Opens a turn's prompt where the job's session could not be resumed: `{prompt}` the job's own, then the record.
 carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be resumed, so its record stands here, oldest first:\n\n{record}"
 
@@ -82,10 +85,10 @@ carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be r
 plan_investigate = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stage, where each is checked as it is done. What you hand a subagent you do not search again yourself."
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
-self_question = "Is anything this job is to do still unfinished, and is every check of it done? Finish what is left first. Where nothing is left and every check is done, end your answer with <<DONE>> alone on its last line. Where what is left waits only on an event outside your reach, such as a deployment, a person's action or a device to approve, put each on a line of its own opening with WAITS: and saying what it waits on. Where only the owner can settle something, put each on a line of its own opening with OWNER: and saying exactly what he must do or decide; your supervisor reads those first."
+self_question = "Is anything this job is to do still unfinished, is every check of it done, and does every change it made stand in a commit in its checkout? Finish what is left first, and commit it. Where nothing is left and every check is done, end your answer with <<DONE>> alone on its last line. Where what is left waits only on an event outside your reach, such as a deployment, a person's action or a device to approve, put each on a line of its own opening with WAITS: and saying what it waits on. Where only the owner can settle something, put each on a line of its own opening with OWNER: and saying exactly what he must do or decide; your supervisor reads those first."
 # The turn handed to the worker where its answer to the question above leaves work undone: no correction, so it
 # names no sentence to put in, and its end is a report of its own (docs/job-review.md, 「The checks」).
-self_go_on_turn = "Your answer to the question whether anything of this job is left says work is still left. Go on with what you named, in this checkout, then end this turn with your report of the work as it stands. This is not a correction: there are no sentences to put in."
+self_go_on_turn = "Your answer to the question whether anything of this job is left says work is still left. Go on with what you named, in this checkout, commit every change it made, then end this turn with your report of the work as it stands. This is not a correction: there are no sentences to put in."
 # How many such turns one stage takes before an answer that still leaves work undone goes to the orderer.
 self_go_on_limit = 3
 done_mark = "<<DONE>>"
@@ -96,7 +99,7 @@ waits_mark = "WAITS:"
 # and where the answer leaves only what waits outside the worker's reach.
 self_handed_turns = "Agency asked the worker {turns} times to go on with what it said was left, and its answer still leaves work undone, so it is not asked again: this answer is yours to examine."
 self_handed_waits = "The worker's answer leaves only what waits on an event outside its reach, each on a line opening with WAITS:, so it is not asked again: this answer is yours to examine, to settle what you can and put to the owner only what he alone can do."
-plan_work = "Do the work the goal asks, building on the investigation above, until every part of the goal holds and is checked."
+plan_work = "Do the work the goal asks, building on the investigation above, until every part of the goal holds and is checked, and commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.
 rewrite_owes = "The goal as the save left it: {goal}. Three judgements follow, and none of them is the save's to make. The stage under way stands and is carried to its end, unless the instruction makes that stage's own step wrong: only then is the job stopped, and a stop on the owner's word is `agency/stop_job`. Work the instruction asks beyond the step under way is written behind the work as steps, or is filed as its own item. Where the goal above cannot hold what was asked without becoming a different work, that work is a new item and not a longer goal. A note tells a running job nothing of this and widens no step it is working."

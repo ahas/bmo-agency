@@ -490,18 +490,9 @@ async fn open_work(ground: &Ground, id: i64, standing: &Standing, named: Option<
 
   let held = held_checkouts(&ground.db, id, standing.assignment).await;
   let own = held.first().map(|(repository, _)| repository.clone());
-  let mut found = Vec::new();
+  let mut found = uncommitted(&held).await;
 
   for (repository, checkout) in held {
-    if let Ok(files) = open_files(&checkout).await
-      && !files.is_empty()
-    {
-      found.push(fill_marks(
-        &JOB_REVIEW.run_on_uncommitted,
-        &[("checkout", &repository), ("files", &files.join(", "))],
-      ));
-    }
-
     let stands_here = Some(repository.as_str()) == named
       || (named.is_none() && Some(repository.as_str()) == own.as_deref());
 
@@ -527,6 +518,75 @@ async fn open_work(ground: &Ground, id: i64, standing: &Standing, named: Option<
   }
 
   found
+}
+
+// A line for each checkout that holds files no commit took, naming them. A git reading that cannot be made says
+// nothing of its own.
+async fn uncommitted(held: &[(String, std::path::PathBuf)]) -> Vec<String> {
+  let mut found = Vec::new();
+
+  for (repository, checkout) in held {
+    if let Ok(files) = open_files(checkout).await
+      && !files.is_empty()
+    {
+      found.push(fill_marks(
+        &JOB_REVIEW.run_on_uncommitted,
+        &[("checkout", repository), ("files", &files.join(", "))],
+      ));
+    }
+  }
+
+  found
+}
+
+// A pass that would carry the work past its last stage — to the close or to the job's end — over files no commit
+// took sends the work back instead, as agency's own rejection: nothing outside a commit can merge, so a job never
+// ends with its work left in its checkout (docs/job-review.md, 「The close's turn」). Answers whether it sent the
+// work back; a pass that hands the next stage over is let go as it is.
+async fn sent_back_open(
+  ground: &Arc<Ground>,
+  sessions: Option<crate::herdr_backend::Shared>,
+  id: i64,
+  standing: &mut Standing,
+  plan: &Plan,
+) -> Result<bool, Refused> {
+  let stages = i64::try_from(plan.steps.len()).unwrap_or(i64::MAX);
+
+  if standing.stage.is_some_and(|stage| stage < stages) {
+    return Ok(false);
+  }
+
+  let found = uncommitted(&held_checkouts(&ground.db, id, standing.assignment).await).await;
+
+  if found.is_empty() {
+    return Ok(false);
+  }
+
+  let told = standing.clone();
+  let check = standing.check.clone().unwrap_or_default();
+  let found = found.join("\n");
+
+  standing.rejections += 1;
+  standing.round += 1;
+  standing.check = None;
+  standing.waits = None;
+  let words = fill_marks(&JOB_REVIEW.uncommitted_turn, &[("found", &found)]);
+
+  carried_out(ground.clone(), sessions, id, standing, WORK, words).await?;
+
+  entry(
+    ground.vars(),
+    id,
+    &told,
+    "rejection",
+    &found,
+    &JOB_REVIEW.actor,
+    json!({ "check": check, "uncommitted": "files" }),
+  )
+  .await;
+  println!("job {id}: its pass found files no commit took, so the work went back");
+
+  Ok(true)
 }
 
 /// The files a checkout holds outside any commit, by the path each stands at.
@@ -1264,7 +1324,11 @@ pub async fn reported(
     // told. Where it cannot, what was found is told of it with its report
     // (docs/job-review.md, 「A stage that is not examined runs on」).
     match runs_on(ground, id, &standing, words, carries).await {
-      Ran::Examined => {}
+      // An examined report is told with the files its checkouts hold outside any commit, which its pass would
+      // send back (docs/job-review.md, 「The close's turn」).
+      Ran::Examined => {
+        standing.found = uncommitted(&held_checkouts(db, id, standing.assignment).await).await;
+      }
       Ran::Short(why) => standing.found = why,
       Ran::On { next, stages } => match ran_out(ground, id, &standing, words, spent, next, &stages).await {
         RanOut::Handed(handed) => return Some(handed),
@@ -1577,6 +1641,17 @@ async fn acted(
       // judged here, before anything of the verdict is written: a pass the plan refuses, or whose plan cannot be
       // saved, leaves no verdict beside the report it did not carry out (docs/job-review.md, 「Stages」).
       if let Some(plan) = plan_for(&ground, id, &mut standing).await? {
+        // A pass over work left outside a commit goes no further: the work goes back, and no pass is entered.
+        if sent_back_open(&ground, sessions.clone(), id, &mut standing, &plan).await? {
+          check_moved(db, ground.vars(), item, owed).await;
+
+          let (member, _) = job(db, id).await?;
+
+          publish(&ground, "job.changed", member);
+
+          return Ok(standing);
+        }
+
         // The examiner's rewriting of the report stands in the record beside the worker's own words, which are kept
         // whole, and moves onto the job's own line, which is what a screen and a room are told
         // (docs/job-review.md, 「The checks」).
@@ -1973,6 +2048,24 @@ pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<crate::her
         continue;
       }
     };
+
+    match sent_back_open(&ground, sessions.clone(), id, &mut standing, &plan).await {
+      Ok(false) => {}
+      Ok(true) => {
+        check_moved(db, ground.vars(), item, owed).await;
+
+        if let Ok((member, _)) = job(db, id).await {
+          publish(&ground, "job.changed", member);
+        }
+
+        continue;
+      }
+      Err(why) => {
+        eprintln!("job {id}: its work left outside a commit was not sent back: {}", why.error);
+
+        continue;
+      }
+    }
 
     entry(
       ground.vars(),

@@ -1850,6 +1850,96 @@ async fn a_step_running_on_over_files_no_commit_took_is_told_with_what_was_found
   turn_marks::ended(agent, "run-r4");
 }
 
+// Work left outside a commit never ends a job: its report is told with the files, and the orderer's pass over the
+// last stage sends the work back as agency's own rejection naming them, with no pass entered
+// (docs/job-review.md, 「The close's turn」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_over_files_no_commit_took_sends_the_work_back_naming_them() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "uncommitted-reviewing-agent";
+
+  peers.lock().unwrap().items.insert(105, item(105, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-l", 65, 105, &[]).await;
+  checkout_of(&scratch, home.path(), "worker-l", true, true).await;
+  agency_server::job_review::reported(&ground, 65, "The guard is mended.", None, true).await;
+  send_due(scratch.db(), &vars).await.unwrap();
+
+  let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
+  let order = told["said"]["order"].as_str().unwrap_or_default();
+
+  assert!(order.contains("## What was found"), "{order}");
+  assert!(order.contains("its guard note.txt"), "{order}");
+
+  carrying(agent, "run-l1");
+
+  let (status, member) = review(port, agent, 65, "pass", Some("Every promise is kept.")).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(member["state"], "reviewing", "the job does not end: {member}");
+  assert_eq!(
+    (&member["review"]["rejections"], &member["review"]["round"]),
+    (&json!(1), &json!(2)),
+    "{member}"
+  );
+
+  let turn = owed_turn(&scratch, 65).await;
+  let words = turn[1].as_str().unwrap_or_default();
+
+  assert_eq!(turn[0], "work", "{turn}");
+  assert!(words.contains("stand in no commit"), "{words}");
+  assert!(words.contains("its guard note.txt"), "{words}");
+
+  until_state(port, 65, "stopped").await;
+  turn_marks::ended(agent, "run-l1");
+
+  let entries = peers.lock().unwrap().reviews[&105].clone();
+  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+
+  assert_eq!(kinds, ["report", "rejection"], "{kinds:?}");
+  assert_eq!(entries[1]["labels"]["uncommitted"], "files");
+}
+
+// Agency's own review goes the same road: an answer ending on the done mark over files no commit took sends the
+// work back rather than ending the job.
+#[tokio::test(flavor = "multi_thread")]
+async fn agency_s_own_pass_over_files_no_commit_took_sends_the_work_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+
+  settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
+    .await
+    .unwrap();
+  running(&scratch, "worker-m", 66, 106, &[]).await;
+  checkout_of(&scratch, home.path(), "worker-m", false, true).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_turn" = 'question', "review_check" = 'promises',
+           "review_words" = 'The guard is written.' WHERE "id" = 66"#,
+      vec![],
+    )
+    .await;
+
+  agency_server::job_review::reported(&ground, 66, "Nothing is left.\n\n<<DONE>>", None, true).await;
+  agency_server::job_review::self_review(ground.clone(), None).await;
+
+  let turn = owed_turn(&scratch, 66).await;
+
+  assert_eq!(turn[0], "work", "{turn}");
+  assert!(turn[1].as_str().unwrap_or_default().contains("its guard note.txt"), "{turn}");
+  assert_eq!(
+    scratch.count(r#"SELECT "rejections" FROM "jobs" WHERE "id" = 66"#, vec![]).await,
+    1,
+    "the sending back is counted"
+  );
+
+  until_state(port, 66, "stopped").await;
+}
+
 // Where no places stand to carry the next stage's turn on, the report waits for its examination rather than
 // standing handed to nobody (docs/job-review.md, 「A stage that is not examined runs on」).
 #[tokio::test]

@@ -121,6 +121,13 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   `open` phase of the item's record of closes, and only the caller the settings mark as supervising writes it:
   a job's own close merges nothing that no examination passed, whatever the job's own plan or its worker says
   (the job service's `docs/api.md`, 「Where its closes stand」).
+- **Only a commit merges, so a work turn commits what it changed.** The work's turns are told to commit before
+  they end, and an examined report is told to its examiner with the files its checkouts hold outside any commit.
+  A pass that would carry the work past its last stage — to the close or to the job's end — over such files sends
+  the work back instead, as agency's own rejection under the review's actor, counted as any sending back and
+  naming the files; no pass is entered. Whoever passes it, the orderer, agency's own review or the pass over a
+  check the policy holds not, a job never ends with its work outside a commit, and the close's turn is handed only
+  for commits that already stand, never to commit for the work.
 - **The permission names what was examined,** and the close compares the checkout's head with it before it
   fetches, rebases, prepares or checks anything. A head holding other commits is refused naming both, and is new
   work: it goes back through the examination, and the close turn that follows permits the new commit. A clean

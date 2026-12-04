@@ -56,8 +56,11 @@ checkout's own CLAUDE.md or AGENTS.md.
 
 ## Going live
 
-- **Nothing a job wrote reaches main before its review examined it.** The review hands the close over as a turn of
-  its own; a close asked earlier is refused. The close pushes onto main and leaves the batch deployment waiting.
+- **A work turn commits what it changed before it ends.** Only a commit merges: work left outside one is sent back
+  by the review, and no later turn commits it for you.
+- **Nothing a job wrote reaches main before its review examined it.** Once the work passed, the review hands the
+  close over as a turn of its own, and only for commits that stand outside main; a close asked earlier is refused.
+  The close pushes onto main and leaves the batch deployment waiting.
 - **A job never deploys.** The supervisor puts a repository live. A batch deployment that fails names the commit
   that broke it, and that item comes back to be mended. A check that needs the commit live is named in the report
   as still waiting on it.

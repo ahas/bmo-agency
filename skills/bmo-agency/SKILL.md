@@ -208,10 +208,14 @@ Python. A worker never puts a tool live; once its close has merged:
 A job-review instruction names the job and the check due; its words are the work's report, the investigation's
 coming with it.
 
-- First `ask` the worker, as `text`: "Is anything this job is to do still unfinished, and is every check of it done?
-  Finish what is left before you answer." Its answer comes back on the same check.
+- First `ask` the worker, as `text`: "Is anything this job is to do still unfinished, is every check of it done,
+  and does every change it made stand in a commit? Finish and commit what is left before you answer." Its answer
+  comes back on the same check.
 - Where the answer leaves something undone, `reject` with that as `text`: the worker goes on.
-- Where nothing is left and every check is done, `pass`: the close follows.
+- Files no commit took are named under 「What was found」 in the instruction. Such work never merges: `reject` it
+  naming them, since a `pass` over them is turned by agency into a sending back of its own.
+- Where nothing is left, every check is done and every change stands in a commit, `pass`: the close's turn follows
+  for the commits outside main, and a job holding none ends.
 - An answer agency hands you names, on lines opening `OWNER:`, what the worker says only the owner can settle.
   Settle every one you can yourself, from his words, your memories and the work, and send it back with `reject`
   as the decision. Put to him only what is truly his (a decision of his taste or authority, a login no saved

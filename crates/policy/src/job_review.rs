@@ -86,6 +86,9 @@ pub struct JobReview {
   pub correction_turn: String,
   /// The work sent back.
   pub rejection_turn: String,
+  /// The work sent back by agency where a pass would carry it past its last stage over files no commit took:
+  /// `{found}`, a line for each checkout naming its files.
+  pub uncommitted_turn: String,
   /// A turn's prompt where the job's session could not be resumed.
   pub carried: String,
   /// The first of the two stages every item's job runs in: the investigation, which runs on to the work.

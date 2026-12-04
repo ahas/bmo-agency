@@ -1,7 +1,7 @@
 ---
 name: "bmo-closing-a-job"
 bundle: worker
-version: "1.3.0"
+version: "1.4.0"
 description: "How a job ends: the design sweep of a screen it changed, the commit and the close, the item marked done or held, what a 미결 strand may carry and what the report says of work beyond the item, checking the work by machine instead of asking the owner, and the three-part report. Use before the first commit of a job's change, and again before writing its report."
 ---
 
@@ -14,15 +14,19 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 
 ## Closing the change
 
-- The close is a turn the review hands you once every stage before the merge has passed and your commit is
-  permitted; a close asked earlier is refused. Finish the stage under way, report it, and ask nobody for leave.
-- On that turn: commit and push (commits and reasons in English), run the document reload for any document a
-  chat session relies on, then close the way the repository's documents give the command, naming every
-  checkout the change spans. The close checks the change, pushes onto main and leaves the item waiting for
-  the batch deployment; it runs no suite. A commit made after the review permitted one goes back to review.
-- Before the close, run the static check and the tests your change touched. You never deploy; the report
-  names the commit handed over. A batch deployment that fails sends the item back to be mended. Only a
-  commit goes live, and the runner says in the report if anything was left uncommitted.
+- Every work turn ends with each change it made committed in the checkout it stands in (commits and reasons in
+  English), never pushed onto main, and its report names the commits. Before the commit, run the static check
+  and the tests your change touched.
+- Only a commit merges. A pass over files no commit took is not taken: the review sends the work back, and no
+  later turn commits it for you. A job that ends holding no commit outside main merges nothing.
+- The close is a turn the review hands you once the work passed, and only for commits that stand outside main; a
+  close asked earlier is refused. Finish the stage under way, report it, and ask nobody for leave.
+- On that turn, commit nothing new: run the document reload for any document a chat session relies on, then close
+  the way the repository's documents give the command, naming every checkout the change spans. The close checks
+  the change, pushes onto main and leaves the item waiting for the batch deployment; it runs no suite. A commit
+  made after the review permitted one goes back to review.
+- You never deploy; the report names the commit handed over. A batch deployment that fails sends the item back to
+  be mended.
 - A stage the plan marks as live is handed to you once the commits are live; a check that needs the live
   system and has no such stage is named under what you did not confirm.
 
