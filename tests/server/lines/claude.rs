@@ -207,7 +207,7 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
   assert_eq!(env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1", "the CLI's memory reaches no run");
   assert_eq!(env["CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"], "1", "nor the skills the CLI bundles");
   assert_eq!(
-    env["CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS"], "5000",
+    env["CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS"], "120000",
     "the shell cut every line carries"
   );
   assert!(!env.contains_key("CLAUDECODE"));

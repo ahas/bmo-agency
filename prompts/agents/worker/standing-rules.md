@@ -184,11 +184,12 @@ says, and every subagent a job's program opens and every line the owner types in
 
 ## While a command runs alongside
 
-- **A shell command is cut short in seconds and goes on in the background.** A call still running past the wait
-  the platform's setting gives it answers that the command moved to the background, naming its task and the
-  file its whole output is written to, and the command keeps going to its end. A command the same setting
-  names as one that always runs long — the change's check, the close, the whole suite, a run of the testbed, a
-  push, the question to a supervisor — is put there as the call is written, before it starts. Either way the
+- **A shell command still running after two minutes goes on in the background.** A call still running past the
+  wait the platform's setting gives it answers that the command moved to the background, naming its task and the
+  file its whole output is written to, and the command keeps going to its end; one that ends within the wait
+  answers in the call itself. A command the same setting names as one that waits on another or always runs long —
+  the close, the whole suite, the question to a supervisor — is put there as the call is written, before it
+  starts. Either way the
   command's notice wakes this same session, in this same job, to read what it gave.
 - **Then there are two ways to go on, and no third.** With work of this job that does not hang on the result,
   do it in the same turn, whatever the role: the next part of the change, the documents, the lessons, the

@@ -1211,7 +1211,8 @@ The owner's words:
 
 - **A shell command that outlives the short wait the line's program gives it is moved into that program's own
   background and runs on.** Claude Code cuts every foreground shell call of a session's main agent at the wait
-  its launch carries, which is five seconds for every line agency starts
+  its launch carries, which is two minutes for every line agency starts, so a command that ends within it answers
+  in the call that ran it
   (`policy/providers/claude-code.toml`, `launch.variables`); the call is answered as moved, naming its task and
   the file its whole output is written to, and the command is left to its end. A call naming a shorter wait of
   its own is cut at that wait, and the program holds no cut shorter than two seconds. The window reaches a

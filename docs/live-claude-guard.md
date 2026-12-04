@@ -252,7 +252,7 @@ This is what the hook does on every line, whether or not it judges as the job gu
   pane of its own on a line that holds no stops, and a runner line's program, which is handed no settings,
   hold no such hook.
 - **The tool's wait does not end such a command either.** Every foreground shell call is cut at the
-  wait the line's launch carries, five seconds on every line agency starts, and the command goes on in
+  wait the line's launch carries, two minutes on every line agency starts, and the command goes on in
   a background task past it (`docs/agent-control.md`, 「A command runs alongside the turn」); a call
   naming a shorter wait of its own is cut at that. So closing the input is what ends a reader's wait,
   and where a reader still waits, the call clock stops it (`docs/agent-control.md`, 「A run's tool calls

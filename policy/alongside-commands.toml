@@ -12,32 +12,17 @@
 # testbed, a script a shell starts — is held to by the pattern naming the wrapper and by the one naming the run
 # inside it. The owner edits these lists; no command is named in the code.
 
-# Each command known to run for minutes: the change's check with the builds and tests it runs, the close with
-# its suite and its push, the question to a supervisor, which waits for an answer, the whole suite, a run of the
-# testbed, which waits its turn on the machine besides running, the console's own long steps, and a push to a
-# remote. A command that may answer at once is left out, since the cut moves it anyway where it does not.
+# Each command that waits on another or always runs far past the line's two-minute wait: the close with its
+# checks and its push, the question to a supervisor, which waits for an answer, and the whole suite. A command
+# that may end within the wait is left out: where it ends in time its answer comes back in the call, and where it
+# does not, the wait moves it to the background all the same.
 alongside = [
-  "bmo check",
-  "bmo cargo",
   "bmo job close",
   "bmo-job job close",
   "bmo job ask",
   "bmo-job job ask",
   "bmo test suite",
   "bmo test full",
-  "bmo testbed",
-  "bmo-testbed",
-  "bun run typecheck",
-  "bun run build",
-  "bun run generate",
-  "nuxi typecheck",
-  "nuxi build",
-  "nuxi generate",
-  "nuxt typecheck",
-  "nuxt build",
-  "nuxt generate",
-  "vue-tsc",
-  "git push",
 ]
 
 # Each command that answers at once, read before the rest: a line naming one of these stays in the foreground,

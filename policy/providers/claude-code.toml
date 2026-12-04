@@ -35,9 +35,10 @@ suffix = "-cc.json"
 # agent agency runs writes, switched off; the skills the program bundles, which no role declares,
 # switched off (docs/launch-lines.md, 「The CLI's own skills and plugins are switched off on every line」);
 # and the wait after which the program moves a shell command of its main agent into its own background
-# (docs/agent-control.md, 「A command runs alongside the turn」), which the program holds to two seconds at
-# the least.
-variables = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = "1", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "0", CLAUDE_CODE_ENABLE_AWAY_SUMMARY = "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS = "1", CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS = "5000" }
+# (docs/agent-control.md, 「A command runs alongside the turn」), two minutes, so a command that ends within it
+# answers in the call that ran it rather than in a notice that wakes the session and a second call that reads
+# it. The tool clock watches no call shorter than its own floor, which stands above this wait.
+variables = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = "1", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "0", CLAUDE_CODE_ENABLE_AWAY_SUMMARY = "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS = "1", CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS = "120000" }
 # The program's own subagent types, each denied by name as Agent(<type>) on a line whose carries do not keep it
 # (docs/launch-lines.md, 「What a line carries」).
 agent_types = ["claude", "claude-code-guide", "Explore", "general-purpose", "Plan", "statusline-setup"]
