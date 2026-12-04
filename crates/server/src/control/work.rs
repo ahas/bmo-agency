@@ -2244,9 +2244,10 @@ pub async fn carry_job<C: Carrier>(
   let asked_by = Some(job.holder).filter(|name| !name.is_empty());
   let item = item_model_of_job(ground, job.id).await;
   let item = item.as_ref();
-  // The fallback road of the job's agent the job moved onto, where it did; it stays there to its end
-  // (docs/role-agents.md, 「An agent's fallback roads」).
-  let mut on_fallback: Option<crate::order::Entry> = None;
+  // The fallback road of the job's agent the job moved onto, where it did, in this turn or an earlier one: it stays
+  // there to its end, so a turn of a job that moved goes out on that road again without asking the road it left
+  // (docs/role-agents.md, 「An agent's roads」).
+  let mut on_fallback: Option<crate::order::Entry> = standing_road(ground, job.id).await;
   // Why the job moved onto its fallback, kept for the road the next turn goes out on.
   let mut fell_back_why: Option<String> = None;
   let mut left: Vec<Closed> = vec![];
@@ -2746,10 +2747,27 @@ async fn fallback_for_job(
 async fn fallback_written(ground: &Ground, job: i64, fallback: &crate::order::Entry) {
   let _ = store::run(
     &ground.db,
-    r#"UPDATE "jobs" SET "item_provider" = $1, "item_model" = $2 WHERE "id" = $3"#,
-    vec![fallback.provider.clone().into(), fallback.model.clone().into(), job.into()],
+    r#"UPDATE "jobs" SET "item_provider" = $1, "item_model" = $2, "standing_road" = $3 WHERE "id" = $4"#,
+    vec![
+      fallback.provider.clone().into(),
+      fallback.model.clone().into(),
+      serde_json::to_string(fallback).ok().into(),
+      job.into(),
+    ],
   )
   .await;
+}
+
+/// The road of its agent the job moved onto in an earlier turn, its account with it, as its row keeps it; none
+/// where the job stands on the road it was asked on (docs/role-agents.md, 「An agent's roads」).
+async fn standing_road(ground: &Ground, job: i64) -> Option<crate::order::Entry> {
+  let row = one(&ground.db, r#"SELECT "standing_road" FROM "jobs" WHERE "id" = $1"#, vec![job.into()])
+    .await
+    .ok()
+    .flatten()?;
+  let text = row.try_get::<Option<String>>("", "standing_road").ok().flatten()?;
+
+  serde_json::from_str(&text).ok()
 }
 
 /// The agent a job's item names, as its row keeps it from the launch (docs/repositories.md, 「An agent an item

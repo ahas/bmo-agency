@@ -1248,6 +1248,74 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
   );
 }
 
+// A job that moved onto its agent's fallback road stands on it to its end: where the road it left is the same
+// provider and model on another login, still resting at its limit, the job's next turn goes out on the fallback's
+// login again, with no second handoff and no second line of moving (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_on_its_agent_s_fallback_login_goes_out_on_it_again_on_its_next_turn() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = two_logins(&scratch, home.path()).await;
+  let agent: String = store::one(
+    scratch.db(),
+    r#"SELECT "name" FROM "role_agents" WHERE "role" = 'worker' AND "provider" = 'deepseek' ORDER BY "name" LIMIT 1"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap()
+  .try_get("", "name")
+  .unwrap();
+
+  // The agent's own road is Claude Code's model on the first login, its fallback the same model on the second.
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'claude-code', "account" = 'default', "model" = $2,
+           "fallbacks" = '[{"provider":"claude-code","account":"second","model":"item-model"}]'
+         WHERE "name" = $1"#,
+      vec![agent.clone().into(), ITEM_MODEL.into()],
+    )
+    .await;
+  scratch
+    .run(r#"UPDATE "jobs" SET "item_agent" = $1 WHERE "id" = 7"#, vec![agent.clone().into()])
+    .await;
+  // The first login rests at its limit for a day: a clear reason, read before anything goes out.
+  let until = chrono::Utc::now().timestamp() + 86_400;
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:default', $1)
+         ON CONFLICT ("key") DO UPDATE SET "value" = $1"#,
+      vec![until.to_string().into()],
+    )
+    .await;
+
+  let mut first = Ends {
+    ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
+    turns: vec![],
+  };
+  carry_job(&ground, &job(), &mut first).await.unwrap().expect("an end");
+
+  assert_eq!(
+    first.turns[0].0.account.as_deref(),
+    Some("second"),
+    "the first turn moved onto the fallback"
+  );
+  assert!(first.turns[0].2.contains("fallback road"), "{}", first.turns[0].2);
+
+  let mut next = Ends {
+    ends: VecDeque::from([TurnEnd::answered("job-7", "Done again.")]),
+    turns: vec![],
+  };
+  carry_job(&ground, &job(), &mut next).await.unwrap().expect("an end");
+
+  let (taken, _, prompt) = &next.turns[0];
+
+  assert_eq!(taken.account.as_deref(), Some("second"), "the job stays on the login it moved onto");
+  assert!(!prompt.contains("## The last session's handoff"), "no second handoff: {prompt}");
+  assert!(!prompt.contains("fallback road"), "no second line of moving: {prompt}");
+}
+
 // A turn its provider refused for the credit spent — the Anthropic API's words, with no status — moves the job onto
 // its agent's fallback road for the turn after it, opening on the handoff, and the job goes on there to its end
 // (docs/role-agents.md, 「An agent's fallback roads」).
