@@ -97,6 +97,24 @@ impl AgencyClient {
     }
   }
 
+  /// One route's answer handed on as the service gave it, read into no type of this build. A caller that only
+  /// passes the answer along, as a tool does, asks through this, so a build older or newer than the service's
+  /// still answers what the service did: a field the service stopped or started giving fails nothing it saved.
+  pub async fn relayed<B: Serialize + ?Sized>(
+    &self,
+    method: Method,
+    segments: &[&str],
+    body: Option<&B>,
+  ) -> Answer<Value> {
+    let request = self.request(method, segments);
+
+    Self::answered(match body {
+      Some(body) => request.json(body),
+      None => request,
+    })
+    .await
+  }
+
   async fn sent(request: RequestBuilder) -> Answer<reqwest::Response> {
     let answer = request.send().await.map_err(|why| ClientFailure::Unreachable(why.to_string()))?;
     if answer.status().is_success() {

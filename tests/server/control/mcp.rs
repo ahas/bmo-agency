@@ -264,3 +264,48 @@ async fn the_supervisor_account_tools_list_add_change_and_remove_through_a_runni
 
   drop(server);
 }
+
+// A server started before a deployment asks a server of the next one: the save is made, and its answer stands in a
+// shape this build's type of it does not read, a field it requires gone and one it never knew added. The tool
+// answers the save as the server gave it rather than failing on the shape.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_hands_on_an_answer_whose_shape_this_build_does_not_read() {
+  let saved = json!({
+    "item": 7, "title": "Mend the guard", "goal": "The guard refuses a good command once.",
+    "background": null, "conversation": [], "owes": "The goal as the save left it.",
+    "standing": "a field this build never knew",
+  });
+  let answer = saved.clone();
+  let mut stale = saved.clone();
+
+  stale.as_object_mut().unwrap().remove("owes");
+  assert!(serde_json::from_value::<bmo_agency_client::ItemRewritten>(stale.clone()).is_err());
+
+  let given = Arc::new(Mutex::new(answer));
+  let gives = given.clone();
+  let app = Router::new().route(
+    "/item-rewrites",
+    post(move |Json(_): Json<Value>| {
+      let gives = gives.clone();
+
+      async move { Json(gives.lock().unwrap().clone()) }
+    }),
+  );
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let agency = format!("http://{}", listener.local_addr().unwrap());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let client = bmo_agency_client::AgencyClient::new(&agency, "secret").unwrap();
+  let tools = agency_server::mcp::tools(Some("chat-agent"), None);
+  let rewrite = tools.iter().find(|tool| tool.name == "rewrite_item").expect("the tool is listed");
+  let arguments = json!({ "itemId": 7, "goal": "The guard refuses a good command once." });
+
+  *given.lock().unwrap() = stale.clone();
+
+  assert_eq!(rewrite.call(client.clone(), arguments.clone()).await.unwrap(), stale);
+
+  *given.lock().unwrap() = saved.clone();
+
+  assert_eq!(rewrite.call(client, arguments).await.unwrap(), saved);
+}

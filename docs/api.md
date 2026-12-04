@@ -3443,7 +3443,10 @@ input, so `bmo` finds it from any directory.
 ## The harness plugin
 
 The service publishes `bmo-agency` beside its client: `bmo-agency mcp` serves the MCP server, and each
-tool is a thin call of one route through the agency's own client.
+tool is a thin call of one route through the agency's own client. A tool answers the route's JSON as the server
+gave it, read into no type of the plugin's build: the plugin lives as long as the harness session that started it,
+so a server deployed since answers a shape the plugin's build may not read, and a save it made is never answered
+as a failure. The jobs tool on a node answers the same way.
 
 - `file_item` calls `POST /item-filings`, naming the agent its server was started for (`bmo-agency mcp
   --agent <name>`); it is the chat line's one road for filing an item: the job plugin is started without its own

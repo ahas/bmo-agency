@@ -5,7 +5,7 @@
 
 use bmo_agency_client::{
   AgencyClient, ClientFailure, FILE_ITEM, FileItem, ItemFilingAsk, ItemRewrite, ItemRewriteAsk,
-  JobReviewAsk, JobStopAsk, REVIEW_JOB, REWRITE_ITEM, ReviewJob, STOP_JOB, StopJob,
+  JobReviewAsk, JobStopAsk, Method, REVIEW_JOB, REWRITE_ITEM, ReviewJob, STOP_JOB, StopJob,
 };
 use serde_json::{Value, json};
 use tool_call::{Answer, Asked, Control, Handed, Session};
@@ -109,7 +109,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           labels: item.labels,
         };
 
-        rendered(client.create_item_filings(&ask).await)
+        relayed(&client, "item-filings", &ask).await
       }
       Err(refused) => return refused,
     },
@@ -124,7 +124,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           conversation: rewrite.conversation,
         };
 
-        rendered(client.create_item_rewrites(&ask).await)
+        relayed(&client, "item-rewrites", &ask).await
       }
       Err(refused) => return refused,
     },
@@ -138,7 +138,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           reason: stop.reason,
         };
 
-        rendered(client.create_job_stops(&ask).await)
+        relayed(&client, "job-stops", &ask).await
       }
       Err(refused) => return refused,
     },
@@ -153,7 +153,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           report: review.report,
         };
 
-        rendered(client.create_job_reviews(&ask).await)
+        relayed(&client, "job-reviews", &ask).await
       }
       Err(refused) => return refused,
     },
@@ -172,9 +172,17 @@ fn read<T: serde::de::DeserializeOwned>(arguments: Value) -> Result<T, Answer> {
     .map_err(|why| Answer::failure(format!("the arguments are not the shape this tool takes: {why}")))
 }
 
-// The route's answer as the text a call answers, the JSON it gave.
-fn rendered<T: serde::Serialize>(answered: Result<T, ClientFailure>) -> Result<String, ClientFailure> {
-  answered.map(|answer| serde_json::to_string(&answer).unwrap_or_default())
+// One entry's route asked with its body, its answer the text a call answers: the JSON the route gave, read into
+// no type of this build's, so a save agency made is never answered as a failure for a field its server has
+// stopped or started giving.
+async fn relayed(
+  client: &AgencyClient,
+  route: &str,
+  body: &impl serde::Serialize,
+) -> Result<String, ClientFailure> {
+  let answer = client.relayed(Method::POST, &[route], Some(body)).await?;
+
+  Ok(answer.to_string())
 }
 
 // A refusal as the supervisor's own server words it: the route's status, code and sentence.

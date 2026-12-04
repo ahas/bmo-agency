@@ -37,12 +37,13 @@ async fn agency(asked: Asked) -> Control {
             StatusCode::CREATED,
             Json(json!({ "id": 7, "state": "draft", "scope": "-9", "labels": {} })),
           ),
+          // A save answered in a shape this build's type of it does not read, a field it requires gone and one
+          // it never knew added: the entry hands on the answer the server gave rather than failing on it.
           "item-rewrites" => (
             StatusCode::OK,
             Json(json!({
               "item": 7, "title": "Mend the guard", "goal": "The guard refuses a good command once.",
-              "background": null, "conversation": [],
-              "owes": "The goal as the save left it.",
+              "background": null, "conversation": [], "standing": "a field this build never knew",
             })),
           ),
           _ => (StatusCode::NOT_FOUND, Json(json!({ "code": "not-found", "error": "no such job" }))),
@@ -105,6 +106,7 @@ async fn each_entry_asks_its_route_for_the_supervisor_the_record_is_held_by() {
   let rewrote = text(&call_with(&control, &held, &full_name("rewrite_item"), rewrote).await);
 
   assert!(rewrote.contains("refuses a good command once"), "{rewrote}");
+  assert!(rewrote.contains("never knew") && !rewrote.contains("\"isError\":true"), "{rewrote}");
 
   let misfit = text(&call_with(&control, &held, &full_name("review_job"), json!({ "jobId": "x" })).await);
 

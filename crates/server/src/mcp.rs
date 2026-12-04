@@ -9,11 +9,11 @@ use bmo_agency_client::{
   AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, AddRoad, AddSupervisorAccount,
   AgencyClient, Answer, AssignWorker, Assignment, AssignmentChange, AssignmentState, ClientFailure,
   FILE_ITEM, FallbackMove, FileItem, ItemFiled, ItemFilingAsk, ItemRewrite, ItemRewriteAsk, ItemRewritten,
-  Job, JobReviewAsk, JobReviewed, JobStopAsk, ListSupervisorAccounts, MoveRoad, REVIEW_JOB, REWRITE_ITEM,
-  ReleaseWorker, RemoveRoad, RemoveSupervisorAccount, ReviewJob, RoadAdd, RoleAgent, RunJob, STOP_JOB,
-  SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE, SUPERVISOR_ACCOUNT_SET,
-  SetRoad, SetSupervisorAccount, StopJob, SupervisorAccount, SupervisorAccountChange,
-  SupervisorAccountRemoved, SupervisorAccounts,
+  Job, JobReviewAsk, JobReviewed, JobStopAsk, ListSupervisorAccounts, Method, MoveRoad, REVIEW_JOB,
+  REWRITE_ITEM, ReleaseWorker, RemoveRoad, RemoveSupervisorAccount, ReviewJob, RoadAdd, RoleAgent, RunJob,
+  STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE,
+  SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob, SupervisorAccount,
+  SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
 };
 use rmcp::model::{
   CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeResult,
@@ -23,7 +23,6 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
 use schemars::generate::{SchemaGenerator, SchemaSettings};
 use schemars::{JsonSchema, Schema};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
@@ -93,6 +92,13 @@ impl AgencyTool {
   }
 }
 
+/// The body a route asked with none is given.
+const NO_BODY: Option<&()> = None;
+
+/// One tool reading `I` and answering `O`. `O` names the answer's schema alone: the route's answer is handed on
+/// as the server gave it, never read into this build's type of it, since this server lives as long as the
+/// harness session that started it and so outlives deployments of the server it asks. A save the server made
+/// is never answered as a failure for a field the server has stopped or started giving.
 fn tool<I, O, F, Fut>(
   name: &'static str,
   description: &'static str,
@@ -101,9 +107,9 @@ fn tool<I, O, F, Fut>(
 ) -> AgencyTool
 where
   I: DeserializeOwned + JsonSchema,
-  O: Serialize + JsonSchema,
+  O: JsonSchema,
   F: Fn(AgencyClient, I) -> Fut + Send + Sync + 'static,
-  Fut: Future<Output = Answer<O>> + Send + 'static,
+  Fut: Future<Output = Answer<Value>> + Send + 'static,
 {
   AgencyTool {
     name,
@@ -120,10 +126,7 @@ where
         }
       };
       let answer = call(client, input);
-      Box::pin(async move {
-        let answer = answer.await.map_err(ToolFailure::Client)?;
-        Ok(serde_json::to_value(answer).expect("a route's answer always renders as JSON"))
-      })
+      Box::pin(async move { answer.await.map_err(ToolFailure::Client) })
     }),
   }
 }
@@ -163,7 +166,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           labels: item.labels,
         };
 
-        async move { client.create_item_filings(&ask).await }
+        async move { client.relayed(Method::POST, &["item-filings"], Some(&ask)).await }
       },
     ));
 
@@ -181,7 +184,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           conversation: rewrite.conversation,
         };
 
-        async move { client.create_item_rewrites(&ask).await }
+        async move { client.relayed(Method::POST, &["item-rewrites"], Some(&ask)).await }
       },
     ));
 
@@ -198,7 +201,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           reason: stop.reason,
         };
 
-        async move { client.create_job_stops(&ask).await }
+        async move { client.relayed(Method::POST, &["job-stops"], Some(&ask)).await }
       },
     ));
 
@@ -216,7 +219,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           report: review.report,
         };
 
-        async move { client.create_job_reviews(&ask).await }
+        async move { client.relayed(Method::POST, &["job-reviews"], Some(&ask)).await }
       },
     ));
   }
@@ -232,7 +235,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           position: add.position,
         };
 
-        client.create_role_agent_roads(&add.agent, &body).await
+        client.relayed(Method::POST, &["role-agents", &add.agent, "roads"], Some(&body)).await
       },
     ),
     tool::<SetRoad, RoleAgent, _, _>(
@@ -240,7 +243,11 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       AGENT_ROAD_SET,
       "PATCH /role-agents/{agentName}/roads/{position}",
       |client, set: SetRoad| async move {
-        client.update_role_agent_road(&set.agent, set.position, &set.change).await
+        let position = set.position.to_string();
+
+        client
+          .relayed(Method::PATCH, &["role-agents", &set.agent, "roads", &position], Some(&set.change))
+          .await
       },
     ),
     tool::<RemoveRoad, RoleAgent, _, _>(
@@ -248,7 +255,11 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       AGENT_ROAD_REMOVE,
       "DELETE /role-agents/{agentName}/roads/{position}",
       |client, remove: RemoveRoad| async move {
-        client.delete_role_agent_road(&remove.agent, remove.position).await
+        let position = remove.position.to_string();
+
+        client
+          .relayed(Method::DELETE, &["role-agents", &remove.agent, "roads", &position], NO_BODY)
+          .await
       },
     ),
     tool::<MoveRoad, RoleAgent, _, _>(
@@ -256,9 +267,10 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       AGENT_ROAD_MOVE,
       "POST /role-agents/{agentName}/roads/{position}/move",
       |client, moved: MoveRoad| async move {
-        client
-          .create_role_agent_road_move(&moved.agent, moved.position, &FallbackMove { to: moved.to })
-          .await
+        let position = moved.position.to_string();
+        let segments = ["role-agents", &moved.agent, "roads", &position, "move"];
+
+        client.relayed(Method::POST, &segments, Some(&FallbackMove { to: moved.to })).await
       },
     ),
     tool::<ListSupervisorAccounts, SupervisorAccounts, _, _>(
@@ -266,7 +278,9 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       SUPERVISOR_ACCOUNT_LIST,
       "GET /supervisors/{supervisorName}/accounts",
       |client, list: ListSupervisorAccounts| async move {
-        client.list_supervisor_accounts(&list.supervisor).await
+        client
+          .relayed(Method::GET, &["supervisors", &list.supervisor, "accounts"], NO_BODY)
+          .await
       },
     ),
     tool::<AddSupervisorAccount, SupervisorAccount, _, _>(
@@ -279,7 +293,9 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           secret: Some(add.secret),
         };
 
-        client.stand_supervisor_account(&add.supervisor, &add.service, &body).await
+        client
+          .relayed(Method::PUT, &["supervisors", &add.supervisor, "accounts", &add.service], Some(&body))
+          .await
       },
     ),
     tool::<SetSupervisorAccount, SupervisorAccount, _, _>(
@@ -287,7 +303,9 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       SUPERVISOR_ACCOUNT_SET,
       "PATCH /supervisors/{supervisorName}/accounts/{service}",
       |client, set: SetSupervisorAccount| async move {
-        client.change_supervisor_account(&set.supervisor, &set.service, &set.change).await
+        let segments = ["supervisors", &set.supervisor, "accounts", &set.service];
+
+        client.relayed(Method::PATCH, &segments, Some(&set.change)).await
       },
     ),
     tool::<RemoveSupervisorAccount, SupervisorAccountRemoved, _, _>(
@@ -295,7 +313,9 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       SUPERVISOR_ACCOUNT_REMOVE,
       "DELETE /supervisors/{supervisorName}/accounts/{service}",
       |client, remove: RemoveSupervisorAccount| async move {
-        client.remove_supervisor_account(&remove.supervisor, &remove.service).await
+        let segments = ["supervisors", &remove.supervisor, "accounts", &remove.service];
+
+        client.relayed(Method::DELETE, &segments, NO_BODY).await
       },
     ),
   ]);
@@ -314,7 +334,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
         body.holder_name = agent.clone();
       }
 
-      async move { client.create_assignments(&body).await }
+      async move { client.relayed(Method::POST, &["assignments"], Some(&body)).await }
     },
   ));
   tools.push(tool::<ReleaseWorker, Assignment, _, _>(
@@ -326,7 +346,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
         state: Some(AssignmentState::Released),
       };
 
-      client.change_assignments_by_assignment_id(ask.assignment_id, &change).await
+      client.relayed(Method::PATCH, &["assignments", &ask.assignment_id.to_string()], Some(&change)).await
     },
   ));
   tools.push(tool::<RunJob, Job, _, _>(
@@ -338,7 +358,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
         body.holder_name = agent.clone();
       }
 
-      async move { client.create_jobs(&body).await }
+      async move { client.relayed(Method::POST, &["jobs"], Some(&body)).await }
     },
   ));
 
