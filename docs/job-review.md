@@ -74,124 +74,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Stages
 
-- **Every item agency files runs in the same two stages:** the investigation, not examined, which reports what
-  the goal needs and where and runs on; then the work, examined. A filing's own steps are not read; the words of
-  both stages stand in `policy/job-review.toml`.
-
-- **The stages are the orderer's** (`docs/api.md`, 「assignments and jobs」), each the question the job's agent is
-  asked at that stage; the job's worker changes none of them. A step says more than its words: it names the one
-  repository its work changes, or none, and says whether its work is examined as it ends, and the plan says
-  whether steps are still to be written behind its last one (`open`). The orderer writes the steps as the item is filed, again with the pass that
-  passes a stage, and at any other time through `agency/plan_steps`. The item names the agent it runs on, or the
-  model and the role whose free agent its launch takes, which the orderer chooses
-  (`docs/repositories.md`, 「An agent an item names」); before it is filed its steps are checked against that
-  agent, or the first of the role's agents on that model: the first filing is answered with that agent's skills
-  and tools, so a step that needs one the agent does not hold is put on another agent or rewritten, and with the
-  orderer's own lessons and what a step holds, its requirement alone; the item is filed by the filing that names
-  the mark that answer gave.
-- **The plan is cut to the work, and to no shape.** No number of stages stands written down anywhere, and no step
-  is given as an example to copy. Where the grounds of the work are not yet known the item is filed with its
-  investigation alone and its plan standing `open`, and the steps are written from what that investigation found,
-  beside the pass that carries the investigation's report or at any other time through `agency/plan_steps`; where
-  its findings are not simple the investigation ends with a document of them and its voice briefing for the owner,
-  and the work goes on without waiting for him unless he asked to approve it. Where the grounds are known the item
-  is filed with its steps.
-- **A plan's steps are its requirements.** Behind the investigation, where there is one, the plan holds one step for
-  each requirement its goal holds, an outcome a person would ask for on its own, never one requirement cut into
-  stages of its own doing: no stage stands for a check, a sweep of a screen, the tests, the documents or a reading of
-  the diff, and the conditions, guards and records of one behaviour are that behaviour's step. A step states its requirement
-  clearly, as what must be true once it is done, with what is particular to that work, and says nothing of how:
-  the way to it is the agent's judgement, which is what the investigation is for. **Each step is one requirement
-  in one repository, done in one sitting**; a requirement that changes two takes a step in each, and the repository
-  other steps rest on is changed first, so no step waits on work a later one was to do. No step repeats what every stage
-  of the role does, the touched tests, the job's check, the commit, the close, reading the diff, the design sweep
-  and the hand check of a changed screen and the report's shape among them: those stand in the role's own prompt
-  and skills, where one change mends them for every step of every plan, and repeating them asks nothing the worker
-  is not asked anyway. The language the report is written in is the goal's to name.
-- **Where the work is examined is marked as the steps are written.** The investigation is examined, and so is the
-  whole examination before the merge: the last step that changes a repository before the change is merged and
-  examined, and any step whose work must be read before the next is handed over. A step left unexamined runs on to
-  the next of itself once its turn ends with the mark and its work stands committed in the repository its step
-  names (「A stage that is not examined runs on」). Where the examination finds a small wrong of words — a sentence
-  of the product, a report's wording — the orderer mends it itself in the turn of its verdict, and only code and
-  its tests go back to the job (「What the orderer may do」).
-- **The steps behind the work are written while the work runs.** The orderer names the steps that follow the work,
-  beside a `pass` that passes a stage or, at any other time, through `agency/plan_steps` (`docs/api.md`,
-  「assignments and jobs」). Each road saves the plan the same way: every step the work has reached stands where it
-  stands, with its words, its `repository` and its `examined`, and the steps the orderer names now stand behind
-  them, with whether steps are still to be written behind the plan's last one (`open`) and its live mark
-  (`liveStage`) in the same save. Where a
-  pass carries steps, the stage it hands over is the first of them, said as this pass wrote it. A save that would
-  give a step the work has reached another place or another field is refused by the job service naming that step,
-  and a pass whose steps cannot be saved changes nothing of the review: no verdict is written, the stage stays
-  under way and its report stays owed its examination. A pass writes over a plan the item already holds; an item
-  holding no work order is given one by `agency/plan_steps` first.
-- **An item filed with one step goes on into a plan.** A filing that names no step leaves the job one stage: its
-  goal whole, examined once and ended. Where the plan stands `open` behind that one step, the orderer's first
-  verdict is the pass that writes what follows it, and the stage handed over with it is the first of the steps then
-  named; a job launched before any step was written is not held to the shape it launched with.
-- **The plan is read from the job service as the job is launched, and again as each stage passes,** before the
-  next one is handed over: the steps of the item's work order (`GET /items/{itemId}/work-order`), in order, with
-  the marks the order carries — whether steps are still to be written behind the plan's last one (`open`) and the
-  stage that first works on the
-  live system (`liveStage`). What the job keeps is the plan as it last stood, and it is from there that a turn's
-  words name the stage its turn works. So a step the orderer splits, adds or takes out ahead of the work reaches
-  the job at the next pass. The work order's tasks are moved as the stages go: the stage under way is `current`, a
-  stage its review passed is `done`.
-- **A work order that cannot be read is asked again, never read as none.** An item the job service answers
-  404 for holds no work order, and its job is one stage; any other failure — the job service not answering,
-  or answering an error — is asked again after a pause that doubles from the policy's first to its longest
-  (`policy/job-review.toml`), however long it takes. The job stays `starting` meanwhile, its `heldFor`
-  naming the wait, told to its item's orderer once as the wait begins (`job-waiting`), and goes no further
-  where it is stopped while it waits. A job launched again after agency's restart keeps the stages its review
-  was opened with and writes no second `opened` entry (`docs/api.md`, 「assignments and jobs」). The same asking
-  binds where a stage passes: there it is asked again up to the policy's number of asks for a pass
-  (`work_order_pass_asks` in `policy/job-review.toml`), and where it still cannot be read the pass is answered
-  502 `upstream-failed` with nothing of the review moved, so a pass is made again rather than a plan that cannot
-  be read ending a job. Where the order is gone and the item answers 404 again, a job already running keeps the
-  plan it stands on rather than being handed a plan of none. A job
-  launched anew over the same item opens no stage afresh that already passed: of the plan's stages it
-  opens the lowest one whose task is not `done` or `skipped`, read from the work order's tasks, and what
-  passed stands passed. Where the tasks are all passed the last stage opens, and its pass ends the review
-  as any last stage's does.
-- **The first turn is handed the first stage alone.** Its prompt is the item's, as any job's: the goal and the step
-  under way, under the head that names the stage's number of how many. No other stage is shown, and nothing the
-  worker's own prompt already says of how a turn ends and is examined is said again: the words after the head say
-  only that the turn works that stage alone.
-- **A stage passed hands the next one over** as a turn in the same session: the head names the stage's number, how
-  many there are and its step, and the words after it say only that the stage before passed. The stage that holds
-  the last step is said to be the last. How many there are, and which step each is, come from the plan as this pass read it.
-- **A plan still open hands nothing over.** Where the plan stands `open` and the stage that passes is its last,
-  the pass is answered 409 `plan-open` with the sentence that its next steps are to be written or the plan ended:
-  nothing of the review moves, so the job stays under review with its check due and its worker is given no turn.
-  Nobody is told of an idle or a stalled worker, and no wait is written on the job: where an open plan ends is
-  the orderer's to write, and it writes it by saving the plan. The plan judged is the plan as this pass leaves it,
-  so the pass that names the steps behind this one goes on into them instead of being refused.
-- **No stage merges, and the close is a turn of the review's own.** A stage of the plan works; it does not
-  decide when the change reaches a main branch. The pass that finds every stage ahead of the merge behind it —
-  the stage before the first that works on the live system, or the last stage of a plan with none, or the one
-  stage of a job of one — looks at what the job's checkouts hold, and where one of them holds a commit its
-  remote's main does not, the examination has reached the close (「The close's turn」). Nothing is handed to the
-  next stage over a merge that has not been made and examined: a job of one stage closes before it ends, and a
-  rejection that sends a committed step's work back brings the close turn round again over what the rework
-  committed.
-- **One thing stops the chain:** the work order itself finished. Where its standing state has
-  reached `done` the plan holds no stage left to work, so the pass that finds it ends the review there —
-  the item's review keeps the line, the stage is let go, the job ends told to its orderer — and no further
-  stage turn, the final report among them, goes out after a finished plan. It is the state of the same reading
-  that gave the pass its steps, so a plan is never both unread and finished: an unread plan stops the chain
-  above, as a pass that cannot be made.
-- **A rejection may send the work back to a step already reached.** An examination can find that an earlier
-  step's work falls short — a check that shows the implementation wrong sends it back to the step that
-  implemented it. The rejection names the steps that are wrong, each with what is to be mended, and one turn
-  works those alone: the steps it does not name stand done, no later step is begun again and nothing waits afresh
-  («A bundle and its one verdict»). The rework turn is handed each named step with the words given for it, and the
-  job stays at the stage it had reached. A rejection naming no step sends back the step under way.
-- **Each stage answers how many times its work was sent back:** the `rejection` entries of the item's review
-  written under its number (「The record」), which the console shows on the stage's step.
-- **Once the last stage has passed, a job of more than one stage is asked for its final report** in one more
-  turn: the account of the work whole, every stage in it. That report is examined as a stage's is, under no stage
-  of its own; passed, the job ends. A job of one stage ends once that stage passes: its report is the final one.
+- **Every job runs in the same two stages,** whose words stand in `policy/job-review.toml`: the investigation,
+  which settles briefly what the goal needs done, where and how, and the work. No item carries steps of its own,
+  and nothing of a work order is read or written.
+- **The investigation is not examined:** its turn ending whole on the run-on mark hands the work stage over. The
+  work is examined, and its pass hands the close over; the job ends once the close's report passed.
+- **A review opens on the investigation,** and a rejection sends the stage under way back whole.
 
 ## A stage that is not examined runs on
 
@@ -226,51 +114,6 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   examined. A step that ran on is read by the examination of the bundle it ended in, and a rejection that names it
   sends its work back like any other step's.
 
-## A bundle and its one verdict
-
-- **An examined step brings its bundle.** The steps that ran on since the last examination were examined by
-  nobody: their reports come to the orderer with the report of the examined step that ends the bundle. The
-  instruction names every step of the bundle by its number, with the report that step ended on and the commits that
-  step added in the repository its work changes, and **one verdict settles the bundle whole**: the orderer's `pass`
-  lets all of them go and hands over the next stage as one move, and its `reject` sends back the steps it names.
-  A plan that marks every step examined makes bundles of one, and the examination reads and answers exactly as it
-  did before: the bundle is what unexamined steps leave behind, nothing a plan has to ask for. A job running no plan
-  of steps is examined on one bundle of one, its report alone, and a lone report is told as it always was, with no
-  bundle framed around it.
-- **The bundle is read off the item's whole record, whichever run wrote it.** A job launched anew over an item
-  whose first steps passed under an earlier one begins its bundle behind the pass that ended that one: the earlier
-  steps are already settled and are not brought again, and a step that ran on unexamined under the earlier run is
-  in the bundle now, with the report it ended on there. What ends a bundle is a `pass` and nothing else, and what
-  belongs to one is every report written behind it.
-- **A step is told with the commits its own work added.** Every report keeps the commit each checkout the job held
-  stood at as it was written, and a step is named the commits between the report before it and its own — not the
-  whole branch, and not another step's work. Where that earlier commit no longer stands in the branch, as after a
-  rebase, everything outside the main branch is told instead and said to be so.
-- **A rejection names the steps that are wrong, each with what is to be mended.** `reject` takes the steps it
-  sends back, each with its number and the words of what is to be mended there, beside the `text` that says why the
-  bundle fell short. **One turn works those steps alone**: the steps not named stand as their reports say, no later
-  step is begun again, and nothing already passed waits afresh — what a rejection moves is the work of the steps it
-  names, nothing else. Where it names no step, the step under way is the one sent back.
-- **The next round shows the rework's report once, named as the report of the steps it worked.** The report the
-  rework turn ends on is the bundle's again. One turn works the steps a rejection named, so its words stand once,
-  named as the report of those steps; each step sent back is told without the words it was rejected for, and every
-  step left alone keeps the report it had, the step under examination among them. Which steps were sent back is
-  read from the rejections written **after** the last pass, of which the newest verdict's are the ones before the
-  orderer now: a sending back settled by an earlier pass counts no longer, and a bundle nobody sent back is not
-  told as though somebody had.
-- **A step sent back from behind the bundle waits for the verdict that covers it.** A rejection may name a step an
-  earlier pass settled, or any step while the job stands at its final report. Such a step is shown in the next
-  round like the rest of the bundle, belongs to what the next verdict settles, and stands done again when that
-  verdict lets the work go: no sent-back step is left standing at work on the item's order.
-- **The count of sendings back stands on each step named.** A rejection writes one entry of the item's review
-  under every step it names, holding the words it gave for that step, so each step shows how often its own work
-  went back — including a step that ran on unexamined and was sent back only when its bundle came to be examined.
-  The job's own count of sendings back, which is what the ceiling on putting work to the owner reads, rises once
-  for one verdict, not once per step.
-- **What one verdict settled is on the record.** The entry of a `pass` names the bundle it let go, so a later
-  reading tells which steps one examination covered, and the steps that ran on under it are read as run-on rather
-  than as examined.
-
 ## The close's turn
 
 - **The close is the review's turn, not the worker's choice.** Once the examination reaches it, agency permits
@@ -298,36 +141,6 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A commit mended after the deployment goes the same road:** examined by the stage that mended it, permitted,
   closed in its own turn, then deployed. The review reaches the close again whenever a checkout of the job holds
   a commit its remote's main does not.
-
-## A stage that works on the live system
-
-- **The plan marks it,** as its work order's `liveStage`: the number of the first stage that can only be worked
-  once the item's own change stands deployed, or none. The filing sets it with the steps, and a plan already
-  saved takes or loses it afterward, a leased item's included. The orderer moves it with the steps that follow the
-  work, beside a `pass` or through `agency/plan_steps`. A save that names neither mark leaves the one standing.
-  Whoever runs the stages holds every stage from that mark back; agency reads the item's record of closes every
-  few seconds and hands the marked stage over on its own when the record is empty, with the words that the item's
-  commits are live (`docs/agent-control.md`,
-  「The deploy queue is flushed」). A stage that reads the running system to investigate an answer is no such
-  stage: the mark stands at the first stage that cannot be worked before the change is live.
-- **The plan says its mark, and nothing reads its words.** A filing that names steps must say `liveStage`
-  outright, a stage number or none, and is refused where the field is left out; a mark naming no step of the plan
-  is refused (`docs/api.md`, 「Item filings」). Beyond that the service judges no plan: the words a step is written
-  in are read by the model that files it and by the model that examines its report, and the order holds itself
-  where a change could break it, because a close asked before the examination permitted its commit is refused (the
-  job service's `docs/api.md`, 「Where its closes stand」). A step that tells the job to close therefore wastes a
-  stage and merges nothing early, which is what the check of the steps is told to look for.
-- **A change that must go live in several repositories in order keeps that order:** the item's record lists its
-  repositories in the order the change goes live, and the deploy queue never offers a repository while an earlier
-  one of the same item still waits; the pass that reads a deployment's end takes the live entry back and offers
-  the next one at once, without waiting for the hourly flush.
-- **A job whose stage waits is not held on its agent:** it stays under review with no turn going out, and its
-  agent is free for other work until the stage is handed over (`docs/role-agents.md`, 「When an agent is busy」).
-- **The marked stage is owed once the work stands behind it, and never again once the work is past it.** A stage
-  written behind the mark that passes with nothing of the change waiting goes on to what follows it, and the marked
-  stage the work already passed is not handed over again; one that passes while a commit of the change still waits
-  to go live holds the marked stage for that commit as any wait does, and the work goes on from there once it is
-  live.
 
 ## The checks
 

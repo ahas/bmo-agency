@@ -2,12 +2,12 @@
 //! at a time, before the job goes on to its next stage or ends; every move written onto the item's review in the
 //! job service.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use bmo_agency_client::{JobReviewAsk, JobReviewed, JobState, Mended, ReviewPosition};
+use bmo_agency_client::{JobReviewAsk, JobReviewed, JobState, ReviewPosition};
 use policy::fill_marks;
 use policy::job_review::JOB_REVIEW;
 use sea_orm::DatabaseConnection;
@@ -17,7 +17,6 @@ use store::{all, one, run};
 
 use crate::watches::{closes, deploy_flush};
 
-use crate::control::item_plans;
 use crate::control::work::{SPENT_ADDED, carry_review_turn, job, publish, written_end};
 use crate::control::{Call, Refused, Route, answer};
 use crate::job_notices::instruction;
@@ -39,7 +38,7 @@ const CLOSE: &str = "close";
 /// What a review under way waits on before its next turn goes out: the close turn whose permission is yet to be
 /// written or handed over, or the stage that works on the live system whose item is yet to go live.
 const WAIT_CLOSE: &str = "close";
-const WAIT_LIVE: &str = "live";
+
 const QUESTION: &str = "question";
 const FINAL: &str = "final";
 
@@ -377,39 +376,7 @@ async fn entry_at(
 }
 
 // The work order's task of a stage moved to `state`, where the item's work order holds one.
-async fn task_moved(vars: &BTreeMap<String, String>, item: i64, stage: i64, state: &str) {
-  let Some(service) = service_of(vars) else {
-    return;
-  };
-  let path = format!("/items/{item}/work-order/tasks");
-  let tasks = match call(&service, reqwest::Method::GET, &path, None).await {
-    Ok(tasks) => tasks,
-    Err(why) => {
-      eprintln!("item #{item}: its work order's tasks were not read: {why}");
-      return;
-    }
-  };
-  let Some(task) = tasks["items"]
-    .as_array()
-    .into_iter()
-    .flatten()
-    .find(|task| task["stage"].as_i64() == Some(stage))
-    .and_then(|task| task["id"].as_i64())
-  else {
-    return;
-  };
-
-  if let Err(why) = call(
-    &service,
-    reqwest::Method::PATCH,
-    &format!("{path}/{task}"),
-    Some(&json!({ "state": state })),
-  )
-  .await
-  {
-    eprintln!("item #{item}: the task of stage {stage} was not moved to {state}: {why}");
-  }
-}
+async fn task_moved(_vars: &BTreeMap<String, String>, _item: i64, _stage: i64, _state: &str) {}
 
 /// The mark a stage that is not examined is asked to end its turn with, alone on its last line, where its step
 /// is done whole (docs/job-review.md, 「A stage that is not examined runs on」).
@@ -424,20 +391,11 @@ struct Worked {
 
 // The task of one stage, as the item's work order holds it: none where the service holds no caller, cannot be
 // read, or answers no task for the stage.
-async fn worked(vars: &BTreeMap<String, String>, item: i64, stage: i64) -> Option<Worked> {
-  let service = service_of(vars)?;
-  let tasks = call(&service, reqwest::Method::GET, &format!("/items/{item}/work-order/tasks"), None)
-    .await
-    .ok()?;
-
-  tasks["items"]
-    .as_array()?
-    .iter()
-    .find(|task| task["stage"].as_i64() == Some(stage))
-    .map(|task| Worked {
-      repository: task["repository"].as_str().map(str::to_owned),
-      examined: task["examined"].as_bool().unwrap_or(true),
-    })
+async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64) -> Option<Worked> {
+  Some(Worked {
+    repository: None,
+    examined: stage != 1,
+  })
 }
 
 /// Whether the turn of a stage is asked for the mark of a step whose work is not examined.
@@ -503,24 +461,7 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, words: &str, car
 
   found.extend(open_work(ground, id, standing, step.repository.as_deref()).await);
 
-  // The plan is read as it stands now, as a pass reads it: what runs on hands over the plan's next step, and the
-  // plan's own marks decide whether that step is agency's to hand at all.
-  let plan = match service_of(ground.vars()) {
-    Some(service) => match work_order(ground, &service, id, standing.item, Asking::Passing).await {
-      Read::Plan(plan) => plan,
-      Read::Unread(_) => {
-        found.push(JOB_REVIEW.run_on_unread.clone());
-
-        return Ran::Short(found);
-      }
-      Read::CalledOff => return Ran::Examined,
-    },
-    None => {
-      found.push(JOB_REVIEW.run_on_unread.clone());
-
-      return Ran::Short(found);
-    }
-  };
+  let plan = fixed_plan();
   let stages = i64::try_from(plan.steps.len()).unwrap_or(1);
 
   if plan.finished || stage >= stages {
@@ -771,17 +712,10 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
     return Some(opening(ground.vars(), &standing, ask).await);
   }
 
-  let stages = match service_of(ground.vars()) {
-    Some(service) => match work_order(ground, &service, id, standing.item, Asking::Opening).await {
-      Read::Plan(plan) => plan.steps,
-      Read::Unread(_) | Read::CalledOff => return None,
-    },
-    None => vec![],
-  };
+  let stages = fixed_plan().steps;
 
-  // A job launched again over an item whose earlier stages already passed opens on the first stage not
-  // passed, not on the first stage again (docs/job-review.md, 「Stages」).
-  let seed = open_stage(ground.vars(), standing.item, i64::try_from(stages.len()).unwrap_or(1)).await;
+  // Every review opens on the first of the two stages.
+  let seed = 1_i64;
 
   if let Err(why) = run(
     &ground.db,
@@ -860,146 +794,22 @@ async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool
 /// place of the policy's.
 pub const WORK_ORDER_PAUSE: &str = "BMO_WORK_ORDER_PAUSE_MS";
 
-/// The item's plan as its work order answers it, which is what a stage's pass is judged on: its steps in order,
-/// whether steps are still to be written behind its last one, the stage that first works on the live system, and whether the order itself
-/// has finished (docs/job-review.md, 「Stages」).
+/// The plan every job runs in: its steps in order, the stage that first works on the live system, and whether it has
+/// finished (docs/job-review.md, 「Stages」).
 struct Plan {
   steps: Vec<String>,
-  open: bool,
   live: Option<i64>,
   finished: bool,
 }
 
-/// How a plan is asked for where it cannot be read: while the review opens, however long it takes; as a stage
-/// passes, up to the policy's number of asks, since a pass is made again rather than a plan that cannot be read
-/// ending a job.
-#[derive(Clone, Copy, PartialEq)]
-enum Asking {
-  Opening,
-  Passing,
-}
-
-/// Where a plan's reading came to.
-enum Read {
-  /// The plan as the order stands.
-  Plan(Plan),
-  /// The asks ran out without a reading: the words are what the read came to.
-  Unread(String),
-  /// The job was stopped while it waited for the read.
-  CalledOff,
-}
-
-// The item's plan, read from the job service (docs/job-review.md, 「Stages」): none of an item that holds no work
-// order, and asked again after a pause that doubles from the policy's first to its longest, the job held with the
-// wait meanwhile and let go of it once the plan reads.
-async fn work_order(ground: &Ground, service: &JobService, id: i64, item: i64, asking: Asking) -> Read {
-  let path = format!("/items/{item}/work-order");
-  let first = ground
-    .vars()
-    .get(WORK_ORDER_PAUSE)
-    .and_then(|ms| ms.trim().parse().ok())
-    .unwrap_or(JOB_REVIEW.work_order_first_ms);
-  let mut pause = std::time::Duration::from_millis(first);
-  let longest = std::time::Duration::from_millis(JOB_REVIEW.work_order_longest_ms.max(first));
-  let mut asked = 0;
-  let mut held = false;
-
-  loop {
-    asked += 1;
-    let order = match call(service, reqwest::Method::GET, &path, None).await {
-      Ok(order) => order,
-      Err(why) => {
-        eprintln!("job {id}: its item's work order was not read, so it is asked again: {why}");
-
-        if !held {
-          let wait = fill_marks(&JOB_REVIEW.work_order_wait, &[("item", &item.to_string()), ("why", &why)]);
-
-          crate::control::work::hold_job(
-            ground,
-            id,
-            Some(crate::job_waits::Hold::bare(crate::job_waits::WORK_ORDER, wait)),
-            true,
-          )
-          .await;
-          held = true;
-        }
-
-        if crate::control::work::called_off(ground, id).await {
-          crate::control::work::hold_job(ground, id, None, false).await;
-
-          return Read::CalledOff;
-        }
-
-        // The pass asks a bounded number of times and then gives the reading up, the wait it took while asking
-        // let go with it: the pass is made again rather than the job held on a service that stays quiet.
-        if asking == Asking::Passing && asked >= JOB_REVIEW.work_order_pass_asks {
-          crate::control::work::hold_job(ground, id, None, false).await;
-
-          return Read::Unread(why);
-        }
-
-        tokio::time::sleep(pause).await;
-        pause = (pause * 2).min(longest);
-
-        continue;
-      }
-    };
-
-    if held {
-      crate::control::work::hold_job(ground, id, None, false).await;
-    }
-
-    return Read::Plan(plan_of_order(&order));
-  }
-}
-
-// The plan a work order answers: its steps, its two marks and whether it has finished. Of an item holding no work
-// order, a plan of no steps, not open, unmarked and unfinished.
-fn plan_of_order(order: &Value) -> Plan {
+// The plan every job runs in: the investigation, which runs on, then the work, which is examined
+// (docs/job-review.md, 「Stages」). No item carries steps of its own, so nothing is read for it.
+fn fixed_plan() -> Plan {
   Plan {
-    steps: steps_of(order),
-    open: order["open"].as_bool().unwrap_or(false),
-    live: order["liveStage"].as_i64(),
-    finished: order["state"].as_str() == Some("done"),
+    steps: vec![JOB_REVIEW.plan_investigate.clone(), JOB_REVIEW.plan_work.clone()],
+    live: None,
+    finished: false,
   }
-}
-
-// The stage a review opens on: the lowest of the item's stages whose work order holds a task not yet done
-// or skipped, so a job launched again over an item whose earlier stages already passed takes up the first
-// of what stays instead of redoing what passed. The first stage where nothing reads or nothing is passed,
-// which is where every first launch stands.
-async fn open_stage(vars: &BTreeMap<String, String>, item: i64, stages: i64) -> i64 {
-  let Some(service) = service_of(vars) else { return 1 };
-  let Ok(tasks) =
-    call(&service, reqwest::Method::GET, &format!("/items/{item}/work-order/tasks"), None).await
-  else {
-    return 1;
-  };
-  let Some(items) = tasks["items"].as_array() else { return 1 };
-  let passed = |state: Option<&str>| matches!(state, Some("done") | Some("skipped"));
-
-  for stage in 1..=stages.max(1) {
-    let held: Vec<&Value> = items.iter().filter(|task| task["stage"].as_i64() == Some(stage)).collect();
-
-    if held.is_empty() || held.iter().any(|task| !passed(task["state"].as_str())) {
-      return stage;
-    }
-  }
-
-  stages.max(1)
-}
-
-// The steps a work order holds, in order, each trimmed and none empty; none of a work order that is not there.
-fn steps_of(order: &Value) -> Vec<String> {
-  order["steps"]
-    .as_array()
-    .into_iter()
-    .flatten()
-    .filter_map(Value::as_str)
-    .map(str::trim)
-    .filter(|step| !step.is_empty())
-    .map(str::to_owned)
-    .collect()
 }
 
 /// The session a job's turn answered on, kept so the review's next turn continues it.
@@ -1229,289 +1039,6 @@ impl Told {
   }
 }
 
-/// One step of the bundle an examined report brings: what became of it, the report it ended on and the commits
-/// standing in the repository its work changes (docs/job-review.md, 「A bundle and its one verdict」).
-struct Bundled {
-  stage: i64,
-  ran_on: bool,
-  report: String,
-  /// The commits its own report added, each as the policy writes one.
-  commits: Vec<String>,
-  /// Where the commit the report before it stood at no longer stands in the branch, so what lies outside the main
-  /// branch is told in its place.
-  rebased: bool,
-  /// Whether the repository its step names and the commit its report was written at were both read.
-  known: bool,
-}
-
-// The report as its step ended it: the mark a turn that ran on closed with is no part of what the orderer
-// reads of the work.
-fn whole(report: &str) -> String {
-  let lines: Vec<&str> = report.lines().collect();
-
-  match lines.iter().rposition(|line| !line.trim().is_empty()) {
-    Some(last) if lines[last].trim() == RUNS_ON => lines[..last].join("\n").trim_end().to_owned(),
-    _ => report.to_owned(),
-  }
-}
-
-/// The steps one examination covers.
-struct Bundle {
-  /// The step whose report stands under examination now, as the orderer is told it; none where only the bundle's
-  /// numbers are asked for, which is what a `pass` writes on the record.
-  under: Option<i64>,
-  /// The plan's steps by their number, as the job runs them.
-  titles: BTreeMap<usize, String>,
-  steps: Vec<Bundled>,
-  /// The steps the last verdict of this bundle sent back, empty where none did.
-  sent: BTreeSet<i64>,
-}
-
-impl Bundle {
-  /// What the verdict before the orderer settles: every step of the bundle, and every step sent back from behind
-  /// it, which that same verdict covers (docs/job-review.md, 「A bundle and its one verdict」).
-  fn settled(&self) -> Vec<i64> {
-    let mut stages: Vec<i64> =
-      self.steps.iter().map(|step| step.stage).chain(self.sent.iter().copied()).collect();
-
-    stages.sort_unstable();
-    stages.dedup();
-    stages
-  }
-
-  // The bundle as the orderer is shown it: each step by its number with its state and the commits its own report
-  // added. One turn works the steps a rejection named, so its words are told once, named as the report of the steps
-  // it worked; those steps stand without the words they were rejected for, and every step left alone keeps the
-  // report it had, the step under examination among them. `now` is the report standing under examination, told
-  // with what was found where a step that was to run on came short.
-  fn body(&self, now: &str) -> String {
-    let mut parts = vec![JOB_REVIEW.bundle_heading.clone()];
-    let worked = fill_marks(
-      &JOB_REVIEW.bundle_worked,
-      &[(
-        "steps",
-        crate::text::listed(&self.sent.iter().map(|stage| stage.to_string()).collect::<Vec<_>>()).as_str(),
-      )],
-    );
-
-    for step in &self.steps {
-      let sent = self.sent.contains(&step.stage);
-      let under = Some(step.stage) == self.under;
-      let state = if under {
-        &JOB_REVIEW.bundle_now
-      } else if step.ran_on && !sent {
-        &JOB_REVIEW.bundle_ran_on
-      } else {
-        &JOB_REVIEW.bundle_mended
-      };
-
-      let mut told = String::new();
-
-      if !self.sent.is_empty() {
-        if under {
-          told = format!("{worked}\n\n{now}");
-        } else if !sent {
-          told = whole(&step.report);
-        }
-      } else if under {
-        told = now.to_owned();
-      } else {
-        told = whole(&step.report);
-      }
-
-      let commits = if !step.known {
-        String::new()
-      } else if step.commits.is_empty() && !step.rebased {
-        JOB_REVIEW.bundle_no_commits.clone()
-      } else {
-        let mut line =
-          fill_marks(&JOB_REVIEW.bundle_commits, &[("commits", step.commits.join(", ").as_str())]);
-
-        if step.rebased {
-          line.push_str(&JOB_REVIEW.bundle_rebased);
-        }
-
-        line
-      };
-
-      let title = self.title(step.stage);
-      let mut section = fill_marks(
-        &JOB_REVIEW.bundle_step,
-        &[("stage", &step.stage.to_string()), ("step", title.as_str()), ("state", state)],
-      );
-
-      for part in [told.as_str(), commits.as_str()] {
-        if !part.is_empty() {
-          section.push_str("\n\n");
-          section.push_str(part);
-        }
-      }
-
-      parts.push(section);
-    }
-
-    // A rejection of the final report worked steps of the plan the job has left behind: its words are told as the
-    // report of those steps over the bundle that carries them.
-    if self.under.is_none() && !self.sent.is_empty() {
-      parts.push(format!("{worked}\n\n{now}"));
-    }
-
-    // The steps a rework did not name are said to stand, so the orderer is not left wondering where they went.
-    let left: Vec<String> = self
-      .steps
-      .iter()
-      .filter(|step| !self.sent.contains(&step.stage) && Some(step.stage) != self.under)
-      .map(|step| step.stage.to_string())
-      .collect();
-
-    if !self.sent.is_empty() && !left.is_empty() {
-      parts.push(fill_marks(
-        &JOB_REVIEW.bundle_unchanged,
-        &[("steps", crate::text::listed(&left).as_str())],
-      ));
-    }
-
-    parts.join("\n\n").trim().to_owned()
-  }
-
-  fn title(&self, stage: i64) -> String {
-    self.titles.get(&(stage as usize)).cloned().unwrap_or_default()
-  }
-}
-
-// The bundle a report stands under: every step of the job's plan since the last one examined, read off the item's
-// own review record whole — whichever run wrote it, since a `pass` ends a bundle wherever it was written and every
-// report behind that pass belongs to the bundle now before the orderer. Each step's report is the last entry written
-// of it, a step that ran on carries the mark of it, and the steps sent back are the rejections written after that
-// pass, of the newest verdict among them. Where the record cannot be read there is no bundle to bring: the report
-// stands alone (docs/job-review.md, 「A bundle and its one verdict」).
-async fn bundle_of(
-  db: &DatabaseConnection,
-  vars: &BTreeMap<String, String>,
-  id: i64,
-  standing: &Standing,
-) -> Option<Bundle> {
-  use crate::watches::deploy_flush::Deployments as _;
-
-  if standing.stages.is_empty() {
-    return None;
-  }
-
-  let plan = i64::try_from(standing.stages.len()).unwrap_or_default();
-  let current = standing.stage.unwrap_or(plan);
-  let service = service_of(vars)?;
-  let record = match call(
-    &service,
-    reqwest::Method::GET,
-    &format!("/items/{}/reviews?limit=500", standing.item),
-    None,
-  )
-  .await
-  {
-    Ok(page) => page["items"].as_array().cloned().unwrap_or_default(),
-    Err(why) => {
-      eprintln!("job {id}: the bundle of its report was not read: {why}");
-      return None;
-    }
-  };
-  let ended = record.iter().rposition(|entry| entry["kind"].as_str() == Some("pass"));
-  let behind = ended.map(|at| at + 1).unwrap_or_default();
-  let settled = ended.and_then(|at| record[at]["stage"].as_i64()).unwrap_or_default();
-  let last_round = record[behind..]
-    .iter()
-    .filter(|entry| entry["kind"].as_str() == Some("rejection"))
-    .filter_map(|entry| entry["round"].as_i64())
-    .max();
-  let sent: BTreeSet<i64> = record[behind..]
-    .iter()
-    .filter(|entry| entry["kind"].as_str() == Some("rejection"))
-    .filter(|entry| entry["round"].as_i64() == last_round)
-    .filter_map(|entry| entry["stage"].as_i64())
-    .collect();
-  let orders = call(
-    &service,
-    reqwest::Method::GET,
-    &format!("/items/{}/work-order/tasks", standing.item),
-    None,
-  )
-  .await
-  .unwrap_or(Value::Null);
-  let tasks = orders["items"].as_array().cloned().unwrap_or_default();
-  let checkouts: BTreeMap<String, std::path::PathBuf> =
-    held_checkouts(db, id, standing.assignment).await.into_iter().collect();
-  let mut stages: Vec<i64> = ((settled + 1)..=current).collect();
-
-  // A step sent back from behind the last pass, or from the final report, is settled and told with the rest.
-  stages.extend(sent.iter().copied());
-  stages.sort_unstable();
-  stages.dedup();
-
-  let mut steps = Vec::new();
-
-  for stage in stages {
-    let at = record.iter().rposition(|entry| {
-      entry["kind"].as_str() == Some("report") && entry["stage"].as_i64() == Some(stage)
-    });
-    let entry = at.map(|at| &record[at]);
-    let repository = tasks
-      .iter()
-      .find(|task| task["stage"].as_i64() == Some(stage))
-      .and_then(|task| task["repository"].as_str());
-    let checkout = repository.and_then(|name| checkouts.get(name));
-    let head = entry.and_then(|entry| head_of(entry, repository.unwrap_or_default()));
-    let base = at.filter(|_| repository.is_some()).and_then(|at| {
-      record[..at].iter().rev().find_map(|entry| {
-        entry["kind"]
-          .as_str()
-          .is_some_and(|kind| kind == "report")
-          .then_some(head_of(entry, repository.unwrap_or_default()))
-          .flatten()
-      })
-    });
-    let mut commits = Vec::new();
-    let mut rebased = false;
-    let mut read = false;
-
-    if let (Some(checkout), Some(head)) = (checkout, head.as_deref()) {
-      let main = deploy_flush::Testbed.main_commit(checkout).await.ok();
-
-      if let Some((listed, fell)) = added(checkout, base.as_deref(), head, main.as_deref()).await {
-        rebased = fell;
-        commits = listed
-          .iter()
-          .map(|sha| {
-            fill_marks(
-              &JOB_REVIEW.bundle_commit,
-              &[("repository", repository.unwrap_or_default()), ("commit", sha)],
-            )
-          })
-          .collect();
-        read = true;
-      }
-    }
-
-    steps.push(Bundled {
-      stage,
-      ran_on: entry.is_some_and(|entry| entry["labels"]["ran_on"].is_string()),
-      report: entry.and_then(|entry| entry["body"].as_str()).unwrap_or_default().to_owned(),
-      commits,
-      rebased,
-      known: read,
-    });
-  }
-
-  if steps.is_empty() {
-    return None;
-  }
-
-  Some(Bundle {
-    under: standing.stage,
-    titles: standing.stages.iter().enumerate().map(|(at, title)| (at + 1, title.clone())).collect(),
-    steps,
-    sent,
-  })
-}
-
 /// The key a report entry's commit for one repository stands under. An entry's labels are the job service's
 /// metadata of strings, which refuses any other value, so what the review holds per repository takes a key of its
 /// own rather than a structure (docs/job-review.md, 「The record」).
@@ -1528,54 +1055,6 @@ fn tell_heads(labels: &mut Value, heads: BTreeMap<String, String>) {
   for (repository, head) in heads {
     held.insert(head_key(&repository), Value::String(head));
   }
-}
-
-// The commit a report entry holds for one repository: where its checkout stood as that report was written.
-fn head_of(entry: &Value, repository: &str) -> Option<String> {
-  entry["labels"][head_key(repository)].as_str().map(str::to_owned)
-}
-
-// The commits a step added: those between where its repository stood at the report before it and where its own
-// report was written. Where that earlier commit no longer stands in the branch, as after a rebase, everything
-// outside the main branch is told instead, and said to be so.
-async fn added(
-  checkout: &std::path::Path,
-  base: Option<&str>,
-  head: &str,
-  main: Option<&str>,
-) -> Option<(Vec<String>, bool)> {
-  if let Some(base) = base
-    && let Some(shas) = shown(checkout, &format!("{base}..{head}")).await
-  {
-    return Some((shas, false));
-  }
-
-  let main = main?;
-
-  shown(checkout, &format!("{main}..{head}")).await.map(|shas| (shas, base.is_some()))
-}
-
-// What git answers for a range of commits, oldest first; nothing where the range answers it no range.
-async fn shown(checkout: &std::path::Path, range: &str) -> Option<Vec<String>> {
-  let output = tokio::process::Command::new("git")
-    .args(["log", "--reverse", "--format=%h", range])
-    .current_dir(checkout)
-    .stdin(std::process::Stdio::null())
-    .output()
-    .await
-    .ok()?;
-
-  if !output.status.success() {
-    return None;
-  }
-
-  Some(
-    String::from_utf8_lossy(&output.stdout)
-      .lines()
-      .filter(|sha| !sha.trim().is_empty())
-      .map(|sha| sha.trim().to_owned())
-      .collect(),
-  )
 }
 
 // What a stage that ran on whole is entered with: the mark, and where each checkout stood.
@@ -1617,13 +1096,7 @@ async fn tell_check(
   // An examined report is told with its bundle: the steps that ran on to it were examined by nobody, and their
   // reports are owed an examination of their own no more than this one's
   // (docs/job-review.md, 「A bundle and its one verdict」).
-  let words = match heard {
-    Heard::Report => bundle_of(db, vars, id, standing)
-      .await
-      .and_then(|bundle| (bundle.steps.len() > 1).then(|| bundle.body(words)))
-      .unwrap_or_else(|| words.to_owned()),
-    _ => words.to_owned(),
-  };
+  let words = words.to_owned();
 
   if Receiver::of(vars).is_none() {
     eprintln!("job {id}: its review was not told: no receiver is named");
@@ -1952,30 +1425,6 @@ impl Route for ReviewJob {
 
     let ground = call.shared_ground();
     let sessions = call.sessions();
-    if !ask.mends.is_empty() && action != Action::Reject {
-      return Err(bad(format!(
-        "a job's review: only reject names the steps it sends back, not {}",
-        ask.action.trim()
-      )));
-    }
-
-    // The steps behind a stage belong to the pass that lets that stage go: no other verdict writes the plan, and
-    // a `pass` naming none leaves the plan as it stands (docs/job-review.md, 「Stages」).
-    let naming = ask.steps.is_some() || ask.open.is_some() || ask.live_stage.is_some();
-
-    if naming && action != Action::Pass {
-      return Err(bad(format!(
-        "a job's review: only `pass` writes the steps behind the stage it passes, not {}",
-        ask.action.trim()
-      )));
-    }
-
-    let behind = naming.then(|| item_plans::Given {
-      steps: item_plans::Given::taken(ask.steps),
-      open: ask.open,
-      live_stage: ask.live_stage,
-    });
-
     let id = ask.job_id;
     let standing = acted(
       ground,
@@ -1986,8 +1435,6 @@ impl Route for ReviewJob {
       Handed {
         text: &text,
         corrected: &corrected,
-        mends: ask.mends,
-        behind,
       },
     )
     .await?;
@@ -2025,8 +1472,6 @@ crate::moved!(ReviewJob);
 struct Handed<'a> {
   text: &'a str,
   corrected: &'a str,
-  mends: Vec<Mended>,
-  behind: Option<item_plans::Given>,
 }
 
 // The move made: refused where it does not fit the job, else written in one statement and answered as that
@@ -2040,12 +1485,7 @@ async fn acted(
   action: Action,
   handed: Handed<'_>,
 ) -> Result<Standing, Refused> {
-  let Handed {
-    text,
-    corrected,
-    mends,
-    behind,
-  } = handed;
+  let Handed { text, corrected } = handed;
   let db = &ground.db;
   let mut standing = standing(db, id).await?;
 
@@ -2124,68 +1564,23 @@ async fn acted(
       .await;
     }
     Action::Reject => {
-      // A rejection names the steps that are wrong, each with what is to be mended there, and one turn works those
-      // alone: nothing of the steps it does not name is begun again, and no stage is reopened and made to wait
-      // (docs/job-review.md, 「A bundle and its one verdict」).
-      let plain = mends.is_empty();
-      let named = sent_back(id, &standing, mends, text)?;
       let told = standing.clone();
 
       standing.rejections += 1;
       standing.round += 1;
       standing.check = None;
-      let words = if plain {
-        fill_marks(&JOB_REVIEW.rejection_turn, &[("words", text)])
-      } else {
-        fill_marks(
-          &JOB_REVIEW.rejection_steps_turn,
-          &[
-            ("words", text),
-            ("count", &named.len().to_string()),
-            (
-              "steps",
-              &named
-                .iter()
-                .map(|(step, mend)| {
-                  fill_marks(
-                    &JOB_REVIEW.rejection_step,
-                    &[
-                      ("stage", &step.unwrap_or_default().to_string()),
-                      ("step", step_of(&standing, step.unwrap_or_default())),
-                      ("mend", mend),
-                    ],
-                  )
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-            ),
-          ],
-        )
-      };
+      let words = fill_marks(&JOB_REVIEW.rejection_turn, &[("words", text)]);
 
       carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
 
-      // The count of sendings back stands on each step named, in the record as on the item's work order — written
-      // once the row has moved, so a rejection the store refused counts nowhere twice.
-      for (step, mend) in &named {
-        let mut labels = json!({ "check": check });
-
-        if !plain {
-          labels["reason"] = json!(text);
-        }
-
-        entry_at(ground.vars(), id, &told, *step, "rejection", mend, agent, labels).await;
-
-        if let Some(step) = step {
-          task_moved(ground.vars(), item, *step, "current").await;
-        }
-      }
+      // The sending back is written once the row has moved, so a rejection the store refused counts nowhere twice.
+      entry(ground.vars(), id, &told, "rejection", text, agent, json!({ "check": check })).await;
     }
     Action::Pass => {
       // The plan the pass goes on with is read, and written where the pass names the steps behind this stage, and
       // judged here, before anything of the verdict is written: a pass the plan refuses, or whose plan cannot be
       // saved, leaves no verdict beside the report it did not carry out (docs/job-review.md, 「Stages」).
-      if let Some(plan) = plan_for(&ground, id, &mut standing, behind).await? {
+      if let Some(plan) = plan_for(&ground, id, &mut standing).await? {
         // The examiner's rewriting of the report stands in the record beside the worker's own words, which are kept
         // whole, and moves onto the job's own line, which is what a screen and a room are told
         // (docs/job-review.md, 「The checks」).
@@ -2213,17 +1608,7 @@ async fn acted(
 
         // What one verdict settled stands on the record, and every step of the bundle stands done on the item's
         // work order once the pass carried the job on (docs/job-review.md, 「A bundle and its one verdict」).
-        let settled = bundle_of(db, ground.vars(), id, &standing)
-          .await
-          .map(|bundle| bundle.settled())
-          .unwrap_or_default();
-        let under = standing.stage;
-        let mut labels = json!({ "check": check });
-
-        if !settled.is_empty() {
-          let numbers: Vec<String> = settled.iter().map(i64::to_string).collect();
-          labels["bundle"] = json!(numbers.join(","));
-        }
+        let labels = json!({ "check": check });
 
         let told = standing.clone();
         standing = passed(ground.clone(), sessions, agent, id, standing, plan).await?;
@@ -2231,10 +1616,6 @@ async fn acted(
         // A pass the store refused leaves no verdict on the record, so the same pass made again reads the very
         // bundle it was refused on.
         entry(ground.vars(), id, &told, "pass", text, agent, labels).await;
-
-        for step in settled.iter().filter(|step| **step != under.unwrap_or_default()) {
-          task_moved(ground.vars(), item, *step, "done").await;
-        }
       }
     }
     Action::Escalate => {
@@ -2262,56 +1643,6 @@ async fn acted(
   Ok(standing)
 }
 
-// The steps a rejection sends back, each with what is to be mended there: the ones it names, in the order it
-// named them, or the step under way where it names none. A step the job has not reached and a step named twice are
-// the orderer's own mistake, and the job stays at the stage it had reached either way
-// (docs/job-review.md, 「A bundle and its one verdict」). The final report stands past every step, so each of them
-// is one a rejection of it may name.
-fn sent_back(
-  id: i64,
-  standing: &Standing,
-  named: Vec<Mended>,
-  text: &str,
-) -> Result<Vec<(Option<i64>, String)>, Refused> {
-  let reached = standing.stage.unwrap_or(standing.stages.len() as i64);
-
-  if named.is_empty() {
-    return Ok(vec![(standing.stage, text.to_owned())]);
-  }
-
-  let mut steps: Vec<(Option<i64>, String)> = Vec::new();
-
-  for mend in named {
-    if mend.stage < 1 || mend.stage > reached {
-      return Err(refused(
-        StatusCode::BAD_REQUEST,
-        "bad-request",
-        format!(
-          "job {id}'s work goes back only to a step it has reached, 1 to {reached}, not {}",
-          mend.stage
-        ),
-      ));
-    }
-
-    if steps.iter().any(|(step, _)| *step == Some(mend.stage)) {
-      return Err(refused(
-        StatusCode::BAD_REQUEST,
-        "bad-request",
-        format!("job {id}'s rejection names step {} twice; a step is sent back once", mend.stage),
-      ));
-    }
-
-    let words = if mend.words.trim().is_empty() {
-      text.to_owned()
-    } else {
-      mend.words.trim().to_owned()
-    };
-    steps.push((Some(mend.stage), words));
-  }
-
-  Ok(steps)
-}
-
 // The report's check passed, and with it the stage: the next stage, the close the examination reached, the wait
 // for the live system, the final report or the job's end following.
 async fn passed(
@@ -2333,77 +1664,24 @@ async fn passed(
   // next is read from what stands owed — the job's checkouts against their mains, the item's record of closes,
   // and the plan's own mark (docs/job-review.md, 「The close's turn」).
   match standing.stage {
-    Some(stage) if stages > 1 => {
-      task_moved(ground.vars(), standing.item, stage, "done").await;
+    // The investigation passed: the work stage is handed over.
+    Some(stage) if stage < stages => {
+      let next = stage + 1;
 
-      // Once the item's work order has finished, no stage turn goes out: the plan holds no stage left
-      // to work (docs/job-review.md, Stages).
-      if plan.finished {
-        return end_on_close(&ground, id, &mut standing, stage).await.map(|()| standing);
-      }
-
-      let next = (stage < stages).then_some(stage + 1);
-      let live = plan.live;
-
-      // The examination reached the close: what lies ahead of the stage that passed is the first stage that
-      // works on the live system, or nothing lies ahead of it.
-      if next.is_none_or(|next| Some(next) == live)
-        && close_turned(ground.clone(), sessions.clone(), id, &mut standing).await?
-      {
-        return Ok(standing);
-      }
-
-      // The examination has reached the stage the plan marks for the live system: the stage before it passed, or
-      // the marked stage's own round was answered. That stage goes out only once nothing of the change still waits
-      // to go live; the wait is written here, and the pass that reads the deployment hands the turn
-      // (docs/job-review.md, 「A stage that works on the live system」).
-      if let Some(live) = live.filter(|live| *live <= stages && next.is_none_or(|next| next >= *live))
-        && live_owed(ground.clone(), sessions.clone(), id, &mut standing, live).await?
-      {
-        return Ok(standing);
-      }
-
-      // Every stage is handed over in order; only the last stage's pass asks for the final report.
-      if let Some(next) = next {
-        standing.stage = Some(next);
-        standing.round = 1;
-        standing.waits = None;
-        task_moved(ground.vars(), standing.item, next, "current").await;
-        let words = fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(&standing, next))]);
-
-        let words = asked_on(ground.vars(), standing.item, next, words).await;
-
-        return carried_out(ground.clone(), sessions, id, &standing, WORK, words)
-          .await
-          .map(|()| standing);
-      }
-
-      standing.stage = None;
+      standing.stage = Some(next);
       standing.round = 1;
       standing.waits = None;
+      let words = fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(&standing, next))]);
+      let words = asked_on(ground.vars(), standing.item, next, words).await;
 
-      // The final report is asked only while the work order still stands open: once it has finished,
-      // the review ends on it (docs/job-review.md, Stages).
-      if plan.finished {
-        return end_on_close(&ground, id, &mut standing, stage).await.map(|()| standing);
-      }
-
-      carried_out(ground.clone(), sessions, id, &standing, FINAL, JOB_REVIEW.final_turn.clone())
+      carried_out(ground.clone(), sessions, id, &standing, WORK, words)
         .await
         .map(|()| standing)
     }
+    // The work passed: the close is handed over where the change still waits on it, and the job ends once that
+    // close's report passed (docs/job-review.md, 「The close's turn」).
     Some(_) => {
-      // A job of one stage reaches its close with its one stage passed, and ends once the close's report
-      // passed (docs/job-review.md, 「The close's turn」).
       if close_turned(ground.clone(), sessions.clone(), id, &mut standing).await? {
-        return Ok(standing);
-      }
-
-      // A plan of one stage that marks that stage for the live system holds it the same way: the record says
-      // whether anything of the change still waits to go live.
-      if let Some(live) = plan.live.filter(|live| *live <= stages.max(1))
-        && live_owed(ground.clone(), sessions.clone(), id, &mut standing, live).await?
-      {
         return Ok(standing);
       }
 
@@ -2419,81 +1697,10 @@ async fn passed(
 /// saved first and the plan answered is the plan as that save left it. It is read, written and judged before the
 /// verdict is written, so a pass that goes nowhere records none, and it answers `None` where the job was called off
 /// while the plan was asked (docs/job-review.md, 「Stages」).
-async fn plan_for(
-  ground: &Ground,
-  id: i64,
-  standing: &mut Standing,
-  behind: Option<item_plans::Given>,
-) -> Result<Option<Plan>, Refused> {
-  let mut plan = match service_of(ground.vars()) {
-    Some(service) => match work_order(ground, &service, id, standing.item, Asking::Passing).await {
-      Read::Plan(plan) => plan,
-      Read::CalledOff => return Ok(None),
-      Read::Unread(why) => {
-        return Err(refused(
-          StatusCode::BAD_GATEWAY,
-          "upstream-failed",
-          fill_marks(&JOB_REVIEW.work_order_unread, &[("item", &standing.item.to_string()), ("why", &why)]),
-        ));
-      }
-    },
-    None => Plan {
-      steps: standing.stages.clone(),
-      open: false,
-      live: None,
-      finished: false,
-    },
-  };
-
-  // Where the pass writes the steps behind the stage it passes, the plan is saved before anything else of the
-  // verdict is made: what the stage hands over and what this pass is judged on are the plan as that save leaves it,
-  // and where the job service refuses the save the pass changes nothing of the review (docs/job-review.md,
-  // 「Stages」).
-  if let Some(given) = behind {
-    let through = standing.stage.ok_or_else(|| {
-      refused(
-        StatusCode::BAD_REQUEST,
-        "bad-request",
-        format!("job {id} stands past every stage of its plan, where no step follows to be written"),
-      )
-    })?;
-    let saved = item_plans::save(ground, standing.item, Some(through), given).await?;
-
-    plan = Plan {
-      steps: saved.steps,
-      open: saved.open,
-      live: saved.live_stage,
-      finished: plan.finished,
-    };
-  }
-
-  // An item holding no work order is no plan handed over: the job keeps the plan it stands on, so a reading that
-  // came back with nothing is never the work's end. The plan as it now stands is what the job's turns name their
-  // steps from, and the writing that carries the job on keeps it with the stage it hands over.
-  if plan.steps.is_empty() {
-    plan.steps = std::mem::take(&mut standing.stages);
-  }
+async fn plan_for(_ground: &Ground, _id: i64, standing: &mut Standing) -> Result<Option<Plan>, Refused> {
+  let plan = fixed_plan();
 
   standing.stages.clone_from(&plan.steps);
-
-  // A plan with steps still to be written behind it ends nothing at its last step: its next steps are the orderer's to write, or
-  // the plan to end, and the job stays under review with its check due and its worker given no turn.
-  let stages = plan.steps.len() as i64;
-
-  if plan.open && standing.stage == Some(stages) {
-    return Err(refused(
-      StatusCode::CONFLICT,
-      "plan-open",
-      fill_marks(
-        &JOB_REVIEW.plan_open,
-        &[
-          ("item", &standing.item.to_string()),
-          ("stage", &stages.to_string()),
-          ("stages", &stages.to_string()),
-        ],
-      ),
-    ));
-  }
 
   Ok(Some(plan))
 }
@@ -2507,97 +1714,6 @@ async fn ending(ground: Arc<Ground>, id: i64, standing: &mut Standing, agent: &s
   entry(ground.vars(), id, standing, "accepted", &words, agent, json!({})).await;
   println!("job {id}: its review took the work after {} rejections", standing.rejections);
   written_end(&ground, id, "ended", None, Some(words), None).await;
-
-  Ok(())
-}
-
-/// What the examination owes the stage the plan marks for the live system, standing where it stands. While the
-/// item's record still holds a commit waiting to go live, the wait is written and the pass that reads what is live
-/// hands the turn. Where nothing waits, a stage that still lies ahead goes out at once; a stage whose own round
-/// was just answered, or one the work has already passed, is owed nothing further and the examination goes on past
-/// it (docs/job-review.md, 「A stage that works on the live system」). Answers whether it took the round.
-async fn live_owed(
-  ground: Arc<Ground>,
-  sessions: Option<crate::herdr_backend::Shared>,
-  id: i64,
-  standing: &mut Standing,
-  live: i64,
-) -> Result<bool, Refused> {
-  // The work stands at the marked stage or past it: a step written behind the mark passing does not hand the marked
-  // stage over again, which would send the job back and forth between the two.
-  let worked = standing.stage.is_some_and(|stage| stage >= live);
-  let waiting = match standing_record(ground.vars(), standing.item).await {
-    Ok(closes) => !closes.is_empty(),
-    // A record that cannot be read is no proof that anything went live: the wait stands, and the pass that
-    // reads the item again hands the turn once the service answers.
-    Err(_) => true,
-  };
-
-  if waiting {
-    standing.stage = Some(live);
-    standing.round = 1;
-    standing.waits = Some(WAIT_LIVE.to_owned());
-    standing.check = None;
-
-    run(
-      &ground.db,
-      r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = 1,
-           "review_waits" = $3, "review_check" = NULL WHERE "id" = $4"#,
-      vec![
-        serde_json::to_string(&standing.stages).unwrap_or_default().into(),
-        live.into(),
-        WAIT_LIVE.into(),
-        id.into(),
-      ],
-    )
-    .await?;
-    task_moved(ground.vars(), standing.item, live, "current").await;
-    println!(
-      "job {id}: stage {live} works on the live system; it waits for item #{}'s deployment",
-      standing.item
-    );
-
-    return Ok(true);
-  }
-
-  if worked {
-    return Ok(false);
-  }
-
-  standing.stage = Some(live);
-  standing.round = 1;
-
-  live_turn(ground, sessions, id, standing).await.map(|()| true)
-}
-
-/// Hands over the stage that works on the live system, said to be the review's own turn and told that the
-/// item's commits stand live. The job's row is brought to that stage by the same writing, since its stage column
-/// is what says which stage is under way (docs/api.md, 「assignments and jobs」): the examination reads it from
-/// there again when this stage's report passes, and a row left at the stage before would hand this one over again
-/// instead of going on.
-async fn live_turn(
-  ground: Arc<Ground>,
-  sessions: Option<crate::herdr_backend::Shared>,
-  id: i64,
-  standing: &mut Standing,
-) -> Result<(), Refused> {
-  // The stage the turn works is the one its caller set on the standing row: the waiting writing set it there with
-  // the wait, and the examination that reached the mark sets it before handing the turn. The writing that carries
-  // the turn stands it on the row with it.
-  let stage = standing.stage.unwrap_or_default();
-  let words = fill_marks(&JOB_REVIEW.live_turn, &[("step", step_of(standing, stage))]);
-
-  let words = asked_on(ground.vars(), standing.item, stage, words).await;
-
-  standing.waits = None;
-  task_moved(ground.vars(), standing.item, stage, "current").await;
-
-  if let Err(why) = carried_out(ground.clone(), sessions, id, standing, WORK, words).await {
-    eprintln!("job {id}: the live stage's turn was not carried to its seat: {}", why.error);
-    // The stage stands owed again: the pass that reads the waiting reviews hands it once the seat takes it.
-    standing.waits = Some(WAIT_LIVE.to_owned());
-    stands_waiting(&ground.db, id, WAIT_LIVE).await?;
-  }
 
   Ok(())
 }
@@ -2703,22 +1819,10 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backe
       _ => continue,
     };
 
-    match standing.waits.as_deref() {
-      Some(WAIT_CLOSE) => {
-        if let Err(why) = close_turned(ground.clone(), sessions.clone(), id, &mut standing).await {
-          eprintln!("job {id}: its close turn was not handed over: {}", why.error);
-        }
-      }
-      Some(WAIT_LIVE) => match standing_record(ground.vars(), standing.item).await {
-        Ok(closes) if closes.is_empty() => {
-          if let Err(why) = live_turn(ground.clone(), sessions.clone(), id, &mut standing).await {
-            eprintln!("job {id}: its live stage was not handed over: {}", why.error);
-          }
-        }
-        Ok(_) => {}
-        Err(why) => eprintln!("job {id}: its item's record of closes was not read: {why}"),
-      },
-      _ => {}
+    if standing.waits.as_deref() == Some(WAIT_CLOSE)
+      && let Err(why) = close_turned(ground.clone(), sessions.clone(), id, &mut standing).await
+    {
+      eprintln!("job {id}: its close turn was not handed over: {}", why.error);
     }
   }
 }
@@ -2817,8 +1921,6 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
     let handed = Handed {
       text,
       corrected: "",
-      mends: vec![],
-      behind: None,
     };
 
     match acted(ground.clone(), sessions.clone(), &JOB_REVIEW.actor, id, action, handed).await {
@@ -2863,7 +1965,7 @@ pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<crate::her
 
     // The plan is read and judged before the pass is recorded, as it is for the orderer's own pass: where it
     // cannot be read or stands open at its last step, this round leaves the row for the next.
-    let plan = match plan_for(&ground, id, &mut standing, None).await {
+    let plan = match plan_for(&ground, id, &mut standing).await {
       Ok(Some(plan)) => plan,
       Ok(None) => continue,
       Err(why) => {
@@ -2915,15 +2017,6 @@ pub(crate) async fn live_stage(vars: &BTreeMap<String, String>, item: i64) -> Op
     .ok()?;
 
   order["liveStage"].as_i64()
-}
-
-// Where the item's closes stand: its record, every entry of it.
-async fn standing_record(vars: &BTreeMap<String, String>, item: i64) -> Result<Vec<closes::Close>, String> {
-  let service = service_of(vars).ok_or("no job service is named")?;
-
-  call(&service, Method::GET, &format!("/items/{item}"), None)
-    .await
-    .map(|item| closes::of(&item))
 }
 
 // Where the job's change still stands outside the main branch of the repository it belongs to: each checkout it
@@ -3035,33 +2128,6 @@ async fn read_head(checkout: &std::path::Path) -> Result<String, String> {
   }
 
   Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-}
-
-// The review ended on a work order that finished: the item's review keeps the line, the stage column is
-// let go, and the job ends told to its orderer as any review's end is, with nothing further to ask a turn
-// for (docs/job-review.md, Stages).
-async fn end_on_close(
-  ground: &Ground,
-  id: i64,
-  standing: &mut Standing,
-  stage: i64,
-) -> Result<(), Refused> {
-  let words = fill_marks(&JOB_REVIEW.closed_over, &[("stage", &stage.to_string())]);
-
-  standing.state = "ended".to_owned();
-  standing.stage = None;
-
-  run(
-    &ground.db,
-    r#"UPDATE "jobs" SET "review_stage" = NULL, "review_round" = 1 WHERE "id" = $1"#,
-    vec![id.into()],
-  )
-  .await?;
-  entry(ground.vars(), id, standing, "accepted", &words, &JOB_REVIEW.actor, json!({})).await;
-  println!("job {id}: {}", words.trim());
-  written_end(ground, id, "ended", None, Some(words), None).await;
-
-  Ok(())
 }
 
 /// The writing that carries a job on from one report to its next turn: its row stands at the review's position as

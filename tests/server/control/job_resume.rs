@@ -6,7 +6,7 @@
 //! again, the job held meanwhile, never read as none, and the review it opens is opened once (docs/job-review.md,
 //! 「Stages」).
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use agency_server::Service;
 use agency_server::config::Config;
@@ -14,13 +14,7 @@ use agency_server::control::work::{REAPED, RESUMED, job_seat, reap_stale, resume
 use agency_server::now_ms;
 use agency_server::order_run::dispatch::{self, Asked, Wanted};
 use agency_server::places::Ground;
-use axum::Router;
-use axum::extract::Request;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
 use harness_providers::Machine;
-use serde_json::json;
-use tokio::net::TcpListener;
 
 use crate::support::grounds::{let_in_seat, seeded};
 use crate::support::rows::repository;
@@ -191,174 +185,4 @@ async fn a_job_s_slot_request_still_waiting_in_the_line_is_taken_up_again_rather
     1,
     "no second request is asked"
   );
-}
-
-// What the stand-in job service saw: the connections it dropped unanswered, the work order's reads it answered,
-// the job's wait as each answered read found it, and the review's entries.
-#[derive(Default)]
-struct Seen {
-  cut: usize,
-  reads: usize,
-  held: Vec<Option<String>>,
-  entries: Vec<String>,
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_work_order_whose_service_drops_the_connection_is_asked_again_and_the_review_is_opened_once() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let seen: Arc<Mutex<Seen>> = Arc::default();
-  let kept = seen.clone();
-  let db = scratch.db().clone();
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let port = listener.local_addr().unwrap().port();
-  let app = Router::new().fallback(move |request: Request| {
-    let kept = kept.clone();
-    let db = db.clone();
-
-    async move {
-      let path = request.uri().path().to_owned();
-
-      if path == "/items/3/work-order" {
-        let held = store::one(&db, r#"SELECT "held_for" FROM "jobs" WHERE "id" = 30"#, vec![])
-          .await
-          .unwrap()
-          .and_then(|row| row.try_get::<Option<String>>("", "held_for").ok().flatten());
-        let reads = {
-          let mut seen = kept.lock().unwrap();
-
-          seen.reads += 1;
-          seen.held.push(held);
-          seen.reads
-        };
-
-        // The job service answers the first read that reaches it with an error.
-        if reads < 2 {
-          return (StatusCode::SERVICE_UNAVAILABLE, "not now").into_response();
-        }
-
-        return axum::Json(json!({ "steps": ["find the cause", "fix it"] })).into_response();
-      }
-
-      if request.method() == axum::http::Method::POST && path == "/items/3/reviews" {
-        let body = axum::body::to_bytes(request.into_body(), 1 << 20).await.unwrap();
-        let entry: serde_json::Value = serde_json::from_slice(&body).unwrap();
-
-        kept.lock().unwrap().entries.push(entry["kind"].as_str().unwrap_or_default().to_owned());
-
-        return (StatusCode::CREATED, axum::Json(json!({}))).into_response();
-      }
-
-      axum::Json(json!({ "items": [] })).into_response()
-    }
-  });
-
-  // The job service goes away under the first call made of it: the connection is taken, the request read, and the
-  // connection dropped with no answer. Every later connection is served by the routes above.
-  let cutting = seen.clone();
-
-  tokio::spawn(async move {
-    let mut first = true;
-
-    loop {
-      let (mut stream, _) = listener.accept().await.unwrap();
-
-      if std::mem::take(&mut first) {
-        let mut head = [0u8; 4096];
-        let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut head).await;
-
-        cutting.lock().unwrap().cut += 1;
-        drop(stream);
-        continue;
-      }
-
-      let app = app.clone();
-
-      tokio::spawn(async move {
-        let _ = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new())
-          .serve_connection(
-            hyper_util::rt::TokioIo::new(stream),
-            hyper_util::service::TowerToHyperService::new(app),
-          )
-          .await;
-      });
-    }
-  });
-
-  let ground = ground(
-    &scratch,
-    home.path(),
-    &[
-      ("BMO_JOB_URL", format!("http://127.0.0.1:{port}")),
-      ("BMO_JOB_TOKEN", "job-token".to_owned()),
-      (agency_server::job_review::WORK_ORDER_PAUSE, "5".to_owned()),
-    ],
-  );
-
-  scratch
-    .run(
-      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-           "room_id", "state", "started_at", "prompt")
-         VALUES (30, 3, 0, 'harness', 0, 'bmo-cli', 7, 'starting', $1, 'the item')"#,
-      vec![now_ms().into()],
-    )
-    .await;
-
-  let words = agency_server::job_review::opened(&ground, 30).await.expect("the review opens");
-
-  assert!(
-    words.contains("Item #3, stage 1 of 2 (find the cause)."),
-    "the head names the item and the step: {words}"
-  );
-  assert!(
-    words.contains("Do this stage alone."),
-    "the turn is told to work that stage alone: {words}"
-  );
-  assert_eq!(
-    words.matches("find the cause").count(),
-    1,
-    "the step is told once, in the head: {words}"
-  );
-
-  {
-    let seen = seen.lock().unwrap();
-
-    assert_eq!(seen.cut, 1, "the first read's connection was dropped unanswered");
-    assert_eq!(
-      seen.reads, 2,
-      "the read is asked again after the cut and after the error, until it answers"
-    );
-    assert!(
-      seen
-        .held
-        .iter()
-        .all(|held| held.as_deref().is_some_and(|held| held.contains("work order"))),
-      "the job names the wait from the cut on: {:?}",
-      seen.held
-    );
-    assert_eq!(seen.entries, vec!["opened".to_owned()]);
-  }
-
-  let held = store::one(
-    scratch.db(),
-    r#"SELECT "held_for", "review_stages" FROM "jobs" WHERE "id" = 30"#,
-    vec![],
-  )
-  .await
-  .unwrap()
-  .unwrap();
-
-  assert_eq!(held.try_get::<Option<String>>("", "held_for").unwrap(), None, "the wait is over");
-  assert_eq!(
-    held.try_get::<Option<String>>("", "review_stages").unwrap().as_deref(),
-    Some(r#"["find the cause","fix it"]"#)
-  );
-
-  // A launch again after a restart opens the review no second time: the same words, no read, no entry.
-  assert_eq!(agency_server::job_review::opened(&ground, 30).await.as_deref(), Some(words.as_str()));
-
-  let seen = seen.lock().unwrap();
-
-  assert_eq!((seen.cut, seen.reads), (1, 2));
-  assert_eq!(seen.entries.len(), 1);
 }

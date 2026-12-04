@@ -65,31 +65,3 @@ fn no_text_lays_a_shape_over_a_job_s_plan() {
     }
   }
 }
-
-/// The shape and the field are said where they belong: the document that states them, the filing check a
-/// supervisor is answered with, the skill, the manual and the client's field descriptions.
-#[test]
-fn the_plan_is_cut_to_the_work_where_the_words_live() {
-  let places = [
-    "docs/job-review.md",
-    "policy/job-review.toml",
-    "tools/jobs/manual.md",
-    "crates/client/src/types.rs",
-  ];
-
-  for path in places {
-    let said = std::fs::read_to_string(path).unwrap_or_else(|why| panic!("{path}: {why}"));
-    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
-
-    assert!(said.contains("still to be written behind"), "{path} does not say what `open` holds");
-
-    if path == "crates/client/src/types.rs" {
-      continue;
-    }
-
-    assert!(
-      said.contains("one requirement in one repository"),
-      "{path} does not say what one step is"
-    );
-  }
-}

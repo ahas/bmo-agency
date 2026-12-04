@@ -133,7 +133,7 @@ steps_check = "Check this item's steps before it is filed. It runs on {agent} as
 steps_check_none = "(none)"
 # The two stages every item's job runs in (docs/job-review.md, 「Stages」): the supervisor writes the goal and the
 # background, and the worker investigates first, then works.
-plan_investigate = "Investigate before changing anything: find what the goal needs and where, and report what you found. Change no code in this stage."
+plan_investigate = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stage, where each is checked as it is done. What you hand a subagent you do not search again yourself."
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
 self_question = "Is anything this job is to do still unfinished, and is every check of it done? Finish what is left first. Where nothing is left and every check is done, end your answer with <<DONE>> alone on its last line. Where what is left waits only on an event outside your reach, such as a deployment, a person's action or a device to approve, put each on a line of its own opening with WAITS: and saying what it waits on. Where only the owner can settle something, put each on a line of its own opening with OWNER: and saying exactly what he must do or decide; your supervisor reads those first."
