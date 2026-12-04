@@ -410,6 +410,20 @@ pub fn work_order_of(
   order
 }
 
+/// The two stages every item's job runs in: the investigation, not examined, then the work, examined.
+pub fn fixed_plan() -> Vec<PlanStep> {
+  let review = &JOB_REVIEW;
+  let step = |title: &str, examined: bool| {
+    PlanStep::Written(bmo_agency_client::WrittenStep {
+      title: title.to_owned(),
+      repository: None,
+      examined,
+    })
+  };
+
+  vec![step(&review.plan_investigate, false), step(&review.plan_work, true)]
+}
+
 /// The plan's mark as the filing said it, read as data against the steps it goes with: a stage the plan holds a
 /// step for, or none where the filing said none. Nothing here reads the words of a step — a plan is judged by the
 /// model that writes it and the model that examines its stages, and the order is kept at the close, which is
@@ -547,14 +561,6 @@ impl Route for FileItem {
       return Err(super::loans::too_many(policy::workers::WORKERS.job_checkouts_most));
     }
 
-    // The steps are checked against the agent the item runs on before anything is filed: a filing that names no
-    // mark, or not the one that check answers, is told what to check and filed by the next.
-    let (mark, check) = steps_check(call.ground(), &ask).await?;
-
-    if given(ask.steps_check.as_ref()) != Some(mark.as_str()) {
-      return Err(Refused::new(StatusCode::CONFLICT, check).with_code("steps-unchecked"));
-    }
-
     let vars = call.ground().vars();
     let (Some(url), Some(bearer)) = (
       address(vars, "BMO_JOB_URL"),
@@ -567,7 +573,9 @@ impl Route for FileItem {
 
     // The plan and its mark are read before anything is filed, so an item is never raised onto a plan it would
     // have to be mended off (docs/job-review.md, 「A stage that works on the live system」).
-    let steps: Vec<PlanStep> = ask.steps.iter().filter_map(PlanStep::trimmed).collect();
+    // Every item runs in the same two stages, whatever steps a filing names: the investigation, which runs on, then
+    // the work, which is examined (docs/job-review.md, 「Stages」).
+    let steps = fixed_plan();
     let live_stage = live_stage_of(&steps, ask.live_stage)?;
 
     let answered = crate::transport_road::client(&url)

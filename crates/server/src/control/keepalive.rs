@@ -65,6 +65,7 @@ async fn view(ground: &Ground) -> Result<Value, Refused> {
   }
 
   switches["deployFlushMinutes"] = json!(deploy_flush::minutes(ground).await);
+  switches["ordererExamines"] = json!(crate::job_review::orderer_examines(&ground.db).await);
 
   for setting in &notice_settings::ALL {
     switches[setting.field] = json!(setting.in_force(&ground.db).await);
@@ -211,6 +212,23 @@ impl Route for SettingsWrite {
 
     if let Some(asked) = body.get("deployFlushMinutes") {
       change_flush_minutes(&ground, asked).await?;
+    }
+
+    if let Some(asked) = body.get("ordererExamines") {
+      let Some(examines) = asked.as_bool() else {
+        return Err(
+          Refused::new(StatusCode::BAD_REQUEST, "ordererExamines is true or false")
+            .with_field("ordererExamines"),
+        );
+      };
+
+      crate::queue::settings::set(
+        &ground.db,
+        crate::job_review::ORDERER_EXAMINES_ROW,
+        &examines.to_string(),
+      )
+      .await
+      .map_err(|why| Refused::failed(why.to_string()))?;
     }
 
     for setting in &notice_settings::ALL {

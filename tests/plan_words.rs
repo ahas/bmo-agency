@@ -73,7 +73,6 @@ fn the_plan_is_cut_to_the_work_where_the_words_live() {
   let places = [
     "docs/job-review.md",
     "policy/job-review.toml",
-    "skills/bmo-agency/SKILL.md",
     "tools/jobs/manual.md",
     "crates/client/src/types.rs",
   ];

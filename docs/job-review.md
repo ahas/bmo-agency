@@ -74,6 +74,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Stages
 
+- **Every item agency files runs in the same two stages:** the investigation, not examined, which reports what
+  the goal needs and where and runs on; then the work, examined. A filing's own steps are not read; the words of
+  both stages stand in `policy/job-review.toml`.
+
 - **The stages are the orderer's** (`docs/api.md`, 「assignments and jobs」), each the question the job's agent is
   asked at that stage; the job's worker changes none of them. A step says more than its words: it names the one
   repository its work changes, or none, and says whether its work is examined as it ends, and the plan says
@@ -326,6 +330,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   live.
 
 ## The checks
+
+- **Who examines a report is a setting,** the settings row `orderer_examines` (`ordererExamines` on the settings
+  route), the policy's default where none stands. Where the orderer examines nothing, agency examines the work
+  itself: a report is answered with the policy's question to the worker, whether anything is left and every check
+  done; an answer ending on the done mark passes the work, and any other answer sends the worker on.
 
 - **Every report of an examined stage is examined by one check,** `promises`, and costs its orderer one
   instruction and one verdict; a stage that is not examined runs on instead, its report written with no check owed

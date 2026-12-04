@@ -1706,7 +1706,7 @@ pub async fn unowed_checks(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
 ) -> Result<usize, String> {
-  if Receiver::of(vars).is_none() {
+  if Receiver::of(vars).is_none() || !orderer_examines(db).await {
     return Ok(0);
   }
 
@@ -1866,7 +1866,10 @@ pub async fn reported(
 
   let told = standing.words.clone().unwrap_or_default();
 
-  tell_check(&ground.db, ground.vars(), id, &standing, heard, &told).await;
+  // Where agency examines the work itself, no orderer is told of the check (`self_review` takes it up).
+  if orderer_examines(&ground.db).await {
+    tell_check(&ground.db, ground.vars(), id, &standing, heard, &told).await;
+  }
 
   if let Ok((member, _)) = job(db, id).await {
     publish(ground, "job.changed", member);
@@ -2700,6 +2703,69 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backe
 /// 「The checks」): a job under review outlives the policy its check was read from, and no orderer is told of a
 /// check that does not stand. Read at the pace the reviews that wait are read, so a replacement of agency takes
 /// them on.
+/// The settings row that says whether a job's report is examined by its orderer (docs/api.md, 「settings」).
+pub const ORDERER_EXAMINES_ROW: &str = "orderer_examines";
+
+/// Whether a job's report is examined by its orderer: the settings row where it says `true` or `false`, else the
+/// policy's default.
+pub async fn orderer_examines(db: &impl sea_orm::ConnectionTrait) -> bool {
+  match crate::queue::settings::get(db, ORDERER_EXAMINES_ROW).await.ok().flatten().as_deref() {
+    Some("true") => true,
+    Some("false") => false,
+    _ => JOB_REVIEW.orderer_examines,
+  }
+}
+
+/// The review agency makes itself where the orderer examines nothing (docs/job-review.md, 「The checks」): a report is
+/// answered with the policy's question to the worker; an answer ending on the done mark, or the owner's ruling,
+/// passes the work; any other answer sends the worker on.
+pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>) {
+  let db = &ground.db;
+
+  if orderer_examines(db).await {
+    return;
+  }
+
+  let Ok(rows) = all(
+    db,
+    r#"SELECT "id", "review_told" FROM "jobs" WHERE "state" = 'reviewing' AND "review_check" IS NOT NULL
+         AND "review_turn" IS NULL AND "review_question" IS NULL AND "review_told" IS NOT NULL ORDER BY "id""#,
+    vec![],
+  )
+  .await
+  else {
+    return;
+  };
+
+  for row in rows {
+    let Ok(id) = row.try_get::<i64>("", "id") else { continue };
+    let Ok(told) = row.try_get::<String>("", "review_told") else { continue };
+    let Ok(told) = serde_json::from_str::<Told>(&told) else { continue };
+    let done = told
+      .words
+      .trim_end()
+      .lines()
+      .last()
+      .is_some_and(|line| line.trim() == JOB_REVIEW.done_mark);
+    let (action, text) = match told.heard {
+      Heard::Report => (Action::Ask, JOB_REVIEW.self_question.as_str()),
+      Heard::Answer if !done => (Action::Correct, JOB_REVIEW.self_go_on.as_str()),
+      Heard::Answer | Heard::Ruling => (Action::Pass, ""),
+    };
+    let handed = Handed {
+      text,
+      corrected: "",
+      mends: vec![],
+      behind: None,
+    };
+
+    match acted(ground.clone(), sessions.clone(), &JOB_REVIEW.actor, id, action, handed).await {
+      Ok(_) => println!("job {id}: agency's own review made its move ({action:?})"),
+      Err(why) => eprintln!("job {id}: agency's own review made no move: {}", why.error),
+    }
+  }
+}
+
 pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>) {
   let db = &ground.db;
   let rows = match all(

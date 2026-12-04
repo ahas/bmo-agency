@@ -139,6 +139,19 @@ pub struct JobReview {
   pub steps_check: String,
   /// What a list of the steps check names where it holds nothing.
   pub steps_check_none: String,
+  /// The first of the two stages every item's job runs in: the investigation, which runs on to the work.
+  pub plan_investigate: String,
+  /// The second stage: the work, built on the investigation and examined as it ends.
+  pub plan_work: String,
+  /// Whether a job's report is examined by its orderer; where not, agency asks the worker itself whether anything
+  /// is left and passes the work once the worker says nothing is.
+  pub orderer_examines: bool,
+  /// What agency asks the worker about its report where the orderer examines nothing.
+  pub self_question: String,
+  /// What agency hands the worker where its answer leaves work undone.
+  pub self_go_on: String,
+  /// The line an answer ends on where nothing is left and every check is done.
+  pub done_mark: String,
   /// What a further instruction is answered with: the three judgements its save leaves to the orderer, `{goal}`.
   pub rewrite_owes: String,
   /// What a supervisor filing or launching an item that names no agent is answered with: `{item}`, the item it

@@ -389,6 +389,7 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
         agency_server::watches::machine_turn::pass(&ground).await;
         // A report standing at a check this policy holds not is passed over before its waits are read again, so
         // the review goes on from where that pass leaves it (docs/job-review.md, 「The checks」).
+        agency_server::job_review::self_review(ground.clone(), sessions.clone()).await;
         agency_server::job_review::pass_unheld_checks(ground.clone(), sessions.clone()).await;
         agency_server::job_review::owed_turns(ground, sessions).await;
 

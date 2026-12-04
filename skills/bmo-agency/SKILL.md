@@ -25,7 +25,6 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 | `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten, this turn's messages added to its conversation and the steps behind the work written again, in one save. | **`itemId`**, `goal`, `background`, `conversation`, `steps`, `open`, `liveStage` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
 | `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`), `mends` (for `reject`, each `{"stage", "words"}`), and for `pass` alone `steps`, `open`, `liveStage` |
-| `agency/plan_steps` | Writes an item's steps that its work has not begun, at a time that is no verdict. | **`itemId`**, `steps`, `open`, `liveStage` |
 | `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `goal`, `stage`, `labels`, `scope`), `assigneeName`, `roleName` |
 | `mcp__agency__release_worker` | Frees a worker you will not run. | **`assignmentId`** |
 | `mcp__agency__run_job` | Runs the item on its assigned worker with the lease you hold. | **`assignmentId`**, **`itemId`**, **`leaseId`**, **`holderName`**, **`item`**, `instruction` |
@@ -42,10 +41,9 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    repositories is one item: its repository the one it runs in (the umbrella repository where it has no home of
    its own), its label `repositories` naming every one, comma-separated. Work that is not one change stays one
    item per repository, tied by a `series=<name>` label.
-3. The item says three things of itself, and the work it says nothing of: the plan's steps say that.
+3. The item says three things of itself, and nothing of how the work is done.
    - `goal`: what the work is to reach, in the language the person who asked wrote in, and his own words where his
-     wording is itself the requirement. It holds no step, no file name, no repository and no procedure — those are
-     `steps` — and it is short enough to read at a glance, since every word agency hands the job opens with it.
+     wording is itself the requirement. It holds no file name, no repository and no procedure, and it is short enough to read at a glance, since every word agency hands the job opens with it.
      Where the results are for someone other than the person who asked, say so in its last line
      (`Results in: <language>`).
    - `background`: what stands around the work, only where the goal cannot hold it: the situation, a constraint, a
@@ -60,33 +58,19 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    otherwise choose from what your memories say of which agents and models do such work well, naming a model
    where any agent on it will do. Code work in a repository runs as `coder`. A filing that names neither is
    answered `agent-unnamed` with the role's agents; a model no agent runs, `no-candidate`.
-5. Give `steps`, each one or two English sentences saying what must be true once it is done, cut to the work and to no shape: no
-   number of stages is set, and none is given you as an example. The steps are the item's requirements: the
-   investigation first where the grounds are not known, then one step for each requirement the goal holds, an
-   outcome a person would ask for on its own, never one requirement cut into stages of its own doing. A step states
-   its requirement clearly, as what must be true once it is done, and nothing of how, which is the worker's
-   judgement: no files to read, no commands, no evidence log and no list of places to look. The situation stands
-   once, in the goal and the background, never again in a step. No step and no stage asks for what every job does anyway, which the role's own prompt and skills
-   hold — the touched tests, `bmo check`, the commit, the close, reading the diff, documents first, the design sweep
-   and the hand check of a changed screen, the report's shape: written into every step of every item it asks
-   nothing the worker is not asked anyway and cannot be corrected in one place. The goal names the language the
-   report is written in. Each step is one requirement in one repository, done in one sitting; a requirement that
-   changes two takes a step in each, and the repository other steps rest on goes first. Mark where the work is
-   examined: the investigation is, and the whole examination before the merge is. Give a step whole (`title`,
-   `repository`, `examined`) where either field matters; a step you leave unexamined runs on to the next of itself,
-   so the plan's last step is always examined. It runs on only where its turn ends with
-   `<<RUN ON>>` on its last line and every checkout of the job is clean with its commit standing in the repository
-   the step names; otherwise you are told at once, with what was found. Where the grounds are not yet known, file the goal
-   with its investigation alone and `open` true — `open` says steps are still to be written behind the plan's last
-   one — and write the steps from what the investigation found, beside the `pass` that passes a stage or with
-   `agency/plan_steps`. The first filing is refused `steps-unchecked` with the agent's skills and
-   tools and a mark: check the steps against them and your lessons, then file again with `stepsCheck` set to that
-   mark.
-6. A problem you cannot settle in your turn (a design question, a stubborn bug, an analysis) is filed the same
+5. Before you file, settle with the owner the design decisions that are his: where the work turns on a choice
+   only he can make, ask him in the room, with the options and your recommendation, and file once he has
+   answered, his answer in the goal. A decision that comes up while the work runs goes the usual way: the worker
+   asks you, and what you cannot settle goes to him.
+6. Write no steps. Every item runs in the same two stages, which agency writes as it files the item: the worker
+   investigates first, its findings reported onto the item, then works from them. What you write is the goal and
+   the background, refined from the owner's words: what is to be reached and the situation around it, never how,
+   which the worker's own prompt and skills hold.
+7. A problem you cannot settle in your turn (a design question, a stubborn bug, an analysis) is filed the same
    way with its whole context in its goal and its background, naming a stronger model where it needs one. One more
    condition on work already filed is put to `agency/rewrite_item`, never to a note and never as a second item: in
-   one save it adds the words the instruction was said in, rewrites the goal so it reads as though it had always
-   said this, and writes the steps behind the work. Read the `owes` it answers with before you move anything: the
+   one save it adds the words the instruction was said in and rewrites the goal so it reads as though it had always
+   said this. Read the `owes` it answers with before you move anything: the
    stage under way stands and is carried to its end unless the instruction makes *that stage's own step* wrong
    (only then a stop, and a stop on the owner's word is `agency/stop_job`); work it asks beyond that step is
    written behind the work or filed as its own item; and a goal that cannot hold what was asked without becoming a
@@ -221,28 +205,17 @@ Python. A worker never puts a tool live; once its close has merged:
 
 ## Reviewing a job's report
 
-A job-review instruction names the job, the stage, the round, how often the work was sent back, the language its
-results are written in, and the check due. Its words are the report's **bundle**: every step of the plan since the
-last one examined, each by its number with its report and its commits — a step left unexamined ran on to the next of
-itself, and its report comes with the examined one's, owing no examination of its own. Examine the bundle against
-the check and call `agency/review_job` once: one verdict settles the bundle whole.
+A job-review instruction names the job and the check due; its words are the work's report, the investigation's
+coming with it.
 
-- `ask` with your own question as `text` where the words leave the check open: it goes to the worker, and its
-  answer comes back on the same check.
-- `reject` with why the bundle falls short as `text`, and `mends`: the steps that are wrong, each with what is to
-  be mended there. One turn works those steps alone and each carries a sending back of its own; the steps you do not
-  name stand done and nothing of them is worked again.
-- `pass` with what the check found.
-- `escalate` with what the owner is asked and why, written as if he knows nothing of the work: refused until the
-  work was sent back ten times.
-
-The one check, `promises`, requires both that every thing the goal, the step, each rework and the report
-committed to was carried out (anything left for later or a check not run sends it back) and that every matter the
-report leaves to the owner is one the worker could not settle from the work. Work a person will use passes only
-once checked through its real path. A check that needs the job's commit live: put it live with the
-deploy tool while the job stays under review, then `reject` naming the step that holds the check. An investigate
-stage's archive document goes to the owner as you pass it. The call alone is the verdict: the room hears nothing
-of it.
+- First `ask` the worker, as `text`: "Is anything this job is to do still unfinished, and is every check of it done?
+  Finish what is left before you answer." Its answer comes back on the same check.
+- Where the answer leaves something undone, `reject` with that as `text`: the worker goes on.
+- Where nothing is left and every check is done, `pass`: the close follows.
+- Where only the owner's hand can settle something (a decision, a login, his taste), leave him a notice and say so;
+  never hand him work a machine here can do. `escalate` stays for work sent back ten times.
+- A check that needs the job's commit live: put it live with the deploy tool while the job stays under review,
+  then `reject` naming what to check. The call alone is the verdict: the room hears nothing of it.
 
 ## Work that overlaps another agent's
 
@@ -303,14 +276,12 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `unknown-repository` | Run `bmo repository list` and name the repository exactly as printed. |
 | `agent-unnamed` | Add the label `agent=<name>`, or `model=<model>` with `role=<role>`, from the agents the sentence lists. |
 | `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
-| `steps-unchecked` | Check the steps against the skills and tools it names, then file again with `stepsCheck` set to its mark. |
 | `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back and launch the item once the room returns. |
 | `checkout-held` | The checkout the item names, or every checkout of a repository on a node, is at work; give the lease back and launch the item when one frees. |
 | `agent-busy` | The agent already carries its one run at work, as the sentence says; give the lease back and launch the item once the agent is told idle again. |
 | `not-owner` | Only the owner stops a job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
-| `plan-open` | Steps are still to be written behind the plan's last one and the stage that passed holds it: pass it again naming its next steps, or write them with `agency/plan_steps`, or end the plan. |
 | `steps-supervisor` | The plan of a leased item moves only from a caller the job service marks as supervising; `BMO_JOB_CHAT_TOKEN` is that caller. Tell whoever runs the machine; nothing was saved. |
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
 | `conflict`, `gone` | Where a `conflict` names a step of the plan, that step's work has begun and stands where it is: write only the steps behind it, or send the stage back for a rework of that one. Otherwise the job, assignment or lease is no longer in a state for the move; read it again and act on the state it is in. |
