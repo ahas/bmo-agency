@@ -135,10 +135,11 @@ fn the_line_telling_a_mark_s_turn_names_the_part_of_the_reading_that_holds_the_j
   assert_eq!(Reading::default().source("job-71"), None, "a job no part names is on the model");
 }
 
-/// two jobs on one agent: the agent is busy while either's turn is on the model, free while both wait, and the
-/// waiting job's seat is kept while the second job is let in on the same agent
+/// one agent carries one job until it ends: busy while its turn is on the model, while it runs a command, rests on
+/// its background work or stands under review, so a second job asking for the agent waits; a parked review frees
+/// the agent, the second job is let in on it, and the first keeps its seat
 #[tokio::test]
-async fn one_agent_carries_two_jobs_and_is_offered_its_next_item_only_while_every_one_waits() {
+async fn one_agent_carries_one_job_through_every_wait_and_a_second_is_let_in_only_once_its_review_parks() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
@@ -147,7 +148,6 @@ async fn one_agent_carries_two_jobs_and_is_offered_its_next_item_only_while_ever
   deepseek_balance(&ground, 5.0).await;
   repository(db, "first", "/checkouts/first", &[]).await;
   repository(db, "second", "/checkouts/second", &[]).await;
-  repository(db, "third", "/checkouts/third", &[]).await;
 
   let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
   let agent = agents[0].name.as_str();
@@ -171,52 +171,46 @@ async fn one_agent_carries_two_jobs_and_is_offered_its_next_item_only_while_ever
 
   assert!(dispatch::acquire(&ground, &second).await.unwrap().is_none());
 
-  // Its turn runs its close in the foreground: it waits on a shell command, and the agent is free.
-  let closing = Reading {
+  // Its turn runs a command in the foreground, then rests on its background work: the agent stays busy.
+  let checking = Reading {
     in_command: ["job-41".to_owned()].into(),
     ..Reading::default()
   };
 
-  assert_eq!(mark(db, &closing).await.unwrap(), vec![41]);
+  assert_eq!(mark(db, &checking).await.unwrap(), vec![41]);
+  assert_eq!(free_everywhere(db, agent, item_for(52, "second", agent)).await, BUSY);
+
+  let resting = Reading {
+    parked: ["job-41".to_owned()].into(),
+    ..Reading::default()
+  };
+
+  mark(db, &resting).await.unwrap();
+  assert_eq!(free_everywhere(db, agent, item_for(52, "second", agent)).await, BUSY);
+
+  let asked_again = dispatch::request(db, &second.token).await.unwrap().unwrap();
+
+  assert!(dispatch::acquire(&ground, &asked_again).await.unwrap().is_none());
+
+  // Under review the agent is still busy.
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 41"#, vec![]).await;
+  assert_eq!(free_everywhere(db, agent, item_for(52, "second", agent)).await, BUSY);
+
+  // Its review parks: the agent is free, the second job is let in on it, and the first keeps its seat.
+  scratch.run(r#"UPDATE "jobs" SET "review_parked" = true WHERE "id" = 41"#, vec![]).await;
   assert_eq!(free_everywhere(db, agent, item_for(52, "second", agent)).await, FREE);
 
   let asked_again = dispatch::request(db, &second.token).await.unwrap().unwrap();
   let let_in = dispatch::acquire(&ground, &asked_again).await.unwrap().unwrap();
 
   assert_eq!(let_in.seat.as_deref(), Some(agent), "the second job is let in on the same agent");
-  assert_eq!(state(&first.token).await, "active", "the waiting job keeps its seat");
-
-  // The second job's turn is on the model: the agent carries two jobs and is busy, though the first still waits.
-  job(&scratch, 42, 52, "second", "running", agent).await;
-  mark(db, &closing).await.unwrap();
-  assert_eq!(free_everywhere(db, agent, item_for(53, "third", agent)).await, BUSY);
-
-  // The second rests on its own background work too: every job waits, and the agent is free.
-  let both_wait = Reading {
-    parked: ["job-42".to_owned()].into(),
-    ..closing.clone()
-  };
-
-  assert_eq!(mark(db, &both_wait).await.unwrap(), vec![42]);
-  assert_eq!(free_everywhere(db, agent, item_for(53, "third", agent)).await, FREE);
-
-  // The first's close answered: its turn is on the model on its seat again, and the agent is busy.
-  let first_works = Reading {
-    parked: ["job-42".to_owned()].into(),
-    ..Reading::default()
-  };
-
-  assert_eq!(mark(db, &first_works).await.unwrap(), vec![41]);
-  assert_eq!(state(&first.token).await, "active", "the first job goes on on its seat");
-  assert_eq!(free_everywhere(db, agent, item_for(53, "third", agent)).await, BUSY);
+  assert_eq!(state(&first.token).await, "active", "the parked job keeps its seat");
 }
 
-/// a launch onto an agent is refused while a turn of its job is on the model, and goes through while that job
-/// runs its checks in a shell command, rests on its background work or stands under review; the new job takes a
-/// checkout of its own
+/// a launch onto an agent is refused while it carries a job, whether that job's turn is on the model, runs its
+/// checks in a shell command, rests on its background work or stands under review; the job keeps its checkout
 #[tokio::test]
-async fn a_launch_is_refused_while_a_turn_is_on_the_model_and_goes_through_while_the_job_checks_rests_or_is_reviewed()
- {
+async fn a_launch_is_refused_while_the_agent_s_job_is_on_the_model_checks_rests_or_is_reviewed() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
@@ -237,41 +231,37 @@ async fn a_launch_is_refused_while_a_turn_is_on_the_model_and_goes_through_while
   assert!(mark(db, &Reading::default()).await.unwrap().is_empty());
   assert_eq!(free_everywhere(db, agent, item_for(82, "second", agent)).await, BUSY);
 
-  // Its turn runs its check in the foreground: the turn's watch names it in a shell command, and the agent is
-  // free.
+  // Its turn runs its check in the foreground: the turn's watch names it in a shell command, and the agent stays
+  // busy.
   let checking = Reading {
     in_command: ["job-71".to_owned()].into(),
     ..Reading::default()
   };
 
   assert_eq!(mark(db, &checking).await.unwrap(), vec![71]);
-  assert_eq!(free_everywhere(db, agent, item_for(82, "second", agent)).await, FREE);
+  assert_eq!(free_everywhere(db, agent, item_for(82, "second", agent)).await, BUSY);
 
-  // The route still shows the job's slot carried.
+  // The route shows the job's slot carried and the agent busy.
   let seats = agency_server::control::role_agents::Standing::of_role(db, "worker").await.unwrap();
   let shown = agency_server::control::role_agents::view(&agents[0], false, &seats);
 
-  assert_eq!((&shown["carries"], &shown["busy"]), (&json!(true), &json!(false)), "{shown}");
+  assert_eq!((&shown["carries"], &shown["busy"]), (&json!(true), &json!(true)), "{shown}");
 
-  // The check answered, and the turn is on the model again.
-  assert_eq!(mark(db, &Reading::default()).await.unwrap(), vec![71]);
-  assert_eq!(free_everywhere(db, agent, item_for(82, "second", agent)).await, BUSY);
-
-  // Its program ends its turn on a long run left in the background: the round's watch names the run parked.
+  // Its program ends its turn on a long run left in the background: the agent stays busy.
   let resting = Reading {
     parked: ["job-71".to_owned()].into(),
     ..Reading::default()
   };
 
-  assert_eq!(mark(db, &resting).await.unwrap(), vec![71]);
-  assert_eq!(free_everywhere(db, agent, item_for(82, "second", agent)).await, FREE);
+  mark(db, &resting).await.unwrap();
+  assert_eq!(free_everywhere(db, agent, item_for(82, "second", agent)).await, BUSY);
 
-  // Its turn ends with its report: under review, the mark goes and the agent stays free.
+  // Its turn ends with its report: under review, the agent stays busy.
   scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 71"#, vec![]).await;
-  assert_eq!(mark(db, &resting).await.unwrap(), vec![71]);
-  assert_eq!(free_everywhere(db, agent, item_for(82, "second", agent)).await, FREE);
+  mark(db, &resting).await.unwrap();
+  assert_eq!(free_everywhere(db, agent, item_for(82, "second", agent)).await, BUSY);
 
-  // The reviewed job still holds its checkout, so the next job goes to another.
+  // The reviewed job still holds its checkout.
   let held = agency_server::queue::holds::held_checkouts(db).await.unwrap();
 
   assert!(held.contains(&"first".to_owned()), "{held:?}");

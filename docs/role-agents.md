@@ -343,59 +343,23 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
 ## When an agent is busy
 
-- **An agent is busy while a turn of one of its jobs goes out on the model, and takes no new job then,**
-  unless that job's item already carries a close that merged its commit (below). That is the whole rule, and
-  one reading of it answers every place that asks: the queue's standing and a seat's ask
-  (`docs/agent-control.md`, 「A free seat asks for the top item of its place」), a job's
-  launch (`docs/repositories.md`, 「An agent an item names」;
-  `docs/worker-slots.md`), each reading the jobs' rows and the slot requests as they stand at that moment.
-  What an agent carries at work is its jobs whose turn is on the model and the slot requests let in on it that
-  no job owns, each counted once, and any run but a job's is at work for as long as its request stands active;
-  with one carried it takes nothing more, and a launch onto it is refused 409 `agent-busy` with a sentence
-  naming the rule, the limit of one and what it carries.
-- **A run that holds no lease makes no agent busy.** Both parts of that reading — the jobs whose turn is on the
-  model and the slot requests let in on the agent — name what a lease binds, so a run started on its role's
-  configuration with no slot stands in neither: it leaves the agent free for a job's launch and for every other
-  such run, and any number of them go out on one agent at once (`docs/api.md`, 「sessions」; `docs/role-slots.md`,
-  「The cap」). It is composed as that seat all the same, on its road, its node and its prompt.
-- **A job's turn is on the model while it starts, and while its program asks the model or waits on work that
-  asks it:** writing, reading, choosing its next call, a subagent it waits on in the foreground, and any tool
-  call open beside a shell command. A question to its supervisor asked through a shell command is a shell
-  command like any other.
-- **A job that waits leaves its agent free,** in one of three states and in no other:
-  - under its supervisor's review: its turn ended with its report and the job stands `reviewing`, until a
-    review move hands it a rework or its next stage and it runs again (`docs/job-review.md`);
-  - resting on its own background work: its program has ended its turn and rests, and its round waits only for
-    the notice of work the turn left running in the background — a long test run, a subagent, a workflow, a
-    wait on a deployment, a shell command the program moved there when the cut came (「A command runs alongside
-    the turn」) — which wakes the program in the same job (`docs/agent-control.md`, 「Words that arrive
-    while a turn is working」). The round's own watch says so as it reads the pane, a live turn's and one a
-    server restart picked up alike, so the job rests from the look the program is found resting with such work
-    still to come until the look it is found working again;
-  - in a shell command: every call its turn has open waits on a shell command the program still holds in the
-    foreground — one that answers within the cut, or one the program is left no way to move — and none waits on
-    a subagent or any other tool. Nothing of the job asks the model until the command answers, however long it
-    runs and whatever line of the testbed's it waits in. The calls are read as the call clock reads them (`docs/agent-control.md`, 「A
-    run's tool calls are held to a clock」): a call whose input names a shell command is one, and a subagent's
-    own calls are not the turn's.
-
-  The second and third are the job standing in the machine's turn.
-- **A job whose code is merged leaves its agent free whatever its turn does:** its item carries a close that
-  merged its commit and waits for its repository's deployment, its record entry standing at `waiting-batch`, and no
-  close of it is testing. What such a job's turns still do, verifying, checking the commit live or reworking
-  after a rejection until its next close starts testing, holds no seat: the agent takes a new job beside it, and
-  the job counts against no role's cap. Its turns on the model still count against its registration's most runs
-  at once, which counts the turns that go out (`docs/own-llm.md`, 「What a registration holds」).
-- **One agent may carry several jobs.** An agent whose every job waits is free: the queue's notice offers it
-  its next awaiting item, one whose checkout is free (`docs/agent-control.md`, 「An item's change is told to its
-  orderer」), and a launch onto it goes through. The new job is a session of its own in its own checkout, on the
-  same agent's road: a job holds its checkout for as long as it stands, waiting or not (`docs/worker-slots.md`).
-  The limit of one gates a new job alone: each job keeps its agent, its seat, its session, its role and its road
-  throughout, and a waiting job whose review hands it more, whose background work wakes it or whose command
-  answers simply goes on, so an agent may work two turns or more at once for a while; it is offered nothing new
-  until every job it carries waits again. A job standing in the machine's turn, or under review, counts against
-  no cap and against no registration's most runs at once (`docs/role-slots.md`, 「The cap」; `docs/own-llm.md`,
-  「What a registration holds」).
+- **An agent carries one job at a time, from its start until it ends:** while its turn is on the model, while it
+  rests on its own background work, while it waits in a shell command or for the machine's turn, and while it
+  stands under review. A launch onto an agent that carries one is refused 409 `agent-busy` with a sentence naming
+  the rule and what it carries, and the item waits for a free agent, so how many jobs run at once is the number
+  of agents switched on.
+- **Two jobs hold no agent:** one whose review is parked, since what it waits for may need the agent, and one
+  whose item carries a close that merged its commit (its record entry at `waiting-batch`, no close of it
+  testing), whose verifying, live checks and rework until its next close starts testing go on beside a new job.
+  Their turns still count against their registration's most runs at once (`docs/own-llm.md`, 「What a
+  registration holds」).
+- **One reading answers every place that asks:** the queue's standing and a seat's ask (`docs/agent-control.md`,
+  「A free seat asks for the top item of its place」), a job's launch (`docs/repositories.md`, 「An agent an item
+  names」; `docs/worker-slots.md`) and the agents' route. It counts those jobs and the slot requests let in on the
+  agent at work that no such job owns, each once; any run but a job's is at work while its request stands active.
+- **A run that holds no lease makes no agent busy.** A run started on its role's configuration with no slot leaves
+  the agent free, and any number of them go out on one agent at once (`docs/api.md`, 「sessions」;
+  `docs/role-slots.md`, 「The cap」).
 - **Which jobs wait is read, never assumed.** A job under review is read by its state. The machine's turn is
   read every few seconds (`policy/machine-turn.toml`): the runs resting on their own background work, as each
   round's watch names them, and the runs whose every open call is a shell command, as the turn's watch reads
@@ -414,10 +378,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   than `command_wait_seconds` (`policy/machine-turn.toml`) is told as the work going on rather than as a wait,
   though all the while it holds the seat its turn holds. What a place standing on another machine runs is out
   of this reading, and such a wait is told as holding no facts rather than as holding no wait.
-- **A seat freed by a job that waits is told with that job.** Free for one more job it is, and no idle agent:
-  wherever the queue tells the seat, the telling names the job of its own that waits, its item and which part of
-  the machine's turn holds it (`docs/agent-control.md`, 「When an agent is idle with a job of its own resting」).
-  A seat may still be offered work and a launch still goes out on it; the telling only says what the seat holds.
+- **A seat whose job waits is told with that job:** wherever the queue tells the seat, the telling names the job,
+  its item and which part of the machine's turn holds it (`docs/agent-control.md`, 「When an agent is idle with a
+  job of its own resting」).
 - **An item carries the record of its closes** (the job service's `docs/api.md`, 「Where its closes stand」): one
   entry per repository its work was closed in, each `repository`, `phase` and `commit`, in the order the change
   goes live, the repository the name its testbed declaration gives and none for a change closed in one repository

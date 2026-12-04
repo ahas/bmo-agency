@@ -1165,9 +1165,14 @@ async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_
 
   nothing_started().await;
 
-  // Under its supervisor's review that job answers for the agent no longer; a run let in on the agent refuses
-  // the launch as well.
-  scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 900"#, vec![]).await;
+  // Its review parked, that job answers for the agent no longer; a run let in on the agent refuses the launch as
+  // well.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "state" = 'reviewing', "review_parked" = true WHERE "id" = 900"#,
+      vec![],
+    )
+    .await;
   scratch
     .run(
       r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "path", "provider",
@@ -1209,9 +1214,9 @@ async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_
   statuses.sort_unstable();
   assert_eq!(statuses, [201, 409], "{} {}", first.1, second.1);
 
-  // The job that went stands in the machine's turn: its agent is free, and the next launch onto it goes
-  // through (docs/role-agents.md, 「When an agent is busy」).
-  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = true"#, vec![]).await;
+  // The job that went has its commit merged: its agent is free, and the next launch onto it goes through
+  // (docs/role-agents.md, 「When an agent is busy」).
+  scratch.run(r#"UPDATE "jobs" SET "close_merged" = true"#, vec![]).await;
   std::fs::create_dir_all(home.path().join("helper-three")).unwrap();
   repository(scratch.db(), "helper-three", &home.path().join("helper-three").to_string_lossy(), &[]).await;
 
@@ -1342,9 +1347,9 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
 
   assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-03")), "{launched}");
 
-  // An agent whose every job stands in the machine's turn is free for the model's next item.
+  // An agent whose every job has its commit merged is free for the model's next item.
   scratch
-    .run(r#"UPDATE "jobs" SET "machine_turn" = true WHERE "item_agent" = 'worker-02'"#, vec![])
+    .run(r#"UPDATE "jobs" SET "close_merged" = true WHERE "item_agent" = 'worker-02'"#, vec![])
     .await;
 
   let fourth = assigned_in(port, token, home.path(), db, 74).await;
@@ -1401,8 +1406,8 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   scratch
     .run(r#"UPDATE "role_agents" SET "label" = 'Night Shift' WHERE "name" = 'worker-02'"#, vec![])
     .await;
-  // Every job so far stands in the machine's turn, so each agent is free for the launches below.
-  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = true"#, vec![]).await;
+  // Every job so far has its commit merged, so each agent is free for the launches below.
+  scratch.run(r#"UPDATE "jobs" SET "close_merged" = true"#, vec![]).await;
   crate::support::rows::settled(db).await;
 
   let sixth = assigned_in(port, token, home.path(), db, 76).await;
@@ -1494,15 +1499,15 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
 
   assert_eq!((free, offered, status), (true, true, 201), "{launched}");
 
-  // Its only job, on another checkout, stands in the machine's turn and counts for none.
-  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = true"#, vec![]).await;
+  // Its only job, on another checkout, has its commit merged and counts for none.
+  scratch.run(r#"UPDATE "jobs" SET "close_merged" = true"#, vec![]).await;
 
   let (free, offered, (status, launched)) = judged(92).await;
 
   assert_eq!((free, offered, status), (true, true, 201), "{launched}");
 
-  // A job at work on another checkout: the agent is at its limit.
-  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = true"#, vec![]).await;
+  // A job at work on another checkout, its turn off the model: the agent is at its limit.
+  scratch.run(r#"UPDATE "jobs" SET "close_merged" = true"#, vec![]).await;
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",

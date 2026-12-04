@@ -1231,7 +1231,7 @@ The owner's words:
   its own list: every line's hook reads the one list.
 - **Then the turn has two ways to go on, and no third.** It does the work that does not hang on the result, or
   it ends and rests on the command's notice, which wakes the same program in the same job or round; a job
-  resting so leaves its agent free for another job (`docs/role-agents.md`, 「When an agent is busy」). Reading a
+  resting so still holds its agent (`docs/role-agents.md`, 「When an agent is busy」). Reading a
   running command's output file again and again, sleeping between looks, and holding a turn open to wait are
   the third ways, and the shell guard refuses a wait built out of sleeps
   (`docs/live-claude-guard.md`, 「The same hook refuses the shell habits that stall a job」).

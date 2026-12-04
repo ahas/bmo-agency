@@ -332,8 +332,8 @@ async fn every_part_of_a_wait_is_told_by_the_take_s_own_rule() {
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-           "item_agent", "run_name", "state", "started_at", "prompt", "notes_through")
-         VALUES (7, 41, 9, 'harness', 10, 'w1', 'coder-a', 'run-7', 'reviewing', 0, 'work', 0)"#,
+           "item_agent", "run_name", "state", "started_at", "prompt", "notes_through", "review_parked")
+         VALUES (7, 41, 9, 'harness', 10, 'w1', 'coder-a', 'run-7', 'reviewing', 0, 'work', 0, true)"#,
       vec![],
     )
     .await;
@@ -1850,13 +1850,13 @@ async fn a_seat_answered_wait_with_its_own_name_asks_for_nothing_until_its_job_e
   // about work its next free checkout could run, not about work w1 could not take while its job is under review.
   repository(db, "w2", "/checkouts/w2", &[]).await;
   supports(db, "w2", 1).await;
-  // The seat's job stands under review in checkout w1: the seat and the checkout answer to two different names,
-  // and the job's item is leased, so no open read ever hands it out.
+  // The seat's job stands under a parked review in checkout w1, so the seat is free to a launch: the seat and the
+  // checkout answer to two different names, and the job's item is leased, so no open read ever hands it out.
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-           "item_agent", "run_name", "state", "started_at", "prompt", "notes_through")
-         VALUES (7, 41, 9, 'harness', 10, 'w1', 'coder-a', 'run-7', 'reviewing', 0, 'work', 0)"#,
+           "item_agent", "run_name", "state", "started_at", "prompt", "notes_through", "review_parked")
+         VALUES (7, 41, 9, 'harness', 10, 'w1', 'coder-a', 'run-7', 'reviewing', 0, 'work', 0, true)"#,
       vec![],
     )
     .await;
@@ -1866,7 +1866,7 @@ async fn a_seat_answered_wait_with_its_own_name_asks_for_nothing_until_its_job_e
             "labels": { "role": "coder" } }),
   );
 
-  // The pass asks: a job under review holds its seat back from taking, never from asking.
+  // The pass asks: a job under a parked review holds its seat back from taking, never from asking.
   minute_pass(db, &vars, &front).await.expect("the pass looked");
   assert_eq!(peers.bodies("POST /questions").len(), 1, "the seat put one question");
   let ask = take::open(db).await.expect("read").into_iter().next().expect("the standing ask");

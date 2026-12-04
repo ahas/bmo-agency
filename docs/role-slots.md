@@ -66,8 +66,8 @@ is and which one a run takes is `docs/role-agents.md`.
 - **A role's cap is the most of its runs that are let in at work at once: the number of its agents that are
   switched on.** A run beyond it waits for a slot and none is refused, and none is let in beyond it. A job
   standing in the machine's turn, under review or with its item's commit merged keeps its seat and counts
-  against no cap (`docs/role-agents.md`, 「When an agent is busy」), so its agent's next job is
-  let in beside it.
+  against no cap; its agent still takes no other job until it ends, unless its review is parked or its commit
+  merged (`docs/role-agents.md`, 「When an agent is busy」).
 - **The cap counts leases.** How many of a role's runs are at work is read off its slot requests let in, so a
   run started with no slot stands outside it, and a role carries more runs than it has agents through those runs
   alone. That is intended: the cap's job is one run per seat of the role, for the work that holds a seat, and a

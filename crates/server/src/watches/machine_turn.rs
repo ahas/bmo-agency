@@ -22,11 +22,12 @@ use crate::places::Ground;
 use crate::queue::orderer::JobService;
 use crate::watches::closes::{self, Close};
 
-/// The condition a slot request answers where it holds its agent's seat at work: no job owns it that stands in
-/// the machine's turn, under review or with its item's commit merged, a job's request being owned by `JOB_OWNER`
-/// and the job's id. Laid into every reading of the requests that tells a busy agent or a role's cap.
+/// The condition a slot request answers where it holds its agent's seat at work: no job owns it whose review is
+/// parked or whose item's commit merged, a job's request being owned by `JOB_OWNER` and the job's id; a job holds
+/// its agent through every other turn and wait (docs/role-agents.md, 「When an agent is busy」). Laid into every
+/// reading of the requests that tells a busy agent or a role's cap.
 pub const AT_WORK: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "in_turn"
-       WHERE ("in_turn"."machine_turn" OR "in_turn"."state" = 'reviewing' OR "in_turn"."close_merged")
+       WHERE ("in_turn"."close_merged" OR ("in_turn"."state" = 'reviewing' AND "in_turn"."review_parked"))
          AND "role_slot_requests"."owner" = 'job-' || "in_turn"."id")"#;
 
 /// The condition a slot request answers where its run's turn is on the model: no job owns it that stands in the

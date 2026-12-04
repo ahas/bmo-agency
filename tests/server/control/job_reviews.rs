@@ -1363,7 +1363,7 @@ fn turn_ask(job: i64, turn: i64, agent: &str) -> Asked<'_> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_under_review_lets_a_waiting_job_in_on_its_agent_and_its_next_stage_runs_on_its_own_seat() {
+async fn a_job_under_review_keeps_its_agent_from_a_waiting_job_and_its_next_stage_runs_on_its_own_seat() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
@@ -1409,15 +1409,12 @@ async fn a_job_under_review_lets_a_waiting_job_in_on_its_agent_and_its_next_stag
 
   let asked_again = dispatch::request(db, &second.token).await.unwrap().unwrap();
 
-  let let_in = dispatch::acquire(&ground, &asked_again).await.unwrap().unwrap();
-
-  assert_eq!(
-    let_in.seat.as_deref(),
-    Some(agent),
-    "the waiting job is let in on the agent of a job under review (docs/role-agents.md, 「When an agent is busy」)"
+  assert!(
+    dispatch::acquire(&ground, &asked_again).await.unwrap().is_none(),
+    "the waiting job is not let in on the agent of a job under review (docs/role-agents.md, 「When an agent is busy」)"
   );
 
-  // The first job's next stage goes out on the seat it holds, asking nothing, beside the second.
+  // The first job's next stage goes out on the seat it holds, asking nothing.
   let next = let_in_seat(work::job_seat(&ground, 31, &turn_ask(31, 2, agent))).await;
 
   assert_eq!(next.token, first.token, "the next stage runs on the seat its first stage held");
@@ -1428,10 +1425,7 @@ async fn a_job_under_review_lets_a_waiting_job_in_on_its_agent_and_its_next_stag
     1,
     "the next stage asks for no slot of its own"
   );
-  assert!(
-    active(&first.token).await && active(&second.token).await,
-    "both jobs hold the agent's seat"
-  );
+  assert!(active(&first.token).await, "the first job holds the agent's seat");
 }
 
 // The order a check is told in names the language the run writes its results for a person in, read off the road

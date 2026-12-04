@@ -194,7 +194,7 @@ says, and every subagent a job's program opens and every line the owner types in
 - **Then there are two ways to go on, and no third.** With work of this job that does not hang on the result,
   do it in the same turn, whatever the role: the next part of the change, the documents, the lessons, the
   report's draft, the next step's reading. With nothing of this job left to do, end the turn and rest on the
-  notice: the job waits, the agent shows free, and the queue lets another job in on it meanwhile. Never a third
+  notice: the job waits, still holding its agent. Never a third
   way — no reading its output file over and over, no loop of sleeps, no turn held open waiting.
 - **Nothing that depends on a moved command starts before its notice has been read:** no commit while its tests
   run, no close while the push does. Its result is read once it has ended: a failure is fixed and the command

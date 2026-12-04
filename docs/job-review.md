@@ -32,8 +32,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   written onto the item's review, and the job waits on its orderer's move. No turn runs, and the job keeps its
   agent's seat: the agent answers for the job until it ends, so no other job is let in on it meanwhile, however
   long that job has waited for the agent (`docs/role-agents.md`, 「Which agent a run takes」). A job under review
-  runs no turn, so it holds no seat of its agent: it leaves its agent free for another job beside it, still
-  keeping its seat, as a job whose handed-over commit is not yet live or whose close still waits in its turn does
+  runs no turn, yet holds its agent until it ends, unless its review is parked or its commit merged
   (`docs/role-agents.md`, 「When an agent is busy」). The seat is the
   job's slot lease, bound to none of its turns, so the end of the turn that reported does not give it back,
   and neither does a restart of agency while the job stands under review (`docs/role-slots.md`, 「The line」).

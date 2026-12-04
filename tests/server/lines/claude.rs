@@ -210,7 +210,10 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
     env["CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS"], "120000",
     "the shell cut every line carries"
   );
-  assert_eq!(env["ENABLE_TOOL_SEARCH"], "false", "every tool loaded up front, none fetched by a search");
+  assert_eq!(
+    env["ENABLE_TOOL_SEARCH"], "false",
+    "every tool loaded up front, none fetched by a search"
+  );
   assert!(!env.contains_key("CLAUDECODE"));
   assert!(!env.contains_key("HOME"));
   assert!(!env.contains_key("BMO_TASK_LOCKED"));
