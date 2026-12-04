@@ -1867,6 +1867,16 @@ async fn a_resting_command_that_writes_nothing_is_asked_about_within_the_window_
 async fn a_resting_command_with_no_moment_of_its_own_is_counted_from_when_the_clock_first_sees_it() {
   let dir = tempfile::tempdir().unwrap();
   let program = with_tasks(dir.path(), &[("bnone", "while :; do sleep 0.2; done")]);
+
+  // The one look reads the command only once its shell stands on its output file.
+  for _ in 0..100 {
+    if !task_processes(program.pid, &["bnone".to_owned()]).is_empty() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+
   let now = agency_server::now_ms();
   let calls = [rested("bnone", "bmo job close --then x", 0)];
   let mut resting = resting(60_000, i64::MAX / 4);
