@@ -3361,10 +3361,11 @@ impl HerdrSessions {
     }
   }
 
-  // A room's and a supervisor's words with the room files they name laid on the node the supervisor stands on
-  // (docs/account-isolation.md, 「A room's files on the node」); any other session's words go as they are.
+  // A room's and a supervisor's words with the room files they name laid on the node the supervisor stands on,
+  // a room with a program of its own standing there too (docs/account-isolation.md, 「A room's files on the
+  // node」); any other session's words go as they are.
   async fn files_laid(&self, agent: &str, scope: &Scope, words: &str, files: &[String]) -> String {
-    if files.is_empty() || !matches!(scope, Scope::Room(_) | Scope::Agent) {
+    if files.is_empty() || !matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::Agent) {
       return words.to_owned();
     }
 
