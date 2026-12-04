@@ -1248,11 +1248,12 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
   );
 }
 
-// A job whose first turn is refused on the road its item names, a road another agent of the role holds, moves onto
-// its own agent's first road that answers, never past it: the agent's own roads are searched from the first where
-// the job stands on none of them, each told by its login (docs/role-agents.md, 「An agent's roads」).
+// A job whose item names a model another agent of the role holds first, on a login resting at its limit, goes out
+// on its own agent's road for that model from its first turn, with no line of moving and no handoff: the item's model
+// is read off the role's first agent by name, whose login need not be the job's own agent's (docs/role-agents.md,
+// 「An agent's roads」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_refused_on_another_agent_s_road_moves_onto_its_own_agent_s_first_road() {
+async fn a_job_goes_out_first_on_its_own_agent_s_road_for_its_item_s_model() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = two_logins(&scratch, home.path()).await;
@@ -1296,11 +1297,15 @@ async fn a_job_refused_on_another_agent_s_road_moves_onto_its_own_agent_s_first_
   };
   carry_job(&ground, &job(), &mut carrier).await.unwrap().expect("an end");
 
+  let (taken, _, prompt) = &carrier.turns[0];
+
   assert_eq!(
-    carrier.turns[0].0.account.as_deref(),
+    taken.account.as_deref(),
     Some("second"),
-    "the job goes on on its own agent's first road, which answers"
+    "the job goes out on its own agent's road, which answers"
   );
+  assert!(!prompt.contains("fallback road"), "no line of moving: {prompt}");
+  assert!(!prompt.contains("## The last session's handoff"), "no handoff: {prompt}");
 }
 
 // A job that moved onto its agent's fallback road stands on it to its end: where the road it left is the same

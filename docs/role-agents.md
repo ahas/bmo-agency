@@ -145,6 +145,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   agent's first road before any agent's second, and so on down the lists, so a later road is taken only where no
   agent of the role can take the run on an earlier one. A supervisor holds a list the same way
   (`docs/supervisors.md`).
+- **A job whose item names a model goes out first on its own agent's road for that model,** its login with it,
+  where its agent holds one: the role's road for that model is read off its first agent by name, whose login need
+  not be the job's own agent's.
 - **A job that went out on a road stays on it to its end,** turn after turn and through its review; the agent's
   next run asks its list from the top again. A job whose road can no longer answer for a clear reason when its
   next turn is due moves to the next road of the list that answers, on the same agent, seat, checkout and item,

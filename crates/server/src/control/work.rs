@@ -2247,7 +2247,10 @@ pub async fn carry_job<C: Carrier>(
   // The fallback road of the job's agent the job moved onto, where it did, in this turn or an earlier one: it stays
   // there to its end, so a turn of a job that moved goes out on that road again without asking the road it left
   // (docs/role-agents.md, 「An agent's roads」).
-  let mut on_fallback: Option<crate::order::Entry> = standing_road(ground, job.id).await;
+  let mut on_fallback: Option<crate::order::Entry> = match standing_road(ground, job.id).await {
+    Some(standing) => Some(standing),
+    None => own_road_on(ground, job.id, item).await,
+  };
   // Why the job moved onto its fallback, kept for the road the next turn goes out on.
   let mut fell_back_why: Option<String> = None;
   let mut left: Vec<Closed> = vec![];
@@ -2769,6 +2772,22 @@ async fn fallback_written(ground: &Ground, job: i64, fallback: &crate::order::En
     ],
   )
   .await;
+}
+
+/// The first road of the job's own agent on the model its item names, its login with it: the road a job that stands
+/// on none goes out on first. The item's model alone is read off the first agent of the role by name, whose login
+/// need not be the job's own agent's, so a job asked on it would move onto its own road on its first turn and open
+/// that turn on a handoff (docs/role-agents.md, 「An agent's roads」). None where the item names no model or the
+/// agent holds no road on it.
+async fn own_road_on(ground: &Ground, job: i64, item: Option<&Pin>) -> Option<crate::order::Entry> {
+  let item = item?;
+  let name = item_agent_of_job(ground, job).await?;
+  let agent = crate::role_agents::named(&ground.db, &name).await.ok().flatten()?;
+
+  agent
+    .roads()
+    .into_iter()
+    .find(|road| road.provider == item.provider && road.model == item.model)
 }
 
 /// The road of its agent the job moved onto in an earlier turn, its account with it, as its row keeps it; none
