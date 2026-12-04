@@ -42,6 +42,8 @@ pub struct QueueIdle {
   pub take_seconds: u64,
   /// How long an open ask stands before the supervisor is told of it again, in seconds.
   pub ask_again_seconds: i64,
+  /// How long a seat's last `wait` stands for its run of asks before its next ask carries no answer, in seconds.
+  pub run_answer_seconds: i64,
   /// What the supervisor is told of an ask: `{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`, `{item}`,
   /// `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{running}`, `{work_order}`, `{limit}`,
   /// `{waiting}`, `{road}`, the road the seat's run would go out on now as `ask_road_open` or `ask_road_closed` gives

@@ -1177,6 +1177,11 @@ async fn carried_answer(
     return Ok(None);
   }
 
+  // An answer the run has carried past its span stands no longer: the seat's next ask is a fresh question.
+  if crate::now_ms() - answered.unwrap_or_default() > QUEUE_IDLE.run_answer_seconds.saturating_mul(1000) {
+    return Ok(None);
+  }
+
   // A job of the seat that went out after the answer — taken by hand or on a `start` — ends the run.
   if one(
     db,

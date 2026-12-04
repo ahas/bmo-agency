@@ -3842,7 +3842,10 @@ them run a browser, and whose a place is.
   job of its own, and each ask it puts is told with the `wait` answer the orderer gave the ask before it — the item
   waited and the reason it gave — which holds for the whole run, so the orderer reads one continuing stretch of work
   down the queue rather than a fresh question out of nowhere per item. A `start` that put a job on the seat, or a job
-  of it started by hand, ends the run, and an ask taken back with no answer carries nothing onward.
+  of it started by hand, ends the run, and an ask taken back with no answer carries nothing onward. So does time: an
+  answer older than `run_answer_seconds` (`policy/queue-idle.toml`, thirty minutes) is carried no further, and the
+  seat's next ask is a fresh question, since a wait given for what stood then — a login at its limit, a job running
+  — is not read as standing for ever by a run that puts no job on the seat.
 - **An unanswered ask is told again on its own span, and taken back when its item moved.** Where the supervisor has
   not answered, the job service's question wait returns the question to the same supervisor and tells
   `question.due`; the notice is put again only past `ask_again_seconds` (`policy/queue-idle.toml`, ten minutes), in

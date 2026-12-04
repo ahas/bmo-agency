@@ -1107,6 +1107,62 @@ async fn a_seats_asks_stand_in_one_notice_under_the_answer_already_given() {
   );
 }
 
+// A seat's run of asks carries the `wait` its last ask got for a span alone (docs/agent-control.md, 「A seat's run of
+// asks stands under the answer already given it」): past `run_answer_seconds` its next ask is a fresh question, so a
+// wait given for what stood then is not read as standing for ever by a run that puts no job on the seat.
+#[tokio::test]
+async fn a_seat_s_wait_older_than_its_span_is_carried_no_further() {
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let service = JobService::of(&vars).expect("the deployment's caller");
+  let house = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, house.path());
+
+  seat_row(&scratch, "coder-a", true).await;
+
+  for id in [40, 41] {
+    peers.set(
+      id,
+      json!({ "id": id, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1", "roomId": 5 }),
+    );
+  }
+
+  let seat = seat("coder-a", Some(GLOBAL_PLACE));
+
+  take::pass(db, &vars, &front, &standing(vec![item(40, GLOBAL_PLACE)], vec![seat.clone()]), now_ms())
+    .await
+    .expect("the take looked");
+
+  let first = take::open(db).await.expect("the asks").remove(0);
+
+  take::answered(db, &vars, &front, &service, first.question, WAIT, Some("the login is at its limit"))
+    .await
+    .expect("the answer was read");
+  // The answer was given longer ago than the run carries one.
+  scratch
+    .run(
+      r#"UPDATE "queue_asks" SET "answered_at" = "answered_at" - $1 WHERE "id" = $2"#,
+      vec![
+        ((policy::queue_idle::QUEUE_IDLE.run_answer_seconds + 60) * 1000).into(),
+        first.id.into(),
+      ],
+    )
+    .await;
+  take::pass(db, &vars, &front, &standing(vec![item(41, GLOBAL_PLACE)], vec![seat]), now_ms())
+    .await
+    .expect("the seat asked again");
+
+  let said = said_of(&peers, "queue-ask:coder-a");
+
+  assert!(said.contains("item #41"), "{said}");
+  assert!(
+    !said.contains("stands for this run"),
+    "an answer past its span is carried no further: {said}"
+  );
+}
+
 // A job of the seat that went out after the answer ends its run: the next ask says nothing of an answer the seat's
 // own work has gone past (docs/agent-control.md, 「A seat's run of asks stands under the answer already given it」).
 #[tokio::test]

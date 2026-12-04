@@ -43,6 +43,10 @@ room_order = "Item #{item} ({title}) has waited {minutes} minutes and nothing ca
 # asks with no answer of the orderer's standing behind it).
 take_seconds = 10
 ask_again_seconds = 600
+# How long the `wait` a seat's ask got stands for the seat's run of asks, in seconds, before the seat's next ask is a
+# fresh question with no answer carried (docs/agent-control.md, 「A seat's run of asks stands under the answer already
+# given it」).
+run_answer_seconds = 1800
 ask_order = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and asks for item #{item}.
 Item: {title}. Priority {priority}, position {position}. Asked by: {orderer}. Repository: {repository}. Its work order: {work_order}.
 Already running of that repository: {running}. Its engine: {limit}.{road} The item already waits for: {waiting}.
