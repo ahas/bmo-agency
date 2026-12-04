@@ -1421,6 +1421,12 @@ impl AgencyClient {
     Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "sleep"])).await
   }
 
+  /// `GET /supervisors/{supervisorName}/typed-turn`: The turn a person typed into a supervisor's program that
+  /// it is on now.
+  pub async fn get_supervisor_typed_turn(&self, supervisor_name: &str) -> Answer<SupervisorTypedTurn> {
+    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "typed-turn"])).await
+  }
+
   /// `PUT /supervisors/{supervisorName}/sleep`: Set whether a supervisor sleeps and its own hour.
   pub async fn set_supervisor_sleep(
     &self,

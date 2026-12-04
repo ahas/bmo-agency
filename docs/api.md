@@ -289,6 +289,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 | PATCH | `/supervisors/{supervisorName}/settings` | Change a supervisor's reference switch, persona, generation settings, registration or thinking. |
 | GET | `/supervisors/{supervisorName}/sleep` | Whether a supervisor sleeps, at what hour, and its record. |
 | PUT | `/supervisors/{supervisorName}/sleep` | Set whether a supervisor sleeps and its own hour. |
+| GET | `/supervisors/{supervisorName}/typed-turn` | The turn a person typed into a supervisor's program that it is on now. |
 | POST | `/supervisors/{supervisorName}/resets` | Start a supervisor afresh in the ranges named; `dryRun` counts it first. |
 | PATCH | `/supervisors/{supervisorName}` | Change a supervisor's label, call names, road, warming, threshold, gates, sampling or voice, or take its seeded mark off. |
 | DELETE | `/supervisors/{supervisorName}` | End a supervisor's registration; `forgetBrain` lets its brain go with it. |
@@ -446,6 +447,12 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   tried, or null); a supervisor whose setting was never written answers `on` true and `hour` null. The setting
   takes `on`, required, and `hour`, a whole hour from 0 to 23 or null, each refused 400 otherwise, and answers the
   reading as it then stands. A supervisor the store does not hold is answered 404.
+- **`GET /supervisors/{supervisorName}/typed-turn`** answers `turn`: the turn a person typed into the
+  supervisor's program while the program is still on it (`docs/agent-control.md`, 「A person's typed turn, read」),
+  or null. A turn is `startedAt` and `typedBy`, the account that alone reaches the pane: the administrator's
+  account for a program on this machine, null on a node or where the store names no administrator. It is read
+  afresh on every call and states facts only; whether they open anything is the caller's. A supervisor the store
+  does not hold is answered 404.
 - **`POST /supervisors/{supervisorName}/resets`** starts a supervisor afresh (`docs/supervisors.md`,
   「Starting it afresh」): `conversation` and `person`, the ranges, at least one switched on; `alone` and
   `shared`, the rooms the caller says it answers alone and those it shares with other supervisors, each a list

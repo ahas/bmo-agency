@@ -436,3 +436,42 @@ fn a_stop_ends_what_the_last_stop_named_running_and_nothing_since_ended() {
   write_stopped(dir.path(), &["b1".to_owned()], 11).unwrap();
   assert_eq!(ids(last_stop_tasks(dir.path())), ["a60"]);
 }
+
+#[test]
+fn a_typed_turn_is_read_only_while_a_typed_line_opened_it_and_it_has_not_ended() {
+  let submit = |prompt: &str| serde_json::json!({ "prompt": prompt, "session_id": "s" });
+  let dir = place();
+
+  // A line typed while no run of the bot's stands opens a person's turn the read answers until it ends.
+  record_call(dir.path(), "submit", &submit("read my mail"), 10, false, None).unwrap();
+  assert_eq!(typed_turn(dir.path()), Some(10));
+  record_call(dir.path(), "stop", &Value::Null, 11, false, None).unwrap();
+  assert_eq!(typed_turn(dir.path()), None);
+
+  // A slash command and a background task's notice open a person's turn in the record, but no typed one.
+  record_call(dir.path(), "submit", &submit("/compact"), 20, false, None).unwrap();
+  assert_eq!(read_run(dir.path()).map(|run| run.person), Some(true));
+  assert_eq!(typed_turn(dir.path()), None);
+  record_call(dir.path(), "stop", &Value::Null, 21, false, None).unwrap();
+  record_call(dir.path(), "submit", &submit("<task-notification> done"), 30, false, None).unwrap();
+  assert_eq!(typed_turn(dir.path()), None);
+  record_call(dir.path(), "stop", &Value::Null, 31, false, None).unwrap();
+
+  // The bot's turn, and a word of the bot's that lands after its turn ended, are never a person's.
+  begin_run(dir.path(), "chat-1", "a round", 40, BTreeMap::new()).unwrap();
+  record_call(dir.path(), "submit", &submit("the round"), 41, false, None).unwrap();
+  assert_eq!(typed_turn(dir.path()), None);
+  record_call(dir.path(), "stop", &Value::Null, 42, false, None).unwrap();
+  hand_run(dir.path(), true);
+  record_call(dir.path(), "submit", &submit("a pushed word"), 43, false, None).unwrap();
+  assert_eq!(typed_turn(dir.path()), None);
+  record_call(dir.path(), "stop", &Value::Null, 44, false, None).unwrap();
+
+  // A turn whose run names it a person's but whose opening submit the record does not hold is no typed one.
+  std::fs::write(
+    run_file(dir.path()),
+    r#"{"name":null,"title":null,"person":true,"startedAt":50,"endedAt":null}"#,
+  )
+  .unwrap();
+  assert_eq!(typed_turn(dir.path()), None);
+}

@@ -71,6 +71,7 @@ pub mod supervisor_reset;
 mod supervisor_routes;
 pub mod supervisor_settings;
 pub mod supervisor_sleep;
+pub mod supervisor_typed_turn;
 pub mod supply_test;
 pub(crate) mod support_growth;
 pub mod translation_runs;

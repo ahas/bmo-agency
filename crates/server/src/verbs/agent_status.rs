@@ -30,6 +30,7 @@ use crate::command_reading::job_guard::{
 };
 use crate::command_reading::records::claude_launch;
 use crate::command_reading::{hook_input, hook_refusal};
+pub use crate::door::place_run::typed_submission;
 use crate::door::place_run::{
   OpenHold, STOP_HOLDS, TASK_HOLDS, ends_turn, notice_submitted, open_hold, person_submits, read_hooks,
   read_run, record_call, record_notice, status_line, stop_hold, write_launches,
@@ -203,22 +204,6 @@ fn wording_hold(place: &Path, payload: &Value, code_tree: &Path) -> Option<Strin
   }
 
   Some(said.join(" "))
-}
-
-/// The line a submit hook hands over, or none for one left as it is: an empty line, a slash command, which
-/// is the program's own, and a submit naming no session.
-pub fn typed_submission(payload: &Value) -> Option<(String, String)> {
-  let prompt = payload.get("prompt").and_then(Value::as_str)?;
-  let session = payload
-    .get("session_id")
-    .and_then(Value::as_str)
-    .filter(|session| !session.is_empty())?;
-
-  if prompt.trim().is_empty() || prompt.trim_start().starts_with('/') {
-    return None;
-  }
-
-  Some((prompt.to_owned(), session.to_owned()))
 }
 
 fn missing(why: &str) -> String {

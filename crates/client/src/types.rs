@@ -3990,6 +3990,22 @@ pub struct SupervisorSleep {
   pub tried_at: Option<i64>,
 }
 
+/// The turn a person typed into a supervisor's program that the program is on now, or none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SupervisorTypedTurn {
+  pub turn: Option<TypedTurn>,
+}
+
+/// A person's typed turn: when it began, and the account that alone reaches the pane it was typed into, or
+/// null where no one account does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TypedTurn {
+  pub started_at: i64,
+  pub typed_by: Option<i64>,
+}
+
 /// The body that sets a supervisor's sleep: whether it sleeps, and its own hour from 0 to 23, or null for the
 /// policy's.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -885,6 +885,16 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     wait ends on what the pane shows as well as on the place's record.
   - A person typing into a turn the bot put in is a word into that turn, and the program takes it as
     it takes a pushed word; the round or job turn that is working reads the answer as it stands.
+- **A person's typed turn, read.** `GET /supervisors/{supervisorName}/typed-turn` (`docs/api.md`,
+  「supervisors」) answers the person's turn a supervisor's program is on now, read afresh on every call:
+  - the place names a person's turn with no end, and the submit that opened it hands over a typed line: not a
+    slash command, a background task's notice, nor a word of the bot's taken after its turn ended;
+  - the program the place recorded is alive and still the one recorded;
+  - one look at its pane reads it working or waiting on a question.
+
+  A turn ended, interrupted, whose program ended, or whose pane rests, is gone, or does not answer, is none, so
+  nothing the read answers outlasts the turn. Beside the turn it names the account that alone reaches the pane:
+  the administrator's on this machine, where the program runs as the owner's user; none on a node.
 - **Where a session starts and ends** is drawn by the program itself: a program's opening screen,
   `/clear`'s empty screen, `/compact`'s compacted marker. A session the fresh-start path replaces
   is opened under a new name the round chose, which is a new command, so the program is started

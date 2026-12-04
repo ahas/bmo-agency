@@ -2013,6 +2013,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/typed-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The turn a person typed into a supervisor's program that it is on now. */
+        get: operations["getSupervisorTypedTurn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supervisors/{supervisorName}/resets": {
         parameters: {
             query?: never;
@@ -6639,6 +6656,20 @@ export interface components {
             sleptOn: string | null;
             /** Format: int64 */
             triedAt: number | null;
+        };
+        /** @description The turn a person typed into a supervisor's program that the program is on now, or none. */
+        SupervisorTypedTurn: {
+            turn: components["schemas"]["TypedTurn"] | null;
+        };
+        /**
+         * @description A person's typed turn: when it began, and the account that alone reaches the pane it was typed into, or
+         *     null where no one account does.
+         */
+        TypedTurn: {
+            /** Format: int64 */
+            startedAt: number;
+            /** Format: int64 */
+            typedBy: number | null;
         };
         /**
          * @description The body that sets a supervisor's sleep: whether it sleeps, and its own hour from 0 to 23, or null for the
@@ -14094,6 +14125,30 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getSupervisorTypedTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupervisorTypedTurn"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };

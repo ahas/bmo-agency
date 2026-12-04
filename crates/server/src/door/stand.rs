@@ -374,6 +374,23 @@ where
   }
 }
 
+/// When the turn a person typed into the place's program began, while the program is still on it
+/// (docs/agent-control.md, 「A person's typed turn, read」): the record holds that turn open, the program the
+/// place recorded is alive and still the one recorded, and one look at its pane reads it working or waiting
+/// on a question. A pane that reads anything else, is gone or does not answer, a program that ended, and a
+/// turn whose end was never recorded once its program rests, all answer none, so nothing outlasts the turn.
+pub async fn typed_turn_working(place: &Place, home: &Home) -> Option<i64> {
+  let started_at = super::place_run::typed_turn(&place.path)?;
+  let pane = place.program_alive()?.pane_id?;
+  let once = GoneConfirm {
+    looks: 1,
+    gap: Duration::ZERO,
+  };
+  let now = status_of(&home.herdr, &pane, once).await;
+
+  (now.is("working") || now.is("blocked")).then_some(started_at)
+}
+
 /// A person's turn working in the place's program, waited out: while the place names a person's turn
 /// still open and the pane reads working or waiting on a question, a turn of the bot's neither stands,
 /// replaces nor resets the program nor puts words in. A person's turn cut short by an Escape never has

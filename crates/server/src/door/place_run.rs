@@ -458,6 +458,37 @@ pub fn person_submits(place: &Path) -> bool {
   }
 }
 
+/// The line a submit hook hands over, or none for one left as it is: an empty line, a slash command, which
+/// is the program's own, and a submit naming no session.
+pub fn typed_submission(payload: &Value) -> Option<(String, String)> {
+  let prompt = payload.get("prompt").and_then(Value::as_str)?;
+  let session = payload
+    .get("session_id")
+    .and_then(Value::as_str)
+    .filter(|session| !session.is_empty())?;
+
+  if prompt.trim().is_empty() || prompt.trim_start().starts_with('/') {
+    return None;
+  }
+
+  Some((prompt.to_owned(), session.to_owned()))
+}
+
+/// When the person's turn the place's record holds open began, where that turn opened on a line a person
+/// typed (docs/agent-control.md, 「A person's typed turn, read」): the place names a person's turn with no end,
+/// and the submit that opened it is a line the submit hook hands over, never a slash command nor a background
+/// task's notice. A turn the bot put in, a word of the bot's taken after its turn ended and a person's turn
+/// already ended answer none. The record alone says nothing of the program still working on it.
+pub fn typed_turn(place: &Path) -> Option<i64> {
+  let run = read_run(place).filter(|run| run.person && run.ended_at.is_none())?;
+
+  read_hooks(place, run.started_at)
+    .into_iter()
+    .find(|hook| hook.kind == "submit" && hook.at == run.started_at)
+    .filter(|hook| typed_submission(&hook.payload).is_some() && !notice_submitted(&hook.payload))
+    .map(|_| run.started_at)
+}
+
 /// One call of the program's, as its hook or status-line command receives it, kept whole beside the moment
 /// it arrived. A prompt submitted while no run of the bot's is going, and no word of the bot's is still to
 /// arrive, is a person's turn; a submit the bot marked for opens its run again where a turn's end had
