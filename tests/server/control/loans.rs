@@ -402,7 +402,7 @@ async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_chec
   // The jobs run from here on: one standing as the server starts, with no run behind it, is reaped.
   job(&scratch, 3, 41, "running", None).await;
 
-  let support = on_branch(&scratch, "other", &other, "work/41").await;
+  on_branch(&scratch, "other", &other, "work/41").await;
 
   holding(&scratch, 4, "other-w2").await;
 
