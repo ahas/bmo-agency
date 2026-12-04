@@ -520,19 +520,23 @@ async fn open_work(ground: &Ground, id: i64, standing: &Standing, named: Option<
   found
 }
 
-// A line for each checkout that holds files no commit took, naming them. A git reading that cannot be made says
-// nothing of its own.
+// A line for each checkout that holds files no commit took, naming them. A checkout that stands but cannot be read
+// is named too, with why, so work it may hold never ends a job unseen; one that does not stand says nothing.
 async fn uncommitted(held: &[(String, std::path::PathBuf)]) -> Vec<String> {
   let mut found = Vec::new();
 
   for (repository, checkout) in held {
-    if let Ok(files) = open_files(checkout).await
-      && !files.is_empty()
-    {
-      found.push(fill_marks(
+    match open_files(checkout).await {
+      Ok(files) if !files.is_empty() => found.push(fill_marks(
         &JOB_REVIEW.run_on_uncommitted,
         &[("checkout", repository), ("files", &files.join(", "))],
-      ));
+      )),
+      Ok(_) => {}
+      Err(why) if checkout.is_dir() => {
+        eprintln!("{repository}: its files outside a commit were not read: {why}");
+        found.push(fill_marks(&JOB_REVIEW.run_on_unreadable, &[("checkout", repository), ("why", &why)]));
+      }
+      Err(_) => {}
     }
   }
 

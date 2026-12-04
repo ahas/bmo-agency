@@ -125,7 +125,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   they end, and an examined report is told to its examiner with the files its checkouts hold outside any commit.
   A pass that would carry the work past its last stage — to the close or to the job's end — over such files sends
   the work back instead, as agency's own rejection under the review's actor, counted as any sending back and
-  naming the files; no pass is entered. Whoever passes it, the orderer, agency's own review or the pass over a
+  naming the files; no pass is entered. A checkout that stands but cannot be read for its files is sent back the
+  same way, naming why, so a failed reading never lets the work end unseen. Whoever passes it, the orderer, agency's own review or the pass over a
   check the policy holds not, a job never ends with its work outside a commit, and the close's turn is handed only
   for commits that already stand, never to commit for the work.
 - **The permission names what was examined,** and the close compares the checkout's head with it before it

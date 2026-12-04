@@ -1902,6 +1902,87 @@ async fn a_pass_over_files_no_commit_took_sends_the_work_back_naming_them() {
   assert_eq!(entries[1]["labels"]["uncommitted"], "files");
 }
 
+// A job on a support checkout — one named `<repository>-w<n>`, standing beside the repository's own — is held to the
+// same: its pass over files no commit took sends the work back rather than ending the job.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_over_files_a_support_checkout_left_open_sends_the_work_back() {
+  use crate::support::git::{at, git};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "support-reviewing-agent";
+
+  peers.lock().unwrap().items.insert(108, item(108, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-s-w3", 68, 108, &[]).await;
+  scratch.run(r#"DELETE FROM "repositories" WHERE "name" = 'worker-s-w3'"#, vec![]).await;
+
+  let base = at(&home.path().join("worker-s"));
+  let support = at(&home.path().join("worker-s-w3"));
+
+  for path in [&base, &support] {
+    git(&["init", "-q", "-b", "main", path]);
+    git(&["-C", path, "commit", "-q", "--allow-empty", "-m", "start"]);
+  }
+  std::fs::write(home.path().join("worker-s-w3").join("its guard note.txt"), "left out\n").unwrap();
+  repository(scratch.db(), "worker-s", &base, &[]).await;
+  agency_server::job_review::reported(&ground, 68, "The guard is mended.", None, true).await;
+
+  carrying(agent, "run-s1");
+
+  let (status, member) = review(port, agent, 68, "pass", Some("Every promise is kept.")).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(member["state"], "reviewing", "the job does not end: {member}");
+
+  let turn = owed_turn(&scratch, 68).await;
+
+  assert_eq!(turn[0], "work", "{turn}");
+  assert!(turn[1].as_str().unwrap_or_default().contains("its guard note.txt"), "{turn}");
+
+  until_state(port, 68, "stopped").await;
+  turn_marks::ended(agent, "run-s1");
+  let _ = support;
+}
+
+// A checkout that stands but cannot be read for its open files sends the work back too, naming why: a reading that
+// failed never lets a job end over work it may still hold.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_over_a_checkout_that_cannot_be_read_sends_the_work_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "unreadable-reviewing-agent";
+  let unread = home.path().join("worker-u");
+
+  std::fs::create_dir_all(&unread).unwrap();
+  peers.lock().unwrap().items.insert(109, item(109, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-u", 69, 109, &[]).await;
+  scratch
+    .run(
+      r#"UPDATE "repositories" SET "path" = $1 WHERE "name" = 'worker-u'"#,
+      vec![unread.to_string_lossy().into_owned().into()],
+    )
+    .await;
+  agency_server::job_review::reported(&ground, 69, "The guard is mended.", None, true).await;
+
+  carrying(agent, "run-u1");
+
+  let (status, member) = review(port, agent, 69, "pass", Some("Every promise is kept.")).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(member["state"], "reviewing", "the job does not end: {member}");
+
+  let turn = owed_turn(&scratch, 69).await;
+
+  assert!(turn[1].as_str().unwrap_or_default().contains("could not be read"), "{turn}");
+
+  until_state(port, 69, "stopped").await;
+  turn_marks::ended(agent, "run-u1");
+}
+
 // Agency's own review goes the same road: an answer ending on the done mark over files no commit took sends the
 // work back rather than ending the job.
 #[tokio::test(flavor = "multi_thread")]

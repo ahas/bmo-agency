@@ -70,6 +70,8 @@ pub struct JobReview {
   pub run_on_unmarked: String,
   /// A checkout holds files no commit took: `{checkout}` and `{files}`.
   pub run_on_uncommitted: String,
+  /// A checkout that stands could not be read for files no commit took: `{checkout}` and `{why}`.
+  pub run_on_unreadable: String,
   /// A checkout holds a commit outside the repository the step changes: `{checkout}`, `{repository}`, `{commit}`.
   pub run_on_foreign: String,
   /// The stage's task, or its plan, could not be read.

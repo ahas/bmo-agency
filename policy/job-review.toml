@@ -63,6 +63,7 @@ run_on_ask = "\n\nThis step is not examined: no supervisor reads its report befo
 run_on_heading = "\n\n## What was found\n\n"
 run_on_unmarked = "- Its turn ended with nothing of `<<RUN ON>>` on its last line, so the step is not taken as done whole."
 run_on_uncommitted = "- {checkout} holds files no commit took: {files}"
+run_on_unreadable = "- {checkout} could not be read for files no commit took ({why}): commit what it holds, or say that it holds nothing."
 run_on_foreign = "- {checkout} holds a commit outside the repository this step changes ({repository}): {commit}"
 run_on_unread = "- The step's task could not be read, so what it changes and whether its work is examined is not known."
 run_on_finished = "- The item's work order has finished, so no stage stands behind this one to hand over."
