@@ -519,22 +519,35 @@ pub fn deploy_failed(
   })
 }
 
-/// A deployment that started or went live (docs/agent-control.md, 「A deployment's start and its end are told」), for
-/// the orderer of the waiting `items` it carries, none for the owner's private room: an order under the sort `job` of
-/// its own kind for the run's unit, an event for each item it carries, or one of its kind where it carries none.
-/// `flushed` says the deploy queue's flush started it.
+/// How a deployment told by `deploy_moved` stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moved<'a> {
+  /// It was first seen running.
+  Started,
+  /// It put its commit live.
+  Live,
+  /// It laid nothing down, since the commit live, named here, already contains its own.
+  Unchanged(&'a str),
+}
+
+/// A deployment that started, went live or laid nothing down (docs/agent-control.md, 「A deployment's start and its
+/// end are told」), for the orderer of the waiting `items` it carries, none for the owner's private room: an order
+/// under the sort `job` of its own kind for the run's unit, an event for each item it carries, or one of its kind
+/// where it carries none. One that laid nothing down is told under the event of one that went live, its commit
+/// being served, in words of its own. `flushed` says the deploy queue's flush started it.
 pub fn deploy_moved(
   repository: &str,
   commit: &str,
   unit: &str,
   flushed: bool,
-  live: bool,
+  moved: Moved<'_>,
   items: &[Value],
   orderer: &Orderer,
 ) -> Value {
-  let (event, words) = match live {
-    true => ("deploy-live", &JOB_NOTICES.deploy_live_order),
-    false => ("deploy-started", &JOB_NOTICES.deploy_started_order),
+  let (event, words) = match moved {
+    Moved::Live => ("deploy-live", &JOB_NOTICES.deploy_live_order),
+    Moved::Unchanged(_) => ("deploy-live", &JOB_NOTICES.deploy_unchanged_order),
+    Moved::Started => ("deploy-started", &JOB_NOTICES.deploy_started_order),
   };
   let listed = match items.is_empty() {
     true => JOB_NOTICES.deploy_failed_no_items.clone(),
@@ -550,12 +563,17 @@ pub fn deploy_moved(
       .join("; "),
   };
   let commit = commit.get(..12).unwrap_or(commit);
+  let live = match moved {
+    Moved::Unchanged(live) => live.get(..12).unwrap_or(live),
+    Moved::Live | Moved::Started => "",
+  };
   let by = if flushed { JOB_NOTICES.deploy_by_flush.as_str() } else { "" };
   let order = fill_marks(
     words,
     &[
       ("repository", repository),
       ("commit", commit),
+      ("live", live),
       ("unit", unit),
       ("by", by),
       ("items", &listed),
@@ -565,9 +583,12 @@ pub fn deploy_moved(
     true => vec![event.to_owned()],
     false => items.iter().map(|item| format!("{event}:#{}", id_of(item))).collect(),
   };
-  let summary = match live {
-    true => format!("{repository} went live at {commit}"),
-    false => format!("A deployment of {repository} at {commit} started"),
+  let summary = match moved {
+    Moved::Live => format!("{repository} went live at {commit}"),
+    Moved::Unchanged(_) => {
+      format!("{repository} unchanged: {live}, the commit live, already contains {commit}")
+    }
+    Moved::Started => format!("A deployment of {repository} at {commit} started"),
   };
 
   json!({

@@ -356,3 +356,45 @@ async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries_the_f
   watched(db, &vars, &roots, &units).await.unwrap();
   assert_eq!(told_as(&peers, "deploy-live:").len(), 4, "a run is judged once");
 }
+
+// "A run whose record names the live commit as `containedIn` laid nothing down ... told under the same event ... but
+// never as having gone live"
+#[tokio::test]
+async fn a_run_that_laid_nothing_down_is_told_so_with_the_commit_live_and_the_way_back() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+  let place = tempfile::tempdir().unwrap();
+  let (handed, head) = checkout(place.path());
+  let roots = [Root {
+    path: place.path().to_path_buf(),
+    checkout: place.path().to_path_buf(),
+    repository: "web".to_owned(),
+  }];
+  let mut unchanged =
+    record("bmo-deploy-9", &handed, json!({ "outcome": "live", "why": "nothing was laid down" }));
+
+  unchanged["containedIn"] = json!(head);
+  settings::set(db, STATE_KEY, "{}").await.unwrap();
+  peers.lock().unwrap().items.insert(71, waiting(71, "-700", &handed));
+  write(place.path(), &unchanged);
+  watched(db, &vars, &roots, &StandIn::default()).await.unwrap();
+
+  let told = told_as(&peers, "deploy-live:bmo-deploy-9");
+  // The notice's own sentence, before the next step every notice of its event carries.
+  let said = order(&told[0]).lines().next().unwrap();
+
+  assert_eq!(told.len(), 1, "{told:#?}");
+  assert_eq!(
+    told[0]["events"],
+    json!(["deploy-live:#71"]),
+    "the items it carries close as for a live one"
+  );
+  assert!(said.contains("laid nothing down") && !said.contains("went live"), "{said}");
+  assert!(said.contains(&head[..12]) && said.contains(&handed[..12]), "{said}");
+  assert!(
+    said.contains("nothing was changed") && said.contains("testbed/deploy_rollback"),
+    "{said}"
+  );
+  assert!(told[0]["summary"].as_str().unwrap().contains("unchanged"), "{}", told[0]["summary"]);
+}

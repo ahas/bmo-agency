@@ -11,7 +11,7 @@ use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::job_notices;
+use crate::job_notices::{self, Moved};
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::{JobService, Orderer};
 use crate::queue::settings;
@@ -345,9 +345,10 @@ fn by_flush(root: &Root, commit: &str) -> bool {
   })
 }
 
-/// A run's start or its going live owed to the orderers of the items it carries, one instruction a room, the
-/// owner's private room where it carries none or the job service does not answer; `live` says which. A run whose
-/// record names no commit tells nothing.
+/// A run's start or its end live owed to the orderers of the items it carries, one instruction a room, the owner's
+/// private room where it carries none or the job service does not answer; `live` says which. A run ended live whose
+/// record names the live commit as `containedIn` is told as having laid nothing down. A run whose record names no
+/// commit tells nothing.
 async fn tell_moved(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -371,13 +372,24 @@ async fn tell_moved(
     rooms.insert(None, vec![]);
   }
 
+  let contained_in = text(&record["containedIn"]);
+  let moved = match (live, contained_in.as_deref()) {
+    (true, Some(live)) => Moved::Unchanged(live),
+    (true, None) => Moved::Live,
+    (false, _) => Moved::Started,
+  };
+
   owe_by_room(db, vars, rooms, |items, orderer| {
-    job_notices::deploy_moved(&repository, &commit, unit, flushed, live, items, orderer)
+    job_notices::deploy_moved(&repository, &commit, unit, flushed, moved, items, orderer)
   })
   .await?;
   println!(
     "deploy watch: {unit} of {repository} {}, owed",
-    if live { "went live" } else { "started" }
+    match moved {
+      Moved::Live => "went live",
+      Moved::Unchanged(_) => "laid nothing down",
+      Moved::Started => "started",
+    }
   );
 
   Ok(())

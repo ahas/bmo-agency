@@ -102,6 +102,9 @@ pub struct JobNotices {
   pub deploy_flush_item: String,
   /// A deployment that went live: `{repository}`, `{commit}`, `{unit}`, `{by}` and `{items}`.
   pub deploy_live_order: String,
+  /// A deployment that laid nothing down, the commit live already containing its own: the same marks and
+  /// `{live}`, the commit live.
+  pub deploy_unchanged_order: String,
   /// A deployment first seen running: the same marks.
   pub deploy_started_order: String,
   /// What `{by}` reads for a deployment the deploy queue's flush started.
