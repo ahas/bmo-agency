@@ -28,7 +28,9 @@ clock is what starts a sleep, and agency writes its summary and tells the owner.
 
 - **On the supervisor's own road, apart from its sessions.** The sleep is a conversation of the supervisor's
   (`docs/api.md`, 「sessions」): started on the provider and model the supervisor's road resolves to now, in a
-  folder of its own under the agents' tree, one turn, and ended once that turn answers. It is the supervisor's own
+  folder of its own beneath the supervisor's own folder, `supervisor-homes/<name>/sleep`, which a node the
+  supervisor stands on makes beside that folder (`docs/person-nodes.md`, 「Which node is a person's」), one turn,
+  and ended once that turn answers. It is the supervisor's own
   program on the chat line, with its persona and its brain's tools, so what it writes is the supervisor's; it
   answers no room, resumes none of the supervisor's sessions, and leaves none of them changed.
 - **What it is asked** is the policy's sleep instruction, with the date and the token budget in it: read every

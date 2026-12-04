@@ -23,8 +23,15 @@ use crate::peers::brain::Pending;
 use crate::places::Ground;
 use crate::road;
 
-/// The folder under the agents' tree a sleep's conversation goes out in.
+/// The folder beneath a supervisor's own folder a sleep's conversation goes out in.
 const FOLDER: &str = "sleep";
+
+/// The folder a supervisor's sleep goes out in: one of its own beneath the supervisor's own folder, apart from
+/// every session the supervisor keeps, which a node the supervisor stands on makes beside that folder
+/// (docs/sleep.md, 「The run」).
+pub fn folder(data_root: &std::path::Path, agent: &str) -> std::path::PathBuf {
+  harness_machine::supervisor_prompt::homes(data_root).join(agent).join(FOLDER)
+}
 
 const HOUR_MS: i64 = 60 * 60 * 1_000;
 
@@ -375,7 +382,7 @@ impl Nightly {
     let Some(taken) = resolution.road() else {
       return Err(resolution.sentence());
     };
-    let folder = Trees::of(&self.ground).agents.join(FOLDER);
+    let folder = folder(&Trees::of(&self.ground).data, agent);
 
     std::fs::create_dir_all(&folder).map_err(|why| format!("{}: {why}", folder.display()))?;
 

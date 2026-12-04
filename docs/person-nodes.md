@@ -100,7 +100,8 @@ desktop coding agent whose models and tools are served from elsewhere.
     program, on the account's call key;
   - the link mirrors each of these places as it mirrors a worker's: its program and settings sent, its running
     record and its transcripts brought back;
-  - the folder each of these programs works in, its supervisor's own or its run's, is named in the spec, and the
+  - the folder each of these programs works in, its supervisor's own and the folder its sleep goes out in beneath
+    it (`docs/sleep.md`), or its run's, is named in the spec, and the
     far end makes it where it is not, since nothing of it need stand on the PC before;
   - the status line and the hooks of each of these programs answer at home: the place's settings name
     `node-link home bin/bmo agent-status` in place of this machine's verbs binary, which hands the call to the home

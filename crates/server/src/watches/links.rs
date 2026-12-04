@@ -743,6 +743,12 @@ pub async fn spec(
   };
   let node_root = node_path(&workplace.root, Some(&home));
   let agents = placed_agents(db, &places, roots).await?.remove(node).unwrap_or_default();
+  let sleeping: std::collections::BTreeSet<String> = crate::person_nodes::supervisors_placed(db)
+    .await?
+    .into_iter()
+    .filter(|(_, placed)| placed.as_deref() == Some(node))
+    .map(|(supervisor, _)| supervisor)
+    .collect();
   let records = record_dirs(db, roots).await?;
   let here = roots.node_dir(node);
   let shown = |path: &Path| path.display().to_string();
@@ -898,10 +904,18 @@ pub async fn spec(
     env_keep: NODE_ENV_KEEP.map(str::to_owned).to_vec(),
     env_add,
     programs: own_claude.map(|own| vec![(ClaudeCode::PROGRAM.to_owned(), own)]).unwrap_or_default(),
+    // A supervisor standing on the node works in its own folder and sleeps in the folder beneath it
+    // (docs/sleep.md, 「The run」), so the node makes both.
     folders: agents
       .iter()
       .filter(|placed| !placed.checkout)
-      .map(|placed| to_node(&placed.cwd))
+      .flat_map(|placed| {
+        let sleep = sleeping
+          .contains(&placed.agent)
+          .then(|| to_node(&shown(&crate::sleep::folder(&roots.data, &placed.agent))));
+
+        std::iter::once(to_node(&placed.cwd)).chain(sleep)
+      })
       .collect(),
     bridge_verbs,
     rewrite,

@@ -445,7 +445,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   assert_eq!(settled.started, ["account-8"]);
 
   let spec = Spec::read(&roots.spec_path("account-8")).unwrap();
-  let local = spec.local.expect("the local transport");
+  let local = spec.local.clone().expect("the local transport");
 
   assert!(spec.ssh.is_empty() && spec.jake.is_none());
   assert!(spec.ports.is_empty(), "the node reaches the tool host over the loopback it shares");
@@ -458,6 +458,14 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   assert_eq!(spec.bridge_verbs.as_ref(), Some(&policy::person_nodes::PERSON_NODES.bridge_verbs));
   assert!(spec.push.iter().any(|push| push.local == roots.place("u8-bmo")));
   assert_eq!(spec.root, at(".local/share/bmo-node"));
+
+  // The node makes the folders its supervisor's programs work in: its own, and the one its sleep goes out in
+  // beneath it (docs/sleep.md, 「The run」).
+  let made = |path: &Path| spec.to_node(&path.display().to_string());
+  let own = harness_machine::supervisor_prompt::homes(&roots.data).join("u8-bmo");
+
+  assert_eq!(spec.folders, [made(&own), made(&agency_server::sleep::folder(&roots.data, "u8-bmo"))]);
+  assert!(spec.folders[1].ends_with("supervisor-homes/u8-bmo/sleep"), "{:?}", spec.folders);
 }
 
 #[tokio::test]
