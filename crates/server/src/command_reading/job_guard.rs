@@ -10,9 +10,8 @@
 //! `MultiEdit` runs it refuses arguments that cannot work.
 //!
 //! What it needs beyond the command's text it asks of its ground: the testbed's reading of the line, the
-//! configuration directories of the accounts, the job's opening, the other workers' checkouts and whether the
-//! job's item opens the statement document. A ground that cannot answer lets a command through, but for the
-//! statement document, which it leaves refused.
+//! configuration directories of the accounts, the job's opening and the other workers' checkouts. A ground that
+//! cannot answer lets a command through.
 
 use serde_json::{Map, Value};
 
@@ -26,7 +25,7 @@ use super::testbed::{Classified, testbed_refusal};
 use super::writes::{
   Checkouts, DeployTree, ForeignCheckout, Standing, deploy_command_write, deploy_file_write,
   foreign_command_write, foreign_file_write, foreign_refusal, may_write, sealed_command_write,
-  sealed_file_write, sealed_refusal, structure_command_write, structure_file_write, structure_refusal,
+  sealed_file_write, sealed_refusal,
 };
 
 /// The file tools that write, whose calls the guard reads for the file they name, and for the passages an edit
@@ -50,9 +49,6 @@ pub trait JobGround {
   /// The job's own checkout and those it borrowed, every other worker's on the job's machine, and the files its
   /// own folder tracks where that is an umbrella's; none where the job or the store cannot be read.
   fn checkouts(&self) -> impl Future<Output = Checkouts>;
-  /// Whether the job's item opens the statement document: the owner asked for it and its words name the
-  /// document; false where it cannot be read.
-  fn opens_structure(&self) -> impl Future<Output = bool>;
   /// Every code checkout agency holds on this machine, each as a checkout no supervisor writes in; none where the
   /// store cannot be read.
   fn code_checkouts(&self) -> impl Future<Output = Checkouts> {
@@ -72,21 +68,13 @@ fn names_a_path(command: &str) -> bool {
   command.contains('/') || command.contains('~')
 }
 
-// Why the job may not write where the command or the file tool would, or nothing: the statement document its
-// item does not open, then another worker's checkout or an umbrella's own folder. The ground is asked only where
-// the text names either.
+// Why the job may not write where the command or the file tool would, or nothing: another worker's checkout or an
+// umbrella's own folder. The ground is asked only where the text names either.
 async fn place_refusal(
-  structure: Option<String>,
   foreign: impl FnOnce(&Checkouts) -> Option<String>,
   may_name_checkout: bool,
   ground: &impl JobGround,
 ) -> Option<String> {
-  if let Some(why) = structure
-    && !ground.opens_structure().await
-  {
-    return Some(structure_refusal(&why));
-  }
-
   if !may_name_checkout {
     return None;
   }
@@ -99,7 +87,6 @@ async fn place_refusal(
 /// Why a job may not make this file tool's call on `path`, or nothing.
 pub async fn file_refusal(path: &str, ground: &impl JobGround) -> Option<String> {
   place_refusal(
-    structure_file_write(path),
     |checkouts| {
       foreign_file_write(path, checkouts)
         .map(|checkout| foreign_refusal(checkout, "it edits a file there"))
@@ -336,7 +323,6 @@ pub async fn job_refusal(
   };
 
   if let Some(refused) = place_refusal(
-    structure_command_write(command),
     |checkouts| {
       foreign_command_write(command, checkouts, &standing)
         .map(|(checkout, why)| foreign_refusal(checkout, &why))

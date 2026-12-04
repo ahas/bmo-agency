@@ -4,7 +4,7 @@
 
 use agency_server::command_reading::writes::{
   Checkouts, ForeignCheckout, SealedTree, Standing, foreign_command_write, foreign_file_write,
-  sealed_command_write, sealed_file_write, structure_command_write, structure_file_write,
+  sealed_command_write, sealed_file_write,
 };
 
 const HOME: &str = "/home/tester";
@@ -194,24 +194,4 @@ fn a_command_writing_inside_a_checkout_nested_in_another_s_directory_is_that_che
   assert!(
     foreign("echo x > /home/tester/repos/STRUCTURE.md").is_some_and(|why| why.starts_with("umbrella: "))
   );
-}
-
-#[test]
-fn a_change_to_the_statement_document_is_read_in_any_directory_and_a_read_of_it_is_not() {
-  for command in [
-    "echo x >> STRUCTURE.md",
-    "sed -i 's/a/b/' docs/../STRUCTURE.md",
-    "git checkout -- STRUCTURE.md",
-    "mv /tmp/new.md /home/tester/repos/agency/STRUCTURE.md",
-  ] {
-    assert!(structure_command_write(command).is_some(), "let through: {command}");
-  }
-
-  for command in ["cat STRUCTURE.md", "rg -n Accounts STRUCTURE.md", "git diff STRUCTURE.md"] {
-    assert_eq!(structure_command_write(command), None, "{command}");
-  }
-
-  assert!(structure_file_write("/home/tester/repos/agency/STRUCTURE.md").is_some());
-  assert!(structure_file_write("STRUCTURE.md").is_some());
-  assert!(structure_file_write("/home/tester/repos/agency/docs/STRUCTURE.md.bak").is_none());
 }

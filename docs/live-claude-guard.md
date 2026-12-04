@@ -41,8 +41,8 @@
   `policy/run-lines.toml`) — the worker line — and judges it before it runs, as the job guard. The place's
   settings start the hook with the word that asks for it, `--guard-job`. On such a line the hook also takes
   every call of the file tools that write — `Edit`, `Write`, `MultiEdit` and `NotebookEdit` — and judges the
-  file it names for the two places a job does not write into (「The same hook keeps a job to its own
-  checkout」, 「The same hook keeps STRUCTURE.md the owner's」); every other judgement here is of a shell
+  file it names for the places a job does not write into (「The same hook keeps a job to its own
+  checkout」); every other judgement here is of a shell
   command alone.
 - **Who judges:** agency, in the hook's own process. A refusal comes back as a deny decision carrying the
   reason and the piece of the command the guard read it in — the program word, the redirect's target, the
@@ -51,8 +51,8 @@
 - **In what order:** first what no opening lets through — print mode (below), a removal the CLI would stop
   on, the shell habits that stall a job and a command that would print a saved value (「The same hook
   refuses a removal the CLI would stop on」, 「The same hook refuses the shell habits that stall a job」,
-  「The same hook refuses a command that prints a saved value」), a change to `STRUCTURE.md` the job's item
-  does not carry the owner's word for and a write into another worker's checkout — then a heavy command started
+  「The same hook refuses a command that prints a saved value」), a write into another worker's checkout — then a
+  heavy command started
   outside the testbed (「The same hook sends a heavy command to the testbed」), then the four things below
   unless the job has opened the guard. A command none of them refuses goes to the tool with its standard
   input closed, and a file tool's call none refuses goes to the tool as it came.
@@ -121,8 +121,7 @@
 - A testbed that does not answer reads the command as light. A store the hook cannot reach leaves the
   records to the machine's spellings, and the job's opening unread, so a command of the four things above is
   refused as it is before an opening, and leaves the checkouts unread, so no write is refused as another
-  worker's. An item that cannot be read leaves the owner's word unread, so a change to `STRUCTURE.md` is
-  refused. A hook that cannot read its input, or fails, lets the command go to the tool as written.
+  worker's. A hook that cannot read its input, or fails, lets the command go to the tool as written.
 - One hook failing to run must not stop every shell command of every job, and the second layer
   stands behind it.
 
@@ -197,31 +196,13 @@
   folder or in a directory of it holding files it tracks, in no checkout below it. Of a file tool, a file the
   umbrella tracks. An umbrella is no other worker's checkout beyond those files: a write in a checkout below
   the folder is that checkout's, by the deepest-checkout reading, and a place below it that no checkout names,
-  or a file its git does not track, is not guarded. `STRUCTURE.md` keeps its own rule below, in the umbrella as
-  anywhere. The refusal names the folder and says that a job's work goes in its own checkout and the ones lent
+  or a file its git does not track, is not guarded, and neither is `STRUCTURE.md`, which any job may mend. The
+  refusal names the folder and says that a job's work goes in its own checkout and the ones lent
   to it.
 - **What it lets through:** a read (`cat`, `grep`, `git diff`, `git log`), any write in the job's own
   checkout or in one it borrowed, and a write where no checkout stands.
 - **The refusal** names the checkout, whose it is, and the verb that borrows one, `bmo job borrow
   <repository>`. Nothing opens it.
-
-## The same hook keeps STRUCTURE.md the owner's
-
-- **Why:** `STRUCTURE.md` is the owner's statement of the system, and only the owner's own request naming it
-  may change it. Where the code differs from it, a job reports the difference instead.
-- **What it refuses:** a shell command that names `STRUCTURE.md` and writes it — a redirect into it, a
-  program of the writing ones above with a word naming it, an in-place edit of it, git's `rm`, `mv`,
-  `checkout`, `restore` or `apply` naming it, a script that writes it — read as the checkout's writes are,
-  but with no `cd` followed; and a file tool's call on a file named `STRUCTURE.md`, in any directory.
-- **Whose word opens it:** a job whose item the owner asked for and whose title, goal, background or conversation names
-  `STRUCTURE.md`. The item is the one agency's row of the job names; the hook reads it from the job service,
-  `GET /items/{itemId}`, at the address and with the token the program's environment names (`BMO_JOB_URL`,
-  and `BMO_JOB_TOKEN` or the file `BMO_JOB_TOKEN_FILE` names). The owner asked for it where it carries the
-  label `asked-by=owner`, which agency alone writes, on an item a supervisor files from a turn whose every
-  message is the owner's (`docs/api.md`, 「assignments and jobs」). An item's `requesterName` is a name its
-  filer writes, which no service ties to the owner's sender, so it is not read.
-- **It is read only where a write of `STRUCTURE.md` is,** and an item that cannot be read, a job that cannot
-  be found, or a program that is no job's leaves the change refused. Nothing else opens it.
 
 ## Agency's shell hook closes every command's standard input
 

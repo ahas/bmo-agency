@@ -264,40 +264,9 @@ impl JobGround for StoreGround {
         .collect(),
     }
   }
-
-  async fn opens_structure(&self) -> bool {
-    let Some(job) = self.job().await else { return false };
-    let vars: BTreeMap<String, String> =
-      self.machine.vars().map(|(name, value)| (name.to_owned(), value.to_owned())).collect();
-    let Some(service) = JobService::of(&vars) else { return false };
-    let item = match service.item(job.item_id).await {
-      Ok(Some(item)) => item,
-      Ok(None) => return false,
-      Err(why) => {
-        eprintln!("job-guard: {why}");
-        return false;
-      }
-    };
-    // Where the owner's ask names the document. His own words stand in the item's conversation, and its goal,
-    // title and background are written from them; the one text of an item raised before the three were fields
-    // stands in its place (docs/live-claude-guard.md, 「Whose word opens it」).
-    let named = ["title", "goal", "brief", "background"]
-      .iter()
-      .filter_map(|part| item[part].as_str())
-      .chain(
-        item["conversation"]
-          .as_array()
-          .into_iter()
-          .flatten()
-          .filter_map(|piece| piece["text"].as_str()),
-      )
-      .any(|words| words.contains(STRUCTURE_DOCUMENT));
-
-    item["labels"][ASKED_BY].as_str() == Some(OWNER) && named
-  }
 }
 
-// The files an umbrella's git tracks, relative to its folder, `STRUCTURE.md` left to its own rule; none where git
+// The files an umbrella's git tracks, relative to its folder, `STRUCTURE.md` left out for any job to mend; none where git
 // cannot read them.
 fn tracked_files(root: &str) -> Vec<String> {
   let listed = std::process::Command::new("git")

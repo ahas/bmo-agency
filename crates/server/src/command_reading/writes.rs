@@ -1,6 +1,6 @@
 //! What a job's command or file tool writes into a place the job guard keeps (docs/live-claude-guard.md,
-//! 「The same hook keeps a job to its own checkout」, 「The same hook keeps STRUCTURE.md the owner's」): the
-//! owner's statement document, another worker's checkout, and the files an umbrella job's own folder tracks. It
+//! 「The same hook keeps a job to its own checkout」): another worker's checkout, and the files an umbrella job's
+//! own folder tracks but STRUCTURE.md, which any job may mend. It
 //! is a reading of text: a redirect, a program that writes files, an in-place editor, git changing a tree, and a
 //! script handed to an interpreter on the command line or by a heredoc, a relative path read from where the shell
 //! stands. A command that only reads — `cat`, `grep`, `git diff` — writes nothing.
@@ -44,27 +44,6 @@ pub trait WriteTarget {
   }
 }
 
-/// The statement document.
-pub struct Structure;
-
-impl WriteTarget for Structure {
-  fn label(&self) -> String {
-    STRUCTURE_DOCUMENT.into()
-  }
-
-  fn names(&self, text: &str) -> bool {
-    text.contains(STRUCTURE_DOCUMENT)
-  }
-
-  fn git_writers(&self) -> &'static [&'static str] {
-    &["rm", "mv", "checkout", "restore", "apply"]
-  }
-
-  fn follows_cd(&self) -> bool {
-    false
-  }
-}
-
 /// Another worker's checkout: its worker, the repository it is a checkout of, and its path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForeignCheckout {
@@ -74,8 +53,8 @@ pub struct ForeignCheckout {
 }
 
 /// An umbrella's own folder, whose tracked files no job writes (docs/worker-slots.md, 「An umbrella repository」):
-/// the umbrella repository, its path, and the files its git tracks, relative to the path, `STRUCTURE.md` left to
-/// its own rule.
+/// the umbrella repository, its path, and the files its git tracks, relative to the path, `STRUCTURE.md` left out
+/// for any job to mend.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SealedTree {
   pub repository: String,
@@ -656,24 +635,6 @@ fn reason_at(
   }
 
   None
-}
-
-/// Why this command would change the statement document, or nothing.
-pub fn structure_command_write(command: &str) -> Option<String> {
-  write_reason(command, &Structure)
-}
-
-/// Why a file tool's call on this path would change the statement document, or nothing.
-pub fn structure_file_write(path: &str) -> Option<String> {
-  (path == STRUCTURE_DOCUMENT || path.ends_with(&format!("/{STRUCTURE_DOCUMENT}")))
-    .then(|| format!("it edits {STRUCTURE_DOCUMENT}"))
-}
-
-/// What a refusal of a change to the statement document says.
-pub fn structure_refusal(why: &str) -> String {
-  format!(
-    "refused: {why}. {STRUCTURE_DOCUMENT} is the owner's statement of the system, and only a job whose item the owner asked for himself and whose title or brief names it may change it. Where the code differs from it, report the difference instead (docs/live-claude-guard.md, 「The same hook keeps STRUCTURE.md the owner's」)."
-  )
 }
 
 /// A repository's deploy tree on this machine: the root its testbed declaration names, which only the testbed's

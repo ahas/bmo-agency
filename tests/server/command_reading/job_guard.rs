@@ -12,9 +12,8 @@ use serde_json::{Value, json};
 
 const HOME: &str = "/home/tester";
 
-// The testbed's answer, the accounts' directories, the job's opening, the other workers' checkouts and
-// whether the job's item opens the statement document, as a test sets them, and what the guard asked of the
-// store and recorded.
+// The testbed's answer, the accounts' directories, the job's opening and the other workers' checkouts, as a test
+// sets them, and what the guard asked of the store and recorded.
 #[derive(Default)]
 struct Stand {
   heavy: Option<Classified>,
@@ -22,7 +21,6 @@ struct Stand {
   opening: Option<i64>,
   checkouts: Checkouts,
   trees: Vec<DeployTree>,
-  opens_structure: bool,
   asked_dirs: Mutex<usize>,
   asked_checkouts: Mutex<usize>,
   recorded: Mutex<Vec<(i64, String)>>,
@@ -51,10 +49,6 @@ impl JobGround for Stand {
     *self.asked_checkouts.lock().unwrap() += 1;
 
     self.checkouts.clone()
-  }
-
-  async fn opens_structure(&self) -> bool {
-    self.opens_structure
   }
 
   async fn code_checkouts(&self) -> Checkouts {
@@ -400,21 +394,13 @@ async fn a_command_naming_no_path_asks_the_store_for_no_checkout() {
   assert_eq!(*stand.asked_checkouts.lock().unwrap(), 0);
 }
 
+/// any job may mend the statement document: the guard asks no owner's word for it
 #[tokio::test]
-async fn the_statement_document_changes_only_where_the_job_s_item_opens_it() {
-  let closed = Stand::default();
-  let reason = refused(answered("echo x >> STRUCTURE.md", JOB, &closed).await);
+async fn the_statement_document_is_any_job_s_to_mend() {
+  let stand = Stand::default();
 
-  assert!(reason.contains("owner's statement of the system"), "{reason}");
-  assert!(file_answer("Edit", "/home/tester/repos/agency/STRUCTURE.md", &closed).await.is_some());
-
-  let opened = Stand {
-    opens_structure: true,
-    ..Stand::default()
-  };
-
-  assert!(matches!(answered("echo x >> STRUCTURE.md", JOB, &opened).await, Answered::Sent(_)));
-  assert_eq!(file_answer("Edit", "/home/tester/repos/agency/STRUCTURE.md", &opened).await, None);
+  assert!(matches!(answered("echo x >> STRUCTURE.md", JOB, &stand).await, Answered::Sent(_)));
+  assert_eq!(file_answer("Edit", "/home/tester/repos/agency/STRUCTURE.md", &stand).await, None);
 }
 
 const SUPERVISOR: Refuses = Refuses {
