@@ -25,7 +25,7 @@ use super::work_node_setup::{
   ShellRun, claude_release_of, set_up_workplace, shell_word,
 };
 use super::{Answer, VerbError, deploy_link, home, service};
-use crate::control::claude_accounts::accounts;
+use crate::control::claude_accounts::{Account, accounts};
 use crate::peers::node::{NodeKind, NodeService};
 use crate::watches::links::{
   Roots, SETUP_CLAUDE, deployed_commit, link_heard, link_refused, link_unit, node_path,
@@ -491,8 +491,6 @@ fn to_node_path(path: &str, data_root: &Path, node_home: &str, node_root: &str) 
   path.to_owned()
 }
 
-// The logins a run on the node may go out on, each account as this machine keeps it; an endpoint account
-// is not offered on a node, since its key file stays on this machine (docs/work-nodes.md). An isolation node is
 // The folders of the supervisors of the accounts sharing a node, each under the workplace's root: an account's root,
 // then its supervisors' homes (docs/person-nodes.md, 「Several accounts on one node」).
 async fn shared_homes(db: &DatabaseConnection, node: &str) -> Result<Vec<String>, VerbError> {
@@ -510,13 +508,28 @@ async fn shared_homes(db: &DatabaseConnection, node: &str) -> Result<Vec<String>
   )
 }
 
-// offered the logins of its own account's user alone (docs/account-isolation.md, 「Standing it up」).
+/// Whether a run on a node may go out on a login (docs/work-nodes.md, 「The workplace on a node」): an endpoint
+/// account never, since its key file stays on this machine; on an account's isolation node, a login of that account
+/// alone (docs/account-isolation.md, 「Standing it up」); on any other node, the platform's and the administrator's
+/// account's, since another account's runs stand on its isolation node and never there.
+pub fn offered_on_node(account: &Account, isolated: Option<i64>, administrator: Option<i64>) -> bool {
+  account.credential.runs_on_nodes()
+    && match isolated {
+      Some(user) => account.owner_account == Some(user),
+      None => account.owner_account.is_none() || account.owner_account == administrator,
+    }
+}
+
+// The logins a run on the node may go out on, each account as this machine keeps it.
 async fn logins(
   db: &DatabaseConnection,
   data_root: &Path,
   only_user: Option<i64>,
 ) -> Result<Vec<SetupLogin>, VerbError> {
   let held = accounts(db).await.map_err(|refused| VerbError::Refused(refused.error))?;
+  let administrator = crate::control::claude_accounts::administrator(db)
+    .await
+    .map_err(|refused| VerbError::Refused(refused.error))?;
   let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
     .filter(|dir| !dir.is_empty())
     .map_or_else(|| home().join(".claude"), PathBuf::from);
@@ -525,8 +538,7 @@ async fn logins(
   Ok(
     held
       .iter()
-      .filter(|account| account.credential.runs_on_nodes())
-      .filter(|account| only_user.is_none() || account.owner_account == only_user)
+      .filter(|account| offered_on_node(account, only_user, administrator))
       .map(|account| SetupLogin {
         account: account.name.clone(),
         own_directory: account.credential.own_home().is_some(),

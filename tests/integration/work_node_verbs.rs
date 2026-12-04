@@ -738,3 +738,52 @@ async fn every_login_on_the_node_is_marked_past_its_first_run_screens_and_trusts
     "a check writes nothing"
   );
 }
+
+// A node is offered only the logins whose runs can go out on it: an account's isolation node that account's own, and
+// any other node the platform's and the administrator's, never another account's, whose runs stand on its own
+// isolation node, and never an endpoint account's (docs/work-nodes.md, 「The workplace on a node」).
+#[test]
+fn a_node_is_offered_only_the_logins_whose_runs_go_out_on_it() {
+  use agency_server::control::claude_accounts::{Account, Credential};
+  use agency_server::verbs::work_node::offered_on_node;
+
+  let login = |owner: Option<i64>, credential: Credential| Account {
+    workspace: None,
+    id: "login".into(),
+    name: "login".into(),
+    place: 0,
+    enabled: true,
+    credential,
+    needs_login_at: None,
+    owner_account: owner,
+    owner_unit: None,
+    node: None,
+    lendable: false,
+    base_prompt: None,
+    node_token_gone: None,
+  };
+  let directory = || Credential::Directory {
+    home: "/logins/one".into(),
+  };
+  let platform = login(None, directory());
+  let administrator = login(Some(1), directory());
+  let person = login(Some(67), directory());
+  let endpoint = login(
+    None,
+    Credential::ApiKey {
+      home: "/logins/key".into(),
+      key_file: "/logins/key/file".into(),
+    },
+  );
+
+  // A work node or a shared PC: the platform's and the administrator's logins.
+  assert!(offered_on_node(&platform, None, Some(1)));
+  assert!(offered_on_node(&administrator, None, Some(1)));
+  assert!(!offered_on_node(&person, None, Some(1)), "a person's login never goes to another node");
+  assert!(!offered_on_node(&endpoint, None, Some(1)), "an endpoint's key stays on this machine");
+
+  // That person's isolation node: their own login alone.
+  assert!(offered_on_node(&person, Some(67), Some(1)));
+  assert!(!offered_on_node(&platform, Some(67), Some(1)));
+  assert!(!offered_on_node(&administrator, Some(67), Some(1)));
+}

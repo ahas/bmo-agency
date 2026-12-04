@@ -69,7 +69,9 @@ side of a remote agent, the rotation, and what a dropped node does.
      any session a person keeps there, is started where it does not stand, and its name and socket
      written into the node's setup record here, which the link reads; the name is the setup verb's,
      the packages under it taking it as given;
-  7. every login a run on the node goes out on marked as past its first-run screens, its configuration
+  7. every login a run on the node goes out on — on an account's isolation node that account's own alone, and on
+     any other node the platform's and the administrator's account's, since another account's runs stand on its
+     isolation node and never there — marked as past its first-run screens, its configuration
      directory made where it is not, and the workplace's root trusted in it, since the data root and every
      sharing account's root (`docs/person-nodes.md`) stand under it, a supervisor's own folder and a run's folder
      with them; and each sharing account's supervisor folder, `accounts/<account>/supervisor-homes/<supervisor>`
