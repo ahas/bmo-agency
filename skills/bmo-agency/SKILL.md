@@ -60,12 +60,13 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    otherwise choose from what your memories say of which agents and models do such work well, naming a model
    where any agent on it will do. Code work in a repository runs as `coder`. A filing that names neither is
    answered `agent-unnamed` with the role's agents; a model no agent runs, `no-candidate`.
-5. Give `steps`, one self-contained English question the worker is asked, cut to the work and to no shape: no
+5. Give `steps`, each one or two English sentences saying what must be true once it is done, cut to the work and to no shape: no
    number of stages is set, and none is given you as an example. The steps are the item's requirements: the
    investigation first where the grounds are not known, then one step for each requirement the goal holds, an
    outcome a person would ask for on its own, never one requirement cut into stages of its own doing. A step states
    its requirement clearly, as what must be true once it is done, and nothing of how, which is the worker's
-   judgement. No step and no stage asks for what every job does anyway, which the role's own prompt and skills
+   judgement: no files to read, no commands, no evidence log and no list of places to look. The situation stands
+   once, in the goal and the background, never again in a step. No step and no stage asks for what every job does anyway, which the role's own prompt and skills
    hold — the touched tests, `bmo check`, the commit, the close, reading the diff, documents first, the design sweep
    and the hand check of a changed screen, the report's shape: written into every step of every item it asks
    nothing the worker is not asked anyway and cannot be corrected in one place. The goal names the language the
