@@ -1065,7 +1065,13 @@ impl HerdrSessions {
   /// The backend behind the shared handle the server holds it by, for what its turns leave to run apart.
   pub fn shared_as(self: Arc<Self>) -> Arc<Self> {
     let _ = self.me.set(Arc::downgrade(&self));
+    self.places.ground.sessions.stand(&self);
     self
+  }
+
+  /// The ground the backend's places stand on, shared.
+  pub fn shared_ground(&self) -> Arc<Ground> {
+    self.places.ground.clone()
   }
 
   /// The least time between two asks for the same session's handoff set to `every` in place of the policy's.
@@ -4992,6 +4998,24 @@ fn launch_on<'a>(
 
 /// The backend shared by the routes that answer the contract.
 pub type Shared = Arc<HerdrSessions>;
+
+/// The shared backend a ground's places carry sessions through, once one stands: work a turn's end leaves to go
+/// on after the caller that sent it is gone reaches it here. Every clone is the one stand; the latest backend
+/// shared on the ground stands in it.
+#[derive(Clone, Default)]
+pub struct SessionsStand(Arc<std::sync::RwLock<std::sync::Weak<HerdrSessions>>>);
+
+impl SessionsStand {
+  /// The backend standing from now on.
+  pub fn stand(&self, sessions: &Arc<HerdrSessions>) {
+    *self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::downgrade(sessions);
+  }
+
+  /// The backend standing, where one does.
+  pub fn shared(&self) -> Option<Shared> {
+    self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner).upgrade()
+  }
+}
 
 // What a turn sent to a `<repository>@worker` address is answered: no session stands there.
 fn no_worker_scope(session: &SessionId) -> Fault {

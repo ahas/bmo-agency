@@ -290,6 +290,10 @@ pub struct Ground {
   pub turn_keys: Arc<crate::turn_keys::TurnKeys>,
   /// Whether the server drains on its stop (docs/sessions.md, 「A restart hands the session over」).
   pub drain: crate::drain::Drain,
+  /// The session contract the server carries over these places, once it stands: a job whose picked-up turn
+  /// ended on its road unable to serve goes on through it (docs/sessions.md, 「A restart hands the session
+  /// over」).
+  pub sessions: crate::herdr_backend::SessionsStand,
   /// The repository removals' tokens their first calls answered (docs/repositories.md, 「Removing a
   /// repository」).
   removals: Arc<crate::control::Removals>,
@@ -349,6 +353,7 @@ impl Ground {
       outputs: Arc::default(),
       turn_keys: Arc::default(),
       drain: crate::drain::Drain::default(),
+      sessions: crate::herdr_backend::SessionsStand::default(),
       removals: Arc::default(),
       vars: machine.vars().map(|(name, value)| (name.to_owned(), value.to_owned())).collect(),
       env: machine

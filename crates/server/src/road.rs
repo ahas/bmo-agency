@@ -648,7 +648,8 @@ async fn pass_blocked(ground: &Ground, steps: &mut [Step]) {
 }
 
 // The block standing on a road now, as the reason it is passed over, where one stands. A registration
-// blocked for an outage whose engine answers its health, and is not set aside, is opened again at once instead.
+// blocked for an outage whose engine answers its health, and is not set aside, is opened again at once instead,
+// once agency's gateway in front of it answers too.
 async fn blocked_now(ground: &Ground, road: &Road, now: i64) -> Option<Closed> {
   let selection = selection_of(road);
   let standing = crate::queue::routes::standing_block(&ground.db, &selection, now).await.ok()??;
@@ -660,6 +661,7 @@ async fn blocked_now(ground: &Ground, road: &Road, now: i64) -> Option<Closed> {
       .ok()
       .flatten()
       .is_some_and(|health| health.aside.is_none())
+    && !gateway_down(ground, road).await
   {
     let _ = crate::queue::routes::clear_route_block(&ground.db, &selection).await;
 
@@ -675,6 +677,32 @@ async fn blocked_now(ground: &Ground, road: &Road, now: i64) -> Option<Closed> {
     outage: standing.kind.as_deref().is_none_or(|kind| kind == BlockKind::Outage.word()),
     ..Closed::plain(&road.provider, reason)
   })
+}
+
+/// Whether the road goes through agency's model gateway and the gateway cannot serve it now: the connection
+/// refused, as while the gateway restarts, or a server error, as while it has no table to serve yet
+/// (docs/provider-order.md, 「A road that fails」). The look goes under the gateway's own key where it reads, so
+/// it reaches the table check; a road whose provider's models the gateway does not serve is never down by it.
+pub async fn gateway_down(ground: &Ground, road: &Road) -> bool {
+  if !harness::named(&road.provider).is_ok_and(|provider| provider.models_on_gateway()) {
+    return false;
+  }
+
+  let machine = ground.machine();
+  let url = harness_machine::gateway::url(machine.var("BMO_LLM_GATEWAY_URL"));
+  let key = std::fs::read_to_string(harness_providers::registered::Registered::key_file(&machine)).ok();
+  let mut look = crate::transport_road::client(&url)
+    .get(format!("{url}/v1/models"))
+    .timeout(std::time::Duration::from_secs(ROADS.job.gateway_look_seconds));
+
+  if let Some(key) = key.as_deref().map(str::trim).filter(|key| !key.is_empty()) {
+    look = look.bearer_auth(key);
+  }
+
+  match look.send().await {
+    Ok(answer) => answer.status().is_server_error(),
+    Err(_) => true,
+  }
 }
 
 /// The moment the block a turn's answer wrote on a road opens, where one stands now: the provider answered that

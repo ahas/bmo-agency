@@ -1440,27 +1440,31 @@ pub async fn resume_launches<S: Sessions + 'static>(
     let ground = ground.clone();
     let sessions = sessions.clone();
 
-    // A job that never reported carries its first turn; one that did, or that keeps a session to continue as a
-    // job whose program did not outlive the restart does, carries its turn as one its review asks for, on the
-    // session it keeps.
-    if reported || continues {
-      tokio::spawn(async move {
-        let _carried = carried;
-
-        crate::job_review::resumed_turn(ground, sessions, id).await;
-      });
-    } else {
-      tokio::spawn(async move {
-        let _carried = carried;
-
-        launch(ground, sessions, id).await;
-      });
-    }
+    tokio::spawn(go_again(ground, sessions, id, reported || continues, carried));
 
     resumed += 1;
   }
 
   resumed
+}
+
+// A job's turn carried again from the words its row keeps, the job marked carried meanwhile: a job that never
+// reported carries its first turn; one that did, or that keeps a session to continue as a job whose program did
+// not outlive the restart does, carries its turn as one its review asks for, on the session it keeps.
+async fn go_again<S: Sessions + 'static>(
+  ground: Arc<Ground>,
+  sessions: Option<Arc<S>>,
+  id: i64,
+  continues: bool,
+  carried: Carrying,
+) {
+  let _carried = carried;
+
+  if continues {
+    crate::job_review::resumed_turn(ground, sessions, id).await;
+  } else {
+    launch(ground, sessions, id).await;
+  }
 }
 
 /// What a job launched again after agency's restart says in its log.
@@ -1489,9 +1493,85 @@ pub async fn job_turn_ended(ground: &Ground, id: i64, end: agent_session::TurnEn
     }
   };
   noted_cause(ground, id, &end).await;
+
+  if waits_for_road(ground, id, ledger, &end).await {
+    return;
+  }
+
   let ended = ended_of(ground, ledger, end).await;
 
   let _ = finish(ground, Option::<crate::herdr_backend::Shared>::None, id, Ok(Some(ended))).await;
+}
+
+// A job's turn picked up across agency's restart that ended on its road unable to serve now — the connection
+// refused or a server error, as while agency's gateway restarts — ends no job, as the live carrying's turn does
+// not (docs/sessions.md, 「A restart hands the session over」): the road is left with its block, the turn's run
+// closed in the ledger, and the job kept running with the words of its next turn, the road's stop ahead of the
+// words the turn carried, to go on in the session the pickup kept once the road answers again. It goes on
+// through the session contract where one stands, and otherwise through the launches that follow the pickup at
+// the server's start. A job asked to stop, or whose road is not known, ends as its turn did. Answers whether the
+// job waits.
+async fn waits_for_road(ground: &Ground, id: i64, ledger: i64, end: &agent_session::TurnEnd) -> bool {
+  let Some(stopped) = road::stopped_answering(end, JOB_WORK_KEY) else {
+    return false;
+  };
+
+  if !matches!(
+    road::BlockKind::of_words(&stopped),
+    Some(road::BlockKind::Outage | road::BlockKind::RetryAfter { .. })
+  ) {
+    return false;
+  }
+
+  if crate::queue::stops::job_stop_reason(&ground.db, id).await.ok().flatten().is_some()
+    || called_off(ground, id).await
+  {
+    return false;
+  }
+
+  let Some(taken) = roads_kept(ground, id)
+    .await
+    .and_then(|(roads, _)| roads.last().map(|(road, _)| road.clone()))
+  else {
+    return false;
+  };
+  let carried = match kept_turn_words(&ground.db, id).await {
+    Some(words) => words,
+    None => match job(&ground.db, id).await {
+      Ok((_, prompt)) => prompt,
+      Err(_) => return false,
+    },
+  };
+  let line = policy::fill_marks(
+    &policy::roads::ROADS.job.picked_up_waits,
+    &[("road", &taken.words()), ("why", &stopped)],
+  );
+
+  noted_line(ground, id, &line).await;
+  eprintln!("job {id}: {line}");
+  road::leave(ground, &taken, &stopped).await;
+  closed(ground, ledger, "failed", None, turn_spent(end)).await;
+  keep_turn_words(&ground.db, id, Some(&continued(&taken, &stopped, &carried))).await;
+
+  if let Some(sessions) = ground.sessions.shared() {
+    let continues = one(
+      &ground.db,
+      r#"SELECT "report", "review_session" FROM "jobs" WHERE "id" = $1"#,
+      vec![id.into()],
+    )
+    .await
+    .ok()
+    .flatten()
+    .is_some_and(|row| {
+      ["report", "review_session"]
+        .iter()
+        .any(|column| row.try_get::<Option<String>>("", column).ok().flatten().is_some())
+    });
+
+    tokio::spawn(go_again(sessions.shared_ground(), Some(sessions), id, continues, Carrying::of(id)));
+  }
+
+  true
 }
 
 // A job's end written whole, however its turn came to it: a job a stop marked ends stopped with the stop's
@@ -2170,9 +2250,10 @@ async fn wait_for_road(
     }
 
     // The road a provider answered it cannot serve now stays closed while the block that answer wrote stands:
-    // the road's own availability says it answers, so only its block holds the job.
+    // the road's own availability says it answers, so only its block holds the job. A road through agency's
+    // gateway stays closed as long as the gateway cannot serve it, whatever the block's span.
     if let Some(road) = blocked
-      && road::block_until(ground, road).await.is_some()
+      && (road::block_until(ground, road).await.is_some() || road::gateway_down(ground, road).await)
     {
       continue;
     }

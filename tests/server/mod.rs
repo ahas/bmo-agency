@@ -105,6 +105,7 @@ mod control {
   mod person_node_routes;
   mod personal_models;
   mod personal_supply;
+  mod picked_up_road_wait;
   mod pickup_restart;
   mod preamble;
   mod registry;

@@ -48,8 +48,13 @@ road = "{road} until it stopped answering ({why})"
 # The line a job's run log and its next prompt carry where its turn on the fallback road it moved onto ended on a
 # question nobody is coming to answer, so it leaves that road for its agent's first road that answers.
 fallback_blocked = "The job's fallback road {road} cannot carry it: its program stood at a question nobody is coming to answer, so the job goes back to the first road of its agent that answers, waiting for one where none does."
+# The line a job's run log and its next prompt carry where its turn, picked up across agency's restart, ended on
+# its road unable to serve now: the job waits for that road and goes on in its own session.
+picked_up_waits = "The job's road {road} stopped answering while agency restarted ({why}), so the job waits for it to answer again and goes on in its own session."
 # How often a job waiting for a road asks the resolution again, in seconds.
 wait_seconds = 60
+# How long a look at whether agency's model gateway answers waits for its answer, in seconds.
+gateway_look_seconds = 5
 
 [blocks]
 # How long a road a walk left for its provider's failure stays passed over, in seconds, by the failure's kind

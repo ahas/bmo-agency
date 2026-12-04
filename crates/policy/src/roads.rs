@@ -71,8 +71,12 @@ pub struct Job {
   pub road: String,
   /// With `{road}`.
   pub fallback_blocked: String,
+  /// With `{road}` and `{why}`.
+  pub picked_up_waits: String,
   /// How often a job waiting for a road asks again, in seconds.
   pub wait_seconds: u64,
+  /// How long a look at whether the model gateway answers waits, in seconds.
+  pub gateway_look_seconds: u64,
 }
 
 /// How long a road a walk left for its provider's failure stays blocked, and the words of its block.

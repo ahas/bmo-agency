@@ -42,7 +42,11 @@ statements below about either are kept for a rollback to the road a deployment l
   session, as a job's later stage turns do, the place whose run record names the turn's run. Its program stands
   in a pane of the turn's own, not in that place, so the next server tells whether it still runs by the process
   the turn's liveness row names. A job whose program did not outlive the restart is resumed in a new program
-  on the session it was working in, rather than ended, as the pickup below says.
+  on the session it was working in, rather than ended, as the pickup below says. A picked-up turn that ends
+  on its road unable to serve now — a refused connection or a server error, as while agency's own gateway
+  restarts — ends no job either: the road is blocked, and the job waits for it and goes on in the session the
+  pickup kept, as a job whose turn the live server carried does (`docs/cache-fallback.md`, 「Who receives that
+  failure」).
 - **A job whose turn has not gone out survives it too.** A job waiting for a road, for a slot of its role or
   for its checkout, or still composing its first prompt, is carried by no turn a program holds; the job's row
   keeps the words of the turn it carries until that turn ends, and its slot request stands in the line, so

@@ -624,7 +624,7 @@ When a demotion first catches — when a healthy session first drops — two thi
     answered it cannot serve now — a 5xx such as a service bench's 503, or a refused connection — has its
     answer kept as the road's block, and the job waits for that block to open, its sentence in `heldFor`,
     however long that takes, then goes out again, keeping the session it had, and no other provider or model is
-    tried. It is never failed for that. A failure of the work itself moves nothing and ends the job as it stands.
+    tried. It is never failed for that, a turn picked up across agency's restart included. A failure of the work itself moves nothing and ends the job as it stands.
   - **A job its fallback road cannot carry waits for its road too.** A job that moved onto a fallback road of its
     agent and whose turn there ends on a question nobody is coming to answer, or whose road there stops
     answering with no road below it that answers, is never ended for it: it leaves that road, goes out on its
