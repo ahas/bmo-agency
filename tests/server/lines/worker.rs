@@ -22,8 +22,9 @@ use sea_orm::Value;
 use crate::support::rows::{repository, supervisor, supports};
 use crate::support::scratch::Scratch;
 
-// No line sets the share of its model's window a session compacts at: a chat, an editor, a gate and a
-// job worker alike compact where Claude Code does by itself (docs/sessions.md, 「Session compaction」).
+// A line's own environment never names the share of its model's window a session compacts at: only a role's run
+// whose seat names its compaction threshold carries it, set beside the line (docs/sessions.md, 「Session
+// compaction」).
 #[test]
 fn no_line_sets_the_compact_share() {
   let process = BTreeMap::from([("PATH".to_owned(), "/bin".to_owned())]);

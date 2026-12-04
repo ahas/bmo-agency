@@ -14,6 +14,8 @@ pub struct Gateway {
   pub busy_again_seconds: u64,
   /// The longest such a request waits whatever time the engine names, in seconds.
   pub busy_most_seconds: u64,
+  /// How many times Claude Code tries a request on a registration again before it ends the turn on the error.
+  pub claude_retries: u64,
 }
 
 crate::part!(pub GATEWAY: Gateway = "gateway.toml");

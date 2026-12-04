@@ -104,6 +104,7 @@ fn a_worker_lines_run_names_its_advisor_right_after_its_effort() {
     tools_denied: "WebSearch".to_owned(),
     cwd: dir.path().to_string_lossy().into_owned(),
     advisor: Some("opus".to_owned()),
+    compact_at: None,
   };
   let args = worker_args(&run, &run.settings, Some(&Session::Open("s-1".into()))).unwrap();
 

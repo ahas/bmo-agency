@@ -76,6 +76,9 @@ pub struct WorkerRun {
   /// The model the program may consult, its seat's road's where that names one (docs/provider-order.md, 「The
   /// advisor」).
   pub advisor: Option<String>,
+  /// The share of its window the run's session compacts at inside a turn: the compaction threshold the agent it is
+  /// seated on names, where it names one (docs/sessions.md, 「Session compaction」).
+  pub compact_at: Option<f64>,
 }
 
 /// The repository a checkout belongs to, by name: its own name for a base, its repository's for a support
@@ -679,6 +682,7 @@ async fn run_on_line(
     tools_denied: seat_denied(ground, super::claude::line_denied(LINE), model).await,
     cwd: cwd.to_owned(),
     advisor,
+    compact_at: seat.as_ref().and_then(|seat| seat.fold_ratio),
   })
 }
 

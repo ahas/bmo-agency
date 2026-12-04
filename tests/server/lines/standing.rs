@@ -1,7 +1,7 @@
 use harness_providers::Provider;
 use harness_providers::claude_code::ClaudeCode;
 
-use agency_server::lines::standing::{fold_share, gateway_headers};
+use agency_server::lines::standing::{fold_share, fold_share_within, gateway_headers, threshold_share};
 
 #[test]
 fn a_run_on_the_gateway_names_its_sampling_and_its_programs_long_tools_and_no_wait() {
@@ -21,6 +21,21 @@ fn a_run_on_the_gateway_names_its_sampling_and_its_programs_long_tools_and_no_wa
     ["x-bmo-role: chat"],
     "a run whose work key names a role says it on every request"
   );
+}
+
+#[test]
+fn a_seat_s_threshold_lowers_the_fold_share_and_never_raises_it() {
+  assert_eq!(fold_share_within(524_288, 16_000, Some(0.48)), "48.0000");
+  assert_eq!(fold_share_within(524_288, 16_000, Some(0.99)), "96.9482");
+  assert_eq!(fold_share_within(524_288, 16_000, None), "96.9482");
+}
+
+#[test]
+fn a_threshold_is_the_percent_claude_code_reads_rounded_to_its_fraction() {
+  assert_eq!(threshold_share(0.16), "16.0000");
+  assert_eq!(threshold_share(0.48), "48.0000");
+  assert_eq!(threshold_share(0.85), "85.0000");
+  assert_eq!(threshold_share(1.0), "100.0000");
 }
 
 #[test]

@@ -149,6 +149,7 @@ impl StandInRun {
       tools_denied: self.tools_denied.clone(),
       cwd: self.cwd.clone(),
       advisor: None,
+      compact_at: None,
     })
   }
 }

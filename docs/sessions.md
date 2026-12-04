@@ -414,6 +414,13 @@ statements below about either are kept for a rollback to the road a deployment l
     window — with the session's `foldRatio`, and the harness compacts after the turn that crosses it; a
     provider that hands its session over rather than folding it is judged by agency itself at the turn's
     end against the same share;
+  - **a role's run also compacts inside a turn at its seat's threshold.** A job's turn can run hundreds of
+    requests, so a fold at the turn's end alone leaves its context to grow until its program's own point near
+    the window. Where the agent a role's run is seated on names its compaction threshold, the run's program is
+    started with that share as its auto-compact point (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` on Claude Code), on a
+    registration the lesser of it and the share the answer ceiling leaves (`docs/own-llm.md`, 「A turn at the
+    input limit」); a seat whose row names none compacts at its program's own point. The share is no word of the
+    command, so a change of it moves no session's prefix;
   - **a chat session on a resident program that carries its own turns folds itself.** dsh takes no
     command through the inbox its turns arrive by, every line put there reaching the model, so the fold is
     its own compaction: the overlay its program stands on names the session's fold ratio as dsh's

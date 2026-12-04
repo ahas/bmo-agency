@@ -211,6 +211,14 @@ pub async fn role_command(
 
   env.entry(idle).or_insert(Some(window));
 
+  // A role's run compacts inside a turn at its seat's threshold (docs/sessions.md, 「Session compaction」).
+  if let Some(threshold) = line.compact_at {
+    env.insert(
+      claude::COMPACT_SHARE.to_owned(),
+      Some(crate::lines::standing::threshold_share(threshold)),
+    );
+  }
+
   let command = Command {
     args: claude::worker_args(&line, &line.settings, Some(&Session::Open(session.to_owned())))?,
     cwd: line.cwd.clone(),

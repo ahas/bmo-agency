@@ -547,6 +547,7 @@ pub async fn compose(
     thinking: model.road.map(|_| member_thinking),
     claude_effort,
     backend_effort: model.road.map(|_| effort.as_str()),
+    compact_at: None,
   };
   let (mut command, _) =
     gateway_command(ground, machine, &model, on, ceiling, placement, |name, effort, _, settings| {

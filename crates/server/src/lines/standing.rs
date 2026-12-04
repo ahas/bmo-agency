@@ -190,6 +190,9 @@ pub struct OnGateway<'a> {
   pub claude_effort: Option<&'a str>,
   /// The backend effort word the gateway is asked with, where the provider has one.
   pub backend_effort: Option<&'a str>,
+  /// The share of its window the run's session compacts at inside a turn, where the run is a role's whose seat names
+  /// its compaction threshold; the fold the answer ceiling leaves stands where it comes first.
+  pub compact_at: Option<f64>,
 }
 
 /// The command Claude Code stands on for a line on a model of the gateway: the model's home settled, the
@@ -305,7 +308,9 @@ pub async fn gateway_command(
       .map(|(name, value)| (name.clone(), Some(value.clone()))),
   );
 
-  for (variable, value) in gateway_variables(ground, held, &home, &name, answer_tokens, &headers) {
+  for (variable, value) in
+    gateway_variables(ground, held, &home, &name, answer_tokens, on.compact_at, &headers)
+  {
     env.insert(variable.to_owned(), value);
   }
 
@@ -476,9 +481,35 @@ pub fn gateway_headers(sampling: Option<&str>, long_tools: &[String], role: Opti
 /// the answer ceiling leaves of the window, rounded down to a ten-thousandth, so a request at the fold
 /// still carries the whole ceiling (docs/own-llm.md, 「A turn at the input limit」).
 pub fn fold_share(window: i64, answer: i64) -> String {
-  let millionths =
-    ((window - answer).max(0) as i128 * 1_000_000 / window.max(1) as i128).clamp(1, 1_000_000);
+  percent(left_millionths(window, answer))
+}
 
+/// The fold share lowered to the run's own compaction threshold where that comes first, and never raised by it: a
+/// role's run compacts inside a turn at the share its seat names (docs/sessions.md, 「Session compaction」).
+pub fn fold_share_within(window: i64, answer: i64, threshold: Option<f64>) -> String {
+  let left = left_millionths(window, answer);
+
+  percent(threshold.map_or(left, |threshold| threshold_millionths(threshold).min(left)))
+}
+
+/// A compaction threshold, a fraction of the window, as the share Claude Code reads it: in percent, to a
+/// ten-thousandth.
+pub fn threshold_share(threshold: f64) -> String {
+  percent(threshold_millionths(threshold))
+}
+
+// What the answer ceiling leaves of the window, in millionths of it.
+fn left_millionths(window: i64, answer: i64) -> i128 {
+  ((window - answer).max(0) as i128 * 1_000_000 / window.max(1) as i128).clamp(1, 1_000_000)
+}
+
+// A threshold in millionths of the window, rounded to the nearest, so a fraction such as 0.48 reads as it was given.
+fn threshold_millionths(threshold: f64) -> i128 {
+  ((threshold * 1_000_000.0).round() as i128).clamp(1, 1_000_000)
+}
+
+// A share in millionths as the percent Claude Code reads.
+fn percent(millionths: i128) -> String {
   format!("{}.{:04}", millionths / 10_000, millionths % 10_000)
 }
 
@@ -506,7 +537,8 @@ fn declared(held: &GatewayModel) -> Option<&'static policy::providers::Declared>
 /// What Claude Code is pointed at the gateway with for a run on a registration, under the name the run is
 /// sent as (docs/own-llm.md, 「How requests go」): no login of its own, the registration's home, the
 /// gateway's address, the name in every model slot, the subagent's among them, so a subagent the program
-/// starts goes out on the run's own model, the window and answer it is sized to and the fold that leaves the answer room, the longest wait the program and the runtime under
+/// starts goes out on the run's own model, the window and answer it is sized to and the fold that leaves the answer room,
+/// lowered to the run's own compaction threshold where it names one, the longest wait the program and the runtime under
 /// it take, so no request is given up on their clocks, and the headers given.
 pub(crate) fn gateway_variables(
   ground: &Ground,
@@ -514,6 +546,7 @@ pub(crate) fn gateway_variables(
   home: &Path,
   name: &str,
   answer_tokens: i64,
+  compact_at: Option<f64>,
   headers: &[String],
 ) -> Vec<(&'static str, Option<String>)> {
   vec![
@@ -536,12 +569,16 @@ pub(crate) fn gateway_variables(
     ("CLAUDE_CODE_ENTRYPOINT", claude_entrypoint(held)),
     ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", Some(held.context_tokens.to_string())),
     ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", Some(answer_tokens.to_string())),
-    (claude::COMPACT_SHARE, Some(fold_share(held.context_tokens, answer_tokens))),
+    (
+      claude::COMPACT_SHARE,
+      Some(fold_share_within(held.context_tokens, answer_tokens, compact_at)),
+    ),
     ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Some("1".to_owned())),
     // Behind a base URL the program defers its MCP tools behind a tool search the model must call first; a
     // registered model is shown every tool outright instead.
     ("ENABLE_TOOL_SEARCH", Some("false".to_owned())),
     ("API_TIMEOUT_MS", Some(NO_WAIT_MS.to_string())),
+    ("CLAUDE_CODE_MAX_RETRIES", Some(policy::gateway::GATEWAY.claude_retries.to_string())),
     ("BUN_CONFIG_HTTP_IDLE_TIMEOUT", Some((NO_WAIT_MS / 1_000).to_string())),
     ("ANTHROPIC_CUSTOM_HEADERS", (!headers.is_empty()).then(|| headers.join("\n"))),
   ]

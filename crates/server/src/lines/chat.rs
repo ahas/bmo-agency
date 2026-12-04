@@ -1524,6 +1524,7 @@ pub async fn compose_stand_in(
         thinking,
         claude_effort,
         backend_effort,
+        compact_at: worker.and_then(|worker| worker.compact_at),
       };
       let (mut command, _) = gateway_command(
         ground,
@@ -1641,6 +1642,14 @@ pub async fn compose_stand_in(
       };
       let runs = Runs::of_place(&ground.roots.data, &place.path);
       let mut handed = command_env(&run.env, login, &runs, step.thinking)?;
+
+      // A role's run compacts inside a turn at its seat's threshold (docs/sessions.md, 「Session compaction」).
+      if let Some(threshold) = worker.and_then(|worker| worker.compact_at) {
+        handed.insert(
+          super::claude::COMPACT_SHARE.to_owned(),
+          Some(super::standing::threshold_share(threshold)),
+        );
+      }
 
       // The turn's own variables over the login's, never a variable of the process that would stand over it.
       handed.extend(

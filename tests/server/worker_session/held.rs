@@ -34,6 +34,7 @@ fn run_on(mode: &'static str, model: &str) -> SessionRun {
       plugin_dir: PathBuf::new(),
       tools_denied: String::new(),
       cwd: "/work".to_owned(),
+      compact_at: None,
     },
     prompt: String::new(),
     resume: None,

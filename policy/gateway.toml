@@ -12,3 +12,7 @@ serve_seconds = 600
 # `retry-after` names, held to the most below, or, where it names none, for this many seconds.
 busy_again_seconds = 2
 busy_most_seconds = 60
+# How many times Claude Code tries a request on a registration again, after a refused or dropped connection, a 408,
+# a 429 or a 5xx, before it ends the turn on that error (docs/own-llm.md, 「How requests go」): few, so a road that
+# stopped answering ends a turn within minutes rather than after the program's own hour of tries.
+claude_retries = 3

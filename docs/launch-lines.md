@@ -522,11 +522,12 @@
   account its run was put on, and that account's token where the account is a token account,
   or its endpoint's base URL, key and model ids where it is an endpoint account
   (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」), so what a run goes out
-  under is a login agency chose rather than whatever the machine happens to hold; no line sets the
-  share of its model's window a session compacts at, so every program, the worker line's included,
-  compacts at its own default (`docs/sessions.md`, 「Session compaction」), and only a run on a registered
-  model's road carries `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, at the share its registration leaves for
-  the answer (`docs/own-llm.md`, 「A turn at the input limit」); nothing else is added beyond the
+  under is a login agency chose rather than whatever the machine happens to hold; a run carries the
+  share of its model's window a session compacts at, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, only where it is a
+  role's run whose seat names its compaction threshold, at that share (`docs/sessions.md`, 「Session
+  compaction」), or a run on a registered model's road, at the share its registration leaves for the
+  answer or the seat's threshold where that comes first (`docs/own-llm.md`, 「A turn at the input limit」);
+  every other program compacts at its own default; nothing else is added beyond the
   switches below, and the store's address is never carried: it names agency's own store, not the
   archive a program reads from the data root's setting (`docs/store.md`, 「Connecting」).
   An account's variables are handed to a line by name rather than inherited, because the worker

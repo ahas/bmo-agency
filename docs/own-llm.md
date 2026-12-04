@@ -1186,13 +1186,16 @@ never the model's name.
     Claude Code sizes a model it does not know at a large default window and answer, which a backend
     refuses.
   - **The fold point leaves the whole answer:** the auto-compact override is the share of the window the
-    answer ceiling leaves (「A turn at the input limit」 below).
+    answer ceiling leaves (「A turn at the input limit」 below), or the run's seat's compaction threshold where
+    that comes first (`docs/sessions.md`, 「Session compaction」).
   - **No wait cuts a request:** the program gives a request up after a wait of its own, and its runtime
     drops a connection silent for minutes, and a node reading a long prompt keeps it silent far longer.
     So both are told the longest wait their timers hold, about twenty-four days, which no request
     reaches: a request ends when its answer comes or its connection is refused or broken.
-  - **Its retries are Claude Code's own:** after a refused or dropped connection, a 408, 429 or 5xx. A
-    retry reads the prompt again from its start. The gateway retries nothing. A new session its node refuses before any answer
+  - **Its retries are Claude Code's own, and few:** after a refused or dropped connection, a 408, 429 or 5xx
+    it tries again only as often as the gateway's policy names, so a road that stopped answering ends the turn
+    on that error within minutes rather than after an hour of tries. A retry reads the prompt again from its
+    start. The gateway retries nothing. A new session its node refuses before any answer
     is placed on the next node (「Nodes and sessions」 above).
   - **The prefix stays still:** the attribution header is off, since the block Claude Code otherwise puts
     at the head of every request changes each time and defeats the backend's prefix cache. A provider
@@ -1334,8 +1337,8 @@ never the model's name.
   「Its limit」).
 - **Its own fold point keeps room for a bounded answer,** which falls short where the answer ceiling is
   larger, so a request carrying the whole ceiling could still pass the window.
-- **So every run on a registration is told to fold at the share the ceiling leaves** (「How requests go」
-  above). Claude Code folds at that share of the room it counts, or at its own point where that comes
+- **So every run on a registration is told to fold at the share the ceiling leaves,** or at its seat's
+  compaction threshold where that is lower (「How requests go」 above). Claude Code folds at that share of the room it counts, or at its own point where that comes
   first, so a conversation is folded before it holds the window less the whole ceiling, and the room it
   keeps for its summary stands as the margin for its estimate.
 - **At the limit the turn ends, failed, on the request's own refusal.** A request the backend refuses for
