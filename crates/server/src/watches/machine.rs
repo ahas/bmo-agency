@@ -81,8 +81,8 @@ pub async fn keep_worker_job(db: &DatabaseConnection, worker: &str, job: Option<
   }
 }
 
-/// Every worker standing on this machine, its row naming no work node, with a run open in the executions,
-/// by name, each with the job its turn named.
+/// Every worker standing on this machine, its row naming no work node, with a run open in the executions or a
+/// job at work in it, by name, each with the job its turn named or the job at work there.
 pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
   let rows = all(
     db,
@@ -102,7 +102,7 @@ pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
     .map(|worker| worker.name)
     .collect();
 
-  rows
+  let mut working = rows
     .iter()
     .filter(|row| row.try_get::<String>("", "name").is_ok_and(|name| !elsewhere.contains(&name)))
     .map(|row| {
@@ -119,7 +119,24 @@ pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
         job,
       })
     })
-    .collect()
+    .collect::<Result<Vec<_>, Refusal>>()?;
+
+  // A job the queue launched runs as an execution that names no agent, so the jobs' own rows say which checkouts
+  // a job is at work in: each counted once, beside the runs above.
+  for (job, item, worker) in crate::queue::holds::jobs_at_work(db).await? {
+    if elsewhere.contains(&worker) || working.iter().any(|one| one.worker == worker) {
+      continue;
+    }
+
+    working.push(AtWork {
+      worker,
+      job: Some(JobMark { job, item: Some(item) }),
+    });
+  }
+
+  working.sort_by(|one, other| one.worker.cmp(&other.worker));
+
+  Ok(working)
 }
 
 // A job-count limit as the settings table holds it, its default where the row is missing or no positive
@@ -186,6 +203,18 @@ pub fn still_to_grow(at_work: &[AtWork], standing: &Standing, share_gb: f64) -> 
     .sum()
 }
 
+/// The most memory one job at work holds in the standing now, in gigabytes: what its places hold together.
+pub fn largest_job_gb(at_work: &[AtWork], standing: &Standing) -> f64 {
+  at_work
+    .iter()
+    .map(|worker| {
+      standing.scopes.iter().filter(|place| place.scope == worker.worker).map(|place| place.megabytes).sum::<i64>()
+        as f64
+        / 1024.0
+    })
+    .fold(0.0, f64::max)
+}
+
 /// This machine's room: the machine's five limits over the standing the node service reports, then
 /// agency's own job-count limits met. A standing that cannot be read holds nothing of the machine's part
 /// and counts no browser.
@@ -220,7 +249,11 @@ pub async fn room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<Ro
         &[("value", &tenth(reading.mem_available_gb)), ("limit", &shown(limit))],
       ));
     } else {
-      let share = machine_limit(db, "launch_job_memory_gb", &MACHINE_ROOM.launch_job_memory_gb).await?;
+      // A job is reckoned to grow to the most one job at work holds now where that passes the limit's share, so
+      // the share follows what the jobs on this machine reach: a dev server and a typecheck pass the limit.
+      let share = machine_limit(db, "launch_job_memory_gb", &MACHINE_ROOM.launch_job_memory_gb)
+        .await?
+        .max(largest_job_gb(&working, &standing));
       let growth = still_to_grow(&working, &standing, share);
 
       if reading.mem_available_gb - growth - share < limit {

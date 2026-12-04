@@ -3697,9 +3697,11 @@ them run a browser, and whose a place is.
   anything and every job at work is reckoned to grow its whole share. Agency asks it for this machine
   through its published client and reads the standing: the reading, what each place holds, how many
   browsers run and the largest processes.
-- **The jobs, by agency:** every job at work on this machine — a job's run open in the executions whose
-  repository's row names no work node. A job of a repository placed on a work node is that node's and is
-  not counted here.
+- **The jobs, by agency:** every job at work on this machine — a job's run open in the executions, and a job
+  whose own row stands starting, running or under a review that keeps its checkout, each checkout counted once,
+  whose repository's row names no work node. A job the queue launched runs as an execution that names no agent,
+  so its own row is what counts it. A job of a repository placed on a work node is that node's and is not counted
+  here.
 - **The jobs with a browser:** those whose place holds a browser in the node service's standing.
 - **Whose a place is:** a place a job's run stands in is that run's, and its job and item are the ones
   the run's turn named (`docs/api.md`, 「sessions」, a turn's context); any other place is that agent's
@@ -3730,7 +3732,8 @@ them run a browser, and whose a place is.
 
 - **A job's share of memory is reckoned ahead.** A job launched a minute ago holds little yet; its dev
   server, its typecheck and its browser come later. So each job at work is reckoned to grow to
-  `launch_job_memory_gb`, and what it still lacks of that — the share less what its place holds in the
+  `launch_job_memory_gb`, or to the most one job at work holds in the standing now where that is more, since a
+  heavy job's dev server and typecheck pass the limit's share, and what it still lacks of that — the share less what its place holds in the
   standing, none where it holds more — is taken from `MemAvailable` before the launch is judged, with one
   more share for the job to be launched. It is judged only where the plain `launch_memory_available_gb` is
   not met already, so one shortage is told once.

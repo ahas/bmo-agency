@@ -200,6 +200,27 @@ pub async fn checkouts_at_work(db: &DatabaseConnection) -> Result<Vec<String>, R
   names(db, AT_WORK).await
 }
 
+/// Every job at work now, by the checkout it works in: the job, its item and the checkout.
+pub async fn jobs_at_work(db: &DatabaseConnection) -> Result<Vec<(i64, i64, String)>, Refusal> {
+  Ok(
+    all(
+      db,
+      concat!(r#"SELECT "id", "item_id", "worker_name" FROM "jobs" WHERE "#, at_work_state!(), r#" ORDER BY "id""#),
+      vec![],
+    )
+    .await?
+    .iter()
+    .filter_map(|row| {
+      Some((
+        row.try_get::<i64>("", "id").ok()?,
+        row.try_get::<i64>("", "item_id").ok()?,
+        row.try_get::<String>("", "worker_name").ok()?,
+      ))
+    })
+    .collect(),
+  )
+}
+
 // The checkouts a reading of checkout rows names, each once.
 async fn names(db: &DatabaseConnection, rows: &str) -> Result<Vec<String>, Refusal> {
   Ok(

@@ -8,8 +8,8 @@ use agency_server::peers::node::{
 };
 use agency_server::peers::{Asking, PeerFault};
 use agency_server::watches::machine::{
-  AtWork, LaunchHeld, MachineRoomReturned, at_work, keep_worker_job, launch_held, room, tell_launch_held,
-  watch_held,
+  AtWork, LaunchHeld, MachineRoomReturned, at_work, keep_worker_job, largest_job_gb, launch_held, room,
+  tell_launch_held, watch_held,
 };
 use agent_session::JobMark;
 use serde_json::json;
@@ -175,6 +175,51 @@ async fn the_jobs_at_work_are_the_workers_here_with_a_run_open_each_with_the_job
       },
     ]
   );
+}
+
+// A job row at work in `worker`, as the queue's launch writes it.
+async fn job_at(scratch: &Scratch, id: i64, item: i64, worker: &str, state: &str) {
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "item_agent", "run_name", "session_id", "room_id", "state", "started_at", "prompt")
+         VALUES ($1, $2, 9, 'harness', 10, $3, 'coder-01', $4, 'session', 5, $5, 0, 'work')"#,
+      vec![id.into(), item.into(), worker.into(), format!("job-{id}").into(), state.into()],
+    )
+    .await;
+}
+
+/// a job the queue launched is at work in its checkout by its own row, though its execution names no agent
+#[tokio::test]
+async fn a_job_the_queue_launched_is_at_work_by_its_own_row() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  workers(&scratch).await;
+  job_at(&scratch, 43, 1803, "w3", "running").await;
+  job_at(&scratch, 44, 1804, "w3", "done").await;
+  job_at(&scratch, 45, 1805, "far", "running").await;
+
+  let working = at_work(db).await.unwrap();
+
+  assert_eq!(
+    working.iter().map(|one| (one.worker.as_str(), one.job.as_ref().map(|job| job.job))).collect::<Vec<_>>(),
+    vec![("w1", None), ("w2", None), ("w3", Some(43))],
+    "a job's row counts its checkout here, an ended job counts nothing, and a checkout on a work node is not here"
+  );
+}
+
+/// the share a job is reckoned to grow to is the most one job at work holds now
+#[test]
+fn the_largest_job_is_what_its_places_hold_together() {
+  let reading = reading(None, 30.0, 1.0, 100.0);
+  let working = vec![
+    AtWork { worker: "w1".into(), job: None },
+    AtWork { worker: "w2".into(), job: None },
+  ];
+
+  assert!((largest_job_gb(&working, &standing(reading)) - 800.0 / 1024.0).abs() < 1e-9);
+  assert_eq!(largest_job_gb(&[], &Standing::unread()), 0.0);
 }
 
 #[tokio::test]
