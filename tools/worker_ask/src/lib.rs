@@ -166,12 +166,7 @@ fn workspace(session: &Session, folder: Option<&str>, reach: Option<&Reach>) -> 
     };
   }
 
-  let agent = session
-    .variables
-    .get(tool_call::AGENT_VARIABLE)
-    .cloned()
-    .unwrap_or_else(|| "chat".to_owned());
-  let path = tool_call::agent_workspace(&session.data_root(), &agent);
+  let path = tool_call::agent_workspace(&session.data_root(), &asker(session));
 
   made_plainly(&path.to_string_lossy())
 }

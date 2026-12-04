@@ -245,7 +245,8 @@ here.
   run in a repository is handed」).
 - **A named folder is judged against the caller's own ground** (`docs/account-isolation.md`, 「A hosted entry's
   path」), before its name is carried to any unit: the folders `GET /acting-account` of the receiver answers for
-  the account the call acts for, which are its home, the work folder of each agent of its own, and the kept files,
+  the supervisor whose turn the call is made in, read as 「The turn a request is made in」 says, so a resident
+  supervisor's call is answered from its place's run, which are its account's home, the work folder of each agent of its own, and the kept files,
   the pictures and the outbox of every room it stands in. The folder is made beneath one of those, the way down
   held at every step and no step taking a link out, and the slot is handed the place it stands at, since the run
   reads that road in another process. A folder beyond that ground is refused in the one sentence that says nothing

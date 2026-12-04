@@ -19,7 +19,7 @@ use std::path::{Component, Path, PathBuf};
 
 use bmo_app_transport::Ground;
 use serde_json::Value;
-use tool_call::Session;
+use tool_call::{Session, Turn};
 
 /// The variables a call reads where its record names none: this process's environment as the tool runs, and
 /// whatever a caller hands in its place, so a test's answer does not turn on the shell it runs in.
@@ -68,7 +68,7 @@ impl Reach {
       return Ok(Self::Machine);
     }
 
-    let agent = variable(session, environment, tool_call::AGENT_VARIABLE).ok_or_else(|| {
+    let agent = turn_agent(session, environment).ok_or_else(|| {
       format!(
         "{UNKNOWN}: the call acts for an account but names no supervisor's turn, so whose folders are its own \
          cannot be read"
@@ -230,6 +230,15 @@ fn variable(session: &Session, environment: &Environment, name: &str) -> Option<
     |value: Option<String>| value.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
 
   held(session.variables.get(name).cloned()).or_else(|| held(environment(name)))
+}
+
+/// The supervisor whose turn the call is made in: the run a resident program's place names, since one record
+/// serves every turn of that program, else the record's variables, else the environment. A person's turn at a
+/// resident program names none from its place.
+fn turn_agent(session: &Session, environment: &Environment) -> Option<String> {
+  Turn::of(session)
+    .agent
+    .or_else(|| variable(session, environment, tool_call::AGENT_VARIABLE))
 }
 
 /// Whether a marker of the call's own stands.

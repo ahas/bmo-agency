@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use tool_call::Session;
+use tool_call::{Labels, Session};
 use worker_ask_tool::ground::{OUTSIDE, Reach};
 
 /// A receiver of this file's own: one answer, and every path it was asked for.
@@ -272,6 +272,43 @@ async fn a_turn_that_names_no_supervisor_is_refused_without_asking() {
 
   assert!(why.starts_with("ground-unknown"), "{why}");
   assert_eq!(stand.count(), 0, "nothing was asked of the receiver");
+}
+
+#[tokio::test]
+async fn a_resident_programs_turn_is_read_off_the_run_its_place_names() {
+  let ground = Ground::new();
+  let (stand, mut variables) = receiver(ground.answer(false)).await;
+  variables.insert("BMO_DATA_DIR".to_owned(), ground.text(ground.root.path()));
+  // One record serves every turn of a resident program: it names the place, never the turn's agent.
+  let place = ground.root.path().join("place");
+  std::fs::create_dir_all(&place).unwrap();
+  let session = Session {
+    owner_account: Some("60".to_owned()),
+    variables,
+    labels: Labels {
+      place: Some(place.clone()),
+      ..Labels::default()
+    },
+    ..Session::default()
+  };
+
+  std::fs::write(place.join("run.json"), json!({ "env": { "BMO_TURN_AGENT": "agent-a" } }).to_string())
+    .unwrap();
+  let reached = Reach::of(&session, &bare).await.expect("the place names the turn's supervisor");
+
+  assert!(matches!(reached, Reach::Own { .. }), "an account's own folders, not the machine");
+  assert_eq!(stand.count(), 1);
+
+  // A person's turn at the program names no supervisor, so nothing is asked of the receiver.
+  std::fs::write(
+    place.join("run.json"),
+    json!({ "person": true, "env": { "BMO_TURN_AGENT": "agent-a" } }).to_string(),
+  )
+  .unwrap();
+  let why = refused(&session).await;
+
+  assert!(why.starts_with("ground-unknown"), "{why}");
+  assert_eq!(stand.count(), 1, "nothing more was asked of the receiver");
 }
 
 #[tokio::test]
