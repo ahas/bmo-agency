@@ -139,8 +139,6 @@ impl Job {
     match named {
       job_waits::SEAT | job_waits::CHECKOUT => Some(WAITING_SEAT),
       job_waits::ROAD | job_waits::SUPPLY | job_waits::CARD => Some(WAITING_MODEL),
-      job_waits::WORK_ORDER if self.state == "starting" => Some(STARTING),
-      job_waits::WORK_ORDER if self.state == "running" => Some(WORKING),
       _ => None,
     }
   }

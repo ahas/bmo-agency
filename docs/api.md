@@ -2523,7 +2523,6 @@ where the shell stands in an agent's program, else the owner.
 | PATCH | `/jobs/{jobId}` | End a job with its outcome, or stop it, its turn asked to end first; its assignment is released and its slot given back. |
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
-| POST | `/instruction-texts` | The work-order step's line composed from an instruction. |
 | POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, and `asked-by=owner` where every message of that turn is the owner's. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
@@ -2915,8 +2914,7 @@ service.
 - **A job may carry an instruction,** `instruction`, beside its item or inside it — `repository`,
   `documents`, `sentences` and `checks`, every one required and none empty (`docs/worker-bench.md`, 「A
   small-model instruction」); one that lacks a field is refused 400 naming it. The job keeps it, answers
-  it, and its prompt renders it under the item's title. `POST /instruction-texts` answers `text`, the
-  one line a work-order step is written as, composed from an instruction.
+  it, and its prompt renders it under the item's title.
 - **A job's prompt names its item under its title,** the item's number in one line that says to name it wherever a
   verb asks for the item, the close's `--todo` and `bmo todo` among them, so a job launched with no instruction
   still closes onto its item.
@@ -3067,8 +3065,8 @@ service.
   `since`, the epoch milliseconds it began, where this server keeps a moment for that kind; the kind's own value
   under the key that names it; and `waits`, each
   thing it stands on. A hold's kind is written by whoever opens the hold, each naming its own: `seat` (the agent
-  its item named, else its role, under `seat`), `road`, `card` (the card service under `service`), `supply`,
-  `work-order` and `checkout` (the repository under `checkout`); its `since` is the moment the hold was written,
+  its item named, else its role, under `seat`), `road`, `card` (the card service under `service`), `supply`
+  and `checkout` (the repository under `checkout`); its `since` is the moment the hold was written,
   where no wait stood. Two more kinds are read of what the machine's turn holds rather than of a hold:
   `background-work`, its round resting on tasks its own program left running, and `command`, its turn standing in
   shell commands. Each answers `resting` (`true` for the round at rest, `false` for the turn's own commands) and
@@ -3268,7 +3266,7 @@ The facts beside the code:
   program left running; `command`, its turn holding nothing open but shell commands, told only once the oldest of
   them has stood as long as `command_wait_seconds` (`policy/machine-turn.toml`) asks, since a short command is a
   step of the work going on and no wait; `answer`, the answer its own question or the owner's word still owes it;
-  `seat`, `road`, `card`, `supply`, `work-order` and `checkout`, the six waits written before a turn goes out. The
+  `seat`, `road`, `card`, `supply` and `checkout`, the five waits written before a turn goes out. The
   facts of a run standing in the machine's turn are read of this server's own watches, so a wait held of a place on
   a node, or of a mark no watch of this server names, is answered with its kind alone and no items;
 - `heldBy`, the caller who holds it, named by the job service;
@@ -3531,8 +3529,7 @@ waiting, `git ls-remote` for its remote's `main` and the testbed's verb `bmo-tes
 --message <why>` (the testbed's `docs/boundary.md`, 「`deploy`」), which starts the deployment in a unit of its
 own and returns; when a screen asks where items stand (`docs/api.md`, 「item states」), the job service's
 `GET /items` with `ids`, once for the items asked for and once more for the items carrying any of them that was
-merged, and `GET /items/{itemId}/work-order` beside each item whose job is under way, beside that progress record
-of every repository with one of that item's commits waiting; and once an hour GitHub's search through
+merged, beside that progress record of every repository with one of that item's commits waiting; and once an hour GitHub's search through
 `gh api graphql`, a search for the owner's login (`user:`) (`docs/pull-request-reviews.md`). What the organisation says is
 asked of the authority when a judgement needs it and kept nowhere (「Who a caller acts for」 above): in a BMO
 deployment the web's account service, reached at `WEB_ADDRESS` with `WEB_TOKEN`, or the file `WEB_TOKEN_FILE`

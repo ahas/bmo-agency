@@ -1387,7 +1387,7 @@ takes them, however the job stands when they arrive.
   (`policy/worker-words.toml`, `[job]`), which says what a note does not do: it widens no step of the plan the job
   runs in, and the stage under way stands as it is. A note the job's own turn wrote — its worker's or its agent's
   name as the note's actor — and the job service's own record are not handed back to it, nor is a note the item
-  held before the job launched: a job is launched on its item's goal and the step under way, and words written on
+  held before the job launched: a job is launched on its item's goal, and words written on
   the item earlier are its orderer's record, not a word for that work; and nor is a handoff note,
   which the turn that goes on opens with already (`docs/sessions.md`, 「The handoff a job's session leaves」). The note is kept before
   the pass moves its cursor past the event, so a restart between the two hands it again, and it is kept once.
@@ -3832,8 +3832,7 @@ them run a browser, and whose a place is.
 - **What an ask carries.** The supervisor judges what may run alongside what, by repository and by the nature of
   the work, from the ask's own words: the seat, its role, provider and model and the place it belongs to; the
   item, its number, title, priority, place and who asked for it; its repository, and the jobs of that repository
-  running now with the seat each runs on; the item's `role`, `model` and `agent` labels; whether the item has a
-  saved work order and how many steps it holds; how many runs at once its engine's registration serves and how
+  running now with the seat each runs on; the item's `role`, `model` and `agent` labels; how many runs at once its engine's registration serves and how
   many are at work; the road the seat's run would go out on now — the first of the seat's own roads, in its order,
   that answers, with its login, or the refusal of the first where none does — so a wait for a closed road is never
   answered of a seat whose next road stands open; and what the item already waits for. An ask told again from an
@@ -3863,7 +3862,7 @@ them run a browser, and whose a place is.
   question is withdrawn, its seat's notice with it, and the seat asks the next item.
 - **`start` is carried out by the agency's queue, on the same pass that reads the job service's events.** The
   event of an answer reaches that pass within its `check_seconds`, so an answered ask is worked out by the next
-  pass and not by a wait of its own. It reads the item, its notes, its labels and its saved work order from the
+  pass and not by a wait of its own. It reads the item, its notes and its labels from the
   job service itself, so a job the queue took starts on the same thing a job handed over by hand
   starts on, and takes the three steps a launch has always taken in that order: the item's lease in the job
   service, held on the seat's own name and naming the item's `assigneeName` where it has one, since an item

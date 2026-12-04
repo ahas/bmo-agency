@@ -224,7 +224,6 @@ fn each_hold_names_its_own_wait_and_the_one_thing_it_names() {
     (job_waits::CARD, Some("arbiter")),
     (job_waits::ROAD, None),
     (job_waits::SUPPLY, None),
-    (job_waits::WORK_ORDER, None),
   ];
 
   for (kind, named) in cases {

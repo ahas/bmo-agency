@@ -1718,7 +1718,7 @@ pub struct WaitPart {
 
 /// JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,
 /// 「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,
-/// `road`, `card`, `supply`, `work-order` or `checkout`. `since` is the epoch milliseconds the wait began, where
+/// `road`, `card`, `supply` or `checkout`. `since` is the epoch milliseconds the wait began, where
 /// this server reads one. The kind's own value stands under the key that names the thing it names and under no
 /// other: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card
 /// service. `resting` tells a round resting on its own background work (`true`) from a turn holding its commands
@@ -2763,13 +2763,6 @@ pub struct JobInstruction {
   pub documents: Vec<String>,
   pub sentences: Vec<String>,
   pub checks: Vec<String>,
-}
-
-/// InstructionText: the one line a work-order step is written as, composed from an instruction.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionText {
-  pub text: String,
 }
 
 /// Job: itemId and leaseId are the harness's references, kept as given: the harness renews the lease, and reports and closes the item in the job service from report and outcome.

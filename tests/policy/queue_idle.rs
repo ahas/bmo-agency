@@ -40,7 +40,6 @@ fn an_ask_s_order_a_running_job_s_line_and_a_draft_s_carry_their_marks_and_a_bou
         "{orderer}",
         "{repository}",
         "{running}",
-        "{work_order}",
         "{limit}",
         "{waiting}",
         "{asked}",

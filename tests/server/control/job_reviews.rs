@@ -74,15 +74,6 @@ async fn ground_on_peers(
   on_peers(scratch, home, &[]).await
 }
 
-// The same ground with the pause before a plan is asked again set to a moment, so a pass whose plan cannot be
-// read is refused in the test's own time rather than the policy's (`BMO_WORK_ORDER_PAUSE_MS`,
-// policy/job-review.toml).
-async fn ground_reading_at_once(scratch: &Scratch, home: &std::path::Path) -> (Arc<Ground>, Peers) {
-  let (ground, peers, _) = on_peers(scratch, home, &[("BMO_WORK_ORDER_PAUSE_MS", "1")]).await;
-
-  (ground, peers)
-}
-
 async fn on_peers(
   scratch: &Scratch,
   home: &std::path::Path,
@@ -1380,7 +1371,7 @@ async fn a_report_written_again_belongs_to_a_pass_and_to_no_other_action() {
 async fn a_cut_between_a_stage_and_its_turn_leaves_the_job_where_it_stood() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (ground, peers) = ground_reading_at_once(&scratch, home.path()).await;
+  let (ground, peers, _) = ground_on_peers(&scratch, home.path()).await;
   let port = front(ground.clone()).await;
   let agent = "atomic-stage-chat-agent";
 

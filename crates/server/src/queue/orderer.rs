@@ -307,11 +307,6 @@ impl JobService {
       .ok_or_else(|| format!("the job service answered {status} to /questions: {read}"))
   }
 
-  /// One item's saved work order; none where the service answers that it holds none.
-  pub async fn work_order(&self, id: i64) -> Result<Option<Value>, String> {
-    self.member(&format!("/items/{id}/work-order")).await
-  }
-
   /// A question taken back by its asker (the job service's docs/api.md, `PATCH /questions/{questionId}` with
   /// `state` `withdrawn`); a question already answered or gone is left as it stands.
   pub async fn withdraw(&self, question: i64) {

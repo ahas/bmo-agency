@@ -790,10 +790,6 @@ async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool
   words
 }
 
-/// The variable a deployment names the first pause in milliseconds before a work order is asked again in, in
-/// place of the policy's.
-pub const WORK_ORDER_PAUSE: &str = "BMO_WORK_ORDER_PAUSE_MS";
-
 /// The plan every job runs in: its steps in order, the stage that first works on the live system, and whether it has
 /// finished (docs/job-review.md, 「Stages」).
 struct Plan {

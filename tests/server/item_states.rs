@@ -675,36 +675,6 @@ fn a_hold_on_the_engine_its_turn_runs_on_waits_for_its_model_whatever_it_waits_b
 }
 
 #[test]
-fn a_job_still_reading_its_work_order_is_still_being_launched() {
-  let starting = Standing {
-    item: Some(item(7, "open", json!({}))),
-    job: Some(held_for(31, "starting", "work-order", None, 400)),
-    ..Default::default()
-  };
-
-  assert_eq!(judged(7, starting, &[])["state"], "starting");
-
-  // Its turn is out and its plan could not be read again: the item is worked on, and its wait says why it does
-  // not move.
-  let running = waiting(
-    Standing {
-      item: Some(item(7, "open", json!({}))),
-      job: Some(held_for(31, "running", "work-order", None, 400)),
-      ..Default::default()
-    },
-    job_waits::Waiting {
-      kind: "work-order",
-      since: Some(400),
-      ..job_waits::Waiting::default()
-    },
-  );
-  let row = judged(7, running, &[]);
-
-  assert_eq!(row["state"], "working", "{row}");
-  assert_eq!(row["jobWaiting"]["for"], "work-order", "{row}");
-}
-
-#[test]
 fn a_hold_naming_no_kind_is_told_by_the_jobs_own_state_and_says_no_wait() {
   let starting = Standing {
     item: Some(item(7, "open", json!({}))),

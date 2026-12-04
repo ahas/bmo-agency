@@ -732,21 +732,6 @@ pub fn instruction_prompt(instruction: &Value) -> String {
   text
 }
 
-/// An instruction as the one line a work-order step is written as.
-pub fn instruction_line(instruction: &Value) -> String {
-  format!(
-    "In `{}`, reading {}: {} Checked by {}.",
-    instruction["repository"].as_str().unwrap_or_default(),
-    entries(instruction, "documents").join(", "),
-    entries(instruction, "sentences").join(" "),
-    entries(instruction, "checks")
-      .iter()
-      .map(|check| format!("`{check}`"))
-      .collect::<Vec<_>>()
-      .join(", ")
-  )
-}
-
 /// An instruction's lines as the gate's reference road reads them: its repository and each document,
 /// sentence and check, one a line.
 fn instruction_lines(instruction: &Value) -> Vec<String> {
@@ -4504,23 +4489,6 @@ impl Route for ChangeJob {
 }
 
 crate::moved!(ChangeJob);
-
-/// The line a work-order step is written as, composed from an instruction.
-pub struct InstructionText;
-
-impl Route for InstructionText {
-  const METHOD: Method = Method::POST;
-  const PATH: &'static str = "/instruction-texts";
-
-  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let asked = body(&mut call).await?;
-    let instruction = instruction_of(Some(&asked))?.ok_or_else(|| bad("an instruction is required"))?;
-
-    Ok(answer(StatusCode::OK, json!({ "text": instruction_line(&instruction) })))
-  }
-}
-
-crate::moved!(InstructionText);
 
 /// The prompt a job was launched with.
 pub struct ReadJobPrompt;

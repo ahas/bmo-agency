@@ -34,7 +34,7 @@ room_order = "Item #{item} ({title}) has waited {minutes} minutes and nothing ca
 # of an earlier one the room has not read yet; `ask_again_seconds` after an ask is put, the supervisor is told of
 # it again, in place of the notice not yet read, and `ask_order` is what he is told. It marks the seat (`{agent}`,
 # `{role}`, `{provider}`, `{model}`, `{place}`), the item (`{item}`,
-# `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{work_order}`), what already runs of that
+# `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`), what already runs of that
 # repository (`{running}`, each as `ask_running_job` gives it), the engine's own limit (`{limit}`), what the item
 # already waits for (`{waiting}`), the road the seat's run would go out on now (`{road}`, `ask_road_open` or
 # `ask_road_closed` filled, nothing where the ask is told again from an event), the question the answer is given on
@@ -48,7 +48,7 @@ ask_again_seconds = 600
 # given it」).
 run_answer_seconds = 1800
 ask_order = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and asks for item #{item}.
-Item: {title}. Priority {priority}, position {position}. Asked by: {orderer}. Repository: {repository}. Its work order: {work_order}.
+Item: {title}. Priority {priority}, position {position}. Asked by: {orderer}. Repository: {repository}.
 Already running of that repository: {running}. Its engine: {limit}.{road} The item already waits for: {waiting}.
 May this seat take item #{item}? Answer the question {asked} with `start`, or with `wait` naming why and what it waits for. Nothing is launched while the ask stands open, and the seat asks nothing else until it is answered.
 A `wait` that names this seat itself — `@{agent}` — means the seat takes nothing until the job it holds ends: while that job stands, the seat asks for nothing at all, and the items behind keep their place in the order with no wait written on them.

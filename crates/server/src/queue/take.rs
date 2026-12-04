@@ -983,16 +983,8 @@ async fn asked(
 ) -> Result<Ask, String> {
   let orderer = service.orderer_of(&item.as_item()).await?;
   let ground = Some(front.ground().as_ref());
-  let said = order(
-    db,
-    ground,
-    service,
-    agent,
-    item,
-    orderer.ordered_by.as_deref().unwrap_or_default(),
-    None,
-  )
-  .await?;
+  let said =
+    order(db, ground, agent, item, orderer.ordered_by.as_deref().unwrap_or_default(), None).await?;
   let question = asker
     .ask(&json!({
       "askerName": agent.name,
@@ -1037,7 +1029,6 @@ async fn tell(
   let said = order(
     db,
     ground,
-    service,
     agent,
     item,
     orderer.ordered_by.as_deref().unwrap_or_default(),
@@ -1071,7 +1062,6 @@ async fn tell(
 async fn order(
   db: &DatabaseConnection,
   ground: Option<&crate::places::Ground>,
-  service: &JobService,
   agent: &RoleAgent,
   item: &Open,
   ordered_by: &str,
@@ -1081,10 +1071,6 @@ async fn order(
   let limit = match crate::watches::availability::road_limit(db, agent).await {
     Ok(Some((model, most, runs))) => format!("{model}: {runs} of {most} runs at once"),
     _ => "no limit of its own".to_owned(),
-  };
-  let work_order = match service.work_order(item.id).await? {
-    Some(order) => format!("saved, {} steps", order["steps"].as_array().map_or(0, Vec::len)),
-    None => "none saved: the job runs on its brief alone".to_owned(),
   };
 
   Ok(fill_marks(
@@ -1101,7 +1087,6 @@ async fn order(
       ("position", &item.position.to_string()),
       ("orderer", ordered_by),
       ("repository", &repository),
-      ("work_order", &work_order),
       ("running", &running_jobs(db, &repository, item.id).await?),
       ("limit", &limit),
       ("road", &seat_road(ground, agent).await),

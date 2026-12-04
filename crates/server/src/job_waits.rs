@@ -39,14 +39,11 @@ pub const ROAD: &str = "road";
 pub const CARD: &str = "card";
 /// No supply is left for the run its person's login signs.
 pub const SUPPLY: &str = "supply";
-/// Its item's work order could not be read, so the plan its turn works is not in hand.
-pub const WORK_ORDER: &str = "work-order";
 /// A checkout of a repository the item lends has none to give yet.
 pub const CHECKOUT: &str = "checkout";
 
 /// Every kind the answer gives out, each named by the reader that opens the wait it stands for.
-pub const KINDS: [&str; 9] =
-  [BACKGROUND_WORK, COMMAND, ANSWER, SEAT, ROAD, CARD, SUPPLY, WORK_ORDER, CHECKOUT];
+pub const KINDS: [&str; 8] = [BACKGROUND_WORK, COMMAND, ANSWER, SEAT, ROAD, CARD, SUPPLY, CHECKOUT];
 
 /// A hold one of the waiters puts on a job's row: which wait it is, the one thing that kind names where it names
 /// one, and the sentence the job's log and its orderer's notice carry.

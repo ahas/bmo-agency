@@ -1643,23 +1643,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/instruction-texts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The line a work-order step is written as, composed from a small-model instruction. */
-        post: operations["createInstructionTexts"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/session-work/{sessionId}": {
         parameters: {
             query?: never;
@@ -5106,7 +5089,7 @@ export interface components {
         /**
          * @description JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,
          *     「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,
-         *     `road`, `card`, `supply`, `work-order` or `checkout`. `since` is the epoch milliseconds the wait began, where
+         *     `road`, `card`, `supply` or `checkout`. `since` is the epoch milliseconds the wait began, where
          *     this server reads one. The kind's own value stands under the key that names the thing it names and under no
          *     other: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card
          *     service. `resting` tells a round resting on its own background work (`true`) from a turn holding its commands
@@ -6144,10 +6127,6 @@ export interface components {
             jobId: number;
             text: string;
             english: string | null;
-        };
-        /** @description InstructionText: the one line a work-order step is written as, composed from an instruction. */
-        InstructionText: {
-            text: string;
         };
         /** @description SessionWork: */
         SessionWork: {
@@ -13221,32 +13200,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    createInstructionTexts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JobInstruction"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstructionText"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
         };
     };
     readSessionWorkBySessionId: {

@@ -641,15 +641,6 @@ async fn a_job_carries_its_instruction_whole_into_its_prompt_and_a_step_s_line()
   assert!(prompt.contains("- docs/area.md\n"), "{prompt}");
   assert!(prompt.contains("- A refused call names the field it lacks.\n"), "{prompt}");
   assert!(prompt.contains("- `cargo test --test area`\n"), "{prompt}");
-
-  let (status, text) = post(port, token, "/instruction-texts", instruction).await;
-
-  assert_eq!(status, 200, "{text}");
-  assert_eq!(
-    text["text"],
-    "In `services/area`, reading docs/area.md: A refused call names the field it lacks. Checked by \
-     `cargo test --test area`."
-  );
 }
 
 // A tool host on the socket given that knows two session tokens, answering each one's record to the issuer token
