@@ -1936,7 +1936,7 @@ impl Route for ReviewJob {
       )));
     }
 
-    if crate::turn_marks::of(&ask.agent_name).is_none() {
+    if crate::turn_marks::of_caller(&ask.agent_name, ask.place.as_deref()).is_none() {
       return Err(refused(
         StatusCode::CONFLICT,
         "no-turn",

@@ -1,7 +1,10 @@
-//! The room turn each supervisor is carrying now (docs/api.md, 「assignments and jobs」): the room it answers,
-//! whether every new message in it is the owner's, and the numbers of the messages it answers, as the receiver
-//! marked the turn. An item the agent files while it carries the turn is filed under that room, as the owner's ask
-//! where the turn is privileged, and with those messages as the words it was asked in.
+//! The room turn each program of a supervisor is carrying now (docs/api.md, 「assignments and jobs」): the room it
+//! answers, whether every new message in it is the owner's, and the numbers of the messages it answers, as the
+//! receiver marked the turn. A turn is kept by the place its program stands in, so a room's own program and the
+//! supervisor's main program each carry their own and neither turn starting or ending touches the other's
+//! (docs/supervisors.md, 「A room with a program of its own」). An item the agent files while it carries the turn
+//! is filed under that room, as the owner's ask where the turn is privileged, and with those messages as the words
+//! it was asked in.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -16,28 +19,39 @@ pub struct Mark {
   pub answers: Vec<i64>,
 }
 
-// Each agent's turn now, by the agent, with the run it goes out as.
+// Each program's turn now, by the key of the place it stands in, with the run it goes out as.
 static CARRIED: LazyLock<Mutex<HashMap<String, (String, Mark)>>> = LazyLock::new(Mutex::default);
 
 fn carried() -> std::sync::MutexGuard<'static, HashMap<String, (String, Mark)>> {
   CARRIED.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// An agent's room turn begun as `run`.
-pub fn carrying(agent: &str, run: &str, mark: Mark) {
-  carried().insert(agent.to_owned(), (run.to_owned(), mark));
+/// A room turn begun as `run` in the program standing in `place`.
+pub fn carrying(place: &str, run: &str, mark: Mark) {
+  carried().insert(place.to_owned(), (run.to_owned(), mark));
 }
 
-/// An agent's turn `run` ended; a newer turn of the agent's stands.
-pub fn ended(agent: &str, run: &str) {
+/// The turn `run` of the program standing in `place` ended; a newer turn of that program stands.
+pub fn ended(place: &str, run: &str) {
   let mut carried = carried();
 
-  if carried.get(agent).is_some_and(|(going, _)| going == run) {
-    carried.remove(agent);
+  if carried.get(place).is_some_and(|(going, _)| going == run) {
+    carried.remove(place);
   }
 }
 
-/// The room turn an agent is carrying now, where it carries one.
-pub fn of(agent: &str) -> Option<Mark> {
-  carried().get(agent).map(|(_, mark)| mark.clone())
+/// The room turn the program standing in `place` is carrying now, where it carries one.
+pub fn of(place: &str) -> Option<Mark> {
+  carried().get(place).map(|(_, mark)| mark.clone())
+}
+
+/// The room turn the program a call came from is carrying now: the program of a room's own place where the call
+/// names one of `agent`'s, none where it names one of another supervisor's, and the agent's main program where it
+/// names no place or a place that is no room's own.
+pub fn of_caller(agent: &str, place: Option<&str>) -> Option<Mark> {
+  match place.and_then(crate::supervisor_turn::own_rooms::place_named) {
+    Some((of_agent, _)) if of_agent == agent => of(place.unwrap_or(agent)),
+    Some(_) => None,
+    None => of(agent),
+  }
 }

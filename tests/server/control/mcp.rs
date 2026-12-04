@@ -228,7 +228,7 @@ async fn the_supervisor_account_tools_list_add_change_and_remove_through_a_runni
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let client =
     bmo_agency_client::AgencyClient::new(&format!("http://127.0.0.1:{}", server.port), token).unwrap();
-  let tools = agency_server::mcp::tools(None);
+  let tools = agency_server::mcp::tools(None, None);
   let call = |name: &str, arguments: Value| {
     let tool = tools.iter().find(|tool| tool.name == name).expect("the tool is listed");
 

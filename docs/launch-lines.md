@@ -196,7 +196,8 @@
   holder only beside the queues it subscribes for it and refuses to start on one alone (`docs/agent-control.md`,
   「An item's change is told to its orderer」) — its own item creation left out of what it serves (`--without job_item_create`) and, on Claude Code, among the line's denied tools
   as well; and the agency's own, `agency`, started for the supervisor the configuration is
-  composed for (`--agent`, one configuration a supervisor), which files an item through agency and launches
+  composed for (`--agent`, one configuration a program, with `--place` naming a room's own program's place),
+  which files an item through agency and launches
   the item's job (`docs/api.md`, 「assignments and jobs」). A supervisor whose program stands on a node is
   handed none of the job, agency, artifact and explorer servers, which run with this machine's addresses and
   secrets, and the tool host's `agency`, `web` and `artifact` namespaces in their place, each where its tool limit

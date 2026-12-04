@@ -27,7 +27,7 @@ impl Route for StopJob {
       return Err(bad("a job's stop: reason says why, in a short line".to_owned()));
     }
 
-    let Some(mark) = turn_marks::of(&ask.agent_name) else {
+    let Some(mark) = turn_marks::of_caller(&ask.agent_name, ask.place.as_deref()) else {
       return Err(
         Refused::new(
           StatusCode::CONFLICT,

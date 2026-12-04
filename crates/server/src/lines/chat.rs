@@ -396,7 +396,8 @@ pub fn mcp_config(
   let path = trees.agents.join(format!("chat.{place}.mcp.json"));
   let text = format!(
     "{}\n",
-    Ordered::map([("mcpServers", harness_servers(ground, agent, limits, owner))]).pretty()
+    Ordered::map([("mcpServers", harness_servers(ground, agent, own_place(place), limits, owner))])
+      .pretty()
   );
 
   agent_host::disk::private_dir(&trees.agents)
@@ -405,6 +406,11 @@ pub fn mcp_config(
     .map_err(|why| fault(format!("{}: {why}", path.display())))?;
 
   Ok(path)
+}
+
+// The place key a room's own program stands in, where `place` is one; none for the supervisor's main place.
+fn own_place(place: &str) -> Option<&str> {
+  crate::supervisor_turn::own_rooms::place_named(place).map(|_| place)
 }
 
 // The shell in front of a stdio plugin that takes its job token from its environment alone: the token read from
@@ -417,7 +423,13 @@ const TOKEN_FROM_FILE: &str = r#"BMO_JOB_TOKEN=$(cat "$BMO_JOB_TOKEN_FILE") || e
 // A value that differs by installation is read from the environment, and each program's bearer is handed to
 // it in the configuration's own environment: a harness starts its children on an environment scrubbed of
 // everything but the entries written there.
-fn harness_servers(ground: &Ground, agent: &str, limits: &Limits, owner: &[(String, String)]) -> Ordered {
+fn harness_servers(
+  ground: &Ground,
+  agent: &str,
+  own: Option<&str>,
+  limits: &Limits,
+  owner: &[(String, String)],
+) -> Ordered {
   let env = ground.env();
   // The line's namespaces, and where the program stands on a node, those whose entries carry the work of the
   // servers left out below (docs/person-nodes.md, 「A supervisor's tools on a node」).
@@ -576,19 +588,24 @@ fn harness_servers(ground: &Ground, agent: &str, limits: &Limits, owner: &[(Stri
       beside.filter(|cli| cli.exists()).unwrap_or(server)
     };
 
+    let mut args = vec![
+      Ordered::text("mcp"),
+      Ordered::text("--url"),
+      Ordered::text(url),
+      Ordered::text("--agent"),
+      Ordered::text(agent),
+    ];
+
+    // A room's own program names its place, so what it files and stops answers for its own turn rather than
+    // the main program's (docs/supervisors.md, 「A room with a program of its own」).
+    if let Some(place) = own {
+      args.extend([Ordered::text("--place"), Ordered::text(place)]);
+    }
+
     let mut fields = vec![
       ("type", Ordered::text("stdio")),
       ("command", Ordered::text(program.to_string_lossy().into_owned())),
-      (
-        "args",
-        Ordered::List(vec![
-          Ordered::text("mcp"),
-          Ordered::text("--url"),
-          Ordered::text(url),
-          Ordered::text("--agent"),
-          Ordered::text(agent),
-        ]),
-      ),
+      ("args", Ordered::List(args)),
     ];
 
     // The control token as the file it stands in, which the verb reads; by value only where the launch
@@ -682,7 +699,7 @@ pub async fn composed_system(
     discipline,
     tool_discipline,
     documents,
-    servers: harness_servers(ground, agent, &limits, &[])
+    servers: harness_servers(ground, agent, None, &limits, &[])
       .entries()
       .into_iter()
       .flatten()

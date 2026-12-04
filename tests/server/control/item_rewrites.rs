@@ -12,6 +12,7 @@ fn ask(named: &[(&str, &str)]) -> ItemRewriteAsk {
 
   ItemRewriteAsk {
     agent_name: "chat-agent".to_owned(),
+    place: None,
     item_id: 4546,
     goal: words("goal"),
     background: words("background"),

@@ -422,6 +422,15 @@ fn listed(agent: String, scope: Scope) -> Option<Session> {
   id_of(&agent, &scope).map(|id| Session { id, agent, scope })
 }
 
+/// The key of the place a supervisor's turn of `scope` goes on in: a room's own place for a room with a program
+/// of its own, the supervisor's main place for every other.
+pub fn program_place(agent: &str, scope: &Scope) -> String {
+  match scope {
+    Scope::OwnRoom(room) => crate::supervisor_turn::own_rooms::place_key(agent, room),
+    _ => agent.to_owned(),
+  }
+}
+
 /// The agent and scope a session's id names. The scope marker stands after the last `@`, since a node
 /// checkout's agent name holds one of its own and a room's id never does.
 pub fn scope_of(id: &SessionId) -> (String, Scope) {
@@ -3485,10 +3494,13 @@ impl HerdrSessions {
     // Carried by this process until its end, which closes it; the queue's pass leaves it to that end.
     let _carrying = crate::turn_pickup::Carrying::of(&run);
 
-    // A room turn of a conversational agent is what an item it files is filed under.
+    // A room turn of a conversational agent is what an item it files is filed under, kept by the place its
+    // program stands in, so a room's own program and the main one never take each other's turn.
+    let program_place = program_place(&agent, &scope);
+
     if let (Some(room), None, None) = (&room, work, &turn.context.gate) {
       crate::turn_marks::carrying(
-        &agent,
+        &program_place,
         &run,
         crate::turn_marks::Mark {
           chat_id: room.parse().unwrap_or_default(),
@@ -3662,7 +3674,7 @@ impl HerdrSessions {
     };
 
     self.ended(&turn.session, &run);
-    crate::turn_marks::ended(&agent, &run);
+    crate::turn_marks::ended(&program_place, &run);
 
     if let Scope::OwnRoom(room) = &scope {
       self
@@ -4517,10 +4529,7 @@ impl Sessions for HerdrSessions {
     self.admitted(&agent, &scope).await?;
 
     let ground = self.ground();
-    let key = match &scope {
-      Scope::OwnRoom(room) => crate::supervisor_turn::own_rooms::place_key(&agent, room),
-      _ => agent.clone(),
-    };
+    let key = program_place(&agent, &scope);
     let place = crate::lines::place::place_of(&ground.roots.data, &key).to_string_lossy().into_owned();
 
     match &scope {

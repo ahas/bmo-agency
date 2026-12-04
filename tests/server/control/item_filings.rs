@@ -19,6 +19,7 @@ use crate::support::standing;
 fn ask(labels: &[(&str, &str)]) -> ItemFilingAsk {
   ItemFilingAsk {
     agent_name: "chat-agent".to_owned(),
+    place: None,
     title: "Mend the guard".to_owned(),
     goal: "The guard refuses a good command again, once.".to_owned(),
     background: None,
@@ -129,7 +130,7 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
 
 #[test]
 fn the_file_item_tool_takes_the_repository_and_its_skill_says_how_work_across_repositories_is_filed() {
-  let listed = tools(Some("chat-agent"));
+  let listed = tools(Some("chat-agent"), None);
   let file_item = listed.iter().find(|tool| tool.name == "file_item").expect("file_item is listed");
   let input = &openapi()["components"]["schemas"]["FileItem"];
 
@@ -174,6 +175,64 @@ fn a_turn_s_mark_stands_until_that_turn_ends_and_a_newer_one_stands_past_an_olde
 
   turn_marks::ended("marked-agent", "run-2");
   assert_eq!(turn_marks::of("marked-agent"), None);
+}
+
+// A room's own program and the supervisor's main one carry their turns at once, each kept by its place, so
+// neither turn starting or ending touches the other's, and a call answers for the program it came from
+// (docs/supervisors.md, 「A room with a program of its own」).
+#[test]
+fn a_rooms_own_program_and_the_main_one_carry_their_turns_apart() {
+  let agent = "two-program-agent";
+  let own =
+    agency_server::herdr_backend::program_place(agent, &agent_session::Scope::OwnRoom("-129".into()));
+  let main = agency_server::herdr_backend::program_place(agent, &agent_session::Scope::Room("-129".into()));
+  let private = Mark {
+    chat_id: 56,
+    privileged: true,
+    answers: vec![1],
+  };
+  let room = Mark {
+    chat_id: -129,
+    privileged: false,
+    answers: vec![2],
+  };
+
+  assert_eq!((own.as_str(), main.as_str()), ("own--129_two-program-agent", agent));
+
+  turn_marks::carrying(&main, "run-private", private.clone());
+  turn_marks::carrying(&own, "run-room", room.clone());
+
+  assert_eq!(turn_marks::of_caller(agent, None), Some(private.clone()));
+  assert_eq!(turn_marks::of_caller(agent, Some(&own)), Some(room.clone()));
+  assert_eq!(
+    turn_marks::of_caller(agent, Some("own--129_another-agent")),
+    None,
+    "another supervisor's room program carries no turn of this one's"
+  );
+  assert_eq!(
+    turn_marks::of_caller(agent, Some("apart-elsewhere")),
+    Some(private.clone()),
+    "a place that is no room's own answers for the main program"
+  );
+
+  turn_marks::ended(&own, "run-room");
+  assert_eq!(
+    turn_marks::of_caller(agent, None),
+    Some(private.clone()),
+    "the room's end left the main turn"
+  );
+  assert_eq!(turn_marks::of_caller(agent, Some(&own)), None);
+
+  turn_marks::carrying(&own, "run-room-2", room.clone());
+  turn_marks::ended(&main, "run-private");
+  assert_eq!(
+    turn_marks::of_caller(agent, Some(&own)),
+    Some(room),
+    "the main end left the room's turn"
+  );
+  assert_eq!(turn_marks::of_caller(agent, None), None);
+
+  turn_marks::ended(&own, "run-room-2");
 }
 
 #[tokio::test(flavor = "multi_thread")]

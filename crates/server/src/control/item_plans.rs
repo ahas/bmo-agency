@@ -369,7 +369,7 @@ impl Route for WritePlan {
       Refused::new(StatusCode::BAD_REQUEST, format!("an item's plan: {why}")).with_code("bad-request")
     })?;
 
-    if turn_marks::of(&ask.agent_name).is_none() {
+    if turn_marks::of_caller(&ask.agent_name, ask.place.as_deref()).is_none() {
       return Err(
         Refused::new(
           StatusCode::CONFLICT,

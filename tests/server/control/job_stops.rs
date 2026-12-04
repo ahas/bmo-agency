@@ -181,6 +181,62 @@ async fn only_the_owner_s_turn_stops_a_job_and_the_stop_names_exactly_one_job() 
   turn_marks::ended(agent, "run-2");
 }
 
+// A supervisor's main program and a room's own program carry turns at once, and a stop called from each answers
+// for the turn of the program that called it, the other's starting or ending changing nothing of it
+// (docs/supervisors.md, 「A room with a program of its own」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_answers_for_the_turn_of_the_program_that_called_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let port = front(ground(&scratch, home.path())).await;
+  let agent = "two-program-chat-agent";
+  let own = agency_server::supervisor_turn::own_rooms::place_key(agent, "-129");
+  let room_turn = Mark {
+    chat_id: -129,
+    privileged: false,
+    answers: Vec::new(),
+  };
+  let from = |place: Option<&str>| json!({ "agentName": agent, "place": place, "itemId": 41, "reason": "from one program" });
+  let code = |answer: &Value| answer["code"].as_str().map(str::to_owned);
+
+  running(&scratch, "worker-a", 7, 41, None).await;
+
+  // The main program carries a room turn of someone else's while the room's own program carries none.
+  turn_marks::carrying(agent, "run-main", room_turn.clone());
+
+  let (main_status, main) = job_stop(port, from(None)).await;
+  let (own_status, by_own) = job_stop(port, from(Some(&own))).await;
+
+  assert_eq!((main_status, code(&main)), (409, Some("not-owner".to_owned())), "{main}");
+  assert_eq!((own_status, code(&by_own)), (409, Some("no-turn".to_owned())), "{by_own}");
+
+  // The room's own program begins and ends a turn of its own; the main turn stands through both.
+  turn_marks::carrying(&own, "run-own", room_turn.clone());
+
+  let (own_status, by_own) = job_stop(port, from(Some(&own))).await;
+
+  assert_eq!((own_status, code(&by_own)), (409, Some("not-owner".to_owned())), "{by_own}");
+
+  turn_marks::ended(&own, "run-own");
+
+  let (main_status, main) = job_stop(port, from(None)).await;
+
+  assert_eq!((main_status, code(&main)), (409, Some("not-owner".to_owned())), "{main}");
+
+  // The main turn ends while the room's own program carries another; the room's stands.
+  turn_marks::carrying(&own, "run-own-2", room_turn);
+  turn_marks::ended(agent, "run-main");
+
+  let (main_status, main) = job_stop(port, from(None)).await;
+  let (own_status, by_own) = job_stop(port, from(Some(&own))).await;
+
+  assert_eq!((main_status, code(&main)), (409, Some("no-turn".to_owned())), "{main}");
+  assert_eq!((own_status, code(&by_own)), (409, Some("not-owner".to_owned())), "{by_own}");
+  assert_eq!(call(port, reqwest::Method::GET, "/jobs/7", None).await.1["state"], "running");
+
+  turn_marks::ended(&own, "run-own-2");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_job_s_turn_is_cut_short_first_and_its_checkout_takes_the_next_item() {
   let scratch = Scratch::new().await;

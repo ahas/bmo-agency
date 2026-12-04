@@ -4930,6 +4930,11 @@ export interface components {
          */
         ItemFilingAsk: {
             agentName: string;
+            /**
+             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+             */
+            place?: string | null;
             title: string;
             /** @description What the work is to reach, in the language the asker used. */
             goal: string;
@@ -5007,6 +5012,11 @@ export interface components {
          */
         ItemPlanAsk: {
             agentName: string;
+            /**
+             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+             */
+            place?: string | null;
             /** Format: int64 */
             itemId: number;
             /**
@@ -5060,6 +5070,11 @@ export interface components {
          */
         ItemRewriteAsk: {
             agentName: string;
+            /**
+             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+             */
+            place?: string | null;
             /** Format: int64 */
             itemId: number;
             /** @description What the work is to reach, rewritten; left out, the goal stands as it stood. */
@@ -5405,6 +5420,11 @@ export interface components {
          */
         JobStopAsk: {
             agentName: string;
+            /**
+             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+             */
+            place?: string | null;
             /** Format: int64 */
             jobId?: number | null;
             /** Format: int64 */
@@ -5454,6 +5474,11 @@ export interface components {
          */
         JobReviewAsk: {
             agentName: string;
+            /**
+             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+             */
+            place?: string | null;
             /** Format: int64 */
             jobId: number;
             /** @description `ask`, `correct`, `reject`, `pass` or `escalate`. */

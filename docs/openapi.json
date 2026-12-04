@@ -18217,6 +18217,13 @@
           "agentName": {
             "type": "string"
           },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the place the calling program stands in, which its harness plugin was started for: a room's own\nprogram names it, so the call answers for that program's turn; left out, the supervisor's main program."
+          },
           "title": {
             "type": "string"
           },
@@ -18392,6 +18399,13 @@
           "agentName": {
             "type": "string"
           },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the place the calling program stands in, which its harness plugin was started for: a room's own\nprogram names it, so the call answers for that program's turn; left out, the supervisor's main program."
+          },
           "itemId": {
             "type": "integer",
             "format": "int64"
@@ -18495,6 +18509,13 @@
         "properties": {
           "agentName": {
             "type": "string"
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the place the calling program stands in, which its harness plugin was started for: a room's own\nprogram names it, so the call answers for that program's turn; left out, the supervisor's main program."
           },
           "itemId": {
             "type": "integer",
@@ -19294,6 +19315,13 @@
           "agentName": {
             "type": "string"
           },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the place the calling program stands in, which its harness plugin was started for: a room's own\nprogram names it, so the call answers for that program's turn; left out, the supervisor's main program."
+          },
           "jobId": {
             "type": [
               "integer",
@@ -19400,6 +19428,13 @@
         "properties": {
           "agentName": {
             "type": "string"
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the place the calling program stands in, which its harness plugin was started for: a room's own\nprogram names it, so the call answers for that program's turn; left out, the supervisor's main program."
           },
           "jobId": {
             "type": "integer",

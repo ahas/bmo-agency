@@ -107,7 +107,7 @@ impl Route for RewriteItem {
       Refused::new(StatusCode::BAD_REQUEST, format!("an item's further instruction: {why}"))
         .with_code("bad-request")
     })?;
-    let Some(mark) = turn_marks::of(&ask.agent_name) else {
+    let Some(mark) = turn_marks::of_caller(&ask.agent_name, ask.place.as_deref()) else {
       return Err(
         Refused::new(
           StatusCode::CONFLICT,

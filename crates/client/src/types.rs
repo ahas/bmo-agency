@@ -1553,6 +1553,10 @@ pub struct ConversationPiece {
 #[serde(rename_all = "camelCase")]
 pub struct ItemFilingAsk {
   pub agent_name: String,
+  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub place: Option<String>,
   pub title: String,
   /// What the work is to reach, in the language the asker used.
   pub goal: String,
@@ -1707,6 +1711,10 @@ pub struct ItemFiled {
 #[serde(rename_all = "camelCase")]
 pub struct ItemPlanAsk {
   pub agent_name: String,
+  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub place: Option<String>,
   pub item_id: i64,
   /// The steps that follow the work, in order, as a filing gives them. Left out, the steps stand; an empty list
   /// takes every step behind the work out, which ends the plan at the step the work stands on.
@@ -1759,6 +1767,10 @@ pub struct ItemPlanned {
 #[serde(rename_all = "camelCase")]
 pub struct ItemRewriteAsk {
   pub agent_name: String,
+  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub place: Option<String>,
   pub item_id: i64,
   /// What the work is to reach, rewritten; left out, the goal stands as it stood.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1992,6 +2004,10 @@ pub struct Mended {
 #[serde(rename_all = "camelCase")]
 pub struct JobReviewAsk {
   pub agent_name: String,
+  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub place: Option<String>,
   pub job_id: i64,
   /// `ask`, `correct`, `reject`, `pass` or `escalate`.
   pub action: String,
@@ -2065,6 +2081,10 @@ pub struct ReviewJob {
 #[serde(rename_all = "camelCase")]
 pub struct JobStopAsk {
   pub agent_name: String,
+  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub place: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub job_id: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
