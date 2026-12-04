@@ -267,9 +267,10 @@ every node shares are `docs/work-nodes.md`.
   step, its sandbox run so its firewall table stands and a process of it left standing, is taken away by the
   teardown with its home, its process and its table, and a second teardown finds nothing to do; a node that is no
   isolation node is refused, and a user that does not stand is nothing to do.
-- **Where every run stands is a test of its own:** a supervisor or a run of an account with no PC is placed on its
-  isolation node, a supervisor of the administrator's account and a run of no account or of the administrator's
-  stay here as the owner's user, and the supervisor holds the administrator's grant.
+- **Where every run stands is a test of its own:** a supervisor or a run of an account other than the
+  administrator's is placed on its isolation node whatever nodes its records name, a PC among them, a supervisor of
+  the administrator's account and a run of no account or of the administrator's stay here as the owner's user, and
+  the supervisor holds the administrator's grant.
 
 ## What stands and what is left
 
@@ -277,7 +278,7 @@ every node shares are `docs/work-nodes.md`.
 |---|---|---|
 | the scope | the owner's and the deployment's runs as the owner's user; every other account's on its own node | — |
 | a hosted entry's path | the caller read off its own record; the administrator and the deployment's own hand keeping any path; every other account reaching its isolation home, the kept files of its rooms and its own agents' work folders, opened beneath a held folder handle with no link followed out; one refusal outside it, held by one function every service calls | — |
-| an isolation node | named by agency per account, placed for an account with no PC; its user, home and sandbox made by its setup; its link the local transport | — |
+| an isolation node | named by agency per account, placed for every account but the administrator's whatever nodes its records name; its user, home and sandbox made by its setup, which opens the home to the owner's user; its link the local transport | — |
 | the teardown | the setup's inverse, `node work teardown`, run by an account's removal for good: its units, its user's units and processes, its firewall table, its user and home, its folder and its row, each passed over where it does not stand | — |
 | the check | the tests above, a real user each | — |
 | a check on this machine | a throwaway account's isolation node stood up by the setup verb whole, its tools installed and its binaries built in its home; its link connected, the far end, its herdr session and its agent host each running as the account's user with no new privileges and the homes read-only; and a program in a pane of that session refused the hub's settings file, the owner's home, a write there and `sudo`, while it wrote its own home; a live isolation node's sandbox refused every port of this machine's loopback but the tool host's, this machine's own addresses and the private network, shown no other user's process, while it reached the world and its own programs ran | — |
