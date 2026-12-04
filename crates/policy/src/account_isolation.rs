@@ -40,11 +40,12 @@ pub struct UserPrograms {
   pub systemctl: String,
   pub pkill: String,
   pub userdel: String,
+  pub rm: String,
 }
 
 impl UserPrograms {
   /// Each program by its name and the path it is run by.
-  pub fn each(&self) -> [(&'static str, &str); 8] {
+  pub fn each(&self) -> [(&'static str, &str); 9] {
     [
       ("useradd", &self.useradd),
       ("chmod", &self.chmod),
@@ -54,6 +55,7 @@ impl UserPrograms {
       ("systemctl", &self.systemctl),
       ("pkill", &self.pkill),
       ("userdel", &self.userdel),
+      ("rm", &self.rm),
     ]
   }
 }

@@ -131,6 +131,27 @@ pub async fn forget_node<C: ConnectionTrait>(
   Ok(run(db, r#"DELETE FROM "node_workplaces" WHERE "node" = $1"#, vec![node.into()]).await? > 0)
 }
 
+/// The node taken out of the links watch's hands: its workplace row marked as being taken down, so the watch, which
+/// stands the link of a ready workplace and stands up again an account's workplace that is not ready once its while
+/// has passed, does neither while the teardown goes (docs/account-isolation.md, 「Taking it down」); whether a row
+/// stood.
+pub async fn withdraw<C: ConnectionTrait>(db: &C, node: &str) -> Result<bool, VerbError> {
+  let at = chrono::Utc::now().timestamp();
+
+  Ok(
+    run(
+      db,
+      r#"UPDATE "node_workplaces" SET "state" = $1, "detail" = NULL, "checked_at" = $2, "updated_at" = $2 WHERE "node" = $3"#,
+      vec![TAKEN_DOWN.into(), at.into(), node.into()],
+    )
+    .await?
+      > 0,
+  )
+}
+
+/// The state a workplace row holds while its node is taken down: no state the watch takes as ready.
+pub const TAKEN_DOWN: &str = "removing";
+
 /// An isolation node taken down whole, each part that does not stand passed over.
 pub async fn tear_down<C: ConnectionTrait>(
   db: &C,
@@ -140,6 +161,8 @@ pub async fn tear_down<C: ConnectionTrait>(
 ) -> Result<TornDown, VerbError> {
   let isolation = isolation_of(node)?;
   let mut done = TornDown::default();
+
+  withdraw(db, node).await?;
 
   if reach == Reach::Machine {
     stop_node_units(node).await;
@@ -176,6 +199,8 @@ pub async fn tear_down<C: ConnectionTrait>(
       done
         .lines
         .push(format!("{node}: the user {} was taken away with its home", isolation.user));
+    } else if remove_home(&isolation).await.map_err(VerbError::Refused)? {
+      done.lines.push(format!("{node}: the home its user left standing was taken away"));
     }
   }
 
@@ -313,6 +338,11 @@ async fn remove_user(isolation: &Isolation) -> Result<(), String> {
 
   let removed = as_root(&ACCOUNT_ISOLATION.user_programs.userdel, &["--remove", user]).await;
 
+  // A user taken away whose home stood on, a folder laid in it meanwhile, has its home taken away by itself.
+  if uid_of(user).await.is_none() {
+    remove_home(isolation).await?;
+  }
+
   if uid_of(user).await.is_some() || isolation.home.symlink_metadata().is_ok() {
     return Err(format!(
       "the user {user} could not be taken away with its home: {}",
@@ -321,6 +351,34 @@ async fn remove_user(isolation: &Isolation) -> Result<(), String> {
   }
 
   Ok(())
+}
+
+// The home of an isolation node's user taken away where it stands with no user left to own it, run as root by the
+// policy's path, never across a mount and never through a link; whether it stood.
+async fn remove_home(isolation: &Isolation) -> Result<bool, String> {
+  let user = isolation.user.as_str();
+
+  if !account_user(user) {
+    return Err(format!("{user} is no isolation node's user"));
+  }
+
+  let Ok(meta) = isolation.home.symlink_metadata() else {
+    return Ok(false);
+  };
+
+  if !meta.file_type().is_dir() {
+    return Err(format!("{} is no folder, so it is left as it stands", isolation.home.display()));
+  }
+
+  let home = isolation.home.display().to_string();
+  let removed =
+    as_root(&ACCOUNT_ISOLATION.user_programs.rm, &["-r", "--one-file-system", "--", &home]).await;
+
+  if isolation.home.symlink_metadata().is_ok() {
+    return Err(format!("the home {home} could not be taken away: {}", said_tail(&removed.stderr)));
+  }
+
+  Ok(true)
 }
 
 /// An isolation node's user's firewall table, named after the user, taken away; whether it stood.

@@ -736,3 +736,78 @@ async fn a_teardown_takes_a_throwaway_account_s_user_its_processes_and_its_table
 
   assert_eq!((again.user, again.firewall, again.workplace), (false, false, false));
 }
+
+// A teardown takes its node out of the links watch's hands before anything else: its workplace row marked as being
+// taken down, which no part of the watch takes as ready, so the watch neither stands its link again nor stands it up
+// again while the teardown goes (docs/account-isolation.md, 「Taking it down」).
+#[tokio::test]
+async fn a_teardown_first_marks_its_workplace_as_being_taken_down() {
+  use agency_server::verbs::work_node_teardown::{TAKEN_DOWN, withdraw};
+
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let node = format!("account-95{}", std::process::id());
+
+  scratch
+    .run(
+      r#"INSERT INTO "node_workplaces" ("node", "root", "runs", "state", "created_at", "updated_at") VALUES ($1, '~/w', 0, 'ready', 1, 1)"#,
+      vec![node.clone().into()],
+    )
+    .await;
+
+  assert!(withdraw(scratch.db(), &node).await.expect("a withdrawal"), "its row stood");
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT count(*) FROM "node_workplaces" WHERE "node" = $1 AND "state" = $2 AND "checked_at" > 1"#,
+        vec![node.clone().into(), TAKEN_DOWN.into()],
+      )
+      .await,
+    1,
+    "the row is marked as being taken down, checked now"
+  );
+  assert_ne!(TAKEN_DOWN, "ready", "no state the watch takes as ready");
+  assert!(
+    !withdraw(scratch.db(), "account-0").await.expect("a withdrawal"),
+    "a node with no row is nothing to do"
+  );
+}
+
+// A home its user left standing, as a removal broken half-way leaves it, is taken away by the next teardown, so running
+// it again finishes it (docs/account-isolation.md, 「Taking it down」).
+#[tokio::test]
+async fn a_home_its_user_left_standing_is_taken_away_by_the_next_teardown() {
+  use agency_server::verbs::work_node_teardown::{Reach, tear_down};
+
+  if !can_stand_one_here() {
+    return;
+  }
+
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let data = tempfile::tempdir().expect("a data root");
+  let account = format!("94{}", std::process::id());
+  let isolation = Isolation::of_account(&account).expect("a login id");
+
+  remove_user(&isolation.user);
+
+  let _made = MadeUser(isolation.user.clone());
+  let _door = IsolatedDoor::open(&isolation, true, &[NO_TOOL_HOST]).await.expect("the user is made");
+
+  // The user taken away and its home left standing.
+  assert!(as_root(&["/usr/sbin/userdel", &isolation.user]), "the user goes");
+  assert!(isolation.home.is_dir(), "its home stands on");
+
+  let done = tear_down(scratch.db(), data.path(), &isolation.node, Reach::Machine)
+    .await
+    .expect("a teardown");
+
+  assert!(isolation.home.symlink_metadata().is_err(), "its home is gone: {:?}", done.lines);
+  assert!(
+    done
+      .lines
+      .iter()
+      .any(|line| line.contains("the home its user left standing was taken away")),
+    "{:?}",
+    done.lines
+  );
+  assert!(!table_stands(&isolation.user), "and its table");
+}

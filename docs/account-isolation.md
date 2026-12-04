@@ -206,12 +206,16 @@ every node shares are `docs/work-nodes.md`.
 - **The teardown is the setup's inverse,** `bmo-agency node work teardown account-<id>`, and an account's removal for
   good runs it for the account's isolation node (`docs/api.md`, 「owners and organisation units removed for good」).
   It takes, in this order:
+  - the node out of the links watch's hands first: its workplace row marked as being taken down, so the watch, which
+    stands the link of a ready workplace whose link does not run and stands up again a workplace of an account still
+    placed, does neither while the teardown goes, and stops the link where it runs;
   - the units this machine's user keeps for the node: its link, its setup, its check and its sync;
   - where the account's user stands: every system unit a program of the user runs in stopped and every process of
     the user still left killed;
   - the user's firewall table, where this machine can stand an isolation node, taken before the user so that no
     table outlives the user whose id it is keyed on;
-  - the user taken away with its home — its workplace, its logins, its scratch folder and the link's folder in it;
+  - the user taken away with its home — its workplace, its logins, its scratch folder and the link's folder in it —
+    and a home left standing after its user, by a removal broken half-way, taken away by itself;
   - what this machine keeps of the node: its folder under the data root's `nodes/`, its setup record and its
     link's spec and state among it, and its workplace row.
 - **A part already gone is nothing to do,** never a failure: a user, a table, a unit, a folder or a row that does not
