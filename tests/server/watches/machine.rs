@@ -203,7 +203,10 @@ async fn a_job_the_queue_launched_is_at_work_by_its_own_row() {
   let working = at_work(db).await.unwrap();
 
   assert_eq!(
-    working.iter().map(|one| (one.worker.as_str(), one.job.as_ref().map(|job| job.job))).collect::<Vec<_>>(),
+    working
+      .iter()
+      .map(|one| (one.worker.as_str(), one.job.as_ref().map(|job| job.job)))
+      .collect::<Vec<_>>(),
     vec![("w1", None), ("w2", None), ("w3", Some(43))],
     "a job's row counts its checkout here, an ended job counts nothing, and a checkout on a work node is not here"
   );
@@ -214,8 +217,14 @@ async fn a_job_the_queue_launched_is_at_work_by_its_own_row() {
 fn the_largest_job_is_what_its_places_hold_together() {
   let reading = reading(None, 30.0, 1.0, 100.0);
   let working = vec![
-    AtWork { worker: "w1".into(), job: None },
-    AtWork { worker: "w2".into(), job: None },
+    AtWork {
+      worker: "w1".into(),
+      job: None,
+    },
+    AtWork {
+      worker: "w2".into(),
+      job: None,
+    },
   ];
 
   assert!((largest_job_gb(&working, &standing(reading)) - 800.0 / 1024.0).abs() < 1e-9);

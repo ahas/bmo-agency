@@ -620,19 +620,22 @@ fn the_shell_hook_closes_every_command_s_standard_input_and_keeps_the_rest_of_th
 /// is written, whatever the call named, and leaves every other call where the agent put it
 #[test]
 fn the_shell_hook_sends_the_commands_that_run_alongside_into_the_background() {
-  for command in [
-    "bmo check --since main",
-    "bmo job close",
-    "git -C /tmp/x push origin work/1",
-    "bmo testbed run -- cargo test",
-  ] {
+  for command in ["bmo job close", "bmo job ask --question 'x'", "bmo test suite --since main"] {
     let call = rewritten(command, true);
 
     assert_eq!(call["run_in_background"], true, "{command}");
     assert_eq!(call["command"], format!("{CLOSED_INPUT}\n{command}"), "{command}");
   }
 
-  for command in ["ls -la .", "bmo testbed status", "bun test a.test.ts", "git status"] {
+  for command in [
+    "ls -la .",
+    "bmo testbed status",
+    "bun test a.test.ts",
+    "git status",
+    "bmo check --since main",
+    "git -C /tmp/x push origin work/1",
+    "bmo testbed run -- cargo test",
+  ] {
     assert_eq!(rewritten(command, true)["run_in_background"], false, "{command}");
   }
 }

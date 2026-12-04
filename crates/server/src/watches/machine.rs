@@ -130,7 +130,10 @@ pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
 
     working.push(AtWork {
       worker,
-      job: Some(JobMark { job, item: Some(item) }),
+      job: Some(JobMark {
+        job,
+        item: Some(item),
+      }),
     });
   }
 
@@ -208,8 +211,12 @@ pub fn largest_job_gb(at_work: &[AtWork], standing: &Standing) -> f64 {
   at_work
     .iter()
     .map(|worker| {
-      standing.scopes.iter().filter(|place| place.scope == worker.worker).map(|place| place.megabytes).sum::<i64>()
-        as f64
+      standing
+        .scopes
+        .iter()
+        .filter(|place| place.scope == worker.worker)
+        .map(|place| place.megabytes)
+        .sum::<i64>() as f64
         / 1024.0
     })
     .fold(0.0, f64::max)

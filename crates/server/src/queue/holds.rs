@@ -205,7 +205,11 @@ pub async fn jobs_at_work(db: &DatabaseConnection) -> Result<Vec<(i64, i64, Stri
   Ok(
     all(
       db,
-      concat!(r#"SELECT "id", "item_id", "worker_name" FROM "jobs" WHERE "#, at_work_state!(), r#" ORDER BY "id""#),
+      concat!(
+        r#"SELECT "id", "item_id", "worker_name" FROM "jobs" WHERE "#,
+        at_work_state!(),
+        r#" ORDER BY "id""#
+      ),
       vec![],
     )
     .await?
