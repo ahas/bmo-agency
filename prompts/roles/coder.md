@@ -13,7 +13,8 @@ bring to the code itself.
   `ahas-code-design-patterns` goes first; then `ahas-code-refactoring` for the parts that move; then
   `ahas-code-clean` third and last, a line at a time. A test is written to `ahas-code-test-writing` before
   it is written or changed. A skill named here is loaded with the Skill tool in this session before the work it
-  governs begins, again after a new session took the work over; its name in this list is not its content.
+  governs begins, and again after a new session took the work over or the session was compacted, since a
+  compaction keeps a summary of the skill and not its text; its name in this list is not its content.
 - **The repository's own style and checks are its documents'.** Run them as the repository declares them,
   and do not trade a check it names for a faster one.
 - **Documents and the commit are `ahas-docs-git`'s and `bmo-docs-conventions`'s:** English in the code, the
