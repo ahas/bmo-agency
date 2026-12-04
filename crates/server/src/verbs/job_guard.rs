@@ -4,7 +4,6 @@
 //! and the job service for the job's item. The store is opened once, and only where a reading needs it; one
 //! that cannot be reached answers that nothing is known.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -19,9 +18,7 @@ use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
 };
 use crate::control::claude_accounts::{accounts, machine_config_dir};
-use crate::control::item_filings::{ASKED_BY, OWNER};
 use crate::queue::holds::JOB_HOLDER;
-use crate::queue::orderer::JobService;
 use crate::queue::paths::resolve;
 use crate::queue::workers::{Worker, workers};
 use store::{all, one, run};
@@ -42,7 +39,6 @@ pub struct StoreGround {
 #[derive(Clone, Debug)]
 struct Job {
   id: i64,
-  item_id: i64,
   worker: String,
 }
 
@@ -65,7 +61,7 @@ impl StoreGround {
       .get_or_init(|| async {
         let row = one(
           self.db().await?,
-          r#"SELECT "id", "item_id", "worker_name" FROM "jobs" WHERE "run_name" = $1 ORDER BY "id" DESC LIMIT 1"#,
+          r#"SELECT "id", "worker_name" FROM "jobs" WHERE "run_name" = $1 ORDER BY "id" DESC LIMIT 1"#,
           vec![self.run.as_deref()?.into()],
         )
         .await
@@ -74,7 +70,6 @@ impl StoreGround {
 
         Some(Job {
           id: row.try_get("", "id").ok()?,
-          item_id: row.try_get("", "item_id").ok()?,
           worker: row.try_get("", "worker_name").ok()?,
         })
       })
