@@ -16,15 +16,13 @@ use super::Ground;
 use crate::Refusal;
 use crate::queue::orderer::JobService;
 
-// The job service's item states an item still stands in before it is finished.
+// The job service's item states an item still stands in before it is finished. A finished item whose close
+// waits for its batch deployment is not kept: the service's record leaves that phase standing long after the
+// commit went live, so keeping by it would keep nearly every finished item's scratch.
 const UNFINISHED: &str = "draft,open,leased,held";
 
-// The phases of an item's close before its work is live: a finished item whose close stands at one may come
-// back to be mended.
-const CLOSE_UNDER_WAY: &str = "open,testing,waiting-batch";
-
 /// Every item whose scratch may still be needed: each one agency holds a job open for, a lease kept among them,
-/// and each one the job service holds unfinished or whose close is not yet live. None where the deployment
+/// and each one the job service holds unfinished. None where the deployment
 /// names no job service or the service cannot be read, since a set read in part would sweep what is still
 /// needed.
 pub async fn open_items(ground: &Ground) -> Result<Option<BTreeSet<i64>>, Refusal> {
@@ -42,16 +40,12 @@ pub async fn open_items(ground: &Ground) -> Result<Option<BTreeSet<i64>>, Refusa
   .filter_map(|row| row.try_get::<i64>("", "item_id").ok())
   .collect();
 
-  for query in [("state", UNFINISHED), ("close", CLOSE_UNDER_WAY)] {
-    match service.every_page("/items", &[query]).await {
-      Ok(items) => open.extend(items.iter().filter_map(|item| item["id"].as_i64())),
-      Err(why) => {
-        eprintln!(
-          "agency: item scratch: the open items could not be read, so no item's scratch goes: {why}"
-        );
+  match service.every_page("/items", &[("state", UNFINISHED)]).await {
+    Ok(items) => open.extend(items.iter().filter_map(|item| item["id"].as_i64())),
+    Err(why) => {
+      eprintln!("agency: item scratch: the open items could not be read, so no item's scratch goes: {why}");
 
-        return Ok(None);
-      }
+      return Ok(None);
     }
   }
 

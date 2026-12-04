@@ -1,7 +1,8 @@
 //! What finished items left in the workbenches, swept: with the job service unreadable, only an empty workbench
 //! no agent's row names goes; with it read, every scratch folder and database of an item neither agency nor the
-//! job service holds open goes, while an open item's, a finished item's whose close is not yet live, a folder
-//! named for no item and what stands beside the items stay; and a look with nothing changed acts on nothing. The
+//! job service holds open goes, a finished item's whose close still waits for its batch deployment among them,
+//! while an open item's, one whose job keeps its lease, a folder named for no item and what stands beside the
+//! items stay; and a look with nothing changed acts on nothing. The
 //! items' databases are a stand-in's, since the suite's cluster may be the machine's own; the store's cluster is
 //! asked only of a database of the test's own.
 
@@ -24,8 +25,8 @@ use serde_json::json;
 use crate::support::peers::item;
 use crate::support::scratch::Scratch;
 
-// The job service standing in: item 5 open, item 8 done with its close waiting for the batch deployment, and
-// the rest finished; while `failing` is set, it answers every read 503.
+// The job service standing in: item 5 open and the rest finished, item 8 among them with its close waiting for
+// the batch deployment; while `failing` is set, it answers every read 503.
 async fn jobs(
   State(failing): State<Arc<AtomicBool>>,
   Query(query): Query<HashMap<String, String>>,
@@ -34,13 +35,13 @@ async fn jobs(
     return StatusCode::SERVICE_UNAVAILABLE.into_response();
   }
 
-  let items = match (query.get("state"), query.get("close")) {
-    (Some(states), None) if states.split(',').any(|state| state == "open") => {
-      vec![item(5, "open", json!({}))]
-    }
-    (None, Some(phases)) if phases.split(',').any(|phase| phase == "waiting-batch") => {
-      vec![item(8, "done", json!({}))]
-    }
+  let items = match query.get("state") {
+    Some(states) if states.split(',').any(|state| state == "open") => vec![item(5, "open", json!({}))],
+    Some(states) if states.split(',').any(|state| state == "done") => vec![item(
+      8,
+      "done",
+      json!({ "closeRecord": [{ "repository": "helper", "phase": "waiting-batch", "commit": "abc" }] }),
+    )],
     _ => vec![],
   };
 
@@ -114,18 +115,20 @@ async fn a_finished_item_s_scratch_goes_once_the_open_items_are_read() {
 
   crate::support::rows::repository(scratch.db(), "helper", "/checkouts/helper", &[]).await;
 
-  // Item 7 is finished for the job service, but agency still runs a job of it; item 10's job has ended.
+  // Items 7 and 12 are finished for the job service, but agency still runs a job of item 7 and item 12's ended
+  // job keeps its lease; item 10's job has ended.
   scratch
     .run(
       r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
-           "token_count", "started_at", "prompt")
-         VALUES (7, 1, 'coder-05', 1, 'helper', 'running', 0, 0, 'p'),
-                (10, 2, 'coder-05', 2, 'helper', 'ended', 0, 0, 'p')"#,
+           "token_count", "started_at", "prompt", "lease_kept")
+         VALUES (7, 1, 'coder-05', 1, 'helper', 'running', 0, 0, 'p', false),
+                (10, 2, 'coder-05', 2, 'helper', 'ended', 0, 0, 'p', false),
+                (12, 3, 'coder-05', 3, 'helper', 'ended', 0, 0, 'p', true)"#,
       vec![],
     )
     .await;
 
-  for folder in ["5", "6", "7", "8", "10", "notes"].map(|name| items.join(name)) {
+  for folder in ["5", "6", "7", "8", "10", "12", "notes"].map(|name| items.join(name)) {
     std::fs::create_dir_all(folder).unwrap();
   }
 
@@ -152,10 +155,10 @@ async fn a_finished_item_s_scratch_goes_once_the_open_items_are_read() {
   let mut gone = removed.clone();
 
   gone.sort();
-  assert_eq!(gone, [database("6"), folder("10"), folder("6")]);
+  assert_eq!(gone, [database("6"), folder("10"), folder("6"), folder("8")]);
   assert_eq!(*databases.dropped.lock().unwrap(), [database("6")]);
-  assert!(["5", "7", "8", "notes"].iter().all(|name| items.join(name).is_dir()));
-  assert!(!items.join("6").exists() && !items.join("10").exists());
+  assert!(["5", "7", "12", "notes"].iter().all(|name| items.join(name).is_dir()));
+  assert!(["6", "8", "10"].iter().all(|name| !items.join(name).exists()));
   assert!(benches.join("helper").join("dev-data").is_dir() && benches.join("left").join("kept").exists());
 
   // Nothing changed since: nothing is acted on.

@@ -3517,7 +3517,8 @@ session in place of one it had, the receiver's `POST /handoffs/{sessionId}` is a
 handoff — the supervisor's name for its one session across rooms, `<supervisor>@own-<room>` for the session of
 a room with a program of its own — with `reason` and `room` where the turn names one, while agency still names the session, and
 waited on (`docs/sessions.md`, 「A restart hands the session over」); and every minute the job service's `GET /queues`, `GET /items` with `state`
-`open`, `GET /items` with `state` `draft` and `GET /items` with `state` `held` are read, and its events as a page, `GET /events` with `Accept:
+`open`, `GET /items` with `state` `draft`, `GET /items` with `state` `held` and, for the item scratch sweep
+(`docs/worker-bench.md`, 「An item's scratch」), `GET /items` with `state` `draft,open,leased,held` are read, and its events as a page, `GET /events` with `Accept:
 application/json` past the cursor agency keeps, narrowed to `item.created`, `item.changed`, `note.created`,
 `question.created`, `question.due` and `reply.created`, an item's title asked of the gate as the item is raised or
 changed (`docs/worker-language.md`, 「What agency translates on the way in」), a note on the item of a job that runs
