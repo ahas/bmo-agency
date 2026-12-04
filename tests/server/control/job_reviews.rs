@@ -1666,6 +1666,133 @@ async fn a_correction_goes_to_the_job_and_sends_the_work_back_no_further() {
   turn_marks::ended(agent, "run-k1");
 }
 
+// A job of one stage under agency's own review, its report standing and the question agency asks about it out
+// at `round`, answered with `answer`; agency's own review then makes its move.
+async fn answered_to_agency(
+  scratch: &Scratch,
+  ground: &Arc<Ground>,
+  job: i64,
+  item: i64,
+  round: i64,
+  answer: &str,
+) {
+  settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
+    .await
+    .unwrap();
+  running(scratch, &format!("worker-{job}"), job, item, &[]).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_turn" = 'question', "review_check" = 'promises',
+           "review_words" = 'The guard is written.', "review_round" = $2
+         WHERE "id" = $1"#,
+      vec![job.into(), round.into()],
+    )
+    .await;
+
+  agency_server::job_review::reported(ground, job, answer, None, true).await;
+  agency_server::job_review::self_review(ground.clone(), None).await;
+}
+
+// An answer to agency's own question that leaves work undone sends the worker on with a turn of its own: recorded
+// as the question it follows from and naming no sentence to put in, its round moved on and no sending back counted
+// (docs/job-review.md, 「The checks」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_leaving_work_undone_sends_the_worker_on_with_no_correction() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+
+  answered_to_agency(&scratch, &ground, 43, 83, 1, "The guard's test is still to write.").await;
+
+  let turn = owed_turn(&scratch, 43).await;
+  let words = turn[1].as_str().unwrap_or_default();
+
+  assert_eq!(turn[0], "work", "{turn}");
+  assert!(words.contains(&policy::job_review::JOB_REVIEW.self_go_on_turn), "{words}");
+  assert!(!words.contains("word for word"), "{words}");
+
+  let round = scratch
+    .count(r#"SELECT "review_round" + 10 * "rejections" FROM "jobs" WHERE "id" = 43"#, vec![])
+    .await;
+
+  assert_eq!(round, 2, "the round moved on and no sending back was counted");
+
+  until_state(port, 43, "stopped").await;
+
+  let entries = peers.lock().unwrap().reviews[&83].clone();
+  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+
+  assert!(kinds.ends_with(&["answer", "question"]), "{kinds:?}");
+  assert!(!kinds.contains(&"correction"), "{kinds:?}");
+  assert_eq!(entries.last().unwrap()["labels"]["continues"], "unfinished");
+  assert!(peers.lock().unwrap().instructed().is_empty(), "no orderer was told");
+}
+
+// The done mark is read on the answer itself, not on the report it answers for: an answer ending on it passes the
+// work, which ends on its report (docs/job-review.md, 「The checks」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_ending_on_the_done_mark_passes_the_work() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+
+  answered_to_agency(&scratch, &ground, 44, 84, 1, "Nothing is left.\n\n<<DONE>>").await;
+
+  let member = read(port, 44).await;
+
+  assert_eq!(member["state"], "ended", "{member}");
+  assert_eq!(member["report"], "The guard is written.");
+
+  let entries = peers.lock().unwrap().reviews[&84].clone();
+
+  assert!(entries.iter().all(|entry| entry["kind"] != "question"), "{entries:?}");
+}
+
+// An answer still leaving work undone goes to the orderer, told why above it, rather than sending the worker on
+// again: once the stage took every turn of going on the policy allows, and where what is left waits only on an
+// event outside the worker's reach (docs/job-review.md, 「The checks」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_past_the_turns_or_waiting_outside_the_worker_goes_to_the_orderer() {
+  let review = &policy::job_review::JOB_REVIEW;
+  let limit = review.self_go_on_limit;
+  let past = review.self_handed_turns.replace("{turns}", &limit.to_string());
+  let cases = [
+    (45, 85, limit + 1, "The guard's test is still to write.", past.as_str()),
+    (
+      46,
+      86,
+      1,
+      "WAITS: the check on the live console waits for the deployment.",
+      &review.self_handed_waits,
+    ),
+  ];
+
+  for (job, item_id, round, answer, why) in cases {
+    let scratch = Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+    let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+    peers
+      .lock()
+      .unwrap()
+      .items
+      .insert(item_id, item(item_id, "leased", json!({ "roomId": -5 })));
+    answered_to_agency(&scratch, &ground, job, item_id, round, answer).await;
+
+    let told = peers.lock().unwrap().instructed();
+    let order = told.last().expect("the orderer told")["said"]["order"].as_str().unwrap().to_owned();
+
+    assert!(order.contains(&format!("{why}\n\n{answer}")), "{order}");
+    assert_eq!(owed_turn(&scratch, job).await[0], Value::Null, "no turn goes out");
+
+    let entries = peers.lock().unwrap().reviews[&item_id].clone();
+
+    assert!(entries.iter().all(|entry| entry["kind"] != "question"), "{entries:?}");
+  }
+}
+
 // A report handed with any other action is refused before anything is written: the verdict that lets the worker's
 // words stand as they were is the pass's alone.
 #[tokio::test(flavor = "multi_thread")]

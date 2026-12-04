@@ -334,9 +334,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **Who examines a report is a setting,** the settings row `orderer_examines` (`ordererExamines` on the settings
   route), the policy's default where none stands. Where the orderer examines nothing, agency examines the work
   itself: a report is answered with the policy's question to the worker, whether anything is left and every check
-  done; an answer ending on the done mark passes the work, and any other answer sends the worker on. An answer
-  with a line opening `OWNER:` goes to the orderer instead, which settles what it can and puts only the rest to the
-  owner.
+  done; an answer ending on the done mark passes the work, and an answer leaving work undone sends the worker on
+  with a turn of its own, recorded as a `question` entry labelled `continues`, never a correction, its round moved
+  on and no sending back counted. The orderer takes the answer instead, told why above it, where a line opens
+  `OWNER:`, where a line opens `WAITS:` (what is left waits only on an event outside the worker's reach), or where
+  the stage already took the turns of going on the policy allows (`self_go_on_limit`); it settles what it can and
+  puts only the rest to the owner.
 
 - **Every report of an examined stage is examined by one check,** `promises`, and costs its orderer one
   instruction and one verdict; a stage that is not examined runs on instead, its report written with no check owed

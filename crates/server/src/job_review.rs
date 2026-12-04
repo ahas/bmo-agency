@@ -1811,6 +1811,9 @@ pub async fn reported(
   }
 
   let report = if asked { standing.words.clone() } else { Some(words.to_owned()) };
+  // The words the check is told with are the ones it examines: the report as it stands, or the answer this turn
+  // brought to the question, never the report again in the answer's place (docs/job-review.md, 「The checks」).
+  let told = if asked { words.to_owned() } else { standing.words.clone().unwrap_or_default() };
   let written = run(
     db,
     &format!(
@@ -1829,7 +1832,7 @@ pub async fn reported(
       spent.and_then(|spent| spent.output_tokens).into(),
       spent.and_then(|spent| spent.cache_read_tokens).into(),
       spent.and_then(|spent| spent.cache_write_tokens).into(),
-      Told::now(heard, standing.words.as_deref().unwrap_or_default()).into(),
+      Told::now(heard, &told).into(),
     ],
   )
   .await;
@@ -1864,8 +1867,6 @@ pub async fn reported(
   )
   .await;
 
-  let told = standing.words.clone().unwrap_or_default();
-
   // Where agency examines the work itself, no orderer is told of the check (`self_review` takes it up).
   if orderer_examines(&ground.db).await {
     tell_check(&ground.db, ground.vars(), id, &standing, heard, &told).await;
@@ -1878,7 +1879,7 @@ pub async fn reported(
   None
 }
 
-// What the orderer may do with a report under review.
+// What the orderer may do with a report under review, and the one move agency's own review makes beside them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
   Ask,
@@ -1886,6 +1887,8 @@ enum Action {
   Reject,
   Pass,
   Escalate,
+  /// Agency's own review sends the worker on with what its answer said was left: no orderer's word reads as it.
+  GoOn,
 }
 
 impl Action {
@@ -2098,6 +2101,27 @@ async fn acted(
 
       // The correction stands under the round it was made in, and only once the row moved.
       entry(ground.vars(), id, &told, "correction", text, agent, json!({ "corrects": "sentences" })).await;
+    }
+    // The worker's answer to agency's own question left work undone, so it goes on with it: a turn of its own that
+    // names no sentence to put in, recorded as the question it follows from, the round moved on and the count of
+    // times the work was sent back left where it stood (docs/job-review.md, 「The checks」).
+    Action::GoOn => {
+      let told = standing.clone();
+      standing.round += 1;
+      standing.check = None;
+
+      carried_out(ground.clone(), sessions, id, &standing, WORK, text.to_owned()).await?;
+
+      entry(
+        ground.vars(),
+        id,
+        &told,
+        "question",
+        text,
+        agent,
+        json!({ "check": check, "continues": "unfinished" }),
+      )
+      .await;
     }
     Action::Reject => {
       // A rejection names the steps that are wrong, each with what is to be mended there, and one turn works those
@@ -2699,10 +2723,6 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backe
   }
 }
 
-/// The reports whose record stands at a check the policy holds not, passed as they stand (docs/job-review.md,
-/// 「The checks」): a job under review outlives the policy its check was read from, and no orderer is told of a
-/// check that does not stand. Read at the pace the reviews that wait are read, so a replacement of agency takes
-/// them on.
 /// The settings row that says whether a job's report is examined by its orderer (docs/api.md, 「settings」).
 pub const ORDERER_EXAMINES_ROW: &str = "orderer_examines";
 
@@ -2718,7 +2738,9 @@ pub async fn orderer_examines(db: &impl sea_orm::ConnectionTrait) -> bool {
 
 /// The review agency makes itself where the orderer examines nothing (docs/job-review.md, 「The checks」): a report is
 /// answered with the policy's question to the worker; an answer ending on the done mark, or the owner's ruling,
-/// passes the work; any other answer sends the worker on.
+/// passes the work; an answer naming what only the owner can settle, what waits only outside the worker's reach,
+/// or work still left once the stage took every turn of going on the policy allows goes to the orderer; any other
+/// answer sends the worker on.
 pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>) {
   let db = &ground.db;
 
@@ -2752,11 +2774,11 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
       .lines()
       .last()
       .is_some_and(|line| line.trim() == JOB_REVIEW.done_mark);
-    let for_owner = told.words.lines().any(|line| line.trim_start().starts_with(&JOB_REVIEW.owner_mark));
+    let opens = |mark: &str| told.words.lines().any(|line| line.trim_start().starts_with(mark));
 
     // An answer naming what only the owner can settle goes to the orderer, who settles what it can and puts the
     // rest to him (docs/job-review.md, 「The checks」).
-    if matches!(told.heard, Heard::Answer) && for_owner {
+    if matches!(told.heard, Heard::Answer) && opens(&JOB_REVIEW.owner_mark) {
       let Ok(standing) = standing(db, id).await else { continue };
 
       tell_check(db, ground.vars(), id, &standing, told.heard, &told.words).await;
@@ -2764,9 +2786,32 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
       continue;
     }
 
+    // An answer still leaving work undone is not asked again where what is left waits only on an event outside the
+    // worker's reach, or where the stage already took every turn of going on the policy allows: the orderer takes
+    // it, told why above the answer (docs/job-review.md, 「The checks」).
+    if matches!(told.heard, Heard::Answer) && !done {
+      let Ok(standing) = standing(db, id).await else { continue };
+      let turns = standing.round - 1;
+      let why = if opens(&JOB_REVIEW.waits_mark) {
+        Some(JOB_REVIEW.self_handed_waits.clone())
+      } else if turns >= JOB_REVIEW.self_go_on_limit {
+        Some(fill_marks(&JOB_REVIEW.self_handed_turns, &[("turns", &turns.to_string())]))
+      } else {
+        None
+      };
+
+      if let Some(why) = why {
+        tell_check(db, ground.vars(), id, &standing, told.heard, &format!("{why}\n\n{}", told.words)).await;
+        println!(
+          "job {id}: its answer still leaves work undone and is not asked again, so its orderer examines it"
+        );
+        continue;
+      }
+    }
+
     let (action, text) = match told.heard {
       Heard::Report => (Action::Ask, JOB_REVIEW.self_question.as_str()),
-      Heard::Answer if !done => (Action::Correct, JOB_REVIEW.self_go_on.as_str()),
+      Heard::Answer if !done => (Action::GoOn, JOB_REVIEW.self_go_on_turn.as_str()),
       Heard::Answer | Heard::Ruling => (Action::Pass, ""),
     };
     let handed = Handed {
@@ -2783,6 +2828,10 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
   }
 }
 
+/// The reports whose record stands at a check the policy holds not, passed as they stand (docs/job-review.md,
+/// 「The checks」): a job under review outlives the policy its check was read from, and no orderer is told of a
+/// check that does not stand. Read at the pace the reviews that wait are read, so a replacement of agency takes
+/// them on.
 pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>) {
   let db = &ground.db;
   let rows = match all(

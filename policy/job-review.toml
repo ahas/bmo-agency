@@ -136,10 +136,20 @@ steps_check_none = "(none)"
 plan_investigate = "Investigate before changing anything: find what the goal needs and where, and report what you found. Change no code in this stage."
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
-self_question = "Is anything this job is to do still unfinished, and is every check of it done? Finish what is left first. Where nothing is left and every check is done, end your answer with <<DONE>> alone on its last line. Where only the owner can settle something, put each on a line of its own opening with OWNER: and saying exactly what he must do or decide; your supervisor reads those first."
-self_go_on = "Go on with what you said is left, then report."
+self_question = "Is anything this job is to do still unfinished, and is every check of it done? Finish what is left first. Where nothing is left and every check is done, end your answer with <<DONE>> alone on its last line. Where what is left waits only on an event outside your reach, such as a deployment, a person's action or a device to approve, put each on a line of its own opening with WAITS: and saying what it waits on. Where only the owner can settle something, put each on a line of its own opening with OWNER: and saying exactly what he must do or decide; your supervisor reads those first."
+# The turn handed to the worker where its answer to the question above leaves work undone: no correction, so it
+# names no sentence to put in, and its end is a report of its own (docs/job-review.md, 「The checks」).
+self_go_on_turn = "Your answer to the question whether anything of this job is left says work is still left. Go on with what you named, in this checkout, then end this turn with your report of the work as it stands. This is not a correction: there are no sentences to put in."
+# How many such turns one stage takes before an answer that still leaves work undone goes to the orderer.
+self_go_on_limit = 3
 done_mark = "<<DONE>>"
 owner_mark = "OWNER:"
+# What opens a line of an answer naming what waits only on an event outside the worker's reach.
+waits_mark = "WAITS:"
+# What the orderer is told above the answer it takes over: past the turns a stage takes, `{turns}` their count;
+# and where the answer leaves only what waits outside the worker's reach.
+self_handed_turns = "Agency asked the worker {turns} times to go on with what it said was left, and its answer still leaves work undone, so it is not asked again: this answer is yours to examine."
+self_handed_waits = "The worker's answer leaves only what waits on an event outside its reach, each on a line opening with WAITS:, so it is not asked again: this answer is yours to examine, to settle what you can and put to the owner only what he alone can do."
 plan_work = "Do the work the goal asks, building on the investigation above, until every part of the goal holds and is checked."
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.

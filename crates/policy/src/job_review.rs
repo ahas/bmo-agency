@@ -148,12 +148,22 @@ pub struct JobReview {
   pub orderer_examines: bool,
   /// What agency asks the worker about its report where the orderer examines nothing.
   pub self_question: String,
-  /// What agency hands the worker where its answer leaves work undone.
-  pub self_go_on: String,
+  /// The turn agency hands the worker where its answer leaves work undone, recorded as no correction.
+  pub self_go_on_turn: String,
+  /// How many such turns one stage takes before an answer that still leaves work undone goes to the orderer.
+  pub self_go_on_limit: i64,
   /// The line an answer ends on where nothing is left and every check is done.
   pub done_mark: String,
   /// What opens a line of an answer naming what only the owner can settle, which sends the answer to the orderer.
   pub owner_mark: String,
+  /// What opens a line of an answer naming what waits only on an event outside the worker's reach, which sends
+  /// the answer to the orderer.
+  pub waits_mark: String,
+  /// What the orderer is told above an answer that still leaves work undone past the turns a stage takes:
+  /// `{turns}`.
+  pub self_handed_turns: String,
+  /// What the orderer is told above an answer that leaves only what waits outside the worker's reach.
+  pub self_handed_waits: String,
   /// What a further instruction is answered with: the three judgements its save leaves to the orderer, `{goal}`.
   pub rewrite_owes: String,
   /// What a supervisor filing or launching an item that names no agent is answered with: `{item}`, the item it
