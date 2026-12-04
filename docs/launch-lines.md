@@ -635,8 +635,8 @@
 - **What the program adds that no declaration removes:** its one-line identity ahead of the system prompt;
   the environment block beside the first prompt (the folder, the platform, the model and the date); the
   login's mail address on a subscription login; the typed line a run apart's words are pasted behind; the
-  short title request it makes of a new session; and, on a line that shows built-in tools, the tool search
-  that loads deferred tools and its deferred `EndConversation`, which a denial does not take off the list.
+  short title request it makes of a new session. The tool search is off on every line (`ENABLE_TOOL_SEARCH=false`),
+  so every tool a line shows is loaded up front and no call fetches a deferred tool's schema.
 
 ## What a line's program is allowed, by road
 
