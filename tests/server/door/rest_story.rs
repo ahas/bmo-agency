@@ -586,13 +586,15 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
     "what the round answered before them is not the handoff: {}",
     reply.text
   );
-  assert!(
-    given_at < asked_at,
-    "the word reached the round before its run was told: {given_at} then {asked_at}"
-  );
-  assert!(
-    asked_at < stopped_at,
-    "the silent run was told before the stop came: {asked_at} then {stopped_at}"
+  // The order is read off the order the moments were marked in, not off their milliseconds: the stop is raised
+  // only once the ask stands, so it is always marked after it, yet both can fall in the same millisecond.
+  let order = sequence(&marks);
+
+  assert_eq!(
+    order,
+    ["word", "ask", "stop"],
+    "the word reached the round, then its run was told, then the stop came: {given_at}ms, {asked_at}ms, \
+     {stopped_at}ms"
   );
   assert!(
     notes.iter().any(|line| line.contains("stopped while it rests")),
@@ -609,6 +611,19 @@ fn moment(marks: &Arc<Mutex<Vec<(String, i64)>>>, label: &str) -> i64 {
     .find(|(one, _)| one == label)
     .unwrap_or_else(|| panic!("the {label} moment was never marked"))
     .1
+}
+
+// The moments of the rest in the order they were marked, each named once by its first mark.
+fn sequence(marks: &Arc<Mutex<Vec<(String, i64)>>>) -> Vec<String> {
+  let mut order: Vec<String> = Vec::new();
+
+  for (label, _) in marks.lock().unwrap().iter() {
+    if !order.contains(label) {
+      order.push(label.clone());
+    }
+  }
+
+  order
 }
 
 // What the watch was told, in one reading of one lock: a message built from three separate readings of the same
