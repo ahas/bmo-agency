@@ -329,7 +329,7 @@ impl Route for NodeReach {
       return Err(no_account());
     }
 
-    let administrator = crate::account_isolation::owners_own(&call.ground().db, &account).await?;
+    let administrator = crate::account_isolation::is_administrator(&call.ground().db, &account).await?;
     let nodes =
       person_nodes::reached(call.store(), call.ground().peers.node.as_ref(), &account, administrator)
         .await?;
