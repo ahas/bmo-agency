@@ -242,8 +242,8 @@ async fn unknown_repository(db: &sea_orm::DatabaseConnection, assignee: &str) ->
 
 /// Where an assignment's item goes (docs/api.md, 「assignments and jobs」): the `assigneeName` the ask names,
 /// else the one of the item it hands over, else the item's own as the job service answers it, and the repository
-/// marked to take host work for an item naming no repository, so an ask never takes a checkout of another
-/// repository than its item's.
+/// marked to take host work, added where none is, for an item naming no repository, so an ask never takes a
+/// checkout of another repository than its item's.
 async fn item_destination(ground: &Ground, asked: &Value, item_id: i64) -> Result<String, Refused> {
   let named = |value: &Value| {
     value["assigneeName"]
@@ -269,18 +269,25 @@ async fn item_destination(ground: &Ground, asked: &Value, item_id: i64) -> Resul
     return Ok(assignee);
   }
 
-  match crate::repositories::host(&ground.db).await? {
+  // An item naming no repository goes to an empty workbench of the repository marked for host work, which is
+  // added where none is (docs/worker-slots.md, 「Host work」).
+  match crate::repositories::host_or_added(&ground.db, &ground.roots.data).await? {
     Some(host) => Ok(host.name),
     None => Err(no_host(item_id)),
   }
 }
 
-// Why an item naming no repository goes nowhere, and the change that gives it a place (docs/worker-slots.md,
-// 「Host work」).
+// Why an item naming no repository goes nowhere: the name host work is added under stands on a repository of
+// somebody's own that is not marked, and the change that gives it a place (docs/worker-slots.md, 「Host work」).
 fn no_host(item_id: i64) -> Refused {
+  let name = &policy::workers::WORKERS.host_repository;
+
   Refused::new(
     StatusCode::UNPROCESSABLE_ENTITY,
-    format!("item #{item_id} names no repository, and no repository is marked to take host work"),
+    format!(
+      "item #{item_id} names no repository, no repository is marked to take host work, and {name} is a \
+       repository of its own"
+    ),
   )
   .with_code("no-host-repository")
   .with_recourse(

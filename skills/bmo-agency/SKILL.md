@@ -118,8 +118,8 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
 2. Take the item's lease in the job service first (`mcp__job__job_lease_next` with its `itemId`, `holderName`
    `harness`).
    Read the item, its work order, its current task and its notes.
-3. `mcp__agency__assign_worker` with `itemId`, `holderName` `harness`, `assigneeName` the item's repository (the
-   built-in `worker` where it names none), `roleName` the role you judged, and `item` as you read it, its `scope`
+3. `mcp__agency__assign_worker` with `itemId`, `holderName` `harness`, `assigneeName` the item's repository (left out
+   where it names none: the hold then goes to the repository taking host work, an empty workbench), `roleName` the role you judged, and `item` as you read it, its `scope`
    the room it was filed from. The answer's `workerName` and `assignmentId` are the hold, which nothing lets go by
    itself: release it with `mcp__agency__release_worker` if you will not run it, and give the lease back. Asking again for the same
    item and holder answers with the existing hold.

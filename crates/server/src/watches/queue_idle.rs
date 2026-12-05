@@ -134,8 +134,8 @@ pub struct Standing {
   pub paused: Vec<Open>,
   /// The checkouts nothing holds now, as `POST /assignments` reads them (docs/api.md, 「assignments and jobs」).
   pub free: Vec<String>,
-  /// The repositories a launch grows a support checkout for while no launch is held for the machine's room
-  /// (docs/worker-slots.md, 「The queue with support checkouts」), by name.
+  /// The repositories that make a job checkout for every launch, each on this machine, by name: no launch of
+  /// theirs ever waits for a checkout (docs/worker-slots.md, 「A checkout for every launch」).
   pub growing: Vec<String>,
   /// The repository each checkout is of, by the checkout's name; a checkout it does not name is a base, its
   /// repository its own name.
@@ -190,11 +190,12 @@ pub struct Standing {
 
 impl Standing {
   /// Whether a checkout the assignee names, or a checkout of the repository it names, is free, or the repository
-  /// it names grows one; for an item naming none, a checkout of the repository marked to take host work, and
-  /// none where no repository is.
+  /// it names makes one for every launch, as each on this machine does; for an item naming none, an empty
+  /// workbench of the repository marked to take host work, which its launch adds where none is marked
+  /// (docs/worker-slots.md, 「Host work」).
   pub fn free_for(&self, assignee: Option<&str>) -> bool {
     let Some(assignee) = assignee.or(self.host.as_deref()) else {
-      return false;
+      return true;
     };
 
     if self.growing.iter().any(|repository| repository == assignee) {
@@ -1219,19 +1220,15 @@ pub async fn held(
     .filter(|worker| worker.takes_jobs() && !busy.contains(&worker.name))
     .map(|worker| worker.name)
     .collect();
-  // The machine's room, read once for the whole standing. A launch held for it holds no checkout, so no
-  // repository counts as making one while it stands, and this is the one reading a launch is refused by
-  // (docs/agent-control.md, 「A launch waits for room」).
+  // The machine's room, read once for the whole standing: the one reading a launch is refused by, and a reason of
+  // its own, never a want of checkouts (docs/agent-control.md, 「A launch waits for room」).
   let room = crate::watches::machine::launch_room(db, nodes).await?;
-  let growing = match room.held {
-    true => vec![],
-    false => crate::repositories::every(db)
-      .await?
-      .into_iter()
-      .filter(crate::repositories::Repository::grows)
-      .map(|repository| repository.name)
-      .collect(),
-  };
+  let growing = crate::repositories::every(db)
+    .await?
+    .into_iter()
+    .filter(crate::repositories::Repository::grows)
+    .map(|repository| repository.name)
+    .collect();
   Ok(Standing {
     failed: BTreeMap::new(),
     // Both of what the take could not work are read into the standing by the pass that runs the look: the items'
@@ -1592,10 +1589,6 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
 
   if item.assignee.as_ref().is_some_and(|worker| !standing.knows(worker)) {
     return Why::system("unlaunchable", fill_marks(&why.unlaunchable, &[("assignee", &assignee)]));
-  }
-
-  if item.assignee.is_none() && standing.host.is_none() {
-    return Why::system("no_host", why.no_host.clone());
   }
 
   if item.agent.is_none() && !standing.roles.iter().any(|role| role == item.role()) {

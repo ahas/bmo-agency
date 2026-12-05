@@ -247,7 +247,6 @@ let_wait_count = "- {n} more waiting items stand under their orderer's own wait 
 let_wait = "its orderer lets it wait: {why}"
 paused = "its queue {queue} gives no lease"
 unlaunchable = "no checkout agency holds is of {assignee}"
-no_host = "it names no repository, and no repository is marked to take host work"
 role_unknown = "its role {role} is none agency holds"
 agent_refused = "{why}"
 no_candidate = "no {role} agent switched on runs {model}"

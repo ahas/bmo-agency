@@ -160,62 +160,6 @@ async fn every_launch_holds_a_support_checkout_of_its_own_and_never_the_base() {
   assert_eq!(taken, ["helper-w2", "helper-w3", "helper-w4", "helper-w5"]);
 }
 
-// Two items of one repository launched at once on two idle agents are each held a checkout of their own, and each
-// launch makes its worktree at main, so both start together.
-#[tokio::test(flavor = "multi_thread")]
-async fn two_items_of_one_repository_start_together_each_in_a_worktree_of_its_own() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let data = home.path().join("data");
-  let base = home.path().join("helper");
-
-  std::fs::create_dir_all(&data).unwrap();
-  std::fs::create_dir_all(home.path().join("sibling")).unwrap();
-  std::fs::write(home.path().join("sibling").join("shared.txt"), "read by path\n").unwrap();
-  git(&["init", "-q", "-b", "main", &at(&base)]);
-  git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
-  helper(&scratch, home.path()).await;
-
-  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
-  let ((first, one), (second, other)) = tokio::join!(assign(server.port, 81), assign(server.port, 82));
-  let mut taken = [
-    one["workerName"].as_str().unwrap_or_default().to_owned(),
-    other["workerName"].as_str().unwrap_or_default().to_owned(),
-  ];
-
-  taken.sort();
-
-  assert_eq!((first, second), (201, 201), "{one} {other}");
-  assert_eq!(taken, ["helper-w2", "helper-w3"]);
-
-  let ground = ground_on(scratch.db().clone(), home.path());
-  let (made, also) =
-    tokio::join!(ensure_support_checkout(&ground, &taken[0]), ensure_support_checkout(&ground, &taken[1]));
-
-  made.unwrap();
-  also.unwrap();
-
-  for name in &taken {
-    // Each job's own copy stands under the data root's workbench, in a tree mirroring the folder its base stands
-    // in, so the sibling it reaches by a relative path is there beside it.
-    let slot = data.join("workbench").join(name).join("tree").join("helper");
-
-    assert_eq!(
-      git(&["-C", &at(&slot), "rev-parse", "HEAD"]),
-      git(&["-C", &at(&base), "rev-parse", "main"]),
-      "{name}"
-    );
-    assert_eq!(git(&["-C", &at(&slot), "branch", "--show-current"]), "", "{name} detached");
-    assert_eq!(
-      std::fs::read_to_string(slot.join("../sibling/shared.txt")).unwrap(),
-      "read by path\n",
-      "{name} reaches its sibling"
-    );
-  }
-
-  assert!(!home.path().join("helper-w2").exists(), "nothing is made beside the base");
-}
-
 // A job's own copy is taken away once its job has ended: what it left is parked on the job's branch first, then the
 // worktree and its whole job tree go, the links beside it removed as links, and the next launch of the slot makes a
 // fresh copy from main.
@@ -429,4 +373,158 @@ async fn a_support_count_is_no_field_of_a_repository() {
 
   assert_eq!(read["label"], "Helper");
   assert!(read.get("supportCount").is_none(), "{read}");
+}
+
+// The job of a held checkout launched on `agent`, the seat the item's `agent` label names, as the queue's launch
+// hands it over once its seat's ask was answered `start` (docs/agent-control.md, 「A free seat asks for the top item
+// of its place」).
+async fn launch_on(port: u16, assignment: &Value, item_id: i64, agent: &str) -> (u16, Value) {
+  let answer = reqwest::Client::new()
+    .post(format!("http://127.0.0.1:{port}/jobs"))
+    .bearer_auth(TOKEN)
+    .json(&json!({
+      "assignmentId": assignment["id"],
+      "itemId": item_id,
+      "leaseId": item_id,
+      "holderName": "harness",
+      "item": {
+        "title": "A harmless item",
+        "goal": "Answer that nothing is to be done.",
+        "labels": { "agent": agent },
+      },
+    }))
+    .send()
+    .await
+    .unwrap();
+
+  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+}
+
+// Two approved items of one repository and two idle agents of their role: both start at once, each job on its own
+// agent in a copy of its own made from main, and nothing of the repository holds the second back — no pool of
+// checkouts, no refusal for want of a free one (docs/worker-slots.md, 「A checkout for every launch」).
+#[tokio::test(flavor = "multi_thread")]
+async fn two_items_of_one_repository_start_together_on_two_idle_agents() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let base = home.path().join("helper");
+
+  std::fs::create_dir_all(&data).unwrap();
+  std::fs::create_dir_all(home.path().join("sibling")).unwrap();
+  std::fs::write(home.path().join("sibling").join("shared.txt"), "read by path\n").unwrap();
+  git(&["init", "-q", "-b", "main", &at(&base)]);
+  git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
+  helper(&scratch, home.path()).await;
+  // No login stands, so each job is written and waits `starting` for one, carrying its agent, with no program
+  // started for it.
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let ((first, one), (second, other)) =
+    tokio::join!(assign_as(server.port, 81, "harness"), assign_as(server.port, 82, "harness"));
+
+  assert_eq!((first, second), (201, 201), "{one} {other}");
+
+  let ((first, job), (second, also)) = tokio::join!(
+    launch_on(server.port, &one, 81, "worker-01"),
+    launch_on(server.port, &other, 82, "worker-02")
+  );
+
+  assert_eq!((first, second), (201, 201), "both start: {job} {also}");
+
+  let mut started: Vec<(String, String)> = store::all(
+    scratch.db(),
+    r#"SELECT "item_agent", "worker_name" FROM "jobs" WHERE "state" IN ('starting', 'running')"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .iter()
+  .map(|row| (row.try_get("", "item_agent").unwrap(), row.try_get("", "worker_name").unwrap()))
+  .collect();
+
+  started.sort();
+  assert_eq!(
+    started,
+    [
+      ("worker-01".to_owned(), "helper-w2".to_owned()),
+      ("worker-02".to_owned(), "helper-w3".to_owned())
+    ],
+    "each agent carries its own job, each in a copy of its own"
+  );
+
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  for (_, name) in &started {
+    ensure_support_checkout(&ground, name).await.unwrap();
+
+    // Each job's own copy stands under the data root's workbench, detached at main, in a tree mirroring the
+    // folder its base stands in, so the sibling it reaches by a relative path is there beside it.
+    let copy = data.join("workbench").join(name).join("tree").join("helper");
+
+    assert_eq!(
+      git(&["-C", &at(&copy), "rev-parse", "HEAD"]),
+      git(&["-C", &at(&base), "rev-parse", "main"]),
+      "{name} is made from main"
+    );
+    assert_eq!(git(&["-C", &at(&copy), "branch", "--show-current"]), "", "{name} detached");
+    assert_eq!(
+      std::fs::read_to_string(copy.join("../sibling/shared.txt")).unwrap(),
+      "read by path\n",
+      "{name} reaches its sibling"
+    );
+  }
+
+  assert!(!home.path().join("helper-w2").exists(), "nothing is made beside the base");
+}
+
+// An item naming no repository on a deployment where no repository is marked for host work: its launch adds the
+// host repository with no directory and marks it, and the job starts in an empty workbench of its own under the
+// data root. A repository of somebody's own standing under that name unmarked is never taken over.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_naming_no_repository_starts_in_an_empty_workbench_with_none_marked() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let host = &policy::workers::WORKERS.host_repository;
+
+  std::fs::create_dir_all(&data).unwrap();
+  helper(&scratch, home.path()).await;
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let (status, held) = assign_to(server.port, 93, None).await;
+
+  assert_eq!((status, held["repositoryName"].as_str()), (201, Some(host.as_str())), "{held}");
+  assert!(
+    data.join("worker-homes").join(host).is_dir(),
+    "its directory is made under the data root"
+  );
+
+  let (status, job) = launch_on(server.port, &held, 93, "worker-01").await;
+
+  assert_eq!(status, 201, "{job}");
+
+  let name = held["workerName"].as_str().unwrap_or_default().to_owned();
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  ensure_support_checkout(&ground, &name).await.unwrap();
+
+  let folder = data.join("workbench").join(&name).join("tree");
+
+  assert!(folder.is_dir(), "{}", folder.display());
+  assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "an empty workbench");
+
+  // Unmarked by hand, the name stands on a repository of its own: nothing takes it over, and the refusal names the
+  // change that gives such an item a place.
+  scratch.run(r#"UPDATE "repositories" SET "host" = 0"#, vec![]).await;
+
+  let (status, refused) = assign_to(server.port, 94, None).await;
+
+  assert_eq!(
+    (status, refused["code"].as_str(), refused["next"].as_str().is_some()),
+    (422, Some("no-host-repository"), true),
+    "{refused}"
+  );
 }

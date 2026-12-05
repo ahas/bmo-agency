@@ -3699,7 +3699,7 @@ and what the person launched.
 Jobs, their closes, their browsers and model training share one machine, and nothing about a free
 checkout says the machine has room for another job. So the machine itself is read before a job is
 launched, and watched while jobs run. The node service reads the machine and reports its standing (the
-node service's `docs/machine.md`); agency judges the seven limits below, which jobs are open, which of
+node service's `docs/machine.md`); agency judges the six limits below, which jobs are open, which of
 them run a browser, and whose a place is.
 
 ### What is read
@@ -3709,7 +3709,7 @@ them run a browser, and whose a place is.
   names. That is `BMO_TURN_AGENT`, the agent a turn is, which a job's program carries as its worker's name
   and every process under it inherits, a dev server and a typecheck it starts among them; the node
   service reads it as its `scope_variable`, set in its configuration, and with none set no place holds
-  anything and every job at work is reckoned to grow its whole share. Agency asks it for this machine
+  anything. Agency asks it for this machine
   through its published client and reads the standing: the reading, what each place holds, how many
   browsers run and the largest processes.
 - **The jobs, by agency:** every job at work on this machine — a job's run open in the executions, and a job
@@ -3726,12 +3726,12 @@ them run a browser, and whose a place is.
 
 ### The limits
 
-- **The seven limits are rows of agency's settings table**, keyed `machine_limit:<name>`; for the five judged
+- **The six limits are rows of agency's settings table**, keyed `machine_limit:<name>`; for the four judged
   over the machine's reading a missing row, or one that is not a positive number, reads as the default, and
   the two job counts have none: no fixed number of jobs holds a launch, so a count holds only where the
   owner wrote one, and otherwise how many jobs run is bounded by the roles' caps (`docs/role-slots.md`, 「The
   cap」), the agents free to carry them and the machine's own room; a repository's checkouts never bound it
-  (`docs/worker-slots.md`, 「A checkout for every launch」). The five judged over the machine's
+  (`docs/worker-slots.md`, 「A checkout for every launch」). The four judged over the machine's
   reading are agency's: the node service reports the standing and judges only the alerts it tells.
 - **What holds a launch,** any one of them met:
 
@@ -3741,21 +3741,15 @@ them run a browser, and whose a place is.
   | `launch_memory_available_gb` | 4 | `MemAvailable` is under it |
   | `launch_load_per_thread` | 2 | the one-minute load divided by the thread count is at or above it |
   | `launch_disk_free_gb` | 20 | the free space of the data root's disk is under it, in gigabytes |
-  | `launch_job_memory_gb` | none | `MemAvailable`, less what the jobs at work are still to grow into and one more job's share, is under `launch_memory_available_gb` |
   | `launch_jobs` | none | the jobs at work number at least the owner's count |
   | `launch_browser_jobs` | none | the jobs with a browser running number at least the owner's count |
 
-- **A launch waits only on memory the machine lacks now,** unless the owner sets a share. With
-  `launch_job_memory_gb` set positive in the settings, a job's share is reckoned ahead: each job at work is
-  reckoned to grow to it, or to the most one job at work holds in the standing now where that is more, since a
-  heavy job's dev server and typecheck pass the limit's share, and what it still lacks of that — the share less what its place holds in the
-  standing, none where it holds more — is taken from `MemAvailable` before the launch is judged, with one
-  more share for the job to be launched. It is judged only where the plain `launch_memory_available_gb` is
-  not met already, so one shortage is told once.
+- **A launch waits only on memory the machine lacks now:** nothing is reckoned ahead for what the jobs at work
+  may still grow into, so a launch is held only while the machine is truly short, and its reason says so with the
+  figure read. A `machine_limit:launch_job_memory_gb` row an older deployment may hold is read by nothing.
 - **The reasons are written with each figure whole:** `memory pressure <value>% >= <limit>%`,
   `available memory <value>GB < <limit>GB`, `load <value> >= <threads> threads x <limit>`,
-  `disk free <value>GB < <limit>GB`, `available memory <value>GB less <growth>GB the <jobs> jobs at work are
-  still to grow into and <share>GB for one more < <limit>GB`, `jobs <jobs> >= <limit>` and
+  `disk free <value>GB < <limit>GB`, `jobs <jobs> >= <limit>` and
   `browser jobs <jobs> >= <limit>`.
 - **What is told as pressure** is the node service's to judge, by its `alert_memory_full_pct` (10)
   standing for `alert_minutes` (2) and its `alert_disk_free_gb` (20).
@@ -3767,16 +3761,12 @@ them run a browser, and whose a place is.
   - the disk line is about what a job's first minutes write — a build, a suite round, a store
     copy — beside the hourly snapshot's pack of about 8 GB; at a few gigabytes free, a job launched
     dies at its first write with `ENOSPC`;
-  - the job share: fourteen jobs at once on the 30 GB workstation, each with its agent session and most
-    with a dev server and a typecheck, held about 15.5 GB between them — 9.6 GB of dev servers and
-    typechecks, 5.9 GB of agent sessions — beside 5 GB of agency's own, and the kernel ended a browser and
-    node processes for memory; a heavy job's dev server and typecheck alone pass 2 GB.
 
 ### A launch waits for room
 
 - **The launcher is the job unit.** Before it launches a job on this machine, after every refusal an
   item is owed and before any row is opened, it asks agency for the room (`docs/api.md`, 「road-blocks
-  and launch-room」), and agency asks the node service for the standing and judges the seven limits.
+  and launch-room」), and agency asks the node service for the standing and judges the six limits.
   Where anything is held nothing is launched, and the launcher's answer names each reason with its
   figure.
 - **A held launch is no refusal of the item:** it keeps its place, its approval and its launch wait
@@ -3790,9 +3780,9 @@ them run a browser, and whose a place is.
   why (`PATCH /launch-room`); agency keeps the notice and reads the room while it stands. Once nothing is held
   it lets the notice go and publishes `launch-room.changed` on its event stream. A notice the launcher
   withdraws is let go without a word. The launcher's read — the machine's own reasons beside the notice it left —
-  is the one the queue stands by: while it is held no repository counts as making a support checkout
-  (`docs/worker-slots.md`, 「A checkout for every launch」), a checkout asked for is refused `machine-room-held`,
-  and no seat puts an ask.
+  is the one the queue stands by: while it is held a checkout asked for is refused `machine-room-held` and no seat
+  puts an ask, and this is the queue's one reason of room; a repository's checkouts never stand in for it, since
+  each launch is given a checkout of its own (`docs/worker-slots.md`, 「A checkout for every launch」).
 - **The machine's room is told to the owner as it changes.** The same watch reads the room every
   `held_watch_seconds` whether or not a launcher held anything. A machine whose limits come to be met is told
   once to the owner's private room as `machine-room-held`, with each reason and its figure; one whose limits
@@ -3818,7 +3808,7 @@ them run a browser, and whose a place is.
   reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not at rest
   (`docs/role-agents.md`, 「The place a seat belongs to」 and 「A seat at rest」); and it holds no ask already. An
   item it could take stands open (approved, or raised with an unattended label), its queue is open and holds
-  nothing, it has a checkout to go to, and it is the seat's: the item's place is the seat's place, and its
+  nothing, and it is the seat's: the item's place is the seat's place, and its
   `agent`, `role` and `model` labels admit the seat (`docs/repositories.md`, 「An agent an item names」). What a
   job of agency's is at work on, what its close merged and only waits to go live, and what has its notices
   switched off are no items to ask for.
@@ -3955,11 +3945,13 @@ them run a browser, and whose a place is.
 
 ### A kept answer is carried out when the block has passed
 
-- **A `start` stopped only by the machine's room or a checkout still at work is kept, not refused.** Those two
+- **A `start` stopped only by the machine's room or a work node's checkout still at work is kept, not refused.**
+  A repository on this machine is given a checkout of its own for every launch, so only a work node's one checkout
+  can be at work. Those two
   blocks pass by themselves, and neither is the supervisor's to answer twice. The answer stands kept, with the
   sentence of what stopped it and the moment the item last changed, and nothing is held meanwhile: no lease, no
-  checkout, no seat taken up. The take carries it out on its own next look, once the room has returned and a
-  checkout of the item's repository stands free, and puts no question again. Any other refusal — a road or a login
+  checkout, no seat taken up. The take carries it out on its own next look, once the room has returned and, for a
+  repository whose base stands on a work node, its one checkout there stands free, and puts no question again. Any other refusal — a road or a login
   missing, an answer that was not read, the item gone — is refused as an answer that could not be taken: the ask
   records the sentence, tells it once to the orderer, and the item is asked about again once `ask_again_seconds` has
   passed since the answer, so a launch that keeps failing does not put a fresh question to the supervisor every
@@ -4089,7 +4081,7 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   (`policy/queue-idle.toml`, ten minutes) under one reason is told to its orderer once for that reason as
   `item-waits-for-room`, with its sentence and the queue's standing under it, where the reason is one nobody
   outside can leave unmended and no other
-  notice has named: no checkout it may go to can come, or every seat that could take it cannot be used now. The mark
+  notice has named: no work node checkout it must go to can come, or every seat that could take it cannot be used now. The mark
   is the reason's kind, kept as the settings row `queue_room_told:<item>`, and let go once the item starts or stands
   under another reason.
 - **An item no seat takes at all is told by the notice of its own label.** Where its place holds no seat of its role
@@ -4186,11 +4178,11 @@ elsewhere, so it goes only where reading it is the point of the notice.
   agents that cannot be used now, each with its reason (「An agent that cannot be used
   now」); and the waiting items the orderer could move, in the queue's order, the items of a queue giving no lease
   after them, each with why it does not start — a look could not work it, one seat's open ask stands on it waiting
-  for the answer, a kept answer waits for the machine's room or a free checkout, an answer could not be taken, its
+  for the answer, a kept answer waits for the machine's room or a work node's checkout to free, an answer could not be taken, its
   queue gives no lease, no checkout agency holds is of its
-  assignee, it names no repository and none takes host work, its role is none agency holds, its `agent` label
-  takes no launch, no agent of its role switched on runs its model, the machine has no room for a launch, no
-  checkout it may go to is free, every seat that could take it cannot be used now (naming each with its reason),
+  assignee, its role is none agency holds, its `agent` label
+  takes no launch, no agent of its role switched on runs its model, the machine has no room for a launch, the work
+  node checkout it must go to is not free, every seat that could take it cannot be used now (naming each with its reason),
   every seat that could take it is at rest (naming them, and met before the busy ones, since a resting seat carries
   no run: `docs/role-agents.md`, 「A seat at rest」), every seat that could take it is busy (naming them: the agents
   of its role the deployment's own launch may take, switched on, held for no named run and carrying a run at work as

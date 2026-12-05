@@ -334,9 +334,11 @@
   (`docs/worker-bench.md`, 「The bundle is agency's header plus the owner's text」; 「A job writes only in its own
   checkout」). A repository with a directory may hold the mark as well, and its host jobs then take its job
   checkouts like any of its jobs.
-- **No checkout stands beside the repositories' own.** Where no row holds the mark, an item naming no
-  repository is refused, 422 `no-host-repository` with the change that marks one as its next step (`docs/api.md`,
-  「assignments and jobs」), and the queue's notices say it waits for that.
+- **Host work always has a place.** Where no row holds the mark, the first assignment of an item naming no
+  repository adds the repository the policy names (`host_repository` in `policy/workers.toml`) with no directory
+  and marks it, so the item starts in an empty workbench like any other. Only where that name already stands on
+  an unmarked row, somebody's own repository that is never taken over, is the item refused, 422
+  `no-host-repository` with the change that marks one as its next step (`docs/api.md`, 「assignments and jobs」).
 
 ## A renamed repository
 

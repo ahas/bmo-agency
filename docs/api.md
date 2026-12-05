@@ -2593,8 +2593,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   repository: the `assigneeName` of the `item` it hands over, else the item's `assigneeName` as the job
   service answers it by `itemId`, and the repository marked `host` for an item naming no repository. A job
   service that cannot be read is 502 `upstream-failed`, and nothing is held; an item naming no repository
-  where no repository is marked `host` is refused 422 `no-host-repository`, its sentence naming the change
-  that marks one.
+  where no repository is marked `host` adds the policy's host repository with no directory and marks it
+  (`docs/worker-slots.md`, 「Host work」), and is refused 422 `no-host-repository`, its sentence naming the change
+  that marks one, only where that name stands on an unmarked row.
 - **A repository's earlier name answers as its name** (`docs/policy.md`, 「The renames」): an assignee, an item's
   `assigneeName`, a `{repositoryName}` or the `repositoryName` or `workerName` a list of assignments or jobs is
   narrowed by, naming the name a repository or its checkout stood under before a rename, is taken as the name
@@ -3167,7 +3168,7 @@ role and model; `agents_resting`, an item whose every seat that could take it is
 switch and no lack of room; `take-failed`, an item the ordered take could not work, whose `reason` is what the
 service said of it and which stands before every other reason of that item's own
 (`docs/agent-control.md`, 「A take that cannot work an item says so」); and, beside these, `paused`,
-`unlaunchable`, `no_host`, `role_unknown`, `agent_refused`, `no_checkout`, `could_start`, `agents_unusable`,
+`unlaunchable`, `role_unknown`, `agent_refused`, `no_checkout`, `could_start`, `agents_unusable`,
 `agents_busy`, `unusable`, `idle-for`, `at-rest` and `nothing-to-take`; and `job-resting`, a free seat holding a
 job of its own that stands in the machine's turn, whose `reason` names that job, its item and what it waits on
 (`docs/agent-control.md`, 「When an agent is idle with a job of its own resting」). A consumer never matches on

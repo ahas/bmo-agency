@@ -15,6 +15,8 @@ pub struct WorkerRules {
   pub dev_command_most: usize,
   /// How long an idle support checkout stands before it is taken away, in hours.
   pub support_idle_hours: i64,
+  /// The repository agency adds and marks for host work where no row holds the mark.
+  pub host_repository: String,
   /// The first support worker's number.
   pub first_support_slot: i64,
   /// How many checkouts one job may hold at once, its own and those lent to it.

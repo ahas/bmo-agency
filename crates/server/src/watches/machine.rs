@@ -188,41 +188,7 @@ pub fn counted(at_work: &[AtWork], standing: &Standing) -> (u64, u64) {
   (at_work.len() as u64, browsing as u64)
 }
 
-/// What the jobs at work still lack of the share each is reckoned to grow to, in gigabytes: the share less
-/// what the job's place holds in the standing, none where it holds more.
-pub fn still_to_grow(at_work: &[AtWork], standing: &Standing, share_gb: f64) -> f64 {
-  at_work
-    .iter()
-    .map(|worker| {
-      let held_mb = standing
-        .scopes
-        .iter()
-        .filter(|place| place.scope == worker.worker)
-        .map(|place| place.megabytes)
-        .sum::<i64>();
-
-      (share_gb - held_mb as f64 / 1024.0).max(0.0)
-    })
-    .sum()
-}
-
-/// The most memory one job at work holds in the standing now, in gigabytes: what its places hold together.
-pub fn largest_job_gb(at_work: &[AtWork], standing: &Standing) -> f64 {
-  at_work
-    .iter()
-    .map(|worker| {
-      standing
-        .scopes
-        .iter()
-        .filter(|place| place.scope == worker.worker)
-        .map(|place| place.megabytes)
-        .sum::<i64>() as f64
-        / 1024.0
-    })
-    .fold(0.0, f64::max)
-}
-
-/// This machine's room: the machine's five limits over the standing the node service reports, then
+/// This machine's room: the machine's four limits over the standing the node service reports, then
 /// agency's own job-count limits met. A standing that cannot be read holds nothing of the machine's part
 /// and counts no browser.
 pub async fn room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<Room, Refusal> {
@@ -255,28 +221,6 @@ pub async fn room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<Ro
         &MACHINE_ROOM.launch_memory_available_gb.held,
         &[("value", &tenth(reading.mem_available_gb)), ("limit", &shown(limit))],
       ));
-    } else if let share =
-      machine_limit(db, "launch_job_memory_gb", &MACHINE_ROOM.launch_job_memory_gb).await?
-      && share > 0.0
-    {
-      // Only where the owner set a share: a job is then reckoned to grow to the most one job at work holds now
-      // where that passes the share, so the share follows what the jobs on this machine reach. With none set the
-      // memory the machine has now is the whole judgement (docs/agent-control.md, 「Room on the machine」).
-      let share = share.max(largest_job_gb(&working, &standing));
-      let growth = still_to_grow(&working, &standing, share);
-
-      if reading.mem_available_gb - growth - share < limit {
-        held.push(fill_marks(
-          &MACHINE_ROOM.launch_job_memory_gb.held,
-          &[
-            ("value", &tenth(reading.mem_available_gb)),
-            ("growth", &tenth(growth)),
-            ("jobs", &working.len().to_string()),
-            ("share", &shown(share)),
-            ("limit", &shown(limit)),
-          ],
-        ));
-      }
     }
 
     let limit = machine_limit(db, "launch_load_per_thread", &MACHINE_ROOM.launch_load_per_thread).await?;

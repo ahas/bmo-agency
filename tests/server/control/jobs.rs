@@ -932,7 +932,7 @@ async fn an_assign_naming_a_checkout_takes_that_one_alone_and_is_refused_while_i
 }
 
 // An assignment naming no assignee goes where its item goes: the repository the item it hands over names, else the
-// repository marked to take host work, and never a checkout of another repository, even one standing first; with no repository marked, an item naming none is refused with the change that marks one.
+// repository marked to take host work, and never a checkout of another repository, even one standing first.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
   let scratch = Scratch::new().await;
@@ -975,16 +975,6 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
       .await,
     0,
     "no ask took another repository's checkout"
-  );
-
-  scratch.run(r#"UPDATE "repositories" SET "host" = 0"#, vec![]).await;
-
-  let (status, refused) = post(port, token, "/assignments", going_to(84, None)).await;
-
-  assert_eq!(
-    (status, refused["code"].as_str(), refused["next"].as_str().is_some()),
-    (422, Some("no-host-repository"), true),
-    "{refused}"
   );
 }
 

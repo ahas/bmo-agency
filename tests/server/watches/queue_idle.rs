@@ -417,7 +417,10 @@ fn a_checkout_is_free_for_an_item_naming_it_its_repository_or_none_as_the_worker
     host: None,
     ..standing(vec![], &["w1", "worker"])
   };
-  assert!(!no_host.free_for(None), "naming none where no repository takes host work");
+  assert!(
+    no_host.free_for(None),
+    "naming none where no repository takes host work: its launch adds one, an empty workbench"
+  );
 }
 
 // A checkout is free as an assignment reads it: a hold stands on it as much as a job, the hold its item was
@@ -446,10 +449,11 @@ async fn a_checkout_a_hold_stands_on_is_not_free() {
   assert!(standing.free_for(Some("w1")));
 }
 
-// A repository whose base stands on this machine counts as free with every checkout held, until the launcher holds
-// launches for the machine's room; one whose base stands on a work node waits for its checkout there.
+// A repository whose base stands on this machine counts as free with every checkout held, the machine's room being
+// a reason of its own rather than a checkout wanting; one whose base stands on a work node waits for its checkout
+// there.
 #[tokio::test]
-async fn a_repository_on_this_machine_counts_as_free_until_launches_are_held_for_the_machine() {
+async fn a_repository_on_this_machine_counts_as_free_and_the_machine_s_room_is_its_own_reason() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
@@ -480,7 +484,10 @@ async fn a_repository_on_this_machine_counts_as_free_until_launches_are_held_for
 
   let standing = held(db, &agency_server::peers::node::NoNodeService, vec![]).await.unwrap();
 
-  assert!(!standing.free_for(Some("grown")), "a launch held for the machine grows nothing");
+  assert!(
+    standing.free_for(Some("grown")),
+    "a machine short of room is said as its own reason, never as a checkout wanting"
+  );
   assert_eq!(
     standing.machine_held,
     ["available memory 3GB < 4GB".to_owned()],

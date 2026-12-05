@@ -1,6 +1,8 @@
 //! The repositories as the store keeps them (docs/repositories.md, 「What a repository row holds」): a place
 //! runs work in, never an agent; every field is read off its row at every use.
 
+use std::path::Path;
+
 use policy::agent_renames::{AGENT_RENAMES, AgentRename};
 use sea_orm::{ConnectionTrait, QueryResult};
 use store::{Fault, all, one};
@@ -165,6 +167,42 @@ pub async fn host<C: ConnectionTrait>(db: &C) -> Result<Option<Repository>, Faul
     .map(Repository::of)
     .transpose()
 }
+
+/// The repository host work goes to, added where no row holds the mark: a repository with no directory, its folder
+/// `worker-homes/<name>/` under the data root, named as the policy names it and marked, so an item naming no
+/// repository always goes to an empty workbench (docs/worker-slots.md, 「Host work」). None only where that name
+/// already stands on a row that is not marked, which is somebody's own repository and is never taken over.
+pub async fn host_or_added<C: ConnectionTrait>(
+  db: &C,
+  data_root: &Path,
+) -> Result<Option<Repository>, Fault> {
+  if let Some(host) = host(db).await? {
+    return Ok(Some(host));
+  }
+
+  let name = policy::workers::WORKERS.host_repository.clone();
+  let folder = data_root.join(HOST_HOMES).join(&name);
+
+  std::fs::create_dir_all(&folder)
+    .map_err(|why| Fault::new(format!("the folder {} could not be made: {why}", folder.display())))?;
+
+  let now = crate::now_ms();
+
+  store::run(
+    db,
+    r#"INSERT INTO "repositories" ("name", "path", "created_at", "updated_at", "host")
+       SELECT $1, $2, $3, $3, 1 WHERE NOT EXISTS (SELECT 1 FROM "repositories" WHERE "host" = 1)
+       ON CONFLICT DO NOTHING"#,
+    vec![name.clone().into(), folder.to_string_lossy().into_owned().into(), now.into()],
+  )
+  .await?;
+
+  host(db).await
+}
+
+/// The folder under the data root a repository added with no directory works in, one folder by its name
+/// (docs/worker-bench.md, 「Working directory」).
+pub const HOST_HOMES: &str = "worker-homes";
 
 /// The name a checkout or a repository has now where this is a name it stood under before a rename the policy
 /// declares (docs/policy.md, 「The renames」); none for a name no rename moved.

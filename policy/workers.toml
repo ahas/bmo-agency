@@ -18,6 +18,11 @@ dev_command_most = 1000
 # taken away, in hours.
 support_idle_hours = 6
 
+# The repository an item naming no repository goes to where no row is marked to take host work: agency adds it
+# with no directory, under the data root's `worker-homes/`, and marks it, so such an item always has an empty
+# workbench (docs/worker-slots.md, 「Host work」).
+host_repository = "host-work"
+
 # The first support worker's number: the base is the first of its repository.
 first_support_slot = 2
 

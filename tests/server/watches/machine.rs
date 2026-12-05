@@ -1,4 +1,4 @@
-//! This machine's room for the launcher: the machine's five limits over the standing the node service
+//! This machine's room for the launcher: the machine's four limits over the standing the node service
 //! reports, agency's job-count limits over the workers at work here, the launcher's notice of a held
 //! launch kept, and the room's return told once nothing holds a launch.
 
@@ -8,8 +8,8 @@ use agency_server::peers::node::{
 };
 use agency_server::peers::{Asking, PeerFault};
 use agency_server::watches::machine::{
-  AtWork, LaunchHeld, MachineRoomReturned, at_work, keep_worker_job, largest_job_gb, launch_held, room,
-  tell_launch_held, watch_held,
+  AtWork, LaunchHeld, MachineRoomReturned, at_work, keep_worker_job, launch_held, room, tell_launch_held,
+  watch_held,
 };
 use agent_session::JobMark;
 use serde_json::json;
@@ -212,25 +212,6 @@ async fn a_job_the_queue_launched_is_at_work_by_its_own_row() {
   );
 }
 
-/// the share a job is reckoned to grow to is the most one job at work holds now
-#[test]
-fn the_largest_job_is_what_its_places_hold_together() {
-  let reading = reading(None, 30.0, 1.0, 100.0);
-  let working = vec![
-    AtWork {
-      worker: "w1".into(),
-      job: None,
-    },
-    AtWork {
-      worker: "w2".into(),
-      job: None,
-    },
-  ];
-
-  assert!((largest_job_gb(&working, &standing(reading)) - 800.0 / 1024.0).abs() < 1e-9);
-  assert_eq!(largest_job_gb(&[], &Standing::unread()), 0.0);
-}
-
 #[tokio::test]
 async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts() {
   let scratch = Scratch::new().await;
@@ -257,20 +238,13 @@ async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts()
 
   assert_eq!((jobs, browser_jobs, browsers), (2, 1, 3));
 
-  // 8GB available is room while no share is set: only the memory the machine lacks now holds a launch.
+  // 8GB available is room, whatever the jobs at work may grow to: only the memory the machine lacks now holds a
+  // launch, and a share reckoned ahead, a row an older deployment may still hold, holds nothing.
   let growing = Machine {
     standing: standing(reading(Some(1.0), 8.0, 10.0, 100.0)),
     down: false,
   };
 
-  assert_eq!(
-    room(db, &growing).await.unwrap().held,
-    Vec::<String>::new(),
-    "no growth is reckoned unless the owner set a share"
-  );
-
-  // With the owner's share of 2GB, 8GB available less the 1.2GB w1 and the 1.7GB w2 still lack of it and 2GB for
-  // one more.
   scratch
     .run(
       r#"INSERT INTO "settings" ("key", "value") VALUES ('machine_limit:launch_job_memory_gb', '2')"#,
@@ -280,15 +254,9 @@ async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts()
 
   assert_eq!(
     room(db, &growing).await.unwrap().held,
-    vec![
-      "available memory 8GB less 2.9GB the 2 jobs at work are still to grow into and 2GB for one more < 4GB"
-    ],
-    "the jobs at work are reckoned to grow"
+    Vec::<String>::new(),
+    "no growth is reckoned ahead: the machine is not short"
   );
-
-  scratch
-    .run(r#"DELETE FROM "settings" WHERE "key" = 'machine_limit:launch_job_memory_gb'"#, vec![])
-    .await;
 
   let short = Machine {
     standing: standing(reading(Some(5.04), 3.5, 50.0, 12.0)),
