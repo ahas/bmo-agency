@@ -15,7 +15,10 @@ use agency_server::Service;
 use agency_server::chat_stand_in::road_turn;
 use agency_server::config::Config;
 use agency_server::control::claude_accounts::{Account, Credential};
+use agency_server::door::guard::prompt_refusal;
+use agency_server::door::place_run::{begin_run, read_run, run_variables, turn_environment};
 use agency_server::lines::chat::{ChatRun, Door, RoomContext, claude_folder, compose_stand_in};
+use agency_server::lines::place::resident_of;
 use agency_server::lines::standing::GatewayModel;
 use agency_server::lines::worker::Reasoning;
 use agency_server::places::Ground;
@@ -28,6 +31,9 @@ use sea_orm::DatabaseConnection;
 use sha2::{Digest, Sha256};
 
 use crate::support::scratch::Scratch;
+
+// The mark the job runner sets on a job's turn.
+const JOB_MARK: &str = "BMO_TASK_LOCKED";
 
 fn ground_on(db: DatabaseConnection, home: &std::path::Path, set: &[(&str, &str)]) -> Ground {
   let variables: HashMap<String, String> = HashMap::new();
@@ -280,6 +286,93 @@ async fn an_anthropic_member_step_keeps_claude_code_s_attribution_block() {
     Some("sdk-cli"),
     "the block names the entry point the API bills"
   );
+}
+
+// A job's turn on the gateway road: the road composes the program's environment of its own and hands it the
+// run's own variables, the job's mark among them, which stay out of the program's identity, stand in the run
+// record the place keeps, and so close a pane's session to the words of the job's own process
+// (docs/live-claude-guard.md, 「Second layer: the guard in agency's code」).
+#[tokio::test]
+async fn a_job_s_turn_on_the_gateway_carries_its_mark_into_the_place_s_run_and_not_into_the_program() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+  let ground = ground_on(scratch.db().clone(), home.path(), &[]);
+  let key = ground.roots.data.join("env/llm-gateway.key");
+
+  std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+  std::fs::write(&key, "sk-gateway\n").unwrap();
+  std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+  let place = home.path().join("place");
+  let compose = |job: bool| {
+    let mut run = chat_run(home.path());
+
+    if job {
+      run.env.insert(JOB_MARK.to_owned(), "1".to_owned());
+    }
+
+    let ground = &ground;
+
+    async move {
+      let held = GatewayModel {
+        name: "vendor/model".into(),
+        label: "Vendor Model".into(),
+        home: ground.roots.data.join("claude-roads/openrouter/vendor-model"),
+        context_tokens: 131_072,
+        answer_tokens: 16_384,
+        thinking: true,
+        registration: None,
+        road: Some("openrouter"),
+      };
+      let door = Door::Gateway {
+        held: Box::new(held),
+        placement: None,
+      };
+
+      compose_stand_in(ground, &ground.machine(), &run, &step("openrouter", "vendor/model"), &door, &[3], 1)
+        .await
+        .unwrap()
+    }
+  };
+  let job = compose(true).await;
+  let plain = compose(false).await;
+
+  assert_eq!(job.command.env.get(JOB_MARK).map(String::as_str), Some("1"));
+
+  let program = |composed: &agency_server::lines::pieces::ComposedTurn| {
+    let command = &composed.command;
+
+    resident_of(
+      &ground.machine(),
+      &place,
+      &command.cwd.to_string_lossy(),
+      &command.args,
+      &command.env,
+      "the-session",
+    )
+    .identity
+  };
+
+  assert_eq!(program(&job), program(&plain), "the job's mark leaves the program's identity as it was");
+
+  // The run record the place keeps while the turn goes on, as the door begins it from the run's variables.
+  let pane = |composed: &agency_server::lines::pieces::ComposedTurn| {
+    begin_run(&place, "bmo-job-1", "the job", 1, run_variables(&composed.command.env)).unwrap();
+
+    let process = turn_environment(&BTreeMap::from([
+      ("CLAUDECODE".to_owned(), "1".to_owned()),
+      ("BMO_AGENT_PLACE".to_owned(), place.to_string_lossy().into_owned()),
+    ]));
+
+    prompt_refusal(&Machine::with_env(process, home.path().join("data")))
+  };
+
+  assert!(pane(&job).is_some(), "a job's process is refused the pane's session");
+  assert_eq!(
+    read_run(&place).and_then(|run| run.env).and_then(|env| env.get(JOB_MARK).cloned()),
+    Some("1".to_owned())
+  );
+  assert_eq!(pane(&plain), None, "a turn of no job leaves the pane's session open");
 }
 
 // A role's run in a place of its own on Claude Code (docs/person-nodes.md, 「Which node is a person's」): Claude

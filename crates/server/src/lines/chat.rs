@@ -29,7 +29,7 @@ use super::dsh::Composed;
 use super::openrouter::resident_command;
 use super::ordered::Ordered;
 use super::pieces::{ComposedTurn, LOST_SESSION, Window, walked_login};
-use super::place::{Holds, Place, read_settings, write_place_settings};
+use super::place::{Holds, Place, is_turn_variable, read_settings, write_place_settings};
 use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::token::{self, facts};
 use super::worker::{
@@ -1594,11 +1594,12 @@ pub async fn compose_stand_in(
       )
       .await?;
 
-      // The road composes the program's environment of its own, so the run hands it names by name: its turn's,
-      // the record's, and the supervisor's, which say whom the program acts as and whose key it spends. A name
-      // the road owns, its address, its key and its model among them, is never carried over by a run.
+      // The road composes the program's environment of its own, so the run hands it names by name: the run's
+      // own, its job's mark among them, which stand apart from the program's identity and in the place's run
+      // record; the record's; and the supervisor's, which say whom the program acts as and whose key it spends.
+      // A name the road owns, its address, its key and its model among them, is never carried over by a run.
       command.env.extend(env.into_iter().filter(|(name, _)| {
-        name.starts_with("BMO_TURN_")
+        is_turn_variable(name)
           || token::RECORD_VARIABLES.contains(&name.as_str())
           || crate::supervisors::SUPERVISOR_VARIABLES.contains(&name.as_str())
       }));
