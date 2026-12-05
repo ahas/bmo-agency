@@ -1,0 +1,7 @@
+# The tokens agency mints itself as a credential (docs/own-llm.md, 「The keys」; docs/repositories.md,
+# 「Removing a repository」): each is this prefix followed by its random part, so the shared secret shapes
+# find one by its prefix alone. A token minted before, without the prefix, keeps working, since every reader
+# compares a token whole or by its digest and reads no form.
+prefix = "sk-bmo-"
+# How many random bytes a token's random part is made of, written as lowercase hex.
+random_bytes = 32

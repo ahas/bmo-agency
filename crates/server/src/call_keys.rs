@@ -22,11 +22,6 @@ pub fn digest(key: &str) -> String {
   hex::encode(Sha256::digest(key.trim().as_bytes()))
 }
 
-// A fresh key: two version-4 identifiers, 244 random bits, under a mark that tells it from the gateway's own.
-fn fresh() -> String {
-  format!("bmo-call-{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
-}
-
 fn written(at: &Path, key: &str) -> Result<(), Fault> {
   let folder = at.parent().expect("a call key's path stands in a folder");
 
@@ -68,7 +63,7 @@ pub async fn ensure<C: ConnectionTrait>(db: &C, data_root: &Path, account: i64) 
     return Ok(at);
   }
 
-  let key = fresh();
+  let key = crate::minted_token::fresh();
 
   written(&at, &key)?;
   run(

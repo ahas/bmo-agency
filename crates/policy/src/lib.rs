@@ -28,6 +28,7 @@ pub mod job_review;
 pub mod keepalive;
 pub mod machine_room;
 pub mod machine_turn;
+pub mod minted_tokens;
 pub mod model_catalogue;
 pub mod node_states;
 pub mod organisation;

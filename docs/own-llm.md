@@ -505,10 +505,18 @@ never the model's name.
 - **The gateway's own key is the platform's door:** `llm-gateway.key` under `env/`, which the deployment's
   own callers present as `Authorization: Bearer <key>`: its own runs here, a supervisor serving the platform among
   them, its translations, its gates. It never goes to a node that is a person's.
+  - It is the installer's token `agency.gateway`, minted as `sk-bmo-` followed by 64 hex characters; one minted
+    before without the prefix keeps working, since the front compares the key whole.
+  - `bmo install --rotate agency.gateway` makes it anew and restarts the services reading it, the gateway's
+    launcher among them, which hands the new key to its child.
 - **Every account holds a call key of its own,** the administrator's among them, issued by agency's server the
   first time a link or a launch needs one for the account, and the only key that account's nodes are sent:
+  - it is minted as `sk-bmo-` followed by 64 hex characters, so the shared secret shapes find it by its prefix;
+    a key minted before in another form keeps working, since the front looks a key up by its digest alone;
   - its value is written once, at `0600`, as `llm-gateway-calls/<account>.key` under `env/`, and the store
     keeps only its SHA-256 digest, with when it was issued and when it was revoked, in `gateway_call_keys`;
+  - removing that file makes it anew: the account's next link or launch issues a fresh key into the file and
+    the store, and the gateway refuses the old one from its next reading;
   - a revoked key stays refused, and the account's next need issues a fresh one;
   - the payer of a request is the account its call key is, so a header a caller writes moves no cost.
 - **The front checks one of the two on every request** before anything reaches LiteLLM, so a reverse proxy

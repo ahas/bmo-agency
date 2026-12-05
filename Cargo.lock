@@ -91,6 +91,7 @@ dependencies = [
  "diffy",
  "dotenvy",
  "futures-util",
+ "getrandom 0.4.3",
  "glob",
  "harness-machine",
  "harness-providers",

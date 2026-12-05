@@ -197,7 +197,10 @@ async fn a_person_tests_their_own_supply_and_the_platform_its_own_and_nothing_is
     let (model, key) = sent.last().unwrap();
 
     assert_eq!(model, "deepseek-flash@u7");
-    assert!(key.starts_with("bmo-call-"), "the person's call key carries the request");
+    assert!(
+      key.starts_with(&policy::minted_tokens::MINTED_TOKENS.prefix),
+      "the person's call key carries the request"
+    );
   }
 
   // The platform's member answers under the gateway's own key; a registration answers, or its provider refuses its

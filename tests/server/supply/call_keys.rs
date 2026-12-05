@@ -1,5 +1,6 @@
-//! The gateway's call keys (docs/own-llm.md, 「The keys」): issued into a private file whose SHA-256 digest
-//! alone the store keeps, the same key given again while it stands, and a fresh one issued after it is revoked.
+//! The gateway's call keys (docs/own-llm.md, 「The keys」): minted under the prefix the secret shapes find and
+//! issued into a private file whose SHA-256 digest alone the store keeps, the same key given again while it
+//! stands, and a fresh one issued after it is revoked.
 //! What a revocation leaves on disk and in the store is the off-boarding route's to show
 //! (`control::personal_supply`).
 
@@ -9,6 +10,7 @@ use agency_server::call_keys::{ensure, path, revoke};
 use sha2::{Digest, Sha256};
 
 use super::PERSON;
+use crate::support::minted::assert_minted;
 use crate::support::scratch::Scratch;
 
 // The key a file holds and the digest the store keeps of the account's live key.
@@ -38,6 +40,7 @@ async fn a_call_key_is_issued_privately_kept_as_its_digest_and_issued_afresh_aft
   let (key, kept) = issued(&scratch, &file).await;
 
   assert_eq!(file, path(&data, PERSON));
+  assert_minted(&key);
   assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
   assert_eq!(kept, hex::encode(Sha256::digest(key.as_bytes())));
 

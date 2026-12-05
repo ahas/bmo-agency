@@ -40,7 +40,7 @@ impl Confirmations {
   /// A new token for the removal of `repository` by `caller`, the checkouts it would take bound to it, and when
   /// it lapses; the lapsed tokens are dropped as it is made.
   fn issue(&self, repository: &str, caller: &str, checkouts: &Value, now: i64) -> (String, i64) {
-    let token = uuid::Uuid::new_v4().simple().to_string();
+    let token = crate::minted_token::fresh();
     let expires_at = now + WORKERS.removal_confirmation_seconds * 1000;
     let mut pending = self.pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 

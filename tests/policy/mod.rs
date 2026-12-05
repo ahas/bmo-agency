@@ -21,6 +21,7 @@ mod job_notices;
 mod keepalive;
 mod machine_room;
 mod marks;
+mod minted_tokens;
 mod model_catalogue;
 mod node_states;
 mod place_words;

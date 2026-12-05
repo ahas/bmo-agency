@@ -1798,6 +1798,22 @@ async fn a_revoked_or_unknown_call_key_is_refused_401() {
 }
 
 #[tokio::test]
+async fn a_call_key_minted_now_and_one_minted_before_the_prefix_are_both_taken() {
+  let minted = agency_server::minted_token::fresh();
+  let before = format!("{}-{}{}", "bmo-call", "0".repeat(32), "f".repeat(32));
+  let world = World::new(&format!("{PAIR}{}{}", call_key(7, &minted, false), call_key(8, &before, false)))
+    .await
+    .start()
+    .await;
+  world.serving(None).await;
+
+  for key in [minted, before] {
+    let (status, _, body) = world.ask("GET", "/v1/models", &[("authorization", &bearer(&key))], "").await;
+    assert_eq!(status, 200, "{body}");
+  }
+}
+
+#[tokio::test]
 async fn a_call_key_issued_after_the_last_reading_is_looked_up_and_taken() {
   let world = World::new(PAIR).await.reading_the_store_once().start().await;
   world.serving(None).await;

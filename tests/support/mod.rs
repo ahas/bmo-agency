@@ -10,6 +10,7 @@ pub mod cut;
 pub mod gates;
 pub mod git;
 pub mod grounds;
+pub mod minted;
 pub mod peers;
 pub mod program;
 pub mod rows;

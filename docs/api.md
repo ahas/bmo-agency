@@ -56,6 +56,11 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   holds the token is handed it as the file it stands in, `AGENCY_CONTROL_TOKEN_FILE` (`docs/agent-control.md`,
   「A token is handed as the file it stands in」), and every reader of the token reads that file where the
   variable is not set.
+- **The control token** is the installer's token `agency.control`, minted as `sk-bmo-` followed by 64 hex
+  characters, so the shared secret shapes find it by its prefix; one minted before without the prefix keeps
+  working, since the server compares the token whole. `bmo install --rotate agency.control` makes it anew: the
+  new token replaces the old in `env/agency.token`, `env/agency.env` and the console's `env/web-console.env`,
+  and the services reading it are restarted.
 - The same file names the variables a line hands the session records of its runs
   (`docs/tools.md`, 「A tool's folder」): for the chat and worker lines, `BMO_GATE_URL`, the gate's address, and
   `BMO_GATE_TOKEN_FILE`, the path of the gate's token file under the data root's `env/`.
@@ -2153,10 +2158,11 @@ new login the same way where it names neither, a name another of the platform's 
   call and the owner's supervisors remove any.
 - **A removal takes two calls.** A call naming no `confirmation` removes nothing and answers 428
   `confirmation-required`, its body `RepositoryRemoval`: `code`, `error`, `next`, `repositoryName`, `checkouts`,
-  each as the repository answers them, `confirmation`, the token, and `expiresAt`, when it lapses. The call
-  naming it as the query's `confirmation` removes the repository, its node checkouts' rows and its support
-  checkouts' with it, and answers 204. A token is used once, and one that is unknown, lapsed, another
-  repository's or another caller's, or whose checkouts have changed since, is refused 409
+  each as the repository answers them, `confirmation`, the token, `sk-bmo-` followed by 64 hex characters,
+  and `expiresAt`, when it lapses. The call naming it as the query's `confirmation` removes the repository,
+  its node checkouts' rows and its support checkouts' with it, and answers 204. A token is used once, and one
+  that is unknown, lapsed, another repository's or another caller's, or whose checkouts have changed since, is
+  refused 409
   `confirmation-mismatch`; a caller is told apart by its token's holder and its `Owner-Key`.
 - **Either call** is refused 409 `conflict` while a job holds one of its checkouts, and 404 for a repository
   the store does not hold. The owner's and the unit's removal for good takes its repositories without the two

@@ -9,6 +9,7 @@ use std::process::{Command, Output, Stdio};
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
+use crate::support::minted::assert_minted;
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
 use crate::support::{binary, standing};
@@ -150,6 +151,8 @@ async fn a_removal_answers_what_goes_and_removes_only_at_the_call_naming_its_tok
   assert_eq!(count(&scratch, "free").await, 1);
 
   let token = token_of(&first);
+
+  assert_minted(&token);
 
   // A token another repository's first call answered, or one no call answered, removes nothing and says what to
   // do instead.
