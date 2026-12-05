@@ -176,6 +176,12 @@ impl Readings {
 
   /// Every string a JSON value holds read as words are, each run counted; answers whether one changed.
   pub fn value_tallied(&self, value: &mut Value, tally: &mut Tally) -> bool {
+    self.value_sparing(value, &[], tally)
+  }
+
+  /// Every string a JSON value holds read as words are, each run counted, but for an object whose `type` is one
+  /// of `spared`, left whole; answers whether one changed.
+  pub fn value_sparing(&self, value: &mut Value, spared: &[String], tally: &mut Tally) -> bool {
     match value {
       Value::String(text) => match self.text_tallied(text, tally) {
         Cow::Owned(replaced) => {
@@ -184,12 +190,20 @@ impl Readings {
         }
         Cow::Borrowed(_) => false,
       },
-      Value::Array(items) => {
-        items.iter_mut().fold(false, |changed, item| self.value_tallied(item, tally) | changed)
+      Value::Array(items) => items
+        .iter_mut()
+        .fold(false, |changed, item| self.value_sparing(item, spared, tally) | changed),
+      Value::Object(fields) => {
+        let kind = fields.get("type").and_then(Value::as_str);
+
+        if kind.is_some_and(|kind| spared.iter().any(|spare| spare == kind)) {
+          return false;
+        }
+
+        fields
+          .values_mut()
+          .fold(false, |changed, item| self.value_sparing(item, spared, tally) | changed)
       }
-      Value::Object(fields) => fields
-        .values_mut()
-        .fold(false, |changed, item| self.value_tallied(item, tally) | changed),
       Value::Null | Value::Bool(_) | Value::Number(_) => false,
     }
   }

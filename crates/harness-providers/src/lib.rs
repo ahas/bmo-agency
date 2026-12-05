@@ -151,6 +151,14 @@ pub struct PlaceCache {
 }
 
 /// One provider as the machine's questions are put to it.
+/// Where a provider's program keeps each session's own record under a login home: a pattern of paths below the
+/// home, and the content block types left as they stand when a record is read for secrets.
+#[derive(Clone, Copy, Debug)]
+pub struct SessionRecordPattern {
+  pub pattern: &'static str,
+  pub spared_types: &'static [String],
+}
+
 pub trait Provider: Sync {
   /// The name the owner chooses it by, as the archive stores it.
   fn name(&self) -> &'static str;
@@ -293,6 +301,21 @@ pub trait Provider: Sync {
   /// told as a login home and passed over when the saved values are read (docs/agent-control.md, 「A record
   /// holds no secret」).
   fn login_home_mark(&self) -> Option<&'static str> {
+    None
+  }
+
+  /// Where under a login home its program keeps each session's own record, and what in one is left as it
+  /// stands when it is read again for secrets (docs/agent-control.md, 「A session's own record is read
+  /// again」); none for a provider that holds no login home.
+  fn session_record_pattern(&self) -> Option<SessionRecordPattern> {
+    None
+  }
+
+  /// The login home its program keeps sessions under on this machine where a run names none of its own; none
+  /// for a provider that holds no login home.
+  fn machine_login_home(&self, machine: &Machine) -> Option<PathBuf> {
+    let _ = machine;
+
     None
   }
 

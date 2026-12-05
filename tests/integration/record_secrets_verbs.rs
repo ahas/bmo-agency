@@ -29,6 +29,7 @@ fn run(home: &Path, args: &[&str], input: &str) -> Output {
     .env("HOME", home)
     .env("BMO_DATA_DIR", home.join("data"))
     .env_remove("CLAUDECODE")
+    .env_remove("CLAUDE_CONFIG_DIR")
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
@@ -126,4 +127,38 @@ fn redact_records_rewrites_a_record_written_before_and_says_only_how_many_by_sou
   assert!(!text.contains(API_KEY), "{text}");
   assert!(text.contains(&format!("use api_key=[redacted] or [redacted] at {URL}")), "{text}");
   assert_eq!(read_hooks(&place, 0).len(), 2);
+}
+
+#[test]
+fn redact_records_rewrites_a_quiet_session_record_of_a_login_home() {
+  let (home, _) = home();
+  let account = home.path().join("data").join("env").join("account");
+  let transcript = account.join("projects").join("-work").join("session.jsonl");
+  let line =
+    json!({ "type": "user", "message": { "content": format!("printed {SAVED} and Bearer {BEARER}") } });
+
+  std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+  std::fs::write(account.join(".claude.json"), "{}").unwrap();
+  std::fs::write(&transcript, format!("{line}\n")).unwrap();
+  std::fs::File::options()
+    .write(true)
+    .open(&transcript)
+    .unwrap()
+    .set_modified(std::time::SystemTime::now() - Duration::from_secs(2 * 3600))
+    .unwrap();
+
+  let output = run(home.path(), &["redact-records"], "");
+  let said = String::from_utf8_lossy(&output.stdout);
+
+  assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+  assert!(
+    said.contains("1 session record(s) of 2 login home(s) read; 1 rewritten, 1 line(s) changed"),
+    "{said}"
+  );
+  assert!(said.contains("  saved value in service.env: 1"), "{said}");
+  assert!(!said.contains(SAVED) && !said.contains(BEARER), "{said}");
+
+  let text = std::fs::read_to_string(&transcript).unwrap();
+
+  assert!(text.contains("printed [redacted] and Bearer [redacted]"), "{text}");
 }

@@ -239,6 +239,19 @@ impl Provider for ClaudeCode {
     Some(CLAUDE_CODE.login.home_mark.as_str())
   }
 
+  // Its transcripts under the home's projects, as its policy file names them, its thinking spared.
+  fn session_record_pattern(&self) -> Option<crate::SessionRecordPattern> {
+    Some(crate::SessionRecordPattern {
+      pattern: CLAUDE_CODE.login.session_records.as_str(),
+      spared_types: &CLAUDE_CODE.login.session_spared_types,
+    })
+  }
+
+  // The program's own configuration directory, which a run that names no login writes under.
+  fn machine_login_home(&self, machine: &Machine) -> Option<PathBuf> {
+    Some(Self::machine_config_dir(machine))
+  }
+
   // Its shell, its sub-agents and its fetches from the web, as its policy file names them.
   fn long_tools(&self) -> &'static [String] {
     &CLAUDE_CODE.launch.long_tools

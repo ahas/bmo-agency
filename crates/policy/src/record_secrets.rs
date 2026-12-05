@@ -14,6 +14,12 @@ pub struct RecordSecrets {
   pub saved_file_most_bytes: u64,
   /// The most saved files read.
   pub saved_files_most: usize,
+  /// How long a session's own record stands unchanged before it is read again, in minutes.
+  pub session_quiet_minutes: u64,
+  /// How often the server reads the session records changed since its last reading, in minutes.
+  pub session_sweep_minutes: u64,
+  /// How deep under the data root a login home is looked for, in folders.
+  pub login_home_depth: usize,
 }
 
 crate::part!(pub RECORD_SECRETS: RecordSecrets = "record-secrets.toml");
