@@ -282,7 +282,7 @@ async fn a_worker_s_rules_carry_the_report_trailer_before_its_documents_and_a_br
     "{rules}"
   );
   assert!(
-    rules.contains("in the language the item's goal names for the person who asked"),
+    rules.contains("a document filed for the person who asked are written plainly"),
     "{rules}"
   );
   assert!(rules.contains("plain-writing.md"), "{rules}");

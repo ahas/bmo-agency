@@ -663,11 +663,14 @@ async fn marked(scratch: &Scratch, table: &str, of: &str) -> i64 {
 #[tokio::test]
 async fn the_rows_standing_when_the_prompt_mark_began_are_told_by_the_released_texts() {
   let scratch = Scratch::new().await;
+  // A text the record holds: the file where it has not moved since the record began, and the copy kept under
+  // tests/store/released of one that has, since a text released later needs no entry in the record.
   let released = |file: &str| {
-    let at = |folder: &str| format!("{}/prompts/{folder}/{file}", env!("CARGO_MANIFEST_DIR"));
+    let at = |folder: &str| format!("{}/{folder}/{file}", env!("CARGO_MANIFEST_DIR"));
 
-    std::fs::read_to_string(at("roles"))
-      .or_else(|_| std::fs::read_to_string(at("base")))
+    std::fs::read_to_string(at("tests/store/released"))
+      .or_else(|_| std::fs::read_to_string(at("prompts/roles")))
+      .or_else(|_| std::fs::read_to_string(at("prompts/base")))
       .unwrap()
   };
   let (coder, producer, provider_prompt, dsh) = (

@@ -438,16 +438,19 @@ fn a_repository_is_added_to_the_live_machine_by_the_supervisor_alone_on_the_owne
   assert!(rules.contains("**A job never installs.**"), "{rules}");
   assert!(rules.contains("`--status`\n  and a `--dry-run` change nothing"), "{rules}");
   assert!(
-    rules.contains("with `bmo job ask` as a choice of two options or more, and waits on the answer"),
+    rules.contains(concat!(
+      "goes to the supervisor with `bmo job ask` as a\n",
+      "  choice of two options or more, and what depends on it waits on the answer"
+    )),
     "{rules}"
   );
+  assert!(rules.contains("repository to be added"), "{rules}");
 }
 
 #[test]
 fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
   let read = |path: &str| std::fs::read_to_string(tree().join(path)).unwrap();
   let rules = read("prompts/agents/worker/standing-rules.md");
-  let trailer = read("prompts/agents/worker/trailer.md");
   let manual = read("tools/secret_request/manual.md");
 
   // A job looks among the owner's saved secrets first, hands one to its consumer by its path, never shows it,
@@ -459,15 +462,12 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
     "Hand the consumer the file's path",
     "never write it into the repository, a commit, a note, a report",
     "`bmo/node_exec`'s own argument for saved secrets",
-    "**Nobody types or signs in by hand for what a saved secret covers.**",
-    "**Only where no saved secret fits** does the job put it to its supervisor with `bmo job ask`, as a choice of\n  two options or more",
+    "nor typing or signing in for what a saved secret covers.**",
+    "a secret no saved one fits, named by the file and keys its consumer reads and what for",
+    "a password or an account of his that no saved secret holds",
   ] {
     assert!(rules.contains(said), "{said}");
   }
-  assert!(
-    trailer.contains("a password or an account of his that no saved secret holds"),
-    "{trailer}"
-  );
 
   // The supervisor's secret request answers a saved secret by its name before it writes any request link,
   // and its manual says nobody signs in by hand for what a saved one covers.

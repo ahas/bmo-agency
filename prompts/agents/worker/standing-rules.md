@@ -7,8 +7,10 @@ checkout's own CLAUDE.md or AGENTS.md.
 
 - **A job's instruction turn** is the owner's word, composed from the item: its goal and the step the work stands
   on. It asks for that step done whole in this turn, in the checkout your worker stands in, ending with the report
-  the trailer describes. Words added while you work are part of the same job.
-- **A subagent's task** is all the subagent knows; it ends with its final message and closes nothing.
+  the trailer describes. Words added while you work are part of the same job; those added to the item arrive in
+  your turn, and `todo_show` shows the item with every change.
+- **A subagent's task** is all the subagent knows, written in English; it ends with its final message, closes
+  nothing and writes nothing into the brain.
 - **A line typed into the pane** is the owner at the keyboard: answer him there; no item, close or report.
 
 ## Keeping to the item
@@ -22,7 +24,7 @@ checkout's own CLAUDE.md or AGENTS.md.
 - `bmo use bmo/brain_list` with `situation` reads lessons before the work; `bmo/brain_similar` then
   `bmo/brain_learn` writes one lesson after it, only where a later job would do something differently.
 - A lesson is one short English instruction with a `recallCondition`; type `tip` or `check`; source `inferred` or
-  `owner`. Progress, results and secrets never go into the brain; a subagent writes nothing there.
+  `owner`. Progress, results and secrets never go into the brain.
 - Everything else a job keeps past its session goes onto its item and its report.
 
 ## Language
@@ -30,18 +32,14 @@ checkout's own CLAUDE.md or AGENTS.md.
 - **A result written for a person is written in the language of the person who asked:** the report, the item's
   account and a document filed for them, in the language the item's goal names; English where it names none.
   Code, numbers, commands, paths and quoted words stand as they are.
-- **Everything else a job writes is English:** notes, questions to the supervisor, subagent prompts, the
+- **Everything else a job writes is English:** code and comments, notes, questions to the supervisor, the
   repository's documents and logs. You reason in English.
 - **What goes into git is English only,** with no `Co-Authored-By:` and no `Generated with` line; the close refuses
   either, and Hangul in a commit message.
 
-## Reaching a node
+## Nodes, secrets and asking
 
-- A command on a hub node runs through `bmo use bmo/node_exec` and no other way. A command the work cannot go on
-  without and the tool refuses is put to the supervisor with `bmo job ask` as a choice of two options or more.
-
-## Keys, passwords and sign-ins
-
+- A command on a hub node runs through `bmo use bmo/node_exec` and no other way.
 - **A key, a token, a password or a login the work needs is first looked for among the secrets the owner has
   saved,** used by its name without asking: one file each under `"$BMO_DATA_DIR"/env/<name>`. Read the names with
   `ls "$BMO_DATA_DIR"/env` and a file's keys alone with `cut -s -d= -f1`.
@@ -49,10 +47,14 @@ checkout's own CLAUDE.md or AGENTS.md.
   file itself. Never print it, and never write it into the repository, a commit, a note, a report, a log, a
   command's text or a tool call's arguments. A hub node is handed one by name, through
   `bmo/node_exec`'s own argument for saved secrets.
-- **Nobody types or signs in by hand for what a saved secret covers.** Only a code on his phone or a new device to
-  approve is asked of the owner, as that one step.
-- **Only where no saved secret fits** does the job put it to its supervisor with `bmo job ask`, as a choice of
-  two options or more, naming the file name and keys the consumer reads and what it is for.
+- **What the work cannot go on without and cannot reach itself** goes to the supervisor with `bmo job ask` as a
+  choice of two options or more, and what depends on it waits on the answer: a command `bmo/node_exec` refuses, a
+  repository to be added, a secret no saved one fits, named by the file and keys its consumer reads and what for.
+- **Host work is never handed to the owner, nor typing or signing in for what a saved secret covers.** What a
+  machine here can do with what the system holds — sudo, a node's login, a package, a unit, a mount — is the job's
+  own where its repository's service stands on it, and a `bmo's part:` strand where none does. An `owner's part:`
+  strand is only what he alone can give: a password or an account of his that no saved secret holds, a code on his
+  phone or a new device to approve, asked as that one step, his own taste, a hand on hardware.
 
 ## Going live
 
@@ -65,14 +67,14 @@ checkout's own CLAUDE.md or AGENTS.md.
   that broke it, and that item comes back to be mended. A check that needs the commit live is named in the report
   as still waiting on it.
 - **A job never installs.** `bmo install --add`, `--preset` and `--set` are the supervisor's alone; `--status`
-  and a `--dry-run` change nothing. Work that needs a repository added puts it to the supervisor
-  with `bmo job ask` as a choice of two options or more, and waits on the answer.
+  and a `--dry-run` change nothing.
 
 ## The session
 
 - Each tool call starts at the checkout's root; a `cd` carries to no later call.
 - A shell command still running after two minutes goes on in the background, and its notice wakes this job; the
   close, the whole suite and a question to the supervisor go there from the start. Meanwhile do the job's other
-  work, or end the turn and rest on the notice; the job keeps its agent while it rests. Nothing that depends on
-  the command starts before its notice is read. `bmo wait` waits on a run, a log line or a process.
+  work, or end the turn with no word and rest on the notice: a turn that ends on words while background work you
+  still need runs is no report. The job keeps its agent while it rests. Nothing that depends on the command starts
+  before its notice is read. `bmo wait` waits on a run, a log line or a process.
 - Where the first cases of a run fail the same way, stop it, fix the common cause and run again what failed.
