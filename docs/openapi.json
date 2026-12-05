@@ -22003,6 +22003,11 @@
             "description": "Whether the deployment seeds it: its removal is refused 409 `seeded`.",
             "default": false
           },
+          "servesPlatform": {
+            "type": "boolean",
+            "description": "Whether it serves the platform: it stands on the deployment's machine and carries the platform's rulebooks by\nthat role, whichever account it is filed under (docs/supervisors.md, 「Serving the platform」).",
+            "default": false
+          },
           "resetPoint": {
             "type": [
               "integer",
@@ -22042,6 +22047,7 @@
           "voice",
           "sampling",
           "seeded",
+          "servesPlatform",
           "resetPoint"
         ],
         "description": "Supervisor: one supervisor as its row holds it, on its one road."
@@ -23212,6 +23218,13 @@
               "null"
             ],
             "description": "false takes the seeded mark off, the platform's or the administrator's call alone, so the supervisor can be\nended; nothing puts it on."
+          },
+          "servesPlatform": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the supervisor serves the platform, set by the platform's or the administrator's call alone."
           }
         },
         "description": "SupervisorChange: the fields a change of a supervisor names."

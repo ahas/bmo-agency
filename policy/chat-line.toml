@@ -15,10 +15,10 @@ manual = "manual.md"
 # agent's words woke, and the rule against destroying the system.
 rulebooks = ["answer-content", "answer-shape", "plain-writing", "document-writing", "agent-words",
   "self-preservation"]
-# The platform's rulebooks under prompts/platform/ a supervisor of no account reads on this line, after
-# its harness and before its role (docs/prompt-layers.md), in the order it reads them.
+# The platform's rulebooks under prompts/platform/ a supervisor of no account, or one serving the platform, reads on
+# this line, after its harness and before its role (docs/prompt-layers.md), in the order it reads them.
 platform = ["environment", "preservation"]
-# The rulebooks under prompts/rules/ a supervisor of an account reads on this line in the platform's
+# The rulebooks under prompts/rules/ any other supervisor of an account reads on this line in the platform's
 # rulebooks' place (docs/prompt-layers.md): its work stands on its own node, and it answers about that node alone.
 account = ["own-node"]
 

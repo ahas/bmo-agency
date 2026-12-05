@@ -12,8 +12,8 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   stands second, right after the harness, so who the supervisor is and how it talks opens everything it is told:
   1. **the harness** — the base prompt the supervisor chooses, else the platform's harness opening, else none
      on a program whose own prompt is its harness (`docs/base-prompts.md`);
-  2. **the platform's rules** — the platform's own operations, for the supervisors of no account alone (「The
-     platform's rules」 below);
+  2. **the platform's rules** — the platform's own operations, for the supervisors of no account and those
+     serving the platform alone (「The platform's rules」 below);
   3. **the organisation's instructions** — what the organisations of the person the supervisor serves require
      of it, read off the delegation chain (「The organisation's instructions」 below);
   4. **the role** — the turn shape's role: on the window shape the chat's documents, rulebooks and disciplines,
@@ -46,9 +46,10 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
     particular — its stores and data root, its deploy trees, its checkouts, its services, its configuration
     and key files, the brain repository, the model engines and the gateway — and what is not
     self-destruction on the platform;
-- **They reach a supervisor of no account,** the runs that keep the whole machine (`docs/account-isolation.md`,
-  「The scope」), and no other. A supervisor of any account, the administrator's among them, is never given them,
-  whatever its organisation's settings say.
+- **They reach a supervisor of no account and one serving the platform,** the runs that keep the whole machine
+  (`docs/account-isolation.md`, 「The scope」; `docs/supervisors.md`, 「Serving the platform」), and no other: one
+  serving the platform carries them beside its account's organisation's instructions. Any other supervisor of an
+  account, the administrator's among them, is never given them, whatever its organisation's settings say.
 - **Any other agent is given its own node's rulebook in their place,** `prompts/rules/own-node.md`: its session is
   kept on this machine and its work done on its own node (`docs/account-isolation.md`, 「The scope」); what it says
   of a machine — its network, its disks and files, its processes, its hardware — it reads on its node and says of its
@@ -188,7 +189,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 ## Tests
 
 - **The proof is composed prompts:** a supervisor of no account carries the platform's rulebooks and one of an
-  account, the administrator's among them, does not, on either turn shape; the organisation's
+  account serving no platform, the administrator's among them, does not, on either turn shape; the organisation's
   instructions stand between the platform's rules and the role in the chain's order, and a lock above leaves
   a unit's below out; the person's instructions stand after the role, before the persona on the pieces shape and
   last on the window shape, whose persona opens it, the text for every agent before the agent's own, and none stands where the chain withholds them; a persona chosen `none` leaves no

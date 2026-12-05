@@ -6497,6 +6497,12 @@ export interface components {
              */
             seeded: boolean;
             /**
+             * @description Whether it serves the platform: it stands on the deployment's machine and carries the platform's rulebooks by
+             *     that role, whichever account it is filed under (docs/supervisors.md, 「Serving the platform」).
+             * @default false
+             */
+            servesPlatform: boolean;
+            /**
              * Format: int64
              * @description The moment in epoch milliseconds its last reset cut its turns off at, none where it was never reset.
              * @default null
@@ -6913,6 +6919,8 @@ export interface components {
              *     ended; nothing puts it on.
              */
             seeded?: boolean | null;
+            /** @description Whether the supervisor serves the platform, set by the platform's or the administrator's call alone. */
+            servesPlatform?: boolean | null;
         };
         /**
          * @description RoleList: every role, every bundle a role may give, every skill a role or an agent may name and every line

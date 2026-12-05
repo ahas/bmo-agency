@@ -281,7 +281,7 @@ pub fn roots(call: &Call) -> Roots {
 async fn system<C: ConnectionTrait>(
   db: &C,
   (roots, service): (&Roots, &AccountService),
-  (supervisor, owner): (Supervisor<'_>, Option<i64>),
+  (supervisor, owner, serves_platform): (Supervisor<'_>, Option<i64>, bool),
   settings: &Settings,
   (provider, model): (&str, &str),
 ) -> Result<String, Refused> {
@@ -299,7 +299,7 @@ async fn system<C: ConnectionTrait>(
   });
 
   let harnessed = crate::lines::pieces::takes_harness(provider);
-  let Ok(layers) = crate::prompt_layers::of(db, service, owner).await else {
+  let Ok(layers) = crate::prompt_layers::of(db, service, owner, serves_platform).await else {
     return Ok(String::new());
   };
 
@@ -384,7 +384,7 @@ async fn view(
       system(
         db,
         (roots, service),
-        (supervisor, held.owner_account),
+        (supervisor, held.owner_account, held.serves_platform),
         &settings,
         (&provider_now, &model_now),
       )

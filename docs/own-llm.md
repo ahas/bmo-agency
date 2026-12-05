@@ -67,15 +67,15 @@ never the model's name.
 - **On the chat line it is the supervisor whose turn it is.** A round of the window shape on a registered
   model is handed that supervisor's system prompt exactly as it is, with nothing of a worker's in it.
 - **A turn of the pieces shape,** on the chat line, is given its own system prompt: its base prompt, then
-  the layers after it (`docs/prompt-layers.md`) — the platform's rules where the supervisor is of no account,
-  its organisation's instructions, the pieces role whole and its persona — in place of a
+  the layers after it (`docs/prompt-layers.md`) — the platform's rules where the supervisor is of no account
+  or serves the platform, its organisation's instructions, the pieces role whole and its persona — in place of a
   harness's own prompt (`docs/supervisors.md`, 「What a
   turn is given」). Nothing of the window shape's documents or of the worker's rules is among them.
 - **The rule against destroying the system is on every line that acts,** since every agent that acts is
   given the self-preservation rule (`prompts/rules/self-preservation.md`): the worker and chat lines,
   a pieces-shaped turn's prompt after its base prompt. The platform's own parts it protects are named in the
   platform's `prompts/platform/preservation.md`, which the worker line's runs of the platform's own and the
-  supervisors of no account carry beside it.
+  supervisors of no account or serving the platform carry beside it.
 - **A repository's rules follow the path, not the model:** a run in a repository's support worktree is
   handed that repository's rules, and a run elsewhere on the same registered model is not.
 - **A job's session closes with nothing handed over.** Where a job's runner hands its session over as
@@ -494,16 +494,17 @@ never the model's name.
 - **Where a key never goes:** the store, logs, API responses, the browser, a command line. The console
   and the command receive, for each address, only whether its key is usable; a key reaches the bot once,
   in the body of the save that gives it, and is never sent back.
-- **How Claude Code is handed one:** its settings name a key helper that prints a key file — the call key
-  of the account the run is for, the administrator's account among them, or the gateway's own key for a run of
-  no account (`docs/agent-ownership.md`, 「What the supervisor's row carries」) — which the program runs for its
-  requests, so the key is read out of the file each time and stands
-  in no command, environment or record of agency's.
+- **How Claude Code is handed one:** its settings name a key helper that prints a key file — the call key of the
+  account the run is for, the administrator's account among them, or the gateway's own key for a run of no account
+  and for a run whose program holds `BMO_DEPLOYMENT_RUN=1` beside `BMO_OWNER_ACCOUNT`, a supervisor's serving the
+  platform or a job it ordered (`docs/supervisors.md`, 「Serving the platform」; `docs/agent-ownership.md`, 「What the
+  supervisor's row carries」) — which the program runs for its requests, so the key is read out of the file each
+  time and stands in no command, environment or record of agency's.
 - **How the gateway is handed the registrations' keys:** its launcher reads each file into its child's
   environment alone (「The gateway」 below).
 - **The gateway's own key is the platform's door:** `llm-gateway.key` under `env/`, which the deployment's
-  own callers present as `Authorization: Bearer <key>`: its own runs here, its translations, its gates. It
-  never goes to a node that is a person's.
+  own callers present as `Authorization: Bearer <key>`: its own runs here, a supervisor serving the platform among
+  them, its translations, its gates. It never goes to a node that is a person's.
 - **Every account holds a call key of its own,** the administrator's among them, issued by agency's server the
   first time a link or a launch needs one for the account, and the only key that account's nodes are sent:
   - its value is written once, at `0600`, as `llm-gateway-calls/<account>.key` under `env/`, and the store

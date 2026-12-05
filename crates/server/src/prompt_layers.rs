@@ -1,6 +1,6 @@
 //! The layers of a supervisor's system prompt that stand between its harness and its role, and the persona's
-//! choice (docs/prompt-layers.md): the platform's rules, attached to the platform administrator's supervisors
-//! alone; the organisation's instructions, the persona's choice and the person's own instructions, read off the
+//! choice (docs/prompt-layers.md): the platform's rules, attached to the supervisors serving the platform and to
+//! the runs of no account; the organisation's instructions, the persona's choice and the person's own instructions, read off the
 //! account service's delegation chain for the person a supervisor serves, and the instruction pieces installed
 //! items left with them, which stand after the person's own while their copies stand. Agency declares its settings
 //! on the chain as its server stands, and again where a resolution finds one undeclared (`crate::chain`).
@@ -94,7 +94,8 @@ async fn installed<C: ConnectionTrait>(mut personal: Personal, db: &C, account: 
 }
 
 /// The layers a supervisor owned by `owner` is composed with. The platform's rules are attached to a supervisor of
-/// no account alone, a role's run of no account among them; a supervisor of an account, the administrator's as
+/// no account, a role's run of no account among them, and to one serving the platform, whichever account it is
+/// filed under (docs/supervisors.md, 「Serving the platform」); a supervisor of an account, the administrator's as
 /// every other, has its organisation's instructions, its persona's choice and the person's own instructions,
 /// which each agent takes its part of, read off the chain for that person. Where the account service is named and
 /// does not answer, the layers this process last read for the account stand; with none read yet, the sentence of
@@ -103,6 +104,7 @@ pub async fn of<C: ConnectionTrait>(
   db: &C,
   service: &AccountService,
   owner: Option<i64>,
+  serves_platform: bool,
 ) -> Result<Layers, String> {
   let Some(account) = owner else {
     return Ok(Layers {
@@ -111,13 +113,16 @@ pub async fn of<C: ConnectionTrait>(
     });
   };
   if service.address.is_empty() {
-    return Ok(Layers::default());
+    return Ok(Layers {
+      platform: serves_platform,
+      ..Layers::default()
+    });
   }
 
   match read_chain(service, account).await {
     Ok(read) => {
       let layers = Layers {
-        platform: false,
+        platform: serves_platform,
         organisation: read.organisation,
         persona_none: read.persona_none,
         personal: installed(read.personal, db, account).await,
@@ -130,11 +135,18 @@ pub async fn of<C: ConnectionTrait>(
       Ok(layers)
     }
     Err(why) => {
+      // The account's layers are kept whatever supervisor read them; whether the platform's rules stand is this
+      // supervisor's own.
       let kept = LAST_READ.lock().ok().and_then(|kept| kept.get(&account).cloned());
 
-      kept.ok_or_else(|| {
-        format!("the organisation's instructions for account {account} could not be read: {why}")
-      })
+      kept
+        .map(|kept| Layers {
+          platform: serves_platform,
+          ..kept
+        })
+        .ok_or_else(|| {
+          format!("the organisation's instructions for account {account} could not be read: {why}")
+        })
     }
   }
 }

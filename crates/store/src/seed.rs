@@ -212,7 +212,9 @@ async fn catalogue_entry<C: ConnectionTrait>(db: &C, entry: &CatalogueSeed, now:
 }
 
 // Every supervisor filed under no account and no unit is filed under the administrator's account, where the
-// settings name one; where they name none it stays as it is, and its turns are refused.
+// settings name one, and marked as serving the platform, since a supervisor no one filed is the platform's own
+// (docs/supervisors.md, 「Serving the platform」); where they name none it stays as it is, and its turns are
+// refused.
 async fn supervisors_owned<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
   let held = one(
     db,
@@ -229,7 +231,7 @@ async fn supervisors_owned<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
 
   run(
     db,
-    r#"UPDATE "supervisors" SET "owner_account" = $1
+    r#"UPDATE "supervisors" SET "owner_account" = $1, "serves_platform" = 1
        WHERE "owner_account" IS NULL AND "owner_unit" IS NULL"#,
     vec![administrator.into()],
   )

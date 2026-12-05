@@ -409,9 +409,16 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   let home = Path::new(&policy::account_isolation::ACCOUNT_ISOLATION.home_base).join("bmo-account-8");
   let at = |part: &str| home.join(part).display().to_string();
 
-  // Account 8's supervisor has no PC; account 9 is the administrator's, placed alike on its own isolation node.
+  // Account 8's supervisor has no PC; account 9 is the administrator's, its own supervisor placed alike on its own
+  // isolation node, while the one it holds serving the platform stays on this machine.
   crate::support::rows::supervisor(db, "u8-bmo", &[("owner_account", 8i64.into())]).await;
   crate::support::rows::supervisor(db, "u9-bmo", &[("owner_account", 9i64.into())]).await;
+  crate::support::rows::supervisor(
+    db,
+    "u9-ops",
+    &[("owner_account", 9i64.into()), ("serves_platform", 1i64.into())],
+  )
+  .await;
   scratch
     .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
     .await;
@@ -433,6 +440,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   );
   assert_eq!(place_node(&roots.place("u8-bmo")).as_deref(), Some("account-8"));
   assert_eq!(place_node(&roots.place("u9-bmo")).as_deref(), Some("account-9"));
+  assert_eq!(place_node(&roots.place("u9-ops")), None, "a supervisor serving the platform stays here");
 
   // Once its setup stands it, its link starts the far end in the sandbox, as its own user.
   scratch
@@ -477,10 +485,13 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   assert!(settled.preparing.is_empty(), "a ready node brings no pass sooner");
   assert_eq!(settled.started, ["account-8", "account-9"]);
 
-  // The administrator's node is held to no list of bridge verbs: the administrator's authority reaches every one.
+  // The administrator's node is held to the bridge verbs every person's is.
   let administrators = Spec::read(&roots.spec_path("account-9")).unwrap();
 
-  assert!(administrators.bridge_verbs.is_none(), "{:?}", administrators.bridge_verbs);
+  assert_eq!(
+    administrators.bridge_verbs.as_ref(),
+    Some(&policy::person_nodes::PERSON_NODES.bridge_verbs)
+  );
 
   let spec = Spec::read(&roots.spec_path("account-8")).unwrap();
   let local = spec.local.clone().expect("the local transport");

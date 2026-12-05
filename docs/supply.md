@@ -25,8 +25,9 @@ platform pays for takes it.
 - **The deployment's own runs and the administrator's** — a run of no account, and a run of the administrator's
   account, whose own supply the platform's is (「Owned supply」) — go out as every run went before there were
   sources: on the platform's credentials, their cost recorded and reserved nowhere, a run of the administrator's
-  on a gateway road going out on the administrator's call key, which the gateway reads as the platform's payer.
-  Every rule below holds for the runs of the other accounts alone.
+  on a gateway road going out on the administrator's call key, which the gateway reads as the platform's payer,
+  and a supervisor's serving the platform on the gateway's own key (`docs/supervisors.md`, 「Serving the
+  platform」). Every rule below holds for the runs of the other accounts alone.
 
 ## What a person brings
 
@@ -322,10 +323,11 @@ platform pays for takes it.
   「The gateway」).
 - **What the administrator owns is the owner's own supply,** and the deployment's own runs go out on it as on
   the platform's: a run of no account or of the administrator's walks the administrator's Claude accounts with
-  the platform's, a run of no account sent on the gateway's own key and a run of the administrator's on the
-  administrator's call key, either of which reaches the administrator's members and registrations. Another
-  person's run never does, save on a Claude account of the administrator's marked lendable, and a deployment run
-  naming a model another person owns is refused by the gateway as any stranger's request is.
+  the platform's, a run of no account or of a supervisor serving the platform sent on the gateway's own key and a
+  run of the administrator's on the administrator's call key, either of which reaches the administrator's members
+  and registrations. Another person's run never does, save on a Claude account of the administrator's marked
+  lendable, and a deployment run naming a model another person owns is refused by the gateway as any stranger's
+  request is.
 - **A model a person owns that refuses their run** is passed over as a refused personal key is (「Running out
   mid-turn」): the run goes out on the next source of its order after personal supply, and no key of theirs is
   marked refused for it, since none was used. A job that finds no source left waits for supply, and on the next

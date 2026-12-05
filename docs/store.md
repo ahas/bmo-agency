@@ -374,7 +374,8 @@ seeds. The other crates and the server reach the store only through it.
 - **The account:** a store holding no account is given the one the seed names, the login the machine
   already has; a list the owner has written to is left alone.
 - **The supervisors' owner:** every supervisor filed under no account and no unit is filed under the account
-  the settings name as the administrator's, `users_administrator`, where they name one; where they name none
+  the settings name as the administrator's, `users_administrator`, where they name one, and marked as serving
+  the platform (`docs/supervisors.md`, 「Serving the platform」); where they name none
   the row stays as it is and its turns are refused (`docs/agent-ownership.md`, 「What the supervisor's row
   carries」).
 - **The agents' owner and the roles' declarations:** each role holding no declaration is given one,

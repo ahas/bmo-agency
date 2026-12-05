@@ -116,6 +116,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "voice": supervisor.voice,
     "sampling": sampling,
     "seeded": supervisor.builtin,
+    "servesPlatform": supervisor.serves_platform,
     "resetPoint": crate::supervisor_turn::overtaken::point(db, &supervisor.name).await,
   }))
 }
@@ -665,6 +666,29 @@ impl Route for SupervisorChange {
       );
     }
 
+    // Whether a supervisor serves the platform is the platform's own word alone, the administrator's or the
+    // deployment's (docs/supervisors.md, 「Serving the platform」).
+    let serves_platform = match body.get("servesPlatform") {
+      None => None,
+      Some(Value::Bool(serves)) => Some(*serves),
+      Some(_) => return Err(bad("servesPlatform", "servesPlatform is true or false.")),
+    };
+
+    if serves_platform.is_some()
+      && !matches!(
+        crate::access::Acting::of(&call).await?,
+        crate::access::Acting::Platform | crate::access::Acting::Administrator(_)
+      )
+    {
+      return Err(
+        Refused::new(
+          StatusCode::FORBIDDEN,
+          "Only the platform's administrator marks whether a supervisor serves the platform.",
+        )
+        .with_code("forbidden"),
+      );
+    }
+
     let road = road_of(call.ground(), &body, held.road.as_ref()).await?.or(held.road.clone());
 
     if let Some(road) = &road {
@@ -808,6 +832,15 @@ impl Route for SupervisorChange {
         call.store(),
         r#"UPDATE "supervisors" SET "builtin" = 0 WHERE "name" = $1"#,
         vec![name.clone().into()],
+      )
+      .await?;
+    }
+
+    if let Some(serves) = serves_platform {
+      run(
+        call.store(),
+        r#"UPDATE "supervisors" SET "serves_platform" = $2 WHERE "name" = $1"#,
+        vec![name.clone().into(), i64::from(serves).into()],
       )
       .await?;
     }

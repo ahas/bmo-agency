@@ -5,7 +5,7 @@
 
 use crate::support::scratch::Scratch;
 use agency_server::supervisors::{
-  ACCOUNT_VARIABLE, UNIT_VARIABLE, account_led, account_mark, own_variables,
+  ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE, UNIT_VARIABLE, account_led, account_mark, own_variables,
 };
 
 async fn supervisor(scratch: &Scratch, name: &str, account: Option<i64>) {
@@ -39,7 +39,8 @@ async fn an_accounts_supervisor_leads_its_prompt_with_its_accounts_mark_alone() 
 }
 
 // A supervisor of an account's program holds the account's user id, which what it writes names and what it reads is
-// held to, and nothing more where the account is the administrator's; one filed under a unit
+// held to, and nothing more where the account is the administrator's, marked as the deployment's own run where the
+// supervisor serves the platform (docs/supervisors.md, 「Serving the platform」); one filed under a unit
 // holds that unit and no account; one filed under neither is refused, whatever administrator the store records, and
 // a name the store holds no supervisor under holds nothing.
 #[tokio::test]
@@ -69,6 +70,18 @@ async fn a_supervisors_program_holds_the_account_it_acts_for() {
   assert_eq!(
     own_variables(scratch.db(), "agent-a").await.unwrap(),
     vec![(ACCOUNT_VARIABLE.to_owned(), "7".to_owned())]
+  );
+
+  scratch
+    .run(r#"UPDATE "supervisors" SET "serves_platform" = 1 WHERE "name" = 'agent-a'"#, vec![])
+    .await;
+
+  assert_eq!(
+    own_variables(scratch.db(), "agent-a").await.unwrap(),
+    vec![
+      (ACCOUNT_VARIABLE.to_owned(), "7".to_owned()),
+      (DEPLOYMENT_RUN_VARIABLE.to_owned(), "1".to_owned())
+    ]
   );
   assert_eq!(
     own_variables(scratch.db(), "agent-u").await.unwrap(),

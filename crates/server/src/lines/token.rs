@@ -380,19 +380,25 @@ async fn base_off(ground: &Ground, person: Option<&str>, variables: &mut BTreeMa
   }
 }
 
-// The record named the file its person's withheld apps stand in, written first, where it acts for an account
+// The record named the file its withheld apps stand in, written first, where it acts for an account: a person's
+// by the chain, and a supervisor's serving the platform with the MCP servers its holder is not attached to alone
 // (docs/tools.md, 「The apps a person reaches」).
 async fn withhold(
   ground: &Ground,
   request: &mut SessionRequest,
-  person: Option<String>,
+  apps: Option<crate::apps::AppsOf>,
   issued: &crate::apps::Issued,
   file: impl FnOnce() -> PathBuf,
 ) {
-  let Some(person) = person else { return };
+  let Some(apps) = apps else { return };
   let file = file();
 
-  crate::apps::write_for(ground, &file, &person, issued).await;
+  match &apps {
+    crate::apps::AppsOf::Person(person) => crate::apps::write_for(ground, &file, person, issued).await,
+    crate::apps::AppsOf::Platform(account) => {
+      crate::apps::write_for_platform(ground, &file, account, issued).await
+    }
+  }
   request.withheld_apps_file = Some(file);
 }
 
@@ -419,9 +425,10 @@ async fn issued_for(
 
 // The record named the account its caller acts for, the runner that account's personal tools run on and the folder
 // their secrets are read from (docs/tools.md, 「The owner and the runner a record names」): the account a person's
-// caller acts for, the administrator's among them; none for the deployment's own callers. The administrator's
-// tools run on this machine, under this deployment's node link; a person's on their PC, through its link's runner socket, where the PC's link spec names the account as the one it
-// runs personal tools for; and an account on a shared PC or with no PC is named no runner. The secret space is the
+// caller acts for, the administrator's among them; none for the deployment's own callers. A person's tools run on
+// their PC, through its link's runner socket, where the PC's link spec names the account as the one it runs
+// personal tools for; the administrator's on this machine, under this deployment's node link, until such a link
+// stands; and any other account on a shared PC or with no PC is named no runner. The secret space is the
 // one 「Whose secret space」 answers, named under the `secrets` label as well; where the caller's standing cannot be
 // read the record names none, and the record is issued all the same.
 async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>) -> Result<(), Refusal> {
@@ -471,20 +478,38 @@ async fn unit_labels(ground: &Ground, labels: &mut Map<String, Value>, unit: Opt
 }
 
 /// The runner an account's personal tools run on (docs/person-nodes.md, 「Personal tools on a PC」): the runner
-/// socket of its PC's link, where its spec names the account as the one it runs personal tools for, for
-/// every account alike; none otherwise.
+/// socket of its PC's link, where its spec names the account as the one it runs personal tools for, for every
+/// account alike. Until the administrator's PC link names them so, the administrator's tools keep running on this
+/// machine, as a command of this deployment's node link over the data root's own folder of them; any other account
+/// with no such link is named none.
 pub async fn runner_of(ground: &Ground, account: &str) -> Result<Option<Runner>, Refusal> {
   let roots = &ground.roots;
-
-  let Some(node) = crate::person_nodes::pc_of(&ground.db, account).await? else {
-    return Ok(None);
+  let socket = match crate::person_nodes::pc_of(&ground.db, account).await? {
+    Some(node) => node_link::spec::Spec::read(&roots.spec_path(&node)).ok().and_then(|spec| {
+      match (spec.runner, spec.runner_owner) {
+        (Some(socket), Some(owner)) if owner == account => Some(Runner::Socket(socket)),
+        _ => None,
+      }
+    }),
+    None => None,
   };
-  let spec = node_link::spec::Spec::read(&roots.spec_path(&node)).ok();
 
-  Ok(spec.and_then(|spec| match (spec.runner, spec.runner_owner) {
-    (Some(socket), Some(owner)) if owner == account => Some(Runner::Socket(socket)),
-    _ => None,
-  }))
+  if socket.is_some() || !crate::account_isolation::is_administrator(&ground.db, account).await? {
+    return Ok(socket);
+  }
+
+  let words = [
+    roots.deploy.join("bin").join("node-link").to_string_lossy().into_owned(),
+    "runner".to_owned(),
+    "--root".to_owned(),
+    roots.data.join(node_link::runner::PERSONAL_TOOLS).to_string_lossy().into_owned(),
+    "--owner".to_owned(),
+    account.to_owned(),
+    "--kit".to_owned(),
+    roots.deploy.join(node_link::runner::SCREEN_KIT).to_string_lossy().into_owned(),
+  ];
+
+  Ok(Some(Runner::Command(words.to_vec())))
 }
 
 /// How long a screen session stands (docs/api.md, 「personal-apps」).
@@ -530,9 +555,13 @@ pub async fn issue_screen_session(
     ttl_ms: Some(SCREEN_SESSION_MS),
   };
 
-  withhold(ground, &mut request, Some(account.to_owned()), &Default::default(), || {
-    crate::apps::run_file(&ground.roots.data, lapses, now)
-  })
+  withhold(
+    ground,
+    &mut request,
+    Some(crate::apps::AppsOf::Person(account.to_owned())),
+    &Default::default(),
+    || crate::apps::run_file(&ground.roots.data, lapses, now),
+  )
   .await;
 
   issue_record(ground, &request).await.map(|token| Some((token, lapses)))
@@ -595,20 +624,20 @@ pub async fn issue(
     checkout: Some(&folder),
   };
   let grants = granted(ground, caller).await?;
-  let person = crate::apps::person_of(ground, caller).await?;
+  let apps = crate::apps::apps_of(ground, caller).await?;
 
   if let Some(role) = &role {
     labels.insert("role".to_owned(), json!(role));
   }
 
   reads_label(ground, road, standing, &mut labels).await;
-  base_off(ground, person.as_deref(), &mut variables).await;
+  base_off(ground, apps.as_ref().and_then(crate::apps::AppsOf::person), &mut variables).await;
 
   let mut request = record(agent, reach, grants, variables, labels, None);
   let issued = issued_for(ground, line, agent, role.as_deref(), &folder).await;
 
   owned(ground, &mut request, caller).await?;
-  withhold(ground, &mut request, person, &issued, || crate::apps::place_file(place)).await;
+  withhold(ground, &mut request, apps, &issued, || crate::apps::place_file(place)).await;
   issue_record(ground, &request).await.map(Some)
 }
 
@@ -766,7 +795,7 @@ pub async fn issue_for_run(
     checkout: Some(cwd),
   };
   let grants = granted(ground, caller).await?;
-  let person = crate::apps::person_of(ground, caller).await?;
+  let apps = crate::apps::apps_of(ground, caller).await?;
   let mut labels = Map::new();
   labels.insert("line".to_owned(), json!(line));
   labels.insert("checkout".to_owned(), json!(cwd));
@@ -785,7 +814,7 @@ pub async fn issue_for_run(
   }
 
   reads_label(ground, road, standing, &mut labels).await;
-  base_off(ground, person.as_deref(), &mut variables).await;
+  base_off(ground, apps.as_ref().and_then(crate::apps::AppsOf::person), &mut variables).await;
 
   let now = u64::try_from(crate::now_ms()).unwrap_or_default();
   let place = given("BMO_AGENT_PLACE");
@@ -795,7 +824,7 @@ pub async fn issue_for_run(
 
   owned(ground, &mut request, caller).await?;
 
-  withhold(ground, &mut request, person, &issued, || match place {
+  withhold(ground, &mut request, apps, &issued, || match place {
     Some(place) => crate::apps::place_file(Path::new(&place)),
     None => crate::apps::run_file(&ground.roots.data, deadline, now),
   })

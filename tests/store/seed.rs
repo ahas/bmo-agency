@@ -188,8 +188,9 @@ async fn a_store_holding_no_account_is_given_the_seed_again() {
   );
 }
 
-// A supervisor filed under no owner is filed under the administrator's account once the settings name one, and stays
-// as it is while they name none; one of an account or a unit keeps its owner.
+// A supervisor filed under no owner is filed under the administrator's account once the settings name one, marked as
+// serving the platform, and stays as it is while they name none; one of an account or a unit keeps its owner and
+// serves no platform.
 #[tokio::test]
 async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
   let scratch = Scratch::blank().await;
@@ -247,6 +248,21 @@ async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
         r#"SELECT COUNT(*) FROM "supervisors" WHERE "name" = 'units' AND "owner_account" IS NULL"#,
         vec![]
       )
+      .await,
+    1
+  );
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "supervisors" WHERE "serves_platform" = 1 AND "name" = 'orphan'"#,
+        vec![]
+      )
+      .await,
+    1
+  );
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "supervisors" WHERE "serves_platform" = 1"#, vec![])
       .await,
     1
   );

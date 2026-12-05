@@ -10,9 +10,10 @@ use crate::model_catalogue::NumberBounds;
 pub struct SupervisorRules {
   /// The role every turn of the pieces shape is given, in its fixed order.
   pub pieces_role: Vec<String>,
-  /// The platform's rulebooks a supervisor of no account reads on a turn of the pieces shape.
+  /// The platform's rulebooks a supervisor of no account, or one serving the platform, reads on a turn of the
+  /// pieces shape.
   pub pieces_platform: Vec<String>,
-  /// The rulebooks under prompts/rules/ a supervisor of an account reads on a turn of the pieces shape in
+  /// The rulebooks under prompts/rules/ any other supervisor of an account reads on a turn of the pieces shape in
   /// the platform's rulebooks' place: where its work stands.
   pub pieces_account: Vec<String>,
   /// The longest a persona the settings hold may be, in characters.

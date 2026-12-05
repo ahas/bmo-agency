@@ -1,7 +1,7 @@
 //! A supervisor's system prompt, composed out of the agent documents exactly as a turn sends it
 //! (docs/harness-machine.md, 「A supervisor's system prompt」; docs/supervisors.md, 「What a turn is
 //! given」; docs/prompt-layers.md): its harness — the base prompt it chooses, else the platform's harness opening
-//! on a program that takes it — the platform's rules where it is of no account, its
+//! on a program that takes it — the platform's rules where it is of no account or serves the platform, its
 //! organisation's instructions where it has any, the role — the self-preservation rulebook, then the pieces its
 //! settings list — and its persona where the chain keeps one, joined by a blank line.
 
@@ -46,7 +46,8 @@ pub struct Composition {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Layers {
-  /// Whether the platform's rules stand after the harness: a supervisor of no account.
+  /// Whether the platform's rules stand after the harness: a supervisor of no account, or one serving the
+  /// platform.
   pub platform: bool,
   /// The organisation's instructions as composed, or none.
   pub organisation: Option<String>,
@@ -178,7 +179,8 @@ impl Roots {
     Ok(format!("RULEBOOK prompts/rules/{name}.md:\n{text}"))
   }
 
-  /// One of the platform's rulebooks, as the agents of no account are given it: named, as every
+  /// One of the platform's rulebooks, as the agents of no account and those serving the platform are given it:
+  /// named, as every
   /// rulebook is.
   pub fn platform_rulebook(&self, name: &str) -> io::Result<String> {
     let folder = &PROMPT_LAYERS.platform_folder;

@@ -250,19 +250,27 @@ fn window(layers: &Layers) -> String {
   parts.whole(&trees(scratch.path()), &["Bash"]).unwrap()
 }
 
-// "A supervisor of no account gets the platform's rules and an account's does not": a supervisor of no account
-// carries the platform's rulebooks between the harness and the role, on either shape; one of any account, the
-// administrator's as every other's, carries none of them and keeps the rule against destroying the system every
-// agent reads.
+// "A supervisor of no account gets the platform's rules and an account's does not": a supervisor of no account,
+// and one marked as serving the platform, carries the platform's rulebooks between the harness and the role, on
+// either shape; any other of an account, the administrator's as every other's, carries none of them and keeps the
+// rule against destroying the system every agent reads.
 #[tokio::test]
 async fn a_supervisor_of_no_account_carries_the_platform_s_rules_and_an_account_s_does_not() {
   let scratch = store().await;
   let none = AccountService::default();
-  let own = prompt_layers::of(scratch.db(), &none, None).await.unwrap();
-  let administrator = prompt_layers::of(scratch.db(), &none, Some(ADMINISTRATOR)).await.unwrap();
-  let organisation = prompt_layers::of(scratch.db(), &none, Some(LOCKED_PERSON)).await.unwrap();
+  let own = prompt_layers::of(scratch.db(), &none, None, false).await.unwrap();
+  let administrator = prompt_layers::of(scratch.db(), &none, Some(ADMINISTRATOR), false).await.unwrap();
+  let organisation = prompt_layers::of(scratch.db(), &none, Some(LOCKED_PERSON), false).await.unwrap();
+  let serving = prompt_layers::of(scratch.db(), &none, Some(ADMINISTRATOR), true).await.unwrap();
 
   assert!(own.platform, "{own:?}");
+  assert_eq!(
+    serving,
+    Layers {
+      platform: true,
+      ..Layers::default()
+    }
+  );
   assert_eq!(administrator, Layers::default());
   assert_eq!(organisation, Layers::default());
 
@@ -319,7 +327,7 @@ async fn a_supervisor_of_no_account_carries_the_platform_s_rules_and_an_account_
 async fn the_kinds_are_declared_as_the_policy_holds_them_and_again_where_found_undeclared() {
   let scratch = store().await;
   let (service, chain) = account_service(false).await;
-  let layers = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON)).await.unwrap();
+  let layers = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON), false).await.unwrap();
   let declared = chain.lock().unwrap().declared.clone();
   let keys: HashSet<&str> = declared.keys().map(String::as_str).collect();
 
@@ -376,9 +384,9 @@ async fn the_kinds_are_declared_as_the_policy_holds_them_and_again_where_found_u
 async fn the_organisation_s_instructions_follow_the_chain_outermost_first_and_stop_at_a_lock() {
   let scratch = store().await;
   let (service, _) = account_service(true).await;
-  let free = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON)).await.unwrap();
-  let locked = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON)).await.unwrap();
-  let administrator = prompt_layers::of(scratch.db(), &service, Some(ADMINISTRATOR)).await.unwrap();
+  let free = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON), false).await.unwrap();
+  let locked = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON), false).await.unwrap();
+  let administrator = prompt_layers::of(scratch.db(), &service, Some(ADMINISTRATOR), false).await.unwrap();
   let words = &PROMPT_LAYERS.organisation;
 
   assert_eq!(
@@ -417,8 +425,8 @@ async fn the_organisation_s_instructions_follow_the_chain_outermost_first_and_st
 async fn a_persona_chosen_none_leaves_no_character_text_on_either_shape() {
   let scratch = store().await;
   let (service, _) = account_service(true).await;
-  let free = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON)).await.unwrap();
-  let locked = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON)).await.unwrap();
+  let free = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON), false).await.unwrap();
+  let locked = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON), false).await.unwrap();
 
   assert!(!free.persona_none && locked.persona_none, "{free:?} {locked:?}");
 
@@ -442,15 +450,15 @@ async fn a_persona_chosen_none_leaves_no_character_text_on_either_shape() {
 async fn a_chain_that_does_not_answer_keeps_the_last_read_and_refuses_an_account_never_read() {
   let scratch = store().await;
   let (service, _) = account_service(true).await;
-  let read = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON)).await.unwrap();
+  let read = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON), false).await.unwrap();
   let gone = AccountService {
     address: "http://127.0.0.1:1".to_owned(),
     token: "chain-token".to_owned(),
   };
 
-  assert_eq!(prompt_layers::of(scratch.db(), &gone, Some(LOCKED_PERSON)).await.unwrap(), read);
+  assert_eq!(prompt_layers::of(scratch.db(), &gone, Some(LOCKED_PERSON), false).await.unwrap(), read);
 
-  let refused = prompt_layers::of(scratch.db(), &gone, Some(4242)).await.unwrap_err();
+  let refused = prompt_layers::of(scratch.db(), &gone, Some(4242), false).await.unwrap_err();
 
   assert!(refused.contains("could not be read"), "{refused}");
 }
@@ -523,8 +531,8 @@ fn an_organisation_s_agent_s_prompt_names_nothing_of_the_platform_s_own() {
 async fn the_person_s_instructions_stand_after_the_role_and_a_lock_withholds_them() {
   let scratch = store().await;
   let (service, _chain) = account_service(true).await;
-  let free = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON)).await.unwrap();
-  let locked = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON)).await.unwrap();
+  let free = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON), false).await.unwrap();
+  let locked = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON), false).await.unwrap();
 
   assert_eq!(free.personal.all.as_deref(), Some("Person: answer in short lines."));
   assert_eq!(locked.personal, Default::default(), "a lock above withholds them");

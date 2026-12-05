@@ -107,15 +107,25 @@ pub async fn pc_of<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<S
 }
 
 /// The node a supervisor's program stands on: the one its account's runs stand on, none for a supervisor of no
-/// account and for a name that is no supervisor's.
+/// account, for one serving the platform and for a name that is no supervisor's.
 pub async fn supervisor_node<C: ConnectionTrait>(
   db: &C,
   supervisor: &str,
 ) -> Result<Option<String>, Refusal> {
-  match crate::supervisors::named(db, supervisor).await?.and_then(|row| row.owner_account) {
-    Some(account) => node_of(db, &account.to_string()).await,
-    None => Ok(None),
+  Ok(crate::supervisors::named(db, supervisor).await?.and_then(|row| {
+    supervisor_placed(row.owner_account.map(|account| account.to_string()).as_deref(), row.serves_platform)
+  }))
+}
+
+/// The node a supervisor of `account` stands on: this machine for one serving the platform, by that role and
+/// whichever account it is filed under, since the platform's operators reach the deployment there
+/// (docs/supervisors.md, 「Serving the platform」); its account's node for any other.
+pub fn supervisor_placed(account: Option<&str>, serves_platform: bool) -> Option<String> {
+  if serves_platform {
+    return None;
   }
+
+  placed_for(account)
 }
 
 /// The node the runs of an account stand on, whatever node its records or its agent's home name: its isolation
@@ -326,11 +336,12 @@ pub async fn refusal(
   })
 }
 
-/// The node each supervisor stands on, by name: its owner account's isolation node, none for a supervisor of a unit.
+/// The node each supervisor stands on, by name: its owner account's isolation node, none for a supervisor of a unit
+/// and for one serving the platform.
 pub async fn supervisors_placed(db: &DatabaseConnection) -> Result<Vec<(String, Option<String>)>, Refusal> {
   let rows = all(
     db,
-    r#"SELECT "name", "owner_account"::text AS "account" FROM "supervisors" ORDER BY "name""#,
+    r#"SELECT "name", "owner_account"::text AS "account", "serves_platform" FROM "supervisors" ORDER BY "name""#,
     vec![],
   )
   .await?;
@@ -338,18 +349,21 @@ pub async fn supervisors_placed(db: &DatabaseConnection) -> Result<Vec<(String, 
 
   for row in &rows {
     let account: Option<String> = row.try_get("", "account")?;
+    let serves_platform = row.try_get::<i64>("", "serves_platform")? != 0;
 
-    placed.push((row.try_get("", "name")?, placed_for(account.as_deref())));
+    placed.push((row.try_get("", "name")?, supervisor_placed(account.as_deref(), serves_platform)));
   }
 
   Ok(placed)
 }
 
-/// Every account a supervisor or a role agent belongs to, each once: the accounts whose runs may be placed.
+/// Every account a supervisor serving no platform or a role agent belongs to, each once: the accounts whose runs
+/// may be placed on their isolation node.
 pub async fn accounts_placed(db: &DatabaseConnection) -> Result<Vec<String>, Refusal> {
   let rows = all(
     db,
-    r#"SELECT "owner_account"::text AS "account" FROM "supervisors" WHERE "owner_account" IS NOT NULL
+    r#"SELECT "owner_account"::text AS "account" FROM "supervisors"
+         WHERE "owner_account" IS NOT NULL AND "serves_platform" = 0
        UNION SELECT "owner_account"::text AS "account" FROM "role_agents" WHERE "owner_account" IS NOT NULL
        ORDER BY "account""#,
     vec![],
@@ -425,6 +439,8 @@ pub struct ActingFor {
   pub account: Option<String>,
   pub administrator: bool,
   pub unit: Option<i64>,
+  /// Whether the caller is a supervisor serving the platform (docs/supervisors.md, 「Serving the platform」).
+  pub platform: bool,
 }
 
 impl ActingFor {
@@ -482,6 +498,7 @@ pub async fn acting_for<C: ConnectionTrait>(
       administrator,
       account,
       unit: supervisor.owner_unit.filter(|_| supervisor.owner_account.is_none()),
+      platform: supervisor.serves_platform,
     });
   }
 
@@ -500,6 +517,7 @@ pub async fn acting_for<C: ConnectionTrait>(
     account,
     administrator: false,
     unit,
+    platform: false,
   })
 }
 

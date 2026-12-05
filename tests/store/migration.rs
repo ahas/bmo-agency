@@ -10,10 +10,10 @@ use store::migration::{
   AGENT_NAMED_ONLY, BASELINE, BEFORE, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES, CUSTOM_PROVIDERS,
   DECLARATION_EDITABLE, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_ORDERED_BY,
   JOB_STANDING_ROAD, JOB_START_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES,
-  OWNERSHIP, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST,
-  REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS,
-  SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPPORT_PATHS,
-  SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
+  OWNERSHIP, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
+  REPOSITORY_HOST, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE,
+  SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
+  SUPPORT_PATHS, SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH,
 };
 
 use crate::support::scratch::Scratch;
@@ -68,6 +68,8 @@ const SUPERVISOR_RESEARCH_ROAD_SQL: &str =
 const RUN_TOOLS_RECOUNTED_SQL: &str =
   include_str!("../../crates/store/src/migration/run_tools_recounted.sql");
 const SUPPORT_PATHS_SQL: &str = include_str!("../../crates/store/src/migration/support_paths.sql");
+const PLATFORM_SUPERVISORS_SQL: &str =
+  include_str!("../../crates/store/src/migration/platform_supervisors.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -315,6 +317,7 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_RESEARCH_ROAD.to_owned(),
       RUN_TOOLS_RECOUNTED.to_owned(),
       SUPPORT_PATHS.to_owned(),
+      PLATFORM_SUPERVISORS.to_owned(),
     ])
     .collect()
 }
@@ -390,6 +393,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(OWN_ROOMS_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_RESEARCH_ROAD_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPPORT_PATHS_SQL).await.unwrap();
+  laid.db().execute_unprepared(PLATFORM_SUPERVISORS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -754,5 +758,36 @@ async fn the_rows_standing_when_the_prompt_mark_began_are_told_by_the_released_t
     marked(&scratch, "base_prompts", "name = 'dsh'").await,
     0,
     "a prompt a caller saved is their own"
+  );
+}
+
+// "the supervisors the settings' administrator owns, and those no one owns yet, are marked as serving the platform;
+// another account's and a unit's are not"
+#[tokio::test]
+async fn the_platform_supervisors_migration_marks_the_administrators_supervisors_and_the_unowned() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"ALTER TABLE "supervisors" DROP COLUMN "serves_platform";
+       INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', ' 7 (the owner)');
+       INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at",
+           "owner_account", "owner_unit") VALUES
+         ('admins', 'agent', 'window', 0, 0, 7, NULL),
+         ('unowned', 'agent', 'window', 0, 0, NULL, NULL),
+         ('persons', 'agent', 'window', 0, 0, 8, NULL),
+         ('units', 'agent', 'window', 0, 0, NULL, 3)"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(PLATFORM_SUPERVISORS_SQL).await.unwrap();
+
+  assert_eq!(
+    texts(
+      db,
+      r#"SELECT "name" || ' ' || "serves_platform" AS "text" FROM "supervisors" ORDER BY "name""#
+    )
+    .await,
+    ["admins 1", "persons 0", "units 0", "unowned 1"]
   );
 }

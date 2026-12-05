@@ -72,14 +72,16 @@ here.
   gate's translate tool and the job service's queue tools call it with, so no token enters the record. A tool reads only the parts it needs and passes over
   the rest.
 - **The apps the record withholds** stand in the file its `withheldAppsFile` names, on the record of every session
-  agency issues for a caller acting for an account, the administrator's among them (「The apps a person
-  reaches」); a record of the deployment's own, which acts for no account, names none.
+  agency issues for a caller acting for an account, the administrator's among them, and for a supervisor serving
+  the platform it is the platform's file (「The apps a person reaches」); a record of the deployment's own, which
+  acts for no account, names none.
 - **The platform's base is turned off** for the brain tools of a record issued for a person's account where the
   delegation chain's `brain.global` resolves false for that person (`GET /chain/kinds/brain.global/resolve?person=`;
   the brain's `docs/design.md`, 「The layers a reading takes」): the record's `BMO_BRAIN_BASE` is `off`, and the
-  brain's tool then answers `brain_list` and `brain_similar` from the agent's own brain alone. It is resolved as the
-  record is issued; where it resolves true, where the kind is not declared, for a record of the deployment's own
-  and where the account service cannot be asked, the record names no such variable and the base is read.
+  brain's tool then answers `brain_list` and `brain_similar` from the agent's own brain alone. It is resolved as
+  the record is issued; where it resolves true, where the kind is not declared, for a record of the deployment's
+  own or of a supervisor serving the platform and where the account service cannot be asked, the record names no
+  such variable and the base is read.
 - **The turn a request is made in** is read afresh from the record: the run the agent's place names
   in its `run.json` — none for a person's turn — or else the run's own variables. Its variables are
   `BMO_TURN_AGENT`, the agent the turn is; `BMO_TURN_BEGAN`, when it took its words, in epoch
@@ -98,7 +100,9 @@ here.
   system's and is never withheld.
 - **Agency resolves them for the person a session acts for:** the account its caller acts for (`docs/person-nodes.md`,
   「Who reaches a node」), the administrator's account as every other. A caller of the deployment's own, which acts
-  for no account, has no app withheld, as the system's own sessions have.
+  for no account, has no app withheld, as the system's own sessions have, and a supervisor serving the platform
+  (`docs/supervisors.md`, 「Serving the platform」) is written the platform's file in place of its person's: every
+  app kept but the MCP servers of its account it is not attached to (below), and `personal` both true.
 - **What it writes:** a JSON object, `apps`, the keys of the apps that do not reach the person, `account`, the
   account they were resolved for, and `personal`, `{network, secrets}`, whether the person's personal tools may reach
   the network and secrets — the chain's `personal-apps.network` and `personal-apps.secrets` resolved for the person,
@@ -155,7 +159,9 @@ here.
   on a PC」):
   - an account's, on its PC, the administrator's account as every other: the runner socket of the PC's link, where
     the link's spec names that account as the one the PC runs personal tools for;
-  - none for an account on a shared PC, an account with no PC, or a PC whose link has no spec yet, so a call of a
+  - the administrator's, until its PC's link names it so, on this machine: the command of this deployment's node
+    link, `bin/node-link runner`, over the data root's `personal-tools/` folder, for that account alone;
+  - none for any other account on a shared PC, with no PC, or on a PC whose link has no spec yet, so a call of a
     personal tool fails saying no runner is named.
 - **And the folder that account's secrets stand in,** `secretSpace`, which a call of a personal tool naming secrets
   is handed them from (`docs/person-nodes.md`, 「The network and secrets of a call」): the space 「Whose secret

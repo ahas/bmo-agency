@@ -275,8 +275,13 @@ pub async fn gateway_command(
     _ => placed,
   };
   // Every account's run goes out on its own call key, the administrator's among them; the gateway reads whose
-  // supply each key reaches. Only a run of no account goes out on the road's own key.
-  let key_file = match account {
+  // supply each key reaches. A run of no account, and a supervisor's serving the platform, goes out on the road's
+  // own key, being the deployment's own (docs/supervisors.md, 「Serving the platform」).
+  let platform = crate::supervisors::named(&ground.db, &run_agent)
+    .await
+    .map_err(|why| fault(why.detail))?
+    .is_some_and(|supervisor| supervisor.serves_platform);
+  let key_file = match account.filter(|_| !platform) {
     Some(account) => crate::call_keys::ensure(&ground.db, &ground.roots.data, account).await?,
     None => Registered::key_file(machine),
   };

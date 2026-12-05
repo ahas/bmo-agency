@@ -55,10 +55,14 @@ Beside its one road, its cache warming per provider and its compaction threshold
   the administrator's, and hold the administrator's grant as that account's supervisors do
   (`docs/account-isolation.md`). A row that names neither is refused its turns, 422 `no-owner`, rather than run
   as anyone's; the settling files every such row under the administrator's account each time the server starts,
-  where the store records one (`docs/store.md`, 「Its seeds」).
+  where the store records one, and marks it serving the platform (`docs/store.md`, 「Its seeds」;
+  `docs/supervisors.md`, 「Serving the platform」).
 - **A supervisor of the administrator's account runs as that account's,** as any account's supervisor does: it
   holds its account in `BMO_OWNER_ACCOUNT` and nothing beside it, so its requests to the model gateway go out on
-  the administrator's call key (`docs/own-llm.md`, 「The keys」).
+  the administrator's call key (`docs/own-llm.md`, 「The keys」), unless it serves the platform.
+- **A supervisor serving the platform holds `BMO_DEPLOYMENT_RUN=1` beside its account,** whichever account it is
+  filed under, so its requests go out on the road's own key as the deployment's own runs' do (`docs/supervisors.md`,
+  「Serving the platform」).
 - **A supervisor filed under an organisation unit holds that unit in `BMO_OWNER_UNIT`,** the unit's number as a
   decimal number, and no account: it acts as its unit, so what it files through the artifact service is the
   unit's and what it reads there is what the unit reads (bmo-artifact's `docs/artifact.md`, 「Owners」).

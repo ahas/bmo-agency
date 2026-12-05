@@ -291,7 +291,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 | PUT | `/supervisors/{supervisorName}/sleep` | Set whether a supervisor sleeps and its own hour. |
 | GET | `/supervisors/{supervisorName}/typed-turn` | The turn a person typed into a supervisor's program that it is on now. |
 | POST | `/supervisors/{supervisorName}/resets` | Start a supervisor afresh in the ranges named; `dryRun` counts it first. |
-| PATCH | `/supervisors/{supervisorName}` | Change a supervisor's label, call names, road, warming, threshold, gates, sampling or voice, or take its seeded mark off. |
+| PATCH | `/supervisors/{supervisorName}` | Change a supervisor's label, call names, road, warming, threshold, gates, sampling or voice, mark whether it serves the platform, or take its seeded mark off. |
 | DELETE | `/supervisors/{supervisorName}` | End a supervisor's registration; `forgetBrain` lets its brain go with it. |
 
 - **Every supervisor is a row** (`docs/supervisors.md`), and these routes add, change, reset and end any of
@@ -315,7 +315,9 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   compaction threshold; `gates`, `voice` and `sampling`; `seeded`, true for a supervisor the deployment seeds,
   which `DELETE` refuses 409 `seeded`, and which the platform's own call or the administrator's alone takes off with
   `PATCH` naming `seeded: false`, any other caller refused 403 `forbidden`, so a supervisor no longer seeded can be
-  ended and registered again; and `resetPoint`, the moment in epoch milliseconds
+  ended and registered again; `servesPlatform`, true for a supervisor serving the platform (`docs/supervisors.md`,
+  「Serving the platform」), which the platform's own call or the administrator's alone sets with `PATCH`, any other
+  caller refused 403 `forbidden`; and `resetPoint`, the moment in epoch milliseconds
   its last reset cut its turns off at (`docs/supervisors.md`, 「What the reset cuts off」), or null where it
   was never reset. The reset also publishes each move of the point as it makes it (「Events」), so a consumer
   that missed one reads the point again here or at `GET /supervisors/{supervisorName}/reset-point`.
@@ -2266,8 +2268,9 @@ where the shell stands in an agent's program, else the owner.
   waits on before it starts. The default node is the account's PC, its own node where it marks none, its
   newest designation where it has neither; a job's run stands on its agent's home node or at its worker,
   whatever its agent's account (`docs/worker-slots.md`, 「Names and places」). Every account's runs, the
-  administrator's among them, stand on its isolation node (`docs/account-isolation.md`, 「The scope」), and the
-  administrator's records say which nodes it owns.
+  administrator's among them, stand on its isolation node (`docs/account-isolation.md`, 「The scope」), but a
+  supervisor serving the platform's, which stand on this machine (`docs/supervisors.md`, 「Serving the platform」),
+  and the administrator's records say which nodes it owns.
   The service that binds an account to a machine sets its record once the machine is proven, and again when the
   account is bound to another; setting one node leaves the account's other records standing, and setting one
   `default` clears the mark on the account's others.
@@ -2382,8 +2385,9 @@ where the shell stands in an agent's program, else the owner.
   does not issue it 503.
 - **A put, a going back and a removal** answer `name`, `version`, the version now in place (null after a removal),
   `entries` and `said`, the lines the tool host and the build said.
-- **Refusals:** an account with no runner, its PC shared or absent, is 409 `no-runner`; a PC that cannot be reached
-  is 502 `runner-unreached`; the runner's refusal, a build that failed or the tool host's refusal is 422
+- **Refusals:** an account with no runner, one other than the administrator's whose PC is shared or absent, is 409
+  `no-runner`; a PC that cannot be reached is 502 `runner-unreached`; the runner's refusal, a build that failed or
+  the tool host's refusal is 422
   `app-refused` with its words; a person whose chain does not let them put an app is 403 `personal-apps-withheld`,
   and one whose app asks for a permission their chain leaves off is 403 `permission-withheld`, naming it; an
   account service that cannot be asked is 503 `access-unchecked`; going back with no older version kept is 409

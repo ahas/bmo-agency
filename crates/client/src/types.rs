@@ -4301,6 +4301,10 @@ pub struct Supervisor {
   /// Whether the deployment seeds it: its removal is refused 409 `seeded`.
   #[serde(default)]
   pub seeded: bool,
+  /// Whether it serves the platform: it stands on the deployment's machine and carries the platform's rulebooks by
+  /// that role, whichever account it is filed under (docs/supervisors.md, 「Serving the platform」).
+  #[serde(default)]
+  pub serves_platform: bool,
   /// The moment in epoch milliseconds its last reset cut its turns off at, none where it was never reset.
   #[serde(default)]
   pub reset_point: Option<i64>,
@@ -4466,6 +4470,9 @@ pub struct SupervisorChange {
   /// ended; nothing puts it on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub seeded: Option<bool>,
+  /// Whether the supervisor serves the platform, set by the platform's or the administrator's call alone.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub serves_platform: Option<bool>,
 }
 
 /// DeleteSupervisorQuery: what a supervisor's removal is asked with.

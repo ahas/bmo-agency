@@ -75,7 +75,8 @@ side of a remote agent, the rotation, and what a dropped node does.
      the packages under it taking it as given;
   7. every login a run on the node goes out on — on an account's isolation node that account's own alone, and on
      any other node the platform's and the administrator's account's, whose supply the deployment's own runs go
-     out on, since every account's runs stand on its isolation node and never there — marked as past its
+     out on, since every account's runs but a supervisor's serving the platform stand on its isolation node and
+     never there — marked as past its
      first-run screens, its configuration
      directory made where it is not, and the workplace's root trusted in it, since the data root and every
      sharing account's root (`docs/person-nodes.md`) stand under it, a supervisor's own folder and a run's folder
@@ -187,7 +188,7 @@ side of a remote agent, the rotation, and what a dropped node does.
     root's credential directory but the call key of the gateway its programs go out on (「The model gateway on a node」 below) — and of
     the program's environment only the run's own variables, the CLI's (the account's token for the nodes
     among them), its place, its tool token, the console's public address, a supervisor's owner account or unit
-    (`docs/agent-ownership.md`, 「What the supervisor's row carries」), and
+    and the mark of a deployment's own run (`docs/agent-ownership.md`, 「What the supervisor's row carries」), and
     a gateway road's own variables: no other token of the bot's leaves this machine. The node's own search
     path and the bridge's socket are laid over it. A command whose program is `claude` runs the workplace's own
     Claude Code there, `<root>/bin/claude-code/claude` in its place, with Claude Code's updater off, once the node's setup

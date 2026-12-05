@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
-use agency_server::apps::{self, Changed, Personal, Withheld};
+use agency_server::apps::{self, AppsOf, Changed, Personal, Withheld};
 use agency_server::person_nodes::Caller;
 use axum::extract::{Path, Query, State};
 use serde_json::{Value, json};
@@ -293,7 +293,9 @@ fn issuing_host(socket: &std::path::Path) -> Arc<Mutex<Vec<Value>>> {
 
 // "A person not offered an app does not see its tools": the record of a person's supervisor names the file its
 // withheld apps were written into before it was issued, a supervisor of the administrator's account the same way,
-// its apps resolved through the chain for its account (docs/tools.md, 「The apps a person reaches」).
+// its apps resolved through the chain for its account; a supervisor serving the platform has the platform's apps,
+// which withhold its unattached MCP servers alone and keep the network and secrets (docs/tools.md, 「The apps a
+// person reaches」).
 #[tokio::test]
 async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none() {
   let scratch = Scratch::new().await;
@@ -316,13 +318,13 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
     .await;
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "keeper", &[]).await;
+  rows::supervisor(db, "keeper", &[("serves_platform", 1i64.into())]).await;
 
   let person = |agent: &'static str| {
     let ground = &ground;
 
     async move {
-      apps::person_of(
+      apps::apps_of(
         ground,
         Caller {
           agent,
@@ -335,13 +337,13 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
     }
   };
 
-  assert_eq!(person("u8").await.as_deref(), Some(OTHER_PERSON));
+  assert_eq!(person("u8").await, Some(AppsOf::Person(OTHER_PERSON.to_owned())));
   // The administrator's account resolves its apps through the chain as every account does.
-  assert_eq!(person("u9").await.as_deref(), Some("9"), "the administrator's account");
+  assert_eq!(person("u9").await, Some(AppsOf::Person("9".to_owned())), "the administrator's account");
   assert_eq!(
-    person("keeper").await.as_deref(),
-    Some("9"),
-    "a supervisor of no named owner is the administrator's"
+    person("keeper").await,
+    Some(AppsOf::Platform("9".to_owned())),
+    "a supervisor serving the platform has the platform's apps, filed under the administrator"
   );
 
   let place = home.path().join("places").join("u8");
@@ -395,8 +397,9 @@ fn empty_registry(home: &std::path::Path) -> String {
 
 // "A record names the account it acts for and the runner its personal tools run on" (docs/tools.md, 「The owner and
 // the runner a record names」): a person's on the runner socket of the PC whose link runs that person's personal tools,
-// the administrator's alike, none where no PC runs them, and a caller of no account none; and the secret space 「Whose secret space」 names, a member's own, the administrator's the
-// platform's, and none where the standing cannot be read.
+// the administrator's on this machine's node link until a PC of the administrator's runs them, whatever supervisor
+// acts for the account, and a caller of no account none; and the secret space 「Whose secret space」 names, a
+// member's own, the administrator's the platform's, and none where the standing cannot be read.
 #[tokio::test]
 async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tools_run_on() {
   let scratch = Scratch::new().await;
@@ -420,7 +423,7 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "u66", &[("owner_account", 66i64.into())]).await;
-  rows::supervisor(db, "keeper", &[]).await;
+  rows::supervisor(db, "keeper", &[("serves_platform", 1i64.into())]).await;
   scratch
     .run(
       r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('8', 'u8pc', false, 1)"#,
@@ -469,12 +472,22 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
   );
   assert_eq!(person["labels"]["secrets"], "users/8", "{person}");
 
+  let administrators = json!({ "command": [
+    ground.roots.deploy.join("bin").join("node-link"),
+    "runner",
+    "--root",
+    ground.roots.data.join("personal-tools"),
+    "--owner",
+    "9",
+    "--kit",
+    ground.roots.deploy.join("screen-kit"),
+  ] });
+
   for agent in ["u9", "keeper"] {
     let record = issue(agent).await;
 
     assert_eq!(record["ownerAccount"], "9", "{agent}: {record}");
-    // No PC of the administrator's runs personal tools, so no runner, as for any person without one.
-    assert!(record["runner"].is_null(), "{agent}: {record}");
+    assert_eq!(record["runner"], administrators, "{agent}: {record}");
     assert_eq!(record["secretSpace"], json!(ground.roots.data.join("env")), "{agent}: {record}");
     assert_eq!(record["labels"]["secrets"], "platform", "{agent}: {record}");
   }

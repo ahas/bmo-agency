@@ -682,12 +682,14 @@ pub async fn composed_system(
     None => None,
   };
   let documents = documents(&ground.db).await;
-  // The account the supervisor serves, none for one of no account and for an agent that is no supervisor.
-  let owner = crate::supervisors::named(&ground.db, agent)
+  // The account the supervisor serves, none for one of no account and for an agent that is no supervisor, and
+  // whether it serves the platform.
+  let row = crate::supervisors::named(&ground.db, agent)
     .await
-    .map_err(|why| fault(format!("{agent}: its supervisor row was not read: {why}")))?
-    .and_then(|row| row.owner_account);
-  let layers = crate::prompt_layers::of(&ground.db, &crate::apps::service(ground), owner)
+    .map_err(|why| fault(format!("{agent}: its supervisor row was not read: {why}")))?;
+  let owner = row.as_ref().and_then(|row| row.owner_account);
+  let serves_platform = row.is_some_and(|row| row.serves_platform);
+  let layers = crate::prompt_layers::of(&ground.db, &crate::apps::service(ground), owner, serves_platform)
     .await
     .map_err(fault)?;
   let limits = Limits::of(&ground.db, agent).await?;
@@ -1598,7 +1600,7 @@ pub async fn compose_stand_in(
       command.env.extend(env.into_iter().filter(|(name, _)| {
         name.starts_with("BMO_TURN_")
           || token::RECORD_VARIABLES.contains(&name.as_str())
-          || crate::supervisors::OWNER_VARIABLES.contains(&name.as_str())
+          || crate::supervisors::SUPERVISOR_VARIABLES.contains(&name.as_str())
       }));
 
       Ok(ComposedTurn {

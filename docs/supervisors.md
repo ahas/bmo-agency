@@ -12,8 +12,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **One row of the `supervisors` table is the supervisor's whole declaration.** Nothing in the code lists
   the supervisors or answers a question about one by its name.
 - **Who it is:** its name, the key every reader finds it by; its label; its call names, the words beside its
-  label that call it in a room (「Its call names」 below); its owner, the login account it belongs to or the organisation unit it is filed under, never neither; its mark on a screen; and
-  whether the deployment seeds it.
+  label that call it in a room (「Its call names」 below); its owner, the login account it belongs to or the organisation unit it is filed under, never neither; its mark on a screen;
+  whether the deployment seeds it; and whether it serves the platform (「Serving the platform」 below).
 - **What it is told:** its own prompt folder, the documents its system prompt is composed from, and its
   brain folder, whose base persona its system prompt ends with (`docs/agent-documents.md`).
 - **How it converses:** its session scope and its turn shape (「One runner」 below).
@@ -221,10 +221,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **A session holding `program.files` or `program.shell` reads and writes as the user its program runs as,** on
   the machine it runs on, whatever that user may reach; the tool limit narrows nothing below that.
 - **A supervisor of an account works on its person's node or its isolation node,** the administrator's account
-  among them (`docs/account-isolation.md`, 「The scope」): its program runs as that node's own user, and on this
-  machine an isolation node reads and writes inside its own home alone, so the data root, its `env/` folder with
-  the units' token and settings files, and every other account's home are refused it.
-- **A supervisor of no account runs as the owner's own user on this
+  among them, unless it serves the platform (`docs/account-isolation.md`, 「The scope」): its program runs as that
+  node's own user, and on this machine an isolation node reads and writes inside its own home alone, so the data
+  root, its `env/` folder with the units' token and settings files, and every other account's home are refused it.
+- **A supervisor of no account, and one serving the platform, runs as the owner's own user on this
   machine.** Allowed files or the shell, it reads everything that user reads: the data root, every unit's token
   and settings files under `env/`, every room's files and every account's data; and what it reads goes to the
   provider its road names. Such a supervisor is set on a road whose engine is not the owner's own on the owner's
@@ -383,6 +383,26 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Its home is its own folder under the data root, `supervisor-homes/<name>`,** kept across deployments:
   its shell starts there, the files it makes for itself go there, and on Claude Code its program's records
   are named after that folder's real path (`docs/sessions.md`).
+
+## Serving the platform
+
+- **A supervisor serving the platform is one of the platform's operators,** marked so on its row, whichever
+  account it is filed under: it deploys, reads the services' journals and closes items, which take the owner's
+  user, its sudo and docker, and the data root.
+- **It stands on this machine by that role,** never on its account's isolation node, and runs as the owner's own
+  user (`docs/account-isolation.md`, 「The scope」). Every other supervisor of an account, the administrator's
+  among them, stands on its account's node by the one rule every account's runs follow.
+- **Its turns carry the platform's rulebooks** beside its account's organisation's instructions
+  (`docs/prompt-layers.md`, 「The platform's rules」).
+- **Its runs are the deployment's own toward the model gateway and the tool host:** its program holds the mark
+  of a deployment's own run beside its account, so its requests go out on the road's own key (`docs/own-llm.md`,
+  「The keys」), and its records keep every app but the MCP servers its holder is not attached to, as the
+  platform's own runs do (`docs/tools.md`, 「The apps a person reaches」).
+- **The mark is the platform's word alone:** a supervisor the seed files under the administrator because it was
+  filed under no one serves the platform, and the platform's own call or the administrator's sets the mark with
+  `PATCH /supervisors/{name}` naming `servesPlatform` (`docs/api.md`, 「supervisors」). The administrator's
+  authority is a grant and never this mark: a supervisor of the administrator's account the mark does not name
+  is placed and limited as any person's.
 
 ## A session in each room
 
@@ -718,8 +738,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 ## What a turn is given
 
 - **A turn of the `pieces` shape is given a system prompt of the layers `docs/prompt-layers.md` states, each
-  whole, in this order:** the harness, the platform's rules where the supervisor is of no account, its
-  organisation's instructions where it has any, the pieces role and the supervisor's
+  whole, in this order:** the harness, the platform's rules where the supervisor is of no account or serves the
+  platform, its organisation's instructions where it has any, the pieces role and the supervisor's
   persona unless the delegation chain chose none, as every supervisor's is. No section of it is chosen or
   ordered per supervisor.
   - **The harness** is the platform's harness opening, `prompts/harness.md`, its values filled in. On
@@ -728,7 +748,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     every layer after the harness — goes as its persona suffix after its own prompt, and the platform's
     opening is not sent.
   - **The platform's rules** are the platform's rulebooks the supervisors policy names for this shape
-    (`policy/supervisors.toml`, `pieces_platform`), for a supervisor of no account alone.
+    (`policy/supervisors.toml`, `pieces_platform`), for a supervisor of no account or serving the platform alone.
   - **The pieces role** is the same for every supervisor of that shape: the rulebook against destroying
     the system, the absolute rules, the frame with its name and its tools, the turn, and the rulebook on
     another agent's words, in that order (`policy/supervisors.toml`, `pieces_role`; `prompts/agents/pieces/`).

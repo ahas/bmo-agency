@@ -1193,7 +1193,9 @@ async fn a_worker_role_s_turn_on_a_gateway_road_holds_the_worker_line_s_tools_an
 // 「The keys」).
 #[tokio::test]
 async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_it() {
-  use agency_server::supervisors::{ACCOUNT_VARIABLE, OWNER_VARIABLES, UNIT_VARIABLE};
+  use agency_server::supervisors::{
+    ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE, SUPERVISOR_VARIABLES, UNIT_VARIABLE,
+  };
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -1216,9 +1218,14 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
     role: Some("worker".into()),
     ..Apart::default()
   };
-  // The two owners a supervisor is filed under, each with the variables the store gives that row.
+  // The two owners a supervisor is filed under, and a supervisor serving the platform, each with the variables
+  // the store gives that row.
   let ordering = [
     ("a supervisor of the administrator's account", turned(&[(ACCOUNT_VARIABLE, "1")])),
+    (
+      "a supervisor serving the platform",
+      turned(&[(ACCOUNT_VARIABLE, "1"), (DEPLOYMENT_RUN_VARIABLE, "1")]),
+    ),
     ("a supervisor filed under a unit", turned(&[(UNIT_VARIABLE, "4")])),
   ];
 
@@ -1236,7 +1243,7 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
       let command = stood_on(&ground, &job, provider, &door, held.clone()).await;
 
       // Every name of the bundle stands in the program as its supervisor holds it: with its value, or not at all.
-      for name in OWNER_VARIABLES {
+      for name in SUPERVISOR_VARIABLES {
         assert_eq!(
           command.env.get(name).map(String::as_str),
           held.get(name).map(String::as_str),

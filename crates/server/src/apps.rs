@@ -134,10 +134,35 @@ pub struct Changed {
   pub on: Vec<String>,
 }
 
-/// The person's account a record for `caller` resolves apps for: the account it acts for, any
-/// account alike; none for the deployment's own callers, which act for no account.
-pub async fn person_of(ground: &Ground, caller: Caller<'_>) -> Result<Option<String>, Refusal> {
-  Ok(acting_for(&ground.db, &ground.roots.data, caller).await?.account)
+/// Whose apps a record for `caller` resolves: a person's, by the chain, or the platform's, every app but the MCP
+/// servers its holder is not attached to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppsOf {
+  /// The account a person's caller acts for, any account alike.
+  Person(String),
+  /// The account a supervisor serving the platform is filed under (docs/supervisors.md, 「Serving the platform」).
+  Platform(String),
+}
+
+impl AppsOf {
+  /// The person's account, none for the platform's.
+  pub fn person(&self) -> Option<&str> {
+    match self {
+      Self::Person(account) => Some(account),
+      Self::Platform(_) => None,
+    }
+  }
+}
+
+/// Whose apps a record for `caller` resolves: the platform's for a supervisor serving the platform, else the
+/// person's account it acts for; none for the deployment's own callers, which act for no account.
+pub async fn apps_of(ground: &Ground, caller: Caller<'_>) -> Result<Option<AppsOf>, Refusal> {
+  let acting = acting_for(&ground.db, &ground.roots.data, caller).await?;
+
+  Ok(acting.account.map(|account| match acting.platform {
+    true => AppsOf::Platform(account),
+    false => AppsOf::Person(account),
+  }))
 }
 
 /// The file a resident program's record names, in its place.
@@ -322,6 +347,40 @@ pub async fn write_for(ground: &Ground, file: &Path, person: &str, issued: &Issu
   }
 }
 
+/// The file written for a record of a supervisor serving the platform: the keys of its account's MCP servers the
+/// record's holder is not attached to alone, and `personal` both true, so its sessions keep every other app; every
+/// app withheld where agency's record of those servers cannot be read, and the file taken away where it cannot be
+/// written. The record names it whatever was written.
+pub async fn write_for_platform(ground: &Ground, file: &Path, account: &str, issued: &Issued) {
+  let resolved = Resolved::of(BTreeSet::new(), withheld_mcp(ground, account, issued).await);
+  let withheld = Withheld {
+    apps: resolved.apps,
+    account: account.to_owned(),
+    personal: Personal {
+      network: true,
+      secrets: true,
+    },
+    holder: issued.holder.clone(),
+    line: issued.line.clone(),
+    attached: resolved.attached,
+  };
+
+  put(file, &withheld, read(file).as_ref());
+}
+
+// Whether a file's holder is a supervisor serving the platform, whose apps are the platform's.
+async fn holder_serves_platform(ground: &Ground, holder: Option<&crate::attachments::Holder>) -> bool {
+  let Some(holder) = holder.filter(|holder| holder.kind == crate::attachments::SUPERVISOR) else {
+    return false;
+  };
+
+  crate::supervisors::named(&ground.db, &holder.name)
+    .await
+    .ok()
+    .flatten()
+    .is_some_and(|supervisor| supervisor.serves_platform)
+}
+
 // The apps the chain withholds from the person, and the MCP servers of theirs the record's holder is not attached to.
 async fn resolve_all(
   ground: &Ground,
@@ -354,7 +413,13 @@ pub async fn refresh(ground: &Ground, place: &Path) -> Option<Changed> {
     holder: before.holder.clone(),
     line: before.line.clone(),
   };
-  let resolved = match resolve_all(ground, &service, &before.account, &issued).await {
+  let platform = holder_serves_platform(ground, before.holder.as_ref()).await;
+  let resolved = if platform {
+    Ok(Resolved::of(BTreeSet::new(), withheld_mcp(ground, &before.account, &issued).await))
+  } else {
+    resolve_all(ground, &service, &before.account, &issued).await
+  };
+  let resolved = match resolved {
     Ok(resolved) => resolved,
     Err(why) => {
       eprintln!(
@@ -365,7 +430,14 @@ pub async fn refresh(ground: &Ground, place: &Path) -> Option<Changed> {
     }
   };
 
-  let personal = personal(&service, &before.account).await;
+  let personal = if platform {
+    Personal {
+      network: true,
+      secrets: true,
+    }
+  } else {
+    personal(&service, &before.account).await
+  };
 
   if resolved.apps == before.apps && personal == before.personal && resolved.attached == before.attached {
     return None;

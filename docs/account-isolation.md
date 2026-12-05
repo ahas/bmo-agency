@@ -10,18 +10,20 @@ every node shares are `docs/work-nodes.md`.
 - **An agent's session stands on this machine; its work stands on its owner's node.** The session — the
   conversation, its context, the road it answers on — is kept here. What the agent does with its own tools — a file
   written, a command run, a program started, a processor, a card or a local AI used — goes to a node its owner owns:
-  this machine itself only for an agent of no account, the account's PC through jake for an agent of any account
-  (`docs/person-nodes.md`, 「A person's PC」). What it asks a platform service for — a file put on the
-  drive, an artifact made, a mail sent — is not its own work: the service keeps it where its own rule says. The test
-  for anything new is one question: does the agent do it with its own tools, or ask a service for it.
-- **Only the deployment's own runs have the whole machine:** every job, run and turn of no account. They run as
-  the owner's user, with what that user holds — its sudo, its docker, its home, the data root, the hub's settings
-  file.
+  this machine itself only for an agent of no account and a supervisor serving the platform, the account's PC
+  through jake for any other agent of an account (`docs/person-nodes.md`, 「A person's PC」). What it asks a
+  platform service for — a file put on the drive, an artifact made, a mail sent — is not its own work: the service
+  keeps it where its own rule says. The test for anything new is one question: does the agent do it with its own
+  tools, or ask a service for it.
+- **Only the deployment's own runs have the whole machine:** every job, run and turn of no account, and a
+  supervisor serving the platform, whichever account it is filed under (`docs/supervisors.md`, 「Serving the
+  platform」). They run as the owner's user, with what that user holds — its sudo, its docker, its home, the data
+  root, the hub's settings file.
 - **Every account works inside its own isolation node on this machine alone** (「The isolation node」 below), the
-  administrator's account among them, whatever nodes its records name: a person's PC is a resource its programs
-  reach through jake, its commands and its files, and holds none of its sessions (`docs/person-nodes.md`, 「A
-  person's PC」). Nothing of it runs as the owner's user, on another account's node, or on a work node of the
-  deployment's.
+  administrator's account among them, whatever nodes its records name, its supervisors serving the platform
+  aside: a person's PC is a resource its programs reach through jake, its commands and its files, and holds none of
+  its sessions (`docs/person-nodes.md`, 「A person's PC」). Nothing else of it runs as the owner's user, on another
+  account's node, or on a work node of the deployment's.
 - **On this machine an account reads and writes inside its isolation space alone:** the home of the system user its
   isolation node runs as. A read or a write of anything outside it — the owner's home, the data root, the hub's
   settings file, another account's home, the system's own files — is refused. What the operating system's own
@@ -33,7 +35,8 @@ every node shares are `docs/work-nodes.md`.
 - **The administrator's account** is the user the store's `users_administrator` setting names (`docs/store.md`,
   「The settings table」): the owner's own login account. It is an authority, never another way of running: its
   supervisors hold the administrator's grant (「Who reaches a node」 in `docs/person-nodes.md`), and its runs
-  stand on its isolation node as every account's do. A store that names none has no administrator's account.
+  stand on its isolation node as every account's do; a supervisor of it stands on this machine only by serving the
+  platform, as one of any account would. A store that names none has no administrator's account.
 
 ## A hosted entry's path
 
@@ -153,12 +156,11 @@ every node shares are `docs/work-nodes.md`.
   another through sockets in the filesystem alone: a server the account starts on the loopback is reached by none
   of its programs either.
 - **What stands for the account on the owner's side** runs no command the account names beyond what a PC may ask,
-  but on the administrator's isolation node, whose sessions hold the administrator's grant: the link's near end,
-  the home bridge, which runs the policy's verbs alone for a node an account owns and every verb for the
-  administrator's isolation node (「Who reaches a node」 in `docs/person-nodes.md`), the tool host, which the node
-  reaches over this machine's loopback with the run's own tool token, and the model gateway, which a program of the
-  node on a gateway road reaches there with the account's own call key (`docs/own-llm.md`, 「The keys」): the two
-  ports there its network rule leaves it.
+  the administrator's isolation node as every other: the link's near end, the home bridge, which runs the policy's
+  verbs alone for a node an account owns (「Who reaches a node」 in `docs/person-nodes.md`), the tool host, which
+  the node reaches over this machine's loopback with the run's own tool token, and the model gateway, which a
+  program of the node on a gateway road reaches there with the account's own call key (`docs/own-llm.md`, 「The
+  keys」): the two ports there its network rule leaves it.
 
 ## Standing it up
 
@@ -296,17 +298,18 @@ isolation node cannot read the data root. So the turn that hands the file over l
   step, its sandbox run so its firewall table stands and a process of it left standing, is taken away by the
   teardown with its home, its process and its table, and a second teardown finds nothing to do; a node that is no
   isolation node is refused, and a user that does not stand is nothing to do.
-- **Where every run stands is a test of its own:** a supervisor or a run of any account, the administrator's among
-  them, is placed on its isolation node whatever nodes its records name, a PC among them, a run of no account stays
-  here as the owner's user, and a supervisor of the administrator's account holds the administrator's grant.
+- **Where every run stands is a test of its own:** a supervisor serving no platform or a run of any account, the
+  administrator's among them, is placed on its isolation node whatever nodes its records name, a PC among them, a
+  run of no account stays here as the owner's user, and a supervisor of the administrator's account holds the
+  administrator's grant.
 
 ## What stands and what is left
 
 | Part | Stands | Left |
 |---|---|---|
-| the scope | the deployment's own runs, of no account, as the owner's user; every account's on its own node, the administrator's among them | — |
+| the scope | the deployment's own runs, of no account, and the supervisors serving the platform as the owner's user; every account's other runs on its own node, the administrator's among them | — |
 | a hosted entry's path | the caller read off its own record; the administrator and the deployment's own hand keeping any path; every other account reaching its isolation home, the kept files of its rooms and its own agents' work folders, opened beneath a held folder handle with no link followed out; one refusal outside it, held by one function every service calls | — |
-| an isolation node | named by agency per account, placed for every account, the administrator's among them, whatever nodes its records name; its user, home and sandbox made by its setup, which opens the home to the owner's user; its link the local transport | — |
+| an isolation node | named by agency per account, placed for every account, the administrator's among them, whatever nodes its records name, a supervisor serving the platform aside; its user, home and sandbox made by its setup, which opens the home to the owner's user; its link the local transport | — |
 | the teardown | the setup's inverse, `node work teardown`, run by an account's removal for good: its units, its user's units and processes, its firewall table, its user and home, its folder and its row, each passed over where it does not stand | — |
 | the check | the tests above, a real user each | — |
 | a check on this machine | a throwaway account's isolation node stood up by the setup verb whole, its tools installed and its binaries built in its home; its link connected, the far end, its herdr session and its agent host each running as the account's user with no new privileges and the homes read-only; and a program in a pane of that session refused the hub's settings file, the owner's home, a write there and `sudo`, while it wrote its own home; a live isolation node's sandbox refused every port of this machine's loopback but the tool host's, this machine's own addresses and the private network, shown no other user's process, while it reached the world and its own programs ran | — |

@@ -10,9 +10,9 @@ pub struct System {
   pub absolute_rules: String,
   pub manual: String,
   pub rulebooks: Vec<String>,
-  /// The platform's rulebooks a supervisor of no account reads on this line.
+  /// The platform's rulebooks a supervisor of no account, or one serving the platform, reads on this line.
   pub platform: Vec<String>,
-  /// The rulebooks under prompts/rules/ a supervisor of an account reads on this line in the platform's
+  /// The rulebooks under prompts/rules/ any other supervisor of an account reads on this line in the platform's
   /// rulebooks' place: where its work stands.
   pub account: Vec<String>,
 }

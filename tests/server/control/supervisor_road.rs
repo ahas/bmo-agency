@@ -312,3 +312,73 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   assert!(refused["error"].as_str().unwrap().contains("not editor"), "{refused}");
   assert_ne!(get(port, token, "/sessions/digest@editor").await.0, 200);
 }
+
+async fn send_as(port: u16, token: &str, account: &str, path: &str, body: Value) -> (u16, Value) {
+  let answer = reqwest::Client::new()
+    .patch(format!("http://127.0.0.1:{port}{path}"))
+    .bearer_auth(token)
+    .header("owner-key", account)
+    .json(&body)
+    .send()
+    .await
+    .unwrap();
+
+  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+}
+
+// "Whether a supervisor serves the platform is the platform's own word" (docs/supervisors.md, 「Serving the
+// platform」): the administrator marks one and takes the mark off, both reads naming it; a member is refused on a
+// supervisor of their own, which stays unmarked, and a mark out of shape is refused by its field.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_administrator_marks_a_supervisor_as_serving_the_platform() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+  crate::support::rows::supervisor(scratch.db(), "ops", &[("owner_account", 9i64.into())]).await;
+  crate::support::rows::supervisor(scratch.db(), "own", &[("owner_account", 8i64.into())]).await;
+  scratch
+    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
+    .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+
+  assert_eq!(get(port, token, "/supervisors/ops").await.1["servesPlatform"], json!(false));
+
+  let (status, marked) =
+    send_as(port, token, "9", "/supervisors/ops", json!({ "servesPlatform": true })).await;
+
+  assert_eq!((status, &marked["servesPlatform"]), (200, &json!(true)), "{marked}");
+  assert_eq!(get(port, token, "/supervisors/ops").await.1["servesPlatform"], json!(true));
+
+  let (status, unmarked) = send(
+    reqwest::Method::PATCH,
+    port,
+    token,
+    "/supervisors/ops",
+    json!({ "servesPlatform": false }),
+  )
+  .await;
+
+  assert_eq!((status, &unmarked["servesPlatform"]), (200, &json!(false)), "{unmarked}");
+
+  let (status, refused) =
+    send_as(port, token, "8", "/supervisors/own", json!({ "servesPlatform": true })).await;
+
+  assert_eq!((status, &refused["code"]), (403, &json!("forbidden")), "{refused}");
+  assert_eq!(get(port, token, "/supervisors/own").await.1["servesPlatform"], json!(false));
+
+  let (status, refused) = send(
+    reqwest::Method::PATCH,
+    port,
+    token,
+    "/supervisors/ops",
+    json!({ "servesPlatform": "yes" }),
+  )
+  .await;
+
+  assert_eq!((status, &refused["field"]), (400, &json!("servesPlatform")), "{refused}");
+}

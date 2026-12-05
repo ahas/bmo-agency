@@ -25,8 +25,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     every subagent such a run opens and the news page writer. It is written for an agent of any
     organisation and names no part of the platform; the platform's own parts stand in the platform's rules.
 - **`prompts/platform/` holds the platform's rules,** the rulebooks of the platform that only the supervisors and
-  the worker line's runs of no account are given (`docs/prompt-layers.md`, 「The platform's
-  rules」): `environment.md` and `preservation.md`.
+  the worker line's runs of no account, and the supervisors serving the platform, are given
+  (`docs/prompt-layers.md`, 「The platform's rules」): `environment.md` and `preservation.md`.
 - **`prompts/agents/<folder>/own-rules.md`** is a repository's own rules, appended after the worker
   line's standing rules for a run in that repository's checkout, from the prompt folder the repository's
   row names (`docs/repositories.md`, 「What a repository row holds」); no repository carried in this
@@ -103,9 +103,9 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 ## A supervisor of the window shape
 
 - **The supervisor's prompt is the layers `docs/prompt-layers.md` states, each whole, in this order:** the
-  harness, the persona unless the chain chose none, the platform's rules where the supervisor is of no account,
-  its organisation's instructions where it has any, the role, and the person's instructions where
-  they give any. No layer is cut into
+  harness, the persona unless the chain chose none, the platform's rules where the supervisor is of no account
+  or serves the platform, its organisation's instructions where it has any, the role, and the person's
+  instructions where they give any. No layer is cut into
   sections chosen per program, and none knows the others.
   - **The owner's text of three of the role's documents stands in the store:** the opening, the
     absolute rules and the manual are read from `chat_documents` where the owner saved one and from

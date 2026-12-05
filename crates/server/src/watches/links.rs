@@ -36,11 +36,12 @@ const PULLED_PLACE_FILES: [&str; 2] = [node_link::serve::PLACE_RECORD, "start-fa
 
 /// The variables a program on a node is started with, of those this machine's launch gave it: among them the
 /// deploy tree and the code root, each read as the node's copy of it, the console's public address and the account
-/// a supervisor acts for, which its key and its documents are chosen by, and a gateway road's own, its address, model names, headers, waits and tool search, so the program reaches the
+/// a supervisor acts for with the mark of a deployment's own run beside it, which its key and its documents are
+/// chosen by, and a gateway road's own, its address, model names, headers, waits and tool search, so the program reaches the
 /// gateway the link carries (docs/work-nodes.md, 「The model gateway on a node」). An auth token is never among them,
 /// and an API key only as a person's own `api-key` account hands it to a run of that person, whose node alone it
 /// goes to (docs/supply.md, 「What a person brings」).
-const NODE_ENV_KEEP: [&str; 27] = [
+const NODE_ENV_KEEP: [&str; 28] = [
   "BMO_AGENT_PLACE",
   "BMO_CONSOLE_ADDRESS",
   "BMO_DEPLOY_DIR",
@@ -48,6 +49,7 @@ const NODE_ENV_KEEP: [&str; 27] = [
   "BMO_MCP_TOKEN",
   crate::supervisors::ACCOUNT_VARIABLE,
   crate::supervisors::UNIT_VARIABLE,
+  crate::supervisors::DEPLOYMENT_RUN_VARIABLE,
   "BMO_OWNER_ID",
   "BMO_RUN_NAME",
   "BMO_TASK_LOCKED",
@@ -832,16 +834,10 @@ pub async fn spec(
     }
   });
   // A node an account's record names asks the bridge for the policy's verbs alone, so no session of a person's
-  // runs here what reaches the hub as this machine's user; the administrator's isolation node asks for every verb,
-  // its sessions operating the platform by the administrator's authority (docs/person-nodes.md, 「Who reaches a
-  // node」).
+  // runs here what reaches the hub as this machine's user (docs/person-nodes.md, 「Who reaches a node」).
   let owners = crate::person_nodes::owners_of(db, node).await?;
   let owned = !owners.is_empty();
-  let administrators = match &isolation {
-    Some(isolation) => crate::account_isolation::is_administrator(db, &isolation.account).await?,
-    None => false,
-  };
-  let bridge_verbs = (owned && !administrators).then(|| PERSON_NODES.bridge_verbs.clone());
+  let bridge_verbs = owned.then(|| PERSON_NODES.bridge_verbs.clone());
   // A person's node is sent the call keys of the accounts it is for and never the gateway's own key
   // (docs/work-nodes.md, 「The model gateway on a node」).
   let mut handed = Vec::new();

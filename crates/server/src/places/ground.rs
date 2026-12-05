@@ -136,8 +136,9 @@ pub struct AgentRow {
   pub resting: bool,
 }
 
-// A supervisor's row as it is read, with its owner account.
-const SUPERVISOR_SELECT: &str = r#"SELECT s."name", s."label", s."herdr_label", s."owner_account"::text AS "account" FROM "supervisors" s"#;
+// A supervisor's row as it is read, with its owner account and whether it serves the platform.
+const SUPERVISOR_SELECT: &str = r#"SELECT s."name", s."label", s."herdr_label", s."owner_account"::text AS "account",
+  s."serves_platform" FROM "supervisors" s"#;
 
 // The kind a supervisor's row is read as, and a checkout's.
 const SUPERVISOR: &str = "chat";
@@ -175,12 +176,14 @@ impl AgentRow {
   }
 
   // A supervisor's row with the node its owner account's runs stand on: the account's isolation node, the
-  // administrator's as every other's, none for no account (docs/account-isolation.md).
+  // administrator's as every other's, none for no account and for a supervisor serving the platform
+  // (docs/account-isolation.md; docs/supervisors.md, 「Serving the platform」).
   fn placed(row: &QueryResult) -> Result<Self, Refusal> {
     let mut agent = Self::supervisor(row)?;
     let account: Option<String> = row.try_get("", "account")?;
+    let serves_platform = row.try_get::<i64>("", "serves_platform")? != 0;
 
-    agent.node = crate::person_nodes::placed_for(account.as_deref());
+    agent.node = crate::person_nodes::supervisor_placed(account.as_deref(), serves_platform);
     Ok(agent)
   }
 
