@@ -294,13 +294,23 @@ async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_a_unit_
   );
 }
 
-// "a role run stands on its seat's account's node, and a run on the deployment's own seat stands here"
+// "a role run stands on its seat's account's node, the administrator's as every other's, and a run on the
+// deployment's own seat stands here"
 #[tokio::test]
 async fn a_role_run_stands_on_its_seat_s_account_s_node_and_one_on_the_deployment_s_own_stands_here() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
-  for (name, account) in [("coder-07", Some(7i64)), ("coder-08", Some(8)), ("coder-01", None)] {
+  scratch
+    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
+    .await;
+
+  for (name, account) in [
+    ("coder-07", Some(7i64)),
+    ("coder-08", Some(8)),
+    ("coder-09", Some(9)),
+    ("coder-01", None),
+  ] {
     scratch
       .run(
         r#"INSERT INTO "role_agents" ("name", "role", "owner_account") VALUES ($1, 'coder', $2)"#,
@@ -318,7 +328,20 @@ async fn a_role_run_stands_on_its_seat_s_account_s_node_and_one_on_the_deploymen
 
   assert_eq!(placed("coder-07").await.unwrap(), on(Some("7"), Some("account-7")));
   assert_eq!(placed("coder-08").await.unwrap(), on(Some("8"), Some("account-8")));
+  assert_eq!(
+    placed("coder-09").await.unwrap(),
+    on(Some("9"), Some("account-9")),
+    "a run asked on the administrator's seat follows its account to its isolation node"
+  );
   assert_eq!(placed("coder-01").await.unwrap(), on(None, None));
+
+  // A job stands where its worker does, whatever its seat's account, and the administrator's seats are the
+  // platform's own, so a job on one may work in this machine's own space; a member's may not.
+  let seat =
+    |name: &'static str| async move { agency_server::role_agents::named(db, name).await.unwrap().unwrap() };
+
+  assert_eq!(seat("coder-09").await.foreign_here(Some("9")), None);
+  assert!(seat("coder-08").await.foreign_here(Some("9")).is_some());
   assert_eq!(
     run_placed(db, Some("coder"), "/work").await.unwrap(),
     on(None, None),

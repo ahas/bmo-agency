@@ -70,8 +70,8 @@ desktop coding agent whose models and tools are served from elsewhere.
   own is its alone until its owner names another: no other account, the administrator's call included, takes it
   as its own, and a further account comes onto it only co-owned, on the owner's own call.
 - **An account has one default node among its records,** marked `default`, set by the same callers as the record;
-  where it marks none, its own node stands in for it, else its newest designation. The default node places the
-  account's runs (below).
+  where it marks none, its own node stands in for it, else its newest designation. The default node is the
+  account's PC (「A person's PC」); the account's runs stand on its isolation node all the same.
 - **A record is named by its account and its node,** the node by its key, the `name` the node service keeps fixed
   for it, never the label it is shown by: renaming a node is changing its `label` at the node service (its
   `docs/nodes.md`), which leaves every record naming it standing.

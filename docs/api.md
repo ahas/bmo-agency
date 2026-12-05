@@ -2263,8 +2263,8 @@ where the shell stands in an agent's program, else the owner.
   `own`, whether it is the account's own machine, `default`, whether it is the account's default node, one an
   account at most, `setAt` in epoch milliseconds, and `linked`, whether the node's link is up now: connected and
   heard from in the last twenty seconds (`docs/work-nodes.md`, 「The link」), the judgement a run of the account
-  waits on before it starts. The default node places the account's role runs, its own node where it marks none,
-  its newest designation where it has neither; a job's run stands on its agent's home node or at its worker,
+  waits on before it starts. The default node is the account's PC, its own node where it marks none, its
+  newest designation where it has neither; a job's run stands on its agent's home node or at its worker,
   whatever its agent's account (`docs/worker-slots.md`, 「Names and places」). Every account's runs, the
   administrator's among them, stand on its isolation node (`docs/account-isolation.md`, 「The scope」), and the
   administrator's records say which nodes it owns.
