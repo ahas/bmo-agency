@@ -568,9 +568,21 @@ fn files_holding_a_secret(folder: &std::path::Path) -> Vec<String> {
 }
 
 /// The machine's Firefox and a throwaway profiles folder for it; none, said on the error stream, where the machine
-/// holds no Firefox, so the test that asked is passed over there, as every browser test of the platform is on
+/// holds no Firefox or no `xvfb-run` to give it a display, so the test that asked is passed over there, as every browser test of the platform is on
 /// such a machine.
 fn firefox_on_machine(root: &std::path::Path) -> Option<(Firefox, Throwaway)> {
+  // The tool raises its Firefox on a display of its own through `xvfb-run`, so a machine without it cannot start
+  // the browser either.
+  let virtual_display = std::env::var_os("PATH")
+    .is_some_and(|path| std::env::split_paths(&path).any(|folder| folder.join("xvfb-run").is_file()));
+
+  if !virtual_display {
+    eprintln!(
+      "passed over: no xvfb-run stands on this machine, so the top-up's Firefox has no display to start on"
+    );
+    return None;
+  }
+
   let Some(firefox) = machine_firefox(root) else {
     eprintln!(
       "passed over: no Firefox stands on this machine, neither the policy's nor a Playwright Firefox"
