@@ -1945,10 +1945,11 @@ new login the same way where it names neither, a name another of the platform's 
 | GET | `/org-units/{unit}/removal` | Count what removing an organisation unit for good would take, changing nothing. |
 | DELETE | `/org-units/{unit}` | Remove everything agency keeps of an organisation unit, for good. |
 
-- **The administrator's alone.** Each route takes the control token with an `Owner-Key` naming the
-  administrator's account (「Who a caller acts for」), the console's call for the administrator; any other caller
-  — a key naming another account, whatever its `Owner-Role`, a store naming no administrator's account, or the
-  deployment's own caller carrying no key — is refused 403 `forbidden` before anything is read.
+- **The administrator's alone.** Each route takes the control token with `Owner-Role: administrator` — the
+  console vouches for the caller it verified, whatever account the `Owner-Key` names — or with an `Owner-Key`
+  naming the administrator's account (「Who a caller acts for」); any other caller — a member's key without the
+  role, a store naming no administrator's account, or the deployment's own caller carrying no key — is refused
+  403 `forbidden` before anything is read.
 - **The numbers:** `{account}` is a login account's user id, the number `Owner-Key` carries and an owner column
   holds, never a Claude account's id; `{unit}` is an organisation unit's id, and `company`, a query parameter, the
   unit's company where the caller names it. Each is a positive decimal whole number, anything else refused 400

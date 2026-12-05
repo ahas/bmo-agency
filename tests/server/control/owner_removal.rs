@@ -471,12 +471,8 @@ async fn only_the_administrator_removes_and_only_on_positive_whole_numbers() {
   let port = front(ground_on(scratch.db().clone(), home.path())).await;
   let company = OrgUnitRemovalQuery { company: Some(40) };
 
-  // A key naming another account than the administrator's is a member's, whatever role the header claims.
-  for caller in [
-    client(port, Some(("7", "member"))),
-    client(port, Some(("7", "administrator"))),
-    client(port, None),
-  ] {
+  // A member's key without the administrator's role is refused, and a call naming no owner is refused.
+  for caller in [client(port, Some(("7", "member"))), client(port, None)] {
     assert_eq!(refused(caller.count_owner_removal(7).await), (403, "forbidden".to_owned()));
     assert_eq!(refused(caller.remove_owner(7).await), (403, "forbidden".to_owned()));
     assert_eq!(
@@ -485,6 +481,14 @@ async fn only_the_administrator_removes_and_only_on_positive_whole_numbers() {
     );
     assert_eq!(refused(caller.remove_org_unit(40, &company).await), (403, "forbidden".to_owned()));
   }
+
+  // The console vouches for the caller it verified: its token with `Owner-Role: administrator` reaches the
+  // removal's count whatever account the `Owner-Key` names.
+  let vouched = client(port, Some(("7", "administrator")));
+  assert!(
+    vouched.count_org_unit_removal(40, &company).await.is_ok(),
+    "the console's vouched call is let in"
+  );
 
   assert_eq!(
     rows_of(&scratch, r#"SELECT COUNT(*) FROM "supervisors" WHERE "owner_account" = 7"#).await,

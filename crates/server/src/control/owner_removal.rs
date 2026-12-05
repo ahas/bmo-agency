@@ -87,13 +87,19 @@ fn forbidden() -> Refused {
   .with_code("forbidden")
 }
 
-/// The administrator's call alone: the control token with an `Owner-Key` naming the administrator's account, whatever
-/// its `Owner-Role` (docs/api.md, 「Who a caller acts for」).
+/// The administrator's call: the control token with `Owner-Role: administrator` — the console vouches for the
+/// caller it verified, whatever account the `Owner-Key` names — or with an `Owner-Key` naming the administrator's
+/// account (docs/api.md, 「Who a caller acts for」).
 fn administrator(call: &Call) -> impl std::future::Future<Output = Result<(), Refused>> + Send + 'static {
   let control = *call.bearer() == Bearer::Control;
+  let role = call.header("owner-role").map(|role| role.trim().to_owned());
   let acting = crate::access::Acting::of(call);
 
   async move {
+    if control && role.as_deref().is_some_and(|role| role.eq_ignore_ascii_case("administrator")) {
+      return Ok(());
+    }
+
     match acting.await? {
       crate::access::Acting::Administrator(_) if control => Ok(()),
       _ => Err(forbidden()),
