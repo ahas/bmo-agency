@@ -73,7 +73,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   the brain's `brain_list`, `brain_similar` and `brain_learn` in the narrower form that bundle holds (the
   brain's `docs/boundary-api.md`, 「Its tool」), reached with `bmo use`. The run's record names that
   supervisor as `BMO_BRAIN_AGENT` — for a turn of a job, the supervisor that ordered its item, whoever launched
-  the job, found by the run's name; else the one agency's `researchSupervisor` setting names (`docs/api.md`,
+  the job, found by the run's name, where that orderer is a supervisor the store holds (a job whose item names
+  no orderer stands as the seat that took it, and a seat keeps no brain); else the one agency's `researchSupervisor` setting names (`docs/api.md`,
   「settings」); none where neither names one, which the brain's tool then refuses plainly — while the
   turn's agent stays the run's own, so every other tool it calls acts as the run. Every role on the worker
   line holds it but `actor`, which reaches nothing itself.

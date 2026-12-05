@@ -970,8 +970,8 @@ pub fn record_checkout(ground: &Ground, place: &Path, cwd: &str) -> PathBuf {
 pub const BRAIN_AGENT: &str = "BMO_BRAIN_AGENT";
 
 /// The supervisor whose brain a run of `line` works for (docs/agent-roles.md, 「The bundles」): the orderer of
-/// the job the run, named `run`, is a turn of, whoever launched that job; else the one agency's research setting
-/// names; none for a line that works for no supervisor's brain.
+/// the job the run, named `run`, is a turn of, whoever launched that job, where that orderer is a supervisor;
+/// else the one agency's research setting names; none for a line that works for no supervisor's brain.
 pub async fn brain_supervisor(
   ground: &Ground,
   line: &str,
@@ -991,17 +991,20 @@ pub async fn brain_supervisor(
   research_supervisor(ground, account).await
 }
 
-/// The orderer of the job a run named `run` is a turn of: the job keeping that run name, else the job a run of the
-/// name `job-<id>` is the first turn of; none for a run of no job. The job's launcher is not its orderer: a launch
-/// the ordered take carried out names the seat it ran on (`docs/agent-control.md`, 「A free seat asks for the top
-/// item of its place」).
+/// The supervisor that ordered the job a run named `run` is a turn of: the job keeping that run name, else the job
+/// a run of the name `job-<id>` is the first turn of; none for a run of no job. The job's launcher is not its
+/// orderer: a launch the ordered take carried out names the seat it ran on (`docs/agent-control.md`, 「A free seat
+/// asks for the top item of its place」). A job whose item names no orderer stands as its holder, which for such a
+/// launch is that seat; a seat keeps no brain, so an orderer the store holds no supervisor of is none here.
 async fn job_orderer(ground: &Ground, run: &str) -> Result<Option<String>, Refusal> {
   let orderer = crate::job_words::ORDERER_SQL;
   let row = store::one(
     &ground.db,
     &format!(
-      r#"SELECT {orderer} AS "orderer" FROM "jobs" j WHERE j."run_name" = $1 OR 'job-' || j."id"::text = $1
-         ORDER BY j."id" DESC LIMIT 1"#
+      r#"SELECT o."orderer", EXISTS (SELECT 1 FROM "supervisors" s WHERE s."name" = o."orderer") AS "supervisor"
+         FROM (SELECT TRIM({orderer}) AS "orderer" FROM "jobs" j
+               WHERE j."run_name" = $1 OR 'job-' || j."id"::text = $1
+               ORDER BY j."id" DESC LIMIT 1) o"#
     ),
     vec![run.into()],
   )
@@ -1010,8 +1013,8 @@ async fn job_orderer(ground: &Ground, run: &str) -> Result<Option<String>, Refus
 
   Ok(
     row
+      .filter(|row| row.try_get::<bool>("", "supervisor").unwrap_or(false))
       .and_then(|row| row.try_get::<String>("", "orderer").ok())
-      .map(|orderer| orderer.trim().to_owned())
       .filter(|orderer| !orderer.is_empty()),
   )
 }

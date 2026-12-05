@@ -916,6 +916,17 @@ async fn a_worker_line_run_works_for_the_research_supervisor_s_brain_and_stays_i
   assert_ne!(record["holderName"], json!("agent-a"), "{record}");
 }
 
+// A supervisor the store holds by `name`, so a job naming it as its orderer works for its brain.
+async fn supervisor(scratch: &Scratch, name: &str) {
+  scratch
+    .run(
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at")
+         VALUES ($1, 'agent', 'window', 0, 0)"#,
+      vec![name.into()],
+    )
+    .await;
+}
+
 // A job's run on the worker line works for the brain of the supervisor that ordered the job, its holder, ahead of
 // the research setting (docs/agent-roles.md, 「The bundles」).
 #[tokio::test]
@@ -934,6 +945,8 @@ async fn a_job_s_run_works_for_the_brain_of_the_supervisor_that_ordered_it() {
   )
   .await
   .unwrap();
+
+  supervisor(&scratch, "agent-b").await;
 
   let job: i64 = store::one(
     scratch.db(),
@@ -1564,6 +1577,8 @@ async fn a_seat_s_launch_works_for_the_brain_of_the_supervisor_that_ordered_the_
   .await
   .unwrap();
 
+  supervisor(&scratch, "agent-b").await;
+
   let job: i64 = store::one(
     scratch.db(),
     r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "ordered_by", "assignment_id", "worker_name",
@@ -1611,4 +1626,67 @@ async fn a_seat_s_launch_works_for_the_brain_of_the_supervisor_that_ordered_the_
     json!("agent-b"),
     "the record stays the seat's own while its brain is the orderer's: {record}"
   );
+}
+
+// A job whose item names no orderer stands as the seat that took it, and a seat keeps no brain, so its run works for
+// the brain of the supervisor agency's research setting names (docs/agent-roles.md, 「The bundles」).
+#[tokio::test]
+async fn a_seat_s_launch_of_an_item_naming_no_orderer_works_for_the_research_supervisor_s_brain() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("mcp-host.sock");
+  let issued = issuing_host(&socket);
+  let machine = hosted(home.path(), &socket);
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+  agency_server::queue::settings::set(
+    scratch.db(),
+    agency_server::lines::token::RESEARCH_SUPERVISOR,
+    "agent-a",
+  )
+  .await
+  .unwrap();
+
+  let job: i64 = store::one(
+    scratch.db(),
+    r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+         "token_count", "started_at", "prompt")
+       VALUES (1, 1, 'seat-01', 1, 'some-checkout', 'running', 0, 0, 'p') RETURNING "id""#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap()
+  .try_get("", "id")
+  .unwrap();
+
+  let ground = ground(&scratch, &machine, None);
+  let coder = Apart {
+    provider: "deepseek".into(),
+    model: "deepseek-flash".into(),
+    cwd: "/tmp".into(),
+    role: Some("coder".into()),
+    ..Apart::default()
+  };
+  let mut env: BTreeMap<String, String> =
+    agency_server::lines::token::record_variables(&coder).into_iter().collect();
+
+  env.insert("BMO_RUN_NAME".to_owned(), format!("job-{job}"));
+
+  agency_server::lines::token::issue_for_run(
+    &ground,
+    "worker",
+    "some-checkout",
+    "/tmp",
+    &env,
+    None,
+    u64::MAX,
+  )
+  .await
+  .unwrap()
+  .expect("a token");
+
+  let record = issued.lock().unwrap().pop().expect("a record was issued");
+
+  assert_eq!(record["variables"]["BMO_BRAIN_AGENT"], json!("agent-a"), "{record}");
 }
