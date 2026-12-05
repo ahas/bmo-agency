@@ -371,3 +371,58 @@ fn calls_made_side_by_side_pair_with_their_own_answers() {
 
   assert_eq!(told, [count], "both pairs counted, so the run reaches the count at once");
 }
+
+#[test]
+fn a_loop_cycling_through_several_calls_is_told_and_stopped() {
+  let say = policy::tool_clock::TOOL_CLOCK.stall.repeat_say;
+  let stop = policy::tool_clock::TOOL_CLOCK.stall.repeat_stop;
+  let mut progress = Progress::new(clock());
+  let mut records = vec![];
+  let mut told = vec![];
+
+  // Three greps made in turn, each answered as before: no two calls in a row are alike, yet each repeats.
+  for round in 0..(stop as i64 + 1) {
+    for (at, command) in ["grep a f1", "grep a f2", "grep a f3"].into_iter().enumerate() {
+      let now = round * 10_000 + at as i64 * 1_000;
+
+      records.push(called(command, now));
+      records.push(answered("exit 1", now));
+    }
+
+    progress.records(&records, 0, round * 10_000 + 3_000);
+    told.extend(std::iter::from_fn(|| progress.take_repeated()));
+  }
+
+  assert_eq!(told, [say, stop], "the cycle is told at the say count and stopped at the stop count");
+}
+
+#[test]
+fn a_call_a_long_job_makes_now_and_then_is_not_a_loop() {
+  let mut progress = Progress::new(clock());
+  let mut records = vec![];
+  let mut told = vec![];
+
+  // `git status`, answered alike, between fifty other calls each time: never within the recent window often enough.
+  for round in 0..30_i64 {
+    let base = round * 100_000;
+
+    records.push(called("git status", base));
+    records.push(answered("clean", base));
+
+    for other in 0..50_i64 {
+      let now = base + 1_000 + other * 1_000;
+
+      // Letters, not digits: the stall reads digits away, so names told apart by numbers alone read alike.
+      let name: String = [round, other].iter().map(|n| char::from(b'a' + u8::try_from(n % 26).unwrap())).collect();
+      let shelf: String = [other / 26, round / 26].iter().map(|n| char::from(b'a' + u8::try_from(*n).unwrap())).collect();
+
+      records.push(called(&format!("cat {name}{shelf}"), now));
+      records.push(answered(&format!("text of {name}{shelf}"), now));
+    }
+
+    progress.records(&records, 0, base + 60_000);
+    told.extend(std::iter::from_fn(|| progress.take_repeated()));
+  }
+
+  assert!(told.is_empty(), "told {told:?}");
+}

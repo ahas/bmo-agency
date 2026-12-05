@@ -1765,7 +1765,8 @@ it names a job.
     says of itself, its `description`, so the same command made again under new words is no progress. A process that merely lives, and one newly begun, are no progress:
     a poll begins one on every pass.
   - **A call made again and again is told in the turn.** A job's turn that makes the same tool call several
-    times in a row (`policy/tool-clock.toml`, `repeat_say`, five), each answered alike, is told so in the turn
+    times (`policy/tool-clock.toml`, `repeat_say`, five), each answered alike, in a row or among the job's latest
+    sixty calls, so a loop cycling through several calls counts as one repeating a single call, is told so in the turn
     itself, once a run, where its provider takes words while a turn works: that the answer will not change, to
     read it and do something else or say what blocks it. A call is keyed by its tool and its input less its
     description, an answer as the stall reads lines, and each answer is tied to its own call, so calls made

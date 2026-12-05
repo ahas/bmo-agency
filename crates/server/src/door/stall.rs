@@ -18,6 +18,9 @@ use serde_json::Value;
 /// How many calls begun and unanswered the clock keeps its answers against at most: a turn's parallel
 /// calls, with room; beyond it the oldest wait for the next turn's reads.
 const PENDING_CALLS: usize = 64;
+// How many of a job's latest call-and-answer pairs the alike count reads: a loop cycling through several calls
+// repeats each of them within it, while a call a long job makes now and then, answered alike, does not.
+const RECENT_PAIRS: usize = 60;
 
 /// The numbers a turn's stall is judged by.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,6 +148,10 @@ pub struct CallRun {
   pub told_say: bool,
   #[serde(default)]
   pub told_stop: bool,
+  /// The job's latest call-and-answer pairs, the most recent last, so a loop cycling through several calls
+  /// counts each of them whatever stands between.
+  #[serde(default)]
+  pub pairs: Vec<(String, String)>,
 }
 
 impl CallRun {
@@ -199,6 +206,8 @@ pub struct Progress {
   told_stop: bool,
   // The alike-call run as its caller last took it; asked again only once a pair has changed it.
   kept: Option<CallRun>,
+  // The job's latest call-and-answer pairs, the most recent last.
+  pairs: VecDeque<(u64, u64)>,
 }
 
 impl Progress {
@@ -221,6 +230,7 @@ impl Progress {
       told_say: false,
       told_stop: false,
       kept: None,
+      pairs: VecDeque::new(),
     }
   }
 
@@ -235,6 +245,11 @@ impl Progress {
         repeats: run.repeats,
         told_say: run.told_say,
         told_stop: run.told_stop,
+        pairs: run
+          .pairs
+          .iter()
+          .filter_map(|(call, answer)| Some((unkeyed(Some(call))?, unkeyed(Some(answer))?)))
+          .collect(),
         kept: Some(run),
         ..Self::new(clock)
       },
@@ -268,6 +283,7 @@ impl Progress {
       repeats: self.repeats,
       told_say: self.told_say,
       told_stop: self.told_stop,
+      pairs: self.pairs.iter().map(|(call, answer)| (keyed(*call), keyed(*answer))).collect(),
     }
   }
 
@@ -363,19 +379,33 @@ impl Progress {
       // The run moved, so its caller is owed it again.
       self.kept = None;
 
-      if !alike {
+      // The same call answered the same among the job's latest pairs, so a loop that cycles through several calls
+      // reaches the counts as one repeating a single call does.
+      let pair = (made, key);
+
+      self.pairs.push_back(pair);
+
+      while self.pairs.len() > RECENT_PAIRS {
+        self.pairs.pop_front();
+      }
+
+      let spread = self.pairs.iter().filter(|held| **held == pair).count();
+
+      let count = self.repeats.max(spread);
+
+      if !alike && spread < TOOL_CLOCK.stall.repeat_say {
         self.told_say = false;
         self.told_stop = false;
       }
 
       // Each threshold of a run is said once, whatever count a read left it standing at: a telling read
       // that finds the run past a threshold it has not told tells it there and then.
-      if tells && !self.told_say && self.repeats >= TOOL_CLOCK.stall.repeat_say {
+      if tells && !self.told_say && count >= TOOL_CLOCK.stall.repeat_say {
         self.told_say = true;
         self.repeated.push_back(TOOL_CLOCK.stall.repeat_say);
       }
 
-      if tells && !self.told_stop && self.repeats >= TOOL_CLOCK.stall.repeat_stop {
+      if tells && !self.told_stop && count >= TOOL_CLOCK.stall.repeat_stop {
         self.told_stop = true;
         self.repeated.push_back(TOOL_CLOCK.stall.repeat_stop);
       }
