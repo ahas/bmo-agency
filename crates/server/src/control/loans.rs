@@ -387,8 +387,10 @@ pub fn loan_watch(ground: &Ground) -> crate::events::WireSubscription {
     .subscribe_wire(Some(LOAN_MOVES.iter().map(|kind| (*kind).to_owned()).collect()))
 }
 
-/// The repositories a job is to be lent: those its item named at its launch, then every other it held a loan of,
-/// each once.
+/// The repositories a job is to be lent: those its item named at its launch, then every other whose loan it kept,
+/// each once. A kept loan is one it holds now or one given back as the job gave its checkout up, which marks when
+/// its give-back began; a loan let go at once, as a lending that could not keep it, was never the job's, so a turn
+/// launched again neither asks for it nor counts it against the job's bound.
 pub async fn wanted(ground: &Ground, id: i64) -> Result<Vec<String>, Refused> {
   let named = one(
     &ground.db,
@@ -408,7 +410,8 @@ pub async fn wanted(ground: &Ground, id: i64) -> Result<Vec<String>, Refused> {
 
   for row in all(
     &ground.db,
-    r#"SELECT DISTINCT "worker_name" FROM "assignments" WHERE "holder_name" = $1"#,
+    r#"SELECT DISTINCT "worker_name" FROM "assignments"
+       WHERE "holder_name" = $1 AND ("state" = 'held' OR "returning_at" IS NOT NULL)"#,
     vec![format!("{JOB_HOLDER}{id}").into()],
   )
   .await?

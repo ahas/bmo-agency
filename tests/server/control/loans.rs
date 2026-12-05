@@ -337,6 +337,59 @@ async fn a_job_is_lent_no_checkout_past_its_bound() {
   assert_eq!(refused.code.as_deref(), Some("too-many-checkouts"), "{}", refused.error);
 }
 
+// A job holding as many checkouts as its bound lets, its own among them, whose turn is launched again under review
+// is lent the very loans it holds: a loan it was refused earlier, let go at once, is neither asked for again nor
+// counted against the bound.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_at_its_bound_launched_again_is_lent_the_loans_it_holds_and_none_it_never_kept() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
+
+  repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
+  job(&scratch, 26, 260, "reviewing", None).await;
+
+  let mut holds: Vec<String> = vec![];
+
+  for loan in 0..WORKERS.job_checkouts_most - 1 {
+    let name = format!("lent-{loan:02}");
+
+    repository(scratch.db(), &name, &at(&home.path().join(&name)), &[]).await;
+    supports(scratch.db(), &name, 1).await;
+    holds.push(format!("{name}-w2"));
+  }
+
+  // The loan it was refused: taken and let go at once, with no give-back begun.
+  repository(scratch.db(), "refused", &at(&home.path().join("refused")), &[]).await;
+  supports(scratch.db(), "refused", 1).await;
+  scratch
+    .run(
+      r#"INSERT INTO "assignments" ("item_id", "holder_name", "worker_name", "state", "created_at", "changed_at")
+         VALUES (260, 'job:26', 'refused-w2', 'released', 0, 0)"#,
+      vec![],
+    )
+    .await;
+
+  for checkout in &holds {
+    scratch
+      .run(
+        r#"INSERT INTO "assignments" ("item_id", "holder_name", "worker_name", "state", "created_at", "changed_at")
+           VALUES (260, 'job:26', $1, 'held', 0, 0)"#,
+        vec![checkout.clone().into()],
+      )
+      .await;
+  }
+
+  let lent = lend_job(&ground, 26).await.expect("lent again within its bound").expect("lent");
+  let mut names: Vec<String> = lent.iter().map(|lent| lent.checkout.name.clone()).collect();
+
+  names.sort();
+
+  assert!(lent.iter().all(|lent| !lent.fresh));
+  assert_eq!(names, holds);
+  assert_eq!(lent_to(&scratch, 26).await, holds);
+}
+
 // A base on this machine is never lent, so a person's edit open in it is never taken: the loan is a support
 // checkout of its own, and the base stays on main with the edit as it stood.
 #[tokio::test(flavor = "multi_thread")]

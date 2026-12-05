@@ -293,8 +293,11 @@
   A checkout being given back still reads held, so nothing takes it half parked. A give-back cut short by a
   stop of agency is taken up again once `loan_return_seconds` (`policy/workers.toml`) have passed.
 - **A paused job takes its loans again** before its next turn, after its own checkout: every repository it
-  held a loan of, chosen as a launch chooses, so a support worktree still on the job's branch is taken again
+  kept a loan of, chosen as a launch chooses, so a support worktree still on the job's branch is taken again
   where it is free and waited for where it is not.
+- **Every turn takes the loans the job kept, and only those:** the loans it holds and those given back as it
+  gave its checkout up. A loan let go at once, because its lending could not keep it, was never the job's, so a
+  turn launched again under review neither asks for it nor counts it against the bound.
 
 ## An umbrella repository
 
