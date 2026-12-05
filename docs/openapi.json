@@ -148,6 +148,9 @@
       "name": "item-states"
     },
     {
+      "name": "workspaces"
+    },
+    {
       "name": "road-blocks"
     },
     {
@@ -4321,6 +4324,180 @@
             }
           }
         }
+      }
+    },
+    "/jobs/{jobId}/owner-pass": {
+      "post": {
+        "operationId": "createJobsByJobIdOwnerPass",
+        "tags": [
+          "assignments-and-jobs"
+        ],
+        "summary": "The owner passes the stage of a job under review himself, from the console, as its orderer would; a pass at the last stage hands the job its close.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReviewed"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoJob"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotReviewing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-job",
+          "not-reviewing",
+          "awaits-owner",
+          "conflict",
+          "upstream-failed"
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
+    "/items/{itemId}/workspace": {
+      "get": {
+        "operationId": "readItemsByItemIdWorkspace",
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "An item's workspace: its job branch in every repository it stands in, with the commits ahead and behind the main, the changed files and the diff, the checkout it stands in and its dev server's address and the last lines of its log; the item's jobs, each saying whether a pass now hands it its close; and the files it changes alike with another item at work.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
+    "/items/{itemId}/workspace/clean": {
+      "post": {
+        "operationId": "createItemsByItemIdWorkspaceClean",
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Clean an item's workspace once no job of it is at work: its dev server taken down, what it left running swept, its lent checkout given back to the main and taken away, and its landed branches deleted.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCleaned"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "422": {
+            "$ref": "#/components/responses/JobAtWork"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "job-at-work"
+        ],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
+    "/workspace-overlaps": {
+      "get": {
+        "operationId": "listWorkspaceOverlaps",
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "The files two items at work change alike in one repository, with those whose merge would clash.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOverlaps"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-codes": [
+          "unauthorized"
+        ]
       }
     },
     "/road-blocks": {
@@ -19249,6 +19426,287 @@
         ],
         "description": "JobReviewAsk: a supervisor's move on a job's report under review, for the turn it carries now; the agent is the\none its harness plugin was started for (docs/job-review.md, 「What the orderer may do」)."
       },
+      "Workspace": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "atWork": {
+            "type": "boolean",
+            "description": "Whether a job of the item is at work, which holds a clean."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceJob"
+            }
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBranch"
+            }
+          },
+          "overlaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceOverlap"
+            }
+          }
+        },
+        "required": [
+          "itemId",
+          "branch",
+          "atWork",
+          "jobs",
+          "branches",
+          "overlaps"
+        ],
+        "description": "Workspace: an item's job branch in every repository it stands in, its jobs, and the overlaps with other items\nat work."
+      },
+      "WorkspaceJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string"
+          },
+          "workerName": {
+            "type": "string"
+          },
+          "lastStage": {
+            "type": "boolean",
+            "description": "Whether it is under review at the last stage of its plan, which a pass hands to its close."
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "workerName",
+          "lastStage"
+        ],
+        "description": "WorkspaceJob: one job of an item, newest first."
+      },
+      "WorkspaceBranch": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "checkout": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checkout standing on the branch, by its name where agency holds it."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder standing on the branch, none where no worktree has it checked out."
+          },
+          "main": {
+            "type": "string",
+            "description": "The main it is read against: the remote's where git here knows it, else the base's own."
+          },
+          "ahead": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Commits on the branch that main lacks."
+          },
+          "behind": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Commits on main that the branch lacks."
+          },
+          "landed": {
+            "type": "boolean",
+            "description": "Whether main holds the whole branch and nothing stands open on it."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceFile"
+            }
+          },
+          "patch": {
+            "type": "string",
+            "description": "The branch's diff against main with what stands open in its checkout, cut where `patchCut` says."
+          },
+          "patchCut": {
+            "type": "boolean"
+          },
+          "devServer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceDevServer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "repository",
+          "branch",
+          "checkout",
+          "path",
+          "main",
+          "ahead",
+          "behind",
+          "landed",
+          "files",
+          "patch",
+          "patchCut",
+          "devServer"
+        ],
+        "description": "WorkspaceBranch: an item's branch in one repository."
+      },
+      "WorkspaceFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "added": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "removed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "open": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "added",
+          "removed",
+          "open"
+        ],
+        "description": "WorkspaceFile: one file an item's branch changes against the main it was cut from, the lines added and removed\n(none for a binary or untracked file), and whether the change stands open in the checkout rather than committed."
+      },
+      "WorkspaceDevServer": {
+        "type": "object",
+        "properties": {
+          "checkout": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "log": {
+            "type": "string"
+          },
+          "logTail": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The last lines of its log."
+          }
+        },
+        "required": [
+          "checkout",
+          "running",
+          "addresses",
+          "log",
+          "logTail"
+        ],
+        "description": "WorkspaceDevServer: the dev server of the checkout standing on an item's branch: the checkout whose server it\nis, whether it runs, the addresses its processes listen on and its log file."
+      },
+      "WorkspaceOverlap": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "clash": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "repository",
+          "items",
+          "files",
+          "clash"
+        ],
+        "description": "WorkspaceOverlap: files two items at work both change in one repository, `clash` those git cannot merge."
+      },
+      "WorkspaceCleaned": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "description": "WorkspaceCleaned: what a clean of an item's workspace did, one line each."
+      },
+      "WorkspaceOverlaps": {
+        "type": "object",
+        "properties": {
+          "overlaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceOverlap"
+            }
+          }
+        },
+        "required": [
+          "overlaps"
+        ],
+        "description": "WorkspaceOverlaps: every overlap between items at work."
+      },
       "RoadBlockPage": {
         "type": "object",
         "properties": {
@@ -28247,6 +28705,16 @@
       },
       "ItemIdsUnsaid": {
         "description": "item-ids-unsaid",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "JobAtWork": {
+        "description": "job-at-work",
         "content": {
           "application/json": {
             "schema": {

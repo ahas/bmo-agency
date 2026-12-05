@@ -1315,6 +1315,7 @@ async fn launch<S: Sessions + 'static>(ground: Arc<Ground>, sessions: Option<Arc
   let handed = finish(&ground, sessions.clone(), id, ended).await;
 
   crate::places::base_mains::after_turn(&ground);
+  crate::places::workspace::after_turn(&ground);
 
   if let (Some(sessions), Some(handed)) = (sessions, handed) {
     crate::job_review::carried_on(ground, sessions, id, handed).await;
@@ -1335,6 +1336,7 @@ pub async fn carry_review_turn<S: Sessions + 'static>(
   let handed = finish(&ground, sessions.clone(), id, ended).await;
 
   crate::places::base_mains::after_turn(&ground);
+  crate::places::workspace::after_turn(&ground);
 
   if let (Some(sessions), Some(handed)) = (sessions, handed) {
     crate::job_review::carried_on(ground, sessions, id, handed).await;

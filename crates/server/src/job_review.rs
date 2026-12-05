@@ -1507,6 +1507,38 @@ impl Route for ReviewJob {
   }
 }
 
+/// The owner's own pass of a job under review, from the console's merge button (docs/job-review.md, 「The owner's
+/// pass」): the pass the orderer would make, carried in the owner's name with no turn of his to carry it, so a pass
+/// at the last stage hands the job its close.
+pub struct OwnerPass;
+
+impl Route for OwnerPass {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/jobs/{jobId}/owner-pass";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let Some(id) = call.param("jobId").and_then(|id| id.parse::<i64>().ok()) else {
+      return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "a job's id is required".to_owned()));
+    };
+    let standing = acted(
+      call.shared_ground(),
+      call.sessions(),
+      &JOB_REVIEW.owner_name,
+      id,
+      Action::Pass,
+      Handed {
+        text: &JOB_REVIEW.owner_pass_words,
+        corrected: "",
+      },
+    )
+    .await?;
+
+    Ok(answer(StatusCode::OK, json!(answered(id, &standing))))
+  }
+}
+
+crate::moved!(OwnerPass);
+
 /// The move the orderer's call made, as that call answers it (docs/job-review.md, 「What the orderer may do」):
 /// the job's id and item, the state its own writing left it in and the review's position as that one writing put
 /// it, with nothing of its report, its steps or its spend, which the review's instruction told or a read of the

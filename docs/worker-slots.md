@@ -212,6 +212,27 @@
   ended job's support checkout is cleared, the branch goes where main here or at the remote holds all of it. A
   branch still holding work main lacks stays.
 
+## An item's workspace
+
+- **An item's workspace is its `work/<item>` branch in every repository it stands in,** read off git in the base
+  checkouts on this machine: where the branch is checked out and which checkout that is, how many commits it
+  stands ahead of and behind the remote's main, the files it changes with what is open in the checkout, its diff cut
+  at `workspace_patch_most` characters, and the dev server of the checkout standing on it with the addresses its
+  process group listens on, read from the kernel's socket tables, and the last `workspace_log_lines` lines of its log.
+  The console's item page shows it with the item's jobs, each saying whether it stands under review at its last
+  stage (`GET /items/{itemId}/workspace`).
+- **The files two items at work change alike** in one repository are named per pair, with those `git merge-tree`
+  cannot merge (`GET /workspace-overlaps`). After every job turn each pair is told to the later item's orderer
+  (`workspace-overlap`), once for each set of files it shares, so the orderer holds one back or has the later job
+  rebase before its close.
+- **The clean takes an item's workspace down once no job of it is at work** (`POST /items/{itemId}/workspace/clean`,
+  refused `job-at-work` before): in each support checkout on the branch that nothing holds, its dev server taken
+  down, what the item's runs left running there swept, the checkout cleared as an ended job's is and taken away as
+  an idle one is; a branch no checkout stands on is deleted where main holds all of it. A base checkout stays
+  where it stands.
+- **The owner merges from the console** by passing the job's last stage himself (`docs/job-review.md`, 「The
+  owner's pass」), which hands the job its close; the close lands the branch on main.
+
 ## A checkout lent to a job
 
 - **A job may hold checkouts of other repositories beside its own,** each an assignment held in the job's

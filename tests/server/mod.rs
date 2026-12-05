@@ -126,6 +126,7 @@ mod control {
   mod turn_restart;
   mod unit_resources;
   mod worker_runtime;
+  mod workspaces;
 }
 mod conversational;
 mod data_move;

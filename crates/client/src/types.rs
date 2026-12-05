@@ -6324,3 +6324,101 @@ pub struct RemoveSupervisorAccount {
 fn editable_by_default() -> bool {
   true
 }
+
+/// WorkspaceFile: one file an item's branch changes against the main it was cut from, the lines added and removed
+/// (none for a binary or untracked file), and whether the change stands open in the checkout rather than committed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceFile {
+  pub path: String,
+  pub added: Option<i64>,
+  pub removed: Option<i64>,
+  pub open: bool,
+}
+
+/// WorkspaceDevServer: the dev server of the checkout standing on an item's branch: the checkout whose server it
+/// is, whether it runs, the addresses its processes listen on and its log file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceDevServer {
+  pub checkout: String,
+  pub running: bool,
+  pub addresses: Vec<String>,
+  pub log: String,
+  /// The last lines of its log.
+  pub log_tail: Vec<String>,
+}
+
+/// WorkspaceBranch: an item's branch in one repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceBranch {
+  pub repository: String,
+  pub branch: String,
+  /// The checkout standing on the branch, by its name where agency holds it.
+  pub checkout: Option<String>,
+  /// The folder standing on the branch, none where no worktree has it checked out.
+  pub path: Option<String>,
+  /// The main it is read against: the remote's where git here knows it, else the base's own.
+  pub main: String,
+  /// Commits on the branch that main lacks.
+  pub ahead: i64,
+  /// Commits on main that the branch lacks.
+  pub behind: i64,
+  /// Whether main holds the whole branch and nothing stands open on it.
+  pub landed: bool,
+  pub files: Vec<WorkspaceFile>,
+  /// The branch's diff against main with what stands open in its checkout, cut where `patchCut` says.
+  pub patch: String,
+  pub patch_cut: bool,
+  pub dev_server: Option<WorkspaceDevServer>,
+}
+
+/// WorkspaceOverlap: files two items at work both change in one repository, `clash` those git cannot merge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceOverlap {
+  pub repository: String,
+  pub items: Vec<i64>,
+  pub files: Vec<String>,
+  pub clash: Vec<String>,
+}
+
+/// WorkspaceJob: one job of an item, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceJob {
+  pub id: i64,
+  pub state: String,
+  pub worker_name: String,
+  /// Whether it is under review at the last stage of its plan, which a pass hands to its close.
+  pub last_stage: bool,
+}
+
+/// Workspace: an item's job branch in every repository it stands in, its jobs, and the overlaps with other items
+/// at work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Workspace {
+  pub item_id: i64,
+  pub branch: String,
+  /// Whether a job of the item is at work, which holds a clean.
+  pub at_work: bool,
+  pub jobs: Vec<WorkspaceJob>,
+  pub branches: Vec<WorkspaceBranch>,
+  pub overlaps: Vec<WorkspaceOverlap>,
+}
+
+/// WorkspaceOverlaps: every overlap between items at work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceOverlaps {
+  pub overlaps: Vec<WorkspaceOverlap>,
+}
+
+/// WorkspaceCleaned: what a clean of an item's workspace did, one line each.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceCleaned {
+  pub lines: Vec<String>,
+}

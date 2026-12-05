@@ -104,6 +104,23 @@ impl Bench {
   }
 }
 
+/// The process group a checkout's dev server stands in now, where one runs.
+pub fn standing_group(ground: &Ground, server: &str) -> Option<i32> {
+  Bench::of(ground, server).standing()
+}
+
+/// A checkout's dev server taken down at once, as an item's workspace is cleaned: every request on it taken back,
+/// so its pane closes on its next look, and its group asked to end with TERM.
+pub async fn take_down(ground: &Ground, server: &str) {
+  if let Err(refusal) = dev::drop_requests(ground, server).await {
+    eprintln!("{server}: its dev server's requests were not taken back: {}", refusal.detail);
+  }
+
+  if let Some(group) = standing_group(ground, server) {
+    signal_group(group, libc::SIGTERM);
+  }
+}
+
 fn group_alive(group: i32) -> bool {
   // SAFETY: a zero signal only asks whether the group exists and may be signalled.
   unsafe { libc::kill(-group, 0) == 0 }

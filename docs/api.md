@@ -2539,6 +2539,10 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
+| POST | `/jobs/{jobId}/owner-pass` | The owner passes the stage of a job under review himself, from the console, as its orderer would; a pass at the last stage hands the job its close. |
+| GET | `/items/{itemId}/workspace` | An item's workspace: its job branch in every repository it stands in, the item's jobs and its overlaps with other items at work (`docs/worker-slots.md`, 「An item's workspace」). |
+| POST | `/items/{itemId}/workspace/clean` | Clean an item's workspace once no job of it is at work; refused `job-at-work` before. |
+| GET | `/workspace-overlaps` | The files two items at work change alike in one repository, with those whose merge would clash. |
 | POST | `/pane-deaths` | A head pane died: `agent` is the key its head stands under (`docs/agent-control.md`, 「A place's key」); where it is a checkout's, every job that checkout is running ends failed with the exit `code` and the `last` stderr line as its report, and a supervisor's head ends no job. |
 
 The list answers the newest jobs first, `limit` of them (50 where it names none, at most 500), and pages by a

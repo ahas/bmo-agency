@@ -29,6 +29,7 @@ pub mod process_table;
 pub mod renames;
 pub mod staleness;
 pub mod trust;
+pub mod workspace;
 
 use std::sync::Arc;
 use std::time::Duration;

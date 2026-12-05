@@ -1032,6 +1032,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{jobId}/owner-pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The owner passes the stage of a job under review himself, from the console, as its orderer would; a pass at the last stage hands the job its close. */
+        post: operations["createJobsByJobIdOwnerPass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/items/{itemId}/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An item's workspace: its job branch in every repository it stands in, with the commits ahead and behind the main, the changed files and the diff, the checkout it stands in and its dev server's address and the last lines of its log; the item's jobs, each saying whether a pass now hands it its close; and the files it changes alike with another item at work. */
+        get: operations["readItemsByItemIdWorkspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/items/{itemId}/workspace/clean": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clean an item's workspace once no job of it is at work: its dev server taken down, what it left running swept, its lent checkout given back to the main and taken away, and its landed branches deleted. */
+        post: operations["createItemsByItemIdWorkspaceClean"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-overlaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The files two items at work change alike in one repository, with those whose merge would clash. */
+        get: operations["listWorkspaceOverlaps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/road-blocks": {
         parameters: {
             query?: never;
@@ -5383,6 +5451,96 @@ export interface components {
              */
             report?: string | null;
         };
+        /**
+         * @description Workspace: an item's job branch in every repository it stands in, its jobs, and the overlaps with other items
+         *     at work.
+         */
+        Workspace: {
+            /** Format: int64 */
+            itemId: number;
+            branch: string;
+            /** @description Whether a job of the item is at work, which holds a clean. */
+            atWork: boolean;
+            jobs: components["schemas"]["WorkspaceJob"][];
+            branches: components["schemas"]["WorkspaceBranch"][];
+            overlaps: components["schemas"]["WorkspaceOverlap"][];
+        };
+        /** @description WorkspaceJob: one job of an item, newest first. */
+        WorkspaceJob: {
+            /** Format: int64 */
+            id: number;
+            state: string;
+            workerName: string;
+            /** @description Whether it is under review at the last stage of its plan, which a pass hands to its close. */
+            lastStage: boolean;
+        };
+        /** @description WorkspaceBranch: an item's branch in one repository. */
+        WorkspaceBranch: {
+            repository: string;
+            branch: string;
+            /** @description The checkout standing on the branch, by its name where agency holds it. */
+            checkout: string | null;
+            /** @description The folder standing on the branch, none where no worktree has it checked out. */
+            path: string | null;
+            /** @description The main it is read against: the remote's where git here knows it, else the base's own. */
+            main: string;
+            /**
+             * Format: int64
+             * @description Commits on the branch that main lacks.
+             */
+            ahead: number;
+            /**
+             * Format: int64
+             * @description Commits on main that the branch lacks.
+             */
+            behind: number;
+            /** @description Whether main holds the whole branch and nothing stands open on it. */
+            landed: boolean;
+            files: components["schemas"]["WorkspaceFile"][];
+            /** @description The branch's diff against main with what stands open in its checkout, cut where `patchCut` says. */
+            patch: string;
+            patchCut: boolean;
+            devServer: components["schemas"]["WorkspaceDevServer"] | null;
+        };
+        /**
+         * @description WorkspaceFile: one file an item's branch changes against the main it was cut from, the lines added and removed
+         *     (none for a binary or untracked file), and whether the change stands open in the checkout rather than committed.
+         */
+        WorkspaceFile: {
+            path: string;
+            /** Format: int64 */
+            added: number | null;
+            /** Format: int64 */
+            removed: number | null;
+            open: boolean;
+        };
+        /**
+         * @description WorkspaceDevServer: the dev server of the checkout standing on an item's branch: the checkout whose server it
+         *     is, whether it runs, the addresses its processes listen on and its log file.
+         */
+        WorkspaceDevServer: {
+            checkout: string;
+            running: boolean;
+            addresses: string[];
+            log: string;
+            /** @description The last lines of its log. */
+            logTail: string[];
+        };
+        /** @description WorkspaceOverlap: files two items at work both change in one repository, `clash` those git cannot merge. */
+        WorkspaceOverlap: {
+            repository: string;
+            items: number[];
+            files: string[];
+            clash: string[];
+        };
+        /** @description WorkspaceCleaned: what a clean of an item's workspace did, one line each. */
+        WorkspaceCleaned: {
+            lines: string[];
+        };
+        /** @description WorkspaceOverlaps: every overlap between items at work. */
+        WorkspaceOverlaps: {
+            overlaps: components["schemas"]["WorkspaceOverlap"][];
+        };
         /** @description RoadBlockPage: */
         RoadBlockPage: {
             items: components["schemas"]["RoadBlock"][];
@@ -8923,6 +9081,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description job-at-work */
+        JobAtWork: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description label-taken */
         LabelTaken: {
             headers: {
@@ -11890,6 +12057,104 @@ export interface operations {
             409: components["responses"]["NoTurn"];
             422: components["responses"]["NotReviewing"];
             502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    createJobsByJobIdOwnerPass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobReviewed"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoJob"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["NotReviewing"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    readItemsByItemIdWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createItemsByItemIdWorkspaceClean: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCleaned"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["JobAtWork"];
+        };
+    };
+    listWorkspaceOverlaps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOverlaps"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     listRoadBlocks: {

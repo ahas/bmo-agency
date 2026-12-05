@@ -29,6 +29,10 @@ lease_taken_order = "Item #{item} ({title}) was leased by {by}."
 lease_given_order = "Item #{item} ({title}) had its lease given back by {by}, and is open again."
 lease_expired_order = "Item #{item} ({title}) had its lease run out with no job of agency's on it, and is open again."
 resumed_order = "Item #{item} ({title}) is open in the queue {queue}, which gives leases again."
+# Two items at work changing the same files in one repository, told once for each set of files (docs/worker-slots.md,
+# 「An item's workspace」): `{item}`, `{other}`, `{repository}`, `{files}` and `{clash}`.
+overlap_order = "Items #{item} and #{other} are both at work in {repository} and change the same files: {files}. {clash} Hold one of them until the other has landed, or tell the later job to rebase onto main before it closes."
+overlap_no_clash = "Git merges the two branches cleanly as they stand."
 # A registration's or a node's change, told to the owner (docs/agent-control.md, 「A registration's and a node's change
 # are told to the owner」): `{name}`, `{was}`, `{now}` and `{agents}`, the agents whose road or home it is, joined by a
 # comma, or `none_named`. The words each state is said in.

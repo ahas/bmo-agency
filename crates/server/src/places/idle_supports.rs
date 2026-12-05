@@ -189,6 +189,31 @@ async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<boo
   Ok(true)
 }
 
+/// One support checkout taken away now, as an item's workspace is cleaned, on the same terms as an idle one: held,
+/// locked or holding anything open, it stays. Answers whether it went.
+pub async fn take_away_now(ground: &Ground, name: &str) -> Result<bool, String> {
+  let Some(checkout) = crate::queue::workers::worker_row(&ground.db, name)
+    .await
+    .map_err(|refusal| refusal.detail)?
+  else {
+    return Ok(false);
+  };
+  let Some(repository) = crate::repositories::named(&ground.db, checkout.repository())
+    .await
+    .map_err(|fault| fault.to_string())?
+  else {
+    return Ok(false);
+  };
+
+  if !checkout.is_support() || checkout.node.is_some() {
+    return Ok(false);
+  }
+
+  let base = crate::queue::paths::resolve(&repository.path).to_string_lossy().into_owned();
+
+  take_away(ground, &base, &checkout).await.map_err(|failed| failed.why().to_owned())
+}
+
 // A support checkout that could not be taken away told once for each way it fails: said on the error stream and
 // owed to the owner's private room with how it is fixed, then kept as told so later passes failing the same way
 // say nothing.

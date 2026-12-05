@@ -318,6 +318,13 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   takes, since the review's move asked for that turn. A job stopped while it waits for any of them goes no
   further.
 
+## The owner's pass
+
+- **The owner passes a job's stage himself from the console** (`POST /jobs/{jobId}/owner-pass`), after reading
+  the item's workspace: the pass the orderer would make, written under the policy's `owner_name` with its
+  `owner_pass_words`, refused as the orderer's pass is where the job is not under review, has a turn going out or
+  waits on the owner's question. It needs no turn of his; at the last stage it hands the job its close.
+
 ## The turns the review asks for
 
 - **Each goes on in the job's own session:** the harness session the job's last turn answered on, named by the

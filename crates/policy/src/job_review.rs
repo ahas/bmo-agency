@@ -11,6 +11,10 @@ pub struct JobReview {
   pub owner_wait_seconds: i64,
   /// The name the record's own entries are written under.
   pub actor: String,
+  /// The name the owner's own pass from the console is written under.
+  pub owner_name: String,
+  /// The words the owner's own pass hands on.
+  pub owner_pass_words: String,
   /// The check every report is examined by, with what it requires.
   pub check: Check,
   /// What the orderer is told of the check due now.

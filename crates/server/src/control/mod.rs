@@ -82,6 +82,7 @@ pub mod words;
 pub mod work;
 mod worker_runtime;
 mod workers_routes;
+mod workspace_routes;
 
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;

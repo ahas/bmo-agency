@@ -33,6 +33,10 @@ pub struct WorkerRules {
   pub branch_fetch_seconds: u64,
   /// The longest the repository's declared setup runs in a fresh job checkout, in seconds.
   pub setup_seconds: u64,
+  /// The longest a branch's diff an item's workspace answers, in characters.
+  pub workspace_patch_most: usize,
+  /// How many of the last lines of a dev server's log an item's workspace answers.
+  pub workspace_log_lines: usize,
 }
 
 crate::part!(pub WORKERS: WorkerRules = "workers.toml");

@@ -2206,3 +2206,31 @@ fn the_head_names_the_item_and_where_the_work_stands() {
 
   assert_eq!(stands, "Item #4541, its one stage.");
 }
+
+// The owner's own pass from the console (docs/job-review.md, 「The owner's pass」): it carries no turn of his, it
+// passes the stage due as the orderer would and ends a job at its last stage, and a job no longer under review takes
+// none.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_s_pass_from_the_console_ends_a_job_at_its_last_stage_with_no_turn() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground(&scratch, home.path());
+  let port = front(ground.clone()).await;
+
+  running(&scratch, "worker-o", 31, 71, &[]).await;
+  agency_server::job_review::reported(&ground, 31, "The branch is ready.", None, true).await;
+
+  let (status, refused) = call(port, reqwest::Method::POST, "/jobs/nothing/owner-pass", None).await;
+
+  assert_eq!((status, refused["code"].as_str()), (400, Some("bad-request")), "{refused}");
+
+  let (status, member) = call(port, reqwest::Method::POST, "/jobs/31/owner-pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(member["state"], "ended", "{member}");
+  assert_eq!(read(port, 31).await["report"], "The branch is ready.");
+
+  let (status, refused) = call(port, reqwest::Method::POST, "/jobs/31/owner-pass", None).await;
+
+  assert_eq!((status, refused["code"].as_str()), (409, Some("not-reviewing")), "{refused}");
+}

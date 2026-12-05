@@ -56,3 +56,9 @@ branch_fetch_seconds = 60
 # How long, in seconds, the repository's declared setup may run in a checkout put on a job's branch before it
 # is cut short: a cold install of every dependency stays well under it.
 setup_seconds = 1800
+
+# The longest diff of an item's branch the item's workspace answers, in characters (docs/worker-slots.md, 「An
+# item's workspace」): past it the diff is cut and the answer says so, and the files it changes are all listed.
+workspace_patch_most = 200000
+# How many of the last lines of the dev server's log an item's workspace answers.
+workspace_log_lines = 30
