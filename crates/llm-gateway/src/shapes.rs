@@ -59,13 +59,18 @@ fn opening(body: &Value) -> Opening {
     tools.insert(name, hashed(&definition));
   }
 
-  Opening { system, tools, order }
+  Opening {
+    system,
+    tools,
+    order,
+  }
 }
 
 // The system prompt around its first character unlike the one before, both sides quoted.
 fn system_change(before: &str, now: &str) -> String {
   let at = before.chars().zip(now.chars()).take_while(|(one, other)| one == other).count();
-  let quote = |text: &str| text.chars().skip(at.saturating_sub(QUOTED / 2)).take(QUOTED).collect::<String>();
+  let quote =
+    |text: &str| text.chars().skip(at.saturating_sub(QUOTED / 2)).take(QUOTED).collect::<String>();
 
   format!(
     "its system prompt ({} -> {} characters) first differs at character {at}: {:?} -> {:?}",
@@ -77,9 +82,18 @@ fn system_change(before: &str, now: &str) -> String {
 }
 
 fn tools_change(before: &Opening, now: &Opening) -> Option<String> {
-  let added: Vec<&str> = now.tools.keys().filter(|name| !before.tools.contains_key(*name)).map(String::as_str).collect();
-  let removed: Vec<&str> =
-    before.tools.keys().filter(|name| !now.tools.contains_key(*name)).map(String::as_str).collect();
+  let added: Vec<&str> = now
+    .tools
+    .keys()
+    .filter(|name| !before.tools.contains_key(*name))
+    .map(String::as_str)
+    .collect();
+  let removed: Vec<&str> = before
+    .tools
+    .keys()
+    .filter(|name| !now.tools.contains_key(*name))
+    .map(String::as_str)
+    .collect();
   let changed: Vec<&str> = now
     .tools
     .iter()

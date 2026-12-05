@@ -2,7 +2,8 @@ use llm_gateway::shapes::Shapes;
 use serde_json::json;
 
 fn body(system: &str, tools: &[(&str, &str)]) -> Vec<u8> {
-  let tools: Vec<_> = tools.iter().map(|(name, text)| json!({ "name": name, "description": text })).collect();
+  let tools: Vec<_> =
+    tools.iter().map(|(name, text)| json!({ "name": name, "description": text })).collect();
 
   serde_json::to_vec(&json!({ "model": "q", "system": [{ "type": "text", "text": system }], "tools": tools, "messages": [] }))
     .unwrap()
@@ -12,7 +13,11 @@ fn body(system: &str, tools: &[(&str, &str)]) -> Vec<u8> {
 fn a_session_whose_opening_stays_says_nothing() {
   let shapes = Shapes::default();
 
-  assert_eq!(shapes.changed("s", &body("rules", &[("Bash", "runs")])), None, "a new session says nothing");
+  assert_eq!(
+    shapes.changed("s", &body("rules", &[("Bash", "runs")])),
+    None,
+    "a new session says nothing"
+  );
   assert_eq!(shapes.changed("s", &body("rules", &[("Bash", "runs")])), None);
 }
 
