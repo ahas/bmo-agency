@@ -409,7 +409,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   let home = Path::new(&policy::account_isolation::ACCOUNT_ISOLATION.home_base).join("bmo-account-8");
   let at = |part: &str| home.join(part).display().to_string();
 
-  // Account 8's supervisor has no PC; account 9 is the administrator's, whose runs are the owner's own.
+  // Account 8's supervisor has no PC; account 9 is the administrator's, placed alike on its own isolation node.
   crate::support::rows::supervisor(db, "u8-bmo", &[("owner_account", 8i64.into())]).await;
   crate::support::rows::supervisor(db, "u9-bmo", &[("owner_account", 9i64.into())]).await;
   scratch
@@ -421,14 +421,18 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
 
   assert_eq!(
     settled.setting_up,
-    ["account-8"],
-    "its node is stood up, and none for the administrator's"
+    ["account-8", "account-9"],
+    "its node is stood up, the administrator's as every other's"
   );
   // While its setup is under way the next pass comes soon, so its link stands as its workplace turns ready
   // (docs/account-isolation.md, 「Standing it up」).
-  assert_eq!(settled.preparing, ["account-8"], "a setup under way brings the next pass soon");
+  assert_eq!(
+    settled.preparing,
+    ["account-8", "account-9"],
+    "a setup under way brings the next pass soon"
+  );
   assert_eq!(place_node(&roots.place("u8-bmo")).as_deref(), Some("account-8"));
-  assert_eq!(place_node(&roots.place("u9-bmo")), None);
+  assert_eq!(place_node(&roots.place("u9-bmo")).as_deref(), Some("account-9"));
 
   // Once its setup stands it, its link starts the far end in the sandbox, as its own user.
   scratch
@@ -445,12 +449,38 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   )
   .unwrap();
 
+  let administrators_home =
+    Path::new(&policy::account_isolation::ACCOUNT_ISOLATION.home_base).join("bmo-account-9");
+
+  scratch
+    .run(
+      r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "checked_at", "created_at", "updated_at")
+         VALUES ('account-9', '~/.local/share/bmo-node', $1, 'ready', 0, 0, 0)"#,
+      vec![administrators_home.display().to_string().into()],
+    )
+    .await;
+  std::fs::create_dir_all(trees.path().join("data/nodes/account-9")).unwrap();
+  std::fs::write(
+    trees.path().join("data/nodes/account-9/setup.json"),
+    serde_json::json!({
+      "herdrSession": "bmo",
+      "herdrSocket": administrators_home.join(".config/herdr/herdr.sock").display().to_string(),
+    })
+    .to_string(),
+  )
+  .unwrap();
+
   let units = Units::default();
   let settled = settle(db, &LogsInToOne, &units, &roots).await.unwrap();
 
   assert!(settled.setting_up.is_empty(), "a ready node is not stood up again");
   assert!(settled.preparing.is_empty(), "a ready node brings no pass sooner");
-  assert_eq!(settled.started, ["account-8"]);
+  assert_eq!(settled.started, ["account-8", "account-9"]);
+
+  // The administrator's node is held to no list of bridge verbs: the administrator's authority reaches every one.
+  let administrators = Spec::read(&roots.spec_path("account-9")).unwrap();
+
+  assert!(administrators.bridge_verbs.is_none(), "{:?}", administrators.bridge_verbs);
 
   let spec = Spec::read(&roots.spec_path("account-8")).unwrap();
   let local = spec.local.clone().expect("the local transport");

@@ -91,8 +91,8 @@ fn words(record: &Value, field: &str) -> Vec<String> {
 }
 
 // "a person's supervisor holds no capability that operates the platform, and its program on a node is handed the
-// tool host's namespaces in place of the servers it could not start there; the administrator's and the deployment's
-// own supervisors hold every such capability and keep their servers"
+// tool host's namespaces in place of the servers it could not start there; the administrator's supervisors hold
+// every such capability and stand on their own node all the same, and a unit's keeps its servers at home"
 #[tokio::test]
 async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that_operates_the_platform() {
   let scratch = Scratch::new().await;
@@ -168,23 +168,19 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
     ] {
       assert!(capabilities.contains(&operating.to_owned()), "{agent} {operating}: {record}");
     }
-    assert!(!capabilities.contains(&"jobs.file".to_owned()), "{agent}: {record}");
-    assert!(!namespaces.contains(&"artifact".to_owned()), "{agent} artifact: {record}");
-    // The tool host's `web` namespace stands beside the explorer server, which the record's own servers keep at
-    // home, and is reached with `bmo use`: shown by no name, so its search and fetch are not shown twice.
-    assert!(namespaces.contains(&"web".to_owned()), "{agent} web: {record}");
-    assert!(capabilities.contains(&"web.read".to_owned()), "{agent} web.read: {record}");
-    assert!(
-      !words(&record, "shown").iter().any(|entry| entry.starts_with("web/")),
-      "{agent}: {record}"
-    );
-    // The role agent tools' namespace, which the record names beside the line's while its program keeps agency's
-    // own server under the same name.
+    // Standing on its own isolation node as a member's does, it is handed the tool host's namespaces in place of
+    // the servers it could not start there.
+    for hosted in ["jobs.file", "documents.file", "web.read"] {
+      assert!(capabilities.contains(&hosted.to_owned()), "{agent} {hosted}: {record}");
+    }
+    for namespace in ["artifact", "web"] {
+      assert!(namespaces.contains(&namespace.to_owned()), "{agent} {namespace}: {record}");
+    }
     assert!(namespaces.contains(&"agency".to_owned()), "{agent}: {record}");
   }
 
   // The configuration of the member's program, which stands on its node, names the tool host's namespaces in place
-  // of the servers that run with this machine's addresses and secrets; the deployment's own keeps those servers.
+  // of the servers that run with this machine's addresses and secrets; a unit's, at home, keeps those servers.
   let config = |agent: &'static str| {
     let ground = &ground;
 
@@ -209,7 +205,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
     );
   }
 
-  let at_home = config("keeper").await;
+  let at_home = config("unit-keeper").await;
 
   assert_eq!(at_home["agency"]["type"], "stdio", "{at_home}");
   assert!(at_home["job"].is_object() && at_home["explorer"].is_object(), "{at_home}");
@@ -237,8 +233,8 @@ async fn a_supervisor_at_home_holds_the_web_namespace_only_with_web_pages() {
     ("web-held", ["web.pages"].to_vec(), true),
     ("web-closed", ["room.chat"].to_vec(), false),
   ] {
-    // Of the owner's own account, so its program stands at home and not on an isolation node.
-    rows::supervisor(scratch.db(), name, &[]).await;
+    // Of a unit, so its program stands at home and not on an isolation node.
+    rows::supervisor(scratch.db(), name, &[("owner_unit", 5i64.into())]).await;
 
     agency_server::control::supervisor_settings::saved(
       scratch.db(),

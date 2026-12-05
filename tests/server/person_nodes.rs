@@ -238,10 +238,10 @@ async fn only_a_hub_node_the_node_service_keeps_and_reserves_for_no_service_can_
   );
 }
 
-// "a supervisor of an account stands on its PC or its isolation node, and one of the administrator's account stands
-// here"
+// "every supervisor of an account stands on its isolation node, the administrator's account's as every other's, a PC
+// holding no session, and a unit's stands here"
 #[tokio::test]
-async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_the_administrator_s_stands_here() {
+async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_a_unit_s_stands_here() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
@@ -252,6 +252,7 @@ async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_the_administra
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "bmo", &[]).await;
+  rows::supervisor(db, "unit5", &[("owner_unit", 5i64.into())]).await;
   person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
 
   let node =
@@ -263,8 +264,17 @@ async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_the_administra
     Some("account-8"),
     "an account with no PC stands on its isolation node"
   );
-  assert_eq!(node("u9").await, None, "the administrator's account is the owner's own");
-  assert_eq!(node("bmo").await, None);
+  assert_eq!(
+    node("u9").await.as_deref(),
+    Some("account-9"),
+    "the administrator's account is placed alike"
+  );
+  assert_eq!(
+    node("bmo").await.as_deref(),
+    Some("account-9"),
+    "a supervisor named no owner is the administrator's"
+  );
+  assert_eq!(node("unit5").await, None, "a unit's names no account");
   assert!(
     AgentRow::standing(db)
       .await
@@ -275,10 +285,11 @@ async fn a_supervisor_of_an_account_stands_on_its_node_and_one_of_the_administra
   assert_eq!(
     supervisors_placed(db).await.unwrap(),
     [
-      ("bmo".into(), None),
+      ("bmo".into(), Some("account-9".into())),
       ("u7".into(), Some("account-7".into())),
       ("u8".into(), Some("account-8".into())),
-      ("u9".into(), None)
+      ("u9".into(), Some("account-9".into())),
+      ("unit5".into(), None)
     ]
   );
 }

@@ -394,7 +394,7 @@ impl Route for ListCataloguePromotions {
     let ground = call.shared_ground();
 
     if let Acting::Person(person) = acting {
-      let administrator = crate::account_isolation::owners_own(&ground.db, &person.to_string())
+      let administrator = crate::account_isolation::is_administrator(&ground.db, &person.to_string())
         .await
         .map_err(|why| Refused::new(StatusCode::SERVICE_UNAVAILABLE, why.detail))?;
 

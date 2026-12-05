@@ -274,7 +274,9 @@ pub async fn gateway_command(
     (None, Some(_)) => crate::supply::personal_member(chosen.as_ref(), machine, &placed).unwrap_or(placed),
     _ => placed,
   };
-  let key_file = match person {
+  // Every account's run goes out on its own call key, the administrator's among them; the gateway reads whose
+  // supply each key reaches. Only a run of no account goes out on the road's own key.
+  let key_file = match account {
     Some(account) => crate::call_keys::ensure(&ground.db, &ground.roots.data, account).await?,
     None => Registered::key_file(machine),
   };

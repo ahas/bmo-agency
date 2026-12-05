@@ -168,7 +168,7 @@
   they are chosen, and the line, the record of the session, the keepalive's cache policy and the check for a
   runtime downgrade all read that one answer. The system prompt is the layers `docs/prompt-layers.md` states,
   each whole (`docs/agent-documents.md`, 「A supervisor of the window shape」): the platform's harness opening,
-  `prompts/harness.md`; then, for a supervisor of the platform administrator's account, the platform's
+  `prompts/harness.md`; then, for a supervisor of no account, the platform's
   rulebooks the chat line's policy names; then the organisation's instructions the delegation chain gives the
   person the supervisor serves, where it gives any; then the chat role's documents with the tools paragraph composed for the program the
   session runs on, the rulebooks the line's policy names (the three answer rulebooks, the rulebook of a
@@ -273,8 +273,9 @@
   the result-language piece `prompts/agents/worker/result-languages.md` filled with them (`docs/own-llm.md`,
   「A run on the worker line is composed as on Claude」), then the rulebook against destroying the system and the
   platform's `prompts/platform/environment.md` and `prompts/platform/preservation.md`, the platform around the
-  run and the platform's own parts the rule protects, or on a run seated on an agent of any other account or of a
-  unit `prompts/rules/own-node.md` in their place (`docs/prompt-layers.md`, 「The platform's rules」), then the
+  run and the platform's own parts the rule protects, or on a run seated on an agent of any account, the
+  administrator's among them, or of a unit `prompts/rules/own-node.md` in their place (`docs/prompt-layers.md`,
+  「The platform's rules」), then the
   repository's own rules where the run works in a repository's checkout and the repository names a
   document of its own, `prompts/agents/<folder>/own-rules.md` from the prompt folder its row names (a
   co-work branch in a standing checkout takes none), then the report trailer every job is held to,

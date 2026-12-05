@@ -67,15 +67,15 @@ never the model's name.
 - **On the chat line it is the supervisor whose turn it is.** A round of the window shape on a registered
   model is handed that supervisor's system prompt exactly as it is, with nothing of a worker's in it.
 - **A turn of the pieces shape,** on the chat line, is given its own system prompt: its base prompt, then
-  the layers after it (`docs/prompt-layers.md`) — the platform's rules where the supervisor is the platform
-  administrator's, its organisation's instructions, the pieces role whole and its persona — in place of a
+  the layers after it (`docs/prompt-layers.md`) — the platform's rules where the supervisor is of no account,
+  its organisation's instructions, the pieces role whole and its persona — in place of a
   harness's own prompt (`docs/supervisors.md`, 「What a
   turn is given」). Nothing of the window shape's documents or of the worker's rules is among them.
 - **The rule against destroying the system is on every line that acts,** since every agent that acts is
   given the self-preservation rule (`prompts/rules/self-preservation.md`): the worker and chat lines,
   a pieces-shaped turn's prompt after its base prompt. The platform's own parts it protects are named in the
-  platform's `prompts/platform/preservation.md`, which the worker line and the platform administrator's
-  supervisors carry beside it.
+  platform's `prompts/platform/preservation.md`, which the worker line's runs of the platform's own and the
+  supervisors of no account carry beside it.
 - **A repository's rules follow the path, not the model:** a run in a repository's support worktree is
   handed that repository's rules, and a run elsewhere on the same registered model is not.
 - **A job's session closes with nothing handed over.** Where a job's runner hands its session over as
@@ -495,17 +495,17 @@ never the model's name.
   and the command receive, for each address, only whether its key is usable; a key reaches the bot once,
   in the body of the save that gives it, and is never sent back.
 - **How Claude Code is handed one:** its settings name a key helper that prints a key file — the call key
-  of the account the run is for, or the gateway's own key for a run of no account or of the administrator's
-  account, a supervisor of the administrator's account among them, whose program holds that account marked as
-  the deployment's own run (`docs/agent-ownership.md`, 「What the supervisor's row carries」) — which the program runs for its requests, so the key is read out of the file each time and stands
+  of the account the run is for, the administrator's account among them, or the gateway's own key for a run of
+  no account (`docs/agent-ownership.md`, 「What the supervisor's row carries」) — which the program runs for its
+  requests, so the key is read out of the file each time and stands
   in no command, environment or record of agency's.
 - **How the gateway is handed the registrations' keys:** its launcher reads each file into its child's
   environment alone (「The gateway」 below).
 - **The gateway's own key is the platform's door:** `llm-gateway.key` under `env/`, which the deployment's
   own callers present as `Authorization: Bearer <key>`: its own runs here, its translations, its gates. It
   never goes to a node that is a person's.
-- **Every other account holds a call key of its own,** issued by agency's server the first time a link or a
-  launch needs one for the account, and the only key that account's nodes are sent:
+- **Every account holds a call key of its own,** the administrator's among them, issued by agency's server the
+  first time a link or a launch needs one for the account, and the only key that account's nodes are sent:
   - its value is written once, at `0600`, as `llm-gateway-calls/<account>.key` under `env/`, and the store
     keeps only its SHA-256 digest, with when it was issued and when it was revoked, in `gateway_call_keys`;
   - a revoked key stays refused, and the account's next need issues a fresh one;
@@ -579,9 +579,10 @@ never the model's name.
   whole table, since the deployment's own reads of it name what stands, not what they may run. An owner set or
   taken away reaches the front on the next beat, read from the members file and the registry whether or not the
   table itself was built again.
-- **The administrator's call key is asked for no reservation,** where one is issued: the administrator's runs
-  are the deployment's own. It is otherwise a call key like any other: it reaches the request routes and the
-  model lists alone, and the platform's names with the administrator's own, personal members among them.
+- **The administrator's call key is asked for no reservation,** where one is issued: the platform's supply is the
+  administrator's own, so the gateway reads that key as the platform's payer. It is otherwise a call key like any
+  other: it reaches the request routes and the model lists alone, and the platform's names with the administrator's
+  own, personal members among them.
 - **A call key's request whose model cannot be read is refused** 400 before it reaches LiteLLM, on every route
   that names a model, since its owner and its supply cannot be judged.
 

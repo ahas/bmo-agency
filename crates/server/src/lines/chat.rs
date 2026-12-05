@@ -1598,7 +1598,7 @@ pub async fn compose_stand_in(
       command.env.extend(env.into_iter().filter(|(name, _)| {
         name.starts_with("BMO_TURN_")
           || token::RECORD_VARIABLES.contains(&name.as_str())
-          || crate::supervisors::SUPERVISOR_VARIABLES.contains(&name.as_str())
+          || crate::supervisors::OWNER_VARIABLES.contains(&name.as_str())
       }));
 
       Ok(ComposedTurn {

@@ -1,5 +1,5 @@
-//! An account's isolation node on this machine (docs/account-isolation.md): whose runs keep the whole machine, the
-//! node, system user and home every other account is given here, and the sandbox its programs run in.
+//! An account's isolation node on this machine (docs/account-isolation.md): the node, system user and home every
+//! account is given here, the administrator's among them, and the sandbox its programs run in.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -27,8 +27,10 @@ pub async fn administrator<C: ConnectionTrait>(db: &C) -> Result<Option<String>,
   )
 }
 
-/// Whether an account's runs are the owner's own, which keep the whole machine: the administrator's account.
-pub async fn owners_own<C: ConnectionTrait>(db: &C, account: &str) -> Result<bool, Refusal> {
+/// Whether an account is the administrator's, a question of authority alone: what the account may do on the
+/// platform's own things. Where an account's runs stand, its secrets, its personal tools and its limits never
+/// turn on it (docs/account-isolation.md, 「The scope」).
+pub async fn is_administrator<C: ConnectionTrait>(db: &C, account: &str) -> Result<bool, Refusal> {
   Ok(administrator(db).await?.as_deref() == Some(account))
 }
 

@@ -110,12 +110,6 @@ describe("a run of Claude Code on a gateway road", () => {
     }
   });
 
-  test("goes out under the road's own key for a deployment's own run, whatever account it holds", async () => {
-    const command = await claudeCodeAt(endpoint).command(run({ BMO_OWNER_ACCOUNT: "42", BMO_DEPLOYMENT_RUN: "1" }));
-
-    expect(helperKey(command.args)).toBe(`cat '${roadKey}'`);
-  });
-
   test("leaves a call key that is not private to its owner unused", async () => {
     chmodSync(callKey, 0o644);
 

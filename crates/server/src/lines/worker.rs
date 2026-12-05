@@ -502,29 +502,17 @@ async fn with_provider_prompt(
   }
 }
 
+/// Whether a run is the platform's own, carrying its rulebooks: one of no seat, or seated on an agent of no
+/// account; an agent of any account, the administrator's among them, or of a unit is not (docs/prompt-layers.md,
+/// 「The platform's rules」).
+fn platform_run(seat: Option<&crate::role_agents::RoleAgent>) -> bool {
+  seat.is_none_or(|seat| seat.owner_unit.is_none() && seat.owner_account.is_none())
+}
+
 /// The role's prompt of a run seated on a person's agent, between that person's organisation's instructions and
 /// their own instructions for the agent (docs/prompt-layers.md, 「A role's agents of an account」); a run on an
 /// agent of no account keeps its role's prompt alone. Where the account service does not answer, the instructions
 /// this process last read for the account stand, and with none read yet the run is refused.
-/// Whether a run is the platform's own, carrying its rulebooks: one of no seat, or seated on an agent of no
-/// account or of the administrator's; an agent of any other account or of a unit is not (docs/prompt-layers.md,
-/// 「The platform's rules」).
-async fn platform_run(
-  ground: &Ground,
-  seat: Option<&crate::role_agents::RoleAgent>,
-) -> Result<bool, Refusal> {
-  let Some(seat) = seat else { return Ok(true) };
-
-  if seat.owner_unit.is_some() {
-    return Ok(false);
-  }
-
-  match seat.owner_account {
-    None => Ok(true),
-    Some(account) => crate::account_isolation::owners_own(&ground.db, &account.to_string()).await,
-  }
-}
-
 async fn around_role(
   ground: &Ground,
   seat: Option<&crate::role_agents::RoleAgent>,
@@ -577,7 +565,7 @@ async fn run_on_line(
   };
   let languages = result_languages(ground, trees, provider, model).await?;
   let seat = crate::role_agents::seated_at(&ground.db, role, Some(cwd)).await?;
-  let platform = platform_run(ground, seat.as_ref()).await?;
+  let platform = platform_run(seat.as_ref());
   let StandingRules {
     text: rules_text,
     file: rules,

@@ -47,7 +47,7 @@ const ADMINISTRATOR: &str = "1";
 
 struct Stood {
   _scratch: Scratch,
-  _home: tempfile::TempDir,
+  home: tempfile::TempDir,
   ground: Ground,
 }
 
@@ -61,6 +61,34 @@ impl Stood {
 
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join(format!("{name}.json")), value.to_string()).unwrap();
+  }
+
+  // The ground again, its account service standing in on a loopback port of its own: no app among the kinds it
+  // lists, and every kind resolving true, so a person's file names their MCP servers alone and keeps the network
+  // and secrets.
+  async fn with_chain(&self) -> Ground {
+    let app = axum::Router::new()
+      .route("/chain/kinds", axum::routing::get(|| async { axum::Json(json!({ "kinds": [] })) }))
+      .route(
+        "/chain/kinds/{key}/resolve",
+        axum::routing::get(|| async { axum::Json(json!({ "value": true })) }),
+      );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let variables = BTreeMap::from([
+      ("WEB_ADDRESS".to_owned(), address),
+      ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
+      (
+        personal_apps::POCKET_VARIABLE.to_owned(),
+        self.home.path().join("fake-pocket").to_string_lossy().into_owned(),
+      ),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ]);
+
+    crate::support::grounds::ground_with(self.ground.db.clone(), self.home.path(), &variables)
   }
 
   // A skill of the account's own, written as a save leaves it.
@@ -121,7 +149,7 @@ async fn stood() -> Stood {
 
   Stood {
     _scratch: scratch,
-    _home: home,
+    home,
     ground,
   }
 }
@@ -348,7 +376,7 @@ async fn each_record_withholds_the_mcp_servers_its_holder_is_not_attached_to() {
   assert_eq!(withheld(Some(Holder::agent("coder-u40")), "search").await, both, "the line takes none");
   assert_eq!(withheld(None, "worker").await, both, "a record naming no holder");
 
-  // The administrator's file names its MCP servers alone, and keeps the network and secrets.
+  // The account's file names its MCP servers alone, and keeps the network and secrets its chain allows.
   stood.stand_in("owner-1", json!([{ "name": "tracker", "app": "own-1-tracker", "entries": [] }]));
 
   let file = stood.data().join("withheld.json");
@@ -357,7 +385,7 @@ async fn each_record_withholds_the_mcp_servers_its_holder_is_not_attached_to() {
     line: Some("chat".to_owned()),
   };
 
-  apps::write_for_administrator(ground, &file, ADMINISTRATOR, &issued).await;
+  apps::write_for(&stood.with_chain().await, &file, ADMINISTRATOR, &issued).await;
 
   let written: Withheld = apps::read(&file).unwrap();
 
@@ -452,7 +480,7 @@ async fn an_unread_listing_withholds_every_recorded_mcp_server_attached_or_not()
   assert_eq!(unread.keys, both);
   assert!(unread.why.as_deref().is_some_and(|why| why.contains("listing")), "{unread:?}");
 
-  // The administrator's file says so in its `attached`.
+  // The account's file says so in its `attached`.
   attachments::record_server(&ground.db, ADMINISTRATOR, "tracker", "own-1-tracker")
     .await
     .unwrap();
@@ -464,7 +492,7 @@ async fn an_unread_listing_withholds_every_recorded_mcp_server_attached_or_not()
     line: Some("chat".to_owned()),
   };
 
-  apps::write_for_administrator(ground, &file, ADMINISTRATOR, &issued).await;
+  apps::write_for(&stood.with_chain().await, &file, ADMINISTRATOR, &issued).await;
 
   let raw: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
 
@@ -495,7 +523,7 @@ async fn an_unread_record_writes_a_file_the_tool_host_takes_as_every_app_withhel
     line: Some("chat".to_owned()),
   };
 
-  apps::write_for_administrator(ground, &file, ADMINISTRATOR, &issued).await;
+  apps::write_for(&stood.with_chain().await, &file, ADMINISTRATOR, &issued).await;
 
   let raw: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
 

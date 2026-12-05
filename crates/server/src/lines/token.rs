@@ -380,9 +380,8 @@ async fn base_off(ground: &Ground, person: Option<&str>, variables: &mut BTreeMa
   }
 }
 
-// The record named the file its person's withheld apps stand in, written first, where it acts for a person's
-// account; and for the administrator's account, the file of the MCP servers its holder is not attached to, named
-// whatever was written (docs/tools.md, 「The apps a person reaches」).
+// The record named the file its person's withheld apps stand in, written first, where it acts for an account
+// (docs/tools.md, 「The apps a person reaches」).
 async fn withhold(
   ground: &Ground,
   request: &mut SessionRequest,
@@ -390,25 +389,10 @@ async fn withhold(
   issued: &crate::apps::Issued,
   file: impl FnOnce() -> PathBuf,
 ) {
-  if let Some(person) = person {
-    let file = file();
-
-    crate::apps::write_for(ground, &file, &person, issued).await;
-    request.withheld_apps_file = Some(file);
-    return;
-  }
-
-  let Some(account) = request.owner_account.clone() else {
-    return;
-  };
-
-  if !crate::account_isolation::owners_own(&ground.db, &account).await.unwrap_or(false) {
-    return;
-  }
-
+  let Some(person) = person else { return };
   let file = file();
 
-  crate::apps::write_for_administrator(ground, &file, &account, issued).await;
+  crate::apps::write_for(ground, &file, &person, issued).await;
   request.withheld_apps_file = Some(file);
 }
 
@@ -486,27 +470,11 @@ async fn unit_labels(ground: &Ground, labels: &mut Map<String, Value>, unit: Opt
   }
 }
 
-/// The runner an account's personal tools run on (docs/person-nodes.md, 「Personal tools on a PC」): the
-/// administrator's on this machine, as a command of this deployment's node link over the data root's own folder of
-/// them; a person's through the runner socket of their PC's link, where its spec names them as the one account it
-/// runs personal tools for; none otherwise.
+/// The runner an account's personal tools run on (docs/person-nodes.md, 「Personal tools on a PC」): the runner
+/// socket of its PC's link, where its spec names the account as the one it runs personal tools for, for
+/// every account alike; none otherwise.
 pub async fn runner_of(ground: &Ground, account: &str) -> Result<Option<Runner>, Refusal> {
   let roots = &ground.roots;
-
-  if crate::account_isolation::owners_own(&ground.db, account).await? {
-    let words = [
-      roots.deploy.join("bin").join("node-link").to_string_lossy().into_owned(),
-      "runner".to_owned(),
-      "--root".to_owned(),
-      roots.data.join(node_link::runner::PERSONAL_TOOLS).to_string_lossy().into_owned(),
-      "--owner".to_owned(),
-      account.to_owned(),
-      "--kit".to_owned(),
-      roots.deploy.join(node_link::runner::SCREEN_KIT).to_string_lossy().into_owned(),
-    ];
-
-    return Ok(Some(Runner::Command(words.to_vec())));
-  }
 
   let Some(node) = crate::person_nodes::pc_of(&ground.db, account).await? else {
     return Ok(None);

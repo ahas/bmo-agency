@@ -780,11 +780,8 @@ async fn the_administrator_installs_in_their_own_company_alone() {
   let ground = &stood.ground;
   let own_pc = stood.pc(STRANGER).await;
   let other_pc = stood.pc(MAKER).await;
-  // The administrator's runner is this deployment's node link, standing in the deploy tree.
-  let bin = ground.roots.deploy.join("bin");
-
-  std::fs::create_dir_all(&bin).unwrap();
-  std::os::unix::fs::symlink(crate::support::binary::path("node-link"), bin.join("node-link")).unwrap();
+  // The administrator's runner is their own PC's, as any member's is.
+  let administrator_pc = stood.pc(ADMINISTRATOR.parse().unwrap()).await;
 
   // An app of the administrator's own company, and one of another.
   app(&own_pc, "daily", "Says the day.");
@@ -825,7 +822,7 @@ async fn the_administrator_installs_in_their_own_company_alone() {
   assert_eq!(installed.installed.as_ref().unwrap().how, "self");
   assert!(installed.may.uninstall && installed.may.clone);
   assert!(
-    ground.roots.data.join("my-apps/daily/main.py").exists(),
+    administrator_pc.join("my-apps/daily/main.py").exists(),
     "the source reaches the administrator's runner"
   );
   assert_eq!(home_pointer(&stood, 1, "daily").unwrap()["app"], "shared-5-51-daily");

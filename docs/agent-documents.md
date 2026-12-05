@@ -24,8 +24,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - `self-preservation.md` — every agent that acts: the chat session, every run of the worker line,
     every subagent such a run opens and the news page writer. It is written for an agent of any
     organisation and names no part of the platform; the platform's own parts stand in the platform's rules.
-- **`prompts/platform/` holds the platform's rules,** the rulebooks of the platform that only the platform
-  administrator's supervisors and the worker line's runs are given (`docs/prompt-layers.md`, 「The platform's
+- **`prompts/platform/` holds the platform's rules,** the rulebooks of the platform that only the supervisors and
+  the worker line's runs of no account are given (`docs/prompt-layers.md`, 「The platform's
   rules」): `environment.md` and `preservation.md`.
 - **`prompts/agents/<folder>/own-rules.md`** is a repository's own rules, appended after the worker
   line's standing rules for a run in that repository's checkout, from the prompt folder the repository's
@@ -103,8 +103,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 ## A supervisor of the window shape
 
 - **The supervisor's prompt is the layers `docs/prompt-layers.md` states, each whole, in this order:** the
-  harness, the persona unless the chain chose none, the platform's rules where the supervisor is the platform
-  administrator's, its organisation's instructions where it has any, the role, and the person's instructions where
+  harness, the persona unless the chain chose none, the platform's rules where the supervisor is of no account,
+  its organisation's instructions where it has any, the role, and the person's instructions where
   they give any. No layer is cut into
   sections chosen per program, and none knows the others.
   - **The owner's text of three of the role's documents stands in the store:** the opening, the

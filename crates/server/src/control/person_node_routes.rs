@@ -220,7 +220,7 @@ impl Route for SetPersonNode {
     let body = call.body().await?;
     let node = node_in(&body)?;
     let marks = marks_in(&body)?;
-    let administrators = crate::account_isolation::owners_own(&call.ground().db, &account).await?;
+    let administrators = crate::account_isolation::is_administrator(&call.ground().db, &account).await?;
 
     if let Some(why) = person_nodes::refusal(call.ground().peers.node.as_ref(), &node, administrators)
       .await

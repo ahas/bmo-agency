@@ -85,20 +85,16 @@ pub async fn record_of<C: ConnectionTrait>(
 }
 
 /// The node an account's runs stand on: its isolation node on this machine, whatever nodes its records name, since a
-/// person's PC is a resource its programs reach through jake and holds no session; none for the administrator's
-/// account, whose runs are the owner's own (docs/account-isolation.md, 「The scope」).
-pub async fn node_of<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<String>, Refusal> {
-  placed_for(db, Some(account), None).await
+/// person's PC is a resource its programs reach through jake and holds no session; every account is placed so
+/// alike (docs/account-isolation.md, 「The scope」).
+pub async fn node_of<C: ConnectionTrait>(_db: &C, account: &str) -> Result<Option<String>, Refusal> {
+  Ok(placed_for(Some(account)))
 }
 
 /// The PC an account's records name, a resource its programs reach and where its personal tools and its local AIs
 /// stand: its default node, else its own node, else the newest of the nodes its records name; none where they name
-/// none, and for the administrator's account (docs/person-nodes.md, 「A person's PC」).
+/// none (docs/person-nodes.md, 「A person's PC」).
 pub async fn pc_of<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<String>, Refusal> {
-  if crate::account_isolation::owners_own(db, account).await? {
-    return Ok(None);
-  }
-
   let row = one(
     db,
     r#"SELECT "node" FROM "person_nodes"
@@ -111,8 +107,7 @@ pub async fn pc_of<C: ConnectionTrait>(db: &C, account: &str) -> Result<Option<S
 }
 
 /// The node a supervisor's program stands on: the one its account's runs stand on, none for a supervisor of no
-/// account, for one of the administrator's account its record places nowhere, and for a name that is no
-/// supervisor's.
+/// account and for a name that is no supervisor's.
 pub async fn supervisor_node<C: ConnectionTrait>(
   db: &C,
   supervisor: &str,
@@ -123,22 +118,11 @@ pub async fn supervisor_node<C: ConnectionTrait>(
   }
 }
 
-/// The node the runs of an account stand on, whatever node its records or its agent's home name: the
-/// administrator's account stands on this machine, its runs being the owner's own; any other on its isolation node on
-/// this machine, since a person's PC is a resource and holds no session (docs/account-isolation.md, 「The scope」);
-/// none for no account.
-pub async fn placed_for<C: ConnectionTrait>(
-  db: &C,
-  account: Option<&str>,
-  _recorded: Option<String>,
-) -> Result<Option<String>, Refusal> {
-  let Some(account) = account else { return Ok(None) };
-
-  if crate::account_isolation::owners_own(db, account).await? {
-    return Ok(None);
-  }
-
-  Ok(Some(crate::account_isolation::node_name(account)))
+/// The node the runs of an account stand on, whatever node its records or its agent's home name: its isolation
+/// node on this machine for every account alike, since a person's PC is a resource and holds
+/// no session (docs/account-isolation.md, 「The scope」); none for no account, whose runs are the deployment's own.
+pub fn placed_for(account: Option<&str>) -> Option<String> {
+  account.map(crate::account_isolation::node_name)
 }
 
 /// Why a record cannot name a node: another account's record names it, and the two are not both co-owned.
@@ -342,18 +326,11 @@ pub async fn refusal(
   })
 }
 
-/// The node each supervisor stands on, by name: its owner account's, none for a supervisor of the administrator's
-/// account or of a unit.
+/// The node each supervisor stands on, by name: its owner account's isolation node, none for a supervisor of a unit.
 pub async fn supervisors_placed(db: &DatabaseConnection) -> Result<Vec<(String, Option<String>)>, Refusal> {
   let rows = all(
     db,
-    r#"SELECT s."name", s."owner_account"::text AS "account", p."node" FROM "supervisors" s
-       LEFT JOIN LATERAL (
-         SELECT "node" FROM "person_nodes" q
-         WHERE q."owner_account" = s."owner_account"::text
-         ORDER BY q."is_default" DESC, q."own" DESC, q."set_at" DESC, q."node" LIMIT 1
-       ) p ON TRUE
-       ORDER BY s."name""#,
+    r#"SELECT "name", "owner_account"::text AS "account" FROM "supervisors" ORDER BY "name""#,
     vec![],
   )
   .await?;
@@ -361,9 +338,8 @@ pub async fn supervisors_placed(db: &DatabaseConnection) -> Result<Vec<(String, 
 
   for row in &rows {
     let account: Option<String> = row.try_get("", "account")?;
-    let node = placed_for(db, account.as_deref(), row.try_get("", "node")?).await?;
 
-    placed.push((row.try_get("", "name")?, node));
+    placed.push((row.try_get("", "name")?, placed_for(account.as_deref())));
   }
 
   Ok(placed)
@@ -498,7 +474,7 @@ pub async fn acting_for<C: ConnectionTrait>(
   if let Some(supervisor) = crate::supervisors::named(db, &agent).await? {
     let account = supervisor.owner_account.map(|account| account.to_string());
     let administrator = match &account {
-      Some(account) => crate::account_isolation::owners_own(db, account).await?,
+      Some(account) => crate::account_isolation::is_administrator(db, account).await?,
       None => false,
     };
 

@@ -250,25 +250,26 @@ fn window(layers: &Layers) -> String {
   parts.whole(&trees(scratch.path()), &["Bash"]).unwrap()
 }
 
-// "The administrator's supervisor gets the platform's rules and an organisation's agent does not": a supervisor
-// of no account and one of the administrator's account carry the platform's rulebooks between the harness and
-// the role, on either shape; one of another account carries none of them and keeps the rule against destroying
-// the system every agent reads.
+// "A supervisor of no account gets the platform's rules and an account's does not": a supervisor of no account
+// carries the platform's rulebooks between the harness and the role, on either shape; one of any account, the
+// administrator's as every other's, carries none of them and keeps the rule against destroying the system every
+// agent reads.
 #[tokio::test]
-async fn the_administrator_s_supervisors_carry_the_platform_s_rules_and_an_organisation_s_do_not() {
+async fn a_supervisor_of_no_account_carries_the_platform_s_rules_and_an_account_s_does_not() {
   let scratch = store().await;
   let none = AccountService::default();
   let own = prompt_layers::of(scratch.db(), &none, None).await.unwrap();
   let administrator = prompt_layers::of(scratch.db(), &none, Some(ADMINISTRATOR)).await.unwrap();
   let organisation = prompt_layers::of(scratch.db(), &none, Some(LOCKED_PERSON)).await.unwrap();
 
-  assert!(own.platform && administrator.platform, "{own:?} {administrator:?}");
+  assert!(own.platform, "{own:?}");
+  assert_eq!(administrator, Layers::default());
   assert_eq!(organisation, Layers::default());
 
   let harness = std::fs::read_to_string(checkout().join("prompts/harness.md")).unwrap();
 
   for (shape, carried, rulebooks) in [
-    ("pieces", pieces(&administrator), &SUPERVISORS.pieces_platform),
+    ("pieces", pieces(&own), &SUPERVISORS.pieces_platform),
     ("window", window(&own), &policy::chat_line::CHAT_LINE.system.platform),
   ] {
     let role = carried.find("RULEBOOK prompts/rules/self-preservation.md").unwrap();
@@ -295,7 +296,11 @@ async fn the_administrator_s_supervisors_carry_the_platform_s_rules_and_an_organ
     }
   }
 
-  for (shape, plain) in [("pieces", pieces(&organisation)), ("window", window(&organisation))] {
+  for (shape, plain) in [
+    ("pieces", pieces(&organisation)),
+    ("window", window(&organisation)),
+    ("administrator's pieces", pieces(&administrator)),
+  ] {
     assert!(!plain.contains("prompts/platform/"), "{shape}: {plain}");
     assert!(!plain.contains("~/.local/share/bmo-<unit>"), "{shape} names no part of the platform");
     assert!(!plain.contains("bmo install --add"), "{shape} holds no platform operation");
@@ -396,7 +401,7 @@ async fn the_organisation_s_instructions_follow_the_chain_outermost_first_and_st
   );
   assert!(!held.contains("confidential ledger"), "the lock leaves the unit below out: {held}");
   assert!(!locked.platform && !free.platform);
-  assert!(administrator.platform, "the administrator's own chain is read as well");
+  assert!(!administrator.platform, "the administrator's own chain is read as every account's");
 
   for (shape, composed) in [("pieces", pieces(&locked)), ("window", window(&locked))] {
     let organisation_at = composed.find(&words.header).unwrap();

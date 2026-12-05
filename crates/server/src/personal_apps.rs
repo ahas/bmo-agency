@@ -255,16 +255,9 @@ pub async fn runner(ground: &Ground, account: &str) -> Result<Runner, Fault> {
 }
 
 // Whether the chain lets the person put a personal app of their own (`make`), and whether it lets one ask for each
-// permission its manifest names; the administrator's account is held to none of it. A received app is held to the
-// permissions alone.
+// permission its manifest names, for every account alike. A received app is held to the permissions
+// alone.
 async fn may_put(ground: &Ground, account: &str, manifest: Option<&str>, make: bool) -> Result<(), Fault> {
-  if crate::account_isolation::owners_own(&ground.db, account)
-    .await
-    .map_err(|_| Fault::Unchecked)?
-  {
-    return Ok(());
-  }
-
   let person = Subject::Person(account.parse().map_err(|_| Fault::Unchecked)?);
   let service = crate::apps::service(ground);
   let settings = &ORGANISATION.personal_apps;
@@ -298,14 +291,10 @@ async fn may_put(ground: &Ground, account: &str, manifest: Option<&str>, make: b
   may_ask(ground, account, asks("network"), asks("secrets")).await
 }
 
-// Whether the chain lets a personal app of the person's ask for the network and for secrets, where it asks for them;
-// the administrator's account is held to neither.
+// Whether the chain lets a personal app of the person's ask for the network and for secrets, where it asks for them,
+// for every account alike.
 async fn may_ask(ground: &Ground, account: &str, network: bool, secrets: bool) -> Result<(), Fault> {
-  if !network && !secrets
-    || crate::account_isolation::owners_own(&ground.db, account)
-      .await
-      .map_err(|_| Fault::Unchecked)?
-  {
+  if !network && !secrets {
     return Ok(());
   }
 

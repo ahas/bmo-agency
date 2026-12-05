@@ -162,11 +162,19 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
 
   let limits = Limits::of(scratch.db(), "supervisor-a").await.unwrap();
 
-  assert_eq!(limits, Limits::new(true, false, None), "the saved reference switch is the one read");
+  // A supervisor of an account stands on its isolation node, the administrator's as every other's.
+  assert_eq!(
+    limits,
+    Limits::new(true, false, None).standing_on_node(true),
+    "the saved reference switch is the one read"
+  );
 
   saved(scratch.db(), &json!({ "agent": "supervisor-a", "referenceOn": true }), "tester")
     .await
     .unwrap();
 
-  assert_eq!(Limits::of(scratch.db(), "supervisor-a").await.unwrap(), Limits::open());
+  assert_eq!(
+    Limits::of(scratch.db(), "supervisor-a").await.unwrap(),
+    Limits::open().standing_on_node(true)
+  );
 }

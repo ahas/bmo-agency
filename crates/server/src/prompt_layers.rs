@@ -93,10 +93,9 @@ async fn installed<C: ConnectionTrait>(mut personal: Personal, db: &C, account: 
   personal
 }
 
-/// The layers a supervisor owned by `owner` is composed with, or none for one of no account. The platform's
-/// rules are attached to a supervisor of no account or of the platform administrator's account, a role's run of
-/// no account among the former; a supervisor
-/// of an account has its organisation's instructions, its persona's choice and the person's own instructions,
+/// The layers a supervisor owned by `owner` is composed with. The platform's rules are attached to a supervisor of
+/// no account alone, a role's run of no account among them; a supervisor of an account, the administrator's as
+/// every other, has its organisation's instructions, its persona's choice and the person's own instructions,
 /// which each agent takes its part of, read off the chain for that person. Where the account service is named and
 /// does not answer, the layers this process last read for the account stand; with none read yet, the sentence of
 /// why is the error, so no turn goes out without its organisation's instructions.
@@ -111,21 +110,14 @@ pub async fn of<C: ConnectionTrait>(
       ..Layers::default()
     });
   };
-  let platform = crate::account_isolation::owners_own(db, &account.to_string())
-    .await
-    .map_err(|refusal| refusal.to_string())?;
-
   if service.address.is_empty() {
-    return Ok(Layers {
-      platform,
-      ..Layers::default()
-    });
+    return Ok(Layers::default());
   }
 
   match read_chain(service, account).await {
     Ok(read) => {
       let layers = Layers {
-        platform,
+        platform: false,
         organisation: read.organisation,
         persona_none: read.persona_none,
         personal: installed(read.personal, db, account).await,

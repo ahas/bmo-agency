@@ -220,11 +220,11 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **A session holding `program.files` or `program.shell` reads and writes as the user its program runs as,** on
   the machine it runs on, whatever that user may reach; the tool limit narrows nothing below that.
-- **A supervisor of an account works on its person's node or its isolation node** (`docs/account-isolation.md`,
-  「The scope」): its program runs as that node's own user, and on this machine an isolation node reads and
-  writes inside its own home alone, so the data root, its `env/` folder with the units' token and settings files,
-  and every other account's home are refused it.
-- **A supervisor of the administrator's account runs as the owner's own user on this
+- **A supervisor of an account works on its person's node or its isolation node,** the administrator's account
+  among them (`docs/account-isolation.md`, 「The scope」): its program runs as that node's own user, and on this
+  machine an isolation node reads and writes inside its own home alone, so the data root, its `env/` folder with
+  the units' token and settings files, and every other account's home are refused it.
+- **A supervisor of no account runs as the owner's own user on this
   machine.** Allowed files or the shell, it reads everything that user reads: the data root, every unit's token
   and settings files under `env/`, every room's files and every account's data; and what it reads goes to the
   provider its road names. Such a supervisor is set on a road whose engine is not the owner's own on the owner's
@@ -718,8 +718,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 ## What a turn is given
 
 - **A turn of the `pieces` shape is given a system prompt of the layers `docs/prompt-layers.md` states, each
-  whole, in this order:** the harness, the platform's rules where the supervisor is the platform
-  administrator's, its organisation's instructions where it has any, the pieces role and the supervisor's
+  whole, in this order:** the harness, the platform's rules where the supervisor is of no account, its
+  organisation's instructions where it has any, the pieces role and the supervisor's
   persona unless the delegation chain chose none, as every supervisor's is. No section of it is chosen or
   ordered per supervisor.
   - **The harness** is the platform's harness opening, `prompts/harness.md`, its values filled in. On
@@ -728,8 +728,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     every layer after the harness — goes as its persona suffix after its own prompt, and the platform's
     opening is not sent.
   - **The platform's rules** are the platform's rulebooks the supervisors policy names for this shape
-    (`policy/supervisors.toml`, `pieces_platform`), for a supervisor of the platform administrator's account
-    alone.
+    (`policy/supervisors.toml`, `pieces_platform`), for a supervisor of no account alone.
   - **The pieces role** is the same for every supervisor of that shape: the rulebook against destroying
     the system, the absolute rules, the frame with its name and its tools, the turn, and the rulebook on
     another agent's words, in that order (`policy/supervisors.toml`, `pieces_role`; `prompts/agents/pieces/`).

@@ -222,7 +222,7 @@ async fn written(
   node: &str,
   marks: Marks,
 ) -> Result<PersonNode, VerbError> {
-  let administrators = crate::account_isolation::owners_own(db, account).await.map_err(refused)?;
+  let administrators = crate::account_isolation::is_administrator(db, account).await.map_err(refused)?;
   let unanswered = |fault: crate::peers::PeerFault| VerbError::Refused(fault.to_string());
 
   if let Some(why) = person_nodes::refusal(nodes, node, administrators).await.map_err(unanswered)? {

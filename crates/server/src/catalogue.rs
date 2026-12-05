@@ -398,7 +398,7 @@ async fn unit_path(ground: &Ground, unit: i64) -> Result<Vec<i64>, Fault> {
 pub async fn reader(ground: &Ground, account: &str, company: Option<i64>) -> Result<Reader, Fault> {
   let person: i64 = account.parse().map_err(|_| Fault::BadRequest(format!("{account:?} is no account")))?;
 
-  if crate::account_isolation::owners_own(&ground.db, account)
+  if crate::account_isolation::is_administrator(&ground.db, account)
     .await
     .map_err(|_| Fault::Unchecked)?
   {

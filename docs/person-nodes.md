@@ -28,9 +28,9 @@ desktop coding agent whose models and tools are served from elsewhere.
 - **This machine stands as a node of its own,** the node service's entry for it, and the administrator's account
   owns it by a record like any other: the administrator's account is the one account whose record may name a node
   the node service keeps that is no hub node, such as this machine's SSH entry, since that record places no run
-  (its runs stay here, 「Which node is a person's」) and only says whose the machine is. The road is `bmo-agency
-  node person add <administrator's account> <node> --own`, or the same `PUT /person-nodes/{ownerAccount}` from the
-  console (`docs/api.md`, 「person-nodes」).
+  (its runs stand on its isolation node, 「Which node is a person's」) and only says whose the machine is. The road
+  is `bmo-agency node person add <administrator's account> <node> --own`, or the same `PUT
+  /person-nodes/{ownerAccount}` from the console (`docs/api.md`, 「person-nodes」).
 
 ## An organisation's nodes
 
@@ -81,11 +81,10 @@ desktop coding agent whose models and tools are served from elsewhere.
   designations — and, for an agent of no account, a node the administrator's account owns; where an agent names no
   home and the run is not a job's at its worker's, the account's isolation node places it, since a person's PC holds
   no session (「A person's PC」).
-- **The administrator's account needs no records: its own node is this machine.** Its runs are the owner's own
-  and stand here whatever records name it; its records say which nodes it owns, this machine's among them
-  (「Shared nodes and owned nodes」), and so where the agents of the deployment's own may stand. Any other account's runs stand on its isolation node on this machine
-  from the start, whatever its records name (`docs/account-isolation.md`). So every account but the administrator's
-  comes to the platform with a node of its own.
+- **Every account's runs stand on its isolation node on this machine,** from the start, whatever its records name
+  (`docs/account-isolation.md`), the administrator's account among them, so every account comes to the platform
+  with a node of its own. The administrator's records say which nodes it owns, this machine's among them
+  (「Shared nodes and owned nodes」), and so where the agents of the deployment's own may stand.
 - **An account's runs go there and nowhere else,** its work on a node it owns (`docs/account-isolation.md`, 「The
   scope」); a run of a unit's agent that no home or worker places on a node of its own is refused before it starts,
   `foreign-machine` (`docs/role-agents.md`, 「What an agent is」):
@@ -111,7 +110,7 @@ desktop coding agent whose models and tools are served from elsewhere.
 - **While the node is not attached, its runs wait:** a turn of the account asks again every few seconds whether the
   node's link has been heard from, and starts once it has; a head or a room pane of a supervisor of the account is
   not stood until then. Nothing of it runs as this machine's user or on another account's node. A run of no
-  account, or of the administrator's account, is placed as before.
+  account is the deployment's own and waits on no node's link.
 - **A waiting turn says so, can be stopped and does not wait for ever:**
   - its `waiting` names the wait, `node-link` with the node and the reason (`docs/api.md`, 「sessions」), published
     as `turn.changed` as it begins and as it clears, and its run log says so;
@@ -215,9 +214,8 @@ artifact service's plugin, holding its token, and the explorer service's plugin,
 whose program stands on a node is handed the same work as the tool host's entries instead, served at home and
 reached the way the node already reaches the tool host: over the link, behind the session's own token.
 
-- **Which supervisor:** one whose account's runs stand on a node — its person's PC, a node the administrator bound
-  it to, or its isolation node (「Which node is a person's」). A supervisor of no account, and one of the
-  administrator's account that no record places on a node, keep the servers as they stand.
+- **Which supervisor:** one of an account, the administrator's among them, whose runs stand on its isolation node
+  (「Which node is a person's」). A supervisor of no account keeps the servers as they stand.
 - **What stands in, per capability the chat line holds outside the tool host** (`policy/run-lines.toml`, each
   `held` entry's `hosted`; `docs/supervisors.md`, 「What each capability stands for」):
 
@@ -289,10 +287,9 @@ PC; the tool host at home keeps a copy of each one's description alone and relay
 - **A PC runs the personal tools of one account alone:** the spec names the account whose record names the PC, where
   it is the only one and its record is not co-owned. A PC several accounts co-own runs none, since no account's tool is
   yet kept from another's there (「Several accounts on one node」), and the records of its accounts name no runner.
-- **The administrator's account has no PC:** its personal tools stand under this machine's data root,
-  `personal-tools/`, and run under the same runner and confinement as this machine's user, its records naming the
-  runner of this deployment's node link as a command (`docs/tools.md`, 「The owner and the runner a record names」).
-  An account on its isolation node has no runner yet.
+- **Every account's records name the runner socket of its PC's link,** the administrator's account among them,
+  where the link's spec names that account, and none otherwise (`docs/tools.md`, 「The owner and the runner a
+  record names」). An account on its isolation node has no runner.
 - **The setup looks for bubblewrap on a PC and tries it:** `bwrap` looked for, installed with `--install` through the
   Linux shell's package manager where `sudo` asks no password, and tried by making every namespace over the machine's
   filesystem read alone. What it found is said beside the setup's answer, as `personal tools: …`, and kept in the
@@ -332,8 +329,8 @@ them for one call at a time, where the delegation chain allows them for the pers
 - **The chain decides per person, at every turn:** agency resolves `personal-apps.network` and `personal-apps.secrets`
   for the person a record acts for and writes them into the record's withheld-apps file as `personal` (`docs/tools.md`,
   「The apps a person reaches」); the tool host refuses a call of a tool asking for what the file does not allow,
-  saying the organisation does not allow it. A flag that does not resolve allows nothing. The administrator's records
-  name no such file and are held to neither.
+  saying the organisation does not allow it. A flag that does not resolve allows nothing. The administrator's account
+  is held to both as every person is.
 - **An address is a host name, never an IP address:** `api.example.com` on ports 80 and 443, `api.example.com:8443`
   on that port alone, `*.example.com` every name under `example.com` — not `example.com` itself — and nothing else:
   no other wildcard, no address written whole and no `localhost`.
@@ -376,8 +373,7 @@ sessions reach it as `my/<entry>` from their next turn.
 - **Its source is one folder of the person's 'my apps',** `<node root>/data/my-apps/<name>/`, beside the
   personal tools' folder, one local git repository an app: the manifest `tool.toml`, its schemas, its code, its
   manuals and its tests, written and committed by the worker run its BMO asks with the app's name (`docs/tools.md`,
-  「The worker ask」). The administrator's apps stand in the data root's own `my-apps/` here. The guide the run
-  follows is agency's app guide, `prompts/agents/worker/app-guide.md`.
+  「The worker ask」). The guide the run follows is agency's app guide, `prompts/agents/worker/app-guide.md`.
 - **The runner keeps an app's versions** as well as running them: beside a call, the passage's first line may ask it
   one of six things, `{"owner": <account>, "<what>": {…}}`, each answered by one line:
 
@@ -425,7 +421,8 @@ sessions reach it as `my/<entry>` from their next turn.
   the ceiling of what an app may ask for in its manifest's `[permissions]`. A put asking for what its ceiling leaves
   off is refused saying the organisation does not allow it; a call is held to the ceiling as it stands at the
   session's turn (「The network and secrets of a call」). Agency declares the three with its other kinds
-  (`docs/prompt-layers.md`, 「The settings agency declares」); the administrator's account is held to none of them.
+  (`docs/prompt-layers.md`, 「The settings agency declares」); the administrator's account is held to them as
+  every person is.
 
 ## Personal screens
 
@@ -442,8 +439,7 @@ bmo-ui the console runs, which the console attaches for that person alone (the t
 - **A build sees the kit:** where the runner is told a kit, a place's confined build sees it read alone at `/kit`,
   and the JavaScript runtime the runner itself finds on its path, read alone at `/runtime/bun`, with `/runtime`
   first on its path, so an app's build runs `bun /kit/build.mjs` with no network and nothing of the PC's beside
-  them. The far end tells its runners the kit of the workplace's tree; the administrator's runner command names the
-  deploy tree's.
+  them. The far end tells its runners the kit of the workplace's tree.
 - **The runner writes the screen's index as it places a version** whose manifest names a `[screen]` (the tool host's
   `docs/api.md`, 「`[screen]`」): `screen/files.json`, every other file of the version's `screen/` by its path
   below it with the SHA-256 of its bytes, written over whatever the build wrote there. A version whose `screen/`
@@ -667,8 +663,8 @@ beside it. A person's skills stand at home, never on their PC, and reach only th
   use it. It may hold `title` and `summary`, each a string or a table of locales out of `ko`, `en`, `ja` and `zh-CN`,
   the text a screen shows it by, and `language`, the language a plain string is written in; any other key is the
   program's and is kept as written.
-- **Who may make one** is the delegation chain's `personal-apps.make`, as for an app (「Personal apps」); the
-  administrator's account is held to none of it. A skill asks for nothing: no network and no secret.
+- **Who may make one** is the delegation chain's `personal-apps.make`, as for an app (「Personal apps」), for the
+  administrator's account as for every person. A skill asks for nothing: no network and no secret.
 - **Saving a skill writes the whole folder at once:** the files staged beside it and moved into place, refused where
   `SKILL.md` does not read, its name is not the folder's, a path climbs out or names `.version` or `.received.json`,
   a file is not text or the whole is larger than the bundle size, or a folder of the name is an installed copy.
@@ -771,9 +767,8 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
   person reaches」) names, beside the apps the chain withholds, the key of every MCP server of the record's account
   not attached to the record's holder — a supervisor's record, that supervisor; a role run's, its seat — and of every
   one where the record's line's carries' `mcp` lack `attached` or the record names no holder. The servers are those of
-  agency's record and of the tool host's listing together. A record of the administrator's account has a file written
-  as well, naming those keys alone with `personal` both true, so its sessions keep every other app and the network
-  and secrets of their personal tools.
+  agency's record and of the tool host's listing together, for a record of any account, the administrator's
+  among them.
 - **Only what is known to be attached reaches a run; what cannot be known withholds:**
   - where the tool host's listing of the account's personal tools cannot be read, or the holder's attachments cannot
     be read, the file names the key of every MCP server agency's record holds, the attached ones among them, so the
@@ -802,11 +797,12 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
   - **the node's owners,** the accounts whose record names the node, and for an isolation node the account it is
     named for; and whether the node is **shared**, no account's record and no unit's naming it. A node a unit
     holds and no account is designated onto is owned and reached by nobody;
-  - **the account the caller acts for,** read off its agent: the supervisor it is and its `ownerAccount`; else the role agent of that name and
-    its `ownerAccount`; else the seat its run holds at its role and folder (`docs/role-agents.md`, 「What a run
-    reads off its agent」) and that seat's `ownerAccount`. A caller none of these names an account of is the
-    deployment's own: the owner's supervisors, his jobs, his runs. A supervisor holding the administrator's grant
-    is an owner where the administrator's account is among the node's owners, as that account's own caller is;
+  - **the account the caller acts for,** read off its agent: the supervisor it is and its `ownerAccount`; else the
+    role agent of that name and its `ownerAccount`; else the seat its run holds at its role and folder
+    (`docs/role-agents.md`, 「What a run reads off its agent」) and that seat's `ownerAccount`. A caller none of
+    these names an account of is the deployment's own: its supervisors of no account, its jobs, its runs. A
+    supervisor holding the administrator's grant is an owner where the administrator's account is among the node's
+    owners, as that account's own caller is;
   - **the administrator's grant,** which a supervisor of no account or of the administrator's account holds, and
     no other caller does: not a supervisor filed under an organisation unit, which names no account yet is the
     unit's, not an account's caller, and not a role agent, a seat's run or a job of the
@@ -863,19 +859,20 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
     `docs/api.md`, 「Runs」), each one command a unit that is not a session runs as itself with a token of its own,
     on a node whose callers setting names the unit and for an account among the node's owners, which the node
     service reads through agency's access read (「Who reaches a node」, above); and its checks and readings.
-- **An account's node asks the home bridge for the verbs `policy/person-nodes.toml` names alone** (`bridge_verbs`):
-  the status line's and the hooks' `agent-status`, a hosted tool's `use`, and the verbs of other units a
-  supervisor's manual names. The bridge runs a call of a node an account owns, its PC or its isolation node, only
-  where it asks for the CLI's `bmo` with one of those verbs as its first word, and refuses every other verb, every
-  script and a call naming its verb after an option, saying so with exit code 2. A node no account owns is the
-  deployment's own and asks for any verb, as an SSH node does. So no session of an account's node runs agency's
-  node verbs, the testbed's checks or a script here, any of which would reach the hub's settings file as this
-  machine's user.
+- **An account's node asks the home bridge for the verbs `policy/person-nodes.toml` names alone** (`bridge_verbs`),
+  but the administrator's isolation node: the status line's and the hooks' `agent-status`, a hosted tool's `use`,
+  and the verbs of other units a supervisor's manual names. The bridge runs a call of such a node, a PC or an
+  isolation node an account owns, only where it asks for the CLI's `bmo` with one of those verbs as its first word,
+  and refuses every other verb, every script and a call naming its verb after an option, saying so with exit code 2.
+  The administrator's isolation node asks for any verb, since its sessions operate the platform by the
+  administrator's grant, and so does a node no account owns, which is the deployment's own, as an SSH node does.
+  So no session of another account's node runs agency's node verbs, the testbed's checks or a script here, any of
+  which would reach the hub's settings file as this machine's user.
 - **The hub's settings file is the owner's user's,** under the owner's home, readable by that user alone. The
-  sessions that run as that user are the owner's and the deployment's own, which keep the whole machine
+  sessions that run as that user are the deployment's own, of no account, which keep the whole machine
   (`docs/account-isolation.md`, 「The scope」): its supervisors reach through the tool the shared nodes and the
   nodes the administrator's account owns, and its role agents' and jobs' runs reach none through the tool while their shells
-  read the file. No session of any other account runs as that user: its runs stand on its isolation
+  read the file. No session of any account runs as that user: its runs stand on its isolation
   node under a user of its own, which neither reads the file nor runs `sudo` or docker.
 
 ## A person's PC
@@ -1030,9 +1027,9 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
 | the workplace on a PC | setup, check and sync reach a PC through its hub, each command a transient unit of the person's own watched until it ends: the deploy tree's commit uploaded and laid out there, the workplace's own runtime, the node binaries built there, the data root and the herdr session, and the far end standing as the user service `bmo-node-link` on the mirror and herdr ports; a second workplace on a PC whose far end a ready workplace holds, told by the Linux shell's machine id, refused and said; what the agent does not offer, a port the far end could not listen on and WSL's networking on a Windows PC are said; a look the PC did not answer said as such rather than as a tool missing; the PC an account's record names set up by the links pass once its hub holds it and it has no workplace, and set up again past the policy's while while it is not ready, so its link stands once a setup finds it ready | — |
 | an account's runs on its PC | agency's record of an account's node, set by the binding service or the verb; the spec writer writes a jake spec for a PC; an account's supervisors' sessions and its role agents' runs placed on its node alone, waiting while the node's link is not heard, the wait typed `node-link`, ended by a stop and bounded by the policy, and neither counted by the quiet nor lost silently across a restart | — |
 | a supervisor's tools on a node | a supervisor whose account's runs stand on a node handed the tool host's `agency`, `web` and `artifact` namespaces in place of the job, agency, explorer and artifact servers, its record holding the capabilities their entries ask, each limited as the servers are; agency's `jobs` tool filing, stopping and reviewing for the record's holder | — |
-| who reaches a node | the administrator's grant and the capabilities that operate the platform written into every record agency issues for a supervisor of no account or of the administrator's account and into no other; the records the node tool reads a node's owners and a caller's account from, and one read of them with the grant, whether the node is shared and the reach, the grant reaching the shared nodes and an owned node only where the administrator's account owns it; the units holding a node, given and delegated down by the platform and the units' heads, and designations onto a unit's node of its own people alone, on its heads' call; an account's default node; no session handed the hub's settings file's path or anything read from it, an account's sessions standing on its PC or its isolation node, and the home bridge of an account's node running the policy's verbs alone; agency's setup, check, sync and link reaching a hub with a credential scoped to the node's agent, made from the hub's control key, and refused 403 `agent-out-of-reach` on any other agent | — |
+| who reaches a node | the administrator's grant and the capabilities that operate the platform written into every record agency issues for a supervisor of no account or of the administrator's account and into no other; the records the node tool reads a node's owners and a caller's account from, and one read of them with the grant, whether the node is shared and the reach, the grant reaching the shared nodes and an owned node only where the administrator's account owns it; the units holding a node, given and delegated down by the platform and the units' heads, and designations onto a unit's node of its own people alone, on its heads' call; an account's default node; no session handed the hub's settings file's path or anything read from it, an account's sessions standing on its PC or its isolation node, and the home bridge of an account's node running the policy's verbs alone, the administrator's isolation node's every verb; agency's setup, check, sync and link reaching a hub with a credential scoped to the node's agent, made from the hub's control key, and refused 403 `agent-out-of-reach` on any other agent | — |
 | several accounts on one node | a record's `coOwned`, a second account's record on a node refused `node-taken` unless both are co-owned; each account of a co-owned record given `<node root>/accounts/<account>`, its supervisors' folders standing there through the link spec, and its root answered by the access read, and the node service's tool starting a co-owner's command inside it; a record not co-owned keeping its folders | a program of one account kept from every other account's root, places and records on the node, which needs a process namespace, the herdr and agent host sockets out of its reach, places and CLI records of each account's own and bubblewrap set up and checked on the PC, all at once (「Several accounts on one node」) |
-| personal tools on a PC | the runner, `node-link runner`, running an owner's placed version confined by bubblewrap to its version and data folders with a clean environment and no network but the call's own proxy to the addresses its manifest lists, the secrets it names handed in the confinement's memory for the call alone, refusing without bubblewrap; each call asked on the link's runner socket carried over a stream of its own to a runner on the PC, refused for any account but the one the spec names, a co-owned PC naming none; the caller gone ending the runner's group and the tool; records naming their account and its runner, the administrator's a command on this machine; the setup looking for bubblewrap, installing it where `sudo` asks no password, trying it, and saying and keeping what it found | a call-back into the host, an isolation node's runner, and personal tools on a co-owned PC |
+| personal tools on a PC | the runner, `node-link runner`, running an owner's placed version confined by bubblewrap to its version and data folders with a clean environment and no network but the call's own proxy to the addresses its manifest lists, the secrets it names handed in the confinement's memory for the call alone, refusing without bubblewrap; each call asked on the link's runner socket carried over a stream of its own to a runner on the PC, refused for any account but the one the spec names, a co-owned PC naming none; the caller gone ending the runner's group and the tool; records naming their account and its PC's runner; the setup looking for bubblewrap, installing it where `sudo` asks no password, trying it, and saying and keeping what it found | a call-back into the host, an isolation node's runner, and personal tools on a co-owned PC |
 | a local AI on a PC | the spec naming each local AI that is on of the PC's own account with its port here and its host and port there; the near end listening on each port and carrying each connection over a stream of its own, named `reach`, to the far end, which connects from the PC and says whether it reached it; a test asking once on the runner socket | — |
 | personal apps | an app's source in the PC's 'my apps', one folder each, written by a worker ask naming the app; the runner placing it confined into a new version, describing, pointing, listing and taking versions, three older ones kept; a put, a going back, a removal and a listing through agency's server, the description put at home under the PC's version; the chain's `personal-apps.make` deciding who may put one and `personal-apps.network` and `personal-apps.secrets` the ceiling of what it may ask for; a screen of an app's own built with the workplace's screen kit, its index written as it is placed, its files read for the tool host, and a short-lived session issued for a console to read and call it under | — |
 | a check on a real PC | a PC attached as a jake agent with its stream ports set; its workplace ready, set up through the hub by the links pass as soon as the hub holds the node, set up again past the policy's while where it is left missing, and its copy kept on the deployed commit by the links pass's sync; the server writing its jake spec and holding its link, the mirror, the herdr session, the tool host and the bridge each answering through it; an account bound to it whose supervisor's folder is made on the PC, whose program starts there past its first-run screens, and whose turn is put in once its status line, answered through the bridge, is drawn, so its BMO answers from the PC | — |

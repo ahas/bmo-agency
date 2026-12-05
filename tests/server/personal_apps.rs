@@ -1,5 +1,5 @@
 //! A person's personal apps put, sent back, removed and listed through agency's server (docs/person-nodes.md,
-//! 「Personal apps」): the administrator's app built by the real runner of this machine's node link, its description
+//! 「Personal apps」): the administrator's app built by the real runner on their PC's link, its description
 //! put through a stand-in of `bmo-pocket` under the version the runner placed, the runner pointed at it, an update
 //! moving both, going back to the version before, and a removal taking it out at home and on the machine; a person
 //! with no runner, one whose chain withholds personal apps, and one whose app asks for a permission their chain leaves
@@ -139,17 +139,66 @@ async fn stood(more: &[(&str, &str)]) -> Stood {
     )
     .await;
 
-  // The administrator's runner is this deployment's node link, which the test's own build stands in for.
-  let bin = ground.roots.deploy.join("bin");
+  // The administrator's runner is their PC's, as any person's is: a link whose spec names them as the one it runs
+  // personal tools for, its runner the real runner of this build over this data root's 'my apps' and personal tools.
+  let node = format!("u{ADMINISTRATOR}pc");
+  let socket = ground.roots.runner_socket(&node);
+  let spec_path = ground.roots.spec_path(&node);
+  let root = ground.roots.data.join(node_link::runner::PERSONAL_TOOLS);
 
-  std::fs::create_dir_all(&bin).unwrap();
-  std::os::unix::fs::symlink(crate::support::binary::path("node-link"), bin.join("node-link")).unwrap();
+  std::fs::create_dir_all(&root).unwrap();
+  std::fs::create_dir_all(spec_path.parent().unwrap()).unwrap();
+  scratch
+    .run(
+      &format!(
+        r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('{ADMINISTRATOR}', '{node}', false, 1)"#
+      ),
+      vec![],
+    )
+    .await;
+  std::fs::write(
+    &spec_path,
+    json!({
+      "node": node, "ssh": [], "root": "/pc", "binary": "/pc/deploy/bin/node-link",
+      "herdr": { "local": "/h.sock", "remote": "/rh.sock" }, "bridge": "/b.sock", "deploy": "/d",
+      "control": "/c.sock", "proc": "/proc-here", "state": "/state.json",
+      "runner": socket, "runner_owner": ADMINISTRATOR,
+    })
+    .to_string(),
+  )
+  .unwrap();
+  serve_runner(&socket, &root, ADMINISTRATOR);
 
   Stood {
     _scratch: scratch,
     _home: home,
     ground,
   }
+}
+
+// The real runner of this build, started for each connection on the socket, the connection its passage.
+fn serve_runner(socket: &Path, root: &Path, owner: &str) {
+  let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+  let (root, owner) = (root.to_path_buf(), owner.to_owned());
+
+  std::thread::spawn(move || {
+    for stream in listener.incoming().flatten() {
+      let input = stream.try_clone().unwrap();
+      let mut child = std::process::Command::new(crate::support::binary::path("node-link"))
+        .args(["runner", "--root"])
+        .arg(&root)
+        .args(["--owner", &owner])
+        .stdin(std::process::Stdio::from(std::os::fd::OwnedFd::from(input)))
+        .stdout(std::process::Stdio::from(std::os::fd::OwnedFd::from(stream)))
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+
+      std::thread::spawn(move || {
+        let _ = child.wait();
+      });
+    }
+  });
 }
 
 fn entry_names(entries: &[Value]) -> Vec<&str> {
@@ -359,8 +408,7 @@ fn issuing_host(socket: &Path) -> std::sync::Arc<std::sync::Mutex<Vec<Value>>> {
 }
 
 // "a screen session is issued for the account alone: the namespace `my`, no capability and no grant, the account and
-// its runner, the deploy tree's screen kit named to the administrator's runner, a file of the apps the person does
-// not reach, lasting ten minutes; an account with no runner is refused 409 `no-runner`"
+// its runner, its PC's runner socket, a file of the apps the person does not reach, lasting ten minutes; an account with no runner is refused 409 `no-runner`"
 #[tokio::test]
 async fn a_screen_session_acts_for_the_account_alone_and_lapses() {
   let socket_dir = tempfile::tempdir().unwrap();
@@ -384,10 +432,11 @@ async fn a_screen_session_acts_for_the_account_alone_and_lapses() {
   assert_eq!(record["ttlMs"], json!(lasts));
   assert!(record["withheldAppsFile"].is_string(), "{record}");
 
-  let runner: Vec<String> = serde_json::from_value(record["runner"]["command"].clone()).unwrap();
-  let kit = ground.roots.deploy.join(node_link::runner::SCREEN_KIT).to_string_lossy().into_owned();
-
-  assert!(runner.windows(2).any(|two| two == ["--kit".to_owned(), kit.clone()]), "{runner:?}");
+  assert_eq!(
+    record["runner"],
+    json!({ "socket": ground.roots.runner_socket(&format!("u{ADMINISTRATOR}pc")) }),
+    "{record}"
+  );
 
   let refused = personal_apps::screen_session(ground, "8").await.unwrap_err();
 

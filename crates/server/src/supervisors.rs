@@ -45,31 +45,23 @@ pub async fn account_led<C: ConnectionTrait>(db: &C, agent: &str, system: String
 /// carries」): its owner account.
 pub const ACCOUNT_VARIABLE: &str = "BMO_OWNER_ACCOUNT";
 
-/// The variable that marks a run of a supervisor of the administrator's account as the deployment's own, so its model
-/// requests stay on the road's own key (docs/own-llm.md, 「The keys」).
-pub const DEPLOYMENT_RUN_VARIABLE: &str = "BMO_DEPLOYMENT_RUN";
-
 /// The variable a supervisor filed under an organisation unit holds that unit in, the unit's number as a decimal
 /// number, in place of an account: it acts as its unit (docs/agent-ownership.md, 「What the supervisor's row
 /// carries」).
 pub const UNIT_VARIABLE: &str = "BMO_OWNER_UNIT";
 
 /// The variables that name whom a program acts as toward the services that keep an owner, the artifact service
-/// among them: the account, or the unit where it holds no account.
+/// among them: the account, or the unit where it holds no account. They are every name a program holds of the
+/// supervisor it runs for or that ordered it, the whole of what `own_variables` returns; a road that composes a
+/// program's environment of its own hands the program these names. Whom a program acts for, and whose key its
+/// requests go out on, are the program's own and never one turn's (`docs/agent-ownership.md`, 「What the
+/// supervisor's row carries」, `docs/own-llm.md`, 「The keys」).
 pub const OWNER_VARIABLES: [&str; 2] = [ACCOUNT_VARIABLE, UNIT_VARIABLE];
 
-/// Every name a program holds of the supervisor it runs for or that ordered it, the whole of what
-/// `own_variables` returns: the two that name its owner, and beside them the mark of a deployment's own run.
-/// A road that composes a program's environment of its own hands the program these names. Whom a program acts
-/// for, and whose key its requests go out on, are the program's own and never one turn's
-/// (`docs/agent-ownership.md`, 「What the supervisor's row carries」, `docs/own-llm.md`, 「The keys」).
-pub const SUPERVISOR_VARIABLES: [&str; 3] = [ACCOUNT_VARIABLE, UNIT_VARIABLE, DEPLOYMENT_RUN_VARIABLE];
-
-/// The variables a program holds of the supervisor it runs for or that ordered it: its owner account, with the mark
-/// of a deployment's own run where that account is the administrator's, or the organisation unit it is filed under.
-/// A name the store holds no supervisor under holds none. A supervisor filed under neither is refused, 422
-/// `no-owner`: nothing acts in place of the owner it lacks (docs/agent-ownership.md, 「What the supervisor's row
-/// carries」).
+/// The variables a program holds of the supervisor it runs for or that ordered it: its owner account, or the
+/// organisation unit it is filed under. A name the store holds no supervisor under holds none. A supervisor filed
+/// under neither is refused, 422 `no-owner`: nothing acts in place of the owner it lacks (docs/agent-ownership.md,
+/// 「What the supervisor's row carries」).
 pub async fn own_variables<C: ConnectionTrait>(
   db: &C,
   agent: &str,
@@ -79,17 +71,7 @@ pub async fn own_variables<C: ConnectionTrait>(
   };
 
   match (supervisor.owner_account, supervisor.owner_unit) {
-    (Some(account), _) => {
-      let account = account.to_string();
-      let deployment = crate::account_isolation::owners_own(db, &account).await?;
-      let mut variables = vec![(ACCOUNT_VARIABLE.to_owned(), account)];
-
-      if deployment {
-        variables.push((DEPLOYMENT_RUN_VARIABLE.to_owned(), "1".to_owned()));
-      }
-
-      Ok(variables)
-    }
+    (Some(account), _) => Ok(vec![(ACCOUNT_VARIABLE.to_owned(), account.to_string())]),
     (None, Some(unit)) => Ok(vec![(UNIT_VARIABLE.to_owned(), unit.to_string())]),
     (None, None) => Err(Refusal::new(
       StatusCode::UNPROCESSABLE_ENTITY,

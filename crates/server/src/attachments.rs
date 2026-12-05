@@ -533,7 +533,7 @@ struct Row {
 // The account's holders: its supervisors, the oldest first, then its role agents by name; for the administrator's
 // account, those of no account as well.
 async fn rows(ground: &Ground, account: &str) -> Result<Vec<Row>, Refused> {
-  let administrator = crate::account_isolation::owners_own(&ground.db, account).await?;
+  let administrator = crate::account_isolation::is_administrator(&ground.db, account).await?;
   let number: Option<i64> = account.parse().ok();
   let supervisors = all(
     &ground.db,

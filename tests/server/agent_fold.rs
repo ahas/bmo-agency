@@ -282,7 +282,11 @@ impl Stand {
     supervisor(
       scratch.db(),
       AGENT,
-      &[("provider", "deepseek".into()), ("model", "deepseek-flash".into())],
+      &[
+        ("provider", "deepseek".into()),
+        ("model", "deepseek-flash".into()),
+        ("owner_unit", 5i64.into()),
+      ],
     )
     .await;
 

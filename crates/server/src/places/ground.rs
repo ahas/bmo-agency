@@ -136,9 +136,8 @@ pub struct AgentRow {
   pub resting: bool,
 }
 
-// A supervisor's row as it is read, with its owner account and the node that account's record names.
-const SUPERVISOR_SELECT: &str = r#"SELECT s."name", s."label", s."herdr_label", s."owner_account"::text AS "account",
-  p."node" FROM "supervisors" s LEFT JOIN "person_nodes" p ON p."owner_account" = s."owner_account"::text"#;
+// A supervisor's row as it is read, with its owner account.
+const SUPERVISOR_SELECT: &str = r#"SELECT s."name", s."label", s."herdr_label", s."owner_account"::text AS "account" FROM "supervisors" s"#;
 
 // The kind a supervisor's row is read as, and a checkout's.
 const SUPERVISOR: &str = "chat";
@@ -166,8 +165,8 @@ impl AgentRow {
       kind: SUPERVISOR.to_owned(),
       label: row.try_get("", "label")?,
       herdr_label: row.try_get("", "herdr_label")?,
-      // The node its owner account's record names; `placed` gives an account with none its isolation node.
-      node: row.try_get("", "node")?,
+      // `placed` names the node its owner account's runs stand on.
+      node: None,
       cwd: None,
       dev_command: None,
       support_of: None,
@@ -175,13 +174,13 @@ impl AgentRow {
     })
   }
 
-  // A supervisor's row with the node its owner account's runs stand on: the one its record names, else the
-  // account's isolation node, none for no account or the administrator's (docs/account-isolation.md).
-  async fn placed(db: &DatabaseConnection, row: &QueryResult) -> Result<Self, Refusal> {
+  // A supervisor's row with the node its owner account's runs stand on: the account's isolation node, the
+  // administrator's as every other's, none for no account (docs/account-isolation.md).
+  fn placed(row: &QueryResult) -> Result<Self, Refusal> {
     let mut agent = Self::supervisor(row)?;
     let account: Option<String> = row.try_get("", "account")?;
 
-    agent.node = crate::person_nodes::placed_for(db, account.as_deref(), agent.node.take()).await?;
+    agent.node = crate::person_nodes::placed_for(account.as_deref());
     Ok(agent)
   }
 
@@ -216,7 +215,7 @@ impl AgentRow {
     let mut placed = Vec::new();
 
     for row in &rows {
-      placed.push(Self::placed(db, row).await?);
+      placed.push(Self::placed(row)?);
     }
 
     Ok(placed)
@@ -230,7 +229,7 @@ impl AgentRow {
   /// One supervisor's row: a checkout of the same name is another place and never answers here.
   pub async fn supervisor_named(db: &DatabaseConnection, name: &str) -> Result<Option<Self>, Refusal> {
     match one(db, &format!(r#"{SUPERVISOR_SELECT} WHERE s."name" = $1"#), vec![name.into()]).await? {
-      Some(row) => Ok(Some(Self::placed(db, &row).await?)),
+      Some(row) => Ok(Some(Self::placed(&row)?)),
       None => Ok(None),
     }
   }

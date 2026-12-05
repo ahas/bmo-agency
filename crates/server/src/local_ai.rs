@@ -194,16 +194,9 @@ pub async fn free_port<C: ConnectionTrait>(db: &C) -> Result<Option<i64>, Refusa
   Ok(range.into_iter().find(|port| !taken.contains(port)))
 }
 
-/// Whether the chain lets the person hold a local AI of their own; the administrator's account is held to none of
-/// it. An account service that does not answer is the error.
+/// Whether the chain lets the person hold a local AI of their own, for every account alike.
+/// An account service that does not answer is the error.
 pub async fn allowed(ground: &Ground, account: i64) -> Result<bool, String> {
-  if crate::account_isolation::owners_own(&ground.db, &account.to_string())
-    .await
-    .map_err(|refusal| refusal.detail)?
-  {
-    return Ok(true);
-  }
-
   let service = crate::apps::service(ground);
   let answer =
     chain::resolve(&service, &ORGANISATION.personal_local_ai.key, Subject::Person(account)).await?;
@@ -214,10 +207,6 @@ pub async fn allowed(ground: &Ground, account: i64) -> Result<bool, String> {
 /// The runner socket of the person's own PC, where they hold one the link runs their personal tools on; none
 /// otherwise.
 pub async fn pc_of(ground: &Ground, account: i64) -> Result<Option<std::path::PathBuf>, Refusal> {
-  if crate::account_isolation::owners_own(&ground.db, &account.to_string()).await? {
-    return Ok(None);
-  }
-
   Ok(match crate::lines::token::runner_of(ground, &account.to_string()).await? {
     Some(Runner::Socket(socket)) => Some(socket),
     _ => None,

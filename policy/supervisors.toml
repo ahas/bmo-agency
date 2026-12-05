@@ -5,11 +5,11 @@
 # fixed order; the persona follows it (docs/supervisors.md, 「What a turn is given」).
 pieces_role = ["absolute-rules", "frame", "turn", "agent-words"]
 
-# The platform's rulebooks under prompts/platform/ a supervisor of the platform's administrator reads on a turn of
-# the pieces shape, after its harness and before its role (docs/prompt-layers.md), in the order it reads them.
+# The platform's rulebooks under prompts/platform/ a supervisor of no account reads on a turn of the pieces
+# shape, after its harness and before its role (docs/prompt-layers.md), in the order it reads them.
 pieces_platform = ["environment", "preservation"]
 
-# The rulebooks under prompts/rules/ a supervisor of any other account reads on a turn of the pieces shape in the
+# The rulebooks under prompts/rules/ a supervisor of an account reads on a turn of the pieces shape in the
 # platform's rulebooks' place (docs/prompt-layers.md): its work stands on its own node, and it answers about that
 # node alone.
 pieces_account = ["own-node"]

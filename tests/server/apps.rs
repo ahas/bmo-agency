@@ -292,9 +292,8 @@ fn issuing_host(socket: &std::path::Path) -> Arc<Mutex<Vec<Value>>> {
 }
 
 // "A person not offered an app does not see its tools": the record of a person's supervisor names the file its
-// withheld apps were written into before it was issued; the deployment's own supervisor and a supervisor of the
-// administrator's account name the administrator's file, which withholds their unattached MCP servers alone and
-// keeps the network and secrets (docs/tools.md, 「The apps a person reaches」).
+// withheld apps were written into before it was issued, a supervisor of the administrator's account the same way,
+// its apps resolved through the chain for its account (docs/tools.md, 「The apps a person reaches」).
 #[tokio::test]
 async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none() {
   let scratch = Scratch::new().await;
@@ -337,8 +336,13 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
   };
 
   assert_eq!(person("u8").await.as_deref(), Some(OTHER_PERSON));
-  assert_eq!(person("u9").await, None, "the administrator's account");
-  assert_eq!(person("keeper").await, None, "the deployment's own");
+  // The administrator's account resolves its apps through the chain as every account does.
+  assert_eq!(person("u9").await.as_deref(), Some("9"), "the administrator's account");
+  assert_eq!(
+    person("keeper").await.as_deref(),
+    Some("9"),
+    "a supervisor of no named owner is the administrator's"
+  );
 
   let place = home.path().join("places").join("u8");
   let issue = |agent: &'static str| {
@@ -391,8 +395,7 @@ fn empty_registry(home: &std::path::Path) -> String {
 
 // "A record names the account it acts for and the runner its personal tools run on" (docs/tools.md, 「The owner and
 // the runner a record names」): a person's on the runner socket of the PC whose link runs that person's personal tools,
-// the administrator's and the deployment's own supervisors' as the administrator's on this machine's node link, and a
-// caller of no account none; and the secret space 「Whose secret space」 names, a member's own, the administrator's the
+// the administrator's alike, none where no PC runs them, and a caller of no account none; and the secret space 「Whose secret space」 names, a member's own, the administrator's the
 // platform's, and none where the standing cannot be read.
 #[tokio::test]
 async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tools_run_on() {
@@ -466,22 +469,12 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
   );
   assert_eq!(person["labels"]["secrets"], "users/8", "{person}");
 
-  let administrators = json!({ "command": [
-    ground.roots.deploy.join("bin").join("node-link"),
-    "runner",
-    "--root",
-    ground.roots.data.join("personal-tools"),
-    "--owner",
-    "9",
-    "--kit",
-    ground.roots.deploy.join("screen-kit"),
-  ] });
-
   for agent in ["u9", "keeper"] {
     let record = issue(agent).await;
 
     assert_eq!(record["ownerAccount"], "9", "{agent}: {record}");
-    assert_eq!(record["runner"], administrators, "{agent}: {record}");
+    // No PC of the administrator's runs personal tools, so no runner, as for any person without one.
+    assert!(record["runner"].is_null(), "{agent}: {record}");
     assert_eq!(record["secretSpace"], json!(ground.roots.data.join("env")), "{agent}: {record}");
     assert_eq!(record["labels"]["secrets"], "platform", "{agent}: {record}");
   }

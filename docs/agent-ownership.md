@@ -56,21 +56,20 @@ Beside its one road, its cache warming per provider and its compaction threshold
   (`docs/account-isolation.md`). A row that names neither is refused its turns, 422 `no-owner`, rather than run
   as anyone's; the settling files every such row under the administrator's account each time the server starts,
   where the store records one (`docs/store.md`, 「Its seeds」).
-- **A supervisor of the administrator's account runs as the deployment's own:** the variable
-  `BMO_DEPLOYMENT_RUN`, `1`, stands beside its account, so its requests to the model gateway go out on the road's
-  own key and not on the administrator's call key (`docs/own-llm.md`, 「The keys」).
+- **A supervisor of the administrator's account runs as that account's,** as any account's supervisor does: it
+  holds its account in `BMO_OWNER_ACCOUNT` and nothing beside it, so its requests to the model gateway go out on
+  the administrator's call key (`docs/own-llm.md`, 「The keys」).
 - **A supervisor filed under an organisation unit holds that unit in `BMO_OWNER_UNIT`,** the unit's number as a
   decimal number, and no account: it acts as its unit, so what it files through the artifact service is the
   unit's and what it reads there is what the unit reads (bmo-artifact's `docs/artifact.md`, 「Owners」).
-- **A job's program holds the variables of the supervisor that ordered it,** the name its launch keeps on the
-  job's row from the item's `ordered-by` label, and not its `holderName`, which names whoever started the program
-  — the seat a launch the ordered take carried out ran on: the account it acts for, or its unit, and the
-  deployment's mark beside the administrator's account, on every turn of the job and on the session asked for its
-  handoff. A job acts as whoever ordered it, so a document it files through the archive verb is that account's or
-  that unit's, and it reads only what they read. Its tool session
-  is the seat's it runs at (`docs/tools.md`, 「The owner and the runner a record names」), and the hosted tools
-  act for that record's owner: a seat of the ordering account's own, or, for a platform seat, a record naming no
-  account, which the artifact service's hosted tools refuse.
+- **A job's program holds the variables of the supervisor that ordered it,** the name its launch keeps on the job's
+  row from the item's `ordered-by` label, and not its `holderName`, which names whoever started the program — the
+  seat a launch the ordered take carried out ran on: the account it acts for, or its unit, on every turn of the job
+  and on the session asked for its handoff. A job acts as whoever ordered it, so a document it files through the
+  archive verb is that account's or that unit's, and it reads only what they read. Its tool session is the seat's
+  it runs at (`docs/tools.md`, 「The owner and the runner a record names」), and the hosted tools act for that
+  record's owner: a seat of the ordering account's own, or, for a platform seat, a record naming no account, which
+  the artifact service's hosted tools refuse.
 - **The artifact MCP server is handed the variables in its own configuration,** beside its token, since a
   harness starts a server on the environment its configuration writes: the account or the unit the program
   holds. A program that holds neither still names no owner, and the artifact service then answers it as a call

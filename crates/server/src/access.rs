@@ -226,7 +226,7 @@ async fn same_side(
   let platform = |held: Option<i64>| async move {
     match held {
       None => Ok::<_, Refused>(true),
-      Some(id) => Ok(crate::account_isolation::owners_own(db, &id.to_string()).await?),
+      Some(id) => Ok(crate::account_isolation::is_administrator(db, &id.to_string()).await?),
     }
   };
 
@@ -281,7 +281,7 @@ impl Acting {
       (None, Some(_)) => return Err(unnamed()),
     };
 
-    if crate::account_isolation::owners_own(db, &person.to_string()).await? {
+    if crate::account_isolation::is_administrator(db, &person.to_string()).await? {
       Ok(Self::Administrator(person))
     } else {
       Ok(Self::Person(person))

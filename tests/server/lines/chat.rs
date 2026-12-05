@@ -21,6 +21,17 @@ async fn chat_agent(scratch: &Scratch, scope: &str) {
   supervisor(scratch.db(), "chat-agent", &[("session_scope", scope.into())]).await;
 }
 
+// The conversational agent as a unit's supervisor, which stands at home: every account's, the administrator's
+// among them, stands on its isolation node, where the servers this machine runs are not started.
+async fn home_chat_agent(scratch: &Scratch) {
+  supervisor(
+    scratch.db(),
+    "chat-agent",
+    &[("session_scope", "agent".into()), ("owner_unit", 5i64.into())],
+  )
+  .await;
+}
+
 // The line's words for a program whose files stand where it is handed them.
 fn line<'a>(dir: &'a Path, system: &'a Path) -> Words<'a> {
   Words {
@@ -1092,10 +1103,9 @@ fn chat_launch(cwd: &str) -> ChatLaunch<'_> {
   }
 }
 
-// The account `chat-agent`'s program holds, the mark of a deployment's own run beside it, the account its
-// artifact server is configured to act for, and the unit the program and its artifact server hold, as a turn
-// composes them.
-async fn acting_accounts(scratch: &Scratch, home: &Path) -> Result<[Option<String>; 5], Refusal> {
+// The account `chat-agent`'s program holds, the account its artifact server is configured to act for, and the unit
+// the program and its artifact server hold, as a turn composes them.
+async fn acting_accounts(scratch: &Scratch, home: &Path) -> Result<[Option<String>; 4], Refusal> {
   let machine = launch_machine(home);
   let variables: HashMap<String, String> = HashMap::new();
   let service =
@@ -1108,7 +1118,6 @@ async fn acting_accounts(scratch: &Scratch, home: &Path) -> Result<[Option<Strin
 
   Ok([
     run.env.get("BMO_OWNER_ACCOUNT").cloned(),
-    run.env.get("BMO_DEPLOYMENT_RUN").cloned(),
     config["mcpServers"]["artifact"]["env"]["BMO_OWNER_ACCOUNT"].as_str().map(str::to_owned),
     run.env.get("BMO_OWNER_UNIT").cloned(),
     config["mcpServers"]["artifact"]["env"]["BMO_OWNER_UNIT"].as_str().map(str::to_owned),
@@ -1125,11 +1134,10 @@ async fn record_administrator(scratch: &Scratch, account: &str) {
     .await;
 }
 
-// A supervisor of the administrator's account acts for that account toward the artifact service, its server
-// configured with it and its run marked the deployment's own; a supervisor of another account holds its own account,
-// its program standing on its account's node, where the tool host's namespace stands in for the server; a
-// supervisor filed under a unit holds that unit and no account; and one filed under neither is refused its turn
-// (docs/agent-ownership.md, 「What the supervisor's row carries」).
+// A supervisor of an account holds its own account, its program standing on its account's node, where the tool
+// host's namespace stands in for the server, the administrator's account as every other; a supervisor filed under a
+// unit holds that unit and no account; and one filed under neither is refused its turn (docs/agent-ownership.md,
+// 「What the supervisor's row carries」).
 #[tokio::test]
 async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds() {
   let scratch = Scratch::new().await;
@@ -1141,10 +1149,7 @@ async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds()
   scratch
     .run(r#"UPDATE "supervisors" SET "owner_account" = 9 WHERE "name" = 'chat-agent'"#, vec![])
     .await;
-  assert_eq!(
-    acting_accounts(&scratch, home.path()).await.unwrap(),
-    [some("9"), some("1"), some("9"), None, None]
-  );
+  assert_eq!(acting_accounts(&scratch, home.path()).await.unwrap(), [some("9"), None, None, None]);
 
   scratch
     .run(
@@ -1154,7 +1159,7 @@ async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds()
     .await;
   assert_eq!(
     acting_accounts(&scratch, home.path()).await.unwrap(),
-    [None, None, None, some("4"), some("4")]
+    [None, None, some("4"), some("4")]
   );
 
   scratch
@@ -1163,10 +1168,7 @@ async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds()
       vec![],
     )
     .await;
-  assert_eq!(
-    acting_accounts(&scratch, home.path()).await.unwrap(),
-    [some("7"), None, None, None, None]
-  );
+  assert_eq!(acting_accounts(&scratch, home.path()).await.unwrap(), [some("7"), None, None, None]);
 
   scratch
     .run(r#"UPDATE "supervisors" SET "owner_account" = NULL WHERE "name" = 'chat-agent'"#, vec![])
@@ -1282,7 +1284,7 @@ async fn a_supervisor_s_program_bypasses_permissions_and_holds_every_chat_server
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
-  chat_agent(&scratch, "agent").await;
+  home_chat_agent(&scratch).await;
 
   let launched = launched_supervisor(&scratch, home.path()).await;
   let denied = denied();
@@ -1321,7 +1323,7 @@ async fn a_limit_leaving_out(capability: &str) {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
-  chat_agent(&scratch, "agent").await;
+  home_chat_agent(&scratch).await;
 
   let offered = agency_server::supervisor_limits::offered();
 

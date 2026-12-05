@@ -11,18 +11,19 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   thing: the agent it is let in on is the seat it holds, and an agent busy with one run takes no other
   (「When an agent is busy」 below). A role with three agents has three of its runs at work at once, and a role
   with none runs nothing.
-- **An agent has a home node.** Its runs go out there: the machine that carries the session of the agent,
-  chosen by the administrator from the nodes it may place agents on. A named home is a hub node the node service
-  keeps (docs/person-nodes.md, 「Which node is a person's」). None leaves the run where its account's own node or
-  its job's worker places it. Its session stands on this machine and its work on a node its owner owns
-  (docs/account-isolation.md, 「The scope」): this machine's own space for an agent of the administrator's
-  account, the account's isolation node and PC for any other. A run that nothing places on a node
-  of its owner's own — an agent of a unit with no home — is refused before it starts, `foreign-machine`, naming the
-  agent and its owner, so no agent does its work on a node its owner does not own. An agent stands only on an owned node its account is among the owners of,
-  whoever writes its home, the super-administrator's call included: a person's agent on a node its account is
-  designated onto, an agent of the administrator's on a node his account owns, this machine's among them. A shared node, one no account's record and no unit's names, takes no agent until the agent's account
-  is designated onto it (docs/person-nodes.md, 「Shared nodes and owned nodes」). A node lends
-  its place and no more: it neither owns the agent nor judges what the agent may run, and a place that
+- **An agent has a home node.** Its runs go out there: the machine that carries the session of the agent, chosen by
+  the administrator from the nodes it may place agents on. A named home is a hub node the node service keeps
+  (docs/person-nodes.md, 「Which node is a person's」). None leaves the run where its account's own node or its job's
+  worker places it. Its session stands on this machine and its work on a node its owner owns
+  (docs/account-isolation.md, 「The scope」): this machine's own space for an agent of no account, the account's
+  isolation node and PC for an agent of any account, the administrator's among them. A run that nothing places on a
+  node of its owner's own — an agent of a unit with no home — is refused before it starts, `foreign-machine`,
+  naming the agent and its owner, so no agent does its work on a node its owner does not own. An agent stands only
+  on an owned node its account is among the owners of, whoever writes its home, the super-administrator's call
+  included: a person's agent on a node its account is designated onto, an agent of the administrator's on a node
+  his account owns, this machine's among them. A shared node, one no account's record and no unit's names, takes no
+  agent until the agent's account is designated onto it (docs/person-nodes.md, 「Shared nodes and owned nodes」). A
+  node lends its place and no more: it neither owns the agent nor judges what the agent may run, and a place that
   cannot be given ends the run with the reason rather than leaving it to wait.
 - **An agent's road is fixed.** It names one provider, one model of it and the effort, thinking and advisor
   its runs go out with there. Its runs go out on that road and never on another: an agent whose provider cannot answer

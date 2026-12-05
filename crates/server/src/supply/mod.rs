@@ -297,7 +297,7 @@ pub async fn settle_choice(
 pub async fn person(ground: &Ground, account: Option<i64>) -> Result<Option<i64>, Refusal> {
   let Some(account) = account else { return Ok(None) };
 
-  if crate::account_isolation::owners_own(&ground.db, &account.to_string()).await? {
+  if crate::account_isolation::is_administrator(&ground.db, &account.to_string()).await? {
     return Ok(None);
   }
 

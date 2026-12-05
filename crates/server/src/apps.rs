@@ -134,20 +134,10 @@ pub struct Changed {
   pub on: Vec<String>,
 }
 
-/// The person's account a record for `caller` resolves apps for: the account it acts for, where that is a
-/// person's account other than the administrator's and the caller holds no administrator's grant; none for the
-/// deployment's own callers and the administrator's.
+/// The person's account a record for `caller` resolves apps for: the account it acts for, any
+/// account alike; none for the deployment's own callers, which act for no account.
 pub async fn person_of(ground: &Ground, caller: Caller<'_>) -> Result<Option<String>, Refusal> {
-  let acting = acting_for(&ground.db, &ground.roots.data, caller).await?;
-  let Some(account) = acting.account.filter(|_| !acting.administrator) else {
-    return Ok(None);
-  };
-
-  if crate::account_isolation::owners_own(&ground.db, &account).await? {
-    return Ok(None);
-  }
-
-  Ok(Some(account))
+  Ok(acting_for(&ground.db, &ground.roots.data, caller).await?.account)
 }
 
 /// The file a resident program's record names, in its place.
@@ -353,27 +343,6 @@ async fn withheld_mcp(
   crate::attachments::withheld_mcp(ground, account, issued.holder.as_ref(), issued.line.as_deref()).await
 }
 
-/// The file written for a record of the administrator's account: the keys of its MCP servers the record's holder is
-/// not attached to alone, and `personal` both true, so its sessions keep every other app; every app withheld where
-/// agency's record of those servers cannot be read, and the file taken away where it cannot be written. The record
-/// names it whatever was written.
-pub async fn write_for_administrator(ground: &Ground, file: &Path, account: &str, issued: &Issued) {
-  let resolved = Resolved::of(BTreeSet::new(), withheld_mcp(ground, account, issued).await);
-  let withheld = Withheld {
-    apps: resolved.apps,
-    account: account.to_owned(),
-    personal: Personal {
-      network: true,
-      secrets: true,
-    },
-    holder: issued.holder.clone(),
-    line: issued.line.clone(),
-    attached: resolved.attached,
-  };
-
-  put(file, &withheld, read(file).as_ref());
-}
-
 /// As a resident program's turn begins: the place's file, where it stands, resolved again for the account it
 /// names, and how its apps changed, none where they did not; what the person's personal tools reach is written
 /// again with them. Nothing changes where the account service cannot be asked.
@@ -385,14 +354,7 @@ pub async fn refresh(ground: &Ground, place: &Path) -> Option<Changed> {
     holder: before.holder.clone(),
     line: before.line.clone(),
   };
-  let administrator =
-    crate::account_isolation::owners_own(&ground.db, &before.account).await.unwrap_or(false);
-  let resolved = if administrator {
-    Ok(Resolved::of(BTreeSet::new(), withheld_mcp(ground, &before.account, &issued).await))
-  } else {
-    resolve_all(ground, &service, &before.account, &issued).await
-  };
-  let resolved = match resolved {
+  let resolved = match resolve_all(ground, &service, &before.account, &issued).await {
     Ok(resolved) => resolved,
     Err(why) => {
       eprintln!(
@@ -403,14 +365,7 @@ pub async fn refresh(ground: &Ground, place: &Path) -> Option<Changed> {
     }
   };
 
-  let personal = if administrator {
-    Personal {
-      network: true,
-      secrets: true,
-    }
-  } else {
-    personal(&service, &before.account).await
-  };
+  let personal = personal(&service, &before.account).await;
 
   if resolved.apps == before.apps && personal == before.personal && resolved.attached == before.attached {
     return None;

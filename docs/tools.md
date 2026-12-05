@@ -72,8 +72,8 @@ here.
   gate's translate tool and the job service's queue tools call it with, so no token enters the record. A tool reads only the parts it needs and passes over
   the rest.
 - **The apps the record withholds** stand in the file its `withheldAppsFile` names, on the record of every session
-  agency issues for a caller acting for a person's account other than the administrator's (「The apps a person
-  reaches」); a record of the deployment's own, and one holding the administrator's grants, names none.
+  agency issues for a caller acting for an account, the administrator's among them (「The apps a person
+  reaches」); a record of the deployment's own, which acts for no account, names none.
 - **The platform's base is turned off** for the brain tools of a record issued for a person's account where the
   delegation chain's `brain.global` resolves false for that person (`GET /chain/kinds/brain.global/resolve?person=`;
   the brain's `docs/design.md`, 「The layers a reading takes」): the record's `BMO_BRAIN_BASE` is `off`, and the
@@ -97,9 +97,8 @@ here.
   as the tool is put. An app reaches a person where both resolve true for them; a tool naming no app is the
   system's and is never withheld.
 - **Agency resolves them for the person a session acts for:** the account its caller acts for (`docs/person-nodes.md`,
-  「Who reaches a node」), where it is a person's account other than the administrator's. A caller of the
-  deployment's own, and one holding the administrator's grants, has no app withheld, as the system's own sessions
-  and the owner's supervisors have.
+  「Who reaches a node」), the administrator's account as every other. A caller of the deployment's own, which acts
+  for no account, has no app withheld, as the system's own sessions have.
 - **What it writes:** a JSON object, `apps`, the keys of the apps that do not reach the person, `account`, the
   account they were resolved for, and `personal`, `{network, secrets}`, whether the person's personal tools may reach
   the network and secrets — the chain's `personal-apps.network` and `personal-apps.secrets` resolved for the person,
@@ -115,8 +114,7 @@ here.
   one where the record's line takes no attached MCP server or the record names no holder. The account's servers are
   those of agency's own record of them and of the tool host's listing together (`docs/person-nodes.md`, 「MCP
   servers」). The file keeps the holder, `holder` (`{kind, name}`), and the line, `line`, so a turn resolves them
-  again. A record of the administrator's account, which the chain withholds nothing from, has a file written as
-  well, `apps` those keys alone and `personal` both true, and names it whatever was written.
+  again.
 - **What cannot be known withholds** (`docs/person-nodes.md`, 「Attaching skills and MCP servers」):
   - where the tool host's listing or the holder's attachments cannot be read, `apps` names every MCP server of
     agency's record, the attached ones among them;
@@ -155,10 +153,8 @@ here.
   session the personal tools of that account alone.
 - **Beside it, the runner that account's personal tools run on,** `runner` (`docs/person-nodes.md`, 「Personal tools
   on a PC」):
-  - the administrator's, on this machine: the command of this deployment's node link, `bin/node-link runner`, over
-    the data root's `personal-tools/` folder, for that account alone;
-  - a person's, on their PC: the runner socket of the PC's link, where the link's spec names the person as the one
-    account the PC runs personal tools for;
+  - an account's, on its PC, the administrator's account as every other: the runner socket of the PC's link, where
+    the link's spec names that account as the one the PC runs personal tools for;
   - none for an account on a shared PC, an account with no PC, or a PC whose link has no spec yet, so a call of a
     personal tool fails saying no runner is named.
 - **And the folder that account's secrets stand in,** `secretSpace`, which a call of a personal tool naming secrets
@@ -244,17 +240,17 @@ here.
   only in the owner's turn, and the run is then handed that repository's own (`docs/repositories.md`, 「What a
   run in a repository is handed」).
 - **A named folder is judged against the caller's own ground** (`docs/account-isolation.md`, 「A hosted entry's
-  path」), before its name is carried to any unit: the folders `GET /acting-account` of the receiver answers for
-  the supervisor whose turn the call is made in, read as 「The turn a request is made in」 says, so a resident
-  supervisor's call is answered from its place's run, which are its account's home, the work folder of each agent of its own, and the kept files,
-  the pictures and the outbox of every room it stands in. The folder is made beneath one of those, the way down
-  held at every step and no step taking a link out, and the slot is handed the place it stands at, since the run
-  reads that road in another process. A folder beyond that ground is refused in the one sentence that says nothing
-  of whether it exists, and a ground no unit can answer is refused as `ground-unknown` rather than reaching the
-  machine. The platform administrator's account, a run carrying the job runner's marker and a record naming no
-  account keep the whole machine and are answered as they always were. An app names no path, so its folder is
-  never judged: this entry derives it from the app's name under the data root and makes it as it always did, as
-  it makes the scratch workspace a call naming neither is set to.
+  path」), before its name is carried to any unit: the folders `GET /acting-account` of the receiver answers for the
+  supervisor whose turn the call is made in, read as 「The turn a request is made in」 says, so a resident
+  supervisor's call is answered from its place's run, which are its account's home, the work folder of each agent
+  of its own, and the kept files, the pictures and the outbox of every room it stands in. The folder is made
+  beneath one of those, the way down held at every step and no step taking a link out, and the slot is handed the
+  place it stands at, since the run reads that road in another process. A folder beyond that ground is refused in
+  the one sentence that says nothing of whether it exists, and a ground no unit can answer is refused as
+  `ground-unknown` rather than reaching the machine. The platform administrator's account, a run carrying the job
+  runner's marker and a record naming no account keep any path here (`docs/account-isolation.md`, 「A hosted entry's
+  path」). An app names no path, so its folder is never judged: this entry derives it from the app's name under the
+  data root and makes it as it always did, as it makes the scratch workspace a call naming neither is set to.
 - **Its words reach the run in English.** Words holding a letter outside the Latin script are asked of the gate
   the record names in `BMO_GATE_URL` and `BMO_GATE_TOKEN_FILE`, into English, bounded at two minutes; what the
   gate answered goes into the run's turn, and the words as written where it answered nothing in time or the
