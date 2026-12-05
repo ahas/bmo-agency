@@ -11,6 +11,7 @@ pub mod front;
 pub mod keys;
 pub mod lines;
 pub mod seat_waits;
+pub mod shapes;
 pub mod streams;
 pub mod supply;
 pub mod table;

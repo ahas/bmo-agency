@@ -979,6 +979,16 @@ never the model's name.
 - **Requests that reach an instance at once** are sent in the order the instance takes them, not the order
   the hook saw them, so a session whose request waits behind another's may be read again once.
 
+## A session's opening
+
+- **An engine reuses a request's start alone:** what it shares, byte for byte, with the request before it. A
+  session whose system prompt or tool list changes between requests is computed again whole, and on a seat whose
+  quota counts newly computed input that whole session is counted again.
+- **The gateway logs such a change.** For every `/v1/messages` request naming a program session, it keeps the
+  session's system prompt and each tool's definition, a cache mark left out, and where the next request of the
+  same session opens otherwise it writes one line: the system prompt's first changed character with a little
+  text on either side, and the tools added, removed, redefined or reordered. It changes nothing in the request.
+
 ## Where a registration is named
 
 - **A road on the registry's provider names one registration,** with the answer ceiling and the thinking a

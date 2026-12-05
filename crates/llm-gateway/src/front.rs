@@ -48,6 +48,7 @@ use crate::costs::{Cost, Records};
 use crate::door::{Door, Seat};
 use crate::lines::{Line, Lines, Pass};
 use crate::seat_waits::SeatWaits;
+use crate::shapes::Shapes;
 use crate::streams::{SESSION_HEADER, Streams};
 use crate::supply::{Payer, Supply};
 use crate::table::Owner;
@@ -108,6 +109,8 @@ pub struct Front {
   streams: Streams,
   /// What each program session's request waits on in its registration's line.
   seat_waits: SeatWaits,
+  /// What each program session's request opens with, so a change of it within the session is logged.
+  shapes: Shapes,
   /// The call keys, the personal supply and the reservations, as the store last read.
   supply: Supply,
   /// Where each request's cost is written down.
@@ -351,6 +354,7 @@ impl Front {
       stall,
       streams: Streams::default(),
       seat_waits: SeatWaits::default(),
+      shapes: Shapes::default(),
       supply,
       records,
       on_status: Box::new(on_status),
@@ -601,6 +605,18 @@ impl Front {
         }
       };
       let model = serde_json::from_slice::<Named>(&bytes).ok().and_then(|named| named.model);
+      // A session whose opening changed is computed again whole by an engine that reuses its prefix; the log says
+      // what changed, so it can be found (docs/own-llm.md, 「A session's opening」).
+      if carding
+        && parts.uri.path() == "/v1/messages"
+        && let Some(session) = session.as_deref().filter(|session| !session.is_empty())
+        && let Some(change) = self.shapes.changed(session, &bytes)
+      {
+        eprintln!(
+          "llm-gateway: session {session} on {}: {change}",
+          model.as_deref().unwrap_or("an unnamed model")
+        );
+      }
       let withheld = match model.as_deref() {
         Some(named) => self.withheld(payer, named).await,
         None if payer != Payer::Platform => Some(model_unread()),

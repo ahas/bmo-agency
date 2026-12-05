@@ -4,5 +4,6 @@
 mod contract;
 mod lines;
 mod seat_waits;
+mod shapes;
 mod streams;
 mod table;
