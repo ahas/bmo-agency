@@ -283,9 +283,9 @@
     and on the job's own; a link an earlier job left goes at the next settling.
   - A checkout that stands in no job tree, a base checkout or one on a work node, keeps its siblings as they
     stand, so a consumer worked in its base checkout still builds on the library's base.
-  - The shared build output is keyed by the consumer's path and Cargo judges freshness by file times, so a
-    library crate built from the base before a loan is built again once a file of it in the lent checkout is
-    newer than that build.
+  - A link moved this way leaves the consumer's path unchanged, so the testbed's Cargo verb, which notices a
+    sibling resolving elsewhere, compiles the library again (bmo-testbed's `docs/deploy.md`, 「The Cargo build
+    directory」).
 - **The job's prompt names them.** The prompt of a job holding loans opens, under its title, with every lent
   repository, its checkout's path and its branch, in the words of `policy/job-prompt.toml`; a review turn
   that took loans again after a pause carries the same list ahead of its words (「Loans across a job's
