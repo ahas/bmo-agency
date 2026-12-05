@@ -664,8 +664,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       since the program's digests look as agency's tokens do.
     - A line named by a digest of its content, a request blob, is never rewritten, since its digest would no
       longer be its content's; its runs are counted apart.
-    - A reading counts alone by default, and prints the runs it would take out of each field by source and
-      nothing of what it found. The policy's `session_rewrite` turns rewriting on, a line at a time, every other
+    - With the policy's `session_rewrite` off, a reading counts alone, and prints the runs it would take out of
+      each field by source and nothing of what it found. On, as it stands, it rewrites a line at a time, every other
       byte and the record's moment kept. A counting reading keeps the moment it read through in its process,
       a rewriting one in the store's settings.
   - **The place's records are read from their end.** Each call is one line appended to the place's

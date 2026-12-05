@@ -188,5 +188,8 @@ fn the_session_shapes_are_the_library_s_fixed_beginning_ones_and_rewriting_start
     );
   }
 
-  assert!(!RECORD_SECRETS.session_rewrite);
+  assert!(
+    RECORD_SECRETS.session_rewrite,
+    "the owner turned rewriting on once the counts were read"
+  );
 }
