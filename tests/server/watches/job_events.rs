@@ -326,8 +326,7 @@ async fn a_question_naming_the_account_that_answers_is_told_in_that_account_s_pr
 
   pass(db, &vars).await.unwrap();
 
-  let held = peers.lock().unwrap();
-  let told = held.instructed();
+  let told = peers.lock().unwrap().instructed();
 
   assert_eq!(told.len(), 2, "{told:?}");
   assert_eq!(
@@ -336,7 +335,6 @@ async fn a_question_naming_the_account_that_answers_is_told_in_that_account_s_pr
     "the private room of the account that answers, not the item's orderer"
   );
   assert_eq!(told[1]["room"], json!(-800), "an account keeping no private room: the item's orderer");
-  drop(held);
 
   // A receiver that cannot say the account's room holds the question for the next pass, never sends it elsewhere.
   settings::set(db, CURSOR_KEY, "22").await.unwrap();
