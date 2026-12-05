@@ -532,7 +532,8 @@ async fn uncommitted(held: &[(String, std::path::PathBuf)]) -> Vec<String> {
         &[("checkout", repository), ("files", &files.join(", "))],
       )),
       Ok(_) => {}
-      Err(why) if checkout.is_dir() => {
+      // A folder no git checkout stands in, such as a host worker's empty folder, holds nothing a commit could take.
+      Err(why) if checkout.is_dir() && under_git(checkout) => {
         eprintln!("{repository}: its files outside a commit were not read: {why}");
         found.push(fill_marks(&JOB_REVIEW.run_on_unreadable, &[("checkout", repository), ("why", &why)]));
       }
@@ -594,6 +595,11 @@ async fn sent_back_open(
 }
 
 /// The files a checkout holds outside any commit, by the path each stands at.
+/// Whether a git checkout stands at the path or above it: a `.git` folder or file in it or in a folder it lies in.
+fn under_git(path: &std::path::Path) -> bool {
+  path.ancestors().any(|at| at.join(".git").exists())
+}
+
 async fn open_files(checkout: &std::path::Path) -> Result<Vec<String>, String> {
   let output = tokio::process::Command::new("git")
     .args(["status", "--porcelain", "-z"])

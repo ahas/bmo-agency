@@ -1957,7 +1957,9 @@ async fn a_pass_over_a_checkout_that_cannot_be_read_sends_the_work_back() {
   let agent = "unreadable-reviewing-agent";
   let unread = home.path().join("worker-u");
 
+  // A checkout whose git cannot be read: its `.git` names a folder that does not stand.
   std::fs::create_dir_all(&unread).unwrap();
+  std::fs::write(unread.join(".git"), "gitdir: /nonexistent/worker-u.git\n").unwrap();
   peers.lock().unwrap().items.insert(109, item(109, "leased", json!({ "roomId": -5 })));
   running(&scratch, "worker-u", 69, 109, &[]).await;
   scratch
@@ -1981,6 +1983,38 @@ async fn a_pass_over_a_checkout_that_cannot_be_read_sends_the_work_back() {
 
   until_state(port, 69, "stopped").await;
   turn_marks::ended(agent, "run-u1");
+}
+
+// A folder no git checkout stands in, such as a host worker's empty folder, holds nothing a commit could take: a pass
+// over it is no pass over files left open.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_over_a_folder_no_git_checkout_stands_in_is_not_sent_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "plain-folder-reviewing-agent";
+  let plain = home.path().join("host-work-w2");
+
+  std::fs::create_dir_all(&plain).unwrap();
+  peers.lock().unwrap().items.insert(110, item(110, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "host-work-w2", 70, 110, &[]).await;
+  scratch
+    .run(
+      r#"UPDATE "repositories" SET "path" = $1 WHERE "name" = 'host-work-w2'"#,
+      vec![plain.to_string_lossy().into_owned().into()],
+    )
+    .await;
+  agency_server::job_review::reported(&ground, 70, "The host work is done.", None, true).await;
+
+  carrying(agent, "run-p1");
+
+  let (status, member) = review(port, agent, 70, "pass", Some("Every promise is kept.")).await;
+
+  assert_eq!(status, 200, "{member}");
+  // Not sent back: a job whose pass met files it could not read stays reviewing with a turn owed.
+  assert_ne!(member["state"], "reviewing", "{member}");
+  turn_marks::ended(agent, "run-p1");
 }
 
 // Agency's own review goes the same road: an answer ending on the done mark over files no commit took sends the
