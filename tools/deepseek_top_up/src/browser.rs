@@ -264,6 +264,66 @@ fn group_runs(group: libc::pid_t) -> bool {
   })
 }
 
+/// The most of what a starting browser and its launch line say that a failed start carries.
+const SAID_KEPT: usize = 2000;
+/// How long the last of a failed start's error stream is read once its group has ended.
+const SAID_READ: Duration = Duration::from_secs(1);
+
+/// What a browser and its launch line said while it started, the last `SAID_KEPT` bytes of it, so a start that
+/// fails says why. Nothing is typed into a page before the browser listens, so it carries no typed value.
+#[derive(Clone, Default)]
+struct Said(std::sync::Arc<std::sync::Mutex<String>>);
+
+impl Said {
+  fn add(&self, line: &str) {
+    let line = line.trim();
+
+    if line.is_empty() {
+      return;
+    }
+
+    let mut kept = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    kept.push_str(line);
+    kept.push('\n');
+
+    if kept.len() > SAID_KEPT {
+      let mut cut = kept.len() - SAID_KEPT;
+
+      while !kept.is_char_boundary(cut) {
+        cut += 1;
+      }
+
+      kept.drain(..cut);
+    }
+  }
+
+  /// A task keeping every line `stream` gives, until it ends.
+  fn keep(&self, stream: Option<std::process::ChildStderr>) -> JoinHandle<()> {
+    let said = self.clone();
+    let stream = stream.and_then(|stream| tokio::process::ChildStderr::from_std(stream).ok());
+
+    tokio::spawn(async move {
+      let Some(stream) = stream else {
+        return;
+      };
+      let mut lines = tokio::io::BufReader::new(stream).split(b'\n');
+
+      while let Ok(Some(line)) = lines.next_segment().await {
+        said.add(&String::from_utf8_lossy(&line));
+      }
+    })
+  }
+
+  /// `why`, followed by what was said, where anything was.
+  fn after(&self, why: String) -> String {
+    let kept = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let kept = kept.trim();
+
+    if kept.is_empty() { why } else { format!("{why}; it said: {kept}") }
+  }
+}
+
 /// One browser on the owner's profile, its virtual screen and the one tab a call drives. The profile is held, and
 /// its session given back, by `_held`, which is let go only once the browser has ended.
 pub struct Browser {
@@ -298,17 +358,23 @@ impl Browser {
       .stdin(Stdio::null())
       // `xvfb-run` hands the browser's error stream on as its own output, which carries the announced endpoint.
       .stdout(Stdio::piped())
-      .stderr(Stdio::null())
+      // What the launch line itself says, `env`, the scope or `xvfb-run` refusing, is kept for a start that fails.
+      .stderr(Stdio::piped())
       .process_group(0)
       .spawn()
       .map_err(|why| Unopened::Start(format!("{} could not run: {why}", line[0])))?;
 
+    let said = Said::default();
+    let errors = said.keep(screen.stderr.take());
     let output = screen.stdout.take();
-    let (endpoint, output) = match Self::announced(output, &mut screen, place.start).await {
+    let (endpoint, output) = match Self::announced(output, &mut screen, place.start, &said).await {
       Ok(announced) => announced,
       Err(why) => {
         end_group(&mut screen);
-        return Err(Unopened::Start(why));
+        // The group has ended, so its error stream closes and the last of it is read; a bound keeps a stream some
+        // stray holder keeps open from holding the call.
+        let _ = tokio::time::timeout(SAID_READ, errors).await;
+        return Err(Unopened::Start(said.after(why)));
       }
     };
 
@@ -365,11 +431,12 @@ impl Browser {
 
   /// The endpoint the browser announces on its output once it listens, within the start wait, and the task that
   /// reads the rest of its output away so the browser never stands on a full pipe. Only the browser's own word
-  /// names its endpoint, on the port it chose.
+  /// names its endpoint, on the port it chose; what it said before it is kept in `said`.
   async fn announced(
     output: Option<ChildStdout>,
     screen: &mut Child,
     start: Duration,
+    said: &Said,
   ) -> Result<(String, JoinHandle<()>), String> {
     let output = output.ok_or_else(|| "its output could not be read".to_owned())?;
     let output = tokio::process::ChildStdout::from_std(output)
@@ -378,9 +445,13 @@ impl Browser {
 
     let announced = tokio::time::timeout(start, async {
       while let Ok(Some(line)) = lines.next_segment().await {
-        if let Some(endpoint) = String::from_utf8_lossy(&line).trim().strip_prefix(ANNOUNCED) {
+        let line = String::from_utf8_lossy(&line);
+
+        if let Some(endpoint) = line.trim().strip_prefix(ANNOUNCED) {
           return Some(endpoint.to_owned());
         }
+
+        said.add(&line);
       }
 
       None
