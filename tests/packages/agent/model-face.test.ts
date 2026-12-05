@@ -32,7 +32,7 @@ describe("a model by the name a person reads it under", () => {
   // Nothing is hidden behind a guess: an identifier the rule cannot read stands as it came.
   test("is the identifier itself where the rule cannot read it", () => {
     expect(modelFace("gpt-5.6-sol")).toBe("gpt-5.6-sol");
-    expect(modelFace("qwen3.8-27b")).toBe("qwen3.8-27b");
+    expect(modelFace("example-27b")).toBe("example-27b");
     expect(modelFace("google/gemma-4-31b-it:free")).toBe("google/gemma-4-31b-it:free");
     expect(modelFace("opus")).toBe("opus");
     expect(modelFace("claude-3-5-sonnet-20241022")).toBe("claude-3-5-sonnet-20241022");

@@ -154,7 +154,7 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
     provider: Some("registered".to_owned()),
     owner_account: account,
     owner_unit: unit,
-    ..advised(name, "bong-q38fn", "none")
+    ..advised(name, "example-q38fn", "none")
   };
   let deployment = |administrator: Option<i64>| Launcher {
     account: None,
@@ -165,12 +165,12 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
   let platform = filed("platform", None, None);
   let units = filed("units", None, Some(4));
 
-  assert!(owners.candidate_for("coder", "bong-q38fn", &deployment(Some(1))));
-  assert!(owners.candidate_for("coder", "registered/bong-q38fn", &deployment(Some(1))));
-  assert!(platform.candidate_for("coder", "bong-q38fn", &deployment(Some(1))));
-  assert!(!units.candidate_for("coder", "bong-q38fn", &deployment(Some(1))));
+  assert!(owners.candidate_for("coder", "example-q38fn", &deployment(Some(1))));
+  assert!(owners.candidate_for("coder", "registered/example-q38fn", &deployment(Some(1))));
+  assert!(platform.candidate_for("coder", "example-q38fn", &deployment(Some(1))));
+  assert!(!units.candidate_for("coder", "example-q38fn", &deployment(Some(1))));
   assert_eq!(
-    owners.untaken_for("coder", "bong-q38fn", &deployment(None)).as_deref(),
+    owners.untaken_for("coder", "example-q38fn", &deployment(None)).as_deref(),
     Some("filed under account 1, which the deployment's own launch, of no account, may not take")
   );
 
@@ -181,9 +181,9 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
     run_place: None,
   };
 
-  assert!(!owners.candidate_for("coder", "bong-q38fn", &persons));
+  assert!(!owners.candidate_for("coder", "example-q38fn", &persons));
   assert_eq!(
-    platform.untaken_for("coder", "bong-q38fn", &persons).as_deref(),
+    platform.untaken_for("coder", "example-q38fn", &persons).as_deref(),
     Some("the deployment's own seat, which a launch of account 60 may not take")
   );
 
@@ -193,11 +193,11 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
   };
 
   assert_eq!(
-    off.untaken_for("coder", "bong-q38fn", &deployment(Some(1))).as_deref(),
+    off.untaken_for("coder", "example-q38fn", &deployment(Some(1))).as_deref(),
     Some("switched off")
   );
   assert_eq!(platform.untaken_for("coder", "claude-opus-5", &persons), None);
-  assert_eq!(platform.untaken_for("worker", "bong-q38fn", &persons), None);
+  assert_eq!(platform.untaken_for("worker", "example-q38fn", &persons), None);
 }
 
 // Every seat is a person's, the platform's the administrator's: his own launch takes his seats as the deployment's
@@ -211,7 +211,7 @@ fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration()
     role: "coder".to_owned(),
     provider: Some("registered".to_owned()),
     owner_account: Some(1),
-    ..advised("o55-01", "bong-q38fn", "none")
+    ..advised("o55-01", "example-q38fn", "none")
   };
   let declaration = agency_server::role_agents::RoleAgent {
     name: "platform-coder".to_owned(),
@@ -232,13 +232,13 @@ fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration()
     run_place: None,
   };
 
-  assert!(seat.candidate_for("coder", "bong-q38fn", &administrators));
-  assert!(seat.candidate_for("coder", "bong-q38fn", &deployment));
+  assert!(seat.candidate_for("coder", "example-q38fn", &administrators));
+  assert!(seat.candidate_for("coder", "example-q38fn", &deployment));
 
   for launcher in [&administrators, &deployment] {
-    assert!(!declaration.candidate_for("coder", "bong-q38fn", launcher));
+    assert!(!declaration.candidate_for("coder", "example-q38fn", launcher));
     assert_eq!(
-      declaration.untaken_for("coder", "bong-q38fn", launcher).as_deref(),
+      declaration.untaken_for("coder", "example-q38fn", launcher).as_deref(),
       Some("a declaration the agents people are given are made from, which takes no run")
     );
   }
@@ -258,7 +258,7 @@ fn a_seat_takes_a_run_naming_no_agent_only_from_its_own_place() {
     owner_account: Some(60),
     place: place.map(str::to_owned),
     rest: false,
-    ..advised(name, "bong-q38fn", "none")
+    ..advised(name, "example-q38fn", "none")
   };
   let global = Launcher {
     account: Some(60),
@@ -271,31 +271,31 @@ fn a_seat_takes_a_run_naming_no_agent_only_from_its_own_place() {
   let there = seat("project-coder", Some("project-7"));
 
   assert!(
-    here.candidate_for("coder", "bong-q38fn", &global),
+    here.candidate_for("coder", "example-q38fn", &global),
     "a seat of the place is a candidate for its run"
   );
   assert!(
-    there.candidate_for("coder", "bong-q38fn", &project),
+    there.candidate_for("coder", "example-q38fn", &project),
     "and a project's seat for its project's run"
   );
   assert!(
-    !there.candidate_for("coder", "bong-q38fn", &global),
+    !there.candidate_for("coder", "example-q38fn", &global),
     "a project's seat answers no global run"
   );
   assert!(
-    !here.candidate_for("coder", "bong-q38fn", &project),
+    !here.candidate_for("coder", "example-q38fn", &project),
     "nor a global seat a project's run"
   );
   assert!(
-    !nowhere.candidate_for("coder", "bong-q38fn", &global),
+    !nowhere.candidate_for("coder", "example-q38fn", &global),
     "a seat of no place answers none"
   );
   assert_eq!(
-    nowhere.untaken_for("coder", "bong-q38fn", &global).as_deref(),
+    nowhere.untaken_for("coder", "example-q38fn", &global).as_deref(),
     Some("of no place, so it takes only the runs that name it")
   );
   assert_eq!(
-    there.untaken_for("coder", "bong-q38fn", &global).as_deref(),
+    there.untaken_for("coder", "example-q38fn", &global).as_deref(),
     Some("of the place project-7, which takes no run of todo")
   );
   assert!(global.seat(nowhere).is_ok(), "a run that names its seat takes one of no place");
@@ -307,7 +307,7 @@ fn a_seat_takes_a_run_naming_no_agent_only_from_its_own_place() {
   };
 
   assert!(
-    resting.candidate_for("coder", "bong-q38fn", &global),
+    resting.candidate_for("coder", "example-q38fn", &global),
     "a resting seat is still a candidate"
   );
   assert!(global.seat(resting).is_ok(), "and still seated by a run that names it");

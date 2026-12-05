@@ -1344,20 +1344,20 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   scratch
     .run(
       r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "owner_account")
-         VALUES ('worker-09', 'worker', 'registered', 'bong-q38fn', 7)"#,
+         VALUES ('worker-09', 'worker', 'registered', 'example-q38fn', 7)"#,
       vec![],
     )
     .await;
   crate::support::rows::settled(db).await;
 
   let fifth = assigned_in(port, token, home.path(), db, 75).await;
-  let (status, refused) = run_job(port, token, fifth, 75, on_model("bong-q38fn")).await;
+  let (status, refused) = run_job(port, token, fifth, 75, on_model("example-q38fn")).await;
   let why = refused["error"].as_str().unwrap_or_default();
 
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-candidate")), "{refused}");
   assert!(
     why.contains(
-      "- worker-09: registered/bong-q38fn, filed under account 7, which the deployment's own launch"
+      "- worker-09: registered/example-q38fn, filed under account 7, which the deployment's own launch"
     ) && !why.contains("no agent of that role that is switched on runs that model"),
     "{why}"
   );
@@ -1378,7 +1378,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
     )
     .await;
 
-  let (status, launched) = run_job(port, token, fifth, 75, on_model("bong-q38fn")).await;
+  let (status, launched) = run_job(port, token, fifth, 75, on_model("example-q38fn")).await;
 
   assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-09")), "{launched}");
 

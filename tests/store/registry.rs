@@ -12,7 +12,7 @@ const ROWS: [&str; 7] = [
   "INSERT INTO registered_models VALUES ('local-model', 'Local model', 'qwen', 65536, 8192, 0, 1, 100, 0)",
   "INSERT INTO registered_model_addresses VALUES ('local-0-1', 'bravo', 2, 'http://127.0.0.1:18023/v1/chat/completions', NULL, 0, NULL)",
   "INSERT INTO registered_model_addresses (registration, node, position, url, key_file, key_owned, placed_at, role_files) VALUES ('local-0-1', 'alpha', 1, 'http://127.0.0.1:18021/v1/chat/completions', 'alpha-llm.token', 0, 1700000000, 1)",
-  "INSERT INTO registered_model_addresses VALUES ('local-model', 'd-vex', 1, 'https://llm.example.com/v1/chat/completions', 'registered/local-model-d-vex.key', 1, NULL)",
+  "INSERT INTO registered_model_addresses VALUES ('local-model', 'example-node', 1, 'https://llm.example.com/v1/chat/completions', 'registered/local-model-example-node.key', 1, NULL)",
   "UPDATE registered_models SET most_runs = 2 WHERE name = 'local-0-1'",
   "UPDATE registered_model_addresses SET provider = 'lab', node = 'lab-bravo', protocol = 'anthropic', most_runs = 1, url = 'http://127.0.0.1:18023/v1/messages' WHERE node = 'bravo'",
 ];
@@ -34,9 +34,9 @@ fn expected() -> Vec<Registration> {
       owner_unit: None,
       most_runs: None,
       addresses: vec![RegisteredAddress {
-        node: "d-vex".into(),
+        node: "example-node".into(),
         url: "https://llm.example.com/v1/chat/completions".into(),
-        key_file: Some("registered/local-model-d-vex.key".into()),
+        key_file: Some("registered/local-model-example-node.key".into()),
         key_owned: true,
         placed_at: None,
         role_files: false,

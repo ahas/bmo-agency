@@ -845,14 +845,14 @@ async fn a_registration_takes_the_reads_of_the_engine_its_row_names() {
     .run(
       r#"INSERT INTO "registered_models"
            ("name", "label", "model", "context_tokens", "answer_tokens", "thinking", "walked", "added_at")
-         VALUES ('bong-q38fn', 'bong', 'qwen3.8-flash-next', 524288, 16000, 1, 1, 0)"#,
+         VALUES ('example-q38fn', 'Example', 'qwen3.8-flash-example', 524288, 16000, 1, 1, 0)"#,
       vec![],
     )
     .await;
 
   let ground = ground(&scratch, &machine, None);
 
-  assert_eq!(agency_server::road::reads(&ground, "registered", "bong-q38fn").await, [Media::Image]);
+  assert_eq!(agency_server::road::reads(&ground, "registered", "example-q38fn").await, [Media::Image]);
   assert!(agency_server::road::reads(&ground, "registered", "hy-mt2-7b").await.is_empty());
   assert!(agency_server::road::reads(&ground, "deepseek", "deepseek-chat").await.is_empty());
   assert!(agency_server::road::reads(&ground, "nobody", "anything").await.is_empty());

@@ -204,7 +204,7 @@ const PAIR: &str = "
 // A registration served by one address.
 const SINGLE: &str = "
   INSERT INTO registered_models VALUES ('single', 'Single', 'single-model', 65536, 8192, 0, 0, 2, 0);
-  INSERT INTO registered_model_addresses VALUES ('single', 'd-vex', 1, 'https://llm.example.com/v1/chat/completions', NULL, 0, NULL);
+  INSERT INTO registered_model_addresses VALUES ('single', 'example-node', 1, 'https://llm.example.com/v1/chat/completions', NULL, 0, NULL);
 ";
 
 fn private(path: &Path, text: &str, mode: u32) {

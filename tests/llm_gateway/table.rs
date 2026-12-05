@@ -64,9 +64,9 @@ fn single() -> Registration {
   registration(
     "single",
     vec![address(
-      "d-vex",
+      "example-node",
       "https://llm.example.com/v1/chat/completions",
-      Some("registered/single-d-vex.key"),
+      Some("registered/single-example-node.key"),
     )],
   )
 }
@@ -167,8 +167,8 @@ fn each_address_is_asked_for_the_model_with_no_wait_and_thinking_off_and_keys_na
     BTreeMap::from([
       ("BMO_KEY_ALPHA_LLM_TOKEN".to_owned(), "alpha-llm.token".to_owned()),
       (
-        "BMO_KEY_REGISTERED_SINGLE_D_VEX_KEY".to_owned(),
-        "registered/single-d-vex.key".to_owned()
+        "BMO_KEY_REGISTERED_SINGLE_EXAMPLE_NODE_KEY".to_owned(),
+        "registered/single-example-node.key".to_owned()
       ),
     ])
   );
@@ -194,7 +194,7 @@ fn the_table_is_written_in_its_fixed_form_byte_for_byte() {
 #[test]
 fn a_key_given_again_is_a_new_table_and_the_same_table_otherwise() {
   let table = table();
-  let mut keys = HashMap::from([("alpha-llm.token", "first"), ("registered/single-d-vex.key", "k")]);
+  let mut keys = HashMap::from([("alpha-llm.token", "first"), ("registered/single-example-node.key", "k")]);
   let digest = |keys: &HashMap<&str, &str>, table: &Table| {
     table_digest(table, |file| keys.get(file).map(|key| (*key).to_owned()), &[])
   };
@@ -570,7 +570,7 @@ fn rows_filed_under_a_unit_stand_owned_by_the_unit_under_every_name_they_are_ser
       ("nodes@alpha".to_owned(), Owner::Organisation(4)),
       ("nodes@bravo".to_owned(), Owner::Organisation(4)),
       ("single".to_owned(), Owner::Owned(7)),
-      ("single@d-vex".to_owned(), Owner::Owned(7)),
+      ("single@example-node".to_owned(), Owner::Owned(7)),
       ("team-flash".to_owned(), Owner::Organisation(4)),
     ]),
     "one row has one owner: the account it is owned by, or the unit it is filed under, on every name it is served by"

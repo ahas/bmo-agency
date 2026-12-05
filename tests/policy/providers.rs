@@ -45,7 +45,7 @@ fn the_declared_media_rules_read_the_models_the_road_carries() {
   assert!(deepseek::DEEPSEEK.declared.media_of("deepseek-chat").is_empty());
   // The registered road judges the engine a registration's row names; the file itself holds no rule by
   // a registration's own alias.
-  assert_eq!(registered::REGISTERED.declared.media_of("qwen3.8-flash-next-iq3_s"), [Media::Image]);
+  assert_eq!(registered::REGISTERED.declared.media_of("qwen3.8-flash-example"), [Media::Image]);
   assert_eq!(registered::REGISTERED.declared.media_of("claude-opus-4.5"), [Media::Image, Media::Pdf]);
   assert!(registered::REGISTERED.declared.media_of("HY-MT2-7B-Q6_K").is_empty());
 }
@@ -59,13 +59,13 @@ fn the_longest_model_start_wins_and_an_unnamed_model_reads_nothing() {
     "owners_engine": false,
     "effort": { "words": ["low"], "none_held": true, "launch": "either" },
     "reads": [
-      { "model": "qwen", "media": ["image"] },
-      { "model": "qwen3.8-flash", "media": ["image", "video"] }
+      { "model": "example", "media": ["image"] },
+      { "model": "example-flash", "media": ["image", "video"] }
     ]
   }))
   .expect("a declaration with media rules reads");
 
-  assert_eq!(declared.media_of("qwen3.8-flash-next"), [Media::Image, Media::Video]);
-  assert_eq!(declared.media_of("qwen-3"), [Media::Image]);
+  assert_eq!(declared.media_of("example-flash-next"), [Media::Image, Media::Video]);
+  assert_eq!(declared.media_of("example-3"), [Media::Image]);
   assert!(declared.media_of("other").is_empty());
 }

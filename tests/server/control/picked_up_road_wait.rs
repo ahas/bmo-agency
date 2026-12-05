@@ -61,10 +61,10 @@ fn ground_on(scratch: &Scratch, home: &Path, gateway: &str) -> Ground {
   Ground::new(&service, &machine, None)
 }
 
-fn bong() -> Road {
+fn registered_road() -> Road {
   Road {
     provider: "registered".to_owned(),
-    model: "bong-q4".to_owned(),
+    model: "example-q4".to_owned(),
     account: None,
   }
 }
@@ -72,7 +72,7 @@ fn bong() -> Road {
 // A running job 41 on the registered road whose picked-up turn is run 100, carrying `CARRIED`.
 async fn running_job(scratch: &Scratch) {
   let began = now_ms();
-  let roads = r#"[{"provider":"registered","model":"bong-q4","account":null}]"#;
+  let roads = r#"[{"provider":"registered","model":"example-q4","account":null}]"#;
 
   scratch
     .run(
@@ -137,11 +137,14 @@ async fn picked_up_turn_ending_on(reason: &str) {
   assert_eq!(outcome, None);
   assert!(closed, "the turn's run is closed in the ledger");
   assert!(words.ends_with(CARRIED), "the next turn carries the words the turn carried: {words}");
-  assert!(words.contains(&bong().words()), "the next turn names the road that stopped: {words}");
+  assert!(
+    words.contains(&registered_road().words()),
+    "the next turn names the road that stopped: {words}"
+  );
   let why = road::stopped_answering(&TurnEnd::failed("job-41", reason, None), JOB_WORK_KEY).unwrap();
 
-  assert_eq!(words, continued(&bong(), &why, CARRIED));
-  assert!(road::block_until(&ground, &bong()).await.is_some(), "the road stays blocked");
+  assert_eq!(words, continued(&registered_road(), &why, CARRIED));
+  assert!(road::block_until(&ground, &registered_road()).await.is_some(), "the road stays blocked");
 }
 
 #[tokio::test]
@@ -209,7 +212,7 @@ async fn a_gateway_road_is_down_while_the_gateway_cannot_serve() {
   ] {
     let ground = ground_on(&scratch, home.path(), &gateway);
 
-    assert_eq!(road::gateway_down(&ground, &bong()).await, down, "the gateway at {gateway}");
+    assert_eq!(road::gateway_down(&ground, &registered_road()).await, down, "the gateway at {gateway}");
     assert!(
       !road::gateway_down(&ground, &off_gateway).await,
       "a road off the gateway is never down by it"

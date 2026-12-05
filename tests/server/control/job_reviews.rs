@@ -670,9 +670,9 @@ async fn the_close_reads_a_seat_s_two_jobs_apart_and_each_job_s_loans_as_its_own
   };
 
   for row in [
-    assign(3003, 4531, "bongq-01", "agency-a", "running"), // job 908544's own checkout
-    assign(3004, 4531, "job:908544", "job-a", "held"),     // job 908544's one lent checkout
-    assign(3007, 4537, "bongq-01", "mail-b", "running"),   // job 908546's own checkout
+    assign(3003, 4531, "example-01", "agency-a", "running"), // job 908544's own checkout
+    assign(3004, 4531, "job:908544", "job-a", "held"),       // job 908544's one lent checkout
+    assign(3007, 4537, "example-01", "mail-b", "running"),   // job 908546's own checkout
   ] {
     scratch
       .run(
