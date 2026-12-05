@@ -1594,9 +1594,13 @@ async fn wait_come(
     Wait::ItemDeploy(id) => {
       let Some(item) = named.item(*id).await? else { return Ok(true) };
 
-      // Dropped, it can never go live: the wait ends the same way. Merged and still waiting for its batch
-      // deployment, it has not gone live yet. Any other state, it has not come to its close at all.
-      Ok(item["state"] == "dropped" || (item["state"] == "merged" && !awaiting_deploy(&item)))
+      // Done, its close went live (or it had nothing to put live). Dropped, it can never go live: the wait ends
+      // the same way. Merged and still waiting for its batch deployment, it has not gone live yet, and an open
+      // item whose close waits for the batch has not either. Any other state, it has not come to its close at all.
+      Ok(
+        matches!(item["state"].as_str(), Some("done") | Some("dropped"))
+          || (item["state"] == "merged" && !awaiting_deploy(&item)),
+      )
     }
   }
 }

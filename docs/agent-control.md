@@ -3894,7 +3894,7 @@ them run a browser, and whose a place is.
   The answer's moment, every later look that lets waits go, and the answer of where an item stands, which tells
   each part of the label as that item's own wait has come (`docs/api.md`, 「item states」), all read this one rule,
   asked-seat rule included, so a kept wait is never let go by one road and held by the other and no screen works
-  the rule out again. An item's going live is its commit no longer waiting for its repository's batch deployment.
+  the rule out again. An item's going live is its standing `done` or `dropped`, or its standing `merged` with its commit no longer waiting for its repository's batch deployment; an item open again with its close still waiting for the batch has not gone live.
   Until every part has come no seat asks about the item, so one answer spares
   the same question from every seat; the moment they have come the agency takes both labels off and the item is
   asked about again in its place in the order. A `waiting-why` written by hand with no `waiting-for` is read as a

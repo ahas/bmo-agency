@@ -2530,6 +2530,10 @@ async fn a_wait_ends_by_itself_when_what_it_named_has_come() {
   );
   peers.set(62, json!({ "id": 62, "state": "merged" }));
   peers.set(63, json!({ "id": 63, "state": "open" }));
+  peers.set(
+    67,
+    json!({ "id": 67, "state": "open", "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": null }] }),
+  );
   peers.set(65, json!({ "id": 65, "state": "open" }));
   peers.set(66, json!({ "id": 66, "state": "open" }));
 
@@ -2543,6 +2547,8 @@ async fn a_wait_ends_by_itself_when_what_it_named_has_come() {
     (100, "#60", true, "the item it named came to its end"),
     (101, "#61:deploy", false, "merged, still waiting for its batch deployment"),
     (102, "#62:deploy", true, "merged and live"),
+    (114, "#60:deploy", true, "done, its close live"),
+    (115, "#67:deploy", false, "open again with its close still waiting for the batch"),
     (103, "#63", false, "the item it named still stands open"),
     (104, "#64", true, "the item it named is nowhere, so it can never come"),
     (105, "@stopped-a", true, "the seat it named is switched off"),
