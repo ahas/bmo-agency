@@ -11,6 +11,8 @@ use std::collections::{HashMap, VecDeque};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
 
 use crate::support::grounds::{OrderEntry, deepseek_balance, set_provider_order, signed_in};
 use agency_server::Service;
@@ -382,7 +384,14 @@ async fn standing_naming(
     })
     .collect();
 
-  let ground = ground_naming(scratch.db().clone(), home, peers);
+  // A road through agency's gateway is looked at there before a job goes out on it again; the gateway is a
+  // stand-in that answers, never the machine's own.
+  let gateway = gateway_answering(Arc::new(AtomicU16::new(200)), Arc::default()).await;
+  let mut peers = peers.clone();
+
+  peers.insert("BMO_LLM_GATEWAY_URL".to_owned(), gateway);
+
+  let ground = ground_naming(scratch.db().clone(), home, &peers);
 
   store::seed::settle(scratch.db(), &deployment(&ground.machine())).await.unwrap();
   signed_in(&machine_config_dir(&ground.machine()));
@@ -400,6 +409,24 @@ async fn standing_naming(
     .await;
 
   ground
+}
+
+// A stand-in for agency's model gateway whose model list answers the status `status` holds at each look, the
+// looks counted in `looks`.
+async fn gateway_answering(status: Arc<AtomicU16>, looks: Arc<AtomicUsize>) -> String {
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let app = axum::Router::new().route(
+    "/v1/models",
+    axum::routing::get(move || async move {
+      looks.fetch_add(1, Ordering::SeqCst);
+
+      axum::http::StatusCode::from_u16(status.load(Ordering::SeqCst)).unwrap()
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  base
 }
 
 fn job() -> Carried<'static> {
@@ -907,6 +934,82 @@ async fn a_job_whose_registered_road_answers_503_holds_and_goes_out_again_on_it(
     carrier.turns[1].2
   );
   assert!(carrier.turns[1].2.ends_with(carried_job.prompt));
+  assert_eq!(job_column(&scratch, "held_for").await, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_whose_registered_road_s_block_opens_while_the_gateway_cannot_serve_holds_until_it_answers() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (peers, vars) = crate::support::peers::stand().await;
+  let status = Arc::new(AtomicU16::new(200));
+  let looks = Arc::new(AtomicUsize::new(0));
+  let gateway = gateway_answering(status.clone(), looks.clone()).await;
+  let ground = standing_naming(&scratch, home.path(), &vars)
+    .await
+    .with_var("BMO_LLM_GATEWAY_URL", Some(&gateway))
+    .with_road_wait(Duration::from_millis(20));
+  let no_table = "API Error: 503 the gateway has no table to serve yet";
+
+  peers
+    .lock()
+    .unwrap()
+    .items
+    .insert(70, crate::support::peers::item(70, "leased", json!({ "scope": "-400" })));
+  peers.lock().unwrap().leases.insert(1);
+  registered(&scratch, &home.path().join("data"), "a-registration").await;
+  item_names(&scratch, "registered", "a-registration").await;
+
+  let mut carrier = Ends {
+    ends: VecDeque::from([TurnEnd::failed("job-7", no_table, None), TurnEnd::answered("job-7", "Done.")]),
+    turns: vec![],
+  };
+  let carried_job = job();
+
+  let (carried, ()) = tokio::join!(carry_job(&ground, &carried_job, &mut carrier), async {
+    let bounded = tokio::time::timeout(Duration::from_secs(30), async {
+      while job_column(&scratch, "held_for").await.is_none() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+      }
+
+      // The gateway restarts with no table yet as the road's own block opens: the job stays held.
+      status.store(503, Ordering::SeqCst);
+
+      let before = looks.load(Ordering::SeqCst);
+
+      for block in kept_blocks(scratch.db()).await.unwrap() {
+        clear_block_by_id(scratch.db(), block.id).await.unwrap();
+      }
+
+      while looks.load(Ordering::SeqCst) < before + 3 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+      }
+
+      assert!(
+        job_column(&scratch, "held_for").await.is_some(),
+        "the job holds while the gateway cannot serve its road"
+      );
+
+      // The gateway answers again: the next look lets the job go out.
+      status.store(200, Ordering::SeqCst);
+    });
+
+    bounded.await.expect("the job held and the gateway was looked at within the bound");
+  });
+
+  let (_, outcome, report, _) = carried.unwrap().expect("an end");
+
+  assert_eq!(outcome, None, "the job went on and answered: {:?}", carrier.turns);
+  assert_eq!(report.as_deref(), Some("Done."));
+  assert_eq!(
+    carrier
+      .turns
+      .iter()
+      .map(|(road, _, _)| (road.provider.as_str(), road.model.as_str()))
+      .collect::<Vec<_>>(),
+    vec![("registered", "a-registration"), ("registered", "a-registration")],
+    "the same road twice: the job waited for the gateway and never moved"
+  );
   assert_eq!(job_column(&scratch, "held_for").await, None);
 }
 

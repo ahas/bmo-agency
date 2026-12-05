@@ -2244,7 +2244,7 @@ async fn wait_for_road(
   }
   noted_line(ground, job.id, &sentence).await;
 
-  let every = std::time::Duration::from_secs(policy::roads::ROADS.job.wait_seconds);
+  let every = ground.road_wait();
 
   loop {
     if let Ok(None) = tokio::time::timeout(every, moved.next()).await {

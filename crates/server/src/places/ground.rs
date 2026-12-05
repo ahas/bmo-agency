@@ -294,6 +294,8 @@ pub struct Ground {
   /// ended on its road unable to serve goes on through it (docs/sessions.md, 「A restart hands the session
   /// over」).
   pub sessions: crate::herdr_backend::SessionsStand,
+  /// How often a job waiting for a road asks again where nothing wakes it, in place of the policy's.
+  road_wait: Option<std::time::Duration>,
   /// The repository removals' tokens their first calls answered (docs/repositories.md, 「Removing a
   /// repository」).
   removals: Arc<crate::control::Removals>,
@@ -354,6 +356,7 @@ impl Ground {
       turn_keys: Arc::default(),
       drain: crate::drain::Drain::default(),
       sessions: crate::herdr_backend::SessionsStand::default(),
+      road_wait: None,
       removals: Arc::default(),
       vars: machine.vars().map(|(name, value)| (name.to_owned(), value.to_owned())).collect(),
       env: machine
@@ -401,6 +404,20 @@ impl Ground {
     };
 
     self
+  }
+
+  /// The ground with a job waiting for a road asking again every `every` where nothing wakes it, in place of
+  /// the policy's span.
+  pub fn with_road_wait(mut self, every: std::time::Duration) -> Self {
+    self.road_wait = Some(every);
+    self
+  }
+
+  /// How often a job waiting for a road asks again where nothing wakes it.
+  pub fn road_wait(&self) -> std::time::Duration {
+    self
+      .road_wait
+      .unwrap_or_else(|| std::time::Duration::from_secs(policy::roads::ROADS.job.wait_seconds))
   }
 
   /// The tree the heads, the lines and the verbs run from, the first of these that holds code: the one
