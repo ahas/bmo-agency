@@ -135,12 +135,19 @@ async fn give_back_loans(db: &DatabaseConnection, now: i64) -> Result<(), Refusa
     }
 
     // The lent checkout's tree, and the job's own, link to the base checkouts again (docs/worker-slots.md, 「A
-    // checkout lent to a job」).
+    // checkout lent to a job」); the job's own is left to a later job at work in it, which linked it to its own.
     let holder: String = loan.try_get("", "holder_name")?;
     let own = match holder.strip_prefix(JOB_HOLDER).and_then(|job| job.parse::<i64>().ok()) {
-      Some(job) => one(db, r#"SELECT "worker_name" FROM "jobs" WHERE "id" = $1"#, vec![job.into()])
-        .await?
-        .and_then(|row| row.try_get::<String>("", "worker_name").ok()),
+      Some(job) => one(
+        db,
+        r#"SELECT j."worker_name" FROM "jobs" j WHERE j."id" = $1
+             AND NOT EXISTS (SELECT 1 FROM "jobs" o
+                   WHERE o."worker_name" = j."worker_name" AND o."id" <> j."id"
+                     AND (o."state" IN ('starting', 'running') OR (o."state" = 'reviewing' AND NOT o."review_parked")))"#,
+        vec![job.into()],
+      )
+      .await?
+      .and_then(|row| row.try_get::<String>("", "worker_name").ok()),
       None => None,
     };
 
