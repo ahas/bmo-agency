@@ -1723,6 +1723,61 @@ fn a_notice_taken_up_after_the_turn_ended_keeps_the_round_open_till_its_own_turn
   );
 }
 
+/// a subagent's background command finishes while the program rests: its notice goes on the main queue and off it
+/// again with no line of its own in the main conversation, so it opens no turn, and the round that ended on its
+/// last turn's end is over rather than left owing a turn that never comes
+#[test]
+fn a_notice_removed_at_rest_with_no_line_of_its_own_opens_no_turn() {
+  let resting = vec![
+    words("the round"),
+    response("a", "Resting on the review."),
+    end(),
+    queued("enqueue", OTHER),
+    queued("remove", OTHER),
+    queued("enqueue", NOTICE),
+    queued("dequeue", ""),
+    words(NOTICE),
+    response("b", "The review is in; here is the report."),
+    end(),
+  ];
+
+  assert_eq!(
+    turns_owed(&resting, Notices::Joined),
+    Owed {
+      queued: 0,
+      owed: 2,
+      queued_notices: 0,
+      take_off_turns: 1
+    },
+    "only the notice that went into the conversation opened a turn"
+  );
+  assert!(!turn_coming(&resting, Notices::Joined));
+  assert!(at_round_end(&resting, Notices::Joined));
+
+  let round = read_round(&resting, Notices::Joined);
+
+  assert_eq!(round.state, RoundState::Ended);
+  assert!(round.text.ends_with("here is the report."), "{}", round.text);
+
+  // A notice line of another task since the end does not stand for the one removed.
+  let other_line = vec![
+    words("the round"),
+    response("a", "Resting."),
+    end(),
+    queued("enqueue", NOTICE),
+    words(NOTICE),
+    queued("remove", NOTICE),
+    response("b", "Done."),
+    end(),
+    queued("enqueue", OTHER),
+    queued("remove", OTHER),
+  ];
+
+  assert_eq!(turns_owed(&other_line, Notices::Joined).owed, 2);
+  assert!(!turn_coming(&other_line, Notices::Joined));
+  assert_eq!(read_round(&other_line, Notices::Joined).state, RoundState::Ended);
+}
+
 /// the check ends while the turn still works: its notice goes off the queue inside that turn, which answers it
 /// and opens no turn of its own, so the round ends on that turn's own end line
 #[test]

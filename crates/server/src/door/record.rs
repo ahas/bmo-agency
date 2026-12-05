@@ -1511,13 +1511,21 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
   // Right after an end line, until the next words handed over: whether the turn that follows was
   // already counted by what was taken off the queue before the end.
   let mut after_end: Option<bool> = None;
+  // The notices whose own line went into the main conversation since the last end line, by the task each
+  // names: a notice gone off the queue at rest opens a turn only where its line stands among them.
+  let mut notice_lines: Vec<Entry> = Vec::new();
 
   for record in records {
     if is_turn_end(record) {
       after_end = Some(opened);
       opened = false;
       begun = false;
+      notice_lines.clear();
       continue;
+    }
+
+    if let Some(line) = notice_line(record) {
+      notice_lines.push(line);
     }
 
     // The record's mark that the turn a taking off opened has begun. It is written down here, before the
@@ -1562,11 +1570,15 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
         // woke: its own line went in ahead of this one, and the round owes and waits for that turn as it owes one
         // a taking off opened. Read with notices apart a notice opens no turn of the round; a notice gone off
         // while the round's own turn still works is answered inside it and opens none, which is what `opened`
-        // holds here. The notice's line stands before this one, so the turn it opened has begun.
+        // holds here. The notice's line stands before this one, so the turn it opened has begun. A removal at
+        // rest whose notice wrote no line of its own since the last end opened nothing: a subagent's background
+        // work goes off the main queue that way, and counting it would leave the round owing a turn that never
+        // comes, its job ended for silence after its last turn had ended.
         if notices == Notices::Joined
           && after_end.is_some()
           && !opened
           && gone.as_ref().is_some_and(Entry::notice)
+          && notice_lines.iter().any(|line| line.taken_off_by(&entry))
         {
           opened = true;
           begun = true;
@@ -1607,6 +1619,22 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
     queued_notices,
     take_off_turns,
   }
+}
+
+// The notice a line of the main conversation went in as, under the task it names: the program writes a
+// background task's notice it takes up as a user line of its own. A notice a subagent's own work raised goes off
+// the main queue too, but never goes into the main conversation as a line, and opens no turn there.
+fn notice_line(record: &Value) -> Option<Entry> {
+  if kind(record) != Some("user") || is_true(record, "isSidechain") {
+    return None;
+  }
+
+  let spoken = spoken_text(record);
+
+  spoken
+    .trim_start()
+    .starts_with(NOTICE_MARK)
+    .then(|| Entry::Notice(queued_task(&spoken).filter(|task| !task.is_empty())))
 }
 
 // Whether a queue operation queued a background task's notice rather than words handed over: the program

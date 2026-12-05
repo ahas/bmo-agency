@@ -1141,6 +1141,11 @@ The owner's words:
     round's own turn, and 102 after an end line a taking off of words followed). The round would be read as
     over within a second of that turn beginning were the going off counted for nothing. A notice gone off while a
     turn the round already owes still works is answered inside that turn and opens none, as above.
+  - A removal at rest opens that turn only where the notice's own line went into the main conversation since the
+    last end line. A notice of a subagent's own background work goes onto the main queue and off it again with no
+    line there and no turn (measured: every such removal in a sample of this machine's records was followed by
+    no line of its task, the next turn opening on another entry's taking off). Counted, it would leave the round
+    owing a turn that never comes, and a job whose last turn had ended would be woken and ended for silence.
   - A background task's notice queued twice under one task id is kept once: the later notice
     replaces the earlier, and the record has two entries enqueued, one taken off and no removal
     (measured). The queue holds one entry of that notice, so the one take-off leaves nothing standing
