@@ -651,6 +651,23 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       under its program.
     - It prints its counts by field and nothing of what a record holds; without `--write` it writes and
       removes nothing.
+  - **A session's own record is read again.** The program writes its session records itself, so no reading of
+    agency's sees a value a shell command printed into one as it is written. The server reads every login home's
+    records again on a clock, `policy/record-secrets.toml`'s period, once each has stood unchanged for the
+    policy's quiet while.
+    - Only the fields the provider names as ones a secret may stand in are read: a message's words, a tool's
+      input, a tool's result, what a command printed, what a hook added. The program's digests (`hash`, `tail`,
+      `shapeHash`, `requestDigest`), its ids, its signed thinking and its pictures in base64 are never read.
+    - They are read for the saved values and for the secret shapes the policy names, each with a fixed
+      beginning of its own (`sk-`, `ghp_`, `xox`, `AKIA`, `hf_`, a PEM block, a JWT, a Telegram bot token).
+      No shape that judges a run by its look, sixty-four hexadecimal digits among them, reads such a record,
+      since the program's digests look as agency's tokens do.
+    - A line named by a digest of its content, a request blob, is never rewritten, since its digest would no
+      longer be its content's; its runs are counted apart.
+    - A reading counts alone by default, and prints the runs it would take out of each field by source and
+      nothing of what it found. The policy's `session_rewrite` turns rewriting on, a line at a time, every other
+      byte and the record's moment kept. A counting reading keeps the moment it read through in its process,
+      a rewriting one in the store's settings.
   - **The place's records are read from their end.** Each call is one line appended to the place's
     status record or its hooks record, and neither is cut while what they hold stands, but for a secret's
     run written as `[redacted]` (「A record holds no secret」), so an agent's records

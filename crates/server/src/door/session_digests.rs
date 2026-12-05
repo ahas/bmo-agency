@@ -6,88 +6,16 @@
 //! its program.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use harness_providers::{Machine, RecordDigest, SessionRecordDigests};
+use harness_providers::{Machine, RecordDigest, SessionRecordForm};
 use policy::record_digests::RECORD_DIGESTS;
 use serde_json::Value;
 
+use crate::door::login_homes::{login_homes, records};
 use crate::door::place_run::rewrite_record;
 use crate::text::REDACTED;
-
-/// A login home and where its provider's program keeps its sessions' records in it.
-pub struct LoginHome {
-  pub home: PathBuf,
-  pub records: SessionRecordDigests,
-}
-
-/// Every login home of the machine: each provider's own on the machine, where a run that names none writes, then
-/// each under the data root, looked for as deep as the policy names — a folder holding the entry a provider's
-/// login home holds, where that provider keeps sessions' records. A home is not looked into for another, no
-/// link is followed, and each home is named once.
-pub fn login_homes(machine: &Machine) -> Vec<LoginHome> {
-  let providers = harness_providers::providers();
-  let mut homes: Vec<LoginHome> = providers
-    .iter()
-    .filter_map(|provider| {
-      Some(LoginHome {
-        records: provider.session_record_digests()?,
-        home: provider.machine_login_home(machine)?,
-      })
-    })
-    .collect();
-  let kinds: Vec<(&str, SessionRecordDigests)> = providers
-    .iter()
-    .filter_map(|provider| Some((provider.login_home_mark()?, provider.session_record_digests()?)))
-    .collect();
-  let mut found = vec![];
-
-  if !kinds.is_empty() {
-    look(machine.data_root(), RECORD_DIGESTS.login_home_depth, &kinds, &mut found);
-  }
-
-  for home in found {
-    if !homes.iter().any(|known| known.home == home.home) {
-      homes.push(home);
-    }
-  }
-
-  homes
-}
-
-// One folder looked at for being a login home, and its folders in turn while depth is left.
-fn look(dir: &Path, depth: usize, kinds: &[(&str, SessionRecordDigests)], homes: &mut Vec<LoginHome>) {
-  let Ok(entries) = std::fs::read_dir(dir) else {
-    return;
-  };
-  let mut entries: Vec<_> = entries.flatten().collect();
-
-  entries.sort_by_key(std::fs::DirEntry::file_name);
-
-  let marked = kinds
-    .iter()
-    .find(|(mark, _)| entries.iter().any(|entry| entry.file_name().to_str() == Some(mark)));
-
-  if let Some((_, records)) = marked {
-    homes.push(LoginHome {
-      home: dir.to_path_buf(),
-      records: *records,
-    });
-
-    return;
-  }
-
-  if depth == 0 {
-    return;
-  }
-
-  for entry in entries {
-    if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-      look(&entry.path(), depth - 1, kinds, homes);
-    }
-  }
-}
 
 /// What one pass over the sessions' records found and did: the homes and records it read, the records it passed
 /// over as still in flight, the digests it set back from `[redacted]` and the ones it mended from an earlier
@@ -145,20 +73,20 @@ impl Mended {
 /// the digests to mend and, where `write` is asked, rewritten with them set back, the moment it was last changed
 /// kept; without it nothing is written or removed.
 pub fn mend_digests(machine: &Machine, quiet_before: SystemTime, write: bool) -> Mended {
-  let homes = login_homes(machine);
+  let homes = login_homes(machine, RECORD_DIGESTS.login_home_depth);
   let mut mended = Mended {
     homes: homes.len(),
     ..Mended::default()
   };
 
-  for LoginHome { home, records } in &homes {
-    let Ok(pattern) = glob::Pattern::new(records.pattern) else {
-      mended
-        .faults
-        .push(format!("{}: the pattern {} does not read", home.display(), records.pattern));
-      continue;
+  for login_home in &homes {
+    let (paths, leftovers) = match records(login_home) {
+      Ok(found) => found,
+      Err(fault) => {
+        mended.faults.push(fault);
+        continue;
+      }
     };
-    let (paths, leftovers) = matching(home, records.pattern, &pattern);
 
     if write {
       for leftover in leftovers {
@@ -185,7 +113,7 @@ pub fn mend_digests(machine: &Machine, quiet_before: SystemTime, write: bool) ->
         continue;
       }
 
-      match mend_record(&path, records, write, &mut mended) {
+      match mend_record(&path, &login_home.records, write, &mut mended) {
         Ok(0) => {}
         Ok(_) => {
           mended.records += 1;
@@ -208,7 +136,7 @@ pub fn quiet_before(now: SystemTime) -> SystemTime {
 // `write` is asked; answers how many lines held one.
 fn mend_record(
   path: &Path,
-  records: &SessionRecordDigests,
+  records: &SessionRecordForm,
   write: bool,
   mended: &mut Mended,
 ) -> std::io::Result<usize> {
@@ -287,57 +215,4 @@ fn placed(words: &str, digest: &RecordDigest) -> Option<String> {
 
     (serde_json::from_str::<Value>(&candidate).ok()? == expected).then_some(candidate)
   })
-}
-
-// Every file under `home` whose path below it the pattern matches, and every unfinished rewrite of one that a
-// process no longer running left beside it, a copy of the record's words: the walk starts at the pattern's
-// leading plain folders and follows no link.
-fn matching(home: &Path, text: &str, pattern: &glob::Pattern) -> (Vec<PathBuf>, Vec<PathBuf>) {
-  let plain: PathBuf = text.split('/').take_while(|part| !part.contains(['*', '?', '[', ']'])).collect();
-  let options = glob::MatchOptions {
-    require_literal_separator: true,
-    ..glob::MatchOptions::new()
-  };
-  let matches =
-    |path: &Path| path.strip_prefix(home).is_ok_and(|below| pattern.matches_path_with(below, options));
-  let mut found = vec![];
-  let mut leftovers = vec![];
-  let mut folders = vec![home.join(plain)];
-
-  while let Some(dir) = folders.pop() {
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-      continue;
-    };
-
-    for entry in entries.flatten() {
-      let Ok(kind) = entry.file_type() else {
-        continue;
-      };
-      let path = entry.path();
-
-      if kind.is_dir() {
-        folders.push(path);
-      } else if kind.is_file() && matches(&path) {
-        found.push(path);
-      } else if kind.is_file() && rewrite_of_ended(&path).is_some_and(|record| matches(&record)) {
-        leftovers.push(path);
-      }
-    }
-  }
-
-  found.sort();
-
-  (found, leftovers)
-}
-
-// The record an unfinished rewrite stands beside, where the path is one — the record's name, `.redact.` and the
-// id of the process that wrote it — and that process no longer runs.
-fn rewrite_of_ended(path: &Path) -> Option<PathBuf> {
-  let name = path.file_name()?.to_str()?;
-  let (record, process) = name.rsplit_once(".redact.")?;
-
-  (!process.is_empty()
-    && process.bytes().all(|byte| byte.is_ascii_digit())
-    && !Path::new("/proc").join(process).exists())
-  .then(|| path.with_file_name(record))
 }

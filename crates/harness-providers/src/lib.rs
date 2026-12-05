@@ -151,13 +151,19 @@ pub struct PlaceCache {
 }
 
 /// Where a provider's program keeps each session's own record under a login home, as a pattern of paths below
-/// it, and the digest a line of one names itself by (docs/agent-control.md, 「A session record's digests are
-/// mended」).
+/// it, the digest a line of one names itself by (docs/agent-control.md, 「A session record's digests are
+/// mended」), and the strings of a line a secret may stand in (「A session's own record is read again」).
 #[derive(Clone, Copy, Debug)]
-pub struct SessionRecordDigests {
+pub struct SessionRecordForm {
   pub pattern: &'static str,
   pub line_digest: LineDigest,
+  pub line_secrets: LineSecrets,
 }
+
+/// Each string of a session record's line a secret may stand in, handed to `visit` with the name of the field
+/// it stands in, such as a command or its output; the program's own digests, ids, signed blocks and pictures
+/// are never handed over.
+pub type LineSecrets = fn(&mut Value, &mut dyn FnMut(&'static str, &mut String));
 
 /// The digest one line of a session record names itself by, read from the line's words; none for a line that
 /// names itself by none its content gives back.
@@ -320,9 +326,9 @@ pub trait Provider: Sync {
     None
   }
 
-  /// Where under a login home its program keeps each session's own record and the digest a line of one names
-  /// itself by; none for a provider whose program keeps none.
-  fn session_record_digests(&self) -> Option<SessionRecordDigests> {
+  /// Where under a login home its program keeps each session's own record, the digest a line of one names
+  /// itself by and the strings of a line a secret may stand in; none for a provider whose program keeps none.
+  fn session_record_form(&self) -> Option<SessionRecordForm> {
     None
   }
 

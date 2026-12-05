@@ -5,7 +5,8 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use agency_server::door::session_digests::{login_homes, mend_digests};
+use agency_server::door::login_homes::login_homes;
+use agency_server::door::session_digests::mend_digests;
 use harness_providers::Machine;
 
 // Each digest as the program computes it, of the compact JSON with every object's keys in order, though the
@@ -70,7 +71,7 @@ fn the_login_homes_are_the_machines_own_and_each_marked_one_within_the_depth() {
   login_home(&data.join("env").join("account").join("inner"));
   login_home(&data.join("a").join("b").join("c").join("d"));
 
-  let homes: Vec<_> = login_homes(&machine(root.path())).into_iter().map(|home| home.home).collect();
+  let homes: Vec<_> = login_homes(&machine(root.path()), 3).into_iter().map(|home| home.home).collect();
 
   assert_eq!(
     homes,

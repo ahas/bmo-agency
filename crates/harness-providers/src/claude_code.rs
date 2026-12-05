@@ -239,12 +239,13 @@ impl Provider for ClaudeCode {
     Some(CLAUDE_CODE.login.home_mark.as_str())
   }
 
-  // Its transcripts under the home's projects, as its policy file names them, and the digests its cache
-  // diagnosis lines name a request shape and a message by.
-  fn session_record_digests(&self) -> Option<crate::SessionRecordDigests> {
-    Some(crate::SessionRecordDigests {
+  // Its transcripts under the home's projects, as its policy file names them, the digests its cache diagnosis
+  // lines name a request shape and a message by, and the fields its lines carry words a command printed in.
+  fn session_record_form(&self) -> Option<crate::SessionRecordForm> {
+    Some(crate::SessionRecordForm {
       pattern: CLAUDE_CODE.login.session_records.as_str(),
       line_digest: session_line_digest,
+      line_secrets: session_line_secrets,
     })
   }
 
@@ -637,6 +638,109 @@ fn session_line_digest(words: &str) -> Option<crate::RecordDigest> {
     digest,
     mistaken,
   })
+}
+
+// The fields of a session record's line a secret a command printed or was handed may stand in, each by the name
+// its count goes under: a message's words, a tool's input, a tool's result, what a command printed, what a hook
+// added or printed, and a prompt queued or left. A request blob's message is read as a message is; whether such a
+// line is rewritten is the reader's, since its digest is of its message. Every other line type, the request
+// lines with their digests among them, and every other field, the ids, the model's thinking and the usage, hand
+// over nothing.
+fn session_line_secrets(line: &mut Value, visit: &mut dyn FnMut(&'static str, &mut String)) {
+  let kind = line.get("type").and_then(Value::as_str).unwrap_or_default().to_owned();
+  let Some(fields) = line.as_object_mut() else {
+    return;
+  };
+  let read: &[(&str, &'static str)] = match kind.as_str() {
+    "user" | "assistant" | "api-request-blob" => {
+      if let Some(content) = fields.get_mut("message").and_then(|message| message.get_mut("content")) {
+        message_secrets(content, visit);
+      }
+
+      &[
+        ("toolUseResult", "command output"),
+        ("wireToolInputs", "tool input"),
+        ("mcpMeta", "tool result"),
+      ]
+    }
+    "attachment" => &[
+      ("attachment", "attachment"),
+      ("rendered", "attachment"),
+      ("renderedInHumanTurn", "attachment"),
+    ],
+    "system" => &[("content", "hook record"), ("hookErrors", "hook record"), ("hookInfos", "hook record")],
+    "queue-operation" => &[("content", "queued prompt")],
+    "last-prompt" => &[("lastPrompt", "queued prompt")],
+    _ => &[],
+  };
+
+  for (key, field) in read {
+    if let Some(value) = fields.get_mut(*key) {
+      secret_strings(value, field, visit);
+    }
+  }
+}
+
+// A message's content: its words standing alone, or its blocks, each text block's words, each tool use's input
+// and each tool result's content; a block of thinking, a picture or any other type hands over nothing.
+fn message_secrets(content: &mut Value, visit: &mut dyn FnMut(&'static str, &mut String)) {
+  match content {
+    Value::String(words) => visit("message text", words),
+    Value::Array(blocks) => {
+      for block in blocks {
+        let (key, field) = match block.get("type").and_then(Value::as_str) {
+          Some("text") => ("text", "message text"),
+          Some("tool_use") => ("input", "tool input"),
+          Some("tool_result") => ("content", "tool result"),
+          _ => continue,
+        };
+
+        if let Some(value) = block.get_mut(key) {
+          secret_strings(value, field, visit);
+        }
+      }
+    }
+    _ => {}
+  }
+}
+
+// Every string a value holds handed over under `field`, but for an object of a type the policy spares and a key
+// it spares, by its name or its end.
+fn secret_strings(
+  value: &mut Value,
+  field: &'static str,
+  visit: &mut dyn FnMut(&'static str, &mut String),
+) {
+  let login = &CLAUDE_CODE.login;
+
+  match value {
+    Value::String(words) => visit(field, words),
+    Value::Array(items) => {
+      for item in items {
+        secret_strings(item, field, visit);
+      }
+    }
+    Value::Object(fields) => {
+      let spared_type = fields
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(|kind| login.session_spared_types.iter().any(|spared| spared == kind));
+
+      if spared_type {
+        return;
+      }
+
+      for (key, item) in fields {
+        let spared = login.session_spared_keys.iter().any(|spared| spared == key)
+          || login.session_spared_key_ends.iter().any(|end| key.ends_with(end.as_str()));
+
+        if !spared {
+          secret_strings(item, field, visit);
+        }
+      }
+    }
+    Value::Null | Value::Bool(_) | Value::Number(_) => {}
+  }
 }
 
 // The SHA-256 of a value's compact JSON, in lowercase hexadecimal.

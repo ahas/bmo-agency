@@ -135,6 +135,24 @@ home_mark = ".claude.json"
 # among them: a pattern of paths below the home, read when the digests an earlier pass of agency's took out of
 # them are mended (docs/agent-control.md, 「A session record's digests are mended」).
 session_records = "projects/**/*.jsonl"
+# What of a session record's fields a secret may stand in is never read for one when the record is read again
+# (docs/agent-control.md, 「A session's own record is read again」): a block or an object of one of these types,
+# the model's signed thinking, a picture and a document in base64 among them, and a key named as one of these
+# or ending in one of the ends, the program's own ids, digests and signatures.
+session_spared_types = ["thinking", "redacted_thinking", "image", "document"]
+session_spared_keys = [
+  "id",
+  "uuid",
+  "hash",
+  "tail",
+  "signature",
+  "base64",
+  "data",
+  "encrypted_content",
+  "blockHashes",
+  "digests",
+]
+session_spared_key_ends = ["Id", "Ids", "Uuid", "Uuids", "Hash", "Digest", "_id", "_ids", "_uuid"]
 # What a program's screen shows where it stands for want of a login (docs/supply.md, 「Signing a person's login
 # in」): a program on a person's node that stood past its bound marks its login waiting for its person only where its
 # screen shows one of these, any case; one stopped at another question leaves the login as it stands.

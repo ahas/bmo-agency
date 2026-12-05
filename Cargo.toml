@@ -239,6 +239,7 @@ agent-session = { path = "crates/agent-session" }
 cache-siren = { path = "crates/cache-siren" }
 axum.workspace = true
 base64.workspace = true
+bmo-secret-shapes.workspace = true
 chrono.workspace = true
 clap.workspace = true
 futures-util.workspace = true

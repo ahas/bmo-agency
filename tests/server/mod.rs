@@ -149,6 +149,7 @@ mod door {
   mod rest_story;
   mod rollout;
   mod session_digests;
+  mod session_secrets;
   mod stall;
   mod stand;
   mod stop_rest;

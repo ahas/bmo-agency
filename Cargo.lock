@@ -18,6 +18,7 @@ dependencies = [
  "bmo-app-transport",
  "bmo-gate-client",
  "bmo-job-client",
+ "bmo-secret-shapes",
  "cache-siren",
  "chrono",
  "clap",

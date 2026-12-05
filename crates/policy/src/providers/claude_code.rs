@@ -111,6 +111,12 @@ pub struct Login {
   pub home_mark: String,
   /// Where under a login home the program keeps each session's own record, as a pattern of paths below it.
   pub session_records: String,
+  /// The types of a session record's block or object left whole when it is read again for secrets.
+  pub session_spared_types: Vec<String>,
+  /// The keys of a session record's object left whole when it is read again for secrets.
+  pub session_spared_keys: Vec<String>,
+  /// The ends of a key that leave its value whole when a session record is read again for secrets.
+  pub session_spared_key_ends: Vec<String>,
   /// Words a program's screen shows where it stands for want of a login, any one of them, case aside: a program
   /// that stood past its bound with one on its screen marks its login waiting for its person, and one standing at
   /// any other screen, a folder trust question among them, does not.

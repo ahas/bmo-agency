@@ -79,6 +79,11 @@ impl Tally {
     self.0.get(source).copied().unwrap_or_default()
   }
 
+  /// Each source that took a run out and how many, in the sources' order.
+  pub fn each(&self) -> impl Iterator<Item = (&Source, usize)> {
+    self.0.iter().map(|(source, runs)| (source, *runs))
+  }
+
   /// One line to a source that took a run out, in the sources' order.
   pub fn lines(&self) -> Vec<String> {
     self.0.iter().map(|(source, runs)| format!("{source}: {runs}")).collect()
@@ -133,31 +138,7 @@ impl Readings {
 
   /// The words with every secret's run written as `[redacted]`, each run counted to the source that took it.
   pub fn text_tallied<'a>(&self, text: &'a str, tally: &mut Tally) -> Cow<'a, str> {
-    let mut words = Cow::Borrowed(text);
-
-    if let Some(saved) = &self.saved {
-      let replaced = saved.replace_all(&words, |found: &regex::Captures| {
-        let files = self.saved_files.get(&found[0]).cloned().unwrap_or_default();
-
-        tally.add(Source::Saved(files), 1);
-        REDACTED
-      });
-
-      if let Some(replaced) = owned(replaced) {
-        words = Cow::Owned(replaced);
-      }
-    }
-
-    let shaped = bmo_secret_shapes::redact(&words, REDACTED);
-
-    for found in &shaped.found {
-      tally.add(Source::Shape(found.shape.to_owned()), found.runs);
-    }
-
-    if let Cow::Owned(replaced) = shaped.text {
-      words = Cow::Owned(replaced);
-    }
-
+    let words = self.shaped(self.saved_taken(text, tally), |_| true, tally);
     let (replaced, runs) = redact_tokens_counted(&words);
 
     match owned(replaced) {
@@ -166,6 +147,55 @@ impl Readings {
         Cow::Owned(replaced)
       }
       None => words,
+    }
+  }
+
+  /// The words of a session's own record with every saved value's run and every run of the policy's session
+  /// shapes written as `[redacted]`, each run counted to the source that took it (docs/agent-control.md, 「A
+  /// session's own record is read again」): no shape that judges a run by its look alone, and none of agency's
+  /// token shapes, since such a record holds the program's own digests, which look as a token does.
+  pub fn session_text_tallied<'a>(&self, text: &'a str, tally: &mut Tally) -> Cow<'a, str> {
+    let session_shapes = &RECORD_SECRETS.session_shapes;
+
+    self.shaped(
+      self.saved_taken(text, tally),
+      |shape| session_shapes.iter().any(|name| name == shape.name()),
+      tally,
+    )
+  }
+
+  // The words with every saved value's run written as `[redacted]`, each counted to the files it stands in.
+  fn saved_taken<'a>(&self, text: &'a str, tally: &mut Tally) -> Cow<'a, str> {
+    let Some(saved) = &self.saved else {
+      return Cow::Borrowed(text);
+    };
+    let replaced = saved.replace_all(text, |found: &regex::Captures| {
+      let files = self.saved_files.get(&found[0]).cloned().unwrap_or_default();
+
+      tally.add(Source::Saved(files), 1);
+      REDACTED
+    });
+
+    owned(replaced).map_or(Cow::Borrowed(text), Cow::Owned)
+  }
+
+  // The words with every run of the secret shapes `taken` answers for written as `[redacted]`, each counted to
+  // its shape.
+  fn shaped<'a>(
+    &self,
+    words: Cow<'a, str>,
+    taken: impl Fn(&bmo_secret_shapes::Shape) -> bool,
+    tally: &mut Tally,
+  ) -> Cow<'a, str> {
+    let shaped = bmo_secret_shapes::redact_shapes(&words, REDACTED, taken);
+
+    for found in &shaped.found {
+      tally.add(Source::Shape(found.shape.to_owned()), found.runs);
+    }
+
+    match shaped.text {
+      Cow::Owned(replaced) => Cow::Owned(replaced),
+      Cow::Borrowed(_) => words,
     }
   }
 
