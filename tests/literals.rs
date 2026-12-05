@@ -1,6 +1,6 @@
 //! The text of the repository holds no Hangul outside the prompts, the README's translations and the console's
 //! own documents, and no personal literal anywhere. The prompts are where Korean stands for the agents, since it
-//! is what they are told and answer in; the README at the root comes in English, Korean, Japanese and Chinese;
+//! is what they are told and answer in, and so do the copies of released prompts the store's tests keep; the README at the root comes in English, Korean, Japanese and Chinese;
 //! and the console's wording guide and the account service's and console's documents hold the Korean a person
 //! reads on the console. A personal literal is passed where it stands only as a public git dependency's address.
 //!
@@ -29,6 +29,10 @@ fn readme(path: &Path) -> bool {
 
 /// The folder of prompts, read for personal literals alone.
 const PROMPTS: &str = "prompts";
+
+/// The copies of prompts as a release gave them, which the store's tests keep and which hold Korean as the prompts
+/// do.
+const RELEASED_PROMPTS: &str = "tests/store/released/";
 
 /// The documents that state the words a person reads on the console, which stand in Korean: the console's
 /// wording guide and the account service's and console's documents. Like the prompts, they hold Korean on
@@ -173,7 +177,9 @@ fn no_code_test_or_document_holds_hangul() {
   let mut found = Vec::new();
 
   for (path, text) in files(ENGLISH) {
-    if readme(&path) || KOREAN_DOCUMENTS.contains(&relative(&path).as_str()) {
+    let at = relative(&path);
+
+    if readme(&path) || KOREAN_DOCUMENTS.contains(&at.as_str()) || at.starts_with(RELEASED_PROMPTS) {
       continue;
     }
 

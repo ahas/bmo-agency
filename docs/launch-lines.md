@@ -268,7 +268,7 @@
   run」). No persona: its whole system prompt, given with `--system-prompt-file` in the CLI's own place,
   is the platform's harness opening, `prompts/harness.md`, then the role's prompt where the role carries
   one, then the line's rules, as one file named by what it holds. The rules are one file the line
-  composes for the run — the owner's standing rules for every job,
+  composes for the run — the standing rules for every job,
   `prompts/agents/worker/standing-rules.md`, then, on a registration that names the languages it writes,
   the result-language piece `prompts/agents/worker/result-languages.md` filled with them (`docs/own-llm.md`,
   「A run on the worker line is composed as on Claude」), then the rulebook against destroying the system and the

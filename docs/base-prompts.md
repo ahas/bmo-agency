@@ -39,7 +39,7 @@
 
 - **A run of the worker line** on an account that names a base prompt is handed one file as its whole
   system prompt: that base, then the role's prompt where the role carries one, then the line's rules —
-  the owner's standing rules, the rulebook against destroying the system and the repository's own rules
+  the standing rules, the rulebook against destroying the system and the repository's own rules
   where it has them — joined by a blank line (`docs/launch-lines.md`). On an account that names none it
   is handed the platform's harness opening in the base's place, with the same layers after it.
 - **A turn of the pieces shape** is sent the base its supervisor chooses, or the platform's harness opening

@@ -1312,7 +1312,7 @@ never the model's name.
 
 - **Every run on the worker line is handed one line, whatever its provider:** a run on a registered model
   is the worker line (`docs/launch-lines.md`) — the platform's harness opening and the role's prompt with
-  the line's rules after it (the owner's standing rules, the rule against destroying the system and the
+  the line's rules after it (the standing rules, the rule against destroying the system and the
   repository's own where it works in one), or a base prompt with the same rules after it where one is
   chosen for the run (`docs/base-prompts.md`), the worker plugin and its skills, the worker's MCP server, the project and local setting sources, so the checkout's
   `CLAUDE.md` is read in, every tool the line shows, and the worker settings with their hooks, the job

@@ -9,7 +9,7 @@ description: "How a job ends: the design sweep of a screen it changed, the commi
 
 ## A screen the job changed
 
-Where the job changed a screen, load `ahas-ux-design-rules` again at the end, sweep each screen you touched on
+Where the job changed a screen, load `bmo-ux-design-rules` again at the end, sweep each screen you touched on
 the running screen, fix what the sweep finds in the same pass, and write the sweep under Checked.
 
 ## Closing the change
@@ -47,8 +47,8 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 - `--unfinished` is only for what this job's hands could not reach. Closing without it is the ordinary ending;
   it is never a record of what you did not do or a check you did not make.
 - Number the strands, one to a line, each opened with `비모 몫:` (host work no repository's service owns — a
-  machine or OS setting, a mount, a backup, the router — with its exact steps) or `하스 몫:` (the one thing only
-  the owner holds, from the trailer's list). A strand with neither mark, or a `하스 몫:` that reads as host
+  machine or OS setting, a mount, a backup, the router — with its exact steps) or `주인 몫:` (the one thing only
+  the owner holds, from the trailer's list). A strand with neither mark, or a `주인 몫:` that reads as host
   work, is refused.
 - An improvement is never a strand: make it. Work a repository's own domain covers is done here or said in the
   report's Left part as a fact.

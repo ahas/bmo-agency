@@ -181,9 +181,9 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **Its line is the worker line,** and its prompt, seeded from `prompts/roles/coder.md`, stands first in
   every run after the harness opening, before the line's standing rules and the repository's own.
 - **Its coding skills are its own bundle's,** the `coder` bundle placed at `prompts/agents/coder/plugin/`:
-  `ahas-code-design-patterns` first where a structure is under question, `ahas-code-refactoring` second,
-  `ahas-code-clean` third and last, `ahas-code-test-writing` before a test is written or changed,
-  `ahas-docs-git` and `bmo-docs-conventions` for the documents and the commit, and `ahas-ux-design-rules`
+  `bmo-code-design-patterns` first where a structure is under question, `bmo-code-refactoring` second,
+  `bmo-code-clean` third and last, `bmo-code-test-writing` before a test is written or changed,
+  `bmo-docs-git` and `bmo-docs-conventions` for the documents and the commit, and `bmo-ux-design-rules`
   for a screen. Its prompt names them; the worker's run carries the `worker` bundle, which holds none of
   them.
 - **Its plugin holds the worker bundle's skills as well,** the ones every job needs whatever its work —
@@ -204,7 +204,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   where its projects and its studio live; its line is the worker line, and its role prompt, seeded from
   `prompts/roles/producer.md`, stands first in every run: what the studio is (the video-shotcraft
   skill bundle driving Remotion, rendering on the card under the card arbiter's ticket), how an item is made, how the file goes out and the studio's
-  licence rules. The worker plugin's `ahas-video-shotcraft` skill carries the setup, the render and the
+  licence rules. The worker plugin's `bmo-video-shotcraft` skill carries the setup, the render and the
   checks.
 - **Its bundles:** `queue.read` for its items, `web.read` for the pages and assets an item names, and
   `room.send` for the finished file, which goes into the item's room through the receiver's file send tool

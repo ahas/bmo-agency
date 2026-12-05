@@ -42,7 +42,7 @@ flowchart TD
   each a lever with the effect it is expected to have, and tries them one at a time: measured,
   adopted or rejected with its reason. A candidate a result turns up joins the list. The work stops
   only when no option a job can try now is left, never after the first measurement.
-- **An option no job can try now** — hardware not yet in the lab, infrastructure only the owner changes, a
+- **An option no job can try now** — hardware not yet in the lab, infrastructure only the platform's operator changes, a
   purchase — is not tried. It goes into the document under 나중에 할 수 있는 선택지 with the effect
   expected and what it needs, and the work carries on with the rest.
 - **The document is built as the work goes.** Its working copy is kept in the item's own folder

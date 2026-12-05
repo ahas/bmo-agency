@@ -18,7 +18,7 @@ description: "What a job owns and where it may write once the work reaches past 
 - **Host work no repository's service owns is not the job's**: a machine or OS setting, a network
   drive or a mount, a backup, the router, a package tied to no service.
   - It is named in the report, and in `--unfinished` as a strand opening with `비모 몫:` — which
-    hands it to the supervisor — with what exactly is to be done; never `하스 몫:`, by the trailer's rule that
+    hands it to the supervisor — with what exactly is to be done; never `주인 몫:`, by the trailer's rule that
     host work is never handed to the owner.
   - The rest of the item is finished around it.
 - **The owner's own word overrides this:** work the owner tells the supervisor to do by hand is the supervisor's, whatever service it
@@ -39,7 +39,7 @@ description: "What a job owns and where it may write once the work reaches past 
 
 ## Reaching the infrastructure
 
-- **The estate is written down and you read it rather than remember it**: the owner's infrastructure repository, which the owner's standing rules name, its
+- **The estate is written down and you read it rather than remember it**: the infrastructure repository named in your rules, its
   `CLAUDE.md` first and then the document under its `docs/` that covers the area you are about to
   touch.
   - The machines and their names, how each is logged into, what a proxy host is actually made of,

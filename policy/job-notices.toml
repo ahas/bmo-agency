@@ -165,7 +165,7 @@ question_due_order = "Question #{question} on item #{item}, asked by {asker}, is
 # where it does not, `{answer}` and `{why}`, the recommendation's reason.
 question_settled_order = "Question #{question}{item} was not answered by its due time, so it was settled on its recommendation, with the answer: {answer}. The recommendation's reason: {why}"
 question_settled_item = " on item #{item}"
-# A job ended failed or blocked in a room other than the owner's private room, told in his room as well:
+# A job ended failed or blocked in a room other than the owner's private room, told in the owner's private room as well:
 # `{job}`, `{item}`, `{worker}`, `{outcome}` and `{room}`.
 failed_order = "The job {job} of item #{item} on {worker} ended {outcome} in room {room}."
 # Agency's outbox: how often its sender sends what is due; the wait after a failed try, doubled after each

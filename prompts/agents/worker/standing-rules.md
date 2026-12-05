@@ -1,4 +1,4 @@
-# the owner's standing rules for every job
+# the standing rules for every job
 
 These bind every job, every subagent it opens and every line the owner types into a worker's pane, beside the
 checkout's own CLAUDE.md or AGENTS.md.
