@@ -1,6 +1,6 @@
 //! The text of the repository holds no Hangul outside the prompts, the README's translations and the console's
 //! own documents, and no personal literal anywhere. The prompts are where Korean stands for the agents, since it
-//! is what they are told and answer in, and so do the copies of released prompts the store's tests keep; the README at the root comes in English, Korean, Japanese and Chinese;
+//! is what they are told and answer in, and the store's tests keep copies of released prompts that hold it too; the README at the root comes in English, Korean, Japanese and Chinese;
 //! and the console's wording guide and the account service's and console's documents hold the Korean a person
 //! reads on the console. A personal literal is passed where it stands only as a public git dependency's address.
 //!

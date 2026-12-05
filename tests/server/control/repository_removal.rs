@@ -211,8 +211,12 @@ async fn only_the_owner_removes_a_repository() {
   let job = remove(port, home, data, Some("job-token"), &["kept"]);
 
   assert!(!job.status.success(), "{}", said(&job));
-  assert!(said(&job).contains("Removing a repository is the owner's alone"), "{}", said(&job));
-  assert!(said(&job).contains("Ask the owner"), "{}", said(&job));
+  assert!(
+    said(&job).contains("Removing a repository is the platform's operator's alone"),
+    "{}",
+    said(&job)
+  );
+  assert!(said(&job).contains("Ask the platform's operator"), "{}", said(&job));
 
   // A supervisor's record keeps what it was issued with, so the holder is read again: the owner's supervisor whose
   // record was issued before the capability existed is answered the confirmation, and a person's is refused.
@@ -226,7 +230,7 @@ async fn only_the_owner_removes_a_repository() {
   let person = remove(port, home, data, Some("person-token"), &["kept"]);
 
   assert!(
-    said(&person).contains("Removing a repository is the owner's alone"),
+    said(&person).contains("Removing a repository is the platform's operator's alone"),
     "{}",
     said(&person)
   );

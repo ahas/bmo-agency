@@ -1,7 +1,7 @@
 ---
 name: "bmo-docs-git"
 bundle: worker
-version: "1.1.0"
+version: "1.2.0"
 description: "Strict git workflow + documentation + changelog rules (language-agnostic)."
 ---
 

@@ -75,12 +75,12 @@ impl Confirmations {
 fn withheld() -> Refused {
   Refused::new(
     StatusCode::FORBIDDEN,
-    "Removing a repository is the owner's alone: the administrator's account or the owner's supervisors.",
+    "Removing a repository is the platform's operator's alone: the administrator's account or the platform's own supervisors.",
   )
   .with_code("removal-withheld")
   .with_recourse(
-    Some("the administrator's account in the console, or a supervisor of the owner's".to_owned()),
-    Some("Ask the owner to remove it from the console's repository tab, or ask his supervisor.".to_owned()),
+    Some("the administrator's account in the console, or a supervisor of the platform's own".to_owned()),
+    Some("Ask the platform's operator to remove it from the console's repository tab, or ask the operator's supervisor.".to_owned()),
   )
 }
 

@@ -1,7 +1,7 @@
 ---
 name: "bmo-video-code-rendered"
 bundle: worker
-version: "1.0.0"
+version: "1.1.0"
 description: "How to make a video as code, in which every frame is a pure function of time: a treatment and style bible first, timing data measured from the audio, one module per scene, an agent that looks at its own frames, a contact-sheet review loop, parallel scene authors under a written guide, and an offline render with motion blur. Read beside bmo-video-shotcraft for any video that should look authored rather than templated."
 ---
 

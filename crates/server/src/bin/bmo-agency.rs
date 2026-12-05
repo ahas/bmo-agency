@@ -315,7 +315,7 @@ enum RepositoryVerb {
     #[arg(long)]
     umbrella: bool,
   },
-  /// Remove a repository's registration, the owner's alone: without `--confirm` it prints what the removal would
+  /// Remove a repository's registration, the platform's operator's alone: without `--confirm` it prints what the removal would
   /// take and the token, and with it removes the repository; refused while a job holds one of its checkouts.
   Remove {
     name: String,

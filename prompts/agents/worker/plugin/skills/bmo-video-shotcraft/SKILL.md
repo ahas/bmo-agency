@@ -1,7 +1,7 @@
 ---
 name: "bmo-video-shotcraft"
 bundle: worker
-version: "1.0.0"
+version: "1.1.0"
 description: "How a job makes a video with the video-shotcraft studio (Remotion): where the studio stands, how it is set up on a machine, how a render takes the card, what is checked before the file goes out, and the licence lines the studio's own files draw. Use before the first step of any item that produces a video or edits one."
 ---
 

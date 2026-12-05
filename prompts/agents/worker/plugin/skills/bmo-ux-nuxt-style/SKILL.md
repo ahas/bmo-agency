@@ -1,7 +1,7 @@
 ---
 name: "bmo-ux-nuxt-style"
 bundle: worker
-version: "2.0.1"
+version: "2.1.0"
 description: "Strict coding style rules for Node.js + TypeScript + Vue/Nuxt projects (git/docs skill separated)."
 ---
 
