@@ -3,9 +3,9 @@
 # run answers again. `{name}` marks what each line carries; the side that tells a room or the owner
 # decides when and in whose voice.
 
-# Where a turn was, as a line names it: the owner's own chat, or another room by its title.
+# Where a turn was, as a line names it: no room, or a room by its title.
 [places]
-owner_chat = "the owner's own chat"
+no_room = "a turn with no room"
 room = "the room {room}"
 
 # A run that came back after a failure the owner heard of: where it failed ({where}), how many times in a

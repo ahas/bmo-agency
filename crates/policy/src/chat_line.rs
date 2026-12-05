@@ -56,7 +56,6 @@ pub struct Downgrade {
   pub fact: String,
   pub intent: String,
   pub follow_up: String,
-  pub owner_room: String,
   pub room: String,
   pub ttl_minutes: i64,
 }

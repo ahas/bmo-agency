@@ -31,6 +31,12 @@ fn a_failure_no_run_was_had_for_points_at_the_named_units_journal() {
 }
 
 #[test]
+fn a_turn_with_no_room_is_named_as_such_and_a_room_by_its_title() {
+  assert_eq!(place_of(None), "a turn with no room");
+  assert_eq!(place_of(Some("planning")), "the room planning");
+}
+
+#[test]
 fn a_run_come_back_is_published_as_a_recovery() {
   let standing = StandingFailure {
     signature: "exit:1".into(),
@@ -45,6 +51,7 @@ fn a_run_come_back_is_published_as_a_recovery() {
   assert_eq!(RunRecovered::NAME, "run-recovered");
   assert!(recovered.fact.contains(", 2 times in a row"), "{}", recovered.fact);
   assert!(recovered.fact.contains("the program exited"), "{}", recovered.fact);
+  assert!(recovered.fact.contains(&place_of(None)), "{}", recovered.fact);
   assert_eq!(recovered.kind, "doctor-recovered");
   assert_eq!(recovered.ttl_ms, 3_600_000);
 }

@@ -77,8 +77,7 @@ mark = "BMO ROOM CONTEXT — chat {chat} ({kind}) · Room name: {title} — the 
 fact = "An answer {where} came off {model} instead of the model the session was launched on: the account's safeguard balked at that chat's context and put the run on a lesser model."
 intent = "tell the owner which chat fell to which model."
 follow_up = "The session will be woken fresh to bring it back."
-# The room as the fact names it: the owner's own chat, or another by its title ({title}).
-owner_room = "in this chat, the owner's own"
+# The room as the fact names it, by its title ({title}).
 room = "in the room \"{title}\""
 # How long the notice may wait to be said before it is let go.
 ttl_minutes = 30

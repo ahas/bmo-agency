@@ -31,7 +31,7 @@ async fn seed(scratch: &Scratch, room: i64) {
 
 #[test]
 fn a_column_naming_a_room_is_told_by_its_name() {
-  assert!(names_a_room("chat_id") && names_a_room("chat_title") && names_a_room("owner_chat"));
+  assert!(names_a_room("chat_id") && names_a_room("chat_title") && names_a_room("origin_chat"));
   assert!(!names_a_room("chatter") && !names_a_room("agent"));
 }
 

@@ -46,7 +46,7 @@ pub struct LastAction {
   pub detail: Option<String>,
 }
 
-/// What a dead run left behind: the room whose turn it was (none for the owner's own chat), how it ended,
+/// What a dead run left behind: the room whose turn it was (none for a turn in no room), how it ended,
 /// what the program said back, what it was last doing and where its whole account is.
 #[derive(Clone, Debug)]
 pub struct Evidence {
@@ -273,11 +273,11 @@ pub async fn clear_failure(db: &DatabaseConnection) -> Result<(), Refusal> {
   settings::forget(db, STANDING_KEY).await
 }
 
-/// Where a turn was, as a line names it: the owner's own chat, or another room by its title.
+/// Where a turn was, as a line names it: no room, or a room by its title.
 pub fn place_of(room: Option<&str>) -> String {
   let places = &CHAT_HEALTH.places;
 
-  room.map_or_else(|| places.owner_chat.clone(), |room| fill_marks(&places.room, &[("room", room)]))
+  room.map_or_else(|| places.no_room.clone(), |room| fill_marks(&places.room, &[("room", room)]))
 }
 
 /// A run that has come back after a failure: the facts of it, what saying it is for, the kind of notice

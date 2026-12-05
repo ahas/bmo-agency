@@ -7,7 +7,7 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Places {
-  pub owner_chat: String,
+  pub no_room: String,
   pub room: String,
 }
 
