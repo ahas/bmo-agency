@@ -131,6 +131,10 @@ refused_rest_minutes = 30
 # the data root's env directory is told as one and passed over when the saved values are read for a record's
 # secrets (docs/agent-control.md, 「A record holds no secret」).
 home_mark = ".claude.json"
+# Where under a login home the program keeps each session's own record, its transcript, its sub-agents' records
+# among them: a pattern of paths below the home, read when the digests an earlier pass of agency's took out of
+# them are mended (docs/agent-control.md, 「A session record's digests are mended」).
+session_records = "projects/**/*.jsonl"
 # What a program's screen shows where it stands for want of a login (docs/supply.md, 「Signing a person's login
 # in」): a program on a person's node that stood past its bound marks its login waiting for its person only where its
 # screen shows one of these, any case; one stopped at another question leaves the login as it stands.

@@ -22,6 +22,7 @@ pub mod process_memory;
 pub mod quiet;
 pub mod redact_records;
 pub mod reload;
+pub mod repair_record_digests;
 pub mod repository;
 pub mod run_list;
 pub mod run_say;

@@ -239,6 +239,20 @@ impl Provider for ClaudeCode {
     Some(CLAUDE_CODE.login.home_mark.as_str())
   }
 
+  // Its transcripts under the home's projects, as its policy file names them, and the digests its cache
+  // diagnosis lines name a request shape and a message by.
+  fn session_record_digests(&self) -> Option<crate::SessionRecordDigests> {
+    Some(crate::SessionRecordDigests {
+      pattern: CLAUDE_CODE.login.session_records.as_str(),
+      line_digest: session_line_digest,
+    })
+  }
+
+  // The program's own configuration directory, which a run that names no login writes under.
+  fn machine_login_home(&self, machine: &Machine) -> Option<PathBuf> {
+    Some(Self::machine_config_dir(machine))
+  }
+
   // Its shell, its sub-agents and its fetches from the web, as its policy file names them.
   fn long_tools(&self) -> &'static [String] {
     &CLAUDE_CODE.launch.long_tools
@@ -586,4 +600,62 @@ pub fn catalogue(config_dir: &Path) -> Result<Catalogue, String> {
   }
 
   Ok(newest)
+}
+
+// The digest a line of its session records names itself by, as the program computes it: the SHA-256, in
+// lowercase hexadecimal, of the JSON its request shape or its message is written as, compact and with every
+// object's keys in order, a message's words standing alone taken as its one text block. A pass of agency's once
+// hashed such a message's words as they stand, and that digest is named as mistaken. Its request lines name a
+// request by digests of their own that nothing they carry gives back, so they have none. A line that names
+// neither type is passed over before it is parsed, as nearly every line of a record is one.
+fn session_line_digest(words: &str) -> Option<crate::RecordDigest> {
+  if !words.contains("\"api-request-") {
+    return None;
+  }
+
+  let line: Value = serde_json::from_str(words).ok()?;
+  let (field, content) = match line.get("type")?.as_str()? {
+    "api-request-shape" => ("shapeHash", keys_in_order(line.get("shape")?)),
+    "api-request-blob" => ("hash", keys_in_order(line.get("message")?)),
+    _ => return None,
+  };
+  let written = line.get(field)?.clone();
+  let mut whole = content.clone();
+
+  if field == "hash"
+    && let Some(alone) = whole.get_mut("content").filter(|alone| alone.is_string())
+  {
+    *alone = json!([{ "text": alone.take(), "type": "text" }]);
+  }
+
+  let digest = sha256(&whole);
+  let mistaken = (whole != content).then(|| sha256(&content));
+
+  Some(crate::RecordDigest {
+    field,
+    written,
+    digest,
+    mistaken,
+  })
+}
+
+// The SHA-256 of a value's compact JSON, in lowercase hexadecimal.
+fn sha256(value: &Value) -> String {
+  use sha2::Digest as _;
+
+  format!("{:x}", sha2::Sha256::digest(value.to_string().as_bytes()))
+}
+
+// A JSON value with every object's keys in order, as this crate's JSON keeps them in the order written.
+fn keys_in_order(value: &Value) -> Value {
+  match value {
+    Value::Object(fields) => {
+      let mut keys: Vec<&String> = fields.keys().collect();
+
+      keys.sort();
+      Value::Object(keys.into_iter().map(|key| (key.clone(), keys_in_order(&fields[key]))).collect())
+    }
+    Value::Array(items) => Value::Array(items.iter().map(keys_in_order).collect()),
+    other => other.clone(),
+  }
 }

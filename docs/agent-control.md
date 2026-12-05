@@ -634,6 +634,23 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     value by the file under `env/` it stands in, a secret shape by its name, and agency's token shapes
     as one. It prints nothing of what it took out. A line the program appends while its record is rewritten is carried
     into the rewritten record, read through the same readings.
+  - **A session record's digests are mended.** A program names lines of the session record it writes itself by
+    digests of what they carry (Claude Code's request shapes by `shapeHash`, its messages by `hash`, the SHA-256
+    of their compact JSON with keys in order, a message's words standing alone taken as its one text block), and
+    reads them back to store each shape and message once. An earlier pass of agency's read those records for
+    secrets, wrote such digests as `[redacted]`, and in places computed a message's digest from its words as they
+    stand. `bmo-agency repair-record-digests` reads every session record of the machine's login homes, its own
+    and each folder under the data root holding a provider's login home entry, as deep as
+    `policy/record-digests.toml` names, and counts the digests the line's content gives back; with `--write` it
+    sets them back.
+    - The provider names where its program keeps the records and computes a line's digest; the verb changes
+      only the digest's value in the line's words and keeps every other byte, the record's permissions and the
+      moment it last changed. A request's own digests, which nothing the record holds gives back, stand as
+      they are.
+    - A record changed within the policy's quiet while is passed over, so no session in flight is rewritten
+      under its program.
+    - It prints its counts by field and nothing of what a record holds; without `--write` it writes and
+      removes nothing.
   - **The place's records are read from their end.** Each call is one line appended to the place's
     status record or its hooks record, and neither is cut while what they hold stands, but for a secret's
     run written as `[redacted]` (「A record holds no secret」), so an agent's records

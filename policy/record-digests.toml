@@ -1,0 +1,6 @@
+# The sessions' own records whose digests an earlier pass of agency's took out, mended by `bmo-agency
+# repair-record-digests` (docs/agent-control.md, 「A session record's digests are mended」): how long a record
+# stands unchanged before it is mended, so no session in flight is rewritten under its program, and how deep
+# under the data root a login home is looked for.
+quiet_minutes = 60
+login_home_depth = 3

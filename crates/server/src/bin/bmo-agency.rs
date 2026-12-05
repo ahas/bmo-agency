@@ -208,6 +208,13 @@ enum Verb {
   HandTokens,
   /// Every place's records read for secrets as a record is written now, and rewritten where a line changed.
   RedactRecords,
+  /// The digests an earlier pass took out of the sessions' own records under every login home, counted, and set
+  /// back where `--write` is asked.
+  RepairRecordDigests {
+    /// Rewrite the records with the digests set back, rather than count them alone.
+    #[arg(long)]
+    write: bool,
+  },
   /// The documents a session relies on, told that they moved.
   Reload {
     #[arg(long = "path", allow_hyphen_values = true)]
@@ -792,6 +799,12 @@ async fn run(verb: Verb) -> ExitCode {
       &data_root,
       &record_secrets::Readings::read(&data_root),
     )),
+    Verb::RepairRecordDigests { write } => {
+      ended(agency_server::verbs::repair_record_digests::repair_record_digests(
+        &Machine::of_process(&data_root),
+        write,
+      ))
+    }
     Verb::Reload { paths, now } => ended(reloaded(&data_root, &paths, now).await),
     Verb::Overtime {
       list,

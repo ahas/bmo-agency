@@ -307,10 +307,25 @@ pub fn record_files(place: &Path) -> [PathBuf; 3] {
 /// appended to the old record once it is replaced is appended to the new one. Answers how many lines changed,
 /// each run taken out counted into `tally` by its source.
 pub fn redact_record(path: &Path, readings: &Readings, tally: &mut Tally) -> std::io::Result<usize> {
+  rewrite_record(path, false, &mut |line| redacted_line(line, readings, tally))
+}
+
+/// One record rewritten a line at a time where `change` changes a line, as `redact_record` does it: `change`
+/// answers a line as it should stand, its line end kept, or none where it stands as it is. Where `keep_modified`
+/// is asked and no line was appended while it was read, the rewritten record keeps the moment the record was
+/// last changed, so what judges a record by that moment judges it as before.
+pub fn rewrite_record(
+  path: &Path,
+  keep_modified: bool,
+  change: &mut dyn FnMut(&[u8]) -> Option<String>,
+) -> std::io::Result<usize> {
   use std::io::{BufRead as _, Write as _};
 
   let source = std::fs::File::open(path)?;
-  let permissions = source.metadata()?.permissions();
+  let metadata = source.metadata()?;
+  let permissions = metadata.permissions();
+  let modified = metadata.modified()?;
+  let size = metadata.len();
   let mut reader = std::io::BufReader::new(source);
   let mut temporary = path.as_os_str().to_owned();
 
@@ -323,9 +338,9 @@ pub fn redact_record(path: &Path, readings: &Readings, tally: &mut Tally) -> std
     let mut line = Vec::new();
 
     while reader.read_until(b'\n', &mut line)? > 0 {
-      match redacted_line(&line, readings, tally) {
-        Some(redacted) => {
-          into.write_all(redacted.as_bytes())?;
+      match change(&line) {
+        Some(changed_line) => {
+          into.write_all(changed_line.as_bytes())?;
           changed += 1;
         }
         None => into.write_all(&line)?,
@@ -352,6 +367,9 @@ pub fn redact_record(path: &Path, readings: &Readings, tally: &mut Tally) -> std
   match written {
     Ok(0) => std::fs::remove_file(&temporary).map(|()| 0),
     Ok(changed) => {
+      // Whether the record grew while it was read, so its moment is no longer the one read first.
+      let grown = std::fs::metadata(path).map_or(true, |now| now.len() != size);
+
       std::fs::rename(&temporary, path)?;
 
       let mut late = Vec::new();
@@ -359,6 +377,8 @@ pub fn redact_record(path: &Path, readings: &Readings, tally: &mut Tally) -> std
 
       if !late.is_empty() {
         std::fs::OpenOptions::new().append(true).open(path)?.write_all(&late)?;
+      } else if keep_modified && !grown {
+        std::fs::File::options().write(true).open(path)?.set_modified(modified)?;
       }
 
       Ok(changed + late_changed)

@@ -150,6 +150,30 @@ pub struct PlaceCache {
   pub idle_minutes: i64,
 }
 
+/// Where a provider's program keeps each session's own record under a login home, as a pattern of paths below
+/// it, and the digest a line of one names itself by (docs/agent-control.md, 「A session record's digests are
+/// mended」).
+#[derive(Clone, Copy, Debug)]
+pub struct SessionRecordDigests {
+  pub pattern: &'static str,
+  pub line_digest: LineDigest,
+}
+
+/// The digest one line of a session record names itself by, read from the line's words; none for a line that
+/// names itself by none its content gives back.
+pub type LineDigest = fn(&str) -> Option<RecordDigest>;
+
+/// A line's own digest: the top-level field it stands in, the value written there now, the digest as the
+/// program computes it from what the line carries, and a digest an earlier pass of agency's computed from it
+/// another way and wrote there, where the program's own way differs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordDigest {
+  pub field: &'static str,
+  pub written: Value,
+  pub digest: String,
+  pub mistaken: Option<String>,
+}
+
 /// One provider as the machine's questions are put to it.
 pub trait Provider: Sync {
   /// The name the owner chooses it by, as the archive stores it.
@@ -293,6 +317,20 @@ pub trait Provider: Sync {
   /// told as a login home and passed over when the saved values are read (docs/agent-control.md, 「A record
   /// holds no secret」).
   fn login_home_mark(&self) -> Option<&'static str> {
+    None
+  }
+
+  /// Where under a login home its program keeps each session's own record and the digest a line of one names
+  /// itself by; none for a provider whose program keeps none.
+  fn session_record_digests(&self) -> Option<SessionRecordDigests> {
+    None
+  }
+
+  /// The login home its program keeps sessions under on this machine where a run names none of its own; none
+  /// for a provider that holds no login home.
+  fn machine_login_home(&self, machine: &Machine) -> Option<PathBuf> {
+    let _ = machine;
+
     None
   }
 
