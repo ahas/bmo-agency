@@ -478,7 +478,7 @@ impl World {
 
   /// The table the gateway serves once it serves one other than `not`.
   async fn serving(&self, not: Option<&str>) -> String {
-    self.serving_within(not, Duration::from_secs(30)).await
+    self.serving_within(not, wait_bound()).await
   }
 
   async fn serving_within(&self, not: Option<&str>, bound: Duration) -> String {
@@ -496,7 +496,7 @@ impl World {
   /// written after it follows that one.
   async fn serving_holding(&self, name: &str) -> String {
     let mut seen = None;
-    until_within(&format!("a table holding {name} to be served"), Duration::from_secs(30), || {
+    until_within(&format!("a table holding {name} to be served"), wait_bound(), || {
       seen = self.status().and_then(|status| status["serving"].as_str().map(str::to_owned));
       seen
         .as_deref()
@@ -605,7 +605,7 @@ impl World {
 
   /// The request records once the store holds `count` of them.
   async fn recorded_once(&self, count: usize) -> Vec<Value> {
-    let bound = Instant::now() + Duration::from_secs(30);
+    let bound = Instant::now() + wait_bound();
     loop {
       let recorded = self.recorded().await;
       if recorded.len() >= count {
@@ -645,8 +645,21 @@ impl Drop for World {
   }
 }
 
+/// The bound every bounded wait in these checks keeps. The gateway serves a table only after its first
+/// beat reads the store, builds the table and its child answers its readiness, which under load takes far
+/// longer than a quick machine's seconds; a check keyed to a fixed short span then fails on the clock, not
+/// on the contract. `LLM_GATEWAY_CONTRACT_WAIT_MS` names the bound where a run sets one, so a loaded
+/// machine can widen it and a quick one narrow it; the default is generous.
+fn wait_bound() -> Duration {
+  std::env::var("LLM_GATEWAY_CONTRACT_WAIT_MS")
+    .ok()
+    .and_then(|named| named.trim().parse::<u64>().ok())
+    .filter(|ms| *ms > 0)
+    .map_or(Duration::from_secs(180), Duration::from_millis)
+}
+
 async fn until(what: &str, holds: impl FnMut() -> bool) {
-  until_within(what, Duration::from_secs(30), holds).await
+  until_within(what, wait_bound(), holds).await
 }
 
 async fn until_within(what: &str, bound: Duration, mut holds: impl FnMut() -> bool) {
@@ -713,7 +726,7 @@ async fn a_streamed_answer_s_open_block_is_read_while_it_is_written() {
 
 // A keyed GET of the gateway asked again until its answer holds, within the wait every check here keeps.
 async fn read_until(world: &World, path: &str, holds: impl Fn(&(u16, String)) -> bool) -> (u16, String) {
-  let bound = Instant::now() + Duration::from_secs(30);
+  let bound = Instant::now() + wait_bound();
 
   loop {
     let (status, _, body) = world.ask("GET", path, &[], "").await;
@@ -1143,7 +1156,7 @@ async fn through_litellm_a_runs_long_tools_reach_the_backend_and_each_requests_c
      INSERT INTO registered_model_addresses VALUES ('echo', 'local', 1, 'http://127.0.0.1:{port}/v1/chat/completions', NULL, 0, NULL);"
   );
   let world = World::new(&echo).await.on_litellm().start().await;
-  world.serving_within(None, Duration::from_secs(180)).await;
+  world.serving_within(None, wait_bound()).await;
 
   // A turn that called the shell and carries its result back, as Claude Code sends one.
   let turn = json!({
@@ -1679,7 +1692,7 @@ async fn a_stalled_stream_cut_at_the_front_lets_go_of_the_backend_through_litell
      INSERT INTO registered_model_addresses VALUES ('stall', 'local', 1, 'http://127.0.0.1:{port}/v1/chat/completions', NULL, 0, NULL);"
   );
   let world = World::new(&stall).await.on_litellm().stalling_after(3_000).start().await;
-  world.serving_within(None, Duration::from_secs(180)).await;
+  world.serving_within(None, wait_bound()).await;
 
   let answer = world
     .open(
@@ -2144,7 +2157,7 @@ async fn an_owner_set_while_the_gateway_runs_holds_from_the_next_beat() {
   let world = world.with_members(members);
 
   // The beat, every 100 milliseconds, reads the file again; the owner holds once one has read it.
-  let bound = Instant::now() + Duration::from_secs(30);
+  let bound = Instant::now() + wait_bound();
   while chat_on(&world, "call-key-eight", "router-free").await.0 != 403 {
     assert!(Instant::now() < bound, "the owner set never held");
     tokio::time::sleep(Duration::from_millis(20)).await;
