@@ -413,8 +413,14 @@ fn a_call_a_long_job_makes_now_and_then_is_not_a_loop() {
       let now = base + 1_000 + other * 1_000;
 
       // Letters, not digits: the stall reads digits away, so names told apart by numbers alone read alike.
-      let name: String = [round, other].iter().map(|n| char::from(b'a' + u8::try_from(n % 26).unwrap())).collect();
-      let shelf: String = [other / 26, round / 26].iter().map(|n| char::from(b'a' + u8::try_from(*n).unwrap())).collect();
+      let name: String = [round, other]
+        .iter()
+        .map(|n| char::from(b'a' + u8::try_from(n % 26).unwrap()))
+        .collect();
+      let shelf: String = [other / 26, round / 26]
+        .iter()
+        .map(|n| char::from(b'a' + u8::try_from(*n).unwrap()))
+        .collect();
 
       records.push(called(&format!("cat {name}{shelf}"), now));
       records.push(answered(&format!("text of {name}{shelf}"), now));
