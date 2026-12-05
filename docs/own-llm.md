@@ -1172,12 +1172,6 @@ never the model's name.
 
 - **A request with no tools** is one request to the gateway's chat completions path, asked in the
   agent's host (「A request with no tools」 above).
-- **A Messages request on a registration served at a chat address goes without its earlier answers'
-  thinking.** Claude Code sends every earlier answer back whole; Anthropic's API sets the thinking aside, but an
-  engine behind a chat address reads it as prompt, so a run that thinks at length would carry all of it on every
-  request and fill the engine's cache. The gateway takes every assistant message's thinking blocks out, the same
-  way on every request, so what the engine has cached of a session stays its prefix; a registration with an
-  Anthropic address is sent as it came.
 - **Runs with tools go to Claude Code,** the program every line was written for, pointed at the gateway
   under the registration's name (「The gateway」 above). The line is the one a Claude run of it takes — the
   chat line for a supervisor, a role's own line (「A run on the worker line is composed as on Claude」
