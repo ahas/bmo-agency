@@ -1669,6 +1669,55 @@ fn a_joined_round_is_not_over_while_work_it_put_in_the_background_still_goes() {
   assert_eq!(read_round(&flow, Notices::Joined).state, RoundState::Working);
 }
 
+/// A subagent's notices may name its task alone, with no call, as a subagent that stopped while work of its own
+/// still ran writes them: the task its launch named finds the call, a notice saying it waits on its own work
+/// leaves it going, and its last notice ends it, so the round ends on the turn that notice opens.
+#[test]
+fn a_subagent_noticed_by_its_task_alone_ends_on_its_last_notice() {
+  let notice = |summary: &str| {
+    format!(
+      "<task-notification>\n<task-id>a7f3</task-id>\n<output-file>/tmp/a7f3.output</output-file>\n<status>completed</status>\n<summary>Agent \"Review\" {summary}</summary>\n</task-notification>"
+    )
+  };
+  let taken = |text: &str| {
+    vec![
+      json!({ "type": "queue-operation", "operation": "enqueue", "content": text }),
+      queue("dequeue"),
+      words(text),
+    ]
+  };
+  let launched = vec![
+    words("ROUND"),
+    tool(
+      "toolu_a",
+      "Agent",
+      json!({ "description": "Review", "prompt": "x", "run_in_background": true }),
+    ),
+    launched_as(
+      "toolu_a",
+      "Async agent launched successfully.\nagentId: a7f3 (internal ID)\nThe agent is working in the background.",
+    ),
+    response("b", "handed to a subagent"),
+    end(),
+  ];
+  let waiting = [
+    launched.clone(),
+    taken(&notice("is waiting on its own background work")),
+    vec![response("c", "still waiting"), end()],
+  ]
+  .concat();
+
+  assert!(branches_going(&waiting), "the subagent waits on work of its own");
+  assert_eq!(read_round(&waiting, Notices::Joined).state, RoundState::Working);
+
+  let finished =
+    [waiting, taken(&notice("finished")), vec![response("d", "the review is in"), end()]].concat();
+
+  assert!(!branches_going(&finished), "its last notice names its task alone");
+  assert!(!background_going(&finished));
+  assert_eq!(read_round(&finished, Notices::Joined).state, RoundState::Ended);
+}
+
 /// the shape these programs' records hold, measured: a notice the program took up once it had rested goes in as
 /// the round's next turn, and the line that took it off the queue stands a moment behind its own line. The round
 /// is not over while that turn works, and once it has written its end the round answers with its words

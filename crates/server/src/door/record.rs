@@ -982,9 +982,16 @@ fn launch_in(answer: &str) -> Option<Launch<'_>> {
       .expect("a fixed pattern")
   });
 
+  static AGENT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^agentId:\s*([A-Za-z0-9_-]+)").expect("a fixed pattern"));
+
   if let Some(found) = OPENING.captures(answer) {
+    // A subagent's launch names the task its notices will name on a line of its own; its notices may name
+    // that task alone, with no call.
+    let task = found.get(1).or_else(|| AGENT.captures(answer).and_then(|agent| agent.get(1)));
+
     return Some(Launch {
-      task: found.get(1).map(|task| task.as_str()),
+      task: task.map(|task| task.as_str()),
     });
   }
 
@@ -1148,6 +1155,7 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
   let turn = records.get(from..).unwrap_or_default();
   let mut asked: IndexMap<String, &Value> = IndexMap::new();
   let mut answers: HashMap<String, String> = HashMap::new();
+  let mut calls = CallsByTask::default();
   let mut endings: HashMap<String, String> = HashMap::new();
 
   for record in turn {
@@ -1161,13 +1169,20 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
       if text_of(block, "type") == Some("tool_result")
         && let Some(id) = text_of(block, "tool_use_id")
       {
-        answers.insert(id.to_owned(), result_text(block));
+        let answer = result_text(block);
+
+        calls.launched(id, &answer);
+        answers.insert(id.to_owned(), answer);
       }
     }
 
     each_notification(record, &mut |body| {
-      if let (Some(call), Some(status)) = (tagged(body, call_tag()), tagged(body, status_tag())) {
-        endings.insert(call, status);
+      if let (Some(call), Some(status)) = (calls.named(body), tagged(body, status_tag())) {
+        if waits_on_own_work(body) {
+          endings.remove(&call);
+        } else {
+          endings.insert(call, status);
+        }
       }
     });
   }
@@ -1212,6 +1227,7 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
 /// background is none of them: [`shells_left`] reads those.
 pub fn branches_going(records: &[Value]) -> bool {
   let mut launched: Vec<String> = vec![];
+  let mut calls = CallsByTask::default();
   let mut ended: HashSet<String> = HashSet::new();
   let mut branches: HashSet<String> = HashSet::new();
 
@@ -1227,20 +1243,66 @@ pub fn branches_going(records: &[Value]) -> bool {
       if text_of(block, "type") == Some("tool_result")
         && let Some(id) = text_of(block, "tool_use_id")
         && branches.contains(id)
-        && launch_in(&result_text(block)).is_some()
+        && calls.launched(id, &result_text(block))
       {
         launched.push(id.to_owned());
       }
     }
 
+    // The latest notice of a call says where it stands: a subagent that stopped while work of its own still
+    // runs says so and notices again once that work is done.
     each_notification(record, &mut |body| {
-      if let Some(call) = tagged(body, call_tag()) {
-        ended.insert(call);
+      if let Some(call) = calls.named(body) {
+        if waits_on_own_work(body) {
+          ended.remove(&call);
+        } else {
+          ended.insert(call);
+        }
       }
     });
   }
 
   launched.iter().any(|id| !ended.contains(id))
+}
+
+// The calls a record launched in the background, by the task each launch named, so that a notice naming its task
+// alone finds its call: a subagent's notices name only the task once it has been resumed or has stopped with
+// work of its own, as Claude Code writes them.
+#[derive(Default)]
+struct CallsByTask(HashMap<String, String>);
+
+impl CallsByTask {
+  // Reads a call's answer, keeping the task the launch it announces names; whether it announces one.
+  fn launched(&mut self, call: &str, answer: &str) -> bool {
+    let Some(launch) = launch_in(answer) else {
+      return false;
+    };
+
+    if let Some(task) = launch.task {
+      self.0.insert(task.to_owned(), call.to_owned());
+    }
+
+    true
+  }
+
+  // The call a notice's body names: its own call where it names one, else the call that launched its task.
+  fn named(&self, body: &str) -> Option<String> {
+    static TASK: LazyLock<Regex> = LazyLock::new(|| tag("task-id"));
+
+    tagged(body, call_tag())
+      .or_else(|| tagged(body, &TASK).and_then(|task| self.0.get(task.trim()).cloned()))
+  }
+}
+
+// Whether a notice says its subagent stopped while background work of its own still runs, in the words Claude
+// Code writes that notice with: the subagent notices again once that work is done.
+fn waits_on_own_work(body: &str) -> bool {
+  static WAITING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?is)<summary>[^<]*is waiting on its own background work[^<]*</summary>")
+      .expect("a fixed pattern")
+  });
+
+  WAITING.is_match(body)
 }
 
 /// Whether any work the record put in the background still goes, a subagent, a workflow or a shell: each one's

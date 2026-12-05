@@ -1178,7 +1178,10 @@ The owner's words:
     down, until the round ends on a turn with no background work of its left going. This holds for a program
     in a pane of its own as for a standing one: handed nothing past its prompt, it owes no turn on words, but
     its pane is not closed while background work it left still goes, and the notice's turn is read into the
-    round like a standing program's. A helper it no
+    round like a standing program's. A notice is matched to its launch by the call it names, or by its task where
+    it names the task alone, as a subagent's notices do once it was resumed or stopped with work of its own: the
+    launch's answer names that task. A subagent's notice saying it waits on its own background work leaves it
+    going until a later notice of its task says it finished. A helper it no
     longer needs — a dev server, a stand-in — is stopped before the turn ends, since the round waits on a shell
     for as long as it runs.
   - **A stop is no end of the turn while a turn the round owes is still coming**, read with notices joined: a
