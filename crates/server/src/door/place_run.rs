@@ -307,25 +307,10 @@ pub fn record_files(place: &Path) -> [PathBuf; 3] {
 /// appended to the old record once it is replaced is appended to the new one. Answers how many lines changed,
 /// each run taken out counted into `tally` by its source.
 pub fn redact_record(path: &Path, readings: &Readings, tally: &mut Tally) -> std::io::Result<usize> {
-  rewrite_record(path, false, &mut |line| redacted_line(line, readings, &[], tally))
-}
-
-/// One record rewritten a line at a time where `redact` changes a line, as `redact_record` does it: `redact`
-/// answers a line as it should stand, its line end kept, or none where it stands as it is. Where `keep_modified`
-/// is asked and no line was appended while it was read, the rewritten record keeps the moment the record was
-/// last changed, so what judges a record by that moment judges it as before.
-pub fn rewrite_record(
-  path: &Path,
-  keep_modified: bool,
-  redact: &mut dyn FnMut(&[u8]) -> Option<String>,
-) -> std::io::Result<usize> {
   use std::io::{BufRead as _, Write as _};
 
   let source = std::fs::File::open(path)?;
-  let metadata = source.metadata()?;
-  let permissions = metadata.permissions();
-  let modified = metadata.modified()?;
-  let size = metadata.len();
+  let permissions = source.metadata()?.permissions();
   let mut reader = std::io::BufReader::new(source);
   let mut temporary = path.as_os_str().to_owned();
 
@@ -338,7 +323,7 @@ pub fn rewrite_record(
     let mut line = Vec::new();
 
     while reader.read_until(b'\n', &mut line)? > 0 {
-      match redact(&line) {
+      match redacted_line(&line, readings, tally) {
         Some(redacted) => {
           into.write_all(redacted.as_bytes())?;
           changed += 1;
@@ -367,9 +352,6 @@ pub fn rewrite_record(
   match written {
     Ok(0) => std::fs::remove_file(&temporary).map(|()| 0),
     Ok(changed) => {
-      // Whether the record grew while it was read, so its moment is no longer the one read first.
-      let grown = std::fs::metadata(path).map_or(true, |now| now.len() != size);
-
       std::fs::rename(&temporary, path)?;
 
       let mut late = Vec::new();
@@ -377,8 +359,6 @@ pub fn rewrite_record(
 
       if !late.is_empty() {
         std::fs::OpenOptions::new().append(true).open(path)?.write_all(&late)?;
-      } else if keep_modified && !grown {
-        std::fs::File::options().write(true).open(path)?.set_modified(modified)?;
       }
 
       Ok(changed + late_changed)
@@ -391,21 +371,15 @@ pub fn rewrite_record(
   }
 }
 
-/// A record's line as the readings leave it, its line end kept, or none where they change nothing: a line that
-/// reads as JSON has its strings read, an object whose `type` is one of `spared` left whole, any other line its
-/// words.
-pub fn redacted_line(
-  line: &[u8],
-  readings: &Readings,
-  spared: &[String],
-  tally: &mut Tally,
-) -> Option<String> {
+// A record's line as the readings leave it, its line end kept, or none where they change nothing: a line that
+// reads as JSON has its strings read, any other line its words.
+fn redacted_line(line: &[u8], readings: &Readings, tally: &mut Tally) -> Option<String> {
   let text = std::str::from_utf8(line).ok()?;
   let body = text.strip_suffix('\n').unwrap_or(text);
   let end = &text[body.len()..];
 
   match serde_json::from_str::<Value>(body) {
-    Ok(mut record) => readings.value_sparing(&mut record, spared, tally).then(|| format!("{record}{end}")),
+    Ok(mut record) => readings.value_tallied(&mut record, tally).then(|| format!("{record}{end}")),
     Err(_) => match readings.text_tallied(body, tally) {
       std::borrow::Cow::Owned(redacted) => Some(format!("{redacted}{end}")),
       std::borrow::Cow::Borrowed(_) => None,

@@ -13,10 +13,6 @@
   - the entry its login home holds, by which a folder under the data root's `env/` is told as one and
     passed over when the saved values are read for a record's secrets (`docs/agent-control.md`, 「A record
     holds no secret」): Claude Code's `.claude.json`, none for a provider that holds no login home.
-  - where under a login home its program keeps each session's record and which content blocks of one are left
-    whole when it is read again for secrets, and the login home its program writes under where a run names none
-    (`docs/agent-control.md`, 「A session's own record is read again」): Claude Code's `projects/**/*.jsonl`, its
-    `thinking` blocks and its own configuration directory, none for a provider that holds no login home.
 - **What each provider is** — its label, its effort words, the sentence it says where it is
   missing, where its catalogue is read, whether its engine is the owner's own — is its own file of agency's
   policy (`policy/providers/`); whether its models are the registry's registrations is its own member's

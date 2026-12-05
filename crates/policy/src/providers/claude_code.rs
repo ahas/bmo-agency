@@ -109,10 +109,6 @@ pub struct Login {
   pub refused_rest_minutes: i64,
   /// The entry a login home holds, by which a folder of saved values is told as one.
   pub home_mark: String,
-  /// Where under a login home the program keeps each session's own record, as a pattern of paths below it.
-  pub session_records: String,
-  /// The content block types of a session's record left as they stand when it is read for secrets.
-  pub session_spared_types: Vec<String>,
   /// Words a program's screen shows where it stands for want of a login, any one of them, case aside: a program
   /// that stood past its bound with one on its screen marks its login waiting for its person, and one standing at
   /// any other screen, a folder trust question among them, does not.

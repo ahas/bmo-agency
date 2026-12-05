@@ -20,7 +20,6 @@ pub mod place_run;
 pub mod record;
 pub mod record_secrets;
 pub mod rollout;
-pub mod session_records;
 pub mod stall;
 pub mod stand;
 pub mod surface;

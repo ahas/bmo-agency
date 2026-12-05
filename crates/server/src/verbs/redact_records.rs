@@ -1,19 +1,16 @@
-//! `bmo-agency redact-records`: the records every place under the data root wrote before, and every quiet
-//! session record of every login home under it, read through the readings a record is written through now, and
-//! rewritten where a line changed (docs/agent-control.md, 「A record holds no secret」, 「A session's own record
-//! is read again」). It says how many records and lines it changed and how many runs each source took out, and
-//! nothing of what it took out.
+//! `bmo-agency redact-records`: the records every place under the data root wrote before read through the
+//! readings a record is written through now, and rewritten where a line changed (docs/agent-control.md, 「A
+//! record holds no secret」). It says how many records and lines it changed and how many runs each source took
+//! out, and nothing of what it took out.
 
 use std::path::Path;
 
 use super::{Answer, VerbError};
 use crate::door::place_run::{record_files, redact_record};
 use crate::door::record_secrets::{Readings, Tally};
-use crate::door::session_records::{Window, redact_sessions};
 use crate::lines::place::places_dir;
 
-/// Every place's records and every quiet session record read through `readings`, each record rewritten where a
-/// line changed.
+/// Every place's records read through `readings`, each record rewritten where a line changed.
 pub fn redact_records(data_root: &Path, readings: &Readings) -> Result<Answer, VerbError> {
   let dir = places_dir(data_root);
   let mut places: Vec<_> = std::fs::read_dir(&dir)
@@ -53,12 +50,6 @@ pub fn redact_records(data_root: &Path, readings: &Readings) -> Result<Answer, V
   )];
 
   lines.extend(tally.lines().into_iter().map(|line| format!("  {line}")));
-
-  let machine = harness_providers::Machine::of_process(data_root);
-  let sessions = redact_sessions(&machine, readings, Window::at(std::time::SystemTime::now(), None));
-
-  lines.extend(sessions.lines());
-  faults.extend(sessions.faults);
 
   if faults.is_empty() {
     Ok(Answer::from(lines))

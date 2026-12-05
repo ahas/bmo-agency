@@ -341,7 +341,6 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
   tokio::spawn(agency_server::order_run::clocks::keep_leftovers(ground.clone()));
   tokio::spawn(agency_server::order_run::clocks::keep_usage_windows(ground.clone()));
   tokio::spawn(agency_server::rest::keep_watching(ground.clone()));
-  tokio::spawn(agency_server::door::session_records::keep(ground.clone()));
 
   let watched = ground.clone();
 

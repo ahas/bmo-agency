@@ -634,26 +634,6 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     value by the file under `env/` it stands in, a secret shape by its name, and agency's token shapes
     as one. It prints nothing of what it took out. A line the program appends while its record is rewritten is carried
     into the rewritten record, read through the same readings.
-  - **A session's own record is read again.** The program writes its session's record, its transcript, itself,
-    so no reading above sees a line of it, and a value a shell command printed stands in it. The provider names
-    where its program keeps them under a login home and the content blocks left whole (Claude Code's
-    `projects/**/*.jsonl`, its sub-agents' records among them, and its signed `thinking` blocks, since a resumed
-    session whose thinking changed is refused), and the login home its program writes under where a run names
-    none. The login homes are that one and every folder under the data root, as deep as the policy names,
-    holding a provider's login home entry; no link is followed and a home is not looked into for another.
-    - A record is read only once it has stood unchanged for the policy's quiet while, so no session in flight
-      is rewritten under its program or under a reader that follows a record by its length. It is read
-      through the same three readings and rewritten as a place's record is, and keeps the moment it last
-      changed, which the program's own clean-up of old sessions goes by.
-    - The server reads them on a clock, every policy period, the saved values read afresh each time: the
-      records changed since the moment its last reading went through, kept in the settings, so a restart
-      reads none again; a store that holds no such moment reads every quiet record. `bmo-agency
-      redact-records` reads every quiet record whatever its moment, and says its counts by source as it
-      does a place's.
-    - An unfinished rewrite a process left beside a record, the record's name and `.redact.` and the
-      process's id, is a copy of the record's words; a reading removes the one whose process no longer runs.
-    - The numbers stand in `policy/record-secrets.toml`, the pattern and the spared blocks in the provider's
-      own file.
   - **The place's records are read from their end.** Each call is one line appended to the place's
     status record or its hooks record, and neither is cut while what they hold stands, but for a secret's
     run written as `[redacted]` (「A record holds no secret」), so an agent's records

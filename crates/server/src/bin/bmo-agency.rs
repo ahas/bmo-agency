@@ -206,8 +206,7 @@ enum Verb {
   Model(ModelsArgs),
   /// Every place's program rewritten to hand agency's tokens as the files they stand in.
   HandTokens,
-  /// Every place's records and every quiet session record of a login home read for secrets as a record is
-  /// written now, and rewritten where a line changed.
+  /// Every place's records read for secrets as a record is written now, and rewritten where a line changed.
   RedactRecords,
   /// The documents a session relies on, told that they moved.
   Reload {

@@ -314,8 +314,7 @@ This is what the hook does on every line, whether or not it judges as the job gu
   hands a program under `secrets/`. A command that prints one of those files writes the value into the
   session's own record: the CLI keeps that record itself, so the reading agency makes before it appends a line
   of its own (docs/agent-control.md, 「A record holds no secret」) never sees it, and the value goes on being
-  read by every later turn, by a folding, and by whatever the job hands on until the record is read again once
-  its session stands quiet (docs/agent-control.md, 「A session's own record is read again」).
+  read by every later turn, by a folding, and by whatever the job hands on.
 - **What it refuses:** a command that names a file or a folder under those two folders and runs a program
   whose answer is the text of what it read — `cat`, `bat`, `head`, `tail`, `tac`, `nl`, `less`, `more`,
   `strings`, `od`, `xxd`, `hexdump`, `base64`, `jq`, `yq`, `diff`, `sort`, `uniq`, `rev`, `fold`, `fmt`, `awk`
