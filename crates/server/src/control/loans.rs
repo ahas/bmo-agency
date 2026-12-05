@@ -280,13 +280,10 @@ impl Borrower {
       .await?
       .map(|repository| repository.path)
       .unwrap_or_else(|| lent.checkout.cwd.clone());
-    let bun = ground
-      .machine()
-      .program("bun")
-      .map_or_else(|| "bun".to_owned(), |path| path.to_string_lossy().into_owned());
+    let installers = crate::places::checkouts::Installers::of(ground);
     let (cwd, branch) = (lent.checkout.cwd.clone(), self.branch());
     let placed =
-      tokio::task::spawn_blocking(move || loan_branch::put_on_branch(&cwd, &base, &branch, &bun))
+      tokio::task::spawn_blocking(move || loan_branch::put_on_branch(&cwd, &base, &branch, &installers))
         .await
         .map_err(Refused::failed)?;
 

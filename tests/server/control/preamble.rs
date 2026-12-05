@@ -391,7 +391,7 @@ async fn a_plain_clone_is_read_as_a_git_checkout_on_its_branch_with_the_origin_i
 }
 
 // A support checkout whose worktree is not made yet has it made before the prompt's header reads it, so the
-// header tells the worktree the job works in, detached at the base's head, never a directory that is none.
+// header tells the worktree the job works in, put on the job's own branch, never a directory that is none.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_launch_on_a_support_not_made_yet_tells_the_worktree_it_makes_as_a_git_checkout() {
   let scratch = Scratch::new().await;
@@ -416,11 +416,10 @@ async fn a_launch_on_a_support_not_made_yet_tells_the_worktree_it_makes_as_a_git
     .expect("the turn's end");
 
   let prompt = &sessions.turns()[0].2;
-  let commit = git(&["-C", &at(&shop), "rev-parse", "--short", "HEAD"]);
 
   assert!(
     prompt.contains(&format!(
-      "`{}` is a git checkout detached at commit `{commit}`; its origin is `https://example.com/shop.git`.",
+      "`{}` is a git checkout on the branch `work/350`; its origin is `https://example.com/shop.git`.",
       at(&worktree)
     )),
     "{prompt}"

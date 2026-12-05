@@ -29,6 +29,10 @@ pub struct WorkerRules {
   pub removal_confirmation_seconds: i64,
   /// The message of the commit that parks a lent checkout, with `{checkout}` and `{branch}`.
   pub park_message: String,
+  /// The longest a fetch of the remote's main stands before a job's branch is cut, in seconds.
+  pub branch_fetch_seconds: u64,
+  /// The longest the repository's declared setup runs in a fresh job checkout, in seconds.
+  pub setup_seconds: u64,
 }
 
 crate::part!(pub WORKERS: WorkerRules = "workers.toml");

@@ -3543,7 +3543,9 @@ each flush of the deploy queue (`docs/agent-control.md`, 「The deploy queue is 
 service's `GET /items` with `close` `waiting-batch`, and, in the base checkout of each repository with a commit
 waiting, `git ls-remote` for its remote's `main` and the testbed's verb `bmo-testbed deploy --commit <commit>
 --message <why>` (the testbed's `docs/boundary.md`, 「`deploy`」), which starts the deployment in a unit of its
-own and returns; when a screen asks where items stand (`docs/api.md`, 「item states」), the job service's
+own and returns; as a checkout is put on a job's branch where its repository names no setup script, the testbed's
+verb `bmo-testbed setup` in that checkout (the testbed's `docs/boundary.md`, 「`setup`」, and `docs/worker-slots.md`,
+「A job's own branch」); when a screen asks where items stand (`docs/api.md`, 「item states」), the job service's
 `GET /items` with `ids`, once for the items asked for and once more for the items carrying any of them that was
 merged, beside that progress record of every repository with one of that item's commits waiting; and once an hour GitHub's search through
 `gh api graphql`, a search for the owner's login (`user:`) (`docs/pull-request-reviews.md`). What the organisation says is

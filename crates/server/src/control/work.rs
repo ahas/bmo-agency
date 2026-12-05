@@ -4054,6 +4054,7 @@ pub async fn launched<S: Sessions + Send + Sync>(
   // The job's own support worktree is made before its prompt is composed, since the prompt's header reads the
   // checkout's directory (docs/worker-slots.md, 「Names and places」).
   crate::places::checkouts::ensure_support_checkout(ground, &worker_name).await?;
+  crate::places::checkouts::put_job_on_branch(ground, &worker_name, item).await?;
 
   // The gate's reading goes with a job's first prompt whenever the supervisor the job works for has both switches
   // on, whatever the instruction says; a job working for nobody stands as it was. The first prompt closes

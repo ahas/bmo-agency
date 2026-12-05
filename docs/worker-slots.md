@@ -163,12 +163,12 @@
 
 ## A job's own checkout
 
-- **Agency moves no branch in a job's own checkout while the job holds it.** A support worktree is made at the
-  launch from main, detached, and set up, its last job's end having taken the earlier one away (「A support
-  checkout after its job」), so a job never starts on the main an earlier job saw. One still standing at a launch —
-  its taking away failed, or it stands beside its base from before the folders moved — is brought up to main where
-  nothing is open in it, and otherwise handed as it stands, the failure said on the error stream. Which branch the job
-  works on and what it leaves open are its own, and its close lands what its `HEAD` holds (「Landing on
+- **A job starts on a branch of its own, fresh from the remote's main** (「A job's own branch」). A support worktree is
+  made at the launch from main, detached, and set up, its last job's end having taken the earlier one away (「A
+  support checkout after its job」); one still standing at a launch — its taking away failed, or it stands beside its
+  base from before the folders moved — is brought up to main where nothing is open in it, and otherwise handed as it
+  stands, the failure said on the error stream. It is then put on the job's branch. Past that agency moves no branch
+  in it while the job holds it: what the job commits stays on its branch until its close lands it (「Landing on
   main」).
 - **Main is the branch the base checkout stands on,** read off the base checkout — the one the
   repository's row names — and never off a support worktree. Main is what a new worktree is detached at
@@ -187,6 +187,30 @@
   the checkout's own files asks for the working checkout instead: the worktree the
   command was started inside, where git registered it under the base checkout's repository, and the
   source root everywhere else. The deploy tree is such a worktree too and never counts.
+
+## A job's own branch
+
+- **One job, one worktree, one branch.** A job's own support checkout and every checkout lent to it stand on
+  `work/<item>` from the launch on, so every commit of every stage piles up there and main moves only by the close
+  (「Landing on main」). An umbrella's own folder, a checkout on a work node and one standing on main with something
+  open are left as they stand.
+- **A new branch is cut from the remote's main, fetched just before:** the remote the base's main follows, else
+  `origin`, fetched within `branch_fetch_seconds` (`policy/workers.toml`) where git here has fetched its main
+  before; a remote nothing tracks is left alone. The branch is cut from what the remote's
+  main stands at where the base's own main stands under it, and from the base's main otherwise; a fetch that fails or
+  hangs is said on the error stream and the branch is cut from what git last knew. The branch follows no remote
+  branch, and main is written down beside it in the repository's git config.
+- **The setup runs on the fresh branch:** the submodules brought to their pins, then the repository's
+  `worktree:setup` script where its `package.json` names one, and otherwise its testbed declaration's `[test]
+  setup` through `bmo-testbed setup`, within `setup_seconds`, with the ready mark the job's own change check reads,
+  so that check installs nothing again. A failing declared line fails the move; a testbed that is missing, too old
+  for the verb or cut short is said on the error stream and the checkout goes on as it stands.
+- **The job's own checkout is put on its branch after its making,** under the checkout's lock; one git cannot put
+  there, such as a branch already checked out in another worktree, is said on the error stream and the job works
+  where it stands.
+- **A branch the close landed is deleted:** as a checkout moves off a `work/` branch to the next job's, and as an
+  ended job's support checkout is cleared, the branch goes where main here or at the remote holds all of it. A
+  branch still holding work main lacks stays.
 
 ## A checkout lent to a job
 
@@ -219,10 +243,9 @@
 - **Each lent checkout is put on the job's branch** before it is handed over, `work/<item>`, on this machine:
   1. where it stands on a branch other than main and the job's with something open, that is committed onto
      the branch it stands on: the earlier job's work, parked;
-  2. `work/<item>` is checked out where it exists, and otherwise made from main, with main written down
-     beside it in the repository's git config, which is how main is read off a base checkout standing on
-     it;
-  3. the repository's setup is run on what the branch holds, where the branch was moved.
+  2. `work/<item>` is checked out where it exists, and otherwise cut as 「A job's own branch」 says;
+  3. the branch it stood on is deleted where main already holds all of it;
+  4. the repository's setup is run on what the branch holds, where the branch was moved.
 
   A checkout that cannot be put on the branch is given back, and the launch fails or the borrowing is
   refused with what git said. A checkout on a work node, and a directory that is no git checkout, is lent as it
@@ -341,16 +364,14 @@
 - **The job unit's close lands a job's work,** `bmo-job job close`, which a job runs once its work and its
   commits are done; its canonical statement is the job unit's `docs/cli.md`, 「bmo-job job close」. Agency
   holds no part of it: no lock, no line, no rebase and no check of its own.
-- **What it does, in short:** it fetches the remote's main, refuses a checkout whose main no longer stands
-  under its `HEAD` (it merges by fast-forward alone and never rewrites the checkout), refuses a commit
-  message holding Hangul, runs the change check over what changed since main, pushes `HEAD` onto the
-  remote's main, and writes where it stands onto the item's labels, a pair for each repository it closed.
-  It runs no suite, takes no close line and rebases nothing.
+- **What it does, in short:** it fetches the remote's main, rebases the job's commits onto it where another close
+  landed meanwhile, refuses a commit message holding Hangul, runs the change check over what changed since main,
+  pushes `HEAD` onto the remote's main, and writes where it stands onto the item's labels, a pair for each repository
+  it closed. It runs no suite.
 - **Several checkouts in one close:** a job holding loans closes every checkout it changed in one run, each
   named by a repeated `--checkout`, its own and the lent ones alike. Which order they are pushed in, and the
   one check over all of them, are the close's and the testbed's; agency only lent the checkouts.
-- **A branch that main moved past** is the job's to bring up — merge or rebase main into it and close again —
-  since the close fast-forwards alone.
+- **A rebase that stops on a conflict** is the job's to settle in its checkout before it closes again.
 
 ## The base checkout's main brought up to the remote's
 

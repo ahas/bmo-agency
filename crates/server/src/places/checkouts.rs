@@ -15,6 +15,42 @@ use super::{AgentRow, Ground, locks};
 /// `package.json`. The repository knows what it needs installed and linked; this side only runs it.
 pub const WORKTREE_SETUP_SCRIPT: &str = "worktree:setup";
 
+/// The testbed's own declaration, whose `[test] setup` installs a checkout where no setup script is named.
+const TESTBED_DECLARATION: &str = "testbed.toml";
+
+/// The testbed's answer where a declared setup line failed: its not-run exit (the testbed's docs/boundary.md,
+/// 「`setup`」). Any other failing answer, an older testbed that knows no `setup` among them, is said and passed.
+const SETUP_NOT_RUN: i32 = 75;
+
+/// The programs a checkout's setup runs and the data root the testbed keeps its ready mark under.
+#[derive(Clone, Debug)]
+pub struct Installers {
+  /// Bun, which runs a manifest's setup script.
+  pub bun: String,
+  /// The testbed, which runs a declaration's `[test] setup`.
+  pub testbed: String,
+  /// The data root handed to the testbed, so its mark is the one a job's own change check reads.
+  pub data_root: std::path::PathBuf,
+}
+
+impl Installers {
+  /// The machine's own programs, each by its bare name where the machine names none.
+  pub fn of(ground: &Ground) -> Self {
+    let program = |name: &str| {
+      ground
+        .machine()
+        .program(name)
+        .map_or_else(|| name.to_owned(), |path| path.to_string_lossy().into_owned())
+    };
+
+    Self {
+      bun: program("bun"),
+      testbed: program("bmo-testbed"),
+      data_root: ground.roots.data.clone(),
+    }
+  }
+}
+
 /// A support checkout made where it is missing, before its program is stood: a worktree detached at its base
 /// checkout's main branch, the submodules first and the repository's own setup after them, or an empty folder
 /// where the base is no git checkout. What an earlier job that has ended left in it is cleared first (「A support
@@ -79,30 +115,89 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
     return std::fs::create_dir_all(cwd).map_err(|why| format!("{worker}: {cwd}: {why}"));
   }
 
-  let bun = ground
-    .machine()
-    .program("bun")
-    .map_or_else(|| "bun".to_owned(), |path| path.to_string_lossy().into_owned());
+  let installers = Installers::of(ground);
   let (base_cwd, cwd) = (base_cwd.to_owned(), cwd.to_owned());
 
   if Path::new(&cwd).join(".git").exists() {
-    return tokio::task::spawn_blocking(move || bring_up(&base_cwd, &cwd, &bun))
+    return tokio::task::spawn_blocking(move || bring_up(&base_cwd, &cwd, &installers))
       .await
       .map_err(|why| format!("{worker}: {why}"))?;
   }
 
   tokio::task::spawn_blocking(move || {
     super::job_trees::mirror(&cwd, &base_cwd)?;
-    make_worktree(&base_cwd, &cwd, &bun)
+    make_worktree(&base_cwd, &cwd, &installers)
   })
   .await
   .map_err(|why| format!("{worker}: {why}"))?
 }
 
+/// A job's own support checkout put on the job's branch as the job launches (docs/worker-slots.md, 「A job's own
+/// branch」), cut from the remote's main fetched just before and set up where it moved, under the checkout's lock.
+/// The same checkouts as `ensure_support_checkout` are left as they stand, and so is one holding anything open on
+/// main; a checkout git cannot put there is said on the error stream and the job works where it stands.
+pub async fn put_job_on_branch(ground: &Ground, worker: &str, item: i64) -> Result<(), String> {
+  if item <= 0 {
+    return Ok(());
+  }
+
+  let Some(row) = AgentRow::checkout_named(&ground.db, worker).await.map_err(|refused| refused.detail)?
+  else {
+    return Ok(());
+  };
+  let Some(base) = row.support_of.as_deref().map(str::trim).filter(|base| !base.is_empty()) else {
+    return Ok(());
+  };
+
+  if row.node.is_some() {
+    return Ok(());
+  }
+
+  let Some(base_cwd) = AgentRow::checkout_named(&ground.db, base)
+    .await
+    .map_err(|refused| refused.detail)?
+    .and_then(|base_row| base_row.cwd.filter(|cwd| !cwd.is_empty()))
+  else {
+    return Ok(());
+  };
+  let Some(checkout) = crate::queue::workers::worker_row(&ground.db, worker)
+    .await
+    .map_err(|refused| refused.detail)?
+  else {
+    return Ok(());
+  };
+
+  if checkout.umbrella || !Path::new(&checkout.cwd).join(".git").exists() {
+    return Ok(());
+  }
+
+  let lock = locks::lock_path(&ground.roots.data, &checkout.cwd);
+  let _held = locks::hold(lock)
+    .await
+    .map_err(|why| format!("{worker}: the lock of {}: {why}", checkout.cwd))?;
+  let installers = Installers::of(ground);
+  let (cwd, branch) = (checkout.cwd.clone(), super::loan_branch::job_branch(item));
+  let placed = tokio::task::spawn_blocking(move || {
+    if super::loan_branch::open_on_main(&cwd, &base_cwd) {
+      return Ok(false);
+    }
+
+    super::loan_branch::put_on_branch(&cwd, &base_cwd, &branch, &installers)
+  })
+  .await
+  .map_err(|why| format!("{worker}: {why}"))?;
+
+  if let Err(why) = placed {
+    eprintln!("{worker}: its checkout was not put on the job's branch: {why}");
+  }
+
+  Ok(())
+}
+
 /// A standing support worktree put on its base's main, detached, and set up again, where nothing in it is open:
 /// no tracked file changed, and its `HEAD` a commit main holds, so no job's work stands only there. One holding
 /// anything open, or already at main, is left as it stands; a setup that fails says why.
-pub fn bring_up(base: &str, cwd: &str, bun: &str) -> Result<(), String> {
+pub fn bring_up(base: &str, cwd: &str, installers: &Installers) -> Result<(), String> {
   let main = main_branch(base);
   let (Ok(head), Ok(tip)) = (git_at(cwd, &["rev-parse", "HEAD"]), git_at(base, &["rev-parse", &main]))
   else {
@@ -120,13 +215,13 @@ pub fn bring_up(base: &str, cwd: &str, bun: &str) -> Result<(), String> {
     .map_err(|why| format!("the worktree at {cwd} could not be put on {main}: {why}"))?;
   println!("{cwd}: brought up to {main} at {}", &tip[..tip.len().min(12)]);
 
-  set_up(Path::new(cwd), bun, false)
+  set_up(Path::new(cwd), installers, false)
 }
 
 // The worktree made and set up, or why it could not be: a directory holding anything that is not a
 // checkout is somebody's, and a worktree whose setup failed is taken away so the next launch makes it
 // afresh rather than working in a half-installed one.
-fn make_worktree(base: &str, cwd: &str, bun: &str) -> Result<(), String> {
+fn make_worktree(base: &str, cwd: &str, installers: &Installers) -> Result<(), String> {
   let at = Path::new(cwd);
 
   if at.exists()
@@ -144,7 +239,7 @@ fn make_worktree(base: &str, cwd: &str, bun: &str) -> Result<(), String> {
   git_at(base, &["worktree", "add", "--detach", cwd, &main])
     .map_err(|why| format!("the worktree at {cwd} could not be made from {main}: {why}"))?;
 
-  if let Err(why) = set_up(at, bun, true) {
+  if let Err(why) = set_up(at, installers, true) {
     let _ = git_at(base, &["worktree", "remove", "--force", cwd]);
 
     return Err(why);
@@ -155,16 +250,16 @@ fn make_worktree(base: &str, cwd: &str, bun: &str) -> Result<(), String> {
 
 // The repository's own setup of a checkout: its submodules brought to the commit's pins first, what is open
 // inside them thrown away where `discard` says the tree is no one's yet, then the script its manifest names
-// where it names one.
-pub(super) fn set_up(at: &Path, bun: &str, discard: bool) -> Result<(), String> {
+// where it names one, and otherwise the setup its testbed declaration names.
+pub(super) fn set_up(at: &Path, installers: &Installers, discard: bool) -> Result<(), String> {
   bring_submodules(at, discard)?;
 
   if !setup_script(at) {
-    return Ok(());
+    return declared_setup(at, installers);
   }
 
   // The setup runs until its script exits, however long a cold install takes.
-  let done = std::process::Command::new(bun)
+  let done = std::process::Command::new(&installers.bun)
     .args(["run", WORKTREE_SETUP_SCRIPT])
     .current_dir(at)
     .stdin(Stdio::null())
@@ -185,6 +280,51 @@ pub(super) fn set_up(at: &Path, bun: &str, discard: bool) -> Result<(), String> 
     at.display(),
     code.map_or_else(|| "ended by a signal".to_owned(), |code| code.to_string())
   ))
+}
+
+// The testbed's declared setup run in a checkout that has a declaration, bounded by the policy's
+// `setup_seconds`, with the ready mark it shares with the job's own change check: a line that failed is the
+// setup's failure, while a testbed that is missing, too old to know the verb or cut short is said on the error
+// stream and the checkout goes on as it stands, as a change check would ready it anyway.
+fn declared_setup(at: &Path, installers: &Installers) -> Result<(), String> {
+  if !at.join(TESTBED_DECLARATION).is_file() {
+    return Ok(());
+  }
+
+  let seconds = policy::workers::WORKERS.setup_seconds.to_string();
+  let done = std::process::Command::new("timeout")
+    .args(["-k", "10", &seconds, &installers.testbed, "setup"])
+    .current_dir(at)
+    .env("BMO_DATA_DIR", &installers.data_root)
+    .stdin(Stdio::null())
+    .output();
+  let done = match done {
+    Ok(done) => done,
+    Err(why) => {
+      eprintln!("{}: the declared setup did not run: {why}", at.display());
+
+      return Ok(());
+    }
+  };
+  let whole = format!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
+  let lines: Vec<&str> = whole.trim().lines().collect();
+  let said = lines[lines.len().saturating_sub(8)..].join("\n");
+
+  match done.status.code() {
+    Some(0) => {
+      println!("{}: {said}", at.display());
+
+      Ok(())
+    }
+    Some(SETUP_NOT_RUN) => Err(format!("the declared setup failed in {}:\n{said}", at.display())),
+    code => {
+      let code = code.map_or_else(|| "ended by a signal".to_owned(), |code| code.to_string());
+
+      eprintln!("{}: the declared setup did not finish ({code}): {said}", at.display());
+
+      Ok(())
+    }
+  }
 }
 
 // The repository's main branch, which a support worker's worktree is detached at: the branch the base

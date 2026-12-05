@@ -3,7 +3,7 @@
 //! holds while the base checkout's own copy of the submodule does, are fetched and landed where the
 //! place is a worktree grown off that base.
 
-use agency_server::places::checkouts::{bring_submodules, bring_up};
+use agency_server::places::checkouts::{Installers, bring_submodules, bring_up};
 
 use crate::integration::common::alone::alone;
 use crate::support::git::{at, git};
@@ -124,8 +124,14 @@ fn a_standing_support_worktree_is_brought_up_to_main_only_where_nothing_in_it_is
   let open_before = head(&open);
   let ahead_before = head(&ahead);
 
+  let installers = Installers {
+    bun: "bun".to_owned(),
+    testbed: "bmo-testbed".to_owned(),
+    data_root: home.path().join("data"),
+  };
+
   for worktree in [&place, &open, &ahead] {
-    bring_up(&at(&repo), &at(worktree), "bun").unwrap();
+    bring_up(&at(&repo), &at(worktree), &installers).unwrap();
   }
 
   assert_eq!(head(&place), tip, "a clean worktree stands on main now");

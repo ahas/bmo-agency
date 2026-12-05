@@ -230,6 +230,7 @@ mod places {
   mod home;
   mod idle_supports;
   mod item_sweep;
+  mod job_branch;
   mod locks;
   mod name_spaces;
   mod nodes;

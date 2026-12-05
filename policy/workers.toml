@@ -47,3 +47,12 @@ removal_confirmation_seconds = 600
 # The message of the commit that parks what a job left open in a checkout lent to it, on the job's branch,
 # with `{checkout}` the checkout and `{branch}` the branch.
 park_message = "Park what was left open in {checkout} on {branch}"
+
+# How long, in seconds, the fetch of the remote's main that comes before a job's branch is cut may stand
+# (docs/worker-slots.md, 「A job's own branch」): past it the branch is cut from the main the checkout already
+# holds, so a remote that hangs never holds a launch.
+branch_fetch_seconds = 60
+
+# How long, in seconds, the repository's declared setup may run in a checkout put on a job's branch before it
+# is cut short: a cold install of every dependency stays well under it.
+setup_seconds = 1800

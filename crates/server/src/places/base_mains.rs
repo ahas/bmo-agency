@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::checkouts::{git_at, main_branch, set_up};
+use super::checkouts::{Installers, git_at, main_branch, set_up};
 use super::{Ground, locks};
 use crate::queue::holds::is_free;
 use crate::repositories::{self, Repository};
@@ -99,19 +99,16 @@ async fn bring_up(ground: &Ground, repository: &Repository, remote: Remote) -> R
   else {
     return Ok(Outcome::Left);
   };
-  let bun = ground
-    .machine()
-    .program("bun")
-    .map_or_else(|| "bun".to_owned(), |path| path.to_string_lossy().into_owned());
+  let installers = Installers::of(ground);
 
-  tokio::task::spawn_blocking(move || fast_forward(&cwd, &bun))
+  tokio::task::spawn_blocking(move || fast_forward(&cwd, &installers))
     .await
     .map_err(|why| why.to_string())?
 }
 
 // The repository's main and the remote it follows, else `origin`, where the base is a checkout and that
 // remote is one it has.
-fn main_and_remote(base: &str) -> Option<(String, String)> {
+pub(super) fn main_and_remote(base: &str) -> Option<(String, String)> {
   if !Path::new(base).join(".git").exists() {
     return None;
   }
@@ -134,7 +131,7 @@ fn fetch(base: &str) -> Result<(), String> {
 
 // The base's main fast-forwarded to the remote's where it stands under it: in place where the base has it
 // checked out, the branch alone where nothing does, and nothing where another worktree has it.
-fn fast_forward(base: &str, bun: &str) -> Result<Outcome, String> {
+fn fast_forward(base: &str, installers: &Installers) -> Result<Outcome, String> {
   let Some((main, follows)) = main_and_remote(base) else { return Ok(Outcome::Left) };
   let local = format!("refs/heads/{main}");
   let (Ok(ours), Ok(theirs)) = (
@@ -162,7 +159,7 @@ fn fast_forward(base: &str, bun: &str) -> Result<Outcome, String> {
 
   git_at(base, &["merge", "--ff-only", "--quiet", &theirs])?;
 
-  if let Err(why) = set_up(Path::new(base), bun, false) {
+  if let Err(why) = set_up(Path::new(base), installers, false) {
     eprintln!("{base}: its main moved, and its setup failed: {why}");
   }
 
