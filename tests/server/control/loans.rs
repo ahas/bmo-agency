@@ -564,3 +564,42 @@ async fn a_lent_library_and_its_lent_consumer_reach_one_another_until_they_are_g
   assert_eq!(linked(lent_library.join("../../services")), Some(home.path().join("bmo/services")));
   assert_eq!(git(&["-C", &at(&library), "status", "--porcelain"]), "");
 }
+
+// A loan to a job already running adds no job, so a machine at its count of jobs still makes the checkout the loan
+// needs: the count holds back launches, not the work of the jobs it already let in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_at_its_count_of_jobs_still_makes_a_checkout_for_a_loan() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = seeded_with(scratch.db(), home.path(), &vars).await;
+  let ui = home.path().join("ui");
+
+  made_repository(&home.path().join("helper"));
+  made_repository(&ui);
+  repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
+  repository(scratch.db(), "ui", &at(&ui), &[]).await;
+  job(&scratch, 23, 230, "starting", Some("ui")).await;
+  // The machine already carries one job at work, and the owner's count is one.
+  scratch
+    .run(
+      r#"INSERT INTO "agent_executions" ("id", "body") VALUES ('e1', $1)"#,
+      vec![json!({ "id": "e1", "agent": "helper", "endedAt": null }).to_string().into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('machine_limit:launch_jobs', '1')"#,
+      vec![],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("Done.", "s-1")]);
+
+  launched(&ground, Some(sessions.clone()), 23, None)
+    .await
+    .unwrap()
+    .expect("the turn's end");
+
+  assert_eq!(lent_to(&scratch, 23).await, vec!["ui-w2".to_owned()], "the loan made its checkout");
+}

@@ -48,7 +48,8 @@
 - **One launch holds one checkout at a time.** The repository's row is held for the hold's transaction, so two
   launches at once never take the same slot.
 - **A borrowing takes a checkout the same way** (「A job writes only in its own checkout」), bounded by the
-  machine's room alone, since a borrowed checkout seats no agent.
+  machine's memory, load and disk alone: a borrowed checkout seats no agent and adds no job, so the machine's
+  count of jobs, which holds back launches, never holds back a loan to a job it already let in.
 - **A launch naming one checkout,** and a repository whose base stands on a work node, take the first free of
   the checkouts named, and where every one is held the launch is refused 422 `checkout-held`, naming them.
 

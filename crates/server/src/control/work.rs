@@ -381,6 +381,7 @@ impl Route for CreateAssignment {
         item_id,
         holder: &holder,
         role: &role,
+        seats_a_job: true,
       };
 
       if let super::support_growth::Growth::Grown(grown) =

@@ -26,6 +26,9 @@ pub(crate) struct Holding<'a> {
   pub item_id: i64,
   pub holder: &'a str,
   pub role: &'a str,
+  /// Whether the checkout seats a job of its own; a loan to a job already running adds none, so the machine's
+  /// count of jobs does not hold it back.
+  pub seats_a_job: bool,
 }
 
 /// A checkout held: the checkout, and its assignment as the routes answer it.
@@ -108,7 +111,11 @@ pub(crate) async fn grow(
   }
 
   let db = &ground.db;
-  let room = crate::watches::machine::launch_room(db, ground.peers.node.as_ref()).await?;
+  let room = if holding.seats_a_job {
+    crate::watches::machine::launch_room(db, ground.peers.node.as_ref()).await?
+  } else {
+    crate::watches::machine::loan_room(db, ground.peers.node.as_ref()).await?
+  };
 
   if room.held {
     let error = format!(

@@ -192,6 +192,27 @@ pub fn counted(at_work: &[AtWork], standing: &Standing) -> (u64, u64) {
 /// agency's own job-count limits met. A standing that cannot be read holds nothing of the machine's part
 /// and counts no browser.
 pub async fn room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<Room, Refusal> {
+  room_counting(db, nodes, true).await
+}
+
+/// The machine's room for a checkout lent to a job already running: its memory, load and disk, but not its count
+/// of jobs, which a loan does not raise.
+pub async fn loan_room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<LaunchRoom, Refusal> {
+  let room = room_counting(db, nodes, false).await?;
+
+  Ok(LaunchRoom {
+    held: !room.held.is_empty(),
+    reasons: room.held,
+    job_count: room.jobs,
+    browser_job_count: room.browser_jobs,
+  })
+}
+
+async fn room_counting(
+  db: &DatabaseConnection,
+  nodes: &dyn NodeService,
+  counts: bool,
+) -> Result<Room, Refusal> {
   let standing = nodes.machine_standing().await.unwrap_or_else(|fault| {
     eprintln!("agency: the machine's standing: {fault}");
     Standing::unread()
@@ -254,6 +275,10 @@ pub async fn room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<Ro
     ("launch_jobs", &MACHINE_ROOM.launch_jobs, jobs),
     ("launch_browser_jobs", &MACHINE_ROOM.launch_browser_jobs, browser_jobs),
   ] {
+    if !counts {
+      continue;
+    }
+
     let Some(limit) = count_limit(db, name, of).await? else { continue };
 
     if count >= limit {
