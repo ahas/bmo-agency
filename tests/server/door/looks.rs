@@ -45,3 +45,20 @@ fn the_trust_question_drawn_again_is_answered_from_its_last_drawing() {
 
   assert_eq!(folder_trust_keys(screen), Some(vec!["down", "enter"]));
 }
+
+// The question as a transliteration's pane drew it, on an api-key account whose configuration never approved its
+// key (docs/agent-control.md, 「A run on an api-key account stops at the custom API key question」).
+const API_KEY_QUESTION: &str = "────\n Detected a custom API key in your environment\n\n ANTHROPIC_API_KEY: \
+                                key-...0123456789abcdefghij\n\n Do you want to use this API key?\n\n   Yes\n \
+                                ❯ No (recommended)\n\n Enter to confirm · Esc to cancel\n";
+
+#[test]
+fn the_api_key_question_is_answered_by_moving_up_from_the_cursor_to_using_the_key() {
+  assert_eq!(api_key_keys(API_KEY_QUESTION), Some(vec!["up", "enter"]));
+  assert_eq!(
+    api_key_keys(&API_KEY_QUESTION.replace("   Yes", " ❯ 1. Yes").replace("❯ No (rec", "  2. No (rec")),
+    Some(vec!["enter"])
+  );
+  assert_eq!(api_key_keys(&API_KEY_QUESTION.replace("Detected a custom API key", "A question")), None);
+  assert_eq!(api_key_keys(&API_KEY_QUESTION.replace('❯', " ")), None);
+}

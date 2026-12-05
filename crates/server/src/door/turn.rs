@@ -37,7 +37,7 @@ use super::liveness::{
   standing_peer,
 };
 use super::looks::{
-  GoneConfirm, Look, folder_trust_keys, is_blocked, pane_listed, plugin_offer_keys, prompt,
+  GoneConfirm, Look, api_key_keys, folder_trust_keys, is_blocked, pane_listed, plugin_offer_keys, prompt,
   prompt_with_lead, screen_of, send_keys, status_of,
 };
 use super::node_take::{NodeTake, Take};
@@ -61,7 +61,7 @@ use crate::lines::place::{Place, resident_of};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::places::home::{Home, METADATA_SOURCE, short_title};
-use crate::places::trust::{Trust, config_file, trust_folder};
+use crate::places::trust::{Trust, approve_key, config_file, trust_folder};
 use crate::worker_session::fold::FOLD_WORD;
 
 /// What the typed lead says about the words pasted after it, where the caller says nothing else: a
@@ -719,6 +719,12 @@ pub fn program_login(machine_config_dir: &Path, env: &BTreeMap<String, String>) 
   }
 }
 
+// The API key a run's environment hands its program, where it hands one: the key of an api-key account, which
+// agency put there for the program to use.
+fn handed_key(env: &BTreeMap<String, String>) -> Option<&str> {
+  env.get("ANTHROPIC_API_KEY").map(|key| key.trim()).filter(|key| !key.is_empty())
+}
+
 fn fingerprint(token: &str) -> String {
   format!("{:x}", Sha256::digest(token.trim().as_bytes()))[..16].to_owned()
 }
@@ -1166,17 +1172,20 @@ impl<W: Watch> Door<'_, W> {
   }
 
   // A run that trusts its folder has the folder written as trusted, in the file its own login reads,
-  // before any program comes up in it, so the question never stands.
+  // before any program comes up in it, so the question never stands; a run handed an API key has the key
+  // written there as one to use, so the question whether to use it never stands either.
   async fn trust_here(&mut self) {
-    if !self.turn.trusts_folder {
-      return;
-    }
-
     // A standing program whose login is handed to the agent host that starts it is readied there, as the user it
     // runs as: on an account's isolation node, another user whose home the server cannot write in.
     if matches!(self.turn.seat, Seat::Standing(_))
       && crate::lines::place::login_file_of(&self.turn.env).is_some()
     {
+      return;
+    }
+
+    self.approve_key_here().await;
+
+    if !self.turn.trusts_folder {
       return;
     }
 
@@ -1221,6 +1230,27 @@ impl<W: Watch> Door<'_, W> {
           .await;
       }
     }
+  }
+
+  // The API key the run is handed written as one to use in the file its own login reads, where it is handed
+  // one (docs/agent-control.md, 「A run on an api-key account stops at the custom API key question」).
+  async fn approve_key_here(&mut self) {
+    let Some(key) = handed_key(&self.turn.env).map(str::to_owned) else { return };
+    let file = self.trust_config.clone();
+    let config = file.display().to_string();
+    // The write may wait on the CLI's lock, so it runs apart from the threads that carry the server's calls.
+    let approved = tokio::task::spawn_blocking(move || approve_key(&file, &key))
+      .await
+      .unwrap_or(Trust::Unreadable);
+    let note = match approved {
+      Trust::Trusted => return,
+      Trust::Written => fill_marks(&DOOR_WORDS.notes.key_written, &[("config", &config)]),
+      Trust::NoConfigDir | Trust::Unreadable => {
+        fill_marks(&DOOR_WORDS.notes.key_unwritten, &[("config", &config), ("why", approved.word())])
+      }
+    };
+
+    self.watch.note(&note).await;
   }
 
   // The standing program's working turn cut short, or the program ended; a pane of the turn's own is closed
@@ -1279,12 +1309,19 @@ impl<W: Watch> Door<'_, W> {
   }
 
   // The keys answering a question on screen the line answers itself, and the note saying so: the
-  // folder-trust question in a run that trusts its folder, and the plugin offer in every run.
+  // folder-trust question in a run that trusts its folder, the question whether to use the API key in a run
+  // handed one, and the plugin offer in every run.
   fn own_answer(&self, screen: &str) -> Option<(Vec<&'static str>, &'static str)> {
     if self.turn.trusts_folder
       && let Some(keys) = folder_trust_keys(screen)
     {
       return Some((keys, DOOR_WORDS.notes.trusted_folder.as_str()));
+    }
+
+    if handed_key(&self.turn.env).is_some()
+      && let Some(keys) = api_key_keys(screen)
+    {
+      return Some((keys, DOOR_WORDS.notes.approved_key.as_str()));
     }
 
     plugin_offer_keys(screen).map(|keys| (keys, DOOR_WORDS.notes.declined_offer.as_str()))
@@ -2169,9 +2206,12 @@ async fn watch_turn<W: Watch>(
       // A question nobody is coming to answer, or no state at all: a wedge, given its one reset. The
       // folder-trust question in a run that trusts its folder is nobody's to answer: the trust is
       // written again and the program stood up again, and where even that leaves it standing the turn
-      // names it. A plugin offer its answers did not clear is nobody's either: a wedge like any other.
+      // names it. A plugin offer or a question about the key the run is handed its answers did not clear is
+      // nobody's either: a wedge like any other.
       let untrusted = turn.trusts_folder && ready.is("blocked") && folder_trust_keys(&screen).is_some();
-      let offered = ready.is("blocked") && plugin_offer_keys(&screen).is_some();
+      let offered = ready.is("blocked")
+        && (plugin_offer_keys(&screen).is_some()
+          || (handed_key(&turn.env).is_some() && api_key_keys(&screen).is_some()));
       // A question is left standing for whoever is to answer it, and only a turn that can put one to
       // somebody has such a question; for any other turn a blocked program is a wedge like any other.
       let asks_somebody = ready.is("blocked") && door.watch.puts_questions() && !untrusted && !offered;

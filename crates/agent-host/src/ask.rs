@@ -285,9 +285,12 @@ impl Asks {
       self.record_head(agent, pane, &head, Holds::Program, host_head);
 
       // The login the program goes out on readied where it starts, so a configuration directory new to this
-      // machine stops it at neither its first-run screens nor the folder check.
+      // machine stops it at neither its first-run screens, the question whether to use the key it is handed,
+      // nor the folder check.
       if let Some(file) = &start.command.login_file {
-        crate::trust::ready_login(file, &start.command.cwd);
+        let key = start.command.env.get("ANTHROPIC_API_KEY").map(String::as_str);
+
+        crate::trust::ready_login(file, &start.command.cwd, key);
       }
 
       return Answer::Program {

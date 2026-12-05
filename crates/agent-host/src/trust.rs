@@ -101,23 +101,44 @@ fn under_lock(file: &Path, change: impl FnOnce(&Path) -> Trust) -> Trust {
   changed
 }
 
+// The configuration read as the CLI keeps it, its top-level entries in their order, and whether the file was
+// there: a file that is not there reads as an empty configuration, one that is not the CLI's as none.
+fn read_config(file: &Path) -> Option<(IndexMap<String, Box<RawValue>>, bool)> {
+  let present = file.exists();
+  let text = if present { std::fs::read_to_string(file).ok()? } else { "{}".into() };
+
+  serde_json::from_str(&text).ok().map(|config| (config, present))
+}
+
+// The configuration written back whole beside the file and moved over it, keeping the file's mode, or the
+// owner's alone for a new one.
+fn write_back(file: &Path, present: bool, config: &IndexMap<String, Box<RawValue>>) -> Trust {
+  let Ok(body) = serde_json::to_string_pretty(config) else { return Trust::Unreadable };
+  let mode = if present {
+    std::fs::metadata(file).map_or(0o600, |meta| meta.permissions().mode() & 0o777)
+  } else {
+    0o600
+  };
+  let fresh = PathBuf::from(format!("{}.trust-{}", file.display(), std::process::id()));
+  let written = std::fs::write(&fresh, format!("{body}\n"))
+    .and_then(|()| std::fs::set_permissions(&fresh, std::fs::Permissions::from_mode(mode)))
+    .and_then(|()| std::fs::rename(&fresh, file));
+
+  if written.is_err() {
+    let _ = std::fs::remove_file(&fresh);
+
+    return Trust::Unreadable;
+  }
+
+  Trust::Written
+}
+
 fn entry_trusts(entry: Option<&Value>) -> bool {
   entry.and_then(|entry| entry.get(TRUST_KEY)) == Some(&Value::Bool(true))
 }
 
 fn write_trusted(file: &Path, folder: &str) -> Trust {
-  let present = file.exists();
-  let text = if present {
-    match std::fs::read_to_string(file) {
-      Ok(text) => text,
-      Err(_) => return Trust::Unreadable,
-    }
-  } else {
-    "{}".into()
-  };
-  let Ok(mut config) = serde_json::from_str::<IndexMap<String, Box<RawValue>>>(&text) else {
-    return Trust::Unreadable;
-  };
+  let Some((mut config, present)) = read_config(file) else { return Trust::Unreadable };
   let mut projects: IndexMap<String, Value> = config
     .get("projects")
     .and_then(|projects| serde_json::from_str(projects.get()).ok())
@@ -154,24 +175,7 @@ fn write_trusted(file: &Path, folder: &str) -> Trust {
     config.insert(DECLINED_KEY.into(), yes);
   }
 
-  let Ok(body) = serde_json::to_string_pretty(&config) else { return Trust::Unreadable };
-  let mode = if present {
-    std::fs::metadata(file).map_or(0o600, |meta| meta.permissions().mode() & 0o777)
-  } else {
-    0o600
-  };
-  let fresh = PathBuf::from(format!("{}.trust-{}", file.display(), std::process::id()));
-  let written = std::fs::write(&fresh, format!("{body}\n"))
-    .and_then(|()| std::fs::set_permissions(&fresh, std::fs::Permissions::from_mode(mode)))
-    .and_then(|()| std::fs::rename(&fresh, file));
-
-  if written.is_err() {
-    let _ = std::fs::remove_file(&fresh);
-
-    return Trust::Unreadable;
-  }
-
-  Trust::Written
+  write_back(file, present, &config)
 }
 
 /// The folder written as trusted in the file and the plugin recommendation declined there, every other
@@ -189,18 +193,7 @@ pub fn trust_folder(file: &Path, folder: &str) -> Trust {
 }
 
 fn write_onboarded(file: &Path) -> Trust {
-  let present = file.exists();
-  let text = if present {
-    match std::fs::read_to_string(file) {
-      Ok(text) => text,
-      Err(_) => return Trust::Unreadable,
-    }
-  } else {
-    "{}".into()
-  };
-  let Ok(config) = serde_json::from_str::<IndexMap<String, Box<RawValue>>>(&text) else {
-    return Trust::Unreadable;
-  };
+  let Some((config, present)) = read_config(file) else { return Trust::Unreadable };
 
   if config.get(ONBOARDED_KEY).is_some_and(|done| done.get() == "true") {
     return Trust::Trusted;
@@ -217,24 +210,7 @@ fn write_onboarded(file: &Path) -> Trust {
   written.extend(config);
   written.insert(ONBOARDED_KEY.to_owned(), done);
 
-  let Ok(body) = serde_json::to_string_pretty(&written) else { return Trust::Unreadable };
-  let mode = if present {
-    std::fs::metadata(file).map_or(0o600, |meta| meta.permissions().mode() & 0o777)
-  } else {
-    0o600
-  };
-  let fresh = PathBuf::from(format!("{}.trust-{}", file.display(), std::process::id()));
-  let wrote = std::fs::write(&fresh, format!("{body}\n"))
-    .and_then(|()| std::fs::set_permissions(&fresh, std::fs::Permissions::from_mode(mode)))
-    .and_then(|()| std::fs::rename(&fresh, file));
-
-  if wrote.is_err() {
-    let _ = std::fs::remove_file(&fresh);
-
-    return Trust::Unreadable;
-  }
-
-  Trust::Written
+  write_back(file, present, &written)
 }
 
 /// The configuration a home holding no login is started on, its first-run question — the colour theme
@@ -247,15 +223,79 @@ pub fn mark_onboarded(file: &Path) -> Trust {
   under_lock(file, write_onboarded)
 }
 
+// The CLI's own record of the API keys handed in its environment that it was told to use or not to use, each
+// kept by the last characters it keeps of a key (docs/agent-control.md, 「A run on an api-key account stops at
+// the custom API key question」).
+const KEY_RESPONSES: &str = "customApiKeyResponses";
+const KEY_KEPT_CHARS: usize = 20;
+
+fn kept_of(key: &str) -> String {
+  let chars: Vec<char> = key.chars().collect();
+
+  chars[chars.len().saturating_sub(KEY_KEPT_CHARS)..].iter().collect()
+}
+
+fn write_approved(file: &Path, key: &str) -> Trust {
+  let Some((mut config, present)) = read_config(file) else { return Trust::Unreadable };
+  let mut responses: serde_json::Map<String, Value> = config
+    .get(KEY_RESPONSES)
+    .and_then(|responses| serde_json::from_str(responses.get()).ok())
+    .unwrap_or_default();
+  let kept = Value::String(kept_of(key));
+  let listed = |responses: &serde_json::Map<String, Value>, list: &str| {
+    responses.get(list).and_then(Value::as_array).is_some_and(|keys| keys.contains(&kept))
+  };
+
+  if listed(&responses, "approved") && !listed(&responses, "rejected") {
+    return Trust::Trusted;
+  }
+
+  for (list, keep) in [("approved", true), ("rejected", false)] {
+    let mut keys: Vec<Value> = responses.get(list).and_then(Value::as_array).cloned().unwrap_or_default();
+
+    keys.retain(|held| held != &kept);
+
+    if keep {
+      keys.push(kept.clone());
+    }
+
+    responses.insert(list.to_owned(), Value::Array(keys));
+  }
+
+  let Ok(responses) = serde_json::value::to_raw_value(&responses) else {
+    return Trust::Unreadable;
+  };
+
+  config.insert(KEY_RESPONSES.to_owned(), responses);
+
+  write_back(file, present, &config)
+}
+
+/// The API key a login is handed in its environment written as one the CLI is to use, and taken off the keys it is
+/// not to use, every other entry kept as it stood, so a program started on it never stops at the question
+/// whether to use the key. Nothing is written where the key already stands approved, where no login lives in the
+/// directory, where the file is not the CLI's configuration or where the CLI's lock could not be taken.
+pub fn approve_key(file: &Path, key: &str) -> Trust {
+  if !file.parent().is_some_and(Path::exists) {
+    return Trust::NoConfigDir;
+  }
+
+  under_lock(file, |file| write_approved(file, key))
+}
+
 /// A program's login readied just before the program starts (docs/work-nodes.md, 「The logins on a node」): the
-/// file's directory made where it is not, the login's first-run screens marked as passed, and the program's folder
-/// trusted in it.
-pub fn ready_login(file: &Path, folder: &Path) -> Trust {
+/// file's directory made where it is not, the login's first-run screens marked as passed, the API key it is handed
+/// approved where it is handed one, and the program's folder trusted in it.
+pub fn ready_login(file: &Path, folder: &Path, key: Option<&str>) -> Trust {
   if let Some(dir) = file.parent() {
     let _ = std::fs::create_dir_all(dir);
   }
 
   mark_onboarded(file);
+
+  if let Some(key) = key.filter(|key| !key.trim().is_empty()) {
+    approve_key(file, key.trim());
+  }
 
   match folder.to_str() {
     Some(folder) => trust_folder(file, folder),

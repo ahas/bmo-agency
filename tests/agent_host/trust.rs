@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use agent_host::trust::{Trust, config_file, mark_onboarded, trust_folder};
+use agent_host::trust::{Trust, approve_key, config_file, mark_onboarded, ready_login, trust_folder};
 use serde_json::Value;
 
 #[test]
@@ -118,4 +118,51 @@ fn a_configuration_directory_the_writer_may_not_write_in_is_given_up_at_once_rat
   assert_eq!(trusted, Trust::Unreadable);
   assert_eq!(onboarded, Trust::Unreadable);
   assert!(!shut.join(".claude.json.lock").exists());
+}
+
+// The CLI keeps a key it was told to use by its last twenty characters (docs/agent-control.md, 「A run on an
+// api-key account stops at the custom API key question」).
+#[test]
+fn a_handed_key_is_approved_by_its_last_characters_and_taken_off_the_refused_keys() {
+  let dir = tempfile::tempdir().unwrap();
+  let file = config_file(dir.path());
+  let key = "handed-key-0123456789abcdefghijKLMNOPQRST";
+  let kept = "abcdefghijKLMNOPQRST";
+
+  std::fs::write(
+    &file,
+    format!(
+      "{{\n  \"zeta\": 1,\n  \"customApiKeyResponses\": {{ \"approved\": [\"other\"], \"rejected\": [\"{kept}\"] }}\n}}\n"
+    ),
+  )
+  .unwrap();
+
+  assert_eq!(approve_key(&file, key), Trust::Written);
+  assert_eq!(approve_key(&file, key), Trust::Trusted);
+
+  let read: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+
+  assert_eq!(read["zeta"], 1);
+  assert_eq!(
+    read["customApiKeyResponses"],
+    serde_json::json!({ "approved": ["other", kept], "rejected": [] })
+  );
+  assert_eq!(approve_key(&config_file(&dir.path().join("none")), key), Trust::NoConfigDir);
+}
+
+#[test]
+fn a_login_readied_with_a_key_approves_it_and_one_without_writes_no_key() {
+  let dir = tempfile::tempdir().unwrap();
+  let keyed = config_file(&dir.path().join("keyed"));
+  let plain = config_file(&dir.path().join("plain"));
+
+  assert_eq!(ready_login(&keyed, Path::new("/a"), Some("short-key")), Trust::Written);
+  assert_eq!(ready_login(&plain, Path::new("/a"), None), Trust::Written);
+
+  let keyed: Value = serde_json::from_str(&std::fs::read_to_string(&keyed).unwrap()).unwrap();
+  let plain: Value = serde_json::from_str(&std::fs::read_to_string(&plain).unwrap()).unwrap();
+
+  assert_eq!(keyed["customApiKeyResponses"]["approved"], serde_json::json!(["short-key"]));
+  assert_eq!(keyed["projects"]["/a"]["hasTrustDialogAccepted"], true);
+  assert!(plain.get("customApiKeyResponses").is_none());
 }

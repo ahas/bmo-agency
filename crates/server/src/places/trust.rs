@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::Ground;
 use crate::control::claude_accounts::accounts;
-pub use agent_host::trust::{Trust, config_file, mark_onboarded, trust_folder};
+pub use agent_host::trust::{Trust, approve_key, config_file, mark_onboarded, trust_folder};
 
 /// Every configuration file a run of this machine may read its folder trust from: each login's own
 /// configuration home's, a directory account's or an endpoint account's, and the machine's own, which a

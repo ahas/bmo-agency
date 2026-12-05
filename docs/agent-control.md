@@ -2963,6 +2963,36 @@ in, with its folder trusted and its login's first-run screens marked as passed. 
   CLI keeps per folder in the login's configuration file. A run that stands at it all the same ends
   `blocked`, as any other question nobody answers does.
 
+### A run on an api-key account stops at the custom API key question
+
+Measured. A run on an `api-key` account, whose key goes to the program as `ANTHROPIC_API_KEY`, stood
+`blocked` about four seconds after it came up, before any prompt went in, on every run of an account whose
+configuration file had never approved that key, and the run ended with no tokens and no answer. The same
+program on a throwaway configuration directory asked it with no entry for the key, came straight to its
+prompt with the key's last twenty characters in `approved`, and wrote that same entry itself once `up` and
+`enter` answered `Yes`. On screen:
+
+```
+ Detected a custom API key in your environment
+ Do you want to use this API key?
+   Yes
+ ❯ No (recommended)
+```
+
+- **The CLI asks once per key and keeps the answer** in its configuration file's top-level
+  `customApiKeyResponses`, an `approved` and a `rejected` list each holding a key's last twenty characters. An
+  account a person once answered by hand never asks again; another account on its first run asks every
+  time, so a run that falls to it on a refusal of the first stands on the question every time.
+- **A run handed a key has the key approved before its program comes up,** in the file its own login
+  reads, in the same pass that trusts its folder, under the CLI's own lock, every other entry kept, the key
+  taken off the `rejected` list. The agent host does the same for a login it readies.
+- **A question on screen all the same is answered from the screen** with `Yes`, only in a run whose
+  environment hands an API key, which agency put there for the program to use: the heading
+  `Detected a custom API key` shows with the choices `Yes` and `No (recommended)`, and the cursor is moved
+  up or down to `Yes` and confirmed; one its answers did not clear is a wedge, never a question for a
+  person. The written approval can be lost the same way the plugin decline is, since every program on the
+  login writes the file back whole.
+
 ### The order for putting in one turn and waiting for it to end
 
 The measured, fixed order.

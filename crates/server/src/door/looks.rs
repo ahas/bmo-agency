@@ -167,6 +167,19 @@ struct SettledChoice {
 }
 
 impl SettledChoice {
+  // A row is the one to choose where it holds the words, or, for a choice whose words are a single word, where it
+  // is those words alone behind the cursor and any number the program gives it.
+  fn is_chosen(&self, row: &str) -> bool {
+    if self.chosen.contains(' ') {
+      return row.contains(self.chosen);
+    }
+
+    let bare = row.trim().trim_start_matches(CURSOR_MARK).trim_start();
+    let bare = bare.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches('.').trim();
+
+    bare == self.chosen
+  }
+
   fn keys(&self, screen: &str) -> Option<Vec<&'static str>> {
     let rows: Vec<&str> = screen.split('\n').collect();
 
@@ -178,11 +191,15 @@ impl SettledChoice {
 
     // The question as it stands now is the last one drawn: a screen read with its history can hold the same question
     // drawn several times, the first of its lines cut from above.
-    let chosen = rows.iter().rposition(|row| row.contains(self.chosen))?;
+    let chosen = rows.iter().rposition(|row| self.is_chosen(row))?;
     let offered = rows.iter().rposition(|row| row.contains(self.offered))?;
-    let first = offered.min(chosen);
-    let cursor = (first..=chosen).find(|at| rows[*at].trim_start().starts_with(CURSOR_MARK))?;
-    let mut keys = vec!["down"; chosen - cursor];
+    let (first, last) = (offered.min(chosen), offered.max(chosen));
+    let cursor = (first..=last).find(|at| rows[*at].trim_start().starts_with(CURSOR_MARK))?;
+    let mut keys = if chosen < cursor {
+      vec!["up"; cursor - chosen]
+    } else {
+      vec!["down"; chosen - cursor]
+    };
 
     keys.push("enter");
 
@@ -205,6 +222,15 @@ const PLUGIN_OFFER: SettledChoice = SettledChoice {
   chosen: "Disable all LSP recommendations",
 };
 
+// The question whether to use the API key the environment hands the program: the cursor stands on not using
+// it, which leaves the program with no login. Answered only in a run agency handed that key itself
+// (docs/agent-control.md, 「A run on an api-key account stops at the custom API key question」).
+const API_KEY: SettledChoice = SettledChoice {
+  heading: Some("Detected a custom API key"),
+  offered: "No (recommended)",
+  chosen: "Yes",
+};
+
 /// The keys that accept the folder-trust question a program asks the first time it comes up in a
 /// directory nobody has accepted, read off the screen — or none, where the screen is not that question.
 pub fn folder_trust_keys(screen: &str) -> Option<Vec<&'static str>> {
@@ -215,4 +241,10 @@ pub fn folder_trust_keys(screen: &str) -> Option<Vec<&'static str>> {
 /// screen is not that offer.
 pub fn plugin_offer_keys(screen: &str) -> Option<Vec<&'static str>> {
   PLUGIN_OFFER.keys(screen)
+}
+
+/// The keys that tell the program to use the API key its environment hands it, read off the screen — or none,
+/// where the screen is not that question.
+pub fn api_key_keys(screen: &str) -> Option<Vec<&'static str>> {
+  API_KEY.keys(screen)
 }
