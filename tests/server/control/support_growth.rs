@@ -460,11 +460,12 @@ async fn two_items_of_one_repository_start_together_on_two_idle_agents() {
 
   let ground = ground_on(scratch.db().clone(), home.path());
 
-  for (_, name) in &started {
+  for (agent, name) in &started {
     ensure_support_checkout(&ground, name).await.unwrap();
 
-    // Each job's own copy stands under the data root's workbench, detached at main, in a tree mirroring the
-    // folder its base stands in, so the sibling it reaches by a relative path is there beside it.
+    // Each job's own copy stands under the data root's workbench at main, on its own item's branch once its
+    // launch has put it there, in a tree mirroring the folder its base stands in, so the sibling it reaches by a
+    // relative path is there beside it.
     let copy = data.join("workbench").join(name).join("tree").join("helper");
 
     assert_eq!(
@@ -472,7 +473,13 @@ async fn two_items_of_one_repository_start_together_on_two_idle_agents() {
       git(&["-C", &at(&base), "rev-parse", "main"]),
       "{name} is made from main"
     );
-    assert_eq!(git(&["-C", &at(&copy), "branch", "--show-current"]), "", "{name} detached");
+    let item = if agent == "worker-01" { 81 } else { 82 };
+    let branch = git(&["-C", &at(&copy), "branch", "--show-current"]);
+
+    assert!(
+      branch.is_empty() || branch == format!("work/{item}"),
+      "{name} stands on its own item's branch or none yet, not {branch}"
+    );
     assert_eq!(
       std::fs::read_to_string(copy.join("../sibling/shared.txt")).unwrap(),
       "read by path\n",
