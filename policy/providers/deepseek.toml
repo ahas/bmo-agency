@@ -125,7 +125,7 @@ screen = "1280x900x24"
 # reading after a payment, past its five-minute pass, and DeepSeek's mail for the sign-in's check; and how often a
 # waited page is looked at, in milliseconds, and the balance and the mailbox, in seconds.
 [top_up.waits]
-start = 30
+start = 90
 step = 45
 confirm = 300
 balance = 420
