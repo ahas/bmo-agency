@@ -8,6 +8,7 @@ pub mod child;
 pub mod costs;
 pub mod door;
 pub mod front;
+pub mod history;
 pub mod keys;
 pub mod lines;
 pub mod seat_waits;

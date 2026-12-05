@@ -100,6 +100,8 @@ pub struct Front {
   owners: Mutex<BTreeMap<String, Owner>>,
   /// Each registration naming a card service, with the service, as the registry last read says.
   card_services: Mutex<HashMap<String, String>>,
+  /// The registrations served at an OpenAI chat address alone, as the registry last read.
+  chat_served: Mutex<BTreeSet<String>>,
   /// Each registration holding a most runs at once, with the requests on it in hand and waiting.
   lines: Arc<Lines>,
   /// How long a streamed answer may send no byte before it is cut.
@@ -347,6 +349,7 @@ impl Front {
       door,
       owners: Mutex::new(BTreeMap::new()),
       card_services: Mutex::new(HashMap::new()),
+      chat_served: Mutex::new(BTreeSet::new()),
       lines: Arc::new(Lines::default()),
       stall,
       streams: Streams::default(),
@@ -365,6 +368,18 @@ impl Front {
   /// The call keys, the personal supply and the reservations, as the store last read.
   pub fn supply(&self) -> &Supply {
     &self.supply
+  }
+
+  /// The registrations served at an OpenAI chat address alone, as the registry now reads: a Messages request on one
+  /// goes out without the thinking of its earlier answers (`crate::history`).
+  pub fn know_chat_served(&self, names: BTreeSet<String>) {
+    *self.chat_served.lock().unwrap() = names;
+  }
+
+  // Whether a model name, a registration's or `<name>@<node>`, is served at an OpenAI chat address alone.
+  fn chat_served(&self, model: &str) -> bool {
+    let names = self.chat_served.lock().unwrap();
+    names.contains(model) || model.rsplit_once('@').is_some_and(|(name, _)| names.contains(name))
   }
 
   /// The registrations naming a card service, each with its service, as the registry now reads.
@@ -609,6 +624,13 @@ impl Front {
       if let Some(refusal) = withheld {
         return refusal;
       }
+      // A Messages request on an engine behind a chat address goes without its earlier answers' thinking.
+      let bytes = match model.as_deref() {
+        Some(named) if parts.uri.path() == "/v1/messages" && self.chat_served(named) => {
+          crate::history::without_thinking(&bytes).map_or(bytes, Bytes::from)
+        }
+        _ => bytes,
+      };
       // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
       // holds both places until its answer ends.
       let pass = match model.as_deref() {

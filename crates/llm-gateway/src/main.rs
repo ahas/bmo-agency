@@ -108,6 +108,16 @@ async fn registry_table(
       .collect::<HashMap<_, _>>(),
   );
   front.know_lines(lines_of(&registry));
+  front.know_chat_served(
+    registry
+      .iter()
+      .filter(|one| {
+        one.card_service.is_some()
+          || (!one.addresses.is_empty() && one.addresses.iter().all(|at| at.protocol != "anthropic"))
+      })
+      .map(|one| one.name.clone())
+      .collect(),
+  );
   let picture = match (master, registry.iter().any(|one| one.card_service.is_some())) {
     (Some(master), true) => match master.picture().await {
       Ok(picture) => Some(picture),
