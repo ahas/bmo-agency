@@ -1,7 +1,7 @@
 //! A stand-in for the job service and the receiver in one, as the queue's notices reach them: items by their
 //! number, the queues, the leases that stand, the events past a cursor and the window's oldest, and every call
 //! heard; the questions asked, each told as `question.created` and settled by a reply as the service writes it;
-//! the receiver answers each instruction with an id of its own; and the paths that fail while a test holds them
+//! the receiver answers each instruction with an id of its own and each account's private room it keeps; and the paths that fail while a test holds them
 //! failing, and the calls whose answer is lost after they landed; and the label values put to it, each key's taken.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,6 +61,9 @@ pub struct Held {
   /// The instructions the receiver let go with no turn carrying them, answered 404 to a read of their state;
   /// every other is answered delivered.
   pub dropped: BTreeSet<i64>,
+  /// Each account's private room as the receiver keeps it; an account with none here is answered 404
+  /// `private-room-missing`.
+  pub private_rooms: BTreeMap<i64, i64>,
 }
 
 pub type Peers = Arc<Mutex<Held>>;
@@ -427,6 +430,21 @@ async fn answer(
       (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response()
     }
     ("DELETE", path) if path.starts_with("/instructions/") => StatusCode::NO_CONTENT.into_response(),
+    ("GET", path) if path.starts_with("/accounts/") && path.ends_with("/private-room") => {
+      let account: i64 =
+        path["/accounts/".len()..path.len() - "/private-room".len()].parse().unwrap_or_default();
+
+      match held.private_rooms.get(&account) {
+        Some(room) => axum::Json(json!({ "room": room })).into_response(),
+        None => (
+          StatusCode::NOT_FOUND,
+          axum::Json(
+            json!({ "code": "private-room-missing", "error": "the account keeps no private room" }),
+          ),
+        )
+          .into_response(),
+      }
+    }
     ("GET", path) if path.starts_with("/instructions/") => {
       let id: i64 = path.trim_start_matches("/instructions/").parse().unwrap_or_default();
 

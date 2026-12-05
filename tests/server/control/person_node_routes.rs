@@ -57,6 +57,7 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
     NodeAccess {
       node: "pc-7".into(),
       owners: vec!["7".into()],
+      machine_owner: Some("7".into()),
       shared: false,
       units: vec![],
       agent: "u7".into(),
@@ -74,6 +75,7 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
     NodeAccess {
       node: "pc-7".into(),
       owners: vec!["7".into()],
+      machine_owner: Some("7".into()),
       shared: false,
       units: vec![],
       agent: String::new(),

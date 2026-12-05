@@ -4513,7 +4513,9 @@ view and a person's room may not mend it alone.
   orderer was found on nor a supervisor agency holds, is told once to the orderer, so the asker hears of work
   closed out of its sight.
 - **A job's question goes to the owner through its orderer.** A `question.created` event is told to the
-  orderer of the question's item, else to the room its `scope` names: the order carries the question, its
+  private room of the account the question names as `addresseeAccount`, the one whose person answers it, where
+  the receiver keeps that account one; else to the orderer of the question's item, else to the room its `scope`
+  names: the order carries the question, its
   item and its choices, and the supervisor's manual says to put it to the owner in his own chat and never
   answer it for him. It is owed under the question's own number, so it is told once however often its event
   is read, and one its asker tells of itself (`toldByAsker`) is not told here at all. Every row is a question

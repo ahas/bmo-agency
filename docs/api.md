@@ -2330,7 +2330,9 @@ where the shell stands in an agent's program, else the owner.
   shared, false on every other node, the administrator's included; and `root`, the node path of the workplace
   root of the caller's account where that account's record names the node co-owned and the node's workplace is
   set up, null otherwise, which the node service's tool runs that caller's
-  command inside. The node is not asked of the node service: a node it does not keep is answered as one no record
+  command inside; and `machineOwner`, the account the machine belongs to, whose person approves what changes it:
+  the owner whose record marks the node its own, else the node's one owner, null on a shared node and on one
+  owned together with no owner marking it its own. The node is not asked of the node service: a node it does not keep is answered as one no record
   names. `agent` may stand out, and the node service's owners' read leaves it out: the answer then holds no
   caller — `account` and `agent` null, `administrator` and `reaches` false — and the `owners` alone say whose the
   node is.
@@ -3531,7 +3533,9 @@ its work to the owner, the job service's `GET /questions` by `itemId` is read fo
 still waits, and `POST /questions` asks it only where none does (`docs/job-review.md`, 「The owner's word」); as a job's tool
 call gone silent and idle is handed over, the same read by `itemId` says whether a question of the job's item still waits,
 which holds the ask (`docs/agent-control.md`, 「A run's tool calls are held to a clock」); as a job ends, the
-receiver's `POST /instructions` is handed the report for the room's supervisor; as a supervisor's background work
+receiver's `POST /instructions` is handed the report for the room's supervisor; as a job's question naming the
+account that answers it is told, the receiver's `GET /accounts/{account}/private-room` gives that account's
+private room (`docs/agent-control.md`, 「An item's change is told to its orderer」); as a supervisor's background work
 ends or is lost, that same route is handed, through the outbox, an order for the supervisor in the room the work
 was launched in, under the sort `background` (`docs/agent-control.md`, 「Background work on a line that carries it
 apart」); after a

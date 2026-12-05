@@ -1,5 +1,6 @@
 //! The job service's events told to an item's orderer (docs/agent-control.md, 「An item's change is told to its
-//! orderer」): an item closed by somebody other than its orderer, a run's question asked and withdrawn once a
+//! orderer」): an item closed by somebody other than its orderer, a question naming the account that answers it
+//! told in that account's private room, a run's question asked and withdrawn once a
 //! reply settles it, a question past its due time told to the question's orderer, each once; a job's question the
 //! job service put to the owner once the supervisor's minute passed told to its orderer once, by the change that
 //! moved it; a question settled
@@ -294,6 +295,76 @@ async fn a_question_is_told_to_its_orderer_withdrawn_once_settled_and_told_to_it
 
   assert_eq!(held.withdrawn(), ["1"], "the settled question's instruction withdrawn");
   assert_eq!(held.instructed().len(), 3, "nothing told twice");
+}
+
+#[tokio::test]
+async fn a_question_naming_the_account_that_answers_is_told_in_that_account_s_private_room() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+
+  settings::set(db, CURSOR_KEY, "20").await.unwrap();
+
+  {
+    let mut held = peers.lock().unwrap();
+
+    held.private_rooms.insert(4, -400);
+    held.items.insert(80, item(80, "leased", json!({ "scope": "-800" })));
+    held.events = vec![
+      event(
+        21,
+        "question.created",
+        json!({ "id": 5, "itemId": 80, "addresseeAccount": "4", "text": "on the owner's machine", "choices": ["a"] }),
+      ),
+      event(
+        22,
+        "question.created",
+        json!({ "id": 6, "itemId": 80, "addresseeAccount": "9", "text": "of a roomless account", "choices": ["a"] }),
+      ),
+    ];
+  }
+
+  pass(db, &vars).await.unwrap();
+
+  let held = peers.lock().unwrap();
+  let told = held.instructed();
+
+  assert_eq!(told.len(), 2, "{told:?}");
+  assert_eq!(
+    told[0]["room"],
+    json!(-400),
+    "the private room of the account that answers, not the item's orderer"
+  );
+  assert_eq!(told[1]["room"], json!(-800), "an account keeping no private room: the item's orderer");
+  drop(held);
+
+  // A receiver that cannot say the account's room holds the question for the next pass, never sends it elsewhere.
+  settings::set(db, CURSOR_KEY, "22").await.unwrap();
+  {
+    let mut held = peers.lock().unwrap();
+
+    held.failing.insert("/accounts/4/private-room".to_owned());
+    held.events.push(event(
+      23,
+      "question.created",
+      json!({ "id": 7, "itemId": 80, "addresseeAccount": "4", "text": "asked again", "choices": ["a"] }),
+    ));
+  }
+
+  assert!(pass(db, &vars).await.is_err());
+  assert_eq!(settings::get(db, CURSOR_KEY).await.unwrap().as_deref(), Some("22"));
+  assert_eq!(peers.lock().unwrap().instructed().len(), 2, "nothing told while the room is unknown");
+
+  peers.lock().unwrap().failing.clear();
+  pass(db, &vars).await.unwrap();
+
+  let told = peers.lock().unwrap().instructed();
+
+  assert_eq!(
+    (told.len(), &told[2]["room"]),
+    (3, &json!(-400)),
+    "told in the account's room once it answers"
+  );
 }
 
 #[tokio::test]

@@ -352,7 +352,7 @@ async fn told(
         return Ok(());
       }
 
-      let orderer = question_orderer(service, data).await?;
+      let orderer = question_orderer(service, vars, data).await?;
 
       outbox::owe(db, vars, Notice::instruction(job_notices::question(data, &orderer), Keep::Kept)).await?;
       println!("queue: question #{id} owed to its orderer");
@@ -369,7 +369,7 @@ async fn told(
         return Ok(());
       }
 
-      let orderer = question_orderer(service, data).await?;
+      let orderer = question_orderer(service, vars, data).await?;
 
       outbox::owe(db, vars, Notice::instruction(job_notices::question_handed(data, &orderer), Keep::Kept))
         .await?;
@@ -384,7 +384,7 @@ async fn told(
         return Ok(());
       }
 
-      let orderer = question_orderer(service, data).await?;
+      let orderer = question_orderer(service, vars, data).await?;
 
       crate::job_review::question_due(db, vars, question).await?;
       outbox::owe(db, vars, Notice::instruction(job_notices::question_due(data, &orderer), Keep::Once))
@@ -403,7 +403,7 @@ async fn told(
       let settled = if data["source"] == "recommendation" {
         let asked = service.question(question).await?;
         let orderer = match &asked {
-          Some(asked) => question_orderer(service, asked).await?,
+          Some(asked) => question_orderer(service, vars, asked).await?,
           None => Orderer::default(),
         };
 
@@ -452,9 +452,35 @@ async fn told(
   Ok(())
 }
 
-/// The orderer of the item a question was asked on, the room the question names itself where the item names
-/// none, and the owner's private room where neither does.
-async fn question_orderer(service: &JobService, question: &Value) -> Result<Orderer, String> {
+/// The orderer of a question: the private room of the account it names as the one whose person answers it, where
+/// that account keeps one, since the question is about that account's own and not the asker's work (the job
+/// service's `docs/api.md`, 「The addressee」); else the orderer of the item it was asked on, the room the question
+/// names itself where the item names none, and the owner's private room where neither does.
+async fn question_orderer(
+  service: &JobService,
+  vars: &BTreeMap<String, String>,
+  question: &Value,
+) -> Result<Orderer, String> {
+  let account = question["addresseeAccount"]
+    .as_str()
+    .and_then(|account| account.trim().parse::<i64>().ok());
+
+  if let (Some(account), Some(receiver)) = (account, Receiver::of(vars)) {
+    match receiver.private_room(account).await? {
+      Some(room) => {
+        return Ok(Orderer {
+          room: Some(room),
+          requester: None,
+          ordered_by: None,
+        });
+      }
+      None => eprintln!(
+        "queue: account {account}, which answers question #{}, keeps no private room, so it goes to its orderer",
+        question["id"]
+      ),
+    }
+  }
+
   let orderer = match question["itemId"].as_i64() {
     Some(item) => service.orderer_of_id(item).await?.1,
     None => Orderer {

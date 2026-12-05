@@ -695,6 +695,7 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   let own = access("pc-7", "u7", None, None).await;
 
   assert_eq!(own.owners, ["7", "9"]);
+  assert_eq!(own.machine_owner, None, "two co-owners, neither marking it its own machine");
   assert_eq!(own.account.as_deref(), Some("7"));
   assert!(own.reaches && !own.administrator);
   // Its account shares the node, so the tool runs its command inside its account's root there.
@@ -710,6 +711,7 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   let deployment = access("pc-8", "bmo", None, None).await;
 
   assert!(deployment.owners.is_empty() && deployment.shared && deployment.units.is_empty());
+  assert_eq!(deployment.machine_owner, None, "a shared node is no account's machine");
   assert!(deployment.administrator && deployment.reaches);
   assert_eq!(deployment.account.as_deref(), Some("9"));
 
@@ -731,6 +733,16 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
     another.administrator && !another.shared && !another.reaches,
     "another person's machine: {another:?}"
   );
+  assert_eq!(another.machine_owner.as_deref(), Some("8"), "the one account owning it");
+
+  // A co-owned node one of its accounts marks its own machine belongs to that account, whoever calls.
+  person_nodes::set(db, "9", "pc-5", marks(true, true)).await.unwrap().unwrap();
+  person_nodes::set(db, "7", "pc-5", marks(true, false)).await.unwrap().unwrap();
+  let designated = access("pc-5", "u7", None, None).await;
+
+  assert_eq!(designated.owners, ["7", "9"]);
+  assert!(designated.reaches);
+  assert_eq!(designated.machine_owner.as_deref(), Some("9"), "the account whose own machine it is");
   assert!(
     !access("pc-6", "u9", None, None).await.reaches,
     "nor by the administrator's own supervisor"
@@ -757,6 +769,7 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   let isolated = access("account-7", "u7", None, None).await;
 
   assert_eq!(isolated.owners, ["7"]);
+  assert_eq!(isolated.machine_owner.as_deref(), Some("7"));
   assert!(isolated.reaches);
   assert_eq!(isolated.root, None, "an isolation node is its account's alone");
   assert!(!access("account-8", "u7", None, None).await.reaches, "another account's isolation node");

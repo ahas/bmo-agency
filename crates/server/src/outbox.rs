@@ -61,6 +61,40 @@ impl Receiver {
     }
   }
 
+  /// An account's private room, as the receiver's `GET /accounts/{account}/private-room` names it: none where it
+  /// answers that the account keeps none (`private-room-missing`). Why the receiver could not be asked, or answered
+  /// something else, is the error.
+  pub async fn private_room(&self, account: i64) -> Result<Option<i64>, String> {
+    let route = "GET /accounts/{account}/private-room";
+    let client = bmo_app_transport::apply(
+      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
+      &self.url,
+    )
+    .build()
+    .map_err(|why| why.to_string())?;
+    let answer = client
+      .get(format!("{}/accounts/{account}/private-room", self.url))
+      .bearer_auth(&self.token)
+      .send()
+      .await
+      .map_err(|why| why.to_string())?;
+    let status = answer.status();
+    let said: Value = answer.json().await.unwrap_or(Value::Null);
+
+    if status == StatusCode::NOT_FOUND && said["code"] == "private-room-missing" {
+      return Ok(None);
+    }
+
+    if !status.is_success() {
+      return Err(format!("the receiver answered {} to {route}: {said}", status.as_u16()));
+    }
+
+    said["room"]
+      .as_i64()
+      .map(Some)
+      .ok_or_else(|| format!("the receiver's {route} names no room"))
+  }
+
   /// One message of a room, as the receiver keeps it (`GET /rooms/{roomId}/messages/{messageId}`): none where it
   /// answers that the room holds no such message. Why the receiver could not be asked is the caller's to say.
   pub async fn message(&self, room: i64, id: i64) -> Result<Option<Value>, String> {

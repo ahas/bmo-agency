@@ -8392,6 +8392,12 @@ export interface components {
             /** @description The accounts whose record names the node, or whose isolation node it is. */
             owners: string[];
             /**
+             * @description The account the machine belongs to, which answers for what is changed on it: the one whose record marks the
+             *     node its own machine, else the one owner where a single account owns it; null otherwise.
+             * @default null
+             */
+            machineOwner: string | null;
+            /**
              * @description Whether the node is shared: no account's record and no unit's names it.
              * @default false
              */

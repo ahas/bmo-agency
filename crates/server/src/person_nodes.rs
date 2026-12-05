@@ -479,6 +479,30 @@ pub async fn owners_of<C: ConnectionTrait>(db: &C, node: &str) -> Result<Vec<Str
   Ok(owners)
 }
 
+/// The account `node` belongs to as a machine, among its `owners`: the one whose record marks it its own machine,
+/// else the one owner where a single account owns it; none otherwise.
+async fn machine_owner_of<C: ConnectionTrait>(
+  db: &C,
+  node: &str,
+  owners: &[String],
+) -> Result<Option<String>, Refusal> {
+  let own = one(
+    db,
+    r#"SELECT "owner_account" FROM "person_nodes" WHERE "node" = $1 AND "own" ORDER BY "owner_account" LIMIT 1"#,
+    vec![node.into()],
+  )
+  .await?;
+
+  if let Some(row) = own {
+    return Ok(Some(row.try_get("", "owner_account")?));
+  }
+
+  Ok(match owners {
+    [only] => Some(only.clone()),
+    _ => None,
+  })
+}
+
 /// A caller as its tool session's record names it: the record's holder, and the role and the folder its labels
 /// hold, where they hold them.
 #[derive(Clone, Copy, Debug)]
@@ -584,6 +608,10 @@ pub async fn acting_for<C: ConnectionTrait>(
 pub struct Access {
   pub node: String,
   pub owners: Vec<String>,
+  /// The account the machine belongs to, which answers for what is changed on it: the one whose record marks the
+  /// node its own machine, else the one owner where a single account owns it; none on a node several accounts
+  /// co-own with none of them marking it its own, and on a node no account owns.
+  pub machine_owner: Option<String>,
   /// Whether the node is shared: no account's record and no unit's names it, so it is the platform's own.
   pub shared: bool,
   /// The units holding the node, by id.
@@ -612,6 +640,7 @@ pub async fn access<C: ConnectionTrait>(
   caller: Caller<'_>,
 ) -> Result<Access, Refusal> {
   let owners = owners_of(db, node).await?;
+  let machine_owner = machine_owner_of(db, node, &owners).await?;
   let units = units_of(db, node).await?;
   let shared = owners.is_empty() && units.is_empty();
   let ActingFor {
@@ -631,6 +660,7 @@ pub async fn access<C: ConnectionTrait>(
   Ok(Access {
     node: node.to_owned(),
     owners,
+    machine_owner,
     shared,
     units,
     agent: caller.agent.to_owned(),
