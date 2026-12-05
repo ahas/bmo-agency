@@ -444,13 +444,17 @@ async fn two_items_of_one_repository_start_together_on_two_idle_agents() {
   .map(|row| (row.try_get("", "item_agent").unwrap(), row.try_get("", "worker_name").unwrap()))
   .collect();
 
+  // Which of the two launches made at once takes which slot is theirs to race for; that each has one of its own is
+  // what holds.
   started.sort();
+
+  let agents: Vec<&str> = started.iter().map(|(agent, _)| agent.as_str()).collect();
+  let mut copies: Vec<&str> = started.iter().map(|(_, copy)| copy.as_str()).collect();
+
+  copies.sort();
   assert_eq!(
-    started,
-    [
-      ("worker-01".to_owned(), "helper-w2".to_owned()),
-      ("worker-02".to_owned(), "helper-w3".to_owned())
-    ],
+    (agents, copies),
+    (vec!["worker-01", "worker-02"], vec!["helper-w2", "helper-w3"]),
     "each agent carries its own job, each in a copy of its own"
   );
 
