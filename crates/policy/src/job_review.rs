@@ -54,6 +54,8 @@ pub struct JobReview {
   pub send_back: String,
   /// The owner's choice to take it.
   pub take_it: String,
+  /// Why taking the work as it stands is the question's recommendation.
+  pub take_it_why: String,
   /// The review opened.
   pub opened: String,
   /// What the first turn of a job of several stages is told.

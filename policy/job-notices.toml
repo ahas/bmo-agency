@@ -113,8 +113,6 @@ deploy_no_reason = "its run gave no reason"
 deploy_read_seconds = 5
 deploy_journal_lines = 20
 question_order = "A run asked question #{question} on item #{item}: {text}\nChoices: {choices}"
-# A job's question the job service put to the owner once the supervisor's minute on it passed: the same marks.
-question_handed_order = "Your minute on question #{question} on item #{item} passed, so the job service put it to the owner as the job wrote it; he has a minute before its recommendation, if any, settles it. Tell him of it in his chat now, in his language: {text}\nChoices: {choices}"
 waiting_order = "The job of item #{item} on {worker} waits: {why}\n\nIt goes on by itself once it can."
 # A wait told again and raised (docs/agent-control.md, 「A long wait is told again and raised」): how long after it was
 # last told a job still waiting is told again, and how long it waits before the owner is told as well, in seconds,
@@ -158,6 +156,8 @@ woken_order = "The job {job} of item #{item} on {worker} has rested {minutes} mi
 # past the wake.
 wake_unanswered_order = "The job {job} of item #{item} on {worker} has written nothing for {minutes} minutes since agency's words put its background task's notice to it: what its record still counts: turns owed {owed}, entries queued {queued}."
 close_order = "The job of item #{item} ended, and item #{item} is still leased under lease {lease}: it is not closed."
+# A question the supervisor holds, its wait passed once: `{question}`, `{item}`, `{asker}`, `{text}` and `{choices}`.
+question_due_supervisor_order = "Your wait on question #{question} on item #{item}, asked by {asker}, passed; one more and its recommendation settles it: {text}\nChoices: {choices}"
 # A person's question still open past its due time: `{question}`, `{item}`, `{asker}`, `{text}` and `{choices}`.
 question_due_order = "Question #{question} on item #{item}, asked by {asker}, is still open past its due time: {text}\nChoices: {choices}"
 # A question its due time passed on with no answer, settled by the job service on its recommendation:
@@ -322,8 +322,9 @@ job-run-failing = "Next: open that log and read the failures themselves, not the
 job-waiting = "Next: say in one line where the asker waits that it waits and why; it goes on by itself once a road or a slot frees."
 job-starting-long = "Next: free what the job waits for, stop it and launch it on another agent, or hold the item with the reason."
 job-question-due = "Next: put it to the owner again in his own chat, and never answer it for him."
+job-question-due-supervisor = "Next: settle it now, or put it to the owner in his language and your own words if it is his to decide; past one more wait the job's recommendation settles it."
 job-question-settled = "Next: say in one line where the asker waits what it was settled on; the job goes on with the answer."
-question-awaits-answer = "Next: put it to the owner in his own chat in his language, with its choices and that he has a minute, and never answer it for him."
+question-awaits-answer = "Next: settle it yourself where the work, your memory or his standing word lets you judge (job_reply, settles true, what you did or found). Put it to the owner only where it is his to decide: job_question_change with addressee person, in his language and your own words, never the job's text passed on: what is going on, why it needs his decision and what each choice does, two to four choices he must decide between, and the recommendation the one the work needs, never the cautious one; then tell him in one line in his chat."
 deploy-live = "Next: close every item whose every commit is now live, and say once in the room what the notice says of the deployment, what went live or that nothing was laid down, and what still waits; agency takes each live commit's entry off its item's record by itself."
 deploy-failed = "Next: name the commit that broke it from the failing step, send that item back (what failed as a note, launched again) and keep the rest waiting for the next batch; its mend is examined, closed and deployed like any other change."
 

@@ -2413,9 +2413,8 @@ async fn escalated(
   text: &str,
 ) -> Result<i64, Refused> {
   let check = standing.check.clone().unwrap_or_default();
-  // The escalation is the supervisor's own move, so it asks the owner under the supervisors' token, the one the job
-  // service lets ask a person. The deployment's shared token names no caller and is never put in its place: asked
-  // with it, the service would open the question for the supervisor instead, which answers nobody.
+  // The escalation goes to the supervisor, which settles it or puts it to the owner in its own words; it never goes
+  // before the owner as the review wrote it. It carries the choice the work needs, so its due time settles it.
   let Some(service) = JobService::of_supervisor(ground.vars()) else {
     return Err(refused(
       StatusCode::BAD_GATEWAY,
@@ -2436,9 +2435,10 @@ async fn escalated(
   let question = json!({
     "askerName": JOB_REVIEW.actor,
     "itemId": standing.item,
-    "addressee": "person",
+    "addressee": "supervisor",
     "text": under(head(ground.vars(), standing.item, standing.stage, &standing.stages).await, ask),
     "choices": [JOB_REVIEW.send_back, JOB_REVIEW.take_it],
+    "recommendation": { "answer": JOB_REVIEW.take_it, "why": JOB_REVIEW.take_it_why },
     "waitMs": JOB_REVIEW.owner_wait_seconds * 1000,
   });
   let upstream = |why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", why);

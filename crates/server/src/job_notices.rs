@@ -631,12 +631,6 @@ pub fn question(question: &Value, orderer: &Orderer) -> Value {
   question_told(question, orderer, &JOB_NOTICES.question_order)
 }
 
-/// A job's question the job service put to the owner once the supervisor's minute on it passed, told to the
-/// orderer under the same key as a question asked, so a settling reply withdraws it alike.
-pub fn question_handed(question: &Value, orderer: &Orderer) -> Value {
-  question_told(question, orderer, &JOB_NOTICES.question_handed_order)
-}
-
 fn question_told(question: &Value, orderer: &Orderer, words: &str) -> Value {
   let id = id_of(question);
   let number = id.to_string();
@@ -697,8 +691,15 @@ pub fn question_due(question: &Value, orderer: &Orderer) -> Value {
   let number = id.to_string();
   let item = question["itemId"].as_i64().map_or_else(|| "none".to_owned(), |item| item.to_string());
   let choices = choices_of(question);
+  // The supervisor's own wait passed once: it is told to settle it or put it to the owner; a person's question is
+  // put to him again.
+  let held = question["addressee"] == "supervisor";
   let order = fill_marks(
-    &JOB_NOTICES.question_due_order,
+    if held {
+      &JOB_NOTICES.question_due_supervisor_order
+    } else {
+      &JOB_NOTICES.question_due_order
+    },
     &[
       ("question", &number),
       ("item", &item),
@@ -708,7 +709,9 @@ pub fn question_due(question: &Value, orderer: &Orderer) -> Value {
     ],
   );
 
-  instruction("job-question-due", id, orderer, format!("Question #{id} is past its due time"), order)
+  let kind = if held { "job-question-due-supervisor" } else { "job-question-due" };
+
+  instruction(kind, id, orderer, format!("Question #{id} is past its due time"), order)
 }
 
 /// A question its due time passed on with no answer, settled on its recommendation, told to the orderer of the

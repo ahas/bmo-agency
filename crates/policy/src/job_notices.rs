@@ -139,8 +139,6 @@ pub struct JobNotices {
   pub deploy_why_asked: String,
   /// A run's question: `{question}`, `{item}`, `{text}` and `{choices}`.
   pub question_order: String,
-  /// A job's question the job service put to the owner once the supervisor's minute on it passed: the same marks.
-  pub question_handed_order: String,
   /// A job waiting for a road or a slot: `{item}`, `{worker}` and `{why}`.
   pub waiting_order: String,
   /// How long after it was last told a job still waiting is told again, in seconds.
@@ -186,6 +184,8 @@ pub struct JobNotices {
   pub wake_unanswered_order: String,
   /// A person's question past its due time: `{question}`, `{item}`, `{asker}`, `{text}` and `{choices}`.
   pub question_due_order: String,
+  /// A question the supervisor holds whose wait passed once.
+  pub question_due_supervisor_order: String,
   /// A question settled on its recommendation once its due time passed: `{question}`, `{item}`, `{answer}`
   /// and `{why}`.
   pub question_settled_order: String,

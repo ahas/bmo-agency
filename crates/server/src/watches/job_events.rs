@@ -29,9 +29,6 @@ use crate::watches::closes::{self, Close};
 pub const CURSOR_KEY: &str = "job_events_after";
 /// The prefix of the key a run's question is owed under, its number after it.
 pub const QUESTION_OWED: &str = "question-awaits-answer:";
-/// Who a question carries as having put it to a person where the job service did, the supervisor's minute on it
-/// having passed (the job service's docs/api.md, 「When the due time passes」).
-pub const HANDED_BY: &str = "due time";
 /// The prefix of the key a commit waiting to go live is owed under, its item's number after it.
 pub const DEPLOY_OWED: &str = "item-awaits-deploy:";
 /// The kinds read.
@@ -356,24 +353,6 @@ async fn told(
 
       outbox::owe(db, vars, Notice::instruction(job_notices::question(data, &orderer), Keep::Kept)).await?;
       println!("queue: question #{id} owed to its orderer");
-    }
-    // The job service put the question to the owner itself, the supervisor's minute on it having passed: told
-    // once, by the change that moved it, never by a later change of the same question.
-    "question.changed" => {
-      let Some(id) = data["id"].as_i64() else { return Ok(()) };
-      let handed = data["addressee"] == "person"
-        && data["readdressedBy"] == HANDED_BY
-        && data["readdressedAt"].as_i64().is_some_and(|at| Some(at) == event["at"].as_i64());
-
-      if !handed {
-        return Ok(());
-      }
-
-      let orderer = question_orderer(service, vars, data).await?;
-
-      outbox::owe(db, vars, Notice::instruction(job_notices::question_handed(data, &orderer), Keep::Kept))
-        .await?;
-      println!("queue: question #{id} put to the owner by its due time, owed to its orderer");
     }
     "question.due" => {
       let Some(question) = data["id"].as_i64() else { return Ok(()) };

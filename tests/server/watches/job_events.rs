@@ -365,9 +365,10 @@ async fn a_question_naming_the_account_that_answers_is_told_in_that_account_s_pr
   );
 }
 
+// A question the supervisor moved to the owner tells nobody: the supervisor tells him itself. The job service never
+// moves one to him on its own.
 #[tokio::test]
-async fn a_question_the_job_service_put_to_the_owner_is_told_to_its_orderer_once_and_a_supervisor_s_move_not()
- {
+async fn a_supervisor_s_move_of_a_question_to_the_owner_owes_no_instruction() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let (peers, vars) = stand().await;
@@ -378,46 +379,17 @@ async fn a_question_the_job_service_put_to_the_owner_is_told_to_its_orderer_once
     let mut held = peers.lock().unwrap();
 
     held.items.insert(90, item(90, "leased", json!({ "scope": "-950" })));
-    let handed = |at: i64| {
-      json!({ "id": 11, "itemId": 90, "text": "deploy the docs unit?", "choices": [], "addressee": "person",
-              "readdressedBy": "due time", "readdressedAt": at })
-    };
-    held.events = vec![
-      // The supervisor's own move: it tells the owner itself.
-      event(
-        51,
-        "question.changed",
-        json!({ "id": 10, "itemId": 90, "text": "x", "choices": ["a", "b"], "addressee": "person",
-                "readdressedBy": "chat", "readdressedAt": 51 }),
-      ),
-      event(52, "question.changed", handed(52)),
-      // A later change of the same question, a talk pausing it: told no more.
-      event(53, "question.changed", handed(52)),
-    ];
+    held.events = vec![event(
+      51,
+      "question.changed",
+      json!({ "id": 10, "itemId": 90, "text": "x", "choices": ["a", "b"], "addressee": "person",
+              "readdressedBy": "chat", "readdressedAt": 51 }),
+    )];
   }
 
   pass(db, &vars).await.unwrap();
 
-  let told = peers.lock().unwrap().instructed();
-
-  assert_eq!(told.len(), 1, "{told:?}");
-  assert_eq!(
-    (&told[0]["kind"], &told[0]["events"], &told[0]["room"]),
-    (
-      &json!("question-awaits-answer:11"),
-      &json!(["question-awaits-answer:#11"]),
-      &json!(-950)
-    )
-  );
-  let order = told[0]["said"]["order"].as_str().unwrap();
-  assert!(
-    order.contains("minute") && order.contains("deploy the docs unit?") && order.contains("an open answer"),
-    "{order}"
-  );
-  assert!(
-    owed(db, &format!("{QUESTION_OWED}11")).await.unwrap().contains_key(""),
-    "withdrawn once settled, as an asked one"
-  );
+  assert!(peers.lock().unwrap().instructed().is_empty());
 }
 
 #[tokio::test]

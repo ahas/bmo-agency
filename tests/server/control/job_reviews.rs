@@ -806,7 +806,8 @@ async fn an_escalation_made_again_asks_the_owner_once_and_waits_until_a_reply_se
   assert_eq!((status, &member["review"]["question"]), (200, &json!(1)), "{member}");
   assert_eq!(peers.lock().unwrap().questions.len(), 1, "one question, one row");
 
-  // The escalation is the supervisor's move: asked of a person under the supervisors' own token.
+  // The escalation goes to the supervisor, which settles it or puts it to the owner in its own words, with the
+  // choice the work needs as its recommendation.
   {
     let held = peers.lock().unwrap();
     let asked = held
@@ -815,8 +816,12 @@ async fn an_escalation_made_again_asks_the_owner_once_and_waits_until_a_reply_se
       .find(|call| call.method.as_str() == "POST" && call.path == "/questions")
       .expect("the question asked");
 
-    assert_eq!(asked.body["addressee"], "person");
-    assert_eq!(asked.body["choices"].as_array().map(Vec::len), Some(2), "a person is offered a choice");
+    assert_eq!(asked.body["addressee"], "supervisor");
+    assert_eq!(asked.body["choices"].as_array().map(Vec::len), Some(2), "a choice is offered");
+    assert_eq!(
+      asked.body["recommendation"]["answer"], asked.body["choices"][1],
+      "taking it moves the work"
+    );
     assert_eq!(asked.bearer.as_deref(), Some("supervisors-token"));
   }
 

@@ -50,6 +50,8 @@ checkout's own CLAUDE.md or AGENTS.md.
 - **What the work cannot go on without and cannot reach itself** goes to the supervisor with `bmo job ask` as a
   choice of two options or more, and what depends on it waits on the answer: a command `bmo/node_exec` refuses, a
   repository to be added, a secret no saved one fits, named by the file and keys its consumer reads and what for.
+  It is a decision between options, never a plain question or a request; its recommendation is the option the work
+  needs done, never the cautious one, since the answer settles on it when nobody answers.
 - **Host work is never handed to the owner, nor typing or signing in for what a saved secret covers.** What a
   machine here can do with what the system holds — sudo, a node's login, a package, a unit, a mount — is the job's
   own where its repository's service stands on it, and a `bmo's part:` strand where none does. An `owner's part:`

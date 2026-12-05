@@ -38,10 +38,13 @@ turn_head = "Item #{item} ({goal}), {stage}."
 turn_head_untitled = "Item #{item}, {stage}."
 # A job that gave its checkout up while the owner's question waits: `{job}`, `{item}`, `{question}` and `{worker}`.
 parked_order = "The job {job} waits on the owner's question #{question}, past its due time, so it gave its checkout {worker} up; the item stays leased. Launch the work that can go now."
-# The owner's question: `{words}`, `{job}`, `{item}`, `{stage}` and `{rejections}`.
-question_text = "{words}\n\nWhat this asks: a job working on this item (job {job}) reports its work, and the supervisor examines each report before the job goes on. It sent this work back {rejections} times and another round would not settle it, so it asks you. Sending the work back hands the job the words above to work on, and it reports again. Taking it as it stands lets the job go on to its next stage, or finish, without what the words above find missing."
+# The question the review puts to the supervisor once sending the work back no longer settles it: `{words}`, `{job}`,
+# `{item}`, `{stage}` and `{rejections}`; the supervisor settles it or puts it to the owner in its own words.
+question_text = "{words}\n\nWhat this asks: a job working on this item (job {job}) reports its work, and the review examines each report before the job goes on. It sent this work back {rejections} times and another round would not settle it. Settle it yourself where the report and the review's words let you judge; put it to the owner, in his language and your own words, only where it is his to decide. Sending the work back hands the job the words above to work on, and it reports again. Taking it as it stands lets the job go on to its next stage, or finish, without what the words above find missing."
 send_back = "Send the work back: the job works on what the review found missing and reports again"
 take_it = "Take the work as it stands: the job goes on without those fixes"
+# Why taking it is recommended: the choice the work needs once sending it back no longer moves it.
+take_it_why = "Sending it back again has not moved the work, so going on is what moves it; what the review finds missing stays named in the report."
 # The review opened as the job is launched: `{stages}`, how many, and `{plan}`, the steps a line each.
 opened = "The work runs in {stages} stage(s), each examined before the next:\n{plan}"
 # What the first turn of a job of several stages is told after its prompt and the head, which already name the goal,
