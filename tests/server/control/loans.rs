@@ -2,14 +2,15 @@
 //! a launch lending a support checkout of each repository its item names on the job's branch and naming them in
 //! its prompt, a launch waiting while a checkout standing on the job's branch is held and going on once it frees,
 //! the loans standing through a review round, a paused job parking them and taking them again, the bound of
-//! checkouts one job holds, a base never lent, and `bmo job borrow --wait` waiting for the checkout on the job's
-//! branch instead of being refused.
+//! checkouts one job holds, a base never lent, `bmo job borrow --wait` waiting for the checkout on the job's
+//! branch instead of being refused, and the job trees of a lent library and its lent consumer linking one another
+//! until they are given back.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agency_server::control::loans::{Borrower, Lending, lend_job};
+use agency_server::control::loans::{Borrower, Lending, lend_job, wire_job};
 use agency_server::control::work::{launched, publish};
 use agency_server::now_ms;
 use agency_server::places::loan_branch::standing_branch;
@@ -522,4 +523,44 @@ async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_chec
 
   assert_eq!(ended.and_then(|status| status.code()), Some(0));
   assert_eq!(standing_branch(&support).as_deref(), Some("work/41"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lent_library_and_its_lent_consumer_reach_one_another_until_they_are_given_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
+  let (library, consumer) = (home.path().join("bmo/base/lib"), home.path().join("bmo/services/app"));
+
+  made_repository(&home.path().join("helper"));
+  made_repository(&library);
+  made_repository(&consumer);
+  repository(scratch.db(), "helper", &at(&home.path().join("helper")), &[]).await;
+  repository(scratch.db(), "lib", &at(&library), &[]).await;
+  repository(scratch.db(), "app", &at(&consumer), &[]).await;
+  job(&scratch, 26, 260, "running", Some("lib,app")).await;
+
+  lend_job(&ground, 26).await.unwrap().expect("lent");
+  wire_job(&ground, 26).await.unwrap();
+
+  let (lent_library, lent_consumer) =
+    (checkout_at(scratch.db(), "lib-w2").await, checkout_at(scratch.db(), "app-w2").await);
+  let (lent_library, lent_consumer) = (Path::new(&lent_library), Path::new(&lent_consumer));
+  let linked = |path: std::path::PathBuf| std::fs::read_link(path).ok();
+
+  assert_eq!(linked(lent_consumer.join("../../base/lib")), Some(lent_library.to_path_buf()));
+  assert_eq!(linked(lent_library.join("../../services/app")), Some(lent_consumer.to_path_buf()));
+
+  // Paused, the job gives them back, and each tree reads the base checkouts again.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_parked" = true, "state" = 'reviewing' WHERE "id" = 26"#,
+      vec![],
+    )
+    .await;
+  release_ended(scratch.db()).await.unwrap();
+
+  assert_eq!(linked(lent_consumer.join("../../base")), Some(home.path().join("bmo/base")));
+  assert_eq!(linked(lent_library.join("../../services")), Some(home.path().join("bmo/services")));
+  assert_eq!(git(&["-C", &at(&library), "status", "--porcelain"]), "");
 }

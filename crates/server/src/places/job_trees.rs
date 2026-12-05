@@ -1,8 +1,10 @@
 //! A support checkout's job tree under the data root's workbench (docs/worker-slots.md, 「Names and places」): the
 //! folder each launch's worktree is made in, the sibling repositories its code reaches by relative paths standing
-//! beside it as links to their base checkouts, and the whole tree taken away once its job has ended (「A support
-//! checkout after its job」).
+//! beside it as links to their base checkouts, or to the checkouts its job holds of them (「A checkout lent to a
+//! job」), and the whole tree taken away once its job has ended (「A support checkout after its job」).
 
+use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::queue::workers::{Worker, job_tree_of, job_tree_path};
@@ -74,6 +76,141 @@ pub fn mirror(cwd: &str, base_cwd: &str) -> Result<(), String> {
   }
 
   Ok(())
+}
+
+/// Another checkout a job holds, as a job tree links to it: the base checkout's folder it stands in for and its own.
+pub struct Held {
+  pub base: String,
+  pub cwd: String,
+}
+
+/// The links of a checkout's job tree set to what its job holds now (docs/worker-slots.md, 「A checkout lent to a
+/// job」): the folder of each held checkout's base reached through a link to that checkout, the folders above it made
+/// real folders of links where they were one link, and every other entry linked to the real one again, a folder of
+/// links nothing held stands below folded back into one link. Each entry is settled from what is held, so a link an
+/// earlier job left goes; a link is never followed, nor anything but a link removed. Nothing for a checkout that
+/// stands in no job tree.
+pub fn wire(cwd: &str, base_cwd: &str, held: &[Held]) -> Result<(), String> {
+  let Some((top, real)) = job_tree_of(cwd, base_cwd) else { return Ok(()) };
+  let own = crate::queue::paths::resolve(cwd);
+  let own = own.strip_prefix(&top).map_err(|why| why.to_string())?.to_path_buf();
+  let wanted: Vec<(PathBuf, PathBuf)> = held
+    .iter()
+    .filter_map(|other| {
+      let below = crate::queue::paths::resolve(&other.base).strip_prefix(&real).ok()?.to_path_buf();
+
+      (below.components().next().is_some() && !own.starts_with(&below) && !below.starts_with(&own))
+        .then(|| (below, crate::queue::paths::resolve(&other.cwd)))
+    })
+    .collect();
+
+  settle(&top, &real, Path::new(""), &own, &wanted)
+}
+
+// One real folder of a job tree settled against the folder it mirrors: `below` is its path under the tree's top,
+// `own` the worktree's, and `wanted` each held checkout's path there with its folder.
+fn settle(
+  at: &Path,
+  mirrored: &Path,
+  below: &Path,
+  own: &Path,
+  wanted: &[(PathBuf, PathBuf)],
+) -> Result<(), String> {
+  let names: BTreeSet<OsString> = [mirrored, at]
+    .iter()
+    .filter_map(|folder| std::fs::read_dir(folder).ok())
+    .flat_map(|entries| entries.flatten().map(|entry| entry.file_name()))
+    .collect();
+
+  for name in names {
+    let (link, real, path) = (at.join(&name), mirrored.join(&name), below.join(&name));
+    let standing = link.symlink_metadata().ok();
+    let is_link = standing.as_ref().is_some_and(|meta| meta.file_type().is_symlink());
+    let is_folder = standing.as_ref().is_some_and(|meta| meta.is_dir());
+
+    if path == own {
+      continue;
+    }
+
+    if own.starts_with(&path) {
+      if is_folder {
+        settle(&link, &real, &path, own, wanted)?;
+      }
+
+      continue;
+    }
+
+    if let Some((_, target)) = wanted.iter().find(|(held, _)| *held == path) {
+      if standing.is_none() || is_link {
+        point(&link, target)?;
+      }
+
+      continue;
+    }
+
+    if wanted.iter().any(|(held, _)| held.starts_with(&path)) {
+      if is_link {
+        std::fs::remove_file(&link).map_err(|why| format!("{}: {why}", link.display()))?;
+      }
+
+      if standing.is_none() || is_link {
+        std::fs::create_dir(&link).map_err(|why| format!("{}: {why}", link.display()))?;
+      }
+
+      if standing.is_none() || is_link || is_folder {
+        settle(&link, &real, &path, own, wanted)?;
+      }
+
+      continue;
+    }
+
+    let real_stands = real.symlink_metadata().is_ok();
+
+    if standing.is_none() || is_link {
+      if real_stands {
+        point(&link, &real)?;
+      } else if is_link {
+        std::fs::remove_file(&link).map_err(|why| format!("{}: {why}", link.display()))?;
+      }
+    } else if is_folder {
+      settle(&link, &real, &path, own, &[])?;
+
+      if real.is_dir() && only_links(&link) {
+        std::fs::remove_dir_all(&link).map_err(|why| format!("{}: {why}", link.display()))?;
+        point(&link, &real)?;
+      }
+    }
+  }
+
+  Ok(())
+}
+
+// A link at `link` naming `target`, made where it is missing and made again where it names another.
+fn point(link: &Path, target: &Path) -> Result<(), String> {
+  if std::fs::read_link(link).is_ok_and(|named| named == target) {
+    return Ok(());
+  }
+
+  if link.symlink_metadata().is_ok() {
+    std::fs::remove_file(link).map_err(|why| format!("{}: {why}", link.display()))?;
+  }
+
+  std::os::unix::fs::symlink(target, link).map_err(|why| format!("{}: {why}", link.display()))
+}
+
+// Whether a folder holds links and nothing else, at least one.
+fn only_links(folder: &Path) -> bool {
+  let Ok(entries) = std::fs::read_dir(folder) else { return false };
+  let mut any = false;
+
+  for entry in entries {
+    match entry.and_then(|entry| entry.file_type()) {
+      Ok(kind) if kind.is_symlink() => any = true,
+      _ => return false,
+    }
+  }
+
+  any
 }
 
 /// A support checkout's folder taken away once what its job left is parked (「A support checkout after its job」): a

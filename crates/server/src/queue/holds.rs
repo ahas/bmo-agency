@@ -105,7 +105,7 @@ async fn give_back_loans(db: &DatabaseConnection, now: i64) -> Result<(), Refusa
          AND NOT EXISTS (SELECT 1 FROM "jobs" j
                WHERE $3 || j."id"::text = a."holder_name"
                  AND (j."state" IN ('starting', 'running') OR (j."state" = 'reviewing' AND NOT j."review_parked")))
-       RETURNING a."id", a."worker_name", a."item_id""#,
+       RETURNING a."id", a."worker_name", a."item_id", a."holder_name""#,
     vec![
       now.into(),
       format!("{JOB_HOLDER}%").into(),
@@ -131,6 +131,22 @@ async fn give_back_loans(db: &DatabaseConnection, now: i64) -> Result<(), Refusa
         Ok(Ok(())) => {}
         Ok(Err(why)) => eprintln!("loan {id} of {worker}: {why}; it is released as it stands"),
         Err(why) => eprintln!("loan {id} of {worker}: its give-back did not run: {why}"),
+      }
+    }
+
+    // The lent checkout's tree, and the job's own, link to the base checkouts again (docs/worker-slots.md, 「A
+    // checkout lent to a job」).
+    let holder: String = loan.try_get("", "holder_name")?;
+    let own = match holder.strip_prefix(JOB_HOLDER).and_then(|job| job.parse::<i64>().ok()) {
+      Some(job) => one(db, r#"SELECT "worker_name" FROM "jobs" WHERE "id" = $1"#, vec![job.into()])
+        .await?
+        .and_then(|row| row.try_get::<String>("", "worker_name").ok()),
+      None => None,
+    };
+
+    for name in std::iter::once(worker.as_str()).chain(own.as_deref()) {
+      if let Err(why) = crate::control::loans::unwire(db, name).await {
+        eprintln!("loan {id} of {worker}: {name} not linked back: {}", why.error);
       }
     }
 

@@ -4064,6 +4064,9 @@ pub async fn launched<S: Sessions + Send + Sync>(
   // checkout's directory (docs/worker-slots.md, 「Names and places」).
   crate::places::checkouts::ensure_support_checkout(ground, &worker_name).await?;
   crate::places::checkouts::put_job_on_branch(ground, &worker_name, item).await?;
+  // Its checkouts' job trees link one another, so a consumer builds on a lent library's checkout
+  // (docs/worker-slots.md, 「A checkout lent to a job」).
+  crate::control::loans::wire_job(ground, id).await.map_err(|why| why.error)?;
 
   // The gate's reading goes with a job's first prompt whenever the supervisor the job works for has both switches
   // on, whatever the instruction says; a job working for nobody stands as it was. The first prompt closes

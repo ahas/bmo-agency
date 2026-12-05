@@ -105,7 +105,8 @@
     machine stands in — umbrellas, node bases and bases that are no checkout passed over — and the worktree
     stands at the base's path below it, so `tree/services/<name>` for a base at `<root>/services/<name>`. Every
     other entry of each folder on the way down is a link to the real one, so the sibling repositories a
-    repository reaches by relative paths stand where it looks for them, and read as their base checkouts;
+    repository reaches by relative paths stand where it looks for them, and read as their base checkouts but
+    where its job holds a checkout of theirs (「A checkout lent to a job」);
   - **for a base that is no checkout,** the `tree` folder itself, empty.
 
   The folder is written on the slot's record when the slot is first made, so the root is read once.
@@ -271,6 +272,20 @@
   A checkout that cannot be put on the branch is given back, and the launch fails or the borrowing is
   refused with what git said. A checkout on a work node, and a directory that is no git checkout, is lent as it
   stands.
+- **The job's checkouts reach one another.** Each job tree among the checkouts the job holds on this machine,
+  its own and its loans, links every other held repository's base path to that checkout, so a consumer whose
+  path dependency names a base library's folder builds on the lent library's checkout, and the library's
+  tree reaches the consumer's; one joint check and one close then cover the change on both sides. A folder
+  above such a link that was one link becomes a real folder of links; nothing is written through a link, so
+  the base checkouts stay as they are.
+  - The links are settled from what the job holds at its launch, at each turn that takes its loans again and
+    at each borrowing, and set back to the base checkouts as a loan is given back, both on the lent checkout
+    and on the job's own; a link an earlier job left goes at the next settling.
+  - A checkout that stands in no job tree, a base checkout or one on a work node, keeps its siblings as they
+    stand, so a consumer worked in its base checkout still builds on the library's base.
+  - The shared build output is keyed by the consumer's path and Cargo judges freshness by file times, so a
+    library crate built from the base before a loan is built again once a file of it in the lent checkout is
+    newer than that build.
 - **The job's prompt names them.** The prompt of a job holding loans opens, under its title, with every lent
   repository, its checkout's path and its branch, in the words of `policy/job-prompt.toml`; a review turn
   that took loans again after a pause carries the same list ahead of its words (「Loans across a job's
@@ -288,7 +303,9 @@
   1. on this machine, what is open in the checkout is committed onto the job's branch, parked;
   2. a lent checkout that is the repository's own git checkout is put back on main, and the job's branch
      deleted where main already holds all of it; a support worktree stays on the branch;
-  3. the loan is released.
+  3. the job trees of the lent checkout and of the job's own link to the base checkouts again (「A checkout
+     lent to a job」);
+  4. the loan is released.
 
   A checkout being given back still reads held, so nothing takes it half parked. A give-back cut short by a
   stop of agency is taken up again once `loan_return_seconds` (`policy/workers.toml`) have passed.

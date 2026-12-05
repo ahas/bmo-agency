@@ -94,6 +94,10 @@ impl Route for Borrow {
             borrower.place(ground, &lent).await?;
           }
 
+          // The job's checkouts link one another again, this one among them (docs/worker-slots.md, 「A checkout lent
+          // to a job」).
+          super::loans::wire_job(ground, job_id).await?;
+
           let borrowing = Borrowing {
             worker_name: lent.checkout.name.clone(),
             cwd: lent.checkout.cwd.clone(),

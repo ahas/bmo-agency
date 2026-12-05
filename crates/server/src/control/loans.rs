@@ -13,7 +13,7 @@ use super::Refused;
 use super::work::{called_off, hold, hold_job, noted_line};
 use crate::job_waits::{self, Hold};
 use crate::places::Ground;
-use crate::places::loan_branch;
+use crate::places::{job_trees, loan_branch};
 use crate::queue::holds::{JOB_HOLDER, is_free, release_ended};
 use crate::queue::workers::{Worker, workers};
 
@@ -524,6 +524,81 @@ pub async fn lend_job(ground: &Ground, id: i64) -> Result<Option<Vec<Lent>>, Str
   }
 
   Ok(Some(taken))
+}
+
+/// The job trees of every checkout a job holds on this machine, its own and its loans, each linking the others where
+/// its code reaches their repositories (docs/worker-slots.md, 「A checkout lent to a job」), so a consumer builds on
+/// the lent library's checkout rather than its base. A tree that cannot be linked is said on the error stream and
+/// left as it stands.
+pub async fn wire_job(ground: &Ground, id: i64) -> Result<(), Refused> {
+  let Some(borrower) = Borrower::of_job(ground, id).await? else {
+    return Ok(());
+  };
+  let known = workers(&ground.db).await?;
+  let mut names: Vec<String> = borrower.held(ground).await?.into_iter().map(|(name, _)| name).collect();
+
+  names.push(borrower.own.clone());
+
+  let holding: Vec<(String, String)> = names
+    .iter()
+    .filter_map(|name| known.iter().find(|checkout| checkout.name == *name))
+    .filter(|checkout| checkout.node.is_none() && !checkout.cwd.is_empty())
+    .filter_map(|checkout| Some((checkout.cwd.clone(), base_of(&known, checkout)?)))
+    .collect();
+
+  tokio::task::spawn_blocking(move || {
+    for (cwd, base) in &holding {
+      let others: Vec<job_trees::Held> = holding
+        .iter()
+        .filter(|(other, _)| other != cwd)
+        .map(|(other, base)| job_trees::Held {
+          base: base.clone(),
+          cwd: other.clone(),
+        })
+        .collect();
+
+      if let Err(why) = job_trees::wire(cwd, base, &others) {
+        eprintln!("job {id}: the job tree of {cwd} not linked: {why}");
+      }
+    }
+  })
+  .await
+  .map_err(Refused::failed)
+}
+
+/// A checkout's job tree linked to the base checkouts alone again, as one no job holds anything beside; said on the
+/// error stream where it cannot be.
+pub async fn unwire(db: &sea_orm::DatabaseConnection, name: &str) -> Result<(), Refused> {
+  let known = workers(db).await?;
+  let Some(checkout) = known.iter().find(|checkout| checkout.name == name) else {
+    return Ok(());
+  };
+
+  if checkout.node.is_some() || checkout.cwd.is_empty() {
+    return Ok(());
+  }
+
+  let Some(base) = base_of(&known, checkout) else {
+    return Ok(());
+  };
+  let cwd = checkout.cwd.clone();
+
+  tokio::task::spawn_blocking(move || {
+    if let Err(why) = job_trees::wire(&cwd, &base, &[]) {
+      eprintln!("the job tree of {cwd} not linked back: {why}");
+    }
+  })
+  .await
+  .map_err(Refused::failed)
+}
+
+// The folder of a checkout's base checkout.
+fn base_of(known: &[Worker], checkout: &Worker) -> Option<String> {
+  known
+    .iter()
+    .find(|base| base.name == checkout.repository())
+    .map(|base| base.cwd.clone())
+    .filter(|cwd| !cwd.is_empty())
 }
 
 // The loans this pass took itself, let go again.
