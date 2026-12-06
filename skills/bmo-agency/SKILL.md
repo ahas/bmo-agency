@@ -1,6 +1,6 @@
 ---
 name: bmo-agency
-description: How a supervisor files, approves, launches, reviews, stops and closes queue work, and changes an agent's roads, with agency's tools: how each is called, the arguments it takes and what to do on each refusal.
+description: How a supervisor files, approves, launches, reviews, stops and closes queue work, and changes an agent's roads, with agency's tools: how each is called, the arguments it takes and what to do on each refusal. Use it too on a notice that a job's background run is in overtime, stalled (`job-stalled`) or failing (`job-run-failing`).
 ---
 
 # bmo-agency
