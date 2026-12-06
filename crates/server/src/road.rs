@@ -295,6 +295,22 @@ impl Resolution {
     passed
   }
 
+  /// The key what is kept of this walk's road stands under: its row's, and the provider and model at the head of
+  /// its walk. Runs of one role walk different roads — an item's model, a repository's pin, the asker's road, the
+  /// role's own order — so each walk keeps its own, and a run on one walk answering never tells another's road back.
+  pub fn kept_key(&self) -> String {
+    let row = if self.supervisor {
+      Row::Supervisor(&self.row)
+    } else {
+      Row::Role(&self.row)
+    };
+
+    match self.head() {
+      Some(head) => format!("{}:{}:{}", row.kept_key(), head.provider, head.model),
+      None => row.kept_key(),
+    }
+  }
+
   /// The head of the walk: the first provider of the order, on the model it would go out on there.
   pub fn head(&self) -> Option<Road> {
     let step = self.steps.first()?;
@@ -1197,14 +1213,15 @@ impl Event for RoadReturned {
   const NAME: &'static str = "road.changed";
 }
 
-/// Nothing in a row's order can answer: every provider's reason, what a person does to reopen the first
-/// road a person can, and the moment the first that waits for one reopens.
+/// Nothing in a row's walk can answer: the head of that walk, every provider's reason, what a person does to
+/// reopen the first road a person can, and the moment the first that waits for one reopens.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoadClosed {
   pub fact: &'static str,
   pub supervisor: Option<String>,
   pub role: Option<String>,
+  pub head: Option<Road>,
   pub reasons: Vec<Closed>,
   pub command: Option<String>,
   pub reopens_at: Option<i64>,
@@ -1241,12 +1258,7 @@ async fn told(
 ) {
   let _one_at_a_time = TELLING.lock().await;
   let db = &ground.db;
-  let row = if resolution.supervisor {
-    Row::Supervisor(&resolution.row)
-  } else {
-    Row::Role(&resolution.row)
-  };
-  let key = row.kept_key();
+  let key = resolution.kept_key();
   let kept = match settings::get(db, &key).await {
     Ok(kept) => kept.and_then(|text| serde_json::from_str::<Kept>(&text).ok()),
     Err(why) => {
@@ -1306,6 +1318,7 @@ async fn told(
         fact: "road-closed",
         supervisor,
         role,
+        head: resolution.head(),
         reasons,
         command,
         reopens_at,

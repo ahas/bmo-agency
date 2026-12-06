@@ -700,6 +700,53 @@ async fn a_road_refused_until_a_named_moment_cannot_answer_any_walk_until_then()
   assert_eq!(closed_all.reopens_at(), Some(block.until.div_euclid(1000)));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_answering_on_one_walk_of_a_role_never_tells_another_walk_of_it_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let mut told = ground.events.subscribe_wire(Some(vec!["road.changed".into()]));
+  let mut facts = move || std::iter::from_fn(|| told.ready()).map(|named| named.body).collect::<Vec<_>>();
+  // One job of the role walks the one road its item names, whose model fails; another walks the role's order.
+  let pinned_closed = resolution(vec![step(
+    "registered",
+    Answer::Cannot(Closed::plain("registered", "it answered 502")),
+  )]);
+  let pinned_open = resolution(vec![step("registered", Answer::Can(road("registered")))]);
+  let ordered = resolution(vec![step("claude-code", Answer::Can(road("claude-code")))]);
+
+  assert_ne!(pinned_closed.kept_key(), ordered.kept_key(), "each walk keeps its own road");
+
+  went(&ground, &pinned_closed, None, &[]).await;
+
+  let closed = facts();
+
+  assert_eq!(closed.len(), 1, "{closed:?}");
+  assert_eq!(closed[0]["fact"], "road-closed");
+  assert_eq!(closed[0]["role"], "worker");
+  assert_eq!(closed[0]["head"]["model"], "registered-model", "the closing names the walk it is of");
+
+  // The other walk's runs go out and answer, again and again, while the failing model stays closed.
+  for _ in 0..3 {
+    went(&ground, &ordered, Some(&road("claude-code")), &[]).await;
+    answered(&ground, &ordered, &road("claude-code")).await;
+    went(&ground, &pinned_closed, None, &[]).await;
+  }
+
+  assert_eq!(facts(), Vec::<serde_json::Value>::new(), "nothing changed, so nothing is told");
+
+  // The failing model's own run answers: that walk is back, told once.
+  went(&ground, &pinned_open, Some(&road("registered")), &[]).await;
+  answered(&ground, &pinned_open, &road("registered")).await;
+  answered(&ground, &pinned_open, &road("registered")).await;
+
+  let back = facts();
+
+  assert_eq!(back.len(), 1, "{back:?}");
+  assert_eq!(back[0]["fact"], "road-returned");
+  assert_eq!(back[0]["to"]["model"], "registered-model");
+}
+
 #[test]
 fn a_road_back_on_the_head_of_its_walk_is_told_once_a_run_there_answered_and_not_as_it_goes_out() {
   let head = road("deepseek");

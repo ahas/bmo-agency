@@ -210,6 +210,10 @@ person's run goes out inside its road is `docs/supply.md`.
     to be back;
   - `road-closed` as no road of its agents can take a run: every road's reason, and what a person does to
     reopen the first one a person can reopen.
+- **What is kept is kept per walk:** a role's runs walk different roads — an item's model, a repository's pin,
+  the asker's road, the role's own order — so each walk, named by the road at its head, keeps its own last road.
+  A run answering on one walk never tells another walk's road back, and a model that fails on one walk closes
+  that walk alone.
 - **What is kept is read and written by one run at a time,** so runs that answer together tell the same fact once.
 - **A supervisor's road never moves,** so none of these is told of a supervisor: its turns that cannot go out
   fail and say why (「Whether a road can answer」 above).

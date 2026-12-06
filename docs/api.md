@@ -3381,7 +3381,8 @@ notice to a reader resuming too late (「events」 above), never published as an
     answer, each a `provider` and its `reason`;
   - `road-returned`: `from`, the road it had moved to, and `to`, the head of its walk it is back on,
     published once a run on it has answered, never as a run only goes out there;
-  - `road-closed`: `reasons`, every provider's reason, and `command`, what a person does to reopen
+  - `road-closed`: `head`, the road at the head of the walk that closed, since a role's runs walk different
+    roads and each walk's facts are told apart, `reasons`, every provider's reason, and `command`, what a person does to reopen
     the first road a person can reopen — the sign-in command with the account's own configuration
     directory, or where a spent balance is topped up — or null where every road only waits for a reset,
     with `reopensAt`, the epoch second the first of them reopens, or null.
