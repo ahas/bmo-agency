@@ -2127,6 +2127,23 @@ pub const OPERATIONS: &[Operation] = &[
   },
   Operation {
     method: "GET",
+    path: "/credentials",
+    id: "credentials",
+    tag: "accounts",
+    summary: "Every credential the caller's rows, or a unit's declarations, may name on a road.",
+    params: &[Param {
+      name: "unit",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "the unit whose declarations' credentials are read; its head's or the platform's call",
+    }],
+    body: None,
+    answers: &[(200, Some("Credentials"), false)],
+    codes: &["forbidden", "unprocessable-entity", "access-unchecked"],
+  },
+  Operation {
+    method: "GET",
     path: "/supply-sources",
     id: "supplySources",
     tag: "accounts",
@@ -3882,7 +3899,13 @@ pub const OPERATIONS: &[Operation] = &[
     params: &[],
     body: Some("DeclarationAsk"),
     answers: &[(201, Some("RoleAgent"), false)],
-    codes: &["unprocessable-entity", "unknown-role", "forbidden", "access-unchecked"],
+    codes: &[
+      "unprocessable-entity",
+      "unknown-role",
+      "forbidden",
+      "declaration-locked",
+      "access-unchecked",
+    ],
   },
   Operation {
     method: "PATCH",
@@ -3899,7 +3922,13 @@ pub const OPERATIONS: &[Operation] = &[
     }],
     body: Some("RoleAgentChange"),
     answers: &[(200, Some("RoleAgent"), false)],
-    codes: &["not-found", "unprocessable-entity", "forbidden", "access-unchecked"],
+    codes: &[
+      "not-found",
+      "unprocessable-entity",
+      "forbidden",
+      "declaration-locked",
+      "access-unchecked",
+    ],
   },
   Operation {
     method: "DELETE",
@@ -4021,7 +4050,7 @@ pub const OPERATIONS: &[Operation] = &[
     }],
     body: Some("RoadAdd"),
     answers: &[(200, Some("RoleAgent"), false)],
-    codes: &["not-found", "unprocessable-entity"],
+    codes: &["not-found", "unprocessable-entity", "declared-fixed", "road-choice-withheld"],
   },
   Operation {
     method: "PATCH",
@@ -4047,7 +4076,7 @@ pub const OPERATIONS: &[Operation] = &[
     ],
     body: Some("RoadChange"),
     answers: &[(200, Some("RoleAgent"), false)],
-    codes: &["not-found", "unprocessable-entity"],
+    codes: &["not-found", "unprocessable-entity", "declared-fixed", "road-choice-withheld"],
   },
   Operation {
     method: "DELETE",
@@ -4073,7 +4102,7 @@ pub const OPERATIONS: &[Operation] = &[
     ],
     body: None,
     answers: &[(200, Some("RoleAgent"), false)],
-    codes: &["not-found", "unprocessable-entity"],
+    codes: &["not-found", "unprocessable-entity", "declared-fixed", "road-choice-withheld"],
   },
   Operation {
     method: "POST",
@@ -4099,7 +4128,7 @@ pub const OPERATIONS: &[Operation] = &[
     ],
     body: Some("FallbackMove"),
     answers: &[(200, Some("RoleAgent"), false)],
-    codes: &["not-found", "unprocessable-entity"],
+    codes: &["not-found", "unprocessable-entity", "declared-fixed", "road-choice-withheld"],
   },
   Operation {
     method: "GET",
@@ -5569,6 +5598,7 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "OrganisationSupplyAsk" => g.subschema_for::<OrganisationSupplyAsk>(),
     "OrganisationSupplyChange" => g.subschema_for::<OrganisationSupplyChange>(),
     "SupplySources" => g.subschema_for::<SupplySources>(),
+    "Credentials" => g.subschema_for::<Credentials>(),
     "SupplyTestAsk" => g.subschema_for::<SupplyTestAsk>(),
     "PersonalModels" => g.subschema_for::<PersonalModels>(),
     "PersonalModel" => g.subschema_for::<PersonalModel>(),
@@ -5798,6 +5828,8 @@ fn status_of(code: &str) -> u16 {
     | "instructions-withheld"
     | "personal-local-ai-withheld"
     | "removal-withheld"
+    | "declared-fixed"
+    | "declaration-locked"
     | "role-off" => 403,
     "conflict"
     | "confirmation-mismatch"

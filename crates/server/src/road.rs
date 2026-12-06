@@ -236,7 +236,11 @@ impl Resolution {
     };
     let first = &self.steps[at];
 
-    if first.entry.account.is_none() {
+    // A key a gateway road names is its supply's to send under, never a login to walk (docs/supply.md, 「A road
+    // naming a credential」).
+    if first.entry.account.is_none()
+      || crate::credentials::key_id(first.entry.account.as_deref().unwrap_or("")).is_some()
+    {
       return Vec::new();
     }
 
@@ -602,6 +606,11 @@ async fn step(
       Ok(account) => account,
       Err(closed) => return cannot(closed),
     }
+  } else if let Some(reference) = &entry.account {
+    match named_key(ground, name, reference).await? {
+      Ok(()) => Some(reference.clone()),
+      Err(closed) => return cannot(closed),
+    }
   } else {
     None
   };
@@ -611,6 +620,28 @@ async fn step(
     model: entry.model.clone(),
     account,
   })))
+}
+
+// Whether the key a gateway road names can carry a run now (docs/supply.md, 「A road naming a credential」): held, of
+// the road's provider, switched on and not found refused. A key that cannot is a clear reason, read before anything
+// goes out, so the next road of the list is taken.
+async fn named_key(ground: &Ground, provider: &str, reference: &str) -> Result<Result<(), Closed>, String> {
+  let key = match crate::credentials::key_id(reference) {
+    Some(id) => crate::credentials::key(&ground.db, id).await.map_err(|refused| refused.error)?,
+    None => None,
+  };
+  let reason = match &key {
+    Some(key) if key.road == provider && key.open() => return Ok(Ok(())),
+    Some(key) if key.road != provider => &ROADS.reasons.key_gone,
+    Some(key) if key.refused_at.is_some() => &ROADS.reasons.key_refused,
+    Some(_) => &ROADS.reasons.key_off,
+    None => &ROADS.reasons.key_gone,
+  };
+
+  Ok(Err(Closed {
+    account: Some(reference.to_owned()),
+    ..Closed::plain(provider, fill_marks(reason, &[("key", reference)]))
+  }))
 }
 
 // Why a road whose provider answered when it can serve again cannot answer until that moment, where such a block

@@ -50,6 +50,8 @@ fn seat(name: &str, place: Option<&str>) -> RoleAgent {
     rest: false,
     declared: false,
     editable: true,
+    fixed: Vec::new(),
+    locked: false,
     declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,

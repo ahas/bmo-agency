@@ -121,6 +121,8 @@ pub struct Words {
   pub provider_off: String,
   /// With `{model}` and `{provider}`.
   pub model_withheld: String,
+  /// With `{credential}` and `{source}`.
+  pub credential_closed: String,
   /// One sentence to each reason no source is left, each with `{source}`, `{reopens}` and `{settings}`.
   pub closed: ClosedWords,
   /// With `{at}`.
@@ -148,6 +150,7 @@ pub struct ClosedWords {
   pub model_withheld: String,
   pub refused: String,
   pub ran_out: String,
+  pub credential_closed: String,
 }
 
 crate::part!(pub SUPPLY: Supply = "supply.toml");

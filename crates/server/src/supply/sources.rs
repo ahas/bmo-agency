@@ -78,3 +78,24 @@ pub async fn path_for(ground: &Ground, account: i64) -> Vec<i64> {
     }
   }
 }
+
+/// The units of a unit's path, itself first and the outermost last, as the delegation chain answers them for it now;
+/// where the account service does not answer, the unit alone.
+pub async fn unit_path(ground: &Ground, unit: i64) -> Vec<i64> {
+  let service = crate::apps::service(ground);
+  let mut units =
+    match chain::resolve(&service, &ORGANISATION.sources.organisation_kind, Subject::Unit(unit)).await {
+      Ok(answer) => path_units(answer.as_ref()),
+      Err(why) => {
+        eprintln!("agency: the path of unit {unit} was not read: {why}");
+        Vec::new()
+      }
+    };
+
+  if units.first() != Some(&unit) {
+    units.retain(|one| *one != unit);
+    units.insert(0, unit);
+  }
+
+  units
+}

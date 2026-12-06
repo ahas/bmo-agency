@@ -23,6 +23,7 @@ pub mod chain_settings;
 pub mod chat_stand_in;
 pub mod clock;
 pub mod command_reading;
+pub mod credentials;
 pub mod role_agents;
 pub mod stop_guard;
 pub mod supply;

@@ -233,6 +233,7 @@ impl Route for SupervisorRoad {
           account: supervisor.owner_account,
           provider: &first.provider,
           model: &first.model,
+          credential: first.account.as_deref(),
           job: None,
           supervisor: Some(&name),
           room: None,
@@ -398,7 +399,7 @@ async fn research_road_of(
         .await
         .map_err(|refused| refused.with_field("researchRoad"))?
         .ok_or_else(|| bad("researchRoad", SHAPE))?;
-      super::role_agents::account_judged(&ground.db, &road, held.owner_account, held.owner_unit)
+      super::role_agents::account_judged(ground, &road, held.owner_account, held.owner_unit)
         .await
         .map_err(|refused| refused.with_field("researchRoad"))?;
       Ok(ResearchRoad::Chosen(road))
@@ -692,7 +693,7 @@ impl Route for SupervisorChange {
     let road = road_of(call.ground(), &body, held.road.as_ref()).await?.or(held.road.clone());
 
     if let Some(road) = &road {
-      super::role_agents::account_judged(call.store(), road, held.owner_account, held.owner_unit).await?;
+      super::role_agents::account_judged(call.ground(), road, held.owner_account, held.owner_unit).await?;
     }
     // A road the body moves — another provider, model, effort, thinking or answer ceiling — is what makes the
     // supervisor's sessions go, as the settings route's moved thinking does (docs/supervisors.md, 「Where a
@@ -870,7 +871,7 @@ async fn supervisor_road(ground: &Ground, held: &Supervisor, body: &Value) -> Re
     return Err(bad("provider", "A supervisor's road names its provider and its model."));
   };
 
-  super::role_agents::account_judged(&ground.db, &road, held.owner_account, held.owner_unit).await?;
+  super::role_agents::account_judged(ground, &road, held.owner_account, held.owner_unit).await?;
 
   Ok(road)
 }

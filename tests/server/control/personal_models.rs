@@ -333,6 +333,7 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
     order: vec![supply::PERSONAL.to_owned()],
     units: Vec::new(),
     step: 1,
+    key: None,
   };
   let closed = supply::next_source(&stood, &mut chosen, &[supply::PERSONAL.to_owned()])
     .await

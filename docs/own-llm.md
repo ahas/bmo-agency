@@ -621,6 +621,10 @@ never the model's name.
   `key_file`, named in the members file beside its `unit`, is already the unit's secret, so the unit's people's
   run on it goes out under the member's plain name, and it is answered, like the variant laid on the unit's key
   row, under a call key holding an open reservation naming that unit and under no other.
+- **Every open key is laid once more under its own row,** `<member>@k<row>` beside each member of its road,
+  reached under the same keys as its owner's `@u` or `@o` variant. A run on a road naming that key
+  (`docs/supply.md`, 「A road naming a credential」) is sent under it, so a person or unit holding several keys of
+  one road runs on the one named.
 - **A run of the person on personal supply** is sent under that name in place of the member's own, and a run
   on organisation supply under the unit's — under its plain name where the member itself is the unit's, and on
   the registry's provider under the registration's own name, which needs no variant at all.

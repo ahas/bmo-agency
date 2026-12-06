@@ -26,6 +26,12 @@ pub struct Reasons {
   pub no_login: String,
   /// A provider on a named road that does not list the model named, with `{model}`.
   pub unlisted: String,
+  /// The key a gateway road names is turned off, with `{key}`.
+  pub key_off: String,
+  /// The key a gateway road names was found refused by its provider, with `{key}`.
+  pub key_refused: String,
+  /// The key a gateway road names is no longer held, or is a key of another road, with `{key}`.
+  pub key_gone: String,
 }
 
 /// Why one login cannot answer now, each with `{account}`.

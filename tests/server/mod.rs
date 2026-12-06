@@ -67,6 +67,7 @@ mod control {
   mod console_reads;
   mod consumer_calls;
   mod conversation_routes;
+  mod credentials;
   mod custom_providers;
   mod declarations;
   mod drain;

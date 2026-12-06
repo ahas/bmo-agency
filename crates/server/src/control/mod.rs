@@ -15,6 +15,7 @@ mod chat_documents;
 pub mod claude_account_changes;
 pub mod claude_accounts;
 pub mod claude_logins;
+mod credential_routes;
 pub mod custom_providers;
 mod documents;
 pub mod events_stream;

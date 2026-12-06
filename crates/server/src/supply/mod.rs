@@ -30,9 +30,9 @@ pub const PERSONAL: &str = "personal";
 /// The source the deployment's own runs go out on, which reserve nothing: the platform's.
 pub const PLATFORM: &str = "platform";
 /// The Claude Code provider, whose credentials are its accounts.
-const CLAUDE_CODE: &str = "claude-code";
+pub const CLAUDE_CODE: &str = "claude-code";
 /// The provider whose models are the deployment's own registrations, which no person brings.
-const REGISTERED: &str = "registered";
+pub const REGISTERED: &str = "registered";
 
 /// The source a run goes out on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,6 +99,9 @@ pub struct Chosen {
   pub units: Vec<i64>,
   /// The next step a money ask of the run takes.
   pub step: i64,
+  /// The key row the run's road names, which a gateway road's run goes out on alone (docs/supply.md, 「A road
+  /// naming a credential」).
+  pub key: Option<i64>,
 }
 
 impl Chosen {
@@ -113,6 +116,7 @@ impl Chosen {
       order: Vec::new(),
       units: Vec::new(),
       step: 0,
+      key: None,
     }
   }
 }
@@ -153,6 +157,8 @@ pub enum Shortfall {
   Refused,
   /// The source the run went out on ran out mid-run and no other took it.
   RanOut,
+  /// The run's road names a credential whose source the person's order does not hold.
+  CredentialClosed,
 }
 
 impl Shortfall {
@@ -169,6 +175,7 @@ impl Shortfall {
       Self::SharedNode => "shared-node",
       Self::Owned => "owned",
       Self::ModelWithheld => "model-withheld",
+      Self::CredentialClosed => "credential-closed",
       Self::Refused => "refused",
       Self::RanOut => "ran-out",
     }
@@ -191,6 +198,7 @@ impl Shortfall {
       Self::ModelWithheld => &words.model_withheld,
       Self::Refused => &words.refused,
       Self::RanOut => &words.ran_out,
+      Self::CredentialClosed => &words.credential_closed,
     }
   }
 }
@@ -236,6 +244,9 @@ pub struct Asked<'a> {
   pub account: Option<i64>,
   pub provider: &'a str,
   pub model: &'a str,
+  /// The credential the run's road names, where it names one: a Claude account, or a key as `key:<row>`
+  /// (docs/supply.md, 「A road naming a credential」).
+  pub credential: Option<&'a str>,
   pub job: Option<i64>,
   pub supervisor: Option<&'a str>,
   pub room: Option<i64>,
@@ -341,6 +352,13 @@ pub fn personal_member(
   name: &str,
 ) -> Option<String> {
   let chosen = chosen?;
+
+  if let (Some(key), Source::Personal | Source::Organisation { .. }, Some(_)) =
+    (chosen.key, &chosen.source, chosen.account)
+  {
+    return Some(format!("{name}@k{key}"));
+  }
+
   match (&chosen.source, chosen.account) {
     (Source::Personal, Some(account)) => Some(format!("{name}@u{account}")),
     (Source::Organisation { unit, .. }, Some(_)) => {
@@ -759,6 +777,19 @@ pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusa
     return Ok(Choice::Go(Chosen::deployment(run, asked.provider, asked.model)));
   };
   let (order, units, withheld) = order_of(ground, asked, &run, account).await;
+
+  if withheld {
+    return Ok(Choice::Closed(order_withheld()));
+  }
+
+  let (order, units) = match asked.credential {
+    Some(reference) => match named_sources(ground, asked.provider, reference, account, order, units).await?
+    {
+      Ok(narrowed) => narrowed,
+      Err(closed) => return Ok(Choice::Closed(closed)),
+    },
+    None => (order, units),
+  };
   let mut chosen = Chosen {
     run,
     account: Some(account),
@@ -768,16 +799,44 @@ pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusa
     order: order.clone(),
     units,
     step: 1,
+    key: asked.credential.and_then(crate::credentials::key_id),
   };
-
-  if withheld {
-    return Ok(Choice::Closed(order_withheld()));
-  }
 
   match next_source(ground, &mut chosen, &order).await? {
     Ok(()) => Ok(Choice::Go(chosen)),
     Err(closed) => Ok(Choice::Closed(closed)),
   }
+}
+
+// The order a run on a road naming one credential walks (docs/supply.md, 「A road naming a credential」): the one
+// source of the person's order that credential is — their own, the unit's that owns it, or the platform's sources
+// for one lent to them — or, where their order does not hold it, why the run takes none. A credential the store no
+// longer holds leaves the order as it is: the road's judgement closes such a road before the run asks.
+async fn named_sources(
+  ground: &Ground,
+  provider: &str,
+  reference: &str,
+  account: i64,
+  order: Vec<String>,
+  units: Vec<i64>,
+) -> Result<Result<(Vec<String>, Vec<i64>), Closed>, Refusal> {
+  use crate::credentials;
+
+  let Some((owner, _)) = credentials::owner_named(&ground.db, provider, reference)
+    .await
+    .map_err(|refused| Refusal::failed(refused.error))?
+  else {
+    return Ok(Ok((order, units)));
+  };
+  let closed = |source: &str| {
+    let reason =
+      fill_marks(&SUPPLY.words.credential_closed, &[("credential", reference), ("source", source)]);
+
+    Closed::of(Shortfall::CredentialClosed, source, reason, None)
+  };
+  let path = sources::path_for(ground, account).await;
+
+  Ok(credentials::sources_for(credentials::wanted(owner, account, &path), &order, &units).map_err(closed))
 }
 
 // Why the walk may not go out on the road at all, none where it may (docs/supply.md, 「The sources a run walks」):
@@ -1011,6 +1070,14 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
     return Ok(Err(closed));
   }
 
+  let (order, units) = match asked.credential {
+    Some(reference) => match named_sources(ground, asked.provider, reference, account, order, units).await?
+    {
+      Ok(narrowed) => narrowed,
+      Err(closed) => return Ok(Err(closed)),
+    },
+    None => (order, units),
+  };
   let chosen = Chosen {
     run,
     account: Some(account),
@@ -1020,6 +1087,7 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
     order: order.clone(),
     units,
     step: 1,
+    key: None,
   };
   let mut last = no_order();
 

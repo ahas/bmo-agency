@@ -1348,6 +1348,23 @@ export interface paths {
         patch: operations["changeOrganisationSupply"];
         trace?: never;
     };
+    "/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every credential the caller's rows, or a unit's declarations, may name on a road. */
+        get: operations["credentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supply-sources": {
         parameters: {
             query?: never;
@@ -5933,6 +5950,54 @@ export interface components {
         OrganisationSupplyChange: {
             enabled: boolean;
         };
+        /** @description Every credential a row's owner may name on a road (docs/supply.md, 「A road naming a credential」). */
+        Credentials: {
+            /** @description Whose rows the read stands for: `platform`, `person` or `unit`. */
+            holder: string;
+            /**
+             * Format: int64
+             * @description The person, where the read stands for one.
+             */
+            account: number | null;
+            /**
+             * Format: int64
+             * @description The unit, where the read stands for one.
+             */
+            unit: number | null;
+            /** @description The units whose credentials the holder may name: a person's path, nearest first, or the unit's own path. */
+            units: number[];
+            /** @description The sources the person's supply order holds now; null for the platform and a unit. */
+            order: string[] | null;
+            items: components["schemas"]["CredentialItem"][];
+        };
+        /** @description One credential a road may name. */
+        CredentialItem: {
+            /** @description What a road names it by: a Claude account's id, or `key:<row>` for a gateway road's key. */
+            reference: string;
+            /** @description The provider whose roads may name it. */
+            provider: string;
+            /** @description `directory`, `token`, `endpoint` or `api-key` for a Claude account, `key` for a gateway road's key. */
+            kind: string;
+            /** @description A Claude account's name; null for a key. */
+            name: string | null;
+            /**
+             * Format: int64
+             * @description Its place among its owner's credentials of its provider.
+             */
+            place: number;
+            /** @description Whether a Claude account of the platform's is lent to other people's runs. */
+            lendable: boolean;
+            /** @description `open`, `off`, `refused` or `needs-login`. */
+            state: string;
+            /** @description `platform`, `person` or `unit`. */
+            owner: string;
+            /** Format: int64 */
+            ownerAccount: number | null;
+            /** Format: int64 */
+            ownerUnit: number | null;
+            /** @description The sentence a person's run on it is closed with, where their supply order does not hold its source. */
+            closed: string | null;
+        };
         /** @description The supply sources the signed-in person's delegation chain leaves open. */
         SupplySources: {
             /** @description Their own login or key. */
@@ -7233,6 +7298,18 @@ export interface components {
              * @default true
              */
             editable: boolean;
+            /**
+             * @description for a declaration, the groups of its settings held fixed on the agents given of it: `roads`, `switch`,
+             *     `instructions` and `settings`; empty where it is editable
+             * @default []
+             */
+            fixed: string[];
+            /**
+             * @description for a declaration, whether it locks its role: no link below declares the role, and its link's declarations
+             *     stand for every person under it
+             * @default false
+             */
+            locked: boolean;
             /** @description the declaration an agent was given of, null for one given of none */
             declaredFrom?: string | null;
             /** @description whether its runs keep their sessions */
@@ -7570,6 +7647,10 @@ export interface components {
             rest?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
+            /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
+            fixed?: string[] | null;
+            /** @description for a declaration, whether it locks its role against the links below */
+            locked?: boolean | null;
             sessions?: components["schemas"]["RoleSessions"] | null;
             /** Format: double */
             foldRatio?: number | null;
@@ -7610,6 +7691,10 @@ export interface components {
             rest?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
+            /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
+            fixed?: string[] | null;
+            /** @description for a declaration, whether it locks its role against the links below */
+            locked?: boolean | null;
             sessions?: components["schemas"]["RoleSessions"] | null;
             /** Format: double */
             foldRatio?: number | null;
@@ -7680,6 +7765,10 @@ export interface components {
             rest?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
+            /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
+            fixed?: string[] | null;
+            /** @description for a declaration, whether it locks its role against the links below */
+            locked?: boolean | null;
             sessions?: components["schemas"]["RoleSessions"] | null;
             /** Format: double */
             foldRatio?: number | null;
@@ -9134,6 +9223,15 @@ export interface components {
         };
         /** @description conflict */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description declaration-locked */
+        DeclarationLocked: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12973,6 +13071,31 @@ export interface operations {
             422: components["responses"]["AccessUnchecked"];
         };
     };
+    credentials: {
+        parameters: {
+            query?: {
+                unit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credentials"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     supplySources: {
         parameters: {
             query?: never;
@@ -15164,7 +15287,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["RoadNotSupplied"];
-            422: components["responses"]["DeclaredFixed"];
+            422: components["responses"]["AccessUnchecked"];
         };
     };
     ownAgentBack: {
@@ -15456,6 +15579,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeclaredFixed"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["LabelTaken"];
             422: components["responses"]["UnprocessableEntity"];
@@ -15486,6 +15610,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeclaredFixed"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
         };
@@ -15512,6 +15637,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeclaredFixed"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
         };
@@ -15542,6 +15668,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeclaredFixed"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
         };
@@ -15572,6 +15699,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeclaredFixed"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
         };

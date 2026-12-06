@@ -11,9 +11,9 @@ use super::{Call, Refused, Route, answer};
 
 use crate::access::Acting;
 use crate::agent_roles;
-use crate::organisation::declared::{PLATFORM, unit_link};
+use crate::organisation::declared::{PLATFORM, locked_above, unit_link};
 use crate::places::Ground;
-use crate::role_agents::{self, RoleAgent};
+use crate::role_agents::{self, Group, RoleAgent};
 
 fn forbidden(error: impl Into<String>) -> Refused {
   Refused::new(StatusCode::FORBIDDEN, error).with_code("forbidden")
@@ -81,6 +81,58 @@ fn editable_asked(body: &Value) -> Result<Option<bool>, Refused> {
   }
 }
 
+fn unprocessable(field: &str, error: &str) -> Refused {
+  Refused::new(StatusCode::UNPROCESSABLE_ENTITY, error)
+    .with_code("unprocessable-entity")
+    .with_field(field)
+}
+
+// The groups a body holds fixed, none where it names none; `fixed` wins over `editable` where both are named.
+fn fixed_asked(body: &Value) -> Result<Option<Vec<Group>>, Refused> {
+  const WORDS: &str = "fixed: a list of the groups roads, switch, instructions and settings.";
+
+  match body.get("fixed") {
+    None | Some(Value::Null) => {
+      Ok(editable_asked(body)?.map(|editable| if editable { Vec::new() } else { Group::ALL.to_vec() }))
+    }
+    Some(Value::Array(words)) => words
+      .iter()
+      .map(|word| word.as_str().and_then(Group::named).ok_or_else(|| unprocessable("fixed", WORDS)))
+      .collect::<Result<Vec<_>, _>>()
+      .map(Some),
+    Some(_) => Err(unprocessable("fixed", WORDS)),
+  }
+}
+
+// Whether a body locks the declaration's role, none where it names nothing.
+fn locked_asked(body: &Value) -> Result<Option<bool>, Refused> {
+  match body.get("locked") {
+    None | Some(Value::Null) => Ok(None),
+    Some(Value::Bool(locked)) => Ok(Some(*locked)),
+    Some(_) => Err(unprocessable("locked", "locked: true or false.")),
+  }
+}
+
+// The refusal of a unit's declaration of a role a link above it locks.
+async fn lock_guard(ground: &Ground, role: &str, unit: Option<i64>) -> Result<(), Refused> {
+  let Some(unit) = unit else { return Ok(()) };
+  let above: Vec<i64> = crate::supply::sources::unit_path(ground, unit).await.into_iter().skip(1).collect();
+  let declarations = role_agents::declarations(&ground.db).await?;
+
+  match locked_above(&declarations, role, &above) {
+    Some(link) => Err(
+      Refused::new(
+        StatusCode::FORBIDDEN,
+        format!(
+          "The role {role} is locked by the declarations of {link}, which stand for every unit below it"
+        ),
+      )
+      .with_code("declaration-locked"),
+    ),
+    None => Ok(()),
+  }
+}
+
 // A body with the fields the declaration's routes read themselves taken out, for the agent judge.
 fn agent_fields(body: &Value) -> Value {
   let mut fields = body.clone();
@@ -94,6 +146,8 @@ fn agent_fields(body: &Value) -> Value {
       "ownerUnit",
       "declared",
       "editable",
+      "fixed",
+      "locked",
       "declaredFrom",
     ] {
       object.remove(key);
@@ -111,10 +165,12 @@ async fn declaration_named(ground: &Ground, name: &str) -> Result<RoleAgent, Ref
     .ok_or_else(|| not_found(name))
 }
 
-/// Every agent given of a fixed declaration laid on it: its road, its switch and its settings, each agent keeping its
-/// name, its owner and its home.
+/// Every agent given of a declaration laid on it in the groups it holds fixed: its roads, its switch, its
+/// instructions and its settings, each agent keeping its name, its owner, its home and every group left free.
 pub async fn laid_on_given(ground: &Ground, declaration: &RoleAgent) -> Result<Vec<String>, Refused> {
-  if declaration.editable {
+  let groups = declaration.fixed_groups();
+
+  if groups.is_empty() {
     return Ok(Vec::new());
   }
 
@@ -125,27 +181,112 @@ pub async fn laid_on_given(ground: &Ground, declaration: &RoleAgent) -> Result<V
       continue;
     }
 
-    agent.provider = declaration.provider.clone();
-    agent.account = declaration.account.clone();
-    agent.model = declaration.model.clone();
-    agent.effort = declaration.effort.clone();
-    agent.thinking = declaration.thinking.clone();
-    agent.answer_tokens = declaration.answer_tokens;
-    agent.advisor = declaration.advisor.clone();
-    agent.enabled = declaration.enabled;
-    agent.keeps_cache = declaration.keeps_cache;
-    agent.sessions = declaration.sessions;
-    agent.fold_ratio = declaration.fold_ratio;
-    agent.prompt = declaration.prompt.clone();
-    agent.bundles = declaration.bundles.clone();
-    agent.skills = declaration.skills.clone();
-    agent.fallbacks = declaration.fallbacks.clone();
-    agent.follows_asker = declaration.follows_asker;
+    lay(&mut agent, declaration, &groups);
     role_agents::write(&ground.db, &agent).await?;
     laid.push(agent.name);
   }
 
   Ok(laid)
+}
+
+// An agent's fields of `groups` laid from its declaration's.
+fn lay(agent: &mut RoleAgent, declaration: &RoleAgent, groups: &[Group]) {
+  for group in groups {
+    match group {
+      Group::Roads => {
+        agent.provider = declaration.provider.clone();
+        agent.account = declaration.account.clone();
+        agent.model = declaration.model.clone();
+        agent.effort = declaration.effort.clone();
+        agent.thinking = declaration.thinking.clone();
+        agent.answer_tokens = declaration.answer_tokens;
+        agent.advisor = declaration.advisor.clone();
+        agent.fallbacks = declaration.fallbacks.clone();
+        agent.follows_asker = declaration.follows_asker;
+      }
+      Group::Switch => agent.enabled = declaration.enabled,
+      Group::Instructions => {
+        agent.prompt = declaration.prompt.clone();
+        agent.bundles = declaration.bundles.clone();
+        agent.skills = declaration.skills.clone();
+      }
+      Group::Settings => {
+        agent.keeps_cache = declaration.keeps_cache;
+        agent.sessions = declaration.sessions;
+        agent.fold_ratio = declaration.fold_ratio;
+      }
+    }
+  }
+}
+
+/// The declarations reach every person who holds agents at once (docs/role-agents.md, 「The agents an account is
+/// given」): a seat that stands for them and is missing is made, a seat given of a declaration that no longer stands
+/// for its role is laid on the one that does, and one whose seat no declaration stands for any more is switched off.
+/// A person's own agents, given of none, are left as they are. Answers the agents written.
+pub async fn reach(ground: &Ground) -> Result<Vec<String>, Refused> {
+  let every = role_agents::every(&ground.db).await?;
+  let declared: Vec<String> = role_agents::declarations(&ground.db)
+    .await?
+    .into_iter()
+    .map(|declaration| declaration.name)
+    .collect();
+  let mut people: Vec<i64> = every.iter().filter_map(|agent| agent.owner_account).collect();
+  let mut written = Vec::new();
+
+  people.sort_unstable();
+  people.dedup();
+
+  for person in people {
+    let supply = crate::organisation::own_agents::supply(ground, person).await?;
+    let seats: Vec<&crate::organisation::own_agents::Supplied> =
+      supply.iter().flat_map(|role| role.supplied.iter()).collect();
+
+    for seat in &seats {
+      let held = every.iter().find(|agent| agent.name == seat.name);
+
+      match held {
+        Some(agent) if agent.owner_account != Some(person) || agent.declared_from.is_none() => continue,
+        Some(agent) if agent.declared_from.as_deref() == Some(seat.declaration.name.as_str()) => continue,
+        _ => {}
+      }
+
+      match crate::organisation::own_agents::seat_of(ground, seat, person, seat.road.as_ref()).await {
+        Ok(mut made) => {
+          if let Some(agent) = held {
+            made.place = agent.place.clone();
+            made.rest = agent.rest;
+            made.home_node = agent.home_node.clone();
+            made.added_at = agent.added_at;
+          }
+
+          role_agents::write(&ground.db, &made).await?;
+          written.push(made.name);
+        }
+        Err(refused) => {
+          eprintln!("account {person}: the agent {} was not made: {}", seat.name, refused.error)
+        }
+      }
+    }
+
+    for agent in every.iter().filter(|agent| agent.owner_account == Some(person) && agent.enabled) {
+      // A seat given of a declaration no longer held is its person's once its removal settles, never switched off.
+      let given = agent
+        .declared_from
+        .as_deref()
+        .is_some_and(|from| declared.iter().any(|name| name == from));
+      let stands = seats.iter().any(|seat| seat.name == agent.name);
+
+      if given && !stands {
+        let mut off = agent.clone();
+
+        off.enabled = false;
+        role_agents::write(&ground.db, &off).await?;
+        written.push(off.name);
+      }
+    }
+  }
+
+  Ok(written)
 }
 
 fn shown(row: &RoleAgent) -> Value {
@@ -219,20 +360,27 @@ impl Route for DeclarationCreate {
       );
     }
 
+    lock_guard(ground, &role, unit).await?;
+
     let mut fresh =
       crate::organisation::composition::fresh(&role, Some(fresh_name(ground, &role, unit).await?));
 
     fresh.declared = true;
     fresh.owner_unit = unit;
 
-    let editable = editable_asked(&body)?;
+    let fixed = fixed_asked(&body)?;
+    let locked = locked_asked(&body)?;
     let mut declaration = judged(ground, fresh, &agent_fields(&body)).await?;
 
     declaration.declared = true;
     declaration.owner_account = None;
     declaration.owner_unit = unit;
-    declaration.editable = editable.unwrap_or(true);
+    declaration.set_fixed(&fixed.unwrap_or_default());
+    declaration.locked = locked.unwrap_or(false);
     role_agents::write(&ground.db, &declaration).await?;
+    if !reach(ground).await?.is_empty() {
+      super::role_agents::queue_told(&call);
+    }
 
     Ok(answer(StatusCode::CREATED, shown(&declaration)))
   }
@@ -261,17 +409,24 @@ impl Route for DeclarationChange {
       ));
     }
 
-    let editable = editable_asked(&body)?;
+    lock_guard(ground, &held.role, held.owner_unit).await?;
+
+    let fixed = fixed_asked(&body)?;
+    let locked = locked_asked(&body)?;
     let unit = held.owner_unit;
-    let kept = held.editable;
+    let kept = (held.fixed_groups(), held.locked);
     let mut declaration = judged(ground, held, &agent_fields(&body)).await?;
 
     declaration.declared = true;
     declaration.owner_account = None;
     declaration.owner_unit = unit;
-    declaration.editable = editable.unwrap_or(kept);
+    declaration.set_fixed(&fixed.unwrap_or(kept.0));
+    declaration.locked = locked.unwrap_or(kept.1);
     role_agents::write(&ground.db, &declaration).await?;
     laid_on_given(ground, &declaration).await?;
+    if !reach(ground).await?.is_empty() {
+      super::role_agents::queue_told(&call);
+    }
 
     Ok(answer(StatusCode::OK, shown(&declaration)))
   }
@@ -280,7 +435,7 @@ impl Route for DeclarationChange {
 crate::moved!(DeclarationChange);
 
 /// `DELETE /declarations/{declarationName}`: a declaration removed; the agents given of it stay their people's,
-/// naming it no more.
+/// naming it no more, and the declarations that stand for its role now reach its people.
 pub struct DeclarationRemove;
 
 impl Route for DeclarationRemove {
@@ -299,14 +454,19 @@ impl Route for DeclarationRemove {
       ));
     }
 
+    // The seats given of it are laid on the declarations that stand for its role once it is gone; those none
+    // gives stay their people's, as they stand.
+    role_agents::remove(&ground.db, &name).await?;
+    if !reach(ground).await?.is_empty() {
+      super::role_agents::queue_told(&call);
+    }
+
     for mut agent in role_agents::every(&ground.db).await? {
       if agent.declared_from.as_deref() == Some(name.as_str()) {
         agent.declared_from = None;
         role_agents::write(&ground.db, &agent).await?;
       }
     }
-
-    role_agents::remove(&ground.db, &name).await?;
 
     Ok(answer(StatusCode::NO_CONTENT, Value::Null))
   }

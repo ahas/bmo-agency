@@ -1,12 +1,14 @@
 //! The agents an account is given (docs/role-agents.md, 「The agents an account is given」): what stands for a role
 //! read off the declarations of the person's path, and the agents made for a person — one of each declaration of the
 //! nearest link declaring the role, a role off where that link switches every declaration of it off, and nothing
-//! made twice.
+//! made twice; a link locking a role standing over every link below; and a declaration reaching every person who
+//! holds agents at once.
 
 use std::collections::{BTreeMap, HashMap};
 
+use agency_server::control::declarations::reach;
 use agency_server::organisation::composition::compose;
-use agency_server::organisation::declared::standing;
+use agency_server::organisation::declared::{locked_above, standing};
 use agency_server::role_agents::{self, RoleAgent};
 use axum::extract::{Path as Route, Query};
 use serde_json::{Value, json};
@@ -112,6 +114,8 @@ fn template(role: &str) -> RoleAgent {
     rest: false,
     declared: true,
     editable: true,
+    fixed: Vec::new(),
+    locked: false,
     declared_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
@@ -201,4 +205,120 @@ async fn a_unit_s_declarations_give_one_agent_each_numbered_from_the_second() {
       .filter(|agent| agent.role == "checking")
       .all(|agent| agent.prompt.as_deref() == Some("The unit's own words."))
   );
+}
+
+#[test]
+fn a_link_locking_a_role_stands_for_it_over_every_link_below_and_refuses_their_declarations() {
+  let locking = |name: &str, role: &str, unit: Option<i64>| RoleAgent {
+    locked: true,
+    ..declared(name, role, unit, 1)
+  };
+  let rows = vec![
+    locking("making-p", "making", None),
+    declared("making-n4", "making", Some(4), 2),
+    declared("reading-p", "reading", None, 1),
+    locking("reading-n3", "reading", Some(3)),
+    declared("reading-n4", "reading", Some(4), 2),
+  ];
+  let stood = standing(&rows, &[4, 3]);
+
+  assert_eq!(
+    stood["making"].from, "platform",
+    "the platform's lock stands over the unit's own declaration"
+  );
+  assert_eq!(stood["reading"].from, "unit:3", "a unit's lock stands over the units below it");
+  assert_eq!(locked_above(&rows, "making", &[3]), Some("platform".to_owned()));
+  assert_eq!(locked_above(&rows, "reading", &[3]), Some("unit:3".to_owned()));
+  assert_eq!(locked_above(&rows, "checking", &[3]), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declaration_reaches_every_person_at_once_and_a_seat_it_no_longer_gives_is_switched_off() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = account_service(json!(["platform", "unit:4", "person:7"])).await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+  let own = |name: &str, at: i64| RoleAgent {
+    prompt: Some("The unit's own words.".to_owned()),
+    ..declared(name, "checking", Some(4), at)
+  };
+
+  roles(&scratch).await;
+
+  for row in [own("checking-n4", 2), own("checking-n4-2", 3)] {
+    role_agents::write(scratch.db(), &row).await.unwrap();
+  }
+
+  compose(&ground, PERSON).await.unwrap();
+
+  // An agent of the person's own, given of no declaration, beside the seats.
+  let mine = RoleAgent {
+    name: "checking-u7-3".to_owned(),
+    declared: false,
+    owner_account: Some(PERSON),
+    declared_from: None,
+    ..template("checking")
+  };
+
+  role_agents::write(scratch.db(), &mine).await.unwrap();
+  // The platform locks checking, and declares reading for the first time.
+  role_agents::write(
+    scratch.db(),
+    &RoleAgent {
+      locked: true,
+      ..declared("checking-p", "checking", None, 1)
+    },
+  )
+  .await
+  .unwrap();
+  role_agents::write(scratch.db(), &declared("reading-p", "reading", None, 4))
+    .await
+    .unwrap();
+
+  let written = reach(&ground).await.unwrap();
+  let agent = |name: &'static str| {
+    let db = scratch.db().clone();
+
+    async move { role_agents::named(&db, name).await.unwrap().unwrap() }
+  };
+  let first = agent("checking-u7").await;
+
+  assert_eq!(
+    (first.declared_from.as_deref(), first.prompt.as_deref(), first.enabled),
+    (Some("checking-p"), Some("The checking template's own words."), true),
+    "the seat is laid on the locking declaration at once"
+  );
+  assert!(
+    !agent("checking-u7-2").await.enabled,
+    "the unit's second seat no longer stands, so it is off"
+  );
+  assert!(agent("checking-u7-3").await.enabled, "the person's own agent is left as it is");
+  assert_eq!(agent("reading-u7").await.declared_from.as_deref(), Some("reading-p"));
+  assert!(
+    reach(&ground).await.unwrap().is_empty(),
+    "reached again, nothing is written: {written:?}"
+  );
+
+  // The locking declaration removed as its route removes it: the unit's declarations stand for the role again, and
+  // the seat it gave is laid on the unit's first at once, kept on.
+  role_agents::remove(scratch.db(), "checking-p").await.unwrap();
+  reach(&ground).await.unwrap();
+
+  let first = agent("checking-u7").await;
+
+  assert_eq!(
+    (first.declared_from.as_deref(), first.prompt.as_deref(), first.enabled),
+    (Some("checking-n4"), Some("The unit's own words."), true)
+  );
+
+  // The unit's first declaration removed in turn: whatever reach lays the seat on, it never switches it off.
+  role_agents::remove(scratch.db(), "checking-n4").await.unwrap();
+  reach(&ground).await.unwrap();
+  assert!(
+    agent("checking-u7").await.enabled,
+    "a seat of a removed declaration no other gives is never switched off"
+  );
+  serving.abort();
 }

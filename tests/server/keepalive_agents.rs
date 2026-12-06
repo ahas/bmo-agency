@@ -38,6 +38,8 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     rest: false,
     declared: false,
     editable: true,
+    fixed: Vec::new(),
+    locked: false,
     declared_from: None,
     sessions: policy::roles::Sessions::Keep,
     fold_ratio: None,

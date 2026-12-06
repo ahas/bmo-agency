@@ -525,18 +525,21 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 
 - **`GET /declarations`** answers `link` (`platform` or `unit:<id>`), `writable`, whether the caller writes this
   link's declarations, and `items`, each declaration as `GET /role-agents` answers an agent with `declared` true,
-  `editable` and `ownerUnit`, in the order people's seats are numbered by, the oldest first. The platform's are read
-  by any caller; a unit's by anyone its chain lets read the unit.
+  `editable`, `fixed`, `locked` and `ownerUnit`, in the order people's seats are numbered by, the oldest first.
+  The platform's are read by any caller; a unit's by anyone its chain lets read the unit.
 - **`POST /declarations`** takes `unit` (absent for the platform's), `role`, and any field `POST /role-agents`
-  takes but its owners and `declared`, with `editable` (true where absent); it judges them as an add judges an
-  agent's, names the row `<role>-p` for the platform's and `<role>-n<unit>` for a unit's, then numbered, and answers
-  201 with the row. The platform's own call and the administrator's write the platform's and any unit's; a head of a
+  takes but its owners and `declared`, with `fixed`, a list of the groups `roads`, `switch`, `instructions` and
+  `settings` held fixed (none where absent), or `editable`, false fixing every group, and `locked` (false where
+  absent); a unit's declaration of a role a link above it locks is refused 403 `declaration-locked`. It judges them
+  as an add judges an agent's, names the row `<role>-p` for the platform's and `<role>-n<unit>` for a unit's, then
+  numbered, and answers 201 with the row. The platform's own call and the administrator's write the platform's and any unit's; a head of a
   unit writes that unit's; anyone else is refused 403 `forbidden`.
 - **`PATCH /declarations/{declarationName}`** changes any field but its name, its role and its link, judged the same
-  way. Where the declaration is not editable after the change, every agent given of it (`declaredFrom`) is given its
-  road, its switch, its prompt, its bundles and its skills. A name that is no declaration is 404.
+  way, and refused 403 `declaration-locked` for a unit's whose role a link above locks. Every agent given of it
+  (`declaredFrom`) is given its fields of each group it holds fixed after the change. Both make every person's seats
+  stand as the declarations now give them (`docs/role-agents.md`, 「The agents an account is given」). A name that is no declaration is 404.
 - **`DELETE /declarations/{declarationName}`** removes it, answering 204. The agents given of it stay their people's,
-  naming it no more.
+  naming it no more, and the declarations standing for its role now reach its people as a change does.
 
 - **The roles are the store's rows** (`docs/agent-roles.md`, 「What a role row holds」), and these routes are
   the one way to change them.
@@ -613,7 +616,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now, `busy`, whether it takes no other run now as a launch reads it, a
   job of it standing in the machine's turn leaving it free (`docs/role-agents.md`, 「When an agent is busy」), and `roads`, its roads in order, each `provider`, `account`
-  (null on a provider that holds no logins), `model`, `effort`, `thinking`, `answerTokens` and `advisor`, an empty
+  (the Claude account's id, a gateway road's `key:<row>`, or null), `model`, `effort`, `thinking`, `answerTokens` and `advisor`, an empty
   list where it holds none (`docs/role-agents.md`, 「An agent's roads」). A role's `agents` are answered
   the same way. `POST /role-agents` takes `role` and
   may add any other field, `name` being the role and a number where none is named, and answers 201 with the
@@ -622,7 +625,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   and answers 200, with `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
   admitted and the change holds from the next admission (`docs/change-branches.md`). Both refuse 422 a role the store does not hold (`unknown-role`), a name out of the
   pattern, a provider without a model or a model without a provider, a provider that holds logins without an
-  account, an account on a provider that holds none or one the agent's owner may not use, a road judged as a supervisor's road is
+  account, an account on the registry's provider, a key on Claude Code, a key of another road or none held, a credential the agent's owner may not use, a road judged as a supervisor's road is
   against the role's line, a bundle the policy does not declare, and a `followsAsker` that is not true, false or
   null; `POST` refuses 409 a name
   already taken. `DELETE /role-agents/{agentName}` answers 204, 404 for an agent the store does not hold and
@@ -642,7 +645,9 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   it moves to. Each answers 200 with the agent, `runningWork` `run-to-end` where it carries a run, and refuses 404
   an agent the store does not hold or a position it holds no road at; 422 a road judged as a road is and refused
   the same way, a road the agent already holds, and a position past the list's end. The same caller who may change
-  the agent may change its roads. A supervisor's roads are changed the same way through
+  the agent may change its roads; a member's change is refused 403 `declared-fixed` on an agent given of a fixed
+  declaration, and a person's change of their own agent's 403 `road-choice-withheld` where their chain withholds
+  `agency.road-choice`. A supervisor's roads are changed the same way through
   `/supervisors/{supervisorName}/roads`, which refuses the removal of its last road 422.
 - **`DELETE /roles/{roleName}`** answers 204; 404 `not-found` for a role the store does not hold, and 409
   `conflict` while a run of it goes or waits, or for a role the roles policy names as a default.
@@ -1745,6 +1750,7 @@ notice that holds nothing is withdrawn.
 | POST | `/organisation-supply/{unit}` | Add a key of the unit's for a gateway road, or an Anthropic API key. |
 | PATCH | `/organisation-supply/{unit}/{supplyId}` | Turn one of the unit's keys or accounts on or off. |
 | DELETE | `/organisation-supply/{unit}/{supplyId}` | Remove one of the unit's keys or accounts. |
+| GET | `/credentials` | Every Claude account and gateway key the caller's rows, or a unit's declarations, may name on a road. |
 | GET | `/supply-sources` | The supply sources the order the signed-in person's runs walk holds. |
 | GET | `/withheld-models` | The models of every provider the chain withholds for a unit or a person. |
 | POST | `/withheld-models/judge` | Judge one provider's list of withheld models, which the console then writes on its chain. |
@@ -1890,6 +1896,15 @@ page; turning a refused key on clears `refusedAt`. `DELETE` answers 204. An item
 closed it (「A closed provider is
 read as closed, not as absent」 in `docs/supply.md`); a
 call naming no person is refused 403.
+
+**The credentials a road may name** (`docs/supply.md`, 「A road naming a credential」): `GET /credentials` answers
+the caller's rows — a person's own, or the platform's for the platform's and the administrator's call — or, with
+`unit`, that unit's declarations, its head's or the platform's call, refused 403 otherwise. It answers `holder`
+(`platform`, `person` or `unit`), `account`, `unit`, `units`, the units whose credentials it may name, `order`, the
+sources a person's supply order holds now, and `items`: every Claude account and gateway key it may name, each
+`reference` a road names it by, `provider`, `kind`, `name`, `place`, `lendable`, `state` (`open`, `off`, `refused`
+or `needs-login`), `owner` with `ownerAccount` or `ownerUnit`, and `closed`, the sentence a person's run on it is
+closed with where their order does not hold its source, null otherwise. No secret is answered.
 
 **Withheld models** (`docs/supply.md`, 「The sources a run walks」) are the chain's
 `provider.<code>.withheld-models`, a value agency judges and the console writes. `GET /withheld-models` names a

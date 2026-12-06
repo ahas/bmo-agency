@@ -88,9 +88,11 @@ pub struct Personal {
 /// lowest place, and beside each member of that road one more, `<member>@u<account>`, on the person's
 /// secret in the space their standing names (docs/tools.md, 「Whose secret space」), its address under the data
 /// root's `env/`, of no road of its own, so no road's model list names it; and for each organisation unit's rows
-/// the same, `<member>@o<unit>` on the unit's secret `units/<unit>/<secret>`. `spaces` holds the space each
-/// person's standing last named; a person it holds none for, a row turned off or found refused and a row naming
-/// a secret outside its owner's folder lay none.
+/// the same, `<member>@o<unit>` on the unit's secret `units/<unit>/<secret>`. Every open row lays one more beside
+/// each member of its road, `<member>@k<row>`, on that row's secret alone, which a road naming the key goes out
+/// under (docs/own-llm.md, 「Personal members」). `spaces` holds the space each person's standing last named; a
+/// person it holds none for, a row turned off or found refused and a row naming a secret outside its owner's
+/// folder lay none.
 pub fn personal_members(
   members: &[Member],
   keys: &[PersonalKey],
@@ -101,6 +103,7 @@ pub fn personal_members(
     Owner::Personal(account) | Owner::Owned(account) => spaces.get(&account).cloned(),
   };
   let mut first: BTreeMap<(Owner, &str), (&PersonalKey, String)> = BTreeMap::new();
+  let mut each: Vec<(Owner, &str, i64, String)> = Vec::new();
 
   for key in keys.iter().filter(|key| key.open()) {
     let Some(owner) = key.owner() else { continue };
@@ -109,35 +112,47 @@ pub fn personal_members(
     if space.name_at(&address) != Some(key.secret.as_str()) {
       continue;
     }
+    each.push((owner, key.road.as_str(), key.id, address.clone()));
     let held = first.entry((owner, key.road.as_str())).or_insert((key, address.clone()));
     if (key.place, key.id) < (held.0.place, held.0.id) {
       *held = (key, address);
     }
   }
 
-  first
-    .into_iter()
-    .flat_map(|((owner, road), (_, address))| {
-      let (mark, account) = match owner {
-        Owner::Organisation(unit) => (format!("o{unit}"), None),
-        Owner::Personal(account) | Owner::Owned(account) => (format!("u{account}"), Some(account)),
-      };
+  let lay = |owner: Owner, road: &str, mark: String, address: String| {
+    let account = match owner {
+      Owner::Organisation(_) => None,
+      Owner::Personal(account) | Owner::Owned(account) => Some(account),
+    };
 
-      members
-        .iter()
-        .filter(move |member| member.road.as_deref() == Some(road))
-        .map(move |member| Personal {
-          member: Member {
-            name: format!("{}@{mark}", member.name),
-            road: None,
-            key_file: address.clone(),
-            account,
-            ..member.clone()
-          },
-          owner,
-        })
-    })
-    .collect()
+    members
+      .iter()
+      .filter(|member| member.road.as_deref() == Some(road))
+      .map(|member| Personal {
+        member: Member {
+          name: format!("{}@{mark}", member.name),
+          road: None,
+          key_file: address.clone(),
+          account,
+          ..member.clone()
+        },
+        owner,
+      })
+      .collect::<Vec<_>>()
+  };
+  let firsts = first.into_iter().flat_map(|((owner, road), (_, address))| {
+    let mark = match owner {
+      Owner::Organisation(unit) => format!("o{unit}"),
+      Owner::Personal(account) | Owner::Owned(account) => format!("u{account}"),
+    };
+
+    lay(owner, road, mark, address)
+  });
+  let named = each
+    .into_iter()
+    .flat_map(|(owner, road, id, address)| lay(owner, road, format!("k{id}"), address));
+
+  firsts.chain(named).collect()
 }
 
 /// Each name a person's own member or registration is served under, with whom it answers: a registration

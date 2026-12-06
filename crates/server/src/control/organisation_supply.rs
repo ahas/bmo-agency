@@ -45,7 +45,7 @@ fn unit_of(call: &Call) -> Result<i64, Refused> {
 
 /// The caller as a head of the unit, or the owner: a person is taken where the delegation chain answers them the
 /// unit's link of organisation supply, which it answers its writers alone.
-async fn head_of(ground: &Ground, acting: Acting, unit: i64) -> Result<(), Refused> {
+pub(super) async fn head_of(ground: &Ground, acting: Acting, unit: i64) -> Result<(), Refused> {
   let Acting::Person(person) = acting else { return Ok(()) };
   let service = crate::apps::service(ground);
   let read =

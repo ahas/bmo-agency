@@ -664,6 +664,7 @@ where
     account: supervisor.owner_account,
     provider: &road.provider,
     model: &road.model,
+    credential: road.account.as_deref(),
     job: None,
     supervisor: Some(agent),
     room,

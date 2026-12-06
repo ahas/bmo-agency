@@ -56,6 +56,12 @@ pub struct RoleAgent {
   /// For a declaration, whether the people given an agent of it may change that agent (docs/role-agents.md, 「The
   /// agents an account is given」).
   pub editable: bool,
+  /// For a declaration, the groups of its settings held fixed on the agents given of it, where it names them; none
+  /// where its `editable` switch alone says it, every group held where that is off (`fixed_groups`).
+  pub fixed: Vec<String>,
+  /// For a declaration, whether it locks its role: no link below it declares the role, and the declarations of its
+  /// link stand for every person under it (docs/role-agents.md, 「The agents an account is given」).
+  pub locked: bool,
   /// The declaration an agent was given of, where it was given of one.
   pub declared_from: Option<String>,
   /// Whether its runs keep their sessions (docs/agent-roles.md, 「A role's sessions」).
@@ -74,6 +80,53 @@ pub struct RoleAgent {
   /// Its fallback roads in order, asked only where the road before them cannot answer for a clear reason
   /// (docs/role-agents.md, 「An agent's fallback roads」).
   pub fallbacks: Vec<Entry>,
+}
+
+/// A group of an agent's settings a declaration holds fixed or leaves its people free to change as one
+/// (docs/role-agents.md, 「The agents an account is given」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+  /// Its roads: provider, credential, model, effort, thinking, answer ceiling, advisor, its further roads and whether
+  /// it follows its asker.
+  Roads,
+  /// Its switch.
+  Switch,
+  /// What it lays over its role's preset: its prompt, bundles and skills.
+  Instructions,
+  /// How its sessions run: whether its cache is kept, its sessions and its compaction threshold.
+  Settings,
+}
+
+impl Group {
+  pub const ALL: [Self; 4] = [Self::Roads, Self::Switch, Self::Instructions, Self::Settings];
+
+  /// The word the group is written and stored by.
+  pub fn word(self) -> &'static str {
+    match self {
+      Self::Roads => "roads",
+      Self::Switch => "switch",
+      Self::Instructions => "instructions",
+      Self::Settings => "settings",
+    }
+  }
+
+  /// The group a word names.
+  pub fn named(word: &str) -> Option<Self> {
+    Self::ALL.into_iter().find(|group| group.word() == word.trim())
+  }
+
+  /// The group a field of an agent's body belongs to, none for a field that is the person's own: its label, its
+  /// place, whether it rests and its home.
+  pub fn of_field(field: &str) -> Option<Self> {
+    match field {
+      "provider" | "account" | "model" | "effort" | "thinking" | "answerTokens" | "advisor"
+      | "followsAsker" | "roads" => Some(Self::Roads),
+      "enabled" => Some(Self::Switch),
+      "prompt" | "bundles" | "skills" => Some(Self::Instructions),
+      "keepsCache" | "sessions" | "foldRatio" => Some(Self::Settings),
+      _ => None,
+    }
+  }
 }
 
 // The sessions setting as the routes write it.
@@ -117,6 +170,8 @@ impl RoleAgent {
       rest: row.try_get::<i64>("", "rest")? != 0,
       declared: row.try_get::<i64>("", "declared")? != 0,
       editable: row.try_get::<i64>("", "editable")? != 0,
+      fixed: list(row, "fixed")?.unwrap_or_default(),
+      locked: row.try_get::<i64>("", "locked")? != 0,
       declared_from: text("declared_from")?,
       sessions: Sessions::of(&row.try_get::<String>("", "sessions")?).unwrap_or_default(),
       fold_ratio: row.try_get("", "fold_ratio")?,
@@ -135,6 +190,28 @@ impl RoleAgent {
         .and_then(|kept| serde_json::from_str(&kept).ok())
         .unwrap_or_default(),
     })
+  }
+
+  /// The groups of a declaration's settings its people may not change on the agents given of it: those it names,
+  /// else every group where it is not editable, else none.
+  pub fn fixed_groups(&self) -> Vec<Group> {
+    if self.editable {
+      return Vec::new();
+    }
+
+    let named: Vec<Group> = self.fixed.iter().filter_map(|word| Group::named(word)).collect();
+
+    if named.is_empty() { Group::ALL.to_vec() } else { named }
+  }
+
+  /// A declaration's fixed groups set: editable where it holds none fixed.
+  pub fn set_fixed(&mut self, groups: &[Group]) {
+    self.editable = groups.is_empty();
+    self.fixed = Group::ALL
+      .iter()
+      .filter(|group| groups.contains(group))
+      .map(|group| group.word().to_owned())
+      .collect();
   }
 
   /// The name it is shown by: its label, else its key.
@@ -746,9 +823,9 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
-          "place", "rest", "declared", "editable", "declared_from")
+          "place", "rest", "declared", "editable", "declared_from", "fixed", "locked")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -762,7 +839,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "label" = excluded."label", "account" = excluded."account", "place" = excluded."place",
          "rest" = excluded."rest",
          "declared" = excluded."declared", "editable" = excluded."editable",
-         "declared_from" = excluded."declared_from""#,
+         "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -792,6 +869,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       i64::from(agent.declared).into(),
       i64::from(agent.editable).into(),
       agent.declared_from.clone().into(),
+      (!agent.fixed.is_empty()).then(|| serde_json::to_string(&agent.fixed).unwrap_or_default()).into(),
+      i64::from(agent.locked).into(),
     ],
   )
   .await?;

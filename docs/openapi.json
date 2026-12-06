@@ -5615,6 +5615,53 @@
         ]
       }
     },
+    "/credentials": {
+      "get": {
+        "operationId": "credentials",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Every credential the caller's rows, or a unit's declarations, may name on a road.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credentials"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "unprocessable-entity",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "the unit whose declarations' credentials are read; its head's or the platform's call"
+            }
+          }
+        ]
+      }
+    },
     "/supply-sources": {
       "get": {
         "operationId": "supplySources",
@@ -9649,7 +9696,7 @@
             "$ref": "#/components/responses/RoadNotSupplied"
           },
           "422": {
-            "$ref": "#/components/responses/DeclaredFixed"
+            "$ref": "#/components/responses/AccessUnchecked"
           }
         },
         "x-codes": [
@@ -10004,6 +10051,7 @@
           "unprocessable-entity",
           "unknown-role",
           "forbidden",
+          "declaration-locked",
           "access-unchecked"
         ],
         "requestBody": {
@@ -10054,6 +10102,7 @@
           "not-found",
           "unprocessable-entity",
           "forbidden",
+          "declaration-locked",
           "access-unchecked"
         ],
         "parameters": [
@@ -10246,6 +10295,9 @@
           },
           "409": {
             "$ref": "#/components/responses/LabelTaken"
+          },
+          "403": {
+            "$ref": "#/components/responses/DeclaredFixed"
           }
         },
         "x-codes": [
@@ -10342,12 +10394,17 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "403": {
+            "$ref": "#/components/responses/DeclaredFixed"
           }
         },
         "x-codes": [
           "unauthorized",
           "not-found",
-          "unprocessable-entity"
+          "unprocessable-entity",
+          "declared-fixed",
+          "road-choice-withheld"
         ],
         "parameters": [
           {
@@ -10398,12 +10455,17 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "403": {
+            "$ref": "#/components/responses/DeclaredFixed"
           }
         },
         "x-codes": [
           "unauthorized",
           "not-found",
-          "unprocessable-entity"
+          "unprocessable-entity",
+          "declared-fixed",
+          "road-choice-withheld"
         ],
         "parameters": [
           {
@@ -10461,12 +10523,17 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "403": {
+            "$ref": "#/components/responses/DeclaredFixed"
           }
         },
         "x-codes": [
           "unauthorized",
           "not-found",
-          "unprocessable-entity"
+          "unprocessable-entity",
+          "declared-fixed",
+          "road-choice-withheld"
         ],
         "parameters": [
           {
@@ -10516,12 +10583,17 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "403": {
+            "$ref": "#/components/responses/DeclaredFixed"
           }
         },
         "x-codes": [
           "unauthorized",
           "not-found",
-          "unprocessable-entity"
+          "unprocessable-entity",
+          "declared-fixed",
+          "road-choice-withheld"
         ],
         "parameters": [
           {
@@ -20825,6 +20897,140 @@
         ],
         "description": "One of an organisation unit's keys or accounts turned on or off."
       },
+      "Credentials": {
+        "type": "object",
+        "properties": {
+          "holder": {
+            "type": "string",
+            "description": "Whose rows the read stands for: `platform`, `person` or `unit`."
+          },
+          "account": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The person, where the read stands for one."
+          },
+          "unit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The unit, where the read stands for one."
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The units whose credentials the holder may name: a person's path, nearest first, or the unit's own path."
+          },
+          "order": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The sources the person's supply order holds now; null for the platform and a unit."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CredentialItem"
+            }
+          }
+        },
+        "required": [
+          "holder",
+          "account",
+          "unit",
+          "units",
+          "order",
+          "items"
+        ],
+        "description": "Every credential a row's owner may name on a road (docs/supply.md, 「A road naming a credential」)."
+      },
+      "CredentialItem": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "What a road names it by: a Claude account's id, or `key:<row>` for a gateway road's key."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The provider whose roads may name it."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`directory`, `token`, `endpoint` or `api-key` for a Claude account, `key` for a gateway road's key."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A Claude account's name; null for a key."
+          },
+          "place": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its place among its owner's credentials of its provider."
+          },
+          "lendable": {
+            "type": "boolean",
+            "description": "Whether a Claude account of the platform's is lent to other people's runs."
+          },
+          "state": {
+            "type": "string",
+            "description": "`open`, `off`, `refused` or `needs-login`."
+          },
+          "owner": {
+            "type": "string",
+            "description": "`platform`, `person` or `unit`."
+          },
+          "ownerAccount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "ownerUnit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "closed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sentence a person's run on it is closed with, where their supply order does not hold its source."
+          }
+        },
+        "required": [
+          "reference",
+          "provider",
+          "kind",
+          "name",
+          "place",
+          "lendable",
+          "state",
+          "owner",
+          "ownerAccount",
+          "ownerUnit",
+          "closed"
+        ],
+        "description": "One credential a road may name."
+      },
       "SupplySources": {
         "type": "object",
         "properties": {
@@ -24015,6 +24221,19 @@
             "description": "for a declaration, whether the people given an agent of it may change that agent",
             "default": true
           },
+          "fixed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "for a declaration, the groups of its settings held fixed on the agents given of it: `roads`, `switch`,\n`instructions` and `settings`; empty where it is editable",
+            "default": []
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "for a declaration, whether it locks its role: no link below declares the role, and its link's declarations\nstand for every person under it",
+            "default": false
+          },
           "declaredFrom": {
             "type": [
               "string",
@@ -24126,6 +24345,8 @@
           "rest",
           "declared",
           "editable",
+          "fixed",
+          "locked",
           "sessions",
           "foldRatio",
           "prompt",
@@ -24997,6 +25218,23 @@
               "null"
             ]
           },
+          "fixed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it"
+          },
+          "locked": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "for a declaration, whether it locks its role against the links below"
+          },
           "sessions": {
             "anyOf": [
               {
@@ -25143,6 +25381,23 @@
               "boolean",
               "null"
             ]
+          },
+          "fixed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it"
+          },
+          "locked": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "for a declaration, whether it locks its role against the links below"
           },
           "sessions": {
             "anyOf": [
@@ -25387,6 +25642,23 @@
               "boolean",
               "null"
             ]
+          },
+          "fixed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it"
+          },
+          "locked": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "for a declaration, whether it locks its role against the links below"
           },
           "sessions": {
             "anyOf": [
@@ -29069,6 +29341,16 @@
       },
       "Conflict": {
         "description": "conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "DeclarationLocked": {
+        "description": "declaration-locked",
         "content": {
           "application/json": {
             "schema": {

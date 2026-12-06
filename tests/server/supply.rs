@@ -9,6 +9,7 @@ mod choice;
 mod contract;
 mod kept_hook;
 mod meter;
+mod named;
 mod organisation;
 mod settlements;
 mod told;
@@ -46,6 +47,7 @@ pub fn asked(account: Option<i64>, provider: &'static str) -> Asked<'static> {
     account,
     provider,
     model: "deepseek-flash",
+    credential: None,
     job: Some(41),
     supervisor: None,
     room: None,

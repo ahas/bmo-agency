@@ -2445,6 +2445,19 @@ pub async fn carry_job<C: Carrier>(
       .is_some_and(|(provider, model)| *provider == taken.provider && *model == taken.model);
     let chosen = match supply_of_turn(ground, job, &taken, passed).await? {
       crate::supply::Choice::Go(chosen) => chosen,
+      // A road naming a credential whose source the person's order does not hold is a clear reason read before
+      // anything went out: the job leaves that road and walks on to the next of its list (docs/supply.md, 「A road
+      // naming a credential」).
+      crate::supply::Choice::Closed(closed)
+        if closed.why == crate::supply::Shortfall::CredentialClosed && taken.account.is_some() =>
+      {
+        left.push(Closed {
+          account: taken.account.clone(),
+          ..Closed::plain(&taken.provider, closed.reason)
+        });
+        last_stop = Some(road::BlockKind::Access);
+        continue;
+      }
       crate::supply::Choice::Closed(closed) => {
         if !wait_for_supply(ground, job, &taken, &closed, &mut supply_waits).await? {
           return Ok(None);
@@ -2654,6 +2667,7 @@ async fn supply_of_turn(
     account,
     provider: &taken.provider,
     model: &taken.model,
+    credential: taken.account.as_deref(),
     job: Some(job.id),
     supervisor: Some(job.holder).filter(|holder| !holder.is_empty()),
     room,

@@ -17,6 +17,10 @@ quota = "its {window} window is full"
 no_login = "no login of it is open"
 # A provider on the road a caller named that does not list the model named.
 unlisted = "it lists no model {model}"
+# The key a gateway road names, by what closes it (docs/supply.md, 「A road naming a credential」).
+key_off = "{key} is turned off"
+key_refused = "{key} was refused by its provider and waits for its owner"
+key_gone = "{key} is no key of it any more"
 
 [logins]
 # One login's own reason, by what closes it.

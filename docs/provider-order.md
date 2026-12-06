@@ -24,9 +24,10 @@ person's run goes out inside its road is `docs/supply.md`.
 ## What a road is
 
 - **A road names one provider and what the row runs on there:**
-  - the account it goes out on, where the provider holds logins: one account of the provider's registered
-    accounts by its id (`docs/cache-fallback.md`, 「The accounts are registered, never walked」), and none on a
-    provider that holds none;
+  - the credential it goes out on, or none: on a provider that holds logins one account of the provider's
+    registered accounts by its id (`docs/cache-fallback.md`, 「The accounts are registered, never walked」); on a
+    gateway road one key of that road, a row of personal supply, by `key:<row>` (`docs/supply.md`, 「A road naming
+    a credential」); none on the registry's provider;
   - the model, one the provider holds (「Models a provider holds」 below);
   - the effort, a level of the one scale `low`, `medium`, `high`, `xhigh` and `max`, or none for the
     provider's own default; the provider turns a level into its own word (「Effort and thinking」 below);
@@ -36,8 +37,9 @@ person's run goes out inside its road is `docs/supply.md`.
     (「The advisor」 below).
 - **A road names only a provider agency carries,** on whatever line its row runs on (the chat line for a
   supervisor, the role's own line for an agent): every provider stands on every line. A write naming another
-  is refused with the provider and why. A road on a provider that holds logins names an account of it the row's owner may use, and a road on any
-  other provider names none; a write that does otherwise is refused, naming the account. A road of a person's or a
+  is refused with the provider and why. A road on a provider that holds logins names an account of it the row's owner may use, a gateway road
+  may name a key of its own road the row's owner may use, and a road on the registry's provider names none; a
+  write that does otherwise is refused, naming the credential. A road of a person's or a
   unit's row may name no account on such a provider, and its run then takes the account its supply chooses
   (`docs/supply.md`).
 

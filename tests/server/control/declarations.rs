@@ -1,7 +1,8 @@
 //! The declarations' routes (docs/api.md, 「declarations」; docs/role-agents.md, 「The agents an account is given」):
 //! the platform's own call declares, changes and removes; a person who heads no unit is refused; a fixed
 //! declaration's change is laid on every agent given of it, and the person's own change to such an agent is refused;
-//! and no seat is filed under a unit.
+//! a declaration holds fixed only the groups it names; a locked role refuses a unit's declaration of it; and no seat
+//! is filed under a unit.
 
 use std::sync::Arc;
 
@@ -132,6 +133,38 @@ async fn the_platform_declares_and_a_fixed_declaration_s_change_is_laid_on_the_a
 
   assert_eq!((status, refused["code"].as_str()), (403, Some("declared-fixed")), "{refused}");
 
+  // Its roads are the declaration's as much as its words are: no road of it is added, moved or removed below.
+  for (method, path, body) in [
+    (
+      reqwest::Method::POST,
+      "/role-agents/making-u7/roads",
+      Some(json!({ "provider": "deepseek", "model": "deepseek-pro" })),
+    ),
+    (reqwest::Method::DELETE, "/role-agents/making-u7/roads/0", None),
+  ] {
+    let (status, refused) = call(port, method, path, Some("7"), body).await;
+
+    assert_eq!((status, refused["code"].as_str()), (403, Some("declared-fixed")), "{path}: {refused}");
+  }
+
+  // The terms a declaration holds its agents to are its own: an agent's change that names them writes none.
+  let (status, _) = call(
+    port,
+    reqwest::Method::PATCH,
+    "/role-agents/making-u7",
+    Some("7"),
+    Some(json!({ "editable": true, "fixed": [], "locked": true, "label": "mine" })),
+  )
+  .await;
+  let held = role_agents::named(scratch.db(), "making-u7").await.unwrap().unwrap();
+
+  assert_eq!(status, 200);
+  assert_eq!(
+    (held.editable, held.fixed_groups().len(), held.locked),
+    (false, 4, false),
+    "the given agent stays fixed in every group and locks nothing"
+  );
+
   let (status, listed) = call(port, reqwest::Method::GET, "/declarations", None, None).await;
 
   assert_eq!(status, 200);
@@ -164,4 +197,89 @@ async fn no_seat_is_filed_under_a_unit() {
   .await;
 
   assert_eq!((status, refused["code"].as_str()), (422, Some("unit-holds-no-seat")), "{refused}");
+}
+
+// A declaration holds fixed only the groups it names: a person changes the rest of an agent given of it, and its
+// change of a fixed group is laid on that agent while one of a free group is not; a locked role refuses a unit's
+// declaration of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declaration_holds_fixed_the_groups_it_names_and_its_lock_refuses_the_units_below() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let port = front(ground(&scratch, home.path()).await).await;
+
+  let (status, made) = call(
+    port,
+    reqwest::Method::POST,
+    "/declarations",
+    None,
+    Some(json!({ "role": "making", "prompt": "Declared words.", "fixed": ["switch"], "locked": true })),
+  )
+  .await;
+
+  assert_eq!(status, 201, "{made}");
+  assert_eq!(
+    (&made["fixed"], &made["editable"], &made["locked"]),
+    (&json!(["switch"]), &json!(false), &json!(true))
+  );
+
+  let given = RoleAgent {
+    name: "making-u7".to_owned(),
+    owner_account: Some(7),
+    declared: false,
+    declared_from: Some("making-p".to_owned()),
+    fixed: Vec::new(),
+    locked: false,
+    editable: true,
+    ..role_agents::named(scratch.db(), "making-p").await.unwrap().unwrap()
+  };
+
+  role_agents::write(scratch.db(), &given).await.unwrap();
+
+  let change =
+    |body: Value| call(port, reqwest::Method::PATCH, "/role-agents/making-u7", Some("7"), Some(body));
+  let (status, free) = change(json!({ "prompt": "My own words." })).await;
+
+  assert_eq!(status, 200, "the instructions are left free: {free}");
+
+  let (status, refused) = change(json!({ "enabled": false })).await;
+
+  assert_eq!((status, refused["code"].as_str()), (403, Some("declared-fixed")), "{refused}");
+
+  for body in [json!({ "prompt": "Changed words." }), json!({ "enabled": false })] {
+    let (status, changed) =
+      call(port, reqwest::Method::PATCH, "/declarations/making-p", None, Some(body)).await;
+
+    assert_eq!(status, 200, "{changed}");
+  }
+
+  let laid = role_agents::named(scratch.db(), "making-u7").await.unwrap().unwrap();
+
+  assert_eq!(
+    (laid.prompt.as_deref(), laid.enabled),
+    (Some("My own words."), false),
+    "the fixed switch is laid on the agent, the free words stay the person's"
+  );
+
+  let (status, locked) = call(
+    port,
+    reqwest::Method::POST,
+    "/declarations",
+    None,
+    Some(json!({ "role": "making", "unit": 4 })),
+  )
+  .await;
+
+  assert_eq!((status, locked["code"].as_str()), (403, Some("declaration-locked")), "{locked}");
+
+  let (status, wrong) = call(
+    port,
+    reqwest::Method::PATCH,
+    "/declarations/making-p",
+    None,
+    Some(json!({ "fixed": ["roads", "everything"] })),
+  )
+  .await;
+
+  assert_eq!(status, 422, "{wrong}");
 }

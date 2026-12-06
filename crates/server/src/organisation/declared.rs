@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::control::Refused;
 use crate::places::Ground;
-use crate::role_agents::{self, RoleAgent};
+use crate::role_agents::{self, Group, RoleAgent};
 
 /// The link of the platform's own declarations, as a seat's origin names it.
 pub const PLATFORM: &str = "platform";
@@ -38,16 +38,14 @@ impl Declared {
 }
 
 /// Every role some link of `path` declares, with what stands of it: `path` the person's units, the nearest first.
+/// A link that locks a role stands for it over every link below it, the topmost lock first; else the nearest link
+/// declaring it stands.
 pub fn standing(declarations: &[RoleAgent], path: &[i64]) -> BTreeMap<String, Declared> {
   let mut ordered: Vec<&RoleAgent> = declarations.iter().filter(|row| row.declared).collect();
 
   ordered.sort_by(|one, other| one.added_at.cmp(&other.added_at).then_with(|| one.name.cmp(&other.name)));
 
-  let links: Vec<(Option<i64>, String)> = path
-    .iter()
-    .map(|unit| (Some(*unit), unit_link(*unit)))
-    .chain(std::iter::once((None, PLATFORM.to_owned())))
-    .collect();
+  let links = links_of(path);
   let mut out = BTreeMap::new();
 
   for role in ordered.iter().map(|row| row.role.clone()) {
@@ -55,27 +53,49 @@ pub fn standing(declarations: &[RoleAgent], path: &[i64]) -> BTreeMap<String, De
       continue;
     }
 
-    for (unit, link) in &links {
-      let of_link: Vec<RoleAgent> = ordered
+    let of_link = |unit: Option<i64>| -> Vec<RoleAgent> {
+      ordered
         .iter()
-        .filter(|row| row.role == role && row.owner_unit == *unit)
+        .filter(|row| row.role == role && row.owner_unit == unit)
         .map(|row| (*row).clone())
-        .collect();
+        .collect()
+    };
+    let locking = links.iter().rev().find(|(unit, _)| of_link(*unit).iter().any(|row| row.locked));
+    let chosen = locking.or_else(|| links.iter().find(|(unit, _)| !of_link(*unit).is_empty()));
 
-      if !of_link.is_empty() {
-        out.insert(
-          role.clone(),
-          Declared {
-            from: link.clone(),
-            declarations: of_link,
-          },
-        );
-        break;
-      }
+    if let Some((unit, link)) = chosen {
+      out.insert(
+        role.clone(),
+        Declared {
+          from: link.clone(),
+          declarations: of_link(*unit),
+        },
+      );
     }
   }
 
   out
+}
+
+// The links of a path, the nearest unit first and the platform's last.
+fn links_of(path: &[i64]) -> Vec<(Option<i64>, String)> {
+  path
+    .iter()
+    .map(|unit| (Some(*unit), unit_link(*unit)))
+    .chain(std::iter::once((None, PLATFORM.to_owned())))
+    .collect()
+}
+
+/// The link above a unit that locks `role`, where one does: `above` the unit's ancestors, the nearest first, the
+/// platform's own link after them. A unit's declaration of a locked role is refused (docs/role-agents.md, 「The
+/// agents an account is given」).
+pub fn locked_above(declarations: &[RoleAgent], role: &str, above: &[i64]) -> Option<String> {
+  links_of(above).into_iter().rev().find_map(|(unit, link)| {
+    declarations
+      .iter()
+      .any(|row| row.declared && row.locked && row.role == role && row.owner_unit == unit)
+      .then_some(link)
+  })
 }
 
 /// What stands for the person now, read afresh: their path as the delegation chain answers it, else as it was last
@@ -95,21 +115,46 @@ pub async fn role_off(ground: &Ground, person: i64, role: &str) -> bool {
   }
 }
 
-/// The refusal of a change to an agent given of a fixed declaration, made by anyone but the platform's own: the
-/// declaration's link alone changes it (docs/role-agents.md, 「The agents an account is given」).
-pub async fn fixed_guard(ground: &Ground, agent: &RoleAgent) -> Result<(), Refused> {
+/// The refusal of a change to an agent given of a declaration that holds fixed a group the change touches, made by
+/// anyone but the platform's own: the declaration's link alone changes those (docs/role-agents.md, 「The agents an
+/// account is given」).
+pub async fn fixed_guard(ground: &Ground, agent: &RoleAgent, touched: &[Group]) -> Result<(), Refused> {
   let Some(from) = agent.declared_from.as_deref() else {
     return Ok(());
   };
+  let Some(declaration) = role_agents::named(&ground.db, from).await?.filter(|row| row.declared) else {
+    return Ok(());
+  };
+  let held: Vec<&str> = declaration
+    .fixed_groups()
+    .into_iter()
+    .filter(|group| touched.contains(group))
+    .map(Group::word)
+    .collect();
 
-  match role_agents::named(&ground.db, from).await? {
-    Some(declaration) if declaration.declared && !declaration.editable => Err(
-      Refused::new(
-        axum::http::StatusCode::FORBIDDEN,
-        format!("{} is given of the fixed declaration {from}, which its link alone changes", agent.name),
-      )
-      .with_code("declared-fixed"),
-    ),
-    _ => Ok(()),
+  if held.is_empty() {
+    return Ok(());
   }
+
+  Err(
+    Refused::new(
+      axum::http::StatusCode::FORBIDDEN,
+      format!(
+        "{} is given of the declaration {from}, which holds its {} fixed: its link alone changes them",
+        agent.name,
+        held.join(", ")
+      ),
+    )
+    .with_code("declared-fixed"),
+  )
+}
+
+/// The groups the fields of a change's body touch.
+pub fn touched(body: &serde_json::Value) -> Vec<Group> {
+  let fields: Vec<&String> = body.as_object().into_iter().flat_map(|fields| fields.keys()).collect();
+
+  Group::ALL
+    .into_iter()
+    .filter(|group| fields.iter().any(|field| Group::of_field(field) == Some(*group)))
+    .collect()
 }

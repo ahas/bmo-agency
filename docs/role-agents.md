@@ -172,7 +172,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   /role-agents/{name}/roads` adds one at a position, last where none is named; `PATCH
   /role-agents/{name}/roads/{position}` changes one's fields; `DELETE /role-agents/{name}/roads/{position}`
   removes one; `POST /role-agents/{name}/roads/{position}/move` moves one to another position (`docs/api.md`,
-  「role-agents」). A write of the agent's own `provider`, `account`, `model`, `effort`, `thinking`,
+  「role-agents」). A member's change of the roads of an agent given of a fixed declaration is refused 403
+  `declared-fixed`, and a person's change of their own agent's roads needs the chain's `agency.road-choice`,
+  refused 403 `road-choice-withheld` without it. A write of the agent's own `provider`, `account`, `model`, `effort`, `thinking`,
   `answerTokens` or `advisor` changes the first road, and adds it where the list is empty. Each answers the agent
   as it stands, with `runningWork` `run-to-end`: a run already let in keeps the road it went out on, and the list
   holds from the next (`docs/change-branches.md`).
@@ -435,17 +437,27 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **The agents a person is given are declared, by the platform and by the organisation's units.** A declaration is a
   row marked `declared` (「What an agent is」), filed under the unit that declares it (`ownerUnit`) or under none for
   the platform's own. It holds what an agent holds — its role, its label, its road, whether it is switched on, its
-  prompt, bundles and skills — and `editable`, whether the people given an agent of it may change that agent, on by
-  default. An organisation holds no seat: it declares, and each of its people is given an agent of their own of each
+  prompt, bundles and skills — with `fixed`, the groups of those settings its people may not change on the agents
+  given of it, and `locked`, whether it locks its role against the links below. The groups are `roads` (provider,
+  credential, model, effort, thinking, answer ceiling, advisor, further roads, following the asker), `switch`,
+  `instructions` (prompt, bundles, skills) and `settings` (cache, sessions, compaction); `editable` is true where none
+  is fixed, and setting it false fixes every group. An organisation holds no seat: it declares, and each of its people is given an agent of their own of each
   declaration (「What an agent is」).
-- **What stands for a person, role by role:** the declarations of the nearest link of their path that declares any
-  agent of the role, their units the nearest first and the platform's last. Each declaration of that link gives one
+- **What stands for a person, role by role:** the declarations of the topmost link of their path that locks the role,
+  where one does; else those of the nearest link that declares any agent of the role, their units the nearest first
+  and the platform's last. Each declaration of that link gives one
   agent; where none of that link's declarations of the role is switched on, the role stands off for the person, so a
   unit turns a role off for its people by declaring it with every declaration switched off. A role no link declares
   gives nothing.
 - **The declarations are written by those who speak for the link:** a platform declaration by the platform's own
   call and the administrator's, a unit's by a head of that unit and by the platform's (`docs/api.md`, 「declarations」).
-  A declaration takes no run and is taken by no launch, whatever its road.
+  A declaration takes no run and is taken by no launch, whatever its road. A unit's declaration of a role a link above
+  it locks is refused 403 `declaration-locked`.
+- **A declaration reaches its people at once.** As one is made or changed, every person holding agents is given the
+  seats that now stand for them: a missing seat is made, a seat given of a declaration that no longer stands for its
+  role is laid on the one that does, keeping its place, rest and home, and a seat no declaration gives any more is
+  switched off. A declaration removed reaches them the same way: its seats are laid on what now stands for the role,
+  and those nothing gives stay their people's, on. A person's own agents, given of none, are left as they are.
 - **`POST /composed-agents/{ownerAccount}`**, the deployment's own call, makes them as the account is made ready (the
   web's `docs/web.md`, 「The join page」): for each role the person holds no agent of and that does not stand off, one
   agent of each declaration that stands, named `<role>-u<user>` and then numbered in the declarations' order, each
@@ -455,10 +467,10 @@ rest, so an unnamed run of its role may be let in on it while it asks for no ite
   to the log and left out. It answers the agents made; asked again, it makes none twice.
 - **A role off for a person takes no agent of theirs:** a member's `POST /role-agents` for it is refused 403
   `role-off`. Where the account service does not answer, the role stands on.
-- **An agent given of a declaration that is not editable follows it:** the person changes nothing of it, a change
-  refused 403 `declared-fixed`, and each change of the declaration is laid on every agent given of it. An agent given
-  of an editable one takes the person's changes as「A person's own agents」 says, and a change of the declaration
-  then reaches only the agents put back.
+- **An agent given of a declaration follows it in the groups it holds fixed:** the person's change of a field of a
+  fixed group, its roads among them, is refused 403 `declared-fixed`, and each change of the declaration is laid on
+  every agent given of it in those groups. The groups left free take the person's changes as「A person's own agents」
+  says, and a change of the declaration reaches them only on the agents put back.
 
 ## A person's own agents
 

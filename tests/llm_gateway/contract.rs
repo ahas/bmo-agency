@@ -1902,7 +1902,15 @@ async fn the_administrators_personal_member_answers_the_administrators_call_key_
   assert_openai_error(chat_on(&world, GATEWAY_KEY, "router-flash@u1").await, 403, "not-your-member");
   assert_eq!(
     listed_models(&world, "/v1/models", "call-key-one").await,
-    ["pair-0-1", "pair-0-1@alpha", "pair-0-1@bravo", "router-flash", "router-flash@u1"]
+    [
+      "pair-0-1",
+      "pair-0-1@alpha",
+      "pair-0-1@bravo",
+      "router-flash",
+      "router-flash@k1",
+      "router-flash@u1"
+    ],
+    "the administrator's key is also served under its own member, which a road naming it goes out on"
   );
 }
 

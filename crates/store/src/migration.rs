@@ -49,6 +49,7 @@ mod m20271209_000002_run_tools_recounted;
 mod m20271210_000001_support_paths;
 mod m20271211_000001_platform_supervisors;
 mod m20271212_000001_usage_sources;
+mod m20271213_000001_declaration_terms;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -178,6 +179,8 @@ pub const SUPPORT_PATHS: &str = m20271210_000001_support_paths::NAME;
 pub const PLATFORM_SUPERVISORS: &str = m20271211_000001_platform_supervisors::NAME;
 /// The migration that stands a person's own usage sources.
 pub const USAGE_SOURCES: &str = m20271212_000001_usage_sources::NAME;
+/// The migration that gives a declaration its fixed groups and its lock of its role.
+pub const DECLARATION_TERMS: &str = m20271213_000001_declaration_terms::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -432,6 +435,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271210_000001_support_paths::Migration),
       Box::new(m20271211_000001_platform_supervisors::Migration),
       Box::new(m20271212_000001_usage_sources::Migration),
+      Box::new(m20271213_000001_declaration_terms::Migration),
     ]
   }
 

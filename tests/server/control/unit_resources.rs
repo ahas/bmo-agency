@@ -829,6 +829,7 @@ async fn walk(ground: &Ground) -> Option<supply::Closed> {
     order: vec![PERSONAL.to_owned()],
     units: Vec::new(),
     step: 1,
+    key: None,
   };
 
   supply::next_source(ground, &mut chosen, &[PERSONAL.to_owned()]).await.unwrap().err()
@@ -888,6 +889,7 @@ async fn a_model_the_chain_withholds_closes_the_walk_the_road_judgement_and_the_
     account: Some(MEMBER),
     provider: "deepseek",
     model: "deepseek-flash",
+    credential: None,
     job: None,
     supervisor: Some("agent-a"),
     room: None,

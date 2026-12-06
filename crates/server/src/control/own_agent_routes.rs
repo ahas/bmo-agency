@@ -74,6 +74,7 @@ fn agent_view(
       "from": seat.from,
       "declaration": seat.declaration.name,
       "editable": seat.editable(),
+      "fixed": seat.declaration.fixed_groups().iter().map(|group| group.word()).collect::<Vec<_>>(),
     })),
     "changed": match (agent, supplied) {
       (Some(agent), Some(seat)) => !own_agents::as_supplied(agent, seat),
@@ -363,7 +364,16 @@ impl Route for OwnAgentChange {
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (mut agent, role, seat) = theirs(ground, &name, person).await?;
 
-    crate::organisation::declared::fixed_guard(ground, &agent).await?;
+    let touched: Vec<crate::role_agents::Group> = [
+      ("road", crate::role_agents::Group::Roads),
+      ("enabled", crate::role_agents::Group::Switch),
+    ]
+    .into_iter()
+    .filter(|(field, _)| body.get(field).is_some())
+    .map(|(_, group)| group)
+    .collect();
+
+    crate::organisation::declared::fixed_guard(ground, &agent, &touched).await?;
 
     if let Some(road) = own_agents::road_asked(&body)? {
       own_agents::may_choose_road(ground, person)

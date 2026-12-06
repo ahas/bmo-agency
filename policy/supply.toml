@@ -38,6 +38,9 @@ provider_off = "the chain turns the provider {provider} off below the run's link
 # Why a run has no source for its model: a chain link withholds that model of the provider below it. With {model}
 # and {provider}.
 model_withheld = "the chain withholds the model {model} of {provider} below the run's link"
+# Why a road naming one credential cannot take a person's run: the credential's source is not in the order their
+# supply answers (docs/supply.md, 「A road naming a credential」). With {credential} and {source}.
+credential_closed = "the road names {credential}, whose source {source} the person's supply order does not hold"
 # Where the hook named a moment the source reopens. With {at}.
 reopens = ", and it reopens at {at}"
 # A person's key or login the provider refused, told to their own supervisor room once. With {source} and {why}.
@@ -75,6 +78,8 @@ model_withheld = "No supply is left for this run: your organisation's settings w
 refused = "No supply is left for this run: {source} ran out{reopens}. Top up or change the supply order in your settings ({settings})."
 # The source the run went out on ran out while it went on, and no other took it.
 ran_out = "The run stopped: {source} ran out while it went on{reopens}. Top up or change the supply order in your settings ({settings})."
+# The run's road names a credential whose source the person's supply order does not hold.
+credential_closed = "No supply is left for this run: its road names a credential of {source} supply, which your supply settings do not allow. Choose another credential for the agent's road, or change the supply order in your settings ({settings})."
 
 # The test of one source of a road (docs/supply.md, 「Testing a source」): how long its one request through the
 # gateway is waited for, in seconds, on a gateway road's member and on a registration, whose engine may be a card the

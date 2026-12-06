@@ -189,6 +189,7 @@ fn the_units_own_member_answers_under_its_own_name_and_another_under_the_units_v
     order: Vec::new(),
     units: vec![4],
     step: 0,
+    key: None,
   };
 
   assert_eq!(personal_member(Some(&chosen("team-flash")), &machine, "team-flash"), None);
@@ -242,6 +243,7 @@ async fn a_registration_filed_under_a_unit_answers_the_walk_of_its_peoples_run()
     account: Some(PERSON),
     provider: "registered",
     model,
+    credential: None,
     job: Some(41),
     supervisor: None,
     room: None,

@@ -1212,6 +1212,49 @@ pub struct SupplySources {
   pub providers: Vec<SupplyProvider>,
 }
 
+/// Every credential a row's owner may name on a road (docs/supply.md, 「A road naming a credential」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Credentials {
+  /// Whose rows the read stands for: `platform`, `person` or `unit`.
+  pub holder: String,
+  /// The person, where the read stands for one.
+  pub account: Option<i64>,
+  /// The unit, where the read stands for one.
+  pub unit: Option<i64>,
+  /// The units whose credentials the holder may name: a person's path, nearest first, or the unit's own path.
+  pub units: Vec<i64>,
+  /// The sources the person's supply order holds now; null for the platform and a unit.
+  pub order: Option<Vec<String>>,
+  pub items: Vec<CredentialItem>,
+}
+
+/// One credential a road may name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CredentialItem {
+  /// What a road names it by: a Claude account's id, or `key:<row>` for a gateway road's key.
+  pub reference: String,
+  /// The provider whose roads may name it.
+  pub provider: String,
+  /// `directory`, `token`, `endpoint` or `api-key` for a Claude account, `key` for a gateway road's key.
+  pub kind: String,
+  /// A Claude account's name; null for a key.
+  pub name: Option<String>,
+  /// Its place among its owner's credentials of its provider.
+  pub place: i64,
+  /// Whether a Claude account of the platform's is lent to other people's runs.
+  pub lendable: bool,
+  /// `open`, `off`, `refused` or `needs-login`.
+  pub state: String,
+  /// `platform`, `person` or `unit`.
+  pub owner: String,
+  pub owner_account: Option<i64>,
+  pub owner_unit: Option<i64>,
+  /// The sentence a person's run on it is closed with, where their supply order does not hold its source.
+  pub closed: Option<String>,
+}
+
 /// One provider the build carries, as a person's supply reads leave it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -4772,6 +4815,14 @@ pub struct RoleAgent {
   /// for a declaration, whether the people given an agent of it may change that agent
   #[serde(default = "editable_by_default")]
   pub editable: bool,
+  /// for a declaration, the groups of its settings held fixed on the agents given of it: `roads`, `switch`,
+  /// `instructions` and `settings`; empty where it is editable
+  #[serde(default)]
+  pub fixed: Vec<String>,
+  /// for a declaration, whether it locks its role: no link below declares the role, and its link's declarations
+  /// stand for every person under it
+  #[serde(default)]
+  pub locked: bool,
   /// the declaration an agent was given of, null for one given of none
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub declared_from: Option<String>,
@@ -4925,6 +4976,12 @@ pub struct RoleAgentChange {
   pub declared: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub editable: Option<bool>,
+  /// for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub fixed: Option<Vec<String>>,
+  /// for a declaration, whether it locks its role against the links below
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub locked: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub sessions: Option<RoleSessions>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]

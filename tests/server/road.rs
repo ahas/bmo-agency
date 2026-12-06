@@ -1168,3 +1168,69 @@ fn a_reported_api_failure_says_the_road_stopped_on_a_server_error_and_never_on_t
     stopped_answering(&reported("the answer ran past its ceiling", "max_output_tokens"), "r").is_none()
   );
 }
+
+// A key row of a person's on `road`, switched on or off and refused or not, by its reference.
+async fn key_row(scratch: &Scratch, road: &str, enabled: bool, refused: bool) -> String {
+  let id: i64 = store::one(
+    scratch.db(),
+    r#"INSERT INTO "personal_supply" ("owner_account", "road", "secret", "place", "added_at", "enabled", "refused_at")
+       VALUES (7, $1, gen_random_uuid()::text, 1, 0, $2, $3) RETURNING "id""#,
+    vec![road.into(), enabled.into(), refused.then_some(1_i64).into()],
+  )
+  .await
+  .unwrap()
+  .unwrap()
+  .try_get("", "id")
+  .unwrap();
+
+  agency_server::credentials::key_reference(id)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_road_naming_a_key_that_is_off_refused_or_gone_is_passed_over_for_the_next_named_key() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let refused = key_row(&scratch, "deepseek", true, true).await;
+  let off = key_row(&scratch, "deepseek", false, false).await;
+  let elsewhere = key_row(&scratch, "openrouter", true, false).await;
+  let open = key_row(&scratch, "deepseek", true, false).await;
+  let named = |reference: &str| Entry {
+    account: Some(reference.to_owned()),
+    ..entry("deepseek", "deepseek-flash")
+  };
+  let walked = Order {
+    entries: vec![named(&refused), named(&off), named(&elsewhere), named("key:999999"), named(&open)],
+    forced: None,
+  };
+
+  deepseek_balance(&ground, 5.0).await;
+
+  let resolution = resolve(&ground, &Ask::of(Row::Role("worker"), "worker", &walked)).await.unwrap();
+
+  assert_eq!(
+    resolution.road(),
+    Some(&Road {
+      provider: "deepseek".into(),
+      model: "deepseek-flash".into(),
+      account: Some(open.clone()),
+    }),
+    "{resolution:?}"
+  );
+  assert_eq!(
+    resolution
+      .passed()
+      .iter()
+      .map(|closed| (closed.account.clone(), closed.reason.clone()))
+      .collect::<Vec<_>>(),
+    vec![
+      (
+        Some(refused.clone()),
+        format!("{refused} was refused by its provider and waits for its owner")
+      ),
+      (Some(off.clone()), format!("{off} is turned off")),
+      (Some(elsewhere.clone()), format!("{elsewhere} is no key of it any more")),
+      (Some("key:999999".to_owned()), "key:999999 is no key of it any more".to_owned()),
+    ]
+  );
+}

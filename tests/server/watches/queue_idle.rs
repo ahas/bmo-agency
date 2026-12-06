@@ -100,6 +100,8 @@ fn agent(name: &str, role: &str, model: &str) -> RoleAgent {
     rest: false,
     declared: false,
     editable: true,
+    fixed: Vec::new(),
+    locked: false,
     declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,

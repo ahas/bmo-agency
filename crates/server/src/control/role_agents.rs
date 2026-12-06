@@ -71,6 +71,7 @@ pub fn view(agent: &RoleAgent, role_follows: bool, standing: &Standing) -> Value
   shown["carries"] = json!(standing.carrying.contains(&agent.name));
   shown["busy"] = json!(standing.busy.contains(&agent.name));
   shown["roads"] = json!(agent.roads());
+  shown["fixed"] = json!(agent.fixed_groups().iter().map(|group| group.word()).collect::<Vec<_>>());
 
   if let Some(shown) = shown.as_object_mut() {
     shown.remove("fallbacks");
@@ -391,7 +392,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
         })?;
 
       if let Some(first) = agent.entry() {
-        account_judged(&ground.db, &first, agent.owner_account, agent.owner_unit).await?;
+        account_judged(ground, &first, agent.owner_account, agent.owner_unit).await?;
       }
     }
     _ => {
@@ -613,6 +614,8 @@ impl Route for RoleAgentCreate {
       rest: true,
       declared: false,
       editable: true,
+      fixed: Vec::new(),
+      locked: false,
       declared_from: None,
       sessions: policy::roles::Sessions::default(),
       fold_ratio: None,
@@ -679,7 +682,9 @@ impl Route for RoleAgentChange {
     let acting = Acting::of(&call).await?;
 
     if acting != Acting::Platform {
-      crate::organisation::declared::fixed_guard(call.ground(), &held).await?;
+      let touched = crate::organisation::declared::touched(&body);
+
+      crate::organisation::declared::fixed_guard(call.ground(), &held, &touched).await?;
     }
 
     let mut agent = judged(call.ground(), held, &body).await?;
@@ -793,44 +798,49 @@ async fn entry_judged(ground: &Ground, agent: &RoleAgent, entry: &order::Entry) 
       })
     })?;
 
-  account_judged(&ground.db, entry, agent.owner_account, agent.owner_unit).await
+  account_judged(ground, entry, agent.owner_account, agent.owner_unit).await
 }
 
-/// The account a road names judged (docs/provider-order.md, 「What a road is」): none on a provider that holds no
-/// logins; on one that does, a registered account the row's owner may use — the platform's for a row of no person
-/// and no unit, the person's own or one lent for a person's, the unit's own for a unit's.
+/// The credential a road names judged (docs/provider-order.md, 「What a road is」; docs/supply.md, 「A road naming a
+/// credential」): on a provider that holds logins, a registered account; on a gateway road, a key of that road
+/// as `key:<row>`; on any other provider, none. Either is one the row's owner may name: the platform's for a row of
+/// no person and no unit, a person's own, their path's units' or one lent for a person's, the unit's own or its
+/// path's for a unit's.
 pub async fn account_judged(
-  db: &sea_orm::DatabaseConnection,
+  ground: &Ground,
   entry: &order::Entry,
   owner: Option<i64>,
   unit: Option<i64>,
 ) -> Result<(), Refused> {
+  let Some(id) = &entry.account else { return Ok(()) };
   let holds_logins =
     harness_providers::provider(&entry.provider).is_some_and(|provider| provider.holds_logins());
-  let Some(id) = &entry.account else { return Ok(()) };
+  let keyed = crate::credentials::key_id(id).is_some();
 
-  if !holds_logins {
+  if !holds_logins && !(keyed && crate::credentials::keyed_road(&entry.provider)) {
     return Err(unprocessable(format!(
-      "account: {} holds no logins, so a road on it names no account.",
+      "account: {} holds no logins and no keys, so a road on it names no credential.",
       entry.provider
     )));
   }
 
-  let accounts = crate::control::claude_accounts::accounts(db).await?;
-  let Some(account) = accounts.iter().find(|one| one.id == *id) else {
-    return Err(unprocessable(format!("account: no account {id} is registered.")));
-  };
-  let administrator = crate::control::claude_accounts::administrator(db).await?;
-  let usable = match (owner, unit) {
-    (_, Some(unit)) => account.owner_unit == Some(unit),
-    (Some(person), None) if Some(person) != administrator => {
-      account.owner_account == Some(person) || account.lendable
-    }
-    _ => crate::control::claude_accounts::platform_owned(account, administrator),
-  };
+  if holds_logins && keyed {
+    return Err(unprocessable(format!("account: {} names its logins, never a key.", entry.provider)));
+  }
 
-  if !usable {
-    return Err(unprocessable(format!("account: {id} is no account this row's owner may use.")));
+  let Some((credential_owner, lendable)) =
+    crate::credentials::owner_named(&ground.db, &entry.provider, id).await?
+  else {
+    return Err(unprocessable(if keyed {
+      format!("account: no key {id} of {} is held.", entry.provider)
+    } else {
+      format!("account: no account {id} is registered.")
+    }));
+  };
+  let holder = crate::credentials::holder(ground, owner, unit).await?;
+
+  if !holder.may_name(credential_owner, lendable) {
+    return Err(unprocessable(format!("account: {id} is no credential this row's owner may use.")));
   }
 
   Ok(())
@@ -855,6 +865,31 @@ async fn road_target(
     .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
 
   Ok((held, role))
+}
+
+// Whom a change of an agent's roads acts for, refused where it may not make it: a member's change of an agent given
+// of a fixed declaration is refused as every change of it is, and a person changing their own agent's roads needs
+// the chain's leave to choose a road (docs/role-agents.md, 「An agent's roads」).
+async fn roads_open(
+  ground: std::sync::Arc<Ground>,
+  acting: Acting,
+  agent: &RoleAgent,
+) -> Result<Acting, Refused> {
+  if acting == Acting::Platform {
+    return Ok(acting);
+  }
+
+  crate::organisation::declared::fixed_guard(&ground, agent, &[crate::role_agents::Group::Roads]).await?;
+
+  if let Acting::Person(person) = acting
+    && agent.owner_account == Some(person)
+  {
+    crate::organisation::own_agents::may_choose_road(&ground, person)
+      .await?
+      .required("road-choice-withheld", "choose a road")?;
+  }
+
+  Ok(acting)
 }
 
 /// The agent's roads set to this list: the first road's fields on the row, the rest after it.
@@ -912,6 +947,7 @@ impl Route for RoleAgentRoadAdd {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (mut agent, role) = road_target(call.store(), &name).await?;
+    let acting = roads_open(call.shared_ground(), Acting::of(&call).await?, &agent).await?;
     let entry = road_judged(call.ground(), &agent, &body).await?;
     let mut roads = agent.roads();
 
@@ -930,7 +966,7 @@ impl Route for RoleAgentRoadAdd {
     roads.insert(at, entry);
     roads_set(&mut agent, roads);
     // The same caller who may change the agent changes its roads: its owner's own, or the unit's head.
-    filed(call.ground(), Acting::of(&call).await?, &mut agent).await?;
+    filed(call.ground(), acting, &mut agent).await?;
 
     let written = roads_written(call.store(), call.events(), &role, &agent).await;
 
@@ -953,6 +989,7 @@ impl Route for RoleAgentRoadChange {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (mut agent, role) = road_target(call.store(), &name).await?;
+    let acting = roads_open(call.shared_ground(), Acting::of(&call).await?, &agent).await?;
     let at = position(&call)?;
     let mut roads = agent.roads();
     let Some(held) = roads.get(at).cloned() else {
@@ -977,7 +1014,7 @@ impl Route for RoleAgentRoadChange {
 
     roads[at] = entry;
     roads_set(&mut agent, roads);
-    filed(call.ground(), Acting::of(&call).await?, &mut agent).await?;
+    filed(call.ground(), acting, &mut agent).await?;
 
     let written = roads_written(call.store(), call.events(), &role, &agent).await;
 
@@ -998,6 +1035,7 @@ impl Route for RoleAgentRoadRemove {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (mut agent, role) = road_target(call.store(), &name).await?;
+    let acting = roads_open(call.shared_ground(), Acting::of(&call).await?, &agent).await?;
     let at = position(&call)?;
     let mut roads = agent.roads();
 
@@ -1010,7 +1048,7 @@ impl Route for RoleAgentRoadRemove {
 
     roads.remove(at);
     roads_set(&mut agent, roads);
-    filed(call.ground(), Acting::of(&call).await?, &mut agent).await?;
+    filed(call.ground(), acting, &mut agent).await?;
 
     let written = roads_written(call.store(), call.events(), &role, &agent).await;
 
@@ -1032,6 +1070,7 @@ impl Route for RoleAgentRoadMove {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (mut agent, role) = road_target(call.store(), &name).await?;
+    let acting = roads_open(call.shared_ground(), Acting::of(&call).await?, &agent).await?;
     let at = position(&call)?;
     let mut roads = agent.roads();
 
@@ -1054,7 +1093,7 @@ impl Route for RoleAgentRoadMove {
 
     roads.insert(to, moved);
     roads_set(&mut agent, roads);
-    filed(call.ground(), Acting::of(&call).await?, &mut agent).await?;
+    filed(call.ground(), acting, &mut agent).await?;
 
     let written = roads_written(call.store(), call.events(), &role, &agent).await;
 

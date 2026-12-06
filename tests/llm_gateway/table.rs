@@ -452,7 +452,10 @@ fn a_persons_lowest_open_key_of_a_road_lays_one_personal_member_beside_each_memb
     personal_key(6, 9, "deepseek", "flash-mine", 4),
     personal_key(7, 11, "deepseek", "flash-unnamed", 0),
   ];
-  let personal = personal_members(&members, &keys, &spaces());
+  let personal: Vec<_> = personal_members(&members, &keys, &spaces())
+    .into_iter()
+    .filter(|one| !one.member.name.contains("@k"))
+    .collect();
   let laid: Vec<(&str, &str, i64)> = personal
     .iter()
     .map(|one| (one.member.name.as_str(), one.member.key_file.as_str(), owner_number(one.owner)))
@@ -504,6 +507,44 @@ fn a_persons_lowest_open_key_of_a_road_lays_one_personal_member_beside_each_memb
   );
 }
 
+// "Every open row lays one more beside each member of its road, `<member>@k<row>`" (docs/own-llm.md, 「Personal
+// members」): a road naming one key goes out on that key alone, whatever its place, and a key turned off, found
+// refused or outside its owner's folder lays none.
+#[test]
+fn every_open_key_lays_a_member_of_its_own_beside_each_member_of_its_road() {
+  let members = [road_member("router-a", Some("openrouter")), road_member("flash", Some("deepseek"))];
+  let keys = [
+    personal_key(1, 7, "openrouter", "router-second", 2),
+    personal_key(2, 7, "openrouter", "router-first", 1),
+    PersonalKey {
+      enabled: false,
+      ..personal_key(3, 7, "openrouter", "router-off", 0)
+    },
+    PersonalKey {
+      owner_account: None,
+      owner_unit: Some(12),
+      ..personal_key(4, 0, "deepseek", "org-flash", 0)
+    },
+    personal_key(5, 7, "deepseek", "../outside", 1),
+  ];
+  let personal = personal_members(&members, &keys, &spaces());
+  let named: Vec<(&str, &str, Owner)> = personal
+    .iter()
+    .filter(|one| one.member.name.contains("@k"))
+    .map(|one| (one.member.name.as_str(), one.member.key_file.as_str(), one.owner))
+    .collect();
+
+  assert_eq!(
+    named,
+    [
+      ("router-a@k1", "users/7/router-second", Owner::Personal(7)),
+      ("router-a@k2", "users/7/router-first", Owner::Personal(7)),
+      ("flash@k4", "units/12/org-flash", Owner::Organisation(12)),
+    ]
+  );
+  assert_eq!(owners(&[], &members, &personal).get("router-a@k1"), Some(&Owner::Personal(7)));
+}
+
 // The person or the unit a laid member is for, as a number.
 fn owner_number(owner: Owner) -> i64 {
   match owner {
@@ -527,7 +568,10 @@ fn a_units_lowest_open_key_of_a_road_lays_one_member_of_the_unit_beside_each_mem
     unit_key(2, "org-first", 1),
     personal_key(3, 7, "deepseek", "mine", 1),
   ];
-  let personal = personal_members(&members, &keys, &spaces());
+  let personal: Vec<_> = personal_members(&members, &keys, &spaces())
+    .into_iter()
+    .filter(|one| !one.member.name.contains("@k"))
+    .collect();
   let laid: Vec<(&str, &str, Owner)> = personal
     .iter()
     .map(|one| (one.member.name.as_str(), one.member.key_file.as_str(), one.owner))

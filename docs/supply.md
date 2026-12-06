@@ -364,6 +364,31 @@ platform pays for takes it.
 - **What the run went out on is its source:** `personal`, `organisation`, the platform source the hook named, or
   `platform` for a run that reserved nothing. It is kept on the run and its job (「The ledger」).
 
+## A road naming a credential
+
+- **A road may name the one credential it goes out on:** a Claude account by its id on Claude Code, or a key of a
+  gateway road, a row of personal supply, by `key:<row>` (`docs/provider-order.md`, 「What a road is」). A road
+  naming none takes what its source chooses, as above.
+- **Who may name which is the row's owner's:** a row of the platform's names the platform's own credentials; a
+  person's row their own, those of their path's units and the lendable accounts; a unit's declaration its own
+  path's and the lendable accounts. A credential of anyone else, or a key of another road, is refused as the road
+  is written.
+- **The credential sets the source.** A person's run on a road naming their own credential takes personal supply,
+  on a unit's credential that unit's organisation supply, and on the platform's a platform source, and on that
+  credential alone. Where the person's order does not hold that source, the run takes none, saying which
+  credential and which source (`policy/supply.toml`, `credential_closed`), so a policy that keeps a person off
+  their own accounts closes their roads naming them too: a job leaves such a road for the next of its agent's list,
+  as it leaves a key that is off.
+- **A named key is sent under its own member,** `<member>@k<row>`, laid by the gateway for every open key
+  (`docs/own-llm.md`, 「Personal members」), so a person holding several keys of one road runs on the one the road
+  names.
+- **One read names every credential a row may use:** `GET /credentials` answers the Claude accounts and keys the
+  caller's rows, or a unit's declarations, may name, each with its owner and state, and for a person whether
+  their order holds its source (`docs/api.md`, 「The credentials a road may name」).
+- **A named key that is switched off, refused by its provider or no longer held closes its road** with a clear
+  reason, and the run goes on on the next road of its list, so an agent's roads listing keys in order fall back
+  from one to the next.
+
 ## The supply hook
 
 - **The point is `supply`,** registered by the consumer with `PUT /hooks/supply` (`docs/api.md`, 「hooks」 and
@@ -446,7 +471,9 @@ platform pays for takes it.
     model, or ask their organisation's administrator;
   - `refused`: the hook refused a reservation of a platform source — the source ran out, with when it reopens where
     the hook names a moment, and to top up or change the supply order;
-  - `ran-out`: the source the run went out on ran out mid-run and no other took it.
+  - `ran-out`: the source the run went out on ran out mid-run and no other took it;
+  - `credential-closed`: the run's road names a credential whose source the person's order does not hold (「A road
+    naming a credential」) — choose another credential for the road, or change the supply order.
 - **The reason is carried, not only its words:** the `supply.changed` fact names it as `why`, and the line the room
   hears names it, so the console says it in the reader's language (「The facts told」).
 
@@ -487,6 +514,7 @@ platform pays for takes it.
 | call keys and request records | a call key per account on its nodes, the platform key here alone, each request recorded with its account, model, run and cost | — |
 | personal supply | personal members, `api-key` accounts, a person's own accounts and keys through their headers, the sign-in on their node, a person's local AI on their PC under the chain's `supply.personal-local-ai`, the test of a source, a local AI's tried from the person's PC before it is kept, the off-boarding switch | — |
 | owned supply | a Claude account's, a gateway member's and a registration's owner, the walk and the gateway holding to it, the administrator's owned supply carrying the deployment's own runs and the administrator's | — |
+| named credentials | a road naming a Claude account or a key of its road, judged against the row's owner, the source the credential sets, the key's own member and the fall back from a closed key to the next road | — |
 | organisation supply | the three source settings on the chain, the order's shape, a unit's keys and Claude accounts, its members and registrations, the walk to the nearest unit, its reservation and the gateway's reach of it | a Claude subscription login of a unit's own, signed in from its screen; a supply test of the unit's credential |
 | sources and reservations | the hook, the walk at a run's start, reservations, extension, the settlement outbox, the capture after a restart | — |
 | running out | the personal pass-over, the platform hand-over, the grace unit, the job's wait, the supervisor's sentence for each reason none is left and the room's line saying it | — |
