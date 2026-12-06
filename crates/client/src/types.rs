@@ -1050,6 +1050,79 @@ pub struct PersonalSupplyPage {
   pub people: Option<Vec<PersonSupply>>,
 }
 
+/// One meter a usage source answered (docs/usage-sources.md, 「The form」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageSourceMeter {
+  pub name: String,
+  /// How much was used.
+  pub used: f64,
+  /// The limit, where the source states one.
+  pub limit: Option<f64>,
+  /// What is left: as the source states it, else the limit less what was used, none where there is no limit.
+  pub remaining: Option<f64>,
+  /// What the figures count, as the source names it.
+  pub unit: Option<String>,
+  /// epoch seconds
+  pub resets_at: Option<i64>,
+}
+
+/// One of a person's own usage sources with its last reading (docs/usage-sources.md).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageSource {
+  pub id: i64,
+  pub name: String,
+  pub url: String,
+  /// The name of the secret in the person's space its key is read from; its value is never reported.
+  pub secret: Option<String>,
+  pub enabled: bool,
+  /// epoch milliseconds
+  pub added_at: i64,
+  /// The last reading's meters, none before the first.
+  pub meters: Vec<UsageSourceMeter>,
+  /// epoch milliseconds
+  pub read_at: Option<i64>,
+  /// Why the last read failed, where it failed after the last reading.
+  pub failure: Option<String>,
+  /// epoch milliseconds
+  pub failed_at: Option<i64>,
+}
+
+/// The signed-in person's own usage sources.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageSourcePage {
+  pub items: Vec<UsageSource>,
+}
+
+/// A usage source of the signed-in person's added.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageSourceAsk {
+  pub name: String,
+  /// An http or https address answering the form.
+  pub url: String,
+  /// One plain secret name in the person's space whose key goes as a bearer token, or none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub secret: Option<String>,
+}
+
+/// A change of one of the person's usage sources: any of its name, address, key and switch.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageSourceChange {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub url: Option<String>,
+  /// The secret's name; an empty name takes the key away.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub secret: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub enabled: Option<bool>,
+}
+
 /// A key of the signed-in person's added for a gateway road.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1234,6 +1307,9 @@ pub struct OffBoarded {
   pub keys: i64,
   /// How many of their local AIs were turned off.
   pub local_ais: i64,
+  /// How many of their usage sources were turned off.
+  #[serde(default)]
+  pub usage_sources: i64,
 }
 
 /// What removing an owner or an organisation unit for good would take now, by kind, every kind present.

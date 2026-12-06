@@ -106,6 +106,20 @@ nothing = "Give the key's place or its switch."
 off_boarding = "Off-boarding is the deployment's own call."
 taken = "That secret already stands as your key for {road}."
 
+# A person's own usage sources (docs/usage-sources.md): a call naming no person, a name, an address or a secret's
+# name that is not one, an address a person other than the administrator may not reach, a switch that is not one, a
+# change naming nothing, a source {id} of no one's but another's, and a person already holding {most}.
+[usage_sources]
+no_person = "Only a signed-in person keeps usage sources of their own."
+name = "A usage source's name is 1 to {most} characters."
+url = "A usage source's address is an http or https address with no credentials and no fragment."
+private_address = "Only the administrator may name an address on this machine or a private network."
+secret = "A usage source's key is one plain secret name, or none."
+enabled = "A usage source's switch is true or false."
+nothing = "Give the usage source's name, address, key or switch."
+unknown = "There is no usage source {id} of yours."
+too_many = "A person keeps at most {most} usage sources."
+
 # An organisation's own supply (docs/supply.md, 「Organisation supply」): a caller who heads no such unit, the
 # account service out of reach, a unit whose chain leaves organisation supply closed, a key {id} of no such unit's,
 # a switch that is not true or false, and a secret the unit already holds as its key for {road}.

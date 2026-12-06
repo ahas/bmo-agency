@@ -1733,6 +1733,10 @@ notice that holds nothing is withdrawn.
 | POST | `/personal-supply` | Add a key of the signed-in person's for a gateway road. |
 | PATCH | `/personal-supply/{supplyId}` | Change one of the person's keys: its place or its switch. |
 | DELETE | `/personal-supply/{supplyId}` | Remove one of the person's keys. |
+| GET | `/usage-sources` | The signed-in person's own usage sources with their last readings. |
+| POST | `/usage-sources` | Add a usage source of the signed-in person's. |
+| PATCH | `/usage-sources/{sourceId}` | Change one of the person's usage sources: its name, address, key or switch. |
+| DELETE | `/usage-sources/{sourceId}` | Remove one of the person's usage sources. |
 | GET | `/personal-models` | The signed-in person's own local AIs, and whether their chain lets them add one. |
 | PUT | `/personal-models/{name}` | Add or change a local AI of the signed-in person's own. |
 | PATCH | `/personal-models/{name}` | Turn one of the person's local AIs on or off. |
@@ -1856,6 +1860,16 @@ a secret that is not one plain name 400 with `field`, and a call naming no perso
 takes `place` or `enabled`; turning a refused key on clears `refusedAt`. `DELETE` answers 204. A key of another
 person is 404 `unknown-supply`.
 
+**Usage sources** (`docs/usage-sources.md`) are a person's own addresses answering usage figures, the
+administrator's own among them. `GET /usage-sources` answers the caller's own `items`, each `id`, `name`, `url`,
+`secret` (a name or null), `enabled`, `addedAt`, the last reading's `meters` (each `name`, `used`, `limit`,
+`remaining`, `unit` and `resetsAt` in epoch seconds) and `readAt`, and `failure` and `failedAt` where the last read
+failed. `POST` takes `name`, `url` and an optional `secret` and answers 201 with the source, read at once. `PATCH`
+takes any of `name`, `url`, `secret` (an empty name takes the key away) and `enabled`. `DELETE` answers 204. A
+name, address or secret that is not one is refused 400 with `field`; an address off the internet named by a
+person other than the administrator 422 `private-address`; an eleventh source 409 `too-many-sources`; a call of no
+person 403 `forbidden`; and a source of another person 404 `unknown-source`.
+
 **Organisation supply** (`docs/supply.md`, 「Organisation supply」) is a unit's own keys and Claude accounts,
 for a head of the unit and the owner: a person is taken as a head where the delegation chain answers them the
 unit's link of `supply.organisation`, anyone else refused 403 `forbidden`, and a check the account service did
@@ -1920,8 +1934,8 @@ administrator's and the deployment's own the platform's. A road that is none of 
 the `field` `model`.
 
 **Off-boarding** (`POST /people/{user}/off-boarding`) is the account service's, the deployment's own call: it
-turns off each Claude account, key and local AI of the person, revokes their call key and answers `{accounts,
-keys, localAis}`, how many it turned off. A person's own call is refused 403 `forbidden`.
+turns off each Claude account, key, local AI and usage source of the person, revokes their call key and answers
+`{accounts, keys, localAis, usageSources}`, how many it turned off. A person's own call is refused 403 `forbidden`.
 
 **A person's sign-in** (`POST /claude-logins` from a person's call) starts on the person's isolation node on this
 machine, whatever nodes their records name. One with no ready workplace there yet is refused 409 `node-not-ready`, the
@@ -1983,6 +1997,7 @@ new login the same way where it names neither, a name another of the platform's 
     rests and marks;
   - `personal-supply`: the account's own keys for the gateway's roads; its secrets stay where the console keeps
     them, for the account service to take;
+  - `usage-sources`: the account's own usage sources with their readings;
   - `supply-reservations`: the account's runs' reservations, each still open captured through the supply outbox
     with what it last covered, as an expired one is, then every row of them; the asks owed in the outbox are
     still sent;

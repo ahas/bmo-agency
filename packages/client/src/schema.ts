@@ -1240,6 +1240,42 @@ export interface paths {
         patch: operations["changePersonalSupply"];
         trace?: never;
     };
+    "/usage-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's own usage sources with their last readings. */
+        get: operations["listUsageSources"];
+        put?: never;
+        /** Add a usage source of the signed-in person's. */
+        post: operations["createUsageSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/usage-sources/{sourceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove one of the person's usage sources. */
+        delete: operations["deleteUsageSource"];
+        options?: never;
+        head?: never;
+        /** Change one of the person's usage sources: its name, address, key or switch. */
+        patch: operations["changeUsageSource"];
+        trace?: never;
+    };
     "/personal-models": {
         parameters: {
             query?: never;
@@ -5739,6 +5775,81 @@ export interface components {
             place?: number | null;
             enabled?: boolean | null;
         };
+        /** @description The signed-in person's own usage sources. */
+        UsageSourcePage: {
+            items: components["schemas"]["UsageSource"][];
+        };
+        /** @description One of a person's own usage sources with its last reading (docs/usage-sources.md). */
+        UsageSource: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            url: string;
+            /** @description The name of the secret in the person's space its key is read from; its value is never reported. */
+            secret: string | null;
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description epoch milliseconds
+             */
+            addedAt: number;
+            /** @description The last reading's meters, none before the first. */
+            meters: components["schemas"]["UsageSourceMeter"][];
+            /**
+             * Format: int64
+             * @description epoch milliseconds
+             */
+            readAt: number | null;
+            /** @description Why the last read failed, where it failed after the last reading. */
+            failure: string | null;
+            /**
+             * Format: int64
+             * @description epoch milliseconds
+             */
+            failedAt: number | null;
+        };
+        /** @description One meter a usage source answered (docs/usage-sources.md, 「The form」). */
+        UsageSourceMeter: {
+            name: string;
+            /**
+             * Format: double
+             * @description How much was used.
+             */
+            used: number;
+            /**
+             * Format: double
+             * @description The limit, where the source states one.
+             */
+            limit: number | null;
+            /**
+             * Format: double
+             * @description What is left: as the source states it, else the limit less what was used, none where there is no limit.
+             */
+            remaining: number | null;
+            /** @description What the figures count, as the source names it. */
+            unit: string | null;
+            /**
+             * Format: int64
+             * @description epoch seconds
+             */
+            resetsAt: number | null;
+        };
+        /** @description A usage source of the signed-in person's added. */
+        UsageSourceAsk: {
+            name: string;
+            /** @description An http or https address answering the form. */
+            url: string;
+            /** @description One plain secret name in the person's space whose key goes as a bearer token, or none. */
+            secret?: string | null;
+        };
+        /** @description A change of one of the person's usage sources: any of its name, address, key and switch. */
+        UsageSourceChange: {
+            name?: string | null;
+            url?: string | null;
+            /** @description The secret's name; an empty name takes the key away. */
+            secret?: string | null;
+            enabled?: boolean | null;
+        };
         /** @description A person's own local AIs, and whether their chain lets them add one. */
         PersonalModels: {
             allowed: boolean;
@@ -5907,6 +6018,12 @@ export interface components {
              * @description How many of their local AIs were turned off.
              */
             localAis: number;
+            /**
+             * Format: int64
+             * @description How many of their usage sources were turned off.
+             * @default 0
+             */
+            usageSources: number;
         };
         /** @description What removing an owner or an organisation unit for good would take now, by kind, every kind present. */
         RemovalCounts: {
@@ -9555,6 +9672,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description private-address */
+        PrivateAddress: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description provider-name-taken */
         ProviderNameTaken: {
             headers: {
@@ -9726,6 +9852,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description too-many-sources */
+        TooManySources: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description turn-working */
         TurnWorking: {
             headers: {
@@ -9827,6 +9962,15 @@ export interface components {
         };
         /** @description unknown-role */
         UnknownRole: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description unknown-source */
+        UnknownSource: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12491,6 +12635,111 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["UnknownSupply"];
+        };
+    };
+    listUsageSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSourcePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createUsageSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageSourceAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSource"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["TooManySources"];
+            422: components["responses"]["PrivateAddress"];
+        };
+    };
+    deleteUsageSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["UnknownSource"];
+        };
+    };
+    changeUsageSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageSourceChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSource"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["UnknownSource"];
+            422: components["responses"]["PrivateAddress"];
         };
     };
     listPersonalModels: {

@@ -68,6 +68,24 @@ pub struct PersonalSupplyWords {
   pub taken: String,
 }
 
+/// A person's own usage sources (docs/usage-sources.md).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsageSourceWords {
+  pub no_person: String,
+  /// With `{most}`.
+  pub name: String,
+  pub url: String,
+  pub private_address: String,
+  pub secret: String,
+  pub enabled: String,
+  pub nothing: String,
+  /// With `{id}`.
+  pub unknown: String,
+  /// With `{most}`.
+  pub too_many: String,
+}
+
 /// An organisation's own supply (docs/supply.md, 「Organisation supply」).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -417,6 +435,7 @@ pub struct ControlWords {
   pub accounts: AccountsWords,
   pub logins: LoginsWords,
   pub personal_supply: PersonalSupplyWords,
+  pub usage_sources: UsageSourceWords,
   pub organisation_supply: OrganisationSupplyWords,
   pub workers: WorkersWords,
   pub agents: AgentsWords,

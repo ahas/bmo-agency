@@ -54,6 +54,7 @@ pub mod registry;
 pub mod relay_routes;
 mod repository_removal;
 mod repository_routes;
+pub mod usage_source_routes;
 pub(crate) use repository_removal::Confirmations as Removals;
 pub mod declarations;
 pub mod road_verbs;

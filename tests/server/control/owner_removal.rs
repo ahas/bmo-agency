@@ -203,6 +203,16 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
       .await;
   }
 
+  for user in [7i64, 8] {
+    scratch
+      .run(
+        r#"INSERT INTO "usage_sources" ("owner_account", "name", "url", "added_at")
+           VALUES ($1, 'meter', 'https://example.com/usage', 0)"#,
+        vec![user.into()],
+      )
+      .await;
+  }
+
   for (run, account, unit, state) in [
     ("job-71", 7i64, None, "open"),
     ("job-72", 7, None, "captured"),
@@ -278,6 +288,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("registered-models", 1),
     ("claude-accounts", 1),
     ("personal-supply", 1),
+    ("usage-sources", 1),
     ("supply-reservations", 2),
     ("call-keys", 1),
     ("gateway-requests", 2),
@@ -315,6 +326,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("registered_models", r#""owner_account" = 7"#),
     ("claude_accounts", r#""owner_account" = 7"#),
     ("personal_supply", r#""owner_account" = 7"#),
+    ("usage_sources", r#""owner_account" = 7"#),
     ("supply_reservations", r#""account" = 7"#),
     ("gateway_call_keys", r#""account" = 7"#),
     ("gateway_requests", r#""account" = 7"#),
@@ -359,6 +371,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("registered_models", r#""owner_account" = 8 OR "owner_account" IS NULL"#, 2),
     ("claude_accounts", r#""owner_account" = 8"#, 1),
     ("personal_supply", r#""owner_account" = 8"#, 1),
+    ("usage_sources", r#""owner_account" = 8"#, 1),
     ("supply_reservations", r#""account" IN (8, 9)"#, 3),
     ("gateway_call_keys", r#""account" = 8"#, 1),
     ("gateway_requests", r#""account" = 8 OR "account" IS NULL"#, 2),

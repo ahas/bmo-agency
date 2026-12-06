@@ -134,6 +134,7 @@ pub mod turn_files;
 pub mod turn_keys;
 pub mod turn_marks;
 pub mod turn_pickup;
+pub mod usage_sources;
 pub mod usage_windows;
 
 pub mod verbs;

@@ -29,7 +29,7 @@ const REMOVED_BY: &str = "owner-removal";
 const GIVEN_BACK: &str = "its account was removed for good";
 
 /// The kinds an account's count and removal answer, every one always present.
-pub const ACCOUNT_KINDS: [&str; 17] = [
+pub const ACCOUNT_KINDS: [&str; 18] = [
   "supervisors",
   "slot-requests",
   "role-agents",
@@ -41,6 +41,7 @@ pub const ACCOUNT_KINDS: [&str; 17] = [
   "registered-models",
   "claude-accounts",
   "personal-supply",
+  "usage-sources",
   "supply-reservations",
   "call-keys",
   "gateway-requests",
@@ -266,6 +267,7 @@ async fn account_counts(ground: &Ground, reach: Reach, account: i64) -> Result<T
     ("registered-models", "registered_models", "owner_account", false),
     ("claude-accounts", "claude_accounts", "owner_account", false),
     ("personal-supply", "personal_supply", "owner_account", false),
+    ("usage-sources", "usage_sources", "owner_account", false),
     ("supply-reservations", "supply_reservations", "account", false),
     ("call-keys", "gateway_call_keys", "account", false),
     ("gateway-requests", "gateway_requests", "account", false),
@@ -558,6 +560,11 @@ impl Removal {
     removed.add(
       "personal-supply",
       run(&db, r#"DELETE FROM "personal_supply" WHERE "owner_account" = $1"#, vec![account.into()]).await?
+        as i64,
+    );
+    removed.add(
+      "usage-sources",
+      run(&db, r#"DELETE FROM "usage_sources" WHERE "owner_account" = $1"#, vec![account.into()]).await?
         as i64,
     );
     removed.add("supply-reservations", reservations_gone(&ground, Owner::Account(account)).await?);

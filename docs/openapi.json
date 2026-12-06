@@ -4984,6 +4984,189 @@
         ]
       }
     },
+    "/usage-sources": {
+      "get": {
+        "operationId": "listUsageSources",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The signed-in person's own usage sources with their last readings.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSourcePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden"
+        ]
+      },
+      "post": {
+        "operationId": "createUsageSource",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Add a usage source of the signed-in person's.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSource"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/PrivateAddress"
+          },
+          "409": {
+            "$ref": "#/components/responses/TooManySources"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "private-address",
+          "too-many-sources"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsageSourceAsk"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usage-sources/{sourceId}": {
+      "patch": {
+        "operationId": "changeUsageSource",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Change one of the person's usage sources: its name, address, key or switch.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSource"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/PrivateAddress"
+          },
+          "404": {
+            "$ref": "#/components/responses/UnknownSource"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "private-address",
+          "unknown-source"
+        ],
+        "parameters": [
+          {
+            "name": "sourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsageSourceChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteUsageSource",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Remove one of the person's usage sources.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/UnknownSource"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "unknown-source"
+        ],
+        "parameters": [
+          {
+            "name": "sourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
     "/personal-models": {
       "get": {
         "operationId": "listPersonalModels",
@@ -20234,6 +20417,202 @@
         },
         "description": "A change of one of the person's keys: its place, its switch, or both."
       },
+      "UsageSourcePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSource"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The signed-in person's own usage sources."
+      },
+      "UsageSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the secret in the person's space its key is read from; its value is never reported."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "addedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds"
+          },
+          "meters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSourceMeter"
+            },
+            "description": "The last reading's meters, none before the first."
+          },
+          "readAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "epoch milliseconds"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last read failed, where it failed after the last reading."
+          },
+          "failedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "epoch milliseconds"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "secret",
+          "enabled",
+          "addedAt",
+          "meters",
+          "readAt",
+          "failure",
+          "failedAt"
+        ],
+        "description": "One of a person's own usage sources with its last reading (docs/usage-sources.md)."
+      },
+      "UsageSourceMeter": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "used": {
+            "type": "number",
+            "format": "double",
+            "description": "How much was used."
+          },
+          "limit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The limit, where the source states one."
+          },
+          "remaining": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "What is left: as the source states it, else the limit less what was used, none where there is no limit."
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the figures count, as the source names it."
+          },
+          "resetsAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "epoch seconds"
+          }
+        },
+        "required": [
+          "name",
+          "used",
+          "limit",
+          "remaining",
+          "unit",
+          "resetsAt"
+        ],
+        "description": "One meter a usage source answered (docs/usage-sources.md, 「The form」)."
+      },
+      "UsageSourceAsk": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "An http or https address answering the form."
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One plain secret name in the person's space whose key goes as a bearer token, or none."
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ],
+        "description": "A usage source of the signed-in person's added."
+      },
+      "UsageSourceChange": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The secret's name; an empty name takes the key away."
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "description": "A change of one of the person's usage sources: any of its name, address, key and switch."
+      },
       "PersonalModels": {
         "type": "object",
         "properties": {
@@ -20631,12 +21010,19 @@
             "type": "integer",
             "format": "int64",
             "description": "How many of their local AIs were turned off."
+          },
+          "usageSources": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of their usage sources were turned off.",
+            "default": 0
           }
         },
         "required": [
           "accounts",
           "keys",
-          "localAis"
+          "localAis",
+          "usageSources"
         ],
         "description": "What a person's off-boarding turned off."
       },
@@ -29281,6 +29667,16 @@
           }
         }
       },
+      "PrivateAddress": {
+        "description": "private-address",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "ProviderNameTaken": {
         "description": "provider-name-taken",
         "content": {
@@ -29471,6 +29867,16 @@
           }
         }
       },
+      "TooManySources": {
+        "description": "too-many-sources",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "TurnWorking": {
         "description": "turn-working",
         "content": {
@@ -29583,6 +29989,16 @@
       },
       "UnknownRole": {
         "description": "unknown-role",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnknownSource": {
+        "description": "unknown-source",
         "content": {
           "application/json": {
             "schema": {

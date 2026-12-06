@@ -77,6 +77,9 @@ seeds. The other crates and the server reach the store only through it.
     `base_prompt`, the name of a kept base prompt or none, which a kept prompt cannot be removed
     from under (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」,
     `docs/base-prompts.md`, `docs/supply.md`);
+  - a person's own usage sources (`docs/usage-sources.md`): `usage_sources`, one row a source — the person, its
+    name, address, the secret's name or none, on/off, when it was added, the last reading's meters as JSON and when
+    it was read, and the last failure and when it was met;
   - what people bring and what they spend (`docs/supply.md`): `personal_supply`, one row a person's or an
     organisation unit's own key for a gateway road — the person or the unit, one of them, the road, the secret's name, its place, on/off, when it was added and when
     it was found refused; `gateway_call_keys`, one row an account's call key — the account, the key's SHA-256

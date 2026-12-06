@@ -1902,6 +1902,62 @@ pub const OPERATIONS: &[Operation] = &[
   },
   Operation {
     method: "GET",
+    path: "/usage-sources",
+    id: "listUsageSources",
+    tag: "accounts",
+    summary: "The signed-in person's own usage sources with their last readings.",
+    params: &[],
+    body: None,
+    answers: &[(200, Some("UsageSourcePage"), false)],
+    codes: &["forbidden"],
+  },
+  Operation {
+    method: "POST",
+    path: "/usage-sources",
+    id: "createUsageSource",
+    tag: "accounts",
+    summary: "Add a usage source of the signed-in person's.",
+    params: &[],
+    body: Some("UsageSourceAsk"),
+    answers: &[(201, Some("UsageSource"), false)],
+    codes: &["bad-request", "forbidden", "private-address", "too-many-sources"],
+  },
+  Operation {
+    method: "PATCH",
+    path: "/usage-sources/{sourceId}",
+    id: "changeUsageSource",
+    tag: "accounts",
+    summary: "Change one of the person's usage sources: its name, address, key or switch.",
+    params: &[Param {
+      name: "sourceId",
+      place: "path",
+      required: true,
+      kind: "integer",
+      description: "",
+    }],
+    body: Some("UsageSourceChange"),
+    answers: &[(200, Some("UsageSource"), false)],
+    codes: &["bad-request", "forbidden", "private-address", "unknown-source"],
+  },
+  Operation {
+    method: "DELETE",
+    path: "/usage-sources/{sourceId}",
+    id: "deleteUsageSource",
+    tag: "accounts",
+    summary: "Remove one of the person's usage sources.",
+    params: &[Param {
+      name: "sourceId",
+      place: "path",
+      required: true,
+      kind: "integer",
+      description: "",
+    }],
+    body: None,
+    answers: &[(204, None, false)],
+    codes: &["forbidden", "unknown-source"],
+  },
+  Operation {
+    method: "GET",
     path: "/personal-models",
     id: "listPersonalModels",
     tag: "accounts",
@@ -5535,6 +5591,8 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "OwnInstructionsAsk" => g.subschema_for::<OwnInstructionsAsk>(),
     "PersonalSupplyKey" => g.subschema_for::<PersonalSupplyKey>(),
     "OffBoarded" => g.subschema_for::<OffBoarded>(),
+    "UsageSourcePage" => g.subschema_for::<UsageSourcePage>(),
+    "UsageSource" => g.subschema_for::<UsageSource>(),
     "RemovalCounts" => g.subschema_for::<RemovalCounts>(),
     "RemovalDone" => g.subschema_for::<RemovalDone>(),
     "WorkerPage" => g.subschema_for::<WorkerPage>(),
@@ -5618,6 +5676,8 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "FallbackChange" => g.subschema_for::<FallbackChange>(),
     "PersonalSupplyAsk" => g.subschema_for::<PersonalSupplyAsk>(),
     "PersonalSupplyChange" => g.subschema_for::<PersonalSupplyChange>(),
+    "UsageSourceAsk" => g.subschema_for::<UsageSourceAsk>(),
+    "UsageSourceChange" => g.subschema_for::<UsageSourceChange>(),
     "RoadBlockAsk" => g.subschema_for::<RoadBlockAsk>(),
     "LaunchHeldAsk" => g.subschema_for::<LaunchHeldAsk>(),
     "AccountUsage" => g.subschema_for::<AccountUsage>(),
@@ -5724,8 +5784,8 @@ fn status_of(code: &str) -> u16 {
     "unauthorized" => 401,
     "forbidden" => 403,
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"
-    | "unknown-account" | "unknown-supply" | "unknown-member" | "not-supplied" | "unknown-model"
-    | "no-recommendation" | "no-output" => 404,
+    | "unknown-account" | "unknown-supply" | "unknown-source" | "unknown-member" | "not-supplied"
+    | "unknown-model" | "no-recommendation" | "no-output" => 404,
     "not-the-sender"
     | "personal-apps-withheld"
     | "permission-withheld"
@@ -5760,6 +5820,7 @@ fn status_of(code: &str) -> u16 {
     | "awaiting-approval"
     | "locked"
     | "too-many-agents"
+    | "too-many-sources"
     | "agent-added-meanwhile"
     | "road-not-supplied"
     | "supplied-agent"

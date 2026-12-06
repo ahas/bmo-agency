@@ -880,6 +880,26 @@ impl AgencyClient {
     Self::nothing(self.request(Method::DELETE, &["personal-supply", &supply_id.to_string()])).await
   }
 
+  /// `GET /usage-sources`: The signed-in person's own usage sources with their last readings.
+  pub async fn list_usage_sources(&self) -> Answer<UsageSourcePage> {
+    Self::answered(self.request(Method::GET, &["usage-sources"])).await
+  }
+
+  /// `POST /usage-sources`: Add a usage source of the signed-in person's.
+  pub async fn create_usage_source(&self, body: &UsageSourceAsk) -> Answer<UsageSource> {
+    Self::answered(self.request(Method::POST, &["usage-sources"]).json(body)).await
+  }
+
+  /// `PATCH /usage-sources/{sourceId}`: Change one of the person's usage sources.
+  pub async fn change_usage_source(&self, source_id: i64, body: &UsageSourceChange) -> Answer<UsageSource> {
+    Self::answered(self.request(Method::PATCH, &["usage-sources", &source_id.to_string()]).json(body)).await
+  }
+
+  /// `DELETE /usage-sources/{sourceId}`: Remove one of the person's usage sources.
+  pub async fn delete_usage_source(&self, source_id: i64) -> Answer<()> {
+    Self::nothing(self.request(Method::DELETE, &["usage-sources", &source_id.to_string()])).await
+  }
+
   /// `GET /personal-models`: The signed-in person's own local AIs.
   pub async fn list_personal_models(&self) -> Answer<PersonalModels> {
     Self::answered(self.request(Method::GET, &["personal-models"])).await

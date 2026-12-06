@@ -326,16 +326,17 @@ impl Route for PersonalSupplyRemove {
 
 crate::moved!(PersonalSupplyRemove);
 
-/// What off-boarding turned off: the person's Claude accounts and their keys that were on.
+/// What off-boarding turned off: the person's Claude accounts, keys, local AIs and usage sources that were on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OffBoarded {
   pub accounts: u64,
   pub keys: u64,
   pub local_ais: u64,
+  pub usage_sources: u64,
 }
 
-/// A person's supply switched off (docs/supply.md, 「What a person brings」): each of their Claude accounts, keys
-/// and local AIs turned off and their gateway call key revoked; their secrets stay sealed where the console keeps them.
+/// A person's supply switched off (docs/supply.md, 「What a person brings」): each of their Claude accounts, keys,
+/// local AIs and usage sources turned off and their gateway call key revoked; their secrets stay sealed where the console keeps them.
 pub async fn off_board(
   db: &DatabaseConnection,
   data_root: &std::path::Path,
@@ -355,6 +356,12 @@ pub async fn off_board(
   )
   .await?;
   let local_ais = super::personal_models::off_board(&written, user).await?;
+  let usage_sources = run(
+    &written,
+    r#"UPDATE "usage_sources" SET "enabled" = false WHERE "owner_account" = $1 AND "enabled""#,
+    vec![user.into()],
+  )
+  .await?;
 
   written.commit().await?;
   crate::call_keys::revoke(db, data_root, user).await?;
@@ -363,6 +370,7 @@ pub async fn off_board(
     accounts,
     keys,
     local_ais,
+    usage_sources,
   })
 }
 
@@ -387,7 +395,12 @@ impl Route for OffBoarding {
 
     Ok(answer(
       StatusCode::OK,
-      json!({ "accounts": done.accounts, "keys": done.keys, "localAis": done.local_ais }),
+      json!({
+        "accounts": done.accounts,
+        "keys": done.keys,
+        "localAis": done.local_ais,
+        "usageSources": done.usage_sources,
+      }),
     ))
   }
 }

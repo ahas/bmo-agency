@@ -126,6 +126,7 @@ mod control {
   mod support_growth;
   mod turn_restart;
   mod unit_resources;
+  mod usage_sources;
   mod worker_runtime;
   mod workspaces;
 }
