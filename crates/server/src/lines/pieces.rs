@@ -161,7 +161,7 @@ pub fn generation_run(values: &IndexMap<String, Value>) -> (Option<i64>, IndexMa
 
 /// The login the walk offers an agent now on Claude Code's own road, none where it carries no login of the
 /// deployment's, and the refusal where every login it carries is closed.
-pub(crate) async fn walked_login(ground: &Ground, agent: &str) -> Result<Option<Account>, Refusal> {
+pub async fn walked_login(ground: &Ground, agent: &str) -> Result<Option<Account>, Refusal> {
   walked_login_for(ground, agent, false).await
 }
 
@@ -174,29 +174,35 @@ pub(crate) async fn walked_login_for(
   agent: &str,
   on_node: bool,
 ) -> Result<Option<Account>, Refusal> {
-  // The logins the agent's supply takes: a person's own or the lendable ones, the platform's otherwise
-  // (docs/supply.md, 「Choosing a source as a run starts」).
   let run_agent =
     crate::apart_places::session_agent(&ground.roots.data, agent).unwrap_or_else(|| agent.to_owned());
-  // A row whose roads name their accounts goes out on the first of those accounts that answers, in its list's
-  // order (docs/provider-order.md, 「A row's roads, in their order」).
-  let named = named_accounts(ground, &run_agent).await;
-
-  if !named.is_empty() {
-    let login = claude_accounts::walk_named(claude_accounts::Judging::of(ground), &named, None)
-      .await
-      .map_err(|refused| fault(refused.error))?
-      .into_iter()
-      .find(|login| !on_node || login.runs_on_nodes());
-
-    return match login {
-      Some(login) => Ok(Some(login)),
-      None => Err(fault(format!("{agent}: no Claude login its roads name answers now"))),
-    };
-  }
-
+  // The logins the agent's supply takes: a person's own or the lendable ones, the platform's otherwise
+  // (docs/supply.md, 「Choosing a source as a run starts」).
   let carrying =
     crate::supply::carrying(crate::supply::chosen_for(&ground.roots.data, &run_agent).as_ref());
+  let roads = road_accounts(ground, &run_agent).await;
+
+  // A row whose roads name their accounts goes out on the first login its roads offer that answers, in its list's
+  // order: a road naming an account offers that account, and one naming none, in its own place in the list, the
+  // logins its supply carries (docs/provider-order.md, 「A row's roads, in their order」).
+  if roads.iter().any(Option::is_some) {
+    let judging = claude_accounts::Judging::of(ground);
+
+    for road in &roads {
+      let offered = match road {
+        Some(account) => claude_accounts::walk_named(judging, std::slice::from_ref(account), None).await,
+        None => claude_accounts::walk_for_user(judging, carrying, None).await,
+      }
+      .map_err(|refused| fault(refused.error))?;
+
+      if let Some(login) = offered.into_iter().find(|login| !on_node || login.runs_on_nodes()) {
+        return Ok(Some(login));
+      }
+    }
+
+    return Err(fault(format!("{agent}: no Claude login its roads name answers now")));
+  }
+
   let login = claude_accounts::walk_for_user(claude_accounts::Judging::of(ground), carrying, None)
     .await
     .map_err(|refused| fault(refused.error))?
@@ -215,9 +221,9 @@ pub(crate) async fn walked_login_for(
   Ok(login)
 }
 
-// The accounts a supervisor's or an agent's roads on Claude Code name, in its list's order; none where its roads
-// name none.
-async fn named_accounts(ground: &Ground, agent: &str) -> Vec<String> {
+// The accounts a supervisor's or an agent's roads on Claude Code name, in its list's order, a road naming none
+// standing as none in its place; each once.
+async fn road_accounts(ground: &Ground, agent: &str) -> Vec<Option<String>> {
   let roads = match crate::supervisors::named(&ground.db, agent).await {
     Ok(Some(supervisor)) => supervisor.roads(),
     _ => match crate::role_agents::named(&ground.db, agent).await {
@@ -229,7 +235,7 @@ async fn named_accounts(ground: &Ground, agent: &str) -> Vec<String> {
   roads
     .into_iter()
     .filter(|road| road.provider == "claude-code")
-    .filter_map(|road| road.account)
+    .map(|road| road.account)
     .fold(Vec::new(), |mut named, account| {
       if !named.contains(&account) {
         named.push(account);

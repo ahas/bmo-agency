@@ -14,6 +14,7 @@
 //! signing in.
 
 use crate::integration::common;
+use crate::support::rows::supervisor;
 
 use agency_server::control::claude_accounts::{
   Account, CREDENTIAL_FILE, Judging, open_accounts, rest_until, walk_for, walk_for_user,
@@ -27,6 +28,7 @@ use agency_server::job_run::claude::renewal::{Renewing, lock_path};
 use agency_server::job_run::claude::turn::{JobMoves, JobWaits};
 use agency_server::job_run::claude::walk::{Attempt, PassedOver, Walking, on_accounts};
 use agency_server::keepalive::logins::{node_token_refused, retire_closed};
+use agency_server::lines::pieces::walked_login;
 use agency_server::now_ms;
 use agency_server::places::{Ground, locks};
 use agency_server::rest::{self, DeploymentResting, RestKind, clear_passed_rests, watch_silence};
@@ -232,6 +234,54 @@ async fn a_login_whose_window_is_read_full_is_never_offered_whatever_became_of_i
   bench.read("main", 1.0, now() - 60, now()).await;
 
   assert_eq!(bench.walk().await, ["main", "default"]);
+}
+
+// A row's roads offer their logins in their list's order, a road naming no account offering the logins its supply
+// carries in its own place among them, so the road put first is the one a run takes, whether it names an account
+// or not (docs/provider-order.md, 「A row's roads, in their order」).
+#[tokio::test]
+async fn a_road_naming_no_account_offers_its_supply_s_logins_in_its_own_place_in_the_list() {
+  let bench = Bench::new().await;
+  let db = bench.scratch.db();
+  let road =
+    |account: Option<&str>| json!({ "provider": "claude-code", "account": account, "model": FABLE });
+  let walked = |agent: &'static str| {
+    let ground = &bench.ground;
+
+    async move { walked_login(ground, agent).await.unwrap().map(|login| login.id) }
+  };
+
+  // Its first road names none: the supply's first login, before the one its second road names.
+  supervisor(
+    db,
+    "agent-a",
+    &[
+      ("model", FABLE.into()),
+      ("fallbacks", json!([road(Some("default"))]).to_string().into()),
+    ],
+  )
+  .await;
+
+  assert_eq!(walked("agent-a").await.as_deref(), Some("main"));
+
+  // Its first road names a login: that login, before the supply's.
+  supervisor(
+    db,
+    "agent-b",
+    &[
+      ("account", "default".into()),
+      ("model", FABLE.into()),
+      ("fallbacks", json!([road(None)]).to_string().into()),
+    ],
+  )
+  .await;
+
+  assert_eq!(walked("agent-b").await.as_deref(), Some("default"));
+
+  // The login it names closed, the road naming none after it offers the supply's.
+  bench.read("default", 1.0, now() + 4 * 24 * HOUR, now()).await;
+
+  assert_eq!(walked("agent-b").await.as_deref(), Some("main"));
 }
 
 // A full window that names its reset closes its login until that reset however old its reading is, since

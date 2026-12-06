@@ -45,6 +45,7 @@ mod stop_guard;
 mod supervisor_homes;
 mod supervisor_limits;
 mod supervisor_prompt_change;
+mod supervisor_windows;
 mod supervisor_turn {
   mod going;
   mod guard;
