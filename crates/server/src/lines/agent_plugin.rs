@@ -3,8 +3,9 @@
 //! plugin and the skills named alone, each copied from the first of the release's plugins that carries it.
 //! It is written whole whenever what it should hold differs from what it holds, so a release that moved a
 //! skill's text and a list that changed both reach the next run. The skills of a person's attached to the run's
-//! holder join it (docs/person-nodes.md, 「Attaching skills and MCP servers」), and a supervisor holding any is handed
-//! a plugin of its own holding them alone.
+//! holder join it (docs/person-nodes.md, 「Attaching skills and MCP servers」). A supervisor is handed a plugin of
+//! its own holding agency's own skills, those the release carries in its `skills/`, and the skills attached to it
+//! (docs/supervisors.md, 「What a supervisor is handed」).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,22 @@ fn plugins(trees: &Trees) -> Vec<PathBuf> {
     .filter_map(Result::ok)
     .map(|entry| entry.path().join("plugin"))
     .filter(|plugin| plugin.join("skills").is_dir())
+    .collect();
+
+  held.sort();
+  held
+}
+
+/// Agency's own skills the release carries beside its code, each folder of its `skills/` holding a `SKILL.md`, by
+/// name: those a line whose carries name `own` hands its program.
+pub fn own(trees: &Trees) -> Vec<(String, PathBuf)> {
+  let Ok(read) = std::fs::read_dir(trees.code.join("skills")) else {
+    return vec![];
+  };
+  let mut held: Vec<(String, PathBuf)> = read
+    .filter_map(Result::ok)
+    .map(|entry| (entry.file_name().to_string_lossy().into_owned(), entry.path()))
+    .filter(|(_, folder)| folder.join("SKILL.md").is_file())
     .collect();
 
   held.sort();
@@ -89,8 +106,7 @@ pub enum Whose<'a> {
 }
 
 /// The manifest a supervisor's own plugin carries, which no plugin of the release gives it.
-const SUPERVISOR_MANIFEST: &str =
-  r#"{"name":"attached-skills","description":"The skills attached to this supervisor."}"#;
+const SUPERVISOR_MANIFEST: &str = r#"{"name":"supervisor-skills","description":"Agency's own skills for a supervisor and the skills attached to it."}"#;
 
 /// The names of the skills a plugin folder holds.
 pub fn held_in(plugin: &Path) -> Vec<String> {
@@ -129,7 +145,8 @@ impl Whose<'_> {
 /// The plugin folder of a list of skills, holding `skills` alone under the manifest of `base`, the role's
 /// plugin: each skill from `base` where it carries it, else from the first other plugin of the release that
 /// does. A skill no plugin of the release carries is left out, and said. Each of `attached`, a skill's name and
-/// its folder at home, joins them under its name, one whose name the list holds already left out and said. The
+/// its folder, joins them under its name in order, one whose name the list holds already left out and said: a
+/// supervisor's own skills come first there, so one attached under the same name never stands in for them. The
 /// folder stands under the agents root at the same path run after run, so the command a run goes out on names it
 /// the same way every time.
 pub fn placed(

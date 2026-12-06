@@ -137,8 +137,8 @@ pub struct ChatRun {
   /// every built-in tool but those it is denied.
   pub tools_kept: Option<String>,
   pub mcp_config: PathBuf,
-  /// The supervisor's own plugin of the skills attached to it, where it holds any (docs/person-nodes.md, 「Attaching
-  /// skills and MCP servers」).
+  /// The supervisor's own plugin: agency's own skills and those attached to it (docs/supervisors.md, 「What a
+  /// supervisor is handed」); none for a run that is handed no skill.
   pub plugin_dir: Option<PathBuf>,
   /// The digest of what the deployment's own server shows, where the tool host says it.
   pub mcp_tools: Option<String>,
@@ -1074,7 +1074,7 @@ pub struct Words<'a> {
   /// harness, a gate's is its instructions.
   pub system: &'a Path,
   pub mcp: &'a Path,
-  /// The plugin of the skills attached to the program's holder, where it holds any.
+  /// The plugin of the skills the program's holder is handed, where it is handed any.
   pub plugin: Option<&'a Path>,
   pub hands: Hands<'a>,
   pub host_commands: bool,

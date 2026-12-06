@@ -243,7 +243,7 @@ fn the_chat_line_denies_every_subagent_type_it_does_not_carry() {
 
   assert!(carries.setting_sources.is_empty() && carries.slash_commands);
   assert_eq!(carries.subagents, ["Explore", "general-purpose"]);
-  assert_eq!(carries.skills, [SkillSource::Attached]);
+  assert_eq!(carries.skills, [SkillSource::Own, SkillSource::Attached]);
   assert_eq!(carries.mcp, [McpSource::Line, McpSource::Attached]);
   subagents_denied(&denied, carries);
 

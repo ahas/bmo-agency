@@ -201,9 +201,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   the cron and wake-up tools) and leaves it its subagents (`Agent`, `Task`), for reading and searching
   inside its turn and for work in its own background that ends within the session (「A supervisor's long
   work」 below). A limited supervisor's program is started with none
-  of them, nor with `Workflow`, `SendMessage`, `Skill` or any built-in tool the table does not name.
-- **A limited supervisor's program keeps one tool no capability gives:** `ToolSearch`, which loads the
-  definitions of the MCP tools it holds and reaches nothing else (the chat line's `limited_keeps`).
+  of them, nor with `Workflow`, `SendMessage` or any built-in tool the table does not name.
+- **A limited supervisor's program keeps two tools no capability gives** (the chat line's `limited_keeps`):
+  `ToolSearch`, which loads the definitions of the MCP tools it holds, and `Skill`, which opens the skills its own
+  plugin hands it (「The skills it is handed」 below); neither reaches anything else.
 - **How the program is narrowed:** a limited supervisor's program is started with the program's own list of the
   built-in tools it may have, those it keeps and no other, beside the chat line's denied list with every tool
   under a capability the limit leaves out added to it (`docs/launch-lines.md`, 「What a line's program is allowed,
@@ -762,17 +763,37 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - **The persona** closes it: the persona its settings hold, else its own prompt folder's `persona.md`;
     none where the delegation chain chose none for the person it serves, so it keeps only its name and its
     picture.
-- **Beyond its prompt it is handed three things, and no more:** the memories its brain recalls for the turn, each
-  tool's manual with its first call of that tool in the session, and the next step each notice carries. A skill
-  folder a repository ships beside its own code is none of these: only the skills repository's bundles are placed as
-  a plugin directory, and only for the roles that run a job (`docs/launch-lines.md`, the skills handed over as a
-  plugin directory), so a rule meant for every supervisor travels by a notice's next step and by agency's standing
-  line in every agent's brain (`deploy/brain-holder.toml`), never by a file of its own.
+- **Beyond its prompt it is handed four things, and no more:** the memories its brain recalls for the turn, each
+  tool's manual with its first call of that tool in the session, the next step each notice carries, and its skills
+  (「The skills it is handed」 below).
 - **Its turn** is the round the receiver composes, the same for either shape: its new words, the room's block
   and the draft process's first question, as the session it goes on in keeps the conversation (「A session in
   each room」 above). The round then runs that process to its end — its questions, its review and a revision a
   rejection asks for — as a turn of the window shape does; the shape changes the system prompt and the session
   scope, never the rounds (`drafting.md`).
+
+### The skills it is handed
+
+- **Every supervisor is handed agency's own skills:** each folder of the release's `skills/` holding a `SKILL.md`,
+  today `skills/bmo-agency`, how a supervisor files, launches, reviews, stops and closes queue work and what it does
+  on a notice that a job's background work has stalled or is failing. They are agency's, written beside its code
+  and changed with it; a skill of the skills repository's bundles reaches the roles that run a job, never a
+  supervisor.
+- **The way they travel:** the chat line's carries name the sources `own` and `attached` (`docs/launch-lines.md`,
+  「What a line carries」). Each launch of a supervisor's program places one plugin of its own under the agents
+  root, `supervisor-skills/<supervisor>/plugin`, holding agency's own skills copied from the release, then the
+  skills attached to it (`docs/person-nodes.md`, 「Attaching skills and MCP servers」), one attached under the name
+  of an own skill left out and said in the log. The folder is written again whenever the release's text of a skill
+  or the attached list changed, and the program is started with it as `--plugin-dir`, so it lists each skill by
+  its description and opens one with its `Skill` tool. The path stays the same whatever the folder holds, so a
+  program already standing reads a changed skill as it next starts on its session. A limited supervisor keeps that tool among the few no
+  capability gives (「What each capability stands for」 above).
+- **On a road whose program is not Claude Code** — Codex, or OpenRouter and DeepSeek through dsh — no plugin is
+  handed, and the skills reach that turn by no file; the notice's next step and agency's standing line in every
+  agent's brain (`deploy/brain-holder.toml`) still carry its gist.
+- **Where a skill is put:** a skill meant for every supervisor is a folder of `skills/` in this repository, its
+  `SKILL.md` opening on the `name` and `description` the program reads; it reaches every supervisor from the first
+  launch after the release that carries it.
 
 ## What a turn shows
 

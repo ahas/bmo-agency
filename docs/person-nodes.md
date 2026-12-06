@@ -772,9 +772,11 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
   beside them each skill attached to its seat, the agent it is let in on (`docs/role-agents.md`, 「What a run reads
   off its agent」), copied from the account's skills under its own name into the seat's own plugin; a name the
   role's skills hold already is left out and said in the log.
-- **A supervisor's attached skills:** a plugin of its own under the agents root, `supervisor-skills/<supervisor>/plugin`, holding a minimal `.claude-plugin/plugin.json` and its attached skills, passed to its program with
-  `--plugin-dir` where it holds any. A change to its attachments changes its command, so its resident program starts
-  again on its session at its next turn.
+- **A supervisor's attached skills:** they join agency's own skills in its own plugin under the agents root,
+  `supervisor-skills/<supervisor>/plugin`, holding a minimal `.claude-plugin/plugin.json` and the skills, passed to
+  its program with `--plugin-dir` (`docs/supervisors.md`, 「The skills it is handed」); one attached under the name
+  of an own skill is left out and said in the log. The folder stands at the same path whatever it holds, so a
+  change to its attachments is read as its program next starts.
 - **A line whose carries' `skills` lacks `attached` never carries one,** and a launch asked to place attached skills
   on such a line is refused.
 - **An MCP server reaches a record's holder alone:** every record's withheld-apps file (`docs/tools.md`, 「The apps a
@@ -795,8 +797,8 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
 - **Attached skills are placed whole or not at all:** where a holder's attachments cannot be read from the store, or
   the folder of a skill attached to it does not read whole — its `SKILL.md` and every file and folder under it —
   none of its attached skills is placed, and the log says why once a launch: a role run carries the plugin it carries
-  with nothing attached, its role's or its agent's own list, and a supervisor's program is handed no plugin of
-  attached skills.
+  with nothing attached, its role's or its agent's own list, and a supervisor's program a plugin of agency's own
+  skills alone.
 
 ## Who reaches a node
 

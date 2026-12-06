@@ -223,15 +223,22 @@ pub fn place_on(
   Ok(skills)
 }
 
-/// A supervisor's own plugin of its attached skills, under the agents root, where it holds any; none otherwise.
+/// A supervisor's own plugin, under the agents root: agency's own skills the release carries, where its line takes
+/// them, then the skills attached to it (docs/supervisors.md, 「What a supervisor is handed」); none where it would
+/// hold no skill.
 pub async fn supervisor_plugin(ground: &Ground, supervisor: &str) -> Result<Option<PathBuf>, Refusal> {
-  let skills = attached_skills(ground, SUPERVISOR_LINE, &Holder::supervisor(supervisor)).await?;
+  let trees = crate::lines::Trees::of(ground);
+  let mut skills = if RUN_LINES.carries(SUPERVISOR_LINE).takes_own_skills() {
+    crate::lines::agent_plugin::own(&trees)
+  } else {
+    vec![]
+  };
+
+  skills.extend(attached_skills(ground, SUPERVISOR_LINE, &Holder::supervisor(supervisor)).await?);
 
   if skills.is_empty() {
     return Ok(None);
   }
-
-  let trees = crate::lines::Trees::of(ground);
 
   crate::lines::agent_plugin::placed(
     &trees,

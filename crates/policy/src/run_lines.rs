@@ -88,6 +88,9 @@ pub struct Carries {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum SkillSource {
+  /// The skills the release carries beside its code, each folder of its `skills/`: agency's own, for the agents
+  /// that drive it.
+  Own,
   /// The plugin bundle of its run's role.
   Role,
   /// The person's skills attached to the run's holder.
@@ -113,6 +116,11 @@ impl Carries {
   /// Whether its system prompt holds the piece named.
   pub fn holds(&self, piece: &str) -> bool {
     self.prompt.iter().any(|held| held == piece)
+  }
+
+  /// Whether its program carries the line's own skills the release carries.
+  pub fn takes_own_skills(&self) -> bool {
+    self.skills.contains(&SkillSource::Own)
   }
 
   /// Whether its program carries the skills attached to the run's holder.

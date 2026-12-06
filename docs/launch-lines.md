@@ -605,9 +605,10 @@
     `instructions`, what a session's caller hands in; `purpose`, a translation's instructions.
   - **`setting_sources`:** the setting sources its program reads; a line naming none reads no CLAUDE.md, no
     memory, no setting and no hook of the machine's or a checkout's.
-  - **`skills`:** the sources of the skills its program carries, a list: `role`, the plugin bundle of its run's role;
-    `attached`, the skills attached to the run's holder (`docs/person-nodes.md`, 「Attaching skills and MCP
-    servers」). An empty list carries none, and a launch asked to place attached skills on a line naming no
+  - **`skills`:** the sources of the skills its program carries, a list: `own`, agency's own skills, each folder of
+    the release's `skills/` (`docs/supervisors.md`, 「The skills it is handed」); `role`, the plugin bundle of its
+    run's role; `attached`, the skills attached to the run's holder (`docs/person-nodes.md`, 「Attaching skills and
+    MCP servers」). An empty list carries none, and a launch asked to place attached skills on a line naming no
     `attached` is refused.
   - **`mcp`:** the sources of the MCP servers its program reaches, a list: `line`, the line's own MCP configuration;
     `attached`, the person's MCP servers attached to the run's holder, reached through the tool host as personal
@@ -626,7 +627,7 @@
 
   | Line | Prompt | Setting sources | Skills | MCP | Own commands | Subagent types |
   |---|---|---|---|---|---|---|
-  | chat | harness, persona, platform-rules, organisation, role, personal | none | attached | line, attached | yes | `Explore`, `general-purpose` |
+  | chat | harness, persona, platform-rules, organisation, role, personal | none | own, attached | line, attached | yes | `Explore`, `general-purpose` |
   | gate | instructions | none | none | none | yes | none |
   | worker | opening, organisation, role, personal, rules | project, local | role, attached | line, attached | yes | `Explore`, `general-purpose` |
   | search, browse | harness, instructions | none | none | line | yes | none |

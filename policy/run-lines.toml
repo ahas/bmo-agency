@@ -37,8 +37,10 @@
 #     organisation, role, personal and persona, the layers docs/prompt-layers.md names, a role's provider
 #     prompt standing in its role layer; rules, the line's rules file; instructions, what the session's caller hands in; purpose, a translation's instructions.
 #   setting_sources: the setting sources its program reads; none reads no CLAUDE.md, memory, setting or hook.
-#   skills: the sources of its skills, a list: role, the plugin bundle of its run's role; attached, the person's
-#     skills attached to the run's holder (docs/person-nodes.md, 「Attaching skills and MCP servers」).
+#   skills: the sources of its skills, a list: own, the skills the release carries beside its code, each folder of
+#     its skills/ (docs/launch-lines.md, 「What a line carries」); role, the plugin bundle of its run's role;
+#     attached, the person's skills attached to the run's holder (docs/person-nodes.md, 「Attaching skills and MCP
+#     servers」).
 #   mcp: the sources of its MCP servers, a list: line, the line's own MCP configuration; attached, the person's MCP
 #     servers attached to the run's holder, every other one withheld from the run's record.
 #   slash_commands: whether its program keeps its own commands.
@@ -49,7 +51,7 @@ needs = []
 keeps_session = true
 carries.prompt = ["harness", "persona", "platform-rules", "organisation", "role", "personal"]
 carries.setting_sources = []
-carries.skills = ["attached"]
+carries.skills = ["own", "attached"]
 carries.mcp = ["line", "attached"]
 carries.slash_commands = true
 carries.subagents = ["Explore", "general-purpose"]
@@ -93,7 +95,8 @@ variables = ["BMO_GATE_URL", "BMO_GATE_TOKEN_FILE"]
 # it names and those of `limited_keeps`, and no other. A supervisor with no limit holds them all.
 #
 # limited_keeps: the program's own tools no capability gives that a limited supervisor's program keeps: the
-#   tool search, which loads the definitions of the MCP tools it holds and reaches nothing else.
+#   tool search, which loads the definitions of the MCP tools it holds, and the skill tool, which opens the skills
+#   its plugin hands it (its own and those attached to it); neither reaches anything else.
 # hosted: what the tool host carries of the capability's work: the tool host's namespaces a supervisor's
 #   configuration and record name beside the line's, the capabilities its record holds for them, and the entries
 #   shown by name. Where its program stands on a node — a person's PC or an account's isolation node — which holds
@@ -103,7 +106,7 @@ variables = ["BMO_GATE_URL", "BMO_GATE_TOKEN_FILE"]
 # hosted.at_home: whether the same namespaces and capabilities are handed beside the servers where those run at
 #   home, because the tool host carries entries there the servers do not. Nothing under them is shown by name at
 #   home, where the servers show their own, and a tool limit closes the capability the same way on both sides.
-limited_keeps = ["ToolSearch"]
+limited_keeps = ["ToolSearch", "Skill"]
 
 [[chat.held]]
 capability = "jobs.file"

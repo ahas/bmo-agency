@@ -1341,7 +1341,7 @@ async fn a_limit_leaving_out(capability: &str) {
     let denied = listed(args, "--disallowedTools");
     let config = configured(args);
 
-    assert!(kept.contains(&"ToolSearch"), "{road}: {args:?}");
+    assert!(kept.contains(&"ToolSearch") && kept.contains(&"Skill"), "{road}: {args:?}");
 
     for entry in held {
       let stays = entry.capability != capability;
@@ -1393,8 +1393,36 @@ async fn a_limit_without_documents_file_starts_the_program_with_no_artifact_serv
   a_limit_leaving_out("documents.file").await;
 }
 
-// A supervisor limited to `room.chat` is started on every road with the tool search alone of the program's
-// own tools, so no subagent tool, every file, shell and web tool denied, no server the chat line holds
+// Every supervisor's program on a Claude Code road is handed agency's own skills as its plugin, with nothing
+// attached to it: the release's `skills/bmo-agency`, the rules a supervisor follows on a job's stalled or failing
+// background work among them, copied whole (docs/supervisors.md, 「The skills it is handed」).
+#[tokio::test]
+async fn a_supervisor_is_handed_agency_s_own_skills_as_its_plugin() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  chat_agent(&scratch, "agent").await;
+
+  let launched = launched_supervisor(&scratch, home.path()).await;
+  let released = std::fs::read_to_string(tree().join("skills/bmo-agency/SKILL.md")).unwrap();
+
+  assert!(released.contains("`job-stalled`") && released.contains("`job-run-failing`"));
+
+  for (road, args) in launched.words.iter().filter(|(road, _)| *road != "pieces on deepseek") {
+    let plugin = Path::new(after(args, "--plugin-dir").unwrap_or_else(|| panic!("{road}: {args:?}")));
+
+    assert!(plugin.ends_with("supervisor-skills/chat-agent/plugin"), "{road}: {}", plugin.display());
+    assert_eq!(
+      std::fs::read_to_string(plugin.join("skills/bmo-agency/SKILL.md")).unwrap(),
+      released,
+      "{road}"
+    );
+    assert!(plugin.join(".claude-plugin/plugin.json").is_file(), "{road}");
+  }
+}
+
+// A supervisor limited to `room.chat` is started on every road with the tool search and the skill tool alone of the
+// program's own tools, so no subagent tool, every file, shell and web tool denied, no server the chat line holds
 // outside the tool host, and its turn refused on a program that is a harness of its own
 // (docs/supervisors.md, 「What each capability stands for」).
 #[tokio::test]
@@ -1412,7 +1440,7 @@ async fn a_supervisor_limited_to_room_chat_is_started_with_no_file_shell_or_web_
     let config = configured(args);
 
     assert_eq!(after(args, "--permission-mode"), Some("bypassPermissions"), "{road}: {args:?}");
-    assert_eq!(after(args, "--tools"), Some("ToolSearch"), "{road}: {args:?}");
+    assert_eq!(after(args, "--tools"), Some("ToolSearch,Skill"), "{road}: {args:?}");
 
     for tool in [
       "Read",

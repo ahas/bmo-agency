@@ -273,13 +273,37 @@ async fn an_attached_skill_reaches_its_own_agent_s_plugin_alone() {
     assert!(attached.join("skills").join(skill).is_dir(), "{skill}");
   }
 
-  // A supervisor holding attached skills is handed a plugin of its own; one holding none, none.
+  // A supervisor's plugin of its own holds agency's own skills and those attached to it; one holding none
+  // attached, agency's own alone.
   let plugin = attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap().unwrap();
 
   assert!(plugin.join("skills/tidy/SKILL.md").is_file());
+  assert!(plugin.join("skills/bmo-agency/SKILL.md").is_file());
   assert!(plugin.join(".claude-plugin/plugin.json").is_file());
   assert!(plugin.ends_with("supervisor-skills/forty-bmo/plugin"));
-  assert_eq!(attachments::supervisor_plugin(ground, "nobody-bmo").await.unwrap(), None);
+
+  let bare = attachments::supervisor_plugin(ground, "nobody-bmo").await.unwrap().unwrap();
+
+  assert_eq!(agency_server::lines::agent_plugin::held_in(&bare), ["bmo-agency"]);
+}
+
+// "one attached under the name of an own skill is left out and said in the log": the release's text stands
+// (docs/supervisors.md, 「The skills it is handed」).
+#[tokio::test]
+async fn a_skill_attached_under_an_own_skill_s_name_never_stands_in_for_it() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+
+  stood.skill(ACCOUNT, "bmo-agency");
+  attachments::set(ground, ACCOUNT, ("supervisor", "forty-bmo"), &["bmo-agency".to_owned()], &[])
+    .await
+    .unwrap();
+
+  let plugin = attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap().unwrap();
+  let released =
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/skills/bmo-agency/SKILL.md")).unwrap();
+
+  assert_eq!(std::fs::read_to_string(plugin.join("skills/bmo-agency/SKILL.md")).unwrap(), released);
 }
 
 // "a launch asked to place attached skills on a line that takes none is refused"
@@ -537,7 +561,7 @@ async fn an_unread_record_writes_a_file_the_tool_host_takes_as_every_app_withhel
 }
 
 // "where a holder's attachments or an attached skill's folder do not read whole, none of its attached skills is
-// placed: the run carries the plugin it carries with nothing attached, and a supervisor no plugin of attached skills"
+// placed: the run carries the plugin it carries with nothing attached, and a supervisor agency's own skills alone"
 #[tokio::test]
 async fn attached_skills_that_do_not_read_whole_are_none_placed() {
   let stood = stood().await;
@@ -580,7 +604,7 @@ async fn attached_skills_that_do_not_read_whole_are_none_placed() {
       .is_empty()
   );
   assert_eq!(plugin_of("coder-u40").await, bare, "the role's plugin alone");
-  assert_eq!(attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap(), None);
+  assert_eq!(own_alone(ground).await, ["bmo-agency"], "agency's own skills alone");
 
   // The attachments themselves do not read: none placed, and the launch goes on.
   stood.skill(ACCOUNT, "sort");
@@ -588,7 +612,14 @@ async fn attached_skills_that_do_not_read_whole_are_none_placed() {
     .await
     .unwrap();
   assert_eq!(plugin_of("coder-u40").await, bare);
-  assert_eq!(attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap(), None);
+  assert_eq!(own_alone(ground).await, ["bmo-agency"], "agency's own skills alone");
+}
+
+// The skills of forty-bmo's plugin.
+async fn own_alone(ground: &Ground) -> Vec<String> {
+  let plugin = attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap().unwrap();
+
+  agency_server::lines::agent_plugin::held_in(&plugin)
 }
 
 #[test]
