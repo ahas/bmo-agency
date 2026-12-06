@@ -66,9 +66,11 @@ desktop coding agent whose models and tools are served from elsewhere.
 
 ## Which node is a person's
 
-- **A person's own node is the machine agency's `own` record names for their account:** the hub node of the
-  machine their account was bound to when its invitation was proven, `u<user>` (the account service's
-  `docs/accounts.md`, 「Invitations and a person's machine」). An account has one own node, and may be
+- **A person's own node is the machine agency's `own` record names for their account,** named by the node
+  service's `name` for the hub node their account's machine attaches as. These records are the one record of which
+  nodes an account stands on: the console keeps of a machine only its binding to the account and the hub agent it
+  attaches under, and reads the rest here (the console's `docs/accounts.md`, 「Invitations and a person's
+  machine」). An account has one own node, and may be
   **designated** onto further nodes besides it: an account holds one record a node it stands on, many accounts
   stand on one node and one account on many, each set and taken away on its own by the callers 「An
   organisation's nodes」 names (`docs/api.md`, 「person-nodes」), and each names a node the node service keeps that
