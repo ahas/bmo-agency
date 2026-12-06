@@ -36,3 +36,26 @@ fn a_run_hands_over_its_own_variables_read_as_this_machines() {
   assert!(!carried.contains_key("BMO_DATA_DIR"));
   assert!(!carried.contains_key("HOME"));
 }
+
+#[test]
+fn the_program_s_login_home_goes_over_under_a_name_of_its_own_read_as_this_machines() {
+  let asked: BTreeMap<String, String> = [
+    ("CLAUDE_CONFIG_DIR", "/n/w/data/node-logins/a"),
+    (NODE_CONFIG_DIR, "/h/data/env/someone-else"),
+  ]
+  .into_iter()
+  .map(|(name, value)| (name.to_owned(), value.to_owned()))
+  .collect();
+  let carried = carried_env(&asked, |path| path.replace("/n/w/data", "/h/data"));
+
+  // The home is never one to run with here, and the bridge alone names the node's: a run naming it is not heard.
+  assert!(!carried.contains_key("CLAUDE_CONFIG_DIR"));
+  assert_eq!(carried.get(NODE_CONFIG_DIR).map(String::as_str), Some("/h/data/node-logins/a"));
+
+  let bare: BTreeMap<String, String> =
+    [(NODE_CONFIG_DIR.to_owned(), "/h/data/env/someone-else".to_owned())]
+      .into_iter()
+      .collect();
+
+  assert!(!carried_env(&bare, |path| path.to_owned()).contains_key(NODE_CONFIG_DIR));
+}

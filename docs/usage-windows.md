@@ -32,6 +32,10 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
   login a run was launched on, the login of the program that wrote the status record. A reading whose
   login cannot be named on a provider that holds logins is not written at all. A turn that read no
   windows leaves the slot as it was.
+- **A program on a node names its own login over the home bridge.** Its status line runs here through the
+  bridge, which carries the program's configuration home as `BMO_NODE_CLAUDE_CONFIG_DIR`, read as this
+  machine's, beside the node it names; the reading counts only to a login of that node, so a person's login
+  signed in on their node has its windows as every login has, and a node never writes another's.
 - **A reader on a clock.** Each provider whose windows can be asked outside a turn has a reader, and
   each reader declares its own provider, how often it passes and how long its reading stands. A pass
   never runs beside itself.

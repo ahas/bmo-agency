@@ -704,18 +704,23 @@ pub fn run_header(name: &str, title: &str, at: i64) -> String {
 
 /// The login a program runs under, as its environment names it: the configuration home it reads its
 /// login from, and a fingerprint of a token it was handed instead — a digest cut short, from which no
-/// token can be made back.
+/// token can be made back. A call a program on a node made through its home bridge names the node's login:
+/// the configuration home the bridge carried, read as this machine's, and the node the bridge named, whose
+/// login alone that names (agency's `docs/usage-windows.md`, 「Where readings come from」).
 pub fn program_login(machine_config_dir: &Path, env: &BTreeMap<String, String>) -> ProgramLogin {
+  let named = |name: &str| env.get(name).filter(|value| !value.is_empty()).cloned();
+  let bridged = named(node_link::bridge::NODE_CONFIG_DIR);
+  let node = bridged.as_ref().and_then(|_| named("BMO_NODE"));
+
   ProgramLogin {
-    config_dir: env
-      .get("CLAUDE_CONFIG_DIR")
-      .filter(|dir| !dir.is_empty())
-      .cloned()
+    config_dir: bridged
+      .or_else(|| named("CLAUDE_CONFIG_DIR"))
       .unwrap_or_else(|| machine_config_dir.to_string_lossy().into_owned()),
     token: env
       .get("CLAUDE_CODE_OAUTH_TOKEN")
       .filter(|token| !token.trim().is_empty())
       .map(|token| fingerprint(token)),
+    node,
   }
 }
 
@@ -732,7 +737,8 @@ fn fingerprint(token: &str) -> String {
 /// The registered account a program's login belongs to: a token account by its token alone, a directory
 /// or endpoint account by the configuration home of its own it holds, and where it was handed a token
 /// beside it — a program on a work node — only where that token is the account's token for the nodes,
-/// kept under the data root named, which an endpoint account has none of.
+/// kept under the data root named, which an endpoint account has none of. A login a node's bridge named
+/// belongs to an account of that node alone.
 pub fn account_of_login(
   accounts: &[claude_accounts::Account],
   login: &ProgramLogin,
@@ -751,10 +757,13 @@ pub fn account_of_login(
   let absolute = |path: &Path| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
   let home = absolute(Path::new(&login.config_dir));
 
+  // A home a node's bridge carried is the node's word, so it names that node's login or none: it never reaches a
+  // login of this machine's or of another node.
   accounts
     .iter()
     .find(|account| {
       account.credential.own_home().is_some_and(|own| absolute(own) == home)
+        && login.node.as_ref().is_none_or(|node| account.node.as_ref() == Some(node))
         && login.token.as_ref().is_none_or(|token| {
           account
             .node_token_file(data_root)

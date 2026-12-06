@@ -144,6 +144,7 @@ mod door {
   mod looks;
   mod node_take;
   mod place_run;
+  mod program_login;
   mod record;
   mod record_secrets;
   mod rest_story;

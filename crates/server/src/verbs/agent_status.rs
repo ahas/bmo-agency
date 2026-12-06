@@ -445,7 +445,8 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     }
     None => {
       // A status reading carries the login of the program that made it, which is this process's own
-      // environment: the program runs its status line with its own.
+      // environment: the program runs its status line with its own, a program on a node through its home
+      // bridge, which carries that login over.
       let login = (kind == "status").then(|| program_login(ground.machine_config_dir, ground.env));
 
       record_call(

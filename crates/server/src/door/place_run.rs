@@ -148,12 +148,16 @@ fn records_since<T: for<'de> Deserialize<'de> + Stamped>(path: &Path, since: i64
 }
 
 /// The login of the program that made a status reading, as its own environment named it: the
-/// configuration home it reads its login from, and a fingerprint of the token it was handed instead.
+/// configuration home it reads its login from, and a fingerprint of the token it was handed instead; and,
+/// for a program on a node whose reading came over that node's home bridge, the node, whose login alone the
+/// reading may count to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgramLogin {
   pub config_dir: String,
   pub token: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub node: Option<String>,
 }
 
 /// One call the program made to its status-line command.

@@ -80,13 +80,20 @@ pub fn refusal(asked: &Asked, verbs: Option<&[String]>) -> Option<String> {
   ))
 }
 
+/// The variable that names, on this machine, the configuration home the node's program reads its Claude login
+/// from: the bridge alone sets it, from that program's own `CLAUDE_CONFIG_DIR`, so what the run reads of its
+/// login is the node's and never this machine's own (agency's `docs/usage-windows.md`, 「Where readings come
+/// from」).
+pub const NODE_CONFIG_DIR: &str = "BMO_NODE_CLAUDE_CONFIG_DIR";
+
 /// The variables a run hands over that this machine reads as the node meant them: the run's own and
-/// its place, every path in them read back as this machine's.
+/// its place, every path in them read back as this machine's. The program's configuration home is not this
+/// machine's to run with, so it goes over as `NODE_CONFIG_DIR` alone, and a run naming that itself is not heard.
 pub fn carried_env(
   asked: &BTreeMap<String, String>,
   from_node: impl Fn(&str) -> String,
 ) -> BTreeMap<String, String> {
-  asked
+  let mut carried: BTreeMap<String, String> = asked
     .iter()
     .filter(|(name, _)| name.starts_with("BMO_") || name.starts_with("CLAUDE"))
     .filter(|(name, _)| {
@@ -98,10 +105,17 @@ pub fn carried_env(
           | "BMO_DB_PATH"
           | "BMO_ARCHIVE_URL"
           | "CLAUDE_CONFIG_DIR"
+          | NODE_CONFIG_DIR
       )
     })
     .map(|(name, value)| (name.clone(), from_node(value)))
-    .collect()
+    .collect();
+
+  if let Some(home) = asked.get("CLAUDE_CONFIG_DIR").filter(|home| !home.is_empty()) {
+    carried.insert(NODE_CONFIG_DIR.to_owned(), from_node(home));
+  }
+
+  carried
 }
 
 async fn frame(out: &mpsc::UnboundedSender<(u8, Vec<u8>)>, channel: u8, mut from: impl AsyncRead + Unpin) {
