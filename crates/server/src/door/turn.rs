@@ -1026,6 +1026,14 @@ impl<W: Watch> Door<'_, W> {
     cancelled(&self.ground.db, &names).await.unwrap_or(false)
   }
 
+  // Whether an interrupt asked the turn cut in a stop's place, taken back as it is read (docs/agent-control.md,
+  // 「An interrupt ends no job's session」).
+  async fn cut_asked(&self) -> bool {
+    let names = [self.turn.name.as_str(), self.row.id(), self.row.root()];
+
+    crate::queue::stops::take_turn_cut(&self.ground.db, &names).await
+  }
+
   // What a launch asks first, each time: not cancelled, and the guard's word.
   async fn check_launch(&self) -> Result<(), String> {
     if self.cancelled().await {
@@ -1258,6 +1266,20 @@ impl<W: Watch> Door<'_, W> {
   async fn interrupt(&self, pane: &str, interrupt: &Interrupt) {
     if let Some((place, home)) = &self.standing {
       interrupt_program(place, home, pane, interrupt).await;
+    }
+  }
+
+  // A working turn cut on an interrupt, its session kept: in a pane of the turn's own too, where its surface's keys
+  // are typed into that pane, since there the cut must leave the program standing rather than close the pane. A
+  // surface with no measured keys cuts nothing in a pane of its own.
+  async fn cut(&self, pane: &str, interrupt: &Interrupt) {
+    match (&self.standing, interrupt) {
+      (Some(_), _) => self.interrupt(pane, interrupt).await,
+      (None, Interrupt::Keys(keys)) => {
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let _ = send_keys(self.herdr, pane, &keys).await;
+      }
+      (None, Interrupt::EndProgram) => {}
     }
   }
 
@@ -2577,6 +2599,16 @@ async fn watch_turn<W: Watch>(
       }
     }
 
+    // An interrupt of a job still at work cuts the working turn with the surface's interrupt, as a person's
+    // escape does, and the door reads the turn on from there: no stop's words, no session ended for it.
+    if door.cut_asked().await {
+      let said = format!("{}: an interrupt cut the working turn; the job's session is kept", turn.name);
+
+      println!("{said}");
+      door.watch.note(&said).await;
+      door.cut(pane, &turn.interrupt).await;
+    }
+
     // Stopped from outside while the turn was running. A job is asked to end its work and waited on
     // until it has; a chat round has no work of its own to wind down and is cut short at once. A pane of
     // the turn's own is closed with the turn, which ends its program.
@@ -3044,6 +3076,16 @@ async fn watch_turn<W: Watch>(
 
       if !working {
         break;
+      }
+
+      // An interrupt that came while a job still at work rests on its round has no turn to cut: it is told to
+      // the run log and the program is left resting on its notices, its session kept.
+      if door.cut_asked().await {
+        let said =
+          format!("{}: an interrupt came while the job rests on its round; its session is kept", turn.name);
+
+        println!("{said}");
+        door.watch.note(&said).await;
       }
 
       // A stop that came while the program rests on background work of its round is no end of the round: the

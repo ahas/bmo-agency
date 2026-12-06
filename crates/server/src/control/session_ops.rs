@@ -1677,8 +1677,8 @@ pub fn interrupted(
   )
 }
 
-/// The turn a session is in cut short: a stop stood over it and the turn waited on, up to the interrupt's bound,
-/// so the answer says whether it ended.
+/// The turn a session is in cut short: a stop stood over it, or only a cut where it is a job's still at work, and
+/// the turn waited on, up to the interrupt's bound, so the answer says whether it ended.
 pub struct SessionInterrupt;
 
 impl Route for SessionInterrupt {

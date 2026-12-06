@@ -134,13 +134,19 @@ impl Watch for Stopping {
 
 const HANDOFF: &str = "HANDOFF: the change is made and committed; two test files were left open.";
 
-// A job's turn put into a pane whose program leaves a check running in its own background and comes to rest on
-// its notice: the stop asked there puts its words into the program for a turn of its own, that turn ends with
-// the handoff, and the handoff — not the answer the round holds from before — is what the turn hands over.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() {
-  let notes = Arc::new(Mutex::new(Vec::new()));
-  let asked = Arc::new(AtomicBool::new(false));
+// What a job's turn stands on in these tests: the store, a fake herdr, the program the door finds by its
+// session, and the turn itself, put into a pane of its own.
+struct Stage {
+  _scratch: Scratch,
+  _home: tempfile::TempDir,
+  _program: Program,
+  ground: Ground,
+  herdr: HerdrModel,
+  record: std::path::PathBuf,
+  turn: Turn,
+}
+
+async fn stage(name: &str) -> Stage {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let config = home.path().join("config");
@@ -161,16 +167,16 @@ async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() 
   );
   let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
   let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone())));
-  let session = &own_session("session-stop-rest");
+  let session = &own_session(name);
   let record = ClaudeCode::records_under(&config, &cwd, session).swap_remove(0);
 
   append(&record, &[]);
 
   let sleep_loop = "while :; do sleep 0.05; done";
-  let _program = Program::spawn_args(&["bash", "-c", sleep_loop, "--session-id", session]);
+  let program = Program::spawn_args(&["bash", "-c", sleep_loop, "--session-id", session]);
 
   let turn = Turn {
-    name: "job-stop-41".into(),
+    name: format!("job-{name}"),
     title: "the work".into(),
     seat: Seat::Own(herdr::Herdr::there(herdr_model.socket.clone())),
     cwd: at(&cwd),
@@ -204,6 +210,96 @@ async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() 
     },
   };
 
+  Stage {
+    _scratch: scratch,
+    _home: home,
+    _program: program,
+    ground,
+    herdr: herdr_model,
+    record,
+    turn,
+  }
+}
+
+// The pane the door opened for the turn, found by the turn's command, read idle until the prompt goes in and
+// then working: what the program does once it has taken the prompt.
+async fn prompt_taken(herdr: &HerdrModel, command: &[String]) -> String {
+  let mut pane = None;
+
+  for _ in 0..400 {
+    pane = herdr
+      .panes()
+      .into_iter()
+      .find(|pane| pane.command.as_deref() == Some(command))
+      .map(|pane| pane.id);
+
+    if pane.is_some() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  let pane = pane.expect("the door's pane");
+
+  herdr.agent_status(&pane, "idle");
+
+  for _ in 0..400 {
+    if !herdr.prompts().is_empty() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  herdr.agent_status(&pane, "working");
+  pane
+}
+
+// The turn's first work: the prompt taken, a check left running in the background, the turn ended, and the
+// program resting on that check's notice.
+async fn rests_on_its_check(herdr: &HerdrModel, record: &Path, pane: &str) {
+  append(
+    record,
+    &[
+      handed("the work"),
+      background_call(),
+      call_started(),
+      answer("The check runs in the background; I wait for its notice."),
+    ],
+  );
+  append(record, &[turn_end()]);
+  herdr.agent_status(pane, "idle");
+}
+
+// An interrupt's cut asked of the turn, waited on until the door has read it and taken it back.
+async fn cut_read(db: &sea_orm::DatabaseConnection, run: &str) {
+  agency_server::queue::stops::ask_turn_cut(db, run).await.unwrap();
+
+  let key = format!("turn_cut:{run}");
+
+  for _ in 0..600 {
+    if agency_server::queue::settings::get(db, &key).await.unwrap().is_none() {
+      return;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  panic!("the door reads the cut asked of {run}");
+}
+
+// A job's turn put into a pane whose program leaves a check running in its own background and comes to rest on
+// its notice: the stop asked there puts its words into the program for a turn of its own, that turn ends with
+// the handoff, and the handoff — not the answer the round holds from before — is what the turn hands over.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let asked = Arc::new(AtomicBool::new(false));
+  let stage = stage("stop-41").await;
+  let (ground, herdr_model, record, turn) =
+    (&stage.ground, stage.herdr.clone(), stage.record.clone(), &stage.turn);
+
   // The program the pane plays: the prompt taken, a check left running in the background, the turn ended, and
   // the program resting on that check's notice. The stop is asked there; its words go in as a turn of their
   // own, which ends with the handoff.
@@ -212,46 +308,9 @@ async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() 
   let command_for_writer = turn.command.clone();
   let asked_for_writer = asked.clone();
   let writing = tokio::spawn(async move {
-    let mut pane = None;
+    let pane = prompt_taken(&herdr_for_writer, &command_for_writer).await;
 
-    for _ in 0..400 {
-      pane = herdr_for_writer
-        .panes()
-        .into_iter()
-        .find(|pane| pane.command.as_ref() == Some(&command_for_writer))
-        .map(|pane| pane.id);
-
-      if pane.is_some() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    let pane = pane.expect("the door's pane");
-
-    herdr_for_writer.agent_status(&pane, "idle");
-
-    for _ in 0..400 {
-      if !herdr_for_writer.prompts().is_empty() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    herdr_for_writer.agent_status(&pane, "working");
-    append(
-      &record_for_writer,
-      &[
-        handed("the work"),
-        background_call(),
-        call_started(),
-        answer("The check runs in the background; I wait for its notice."),
-      ],
-    );
-    append(&record_for_writer, &[turn_end()]);
-    herdr_for_writer.agent_status(&pane, "idle");
+    rests_on_its_check(&herdr_for_writer, &record_for_writer, &pane).await;
 
     // The round waits on that check, and the stop is asked while the program rests.
     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -294,7 +353,7 @@ async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() 
       asked: asked.clone(),
     };
 
-    agency_server::door::turn::put(&ground, &turn, &mut watch).await
+    agency_server::door::turn::put(ground, turn, &mut watch).await
   })
   .await
   .unwrap_or_else(|_| {
@@ -327,5 +386,142 @@ async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() 
     kept.lock().unwrap().iter().any(|line| line.contains("stopped while it rests")),
     "the wake is said to the run log: {:?}",
     kept.lock().unwrap()
+  );
+}
+
+// The turn put in with a watch no stop is raised on, ended within its bound.
+async fn put_unstopped(stage: &Stage, notes: &Arc<Mutex<Vec<String>>>) -> Ending {
+  let mut watch = Stopping {
+    notes: notes.clone(),
+    asked: Arc::new(AtomicBool::new(false)),
+  };
+
+  tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::turn::put(&stage.ground, &stage.turn, &mut watch),
+  )
+  .await
+  .unwrap_or_else(|_| {
+    panic!(
+      "the turn ends within its bound; notes: {:?}; record:\n{}",
+      notes.lock().unwrap(),
+      std::fs::read_to_string(&stage.record).unwrap_or_default()
+    )
+  })
+  .expect("the turn is put in and ended")
+}
+
+// "an interrupt of a job resting on its round keeps its session: no stop's words, no key, the round waits on"
+#[tokio::test(flavor = "multi_thread")]
+async fn an_interrupt_of_a_job_resting_on_its_round_keeps_its_session_and_the_round_waits_on() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = stage("rest-cut-42").await;
+  let db = stage.ground.db.clone();
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let command = stage.turn.command.clone();
+  let run = stage.turn.name.clone();
+  let writing = tokio::spawn(async move {
+    let pane = prompt_taken(&herdr, &command).await;
+
+    rests_on_its_check(&herdr, &record, &pane).await;
+
+    // The round waits on that check, and the interrupt comes while the program rests.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    cut_read(&db, &run).await;
+
+    let after_cut = (herdr.prompts().len(), herdr.keys().len());
+
+    // The check's notice then comes as it would have, and its turn ends the round.
+    herdr.agent_status(&pane, "working");
+    append(
+      &record,
+      &[
+        queued("enqueue", NOTICE),
+        handed(NOTICE),
+        queued("remove", NOTICE),
+        answer("The check passed; the work is done."),
+        turn_end(),
+      ],
+    );
+    herdr.agent_status(&pane, "idle");
+
+    after_cut
+  });
+
+  let ended = put_unstopped(&stage, &notes).await;
+  let (prompts, keys) = writing.await.unwrap();
+
+  assert_eq!(prompts, 1, "no stop's words go into the resting program: {:?}", stage.herdr.prompts());
+  assert_eq!(keys, 0, "no key is typed into the resting program: {:?}", stage.herdr.keys());
+  assert!(
+    notes
+      .lock()
+      .unwrap()
+      .iter()
+      .any(|line| line.contains("rests on its round; its session is kept")),
+    "the interrupt is told to the run log: {:?}",
+    notes.lock().unwrap()
+  );
+
+  let Ending::Answered { reply, .. } = ended else {
+    panic!("the round goes on to the notice's answer, not {ended:?}");
+  };
+
+  assert!(
+    reply.text.contains("The check passed"),
+    "the notice's turn ended the round: {}",
+    reply.text
+  );
+}
+
+// "an interrupt of a job's working turn cuts that turn with the surface's interrupt and puts no stop's words in"
+#[tokio::test(flavor = "multi_thread")]
+async fn an_interrupt_of_a_jobs_working_turn_cuts_it_and_puts_no_stop_words_in() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = stage("work-cut-43").await;
+  let db = stage.ground.db.clone();
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let command = stage.turn.command.clone();
+  let run = stage.turn.name.clone();
+  let writing = tokio::spawn(async move {
+    let pane = prompt_taken(&herdr, &command).await;
+
+    append(&record, &[handed("the work"), answer("Reading the code first.")]);
+    cut_read(&db, &run).await;
+
+    for _ in 0..600 {
+      if herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")) {
+        break;
+      }
+
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // The program takes the key as a person's escape: the turn is written interrupted and it rests.
+    append(
+      &record,
+      &[json!({ "type": "user", "message": { "role": "user", "content": [
+        { "type": "text", "text": "[Request interrupted by user]" } ] } })],
+    );
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let ended = put_unstopped(&stage, &notes).await;
+
+  writing.await.unwrap();
+
+  assert!(
+    stage.herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")),
+    "the working turn is cut with the surface's interrupt: {:?}",
+    stage.herdr.keys()
+  );
+  assert_eq!(stage.herdr.prompts().len(), 1, "no stop's words go in: {:?}", stage.herdr.prompts());
+  assert!(!matches!(ended, Ending::Stopped { .. }), "the turn is cut, not stopped: {ended:?}");
+  assert!(
+    notes.lock().unwrap().iter().any(|line| line.contains("cut the working turn")),
+    "the cut is told to the run log: {:?}",
+    notes.lock().unwrap()
   );
 }

@@ -403,3 +403,43 @@ async fn a_job_stopped_through_the_route_gives_its_slot_back_and_the_next_waitin
       .is_some()
   );
 }
+
+// "a session's interrupt cuts a job still at work and stops one whose stop stands, whose item moves on or that ended"
+#[tokio::test(flavor = "multi_thread")]
+async fn an_interrupt_cuts_a_job_at_work_and_stops_one_whose_stop_stands_whose_item_moves_or_that_ended() {
+  use agency_server::queue::stops::{InterruptReach, interrupt_reach, mark_job_stopped};
+
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  running(&scratch, "w-cut", 7101, 8101, Some("job-7101")).await;
+  running(&scratch, "w-stop", 7102, 8102, Some("job-7102")).await;
+  running(&scratch, "w-moved", 7103, 8103, Some("job-7103")).await;
+  running(&scratch, "w-ended", 7104, 8104, Some("job-7104")).await;
+  mark_job_stopped(db, 7102, "Stopped on the owner's word").await.unwrap();
+  // An item moved to another coder stops its job with the stop mark `bmo job reassign` asks for.
+  mark_job_stopped(db, 7103, "Moved on the owner's word").await.unwrap();
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'ended' WHERE "id" = 7104"#, vec![]).await;
+
+  assert_eq!(
+    interrupt_reach(db, "job-7101").await.unwrap(),
+    InterruptReach::Cut,
+    "a job still at work is cut"
+  );
+  assert_eq!(
+    interrupt_reach(db, "job-7102").await.unwrap(),
+    InterruptReach::Stop,
+    "a job whose stop stands"
+  );
+  assert_eq!(
+    interrupt_reach(db, "job-7103").await.unwrap(),
+    InterruptReach::Stop,
+    "a job whose item moves on"
+  );
+  assert_eq!(interrupt_reach(db, "job-7104").await.unwrap(), InterruptReach::Stop, "a job that ended");
+  assert_eq!(
+    interrupt_reach(db, "chat-round-9").await.unwrap(),
+    InterruptReach::Stop,
+    "a run that is no job's"
+  );
+}

@@ -1033,7 +1033,12 @@ progress read answers the turn named while it runs, and the session's last turn 
 interrupt and the words pushed into a turn act on the turn going now. Each answers `unknown-turn` where the session
 carries no turn of that id.
 
-**The interrupt says whether the turn has ended.** It stands a stop over the turn's run, which the turn reads
+**The interrupt of a job still at work ends no session.** The turn of a job not ended and with no stop marked
+on it is cut in a stop's place: a working turn is cut and read on, a resting one is told and goes on waiting, and
+the answer below then reads a turn still going as `202` (`docs/agent-control.md`, 「An interrupt ends no job's
+session」).
+
+**The interrupt says whether the turn has ended.** Any other turn gets a stop over its run, which the turn reads
 wherever it stands — waiting for its card or its node, in its program, or after its program's end while the
 reading of its price is waited on — and waits for the turn to end, up to
 the interrupt's bound (`policy/run-stop.toml`). A turn that has ended within it is answered `200` with `state`

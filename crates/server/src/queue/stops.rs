@@ -57,6 +57,62 @@ pub async fn clear_job_stop(db: &DatabaseConnection, job_id: i64) -> Result<(), 
   settings::forget(db, &job_stop_key(job_id)).await
 }
 
+// The settings key a turn's cut stands under while its door has not read it.
+fn turn_cut_key(run: &str) -> String {
+  format!("turn_cut:{run}")
+}
+
+/// What a session's interrupt reaches in the turn it names (docs/agent-control.md, 「An interrupt ends no
+/// job's session」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InterruptReach {
+  /// A stop stands over the turn's run, as before: a run that is no job's, a job that has ended, or one
+  /// whose stop mark stands — the job's stop and its item moved to another coder both write that mark.
+  Stop,
+  /// The turn of a job still at work, no stop marked on it: only a working turn is cut, and a program
+  /// resting on its round is told and left resting, its session kept.
+  Cut,
+}
+
+/// What an interrupt of the turn carried under this run reaches, read off the job the run is of.
+pub async fn interrupt_reach(db: &DatabaseConnection, run: &str) -> Result<InterruptReach, Refusal> {
+  let job = one(
+    db,
+    r#"SELECT "id", "state" FROM "jobs" WHERE "run_name" = $1 ORDER BY "id" DESC LIMIT 1"#,
+    vec![run.into()],
+  )
+  .await?;
+  let Some(job) = job else { return Ok(InterruptReach::Stop) };
+  let id: i64 = job.try_get("", "id")?;
+  let state: String = job.try_get("", "state")?;
+
+  if !matches!(state.as_str(), "starting" | "running" | "reviewing")
+    || job_stop_reason(db, id).await?.is_some()
+  {
+    return Ok(InterruptReach::Stop);
+  }
+
+  Ok(InterruptReach::Cut)
+}
+
+/// A turn's cut asked of the door carrying it, in a stop's place.
+pub async fn ask_turn_cut(db: &DatabaseConnection, run: &str) -> Result<(), Refusal> {
+  println!("{run}: an interrupt asks its turn cut; the job's session is kept");
+
+  settings::set(db, &turn_cut_key(run), &now_ms().to_string()).await
+}
+
+/// Whether a cut was asked of the turn under any of these names, taken back as it is read.
+pub async fn take_turn_cut(db: &DatabaseConnection, names: &[&str]) -> bool {
+  let mut asked = false;
+
+  for name in names.iter().filter(|name| !name.is_empty()) {
+    asked |= settings::take(db, &turn_cut_key(name)).await.ok().flatten().is_some();
+  }
+
+  asked
+}
+
 // The file a pane turn's collector writes in its execution's directory, naming who collects it.
 const PANE_ENVELOPE: &str = "collector.json";
 

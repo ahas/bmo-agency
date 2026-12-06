@@ -1912,6 +1912,33 @@ impl HerdrSessions {
       .map(|running| (running.turn, running.run.clone()))
   }
 
+  // The turn of this id going in the session; a turn that lent its session to the receiver's handoff stands
+  // parked while it waits, and is found there too.
+  fn running_turn(&self, session: &SessionId, turn: i64) -> Result<Running, Fault> {
+    let mut runs = self.going().get(session).cloned().unwrap_or_default();
+
+    runs.extend(self.parked().get(session).cloned().unwrap_or_default());
+
+    runs
+      .into_iter()
+      .find(|running| running.turn == turn)
+      .ok_or_else(|| fault(FaultKind::UnknownTurn, format!("no turn {turn} is going in {session}")))
+  }
+
+  // A stop stood over a turn's run, which the turn reads wherever it stands.
+  async fn stop_turn(&self, running: &Running) -> Result<(), Fault> {
+    let stops = crate::queue::stops::Stops::of(self.ground(), None);
+
+    // Named before the stop is written, so a turn that ends while it is written still takes it back.
+    self
+      .interrupted
+      .lock()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .insert(running.run.clone());
+    stops.cancel(&running.run).await.map_err(store_fault)?;
+    Ok(())
+  }
+
   /// A role session ended under whatever turn it carries, as giving back the slot it is bound to ends it
   /// (docs/role-slots.md, 「The line」): each turn running in it cut, ending `stopped` with the reason given,
   /// waited for until it has ended — on its end, never on a span — and the session then ended.
@@ -1932,9 +1959,11 @@ impl HerdrSessions {
           .unwrap_or_else(|poisoned| poisoned.into_inner())
           .insert(running.run.clone(), reason.to_owned());
 
-        match self.interrupt(session, running.turn).await {
+        // The slot given back is the session's end, so its turns are stopped, never only cut; no job's
+        // session is bound to a slot this way (job_end.rs).
+        match self.running_turn(session, running.turn) {
+          Ok(running) => self.stop_turn(&running).await?,
           // A turn that ended between the read and the cut is no longer there to cut.
-          Ok(()) => {}
           Err(fault) if fault.kind == FaultKind::UnknownTurn => {}
           Err(fault) => return Err(fault),
         }
@@ -3866,6 +3895,9 @@ impl HerdrSessions {
     if stopped && let Err(refusal) = crate::queue::cancels::take_back(&ground.db, run).await {
       eprintln!("{run}: the stop put to it was not taken back: {}", refusal.detail);
     }
+
+    // A cut no door read before the turn ended is dropped with it, so no later turn under the name is cut.
+    crate::queue::stops::take_turn_cut(&ground.db, &[run]).await;
   }
 
   // A turn's end published, its `ending` the word the door's last turn under the send ended on where the
@@ -4732,24 +4764,18 @@ impl Sessions for HerdrSessions {
   }
 
   async fn interrupt(&self, session: &SessionId, turn: i64) -> Result<(), Fault> {
-    // A turn that lent its session to the receiver's handoff stands parked while it waits, and is cut there too.
-    let mut runs = self.going().get(session).cloned().unwrap_or_default();
+    let running = self.running_turn(session, turn)?;
+    let db = &self.ground().db;
 
-    runs.extend(self.parked().get(session).cloned().unwrap_or_default());
+    // A job still at work, no stop marked on it, keeps its session: its working turn is cut and a program
+    // resting on its round is only told (docs/agent-control.md, 「An interrupt ends no job's session」).
+    if crate::queue::stops::interrupt_reach(db, &running.run).await.map_err(store_fault)?
+      == crate::queue::stops::InterruptReach::Cut
+    {
+      return crate::queue::stops::ask_turn_cut(db, &running.run).await.map_err(store_fault);
+    }
 
-    let Some(running) = runs.into_iter().find(|running| running.turn == turn) else {
-      return Err(fault(FaultKind::UnknownTurn, format!("no turn {turn} is going in {session}")));
-    };
-    let stops = crate::queue::stops::Stops::of(self.ground(), None);
-
-    // Named before the stop is written, so a turn that ends while it is written still takes it back.
-    self
-      .interrupted
-      .lock()
-      .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .insert(running.run.clone());
-    stops.cancel(&running.run).await.map_err(store_fault)?;
-    Ok(())
+    self.stop_turn(&running).await
   }
 
   async fn fold(&self, session: &SessionId) -> Result<(), Fault> {

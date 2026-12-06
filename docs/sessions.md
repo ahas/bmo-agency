@@ -647,7 +647,10 @@ statements below about either are kept for a rollback to the road a deployment l
     those words went in is never the handoff, and neither are the words that stood in the run's offer queue
     beside them, which are kept for the turn after. A turn that ends with no answer, a job stopped while no
     turn carries it, and a stop whose words could not go in — the program gone, or the stop's bound passed
-    over the turn it opened — leave the handoff written from the last lines of its run log;
+    over the turn it opened — leave the handoff written from the last lines of its run log. The stop, and the
+    item moved to another coder, which stops the job the same way, are the only things that end a job's
+    session: a session's interrupt of a job still at work only cuts its working turn or is told to
+    a resting one, and ends nothing (`docs/agent-control.md`, 「An interrupt ends no job's session」);
   - **the job's session is handed over as the job ends:** the session is asked one more turn for its handoff
     before it is closed, as a review's moved session is.
 - **A session that cannot be asked leaves its run log instead:** an ask whose session's record is gone, whose

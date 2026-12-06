@@ -492,8 +492,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       (`docs/person-nodes.md`, 「Which node is a person's」), and a call made while that link is down or
       being made again is lost, since the bridge sends nothing again and the program makes its next call
       only with its next turn.
-    - A stop standing over the run — the interrupt (`docs/api.md`, 「sessions」) or `bmo-agency run stop` —
-      ends this wait: the turn ends `stopped` and its run is closed as cancelled, so the session takes its
+    - A stop standing over the run — the interrupt of a run that is no job's at work (`docs/api.md`,
+      「sessions」; 「An interrupt ends no job's session」) or `bmo-agency run stop` — ends this wait: the turn ends `stopped` and its run is closed as cancelled, so the session takes its
       next turn. It is not read as the end of a round still waiting on background work the round left: there
       the stop's own words go into the program for a turn of its own first, which is what a job's handoff is
       written from (「The handoff a job's session leaves」 in `docs/sessions.md`).
@@ -2207,8 +2207,8 @@ execution that name owns. While a row stands, every launch under that name is re
 - **The marker is taken back.** It is the signal that ends one run, never a verdict about a name,
   and a marker left standing refuses its name for ever. Whoever asked for the stop drops every
   marker it wrote once the run it stopped is confirmed gone; every name it covers is its own, so no other
-  run's row keeps one of them standing. A session's interrupt is such an asker too, the one an
-  owner's release of a slot puts to the turn of the role session bound to it among them: the backend
+  run's row keeps one of them standing. A session's interrupt is such an asker too where it stands a stop, the one
+  an owner's release of a slot puts to the turn of the role session bound to it among them: the backend
   takes back the stop it put to a turn once that turn's end has been handed back, so a later turn
   sent under the same name is never refused for it. The queue's reconciliation, each minute, sweeps
   what is left: a marker raised more than an hour before goes whether or not anybody was there to drop
@@ -2289,6 +2289,31 @@ a day after it began still has no start acknowledged in an envelope, no pane and
 was never placed anywhere a run could stand: every launch has one of them within its launch window,
 so such a row closes as interrupted. Where herdr does not answer, none of these fire and every row
 stays open, since an unanswered question is not an absent pane.
+
+### An interrupt ends no job's session
+
+A job's session at rest is not a finished job: its round may be waiting on the notice of a check the job left
+running in its own background, and a session ended there leaves that notice nowhere to go and the item held by
+nobody. So a session's interrupt (`docs/api.md`, 「sessions」) never ends the session of a job that is still at
+work.
+
+- **Two things end a job's session: the job's stop and its item moved to another coder.** The stop wakes a resting
+  program for one turn of its own, reads its handoff from that turn and only then ends the session
+  (「The handoff a job's session leaves」 in `docs/sessions.md`). An item moved to another coder is stopped the same
+  way, and both write the job's stop mark before its run is cancelled.
+- **The interrupt reads the job before it reaches the turn.** The turn of a run that is no job's, of a job that has
+  ended, or of a job whose stop mark stands gets a stop over its run, as before. The turn of a job still at work with
+  no stop marked gets a cut in its place, and no cancellation is written for it.
+- **A cut ends no session.** The door carrying the turn reads it once and takes it back: a working turn is cut by the
+  surface's interrupt, as a person's escape cuts it, and the door reads the turn on from there with no stop's words
+  put in; a program resting on its round is left resting, the interrupt told to the job's run log, and the round goes
+  on waiting on its notices. A cut no door read is dropped as the turn's end is handed back. A turn picked up after a
+  restart is carried by no session's turn, so no interrupt reaches it.
+- **An owner's release of a slot is the end of the role session bound to it**, so its turns get a stop, never a cut;
+  no job's session is bound to a slot that way.
+- **The round's own end of a silent session is no interrupt.** A round resting past its bound puts a waking word into
+  the program and ends the session only where the program still writes nothing after it (「Words that arrive while
+  a turn is working」, a notice that never goes into a turn); the interrupt leaves that road as it is.
 
 ### No invisible fallback and compatibility
 
