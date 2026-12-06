@@ -1,6 +1,6 @@
 //! The Claude accounts: a setting read as a whole number, a credential's stated end, a login closed by a
 //! window of its own agency keeps read full — until the reset it names, or while its reading stands where
-//! it names none — the chosen account serving only while it can answer, and each account's view carrying
+//! it names none — and never while its usage credits pay, the chosen account serving only while it can answer, and each account's view carrying
 //! its own two headline windows whichever road the chat stands on.
 
 use std::path::Path;
@@ -110,6 +110,29 @@ async fn a_login_rests_until_a_full_window_s_reset_and_on_one_naming_none_only_w
   read.replace(SPARE, &[five_hour(0.995, Some(resets_at))], now - 10).await.unwrap();
 
   assert_eq!(rest(&read).await, None, "a newer reading short of full, half a percent left, opens it");
+
+  read.replace(SPARE, &[five_hour(1.0, Some(resets_at))], now - 10).await.unwrap();
+  read.mark_credits("spare", true, now - 10).await.unwrap();
+
+  assert_eq!(rest(&read).await, None, "a full window closes no login whose usage credits pay");
+
+  read.mark_credits("spare", true, now - 3600).await.unwrap();
+
+  assert_eq!(
+    rest(&read).await,
+    Some(resets_at),
+    "credits a reading past its span found paying open nothing"
+  );
+
+  read.mark_credits("spare", true, now - 10).await.unwrap();
+  read.mark_unread("spare", now - 5).await.unwrap();
+
+  assert_eq!(rest(&read).await, Some(resets_at), "credits found before the unread mark open nothing");
+
+  read.lift_unread("spare").await.unwrap();
+  read.mark_credits("spare", false, now - 10).await.unwrap();
+
+  assert_eq!(rest(&read).await, Some(resets_at), "a reading that finds them spent closes it again");
 
   scratch.run(r#"DROP TABLE "usage_windows""#, vec![]).await;
 

@@ -15,6 +15,9 @@ use crate::reader::Reader;
 // The settings family an account's unread mark stands in, by the account (docs/store.md, 「The settings
 // table」).
 const UNREAD: &str = "usage_windows_unread";
+// The settings family the moment a reading last found an account's usage credits paying stands in, by the
+// account (docs/usage-windows.md, 「What reads the windows」).
+const CREDITS: &str = "usage_credits_pay";
 
 /// Whose windows a reading is: the provider it was read of, and the login under it, or the empty account
 /// on a provider that holds no logins of agency's.
@@ -55,22 +58,34 @@ pub struct KeptWindow {
   pub seen_at: i64,
 }
 
-/// A slot's last reading as it is read back: its windows, how long a reading of its provider stands, and
-/// the moment its account was marked unread, where it was.
+/// A slot's last reading as it is read back: its windows, how long a reading of its provider stands, the
+/// moment its account was marked unread, where it was, and the moment a reading last found its usage
+/// credits paying, where the last reading did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
   pub windows: Vec<KeptWindow>,
   pub fresh: Duration,
   pub unread_at: Option<i64>,
+  pub credits_seen_at: Option<i64>,
 }
 
 impl Reading {
   /// Whether a window was seen by a reading that stands at `now`, in epoch seconds: younger than its
   /// reader's span and later than the account's unread mark.
   pub fn stands(&self, window: &KeptWindow, now: i64) -> bool {
+    self.seen_stands(window.seen_at, now)
+  }
+
+  fn seen_stands(&self, seen_at: i64, now: i64) -> bool {
     let fresh_after = now - i64::try_from(self.fresh.as_secs()).unwrap_or(i64::MAX);
 
-    window.seen_at >= fresh_after && self.unread_at.is_none_or(|unread| window.seen_at > unread)
+    seen_at >= fresh_after && self.unread_at.is_none_or(|unread| seen_at > unread)
+  }
+
+  /// Whether the login's usage credits pay for its runs past a full window at `now`: a reading that stands
+  /// found them on and not spent, so no window of it closes the login.
+  pub fn credits_pay(&self, now: i64) -> bool {
+    self.credits_seen_at.is_some_and(|seen_at| self.seen_stands(seen_at, now))
   }
 
   /// The windows seen by a reading that stands at `now`.
@@ -171,25 +186,49 @@ impl Keeping {
       windows,
       fresh: self.fresh(slot.mode),
       unread_at: self.unread_at(slot.account).await?,
+      credits_seen_at: self.moment(&credits_key(slot.account)).await?,
     })
   }
 
-  /// The moment an account was first found unreadable, where a reading has not lifted it since.
-  pub async fn unread_at(&self, account: &str) -> Result<Option<i64>, Fault> {
-    let row = one(
-      &self.db,
-      r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
-      vec![unread_key(account).into()],
-    )
-    .await?;
+  // A moment a setting holds in epoch seconds, where one stands.
+  async fn moment(&self, key: &str) -> Result<Option<i64>, Fault> {
+    let row = one(&self.db, r#"SELECT "value" FROM "settings" WHERE "key" = $1"#, vec![key.into()]).await?;
 
     Ok(
       row
         .map(|row| row.try_get::<String>("", "value"))
         .transpose()
-        .map_err(|why| Fault::new(format!("the unread mark of {account}: {why}")))?
+        .map_err(|why| Fault::new(format!("the setting {key}: {why}")))?
         .and_then(|value| value.trim().parse().ok()),
     )
+  }
+
+  /// Whether a reading seen at `at`, in epoch seconds, found the account's usage credits paying: the moment
+  /// kept where it did, and the mark taken away where it did not.
+  pub async fn mark_credits(&self, account: &str, paying: bool, at: i64) -> Result<(), Fault> {
+    if paying {
+      run(
+        &self.db,
+        r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2)
+           ON CONFLICT ("key") DO UPDATE SET "value" = excluded."value""#,
+        vec![credits_key(account).into(), at.to_string().into()],
+      )
+      .await?;
+    } else {
+      run(
+        &self.db,
+        r#"DELETE FROM "settings" WHERE "key" = $1"#,
+        vec![credits_key(account).into()],
+      )
+      .await?;
+    }
+
+    Ok(())
+  }
+
+  /// The moment an account was first found unreadable, where a reading has not lifted it since.
+  pub async fn unread_at(&self, account: &str) -> Result<Option<i64>, Fault> {
+    self.moment(&unread_key(account)).await
   }
 
   /// The account marked unread at `at`, in epoch seconds, unless a mark already stands: the mark keeps the
@@ -316,6 +355,10 @@ fn kept_balance(row: &QueryResult) -> Result<KeptBalance, Fault> {
 
 fn unread_key(account: &str) -> String {
   format!("{UNREAD}:{account}")
+}
+
+fn credits_key(account: &str) -> String {
+  format!("{CREDITS}:{account}")
 }
 
 fn kept(row: &QueryResult) -> Result<KeptWindow, Fault> {

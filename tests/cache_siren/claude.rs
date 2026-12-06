@@ -2,7 +2,8 @@
 //! record them, each account asked with its own login and its windows written under it alone, an account
 //! that cannot be asked keeping what it had, an endpoint that breaks the connection a failure that leaves
 //! the account unmarked, a token that cannot be read with marking the account unread so its last full
-//! reading stops standing until a reading lifts the mark, a directory account's login found expired or
+//! reading stops standing until a reading lifts the mark, the usage credits an answer finds paying kept as
+//! the moment of its reading and taken away by one that finds them off or spent, a directory account's login found expired or
 //! refused renewed by one run of a stand-in CLI at a time and at a pace, and a failure said once when it
 //! starts and its recovery once when it ends.
 
@@ -15,7 +16,9 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use cache_siren::claude::{ClaudeAccounts, Credential, Login, Logins, MODE, Renewals, windows_of};
+use cache_siren::claude::{
+  ClaudeAccounts, Credential, Login, Logins, MODE, Renewals, credits_pay, windows_of,
+};
 use cache_siren::reader::Said;
 use cache_siren::{Keeping, Reader, Slot, Window};
 use serde_json::{Value, json};
@@ -33,6 +36,9 @@ const REFUSED: &str = "sk-refused";
 
 // The token the stand-in endpoint refuses for asking too often, naming two minutes.
 const BUSY: &str = "sk-busy";
+
+// The token whose login the stand-in endpoint answers with its usage credits on and paying.
+const PAYING: &str = "sk-paying";
 
 struct Fixed(Vec<Login>);
 
@@ -69,9 +75,12 @@ async fn usage_endpoint() -> (String, Arc<Mutex<Vec<String>>>) {
         return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "120")]).into_response();
       }
 
+      let paying = said == format!("Bearer {PAYING}");
+
       axum::Json(json!({
         "five_hour": { "utilization": 25, "resets_at": "2026-10-07T05:00:00+00:00" },
         "seven_day": { "utilization": 50 },
+        "extra_usage": { "is_enabled": paying, "spend_limit_reached": false, "utilization": null },
       }))
       .into_response()
     }
@@ -159,6 +168,54 @@ async fn an_account_refused_for_asking_too_often_is_left_unasked_until_the_momen
   reader.pass(&keeping, NOW_MS + 121_000).await;
 
   assert_eq!(asked.lock().unwrap().len(), 2, "asked again once the moment it named has passed");
+}
+
+#[test]
+fn usage_credits_pay_while_they_are_on_and_not_spent() {
+  let cases = [
+    (
+      json!({ "extra_usage": { "is_enabled": true, "spend_limit_reached": false, "utilization": null } }),
+      true,
+    ),
+    (json!({ "extra_usage": { "is_enabled": true, "utilization": 40.0 } }), true),
+    (json!({ "extra_usage": { "is_enabled": true, "utilization": 100.0 } }), false),
+    (json!({ "extra_usage": { "is_enabled": true, "spend_limit_reached": true } }), false),
+    (
+      json!({ "extra_usage": { "is_enabled": false, "disabled_reason": "out_of_credits" } }),
+      false,
+    ),
+    (json!({ "extra_usage": null }), false),
+    (json!({ "five_hour": { "utilization": 100 } }), false),
+  ];
+
+  for (answer, paying) in cases {
+    assert_eq!(credits_pay(&answer), paying, "{answer}");
+  }
+}
+
+#[tokio::test]
+async fn a_reading_keeps_the_moment_it_found_the_credits_paying_and_one_finding_them_off_takes_it_away() {
+  let scratch = Scratch::new().await;
+  let dir = tempfile::tempdir().unwrap();
+  let token = dir.path().join("token");
+
+  std::fs::write(&token, PAYING).unwrap();
+
+  let (url, _) = usage_endpoint().await;
+  let reader = Arc::new(ClaudeAccounts::new(url, Arc::new(Fixed(vec![token_login("one", token.clone())]))));
+  let keeping = Keeping::new(scratch.db().clone(), vec![reader.clone()]);
+
+  reader.pass(&keeping, NOW_MS).await;
+
+  let read = keeping.read(slot("one")).await.unwrap();
+
+  assert_eq!(read.credits_seen_at, Some(NOW));
+  assert!(read.credits_pay(NOW));
+
+  std::fs::write(&token, "sk-token-one").unwrap();
+  reader.pass(&keeping, NOW_MS + 60_000).await;
+
+  assert_eq!(keeping.read(slot("one")).await.unwrap().credits_seen_at, None);
 }
 
 #[tokio::test]

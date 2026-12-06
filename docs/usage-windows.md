@@ -57,6 +57,10 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
   kept as its fraction, and each `resets_at` is an RFC 3339 moment kept in epoch seconds. A window with
   no figure is left out rather than written as nought, and an answer with no usable window is a
   failure.
+- **The usage credits are read beside them:** the answer's `extra_usage` pays for the login's runs past a
+  full window while it is on, its spending limit not reached and less than all of that limit used. A
+  reading that finds them paying keeps its moment under the account, and one that finds them off or spent
+  takes it away.
 - **It passes every minute, and a reading stands for thirty passes,** thirty minutes: long enough to
   ride out a passing failure of the endpoint, short enough that a full window that names no reset, a
   quota that may have come back unread, stops closing its login. A full window that names its reset
@@ -172,6 +176,10 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
 - **A window is full only where all of it is used,** its used fraction at one. No share short of that
   closes a login, rests it or reads as no quota left, so a login takes runs until its provider refuses it
   or a reading finds one of its windows full.
+- **Usage credits that pay open the login past a full window.** While a reading that stands found the
+  login's credits paying, no window of it closes the login, rests it or reads as no quota left, and a done
+  job's full session usage rests nothing; a reading that finds them spent closes it again. A run its
+  provider refuses for its limit still rests it as below.
 - **The account judgement** closes a login whose own window reads full, not reset: one that
   names its reset, until that reset whatever the reading's age, since only a newer reading can say it came
   back; one that names none, while its reading stands — younger than its reader's span and later than the

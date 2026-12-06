@@ -1,7 +1,7 @@
 //! The Claude logins as the job unit and the console ask after them, of a running server: whether a user
 //! holds a login that is on, each login's own two headline windows as the store keeps them, the record homes
 //! each once, and the rest a done job's usage calls for begun on its login where a window reads full and
-//! nothing begun where every window has any left; and the fallback's view answering the active slot's balance
+//! nothing begun where every window has any left or the login's usage credits pay; and the fallback's view answering the active slot's balance
 //! and each account's windows and balance.
 
 use serde_json::{Value, json};
@@ -141,6 +141,28 @@ async fn a_running_server_answers_a_user_s_login_the_record_homes_and_a_job_s_us
       .await,
     1
   );
+  assert_eq!(
+    scratch
+      .count(r#"SELECT count(*) FROM "settings" WHERE "key" = 'rest_until:login-c'"#, vec![])
+      .await,
+    0
+  );
+
+  // A login whose usage credits a reading that stands found paying goes on past a full window: its usage
+  // rests nothing.
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value")
+         VALUES ('usage_credits_pay:login-c', extract(epoch FROM now())::bigint::text)"#,
+      vec![],
+    )
+    .await;
+
+  let full = json!({ "usage": { "utilization": 1.0, "resetsAt": until, "weeklyUtilization": 0.2, "weeklyResetsAt": null } });
+  let (status, answered) = patch(port, token, "/accounts/login-c", full).await;
+
+  assert_eq!(status, 200);
+  assert_eq!(answered["restUntil"], Value::Null);
   assert_eq!(
     scratch
       .count(r#"SELECT count(*) FROM "settings" WHERE "key" = 'rest_until:login-c'"#, vec![])

@@ -374,6 +374,7 @@ async fn claude_accounts_gone(db: &DatabaseConnection, ids: &[String]) -> Result
       "rest_until:",
       "model_rest:",
       "usage_windows_unread:",
+      "usage_credits_pay:",
       crate::control::claude_accounts::NODE_TOKEN_GONE_KEY,
     ] {
       let key = format!("{prefix}{id}");

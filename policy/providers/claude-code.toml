@@ -102,6 +102,10 @@ renewal_pause_seconds = 300
 renewal_margin_seconds = 300
 # The windows taken out of an answer: the ones every subscription login keeps.
 windows = ["five_hour", "seven_day"]
+# The part of an answer stating the login's usage credits: while they are on and not spent they pay for its
+# runs past a full window, so a full window closes no login whose credits pay (docs/usage-windows.md,
+# 「What reads the windows」).
+credits = "extra_usage"
 
 [resident]
 # The keys typed into the pane of its standing program, Claude Code's own screen, that cut a working

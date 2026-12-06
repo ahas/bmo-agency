@@ -9,8 +9,8 @@ import { scratchArchive } from "@agency/test-support/store";
 import type { Archive } from "@agency/archive/archive";
 
 // The rest as the TypeScript side judges it reads a login's windows as the Rust side does: a window kept full
-// closes the login whether or not a rest was written for it, and a moment written in milliseconds is read as the
-// second it names rather than as a rest that never ends.
+// closes the login whether or not a rest was written for it, unless its usage credits pay, and a moment written
+// in milliseconds is read as the second it names rather than as a rest that never ends.
 
 const now = Date.now();
 const nowSeconds = Math.floor(now / 1000);
@@ -57,6 +57,20 @@ describe("a login's windows", () => {
 
     await keepWindow(stale, { utilization: 1, resetsAt: null, seenAt: nowSeconds - 86_400 });
     expect(await isAccountResting(stale, SEED_ACCOUNT_ID, now)).toBe(false);
+  });
+
+  test("a full window closes no login whose usage credits a reading that stands found paying", async () => {
+    const paying = await scratchArchive();
+
+    await keepWindow(paying, { utilization: 1, resetsAt: hour, seenAt: nowSeconds - 60 });
+    await paying.settings().setSetting(`usage_credits_pay:${SEED_ACCOUNT_ID}`, String(nowSeconds - 60));
+    expect(await fullWindowUntil(paying, SEED_ACCOUNT_ID, now)).toBeNull();
+
+    const stale = await scratchArchive();
+
+    await keepWindow(stale, { utilization: 1, resetsAt: hour, seenAt: nowSeconds - 60 });
+    await stale.settings().setSetting(`usage_credits_pay:${SEED_ACCOUNT_ID}`, String(nowSeconds - 86_400));
+    expect(await fullWindowUntil(stale, SEED_ACCOUNT_ID, now)).toBe(hour);
   });
 
   test("the later of the written rest and the full window stands", async () => {

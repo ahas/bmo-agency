@@ -1798,7 +1798,9 @@ report's reset moments and for a rest already kept.
 `DELETE /rest` is the administrator's end of the rest, for a quota the owner knows has come back before the
 moment kept for it: it clears the service's outage, every rest written under the platform's own logins, a
 limit's or a refusal's, and every model's rest on them, and sets aside the full windows kept for those logins
-until their reader reads them again (`docs/cache-fallback.md`, 「The account judgement」). It answers
+until their reader reads them again (`docs/cache-fallback.md`, 「The account judgement」); a login whose
+next reading finds its usage credits paying stays open past its full window (`docs/usage-windows.md`,
+「What reads the windows」). It answers
 `ended`, whether the deployment rested before it, with `resting`, `until` and `kind` as the deployment stands
 after it: a login whose next reading finds its window still full closes again, and the silence it makes is
 told again as any silence is. The end is answered once to whoever clears the passed rests, as a rest that

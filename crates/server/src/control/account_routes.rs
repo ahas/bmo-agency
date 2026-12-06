@@ -17,6 +17,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use store::one;
 
+use cache_siren::Slot;
+use cache_siren::claude::MODE as CLAUDE_CODE_MODE;
+
 use super::claude_accounts::{Judging, accounts, login_homes};
 use super::fallback::{account_balance, account_headlines};
 use super::{Call, Refused, Route, answer};
@@ -34,7 +37,8 @@ struct Used {
   usage: SessionUsage,
 }
 
-/// The rest a done job's session usage calls for, begun on the login it was read of.
+/// The rest a done job's session usage calls for, begun on the login it was read of; none where the login's
+/// usage credits pay past a full window.
 pub struct UsageRest;
 
 impl Route for UsageRest {
@@ -58,10 +62,18 @@ impl Route for UsageRest {
     }
 
     let mut rest = None;
+    let ground = call.ground();
+    // A login whose usage credits pay goes on past a full window, so its usage rests nothing.
+    let paying = ground
+      .windows
+      .read(Slot {
+        mode: CLAUDE_CODE_MODE,
+        account: &account,
+      })
+      .await
+      .is_ok_and(|reading| reading.credits_pay(now));
 
-    if let Some(until) = rest_until_after(&used.usage, now) {
-      let ground = call.ground();
-
+    if let Some(until) = rest_until_after(&used.usage, now).filter(|_| !paying) {
       if write_rest(Judging::of(ground), until, RestKind::Limit, &account, now).await? {
         tell_silence(ground, RestKind::Limit, Some(&account), until as i64).await?;
       }

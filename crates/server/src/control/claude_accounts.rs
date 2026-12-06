@@ -677,9 +677,10 @@ pub async fn rest_until(judging: Judging<'_>, account: &str) -> Result<Option<i6
 /// the login's own limit. A full window that names its reset closes the login until then however old its
 /// reading is, since only a newer reading, which replaces it, can say it came back early. A full window that
 /// named no reset closes it only where the reading stands — within the span its reader says a reading
-/// stands, and after the account's unread mark — for the policy's fallback after it was read. A keeping that
-/// cannot be read is said with its cause and closes nothing: the next run meets the refusal that rests the
-/// login.
+/// stands, and after the account's unread mark — for the policy's fallback after it was read. No window
+/// closes a login whose usage credits a reading that stands found paying, since they pay for its runs past
+/// it. A keeping that cannot be read is said with its cause and closes nothing: the next run meets the
+/// refusal that rests the login.
 pub async fn full_window_until(windows: &Keeping, account: &str, now: i64) -> Option<i64> {
   let reading = match windows
     .read(Slot {
@@ -695,6 +696,10 @@ pub async fn full_window_until(windows: &Keeping, account: &str, now: i64) -> Op
     }
   };
   let mut until = None;
+
+  if reading.credits_pay(now) {
+    return None;
+  }
 
   for kept in &reading.windows {
     let window = &kept.window;

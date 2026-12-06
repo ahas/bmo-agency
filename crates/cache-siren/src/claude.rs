@@ -96,6 +96,19 @@ pub fn windows_of(answer: &Value) -> Vec<Window> {
     .collect()
 }
 
+/// Whether an answer finds the login's usage credits paying for its runs past a full window: on, their
+/// spending limit not reached, and not all of what that limit allows used. An answer that states no credits
+/// finds none paying.
+pub fn credits_pay(answer: &Value) -> bool {
+  let Some(credits) = answer.get(&CLAUDE_CODE.usage.credits).filter(|credits| credits.is_object()) else {
+    return false;
+  };
+
+  credits.get("is_enabled").and_then(Value::as_bool) == Some(true)
+    && credits.get("spend_limit_reached").and_then(Value::as_bool) != Some(true)
+    && credits.get("utilization").and_then(Value::as_f64).is_none_or(|used| used < 100.0)
+}
+
 // The access token a login holds now, or why there is none to ask with.
 fn access_token(credential: &Credential, now_ms: i64) -> Result<String, &'static str> {
   let (Credential::Directory(file) | Credential::Token(file)) = credential;
@@ -172,7 +185,7 @@ impl ClaudeAccounts {
   // One ask for an account's windows, waiting for its answer however long it takes: its end is the answer,
   // or the connection refused or broken. A refusal for asking too often pauses the account until the moment
   // the refusal's `Retry-After` names, in seconds, or for the policy's pause where it names none.
-  async fn ask(&self, token: &str, account: &str, now: i64) -> Result<Vec<Window>, String> {
+  async fn ask(&self, token: &str, account: &str, now: i64) -> Result<(Vec<Window>, bool), String> {
     let answer = self
       .http
       .get(&self.url)
@@ -201,7 +214,7 @@ impl ClaudeAccounts {
 
     let read: Value = answer.json().await.map_err(|_| "the answer is not JSON".to_owned())?;
 
-    Ok(windows_of(&read))
+    Ok((windows_of(&read), credits_pay(&read)))
   }
 
   // The windows the account last read full, not yet reset at `now`, that this reading finds short of full:
@@ -292,9 +305,9 @@ impl ClaudeAccounts {
       Ok(token) => self.ask(&token, account, now).await,
       Err(why) => Err(why.to_owned()),
     };
-    let windows = match asked {
-      Ok(windows) if windows.is_empty() => return Err("no usable windows".to_owned()),
-      Ok(windows) => windows,
+    let (windows, paying) = match asked {
+      Ok((windows, _)) if windows.is_empty() => return Err("no usable windows".to_owned()),
+      Ok(read) => read,
       Err(failure) => {
         if failure == TOKEN_EXPIRED || failure == TOKEN_REFUSED {
           keeping.mark_unread(account, now).await.map_err(|fault| fault.detail)?;
@@ -320,6 +333,7 @@ impl ClaudeAccounts {
       )
       .await
       .map_err(|fault| fault.detail)?;
+    keeping.mark_credits(account, paying, now).await.map_err(|fault| fault.detail)?;
     keeping.lift_unread(account).await.map_err(|fault| fault.detail)?;
 
     let mut renewing = locked(&self.renewing);

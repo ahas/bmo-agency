@@ -44,6 +44,9 @@ pub struct Usage {
   /// own margin, inside which a run of it renews the token as it goes out.
   pub renewal_margin_seconds: u64,
   pub windows: Vec<String>,
+  /// The part of an answer that states the login's usage credits, which pay for its runs past a full
+  /// window while they are on and not spent.
+  pub credits: String,
 }
 
 /// A directory account signed in from the console through the CLI's own sign-in.

@@ -334,6 +334,8 @@ seeds. The other crates and the server reach the store only through it.
     judgement」);
   - an account's unread mark, `usage_windows_unread:*` by the account, the moment its reader first found
     its token could not be read with (`docs/usage-windows.md`, 「The Claude account reader」);
+  - an account's credits mark, `usage_credits_pay:*` by the account, the moment a reading last found its
+    usage credits paying (`docs/usage-windows.md`, 「What reads the windows」);
   - the data move's mark, `users_moved_at`, and the user who administers the platform,
     `users_administrator`, carried with the rows of a store moved across; agency reads them and never
     writes them, and a store without them reads as not moved and as naming no administrator.

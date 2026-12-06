@@ -123,6 +123,7 @@ fn a_provider_has_left_what_its_window_with_the_least_left_has_left() {
     windows: vec![kept("five_hour", 0.25, Some(5_000)), kept("seven_day", 0.9, Some(9_000))],
     fresh: std::time::Duration::from_secs(10_000),
     unread_at: None,
+    credits_seen_at: None,
   };
   let (left, window, resets_at) = least_left(&reading, 1_000).unwrap();
 

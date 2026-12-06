@@ -446,7 +446,7 @@ pub fn balance_closes(ground: &Ground, offers: &dyn OffersBalance, model: Option
 }
 
 // A provider that holds logins has quota while one of its open logins has any left by its own window with the
-// least left; that login counts first (docs/provider-order.md, 「Quota: what a provider has
+// least left, or its usage credits pay past a full one; that login counts first (docs/provider-order.md, 「Quota: what a provider has
 // left」).
 async fn logins_quota(
   ground: &Ground,
@@ -472,7 +472,7 @@ async fn logins_quota(
       .unwrap_or_default();
     let quota = match least_left(&reading, now) {
       Some((left, window, resets_at)) => Quota {
-        has: left > 0.0,
+        has: left > 0.0 || reading.credits_pay(now),
         left: Some(left),
         window: Some(window),
         resets_at,

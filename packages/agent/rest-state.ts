@@ -77,20 +77,26 @@ const FULL = 1;
  * seconds: the account judgement's reading of the windows, as the Rust side makes it. A full window that names
  * its reset closes the login until then however old its reading; one that names none closes it only while its
  * reading stands — younger than the reader's span and later than the login's unread mark — for the policy's
- * fallback after it was seen.
+ * fallback after it was seen. No window closes a login whose usage credits a reading that stands found paying,
+ * since they pay for its runs past it.
  */
 export async function fullWindowUntil(archive: Archive, account: string, now: number = Date.now()): Promise<number | null> {
   const nowSeconds = Math.floor(now / 1000);
   const unread = await storedMoment(archive, `usage_windows_unread:${account}`);
+  const stands = (seenAt: number) => seenAt >= nowSeconds - readingStandsSeconds && (unread === null || seenAt > unread);
+  const creditsSeenAt = await storedMoment(archive, `usage_credits_pay:${account}`);
   let until: number | null = null;
+
+  if (creditsSeenAt !== null && stands(creditsSeenAt)) {
+    return null;
+  }
 
   for (const window of await archive.usage().usageWindows(CLAUDE_CODE_MODE, account)) {
     if (window.utilization < FULL) {
       continue;
     }
 
-    const stands = window.seenAt >= nowSeconds - readingStandsSeconds && (unread === null || window.seenAt > unread);
-    const reset = window.resetsAt !== null ? epochSeconds(window.resetsAt) : stands ? window.seenAt + declaredRest.fallback_seconds : null;
+    const reset = window.resetsAt !== null ? epochSeconds(window.resetsAt) : stands(window.seenAt) ? window.seenAt + declaredRest.fallback_seconds : null;
 
     if (reset !== null && reset > nowSeconds) {
       until = until === null ? reset : Math.max(until, reset);
