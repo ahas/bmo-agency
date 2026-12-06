@@ -3,6 +3,14 @@
 //! migration takes. A copy is dropped when its test is done, and the test fails if it cannot be. Before a
 //! binary makes its first database, the templates and copies a binary that is gone left behind are dropped.
 //!
+//! Every binary on the server stands apart from every other by a claim: a key it holds as a session-level
+//! advisory lock on a connection of its own for as long as it lives, taken only where no living binary holds
+//! it. Its databases carry that key in their names, so no two binaries name a database alike, whatever their
+//! process ids, and a binary's databases are left alone exactly while the server sees its claim held. A
+//! process id cannot say that: two binaries in two process namespaces, or on two machines, against one server
+//! can carry the same id, and one's sweep reads the other's id against a process table that is not the
+//! other's.
+//!
 //! The modules that need a store each use what they need of it, so what none of them uses is no fault.
 
 #![allow(dead_code)]
@@ -14,14 +22,27 @@ use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbB
 use sqlx::postgres::{PgConnectOptions, PgConnection};
 use sqlx::{Connection as _, Executor};
 
-/// What a template's name begins with, followed by the process that made it.
+/// What a template's name begins with, followed by the binary's claim and a count.
 const TEMPLATE: &str = "agency_rs_tmpl_";
-/// What a copy's name begins with, followed by the process that made it and a count.
-const COPY: &str = "agency_rs_copy_";
+/// What a copy's name begins with, followed by the binary's claim and a count.
+pub const COPY: &str = "agency_rs_copy_";
+/// What a claim is written as in a name: this mark and its key in eight hexadecimal digits. A name whose first
+/// part is digits alone carries the process id of a binary from before claims, read by the process table.
+const CLAIM_MARK: char = 'x';
+/// The first key of every claim's advisory lock, the harness's own class of locks on the server; the second
+/// is the claim.
+pub const CLAIM_CLASS: i32 = 0x6172_7363;
+/// How many keys a binary tries before it gives up finding one no living binary holds.
+const CLAIM_ATTEMPTS: usize = 16;
+/// How many names a binary tries for a new database before it gives up finding one that does not stand.
+const CREATE_ATTEMPTS: usize = 8;
+/// The server's SQLSTATE for a database whose name already stands.
+const DUPLICATE_DATABASE: &str = "42P04";
 /// How many times a drop ends the database's sessions and tries again before it gives up.
 const DROP_ATTEMPTS: usize = 3;
 
 static COPIES: AtomicU32 = AtomicU32::new(0);
+static CLAIM: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 static SWEPT: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 static MADE: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
 
@@ -50,7 +71,8 @@ pub fn address_of(database: &str) -> String {
   }
 }
 
-async fn server() -> Result<PgConnection, sqlx::Error> {
+/// A connection to the test server's own `postgres` database, where databases are made and dropped.
+pub async fn server() -> Result<PgConnection, sqlx::Error> {
   PgConnection::connect_with(&PgConnectOptions::from_str(&address_of("postgres"))?).await
 }
 
@@ -60,11 +82,76 @@ async fn swept() {
   SWEPT.get_or_init(sweep).await;
 }
 
-/// Drops every template and copy a dead process of this harness left. A database is left alone while its
-/// process runs on this machine or any session is on it, so a run of another checkout against the same
-/// server keeps its own, and a name of another repository's harness is never read. A database the sweep
-/// cannot drop is named on the error stream and left for the next run.
-async fn sweep() {
+/// This binary's claim, taken the first time it is asked: a key no living binary of this harness holds on the
+/// test server, held from then on by a connection of its own on a thread of its own until the process ends, when
+/// the server lets it go with the connection. The thread outlives every test's runtime, which a connection made
+/// on one of them would not.
+pub fn claim() -> u32 {
+  *CLAIM.get_or_init(|| {
+    let (taken, told) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+      let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+
+      runtime.block_on(async move {
+        let mut holder = match server().await {
+          Ok(holder) => holder,
+          Err(error) => {
+            let _ = taken.send(Err(format!("the claim reaches no test server: {error}")));
+            return;
+          }
+        };
+
+        for _ in 0..CLAIM_ATTEMPTS {
+          let key = fresh_key();
+          let held = sqlx::query_scalar::<_, bool>("SELECT pg_try_advisory_lock($1, $2)")
+            .bind(CLAIM_CLASS)
+            .bind(key as i32)
+            .fetch_one(&mut holder)
+            .await;
+
+          match held {
+            Ok(true) => {
+              let _ = taken.send(Ok(key));
+              // The connection is the claim: it is held, idle, for as long as the process lives.
+              std::future::pending::<()>().await;
+            }
+            Ok(false) => continue,
+            Err(error) => {
+              let _ = taken.send(Err(format!("the claim is not taken: {error}")));
+              return;
+            }
+          }
+        }
+
+        let _ = taken.send(Err(format!("no free claim in {CLAIM_ATTEMPTS} keys")));
+      });
+    });
+
+    told
+      .recv()
+      .expect("the claim's thread ended unanswered")
+      .unwrap_or_else(|why| panic!("{why}"))
+  })
+}
+
+/// A key drawn at random from the operating system's own seed, which the standard hasher takes afresh each time.
+fn fresh_key() -> u32 {
+  use std::hash::{BuildHasher, Hasher};
+
+  let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+
+  hasher.write_u32(std::process::id());
+
+  hasher.finish() as u32
+}
+
+/// Drops every template and copy a binary of this harness that is gone left. A database is left alone while any
+/// session is on it, while the claim its name carries is held on the server, and, for a name from before claims,
+/// while its process runs on this machine; so a run of another checkout against the same server keeps its own,
+/// and a name of another repository's harness is never read. A database the sweep cannot drop is named on the
+/// error stream and left for the next run.
+pub async fn sweep() {
   let mut admin = match server().await {
     Ok(admin) => admin,
     Err(error) => {
@@ -87,7 +174,19 @@ async fn sweep() {
   };
 
   for name in unattended {
-    if process_of(&name).is_none_or(lives) {
+    let gone = match owner_of(&name) {
+      None => false,
+      Some(Owner::Claim(key)) => match claim_held(&mut admin, key).await {
+        Ok(held) => !held,
+        Err(error) => {
+          eprintln!("the scratch sweep reads no claim of {name}: {error}");
+          false
+        }
+      },
+      Some(Owner::Process(id)) => !lives(id),
+    };
+
+    if !gone {
       continue;
     }
 
@@ -99,14 +198,45 @@ async fn sweep() {
   let _ = admin.close().await;
 }
 
-/// The process id a template's or a copy's name carries, if the name is one of this harness's: its prefix
-/// followed by the id alone or by the id and a count.
-fn process_of(name: &str) -> Option<u32> {
+/// Whose a template or a copy of this harness is, as its name says.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Owner {
+  /// The binary that holds this claim on the server.
+  Claim(u32),
+  /// A binary from before claims, by its process id on this machine.
+  Process(u32),
+}
+
+/// Whose a template's or a copy's name says it is, if the name is one of this harness's: its prefix followed by
+/// a claim and a count, or, from before claims, by a process id alone or with a count.
+pub fn owner_of(name: &str) -> Option<Owner> {
   let rest = name.strip_prefix(TEMPLATE).or_else(|| name.strip_prefix(COPY))?;
-  let (process, count) = rest.split_once('_').unwrap_or((rest, "0"));
+  let (first, count) = rest.split_once('_').unwrap_or((rest, "0"));
 
   count.parse::<u32>().ok()?;
-  process.parse().ok()
+
+  match first.strip_prefix(CLAIM_MARK) {
+    Some(key) if key.len() == 8 => u32::from_str_radix(key, 16).ok().map(Owner::Claim),
+    Some(_) => None,
+    None => first.parse().ok().map(Owner::Process),
+  }
+}
+
+/// The name a database of this binary's takes: `prefix`, the claim and a count of this binary's.
+pub fn name_of(prefix: &str, claim: u32, count: u32) -> String {
+  format!("{prefix}{CLAIM_MARK}{claim:08x}_{count}")
+}
+
+/// Whether a living binary holds claim `key` on the server.
+async fn claim_held(admin: &mut PgConnection, key: u32) -> Result<bool, sqlx::Error> {
+  sqlx::query_scalar(
+    "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND classid::bigint = $1 \
+     AND objid::bigint = $2 AND objsubid = 2 AND granted)",
+  )
+  .bind(i64::from(CLAIM_CLASS))
+  .bind(i64::from(key))
+  .fetch_one(admin)
+  .await
 }
 
 /// Whether process `id`, other than this one, is running on this machine. Where the process table cannot
@@ -121,20 +251,7 @@ fn lives(id: u32) -> bool {
 async fn template() -> String {
   MADE
     .get_or_init(|| async {
-      let mut admin = server().await.unwrap();
-      let name = format!("{TEMPLATE}{}", std::process::id());
-
-      admin
-        .execute(
-          format!(
-            "CREATE DATABASE \"{name}\" TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'"
-          )
-          .as_str(),
-        )
-        .await
-        .unwrap();
-      admin.close().await.unwrap();
-
+      let name = created(TEMPLATE, "template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'").await;
       let db = connect(&name).await;
 
       store::migration::up(&db).await.unwrap();
@@ -155,33 +272,51 @@ pub async fn connect(database: &str) -> DatabaseConnection {
   Database::connect(options).await.unwrap()
 }
 
-/// A new database of this binary's, made from `template`; its name.
-async fn made_from(template: &str) -> String {
-  let database = format!("{COPY}{}_{}", std::process::id(), COPIES.fetch_add(1, Ordering::SeqCst));
+/// A new database of this binary's, named under `prefix` and made from `template`; its name. A name that already
+/// stands is never taken over: it can only be one a binary that held the same claim before left, and the next
+/// count is tried in its place.
+async fn created(prefix: &str, template: &str) -> String {
+  let claim = claim();
   let mut admin = server().await.unwrap();
 
-  admin
-    .execute(format!("CREATE DATABASE \"{database}\" TEMPLATE {template}").as_str())
-    .await
-    .unwrap();
-  admin.close().await.unwrap();
+  for _ in 0..CREATE_ATTEMPTS {
+    let database = name_of(prefix, claim, COPIES.fetch_add(1, Ordering::SeqCst));
 
-  database
+    match admin
+      .execute(format!("CREATE DATABASE \"{database}\" TEMPLATE {template}").as_str())
+      .await
+    {
+      Ok(_) => {
+        admin.close().await.unwrap();
+        return database;
+      }
+      Err(sqlx::Error::Database(error)) if error.code().as_deref() == Some(DUPLICATE_DATABASE) => continue,
+      Err(error) => panic!("{database} is not made: {error}"),
+    }
+  }
+
+  panic!("no free name for a database of claim {claim:08x} in {CREATE_ATTEMPTS} counts")
+}
+
+/// The claim taken and the databases binaries that are gone left dropped, before a binary's first database.
+async fn ready() {
+  claim();
+  swept().await;
 }
 
 /// A new copy of this binary's migrated, empty store; its database's name.
 async fn copy() -> String {
-  swept().await;
+  ready().await;
 
   let template = template().await;
 
-  made_from(&format!("\"{template}\"")).await
+  created(COPY, &format!("\"{template}\"")).await
 }
 
 /// A new database holding nothing, not even the store's migrations; its name.
 async fn empty_database() -> String {
-  swept().await;
-  made_from("template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'").await
+  ready().await;
+  created(COPY, "template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'").await
 }
 
 /// Drops `database`. It first takes no new connection, since what a test started may still be running on its

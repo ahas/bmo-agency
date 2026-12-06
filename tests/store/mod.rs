@@ -4,4 +4,5 @@
 mod migration;
 mod read;
 mod registry;
+mod scratch;
 mod seed;

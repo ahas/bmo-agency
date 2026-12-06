@@ -14,7 +14,7 @@ pub mod spans;
 use std::path::Path;
 
 use policy::deployment::DEPLOYMENT;
-use sea_orm::DatabaseConnection;
+use sea_orm::{DatabaseConnection, TransactionTrait};
 use sha2::Digest;
 use store::{one, run};
 
@@ -47,6 +47,11 @@ pub const MAX_JOB_PREVIEW_CHARS: usize = 4000;
 
 // A run writes as it goes and may never reach an end, so its agent's lines are pruned with the writing.
 const PRUNE_EVERY_LINES: u64 = 200;
+/// The lock a job's line is numbered and filed under, held to the end of its transaction: a class of the store's
+/// own for the job's lines and the job's id folded into the second key, where two jobs that fold alike only wait on each
+/// other.
+const JOB_LINES_LOCK: &str =
+  "SELECT pg_advisory_xact_lock(hashtext('agent_log_job_sequence'), ($1 % 2147483647)::int)";
 
 // The name a run's system prompt line goes under.
 const SYSTEM_PROMPT_LINE: &str = "system";
@@ -97,13 +102,31 @@ pub struct Target {
   pub job_id: Option<i64>,
 }
 
+// One line filed with the values its writer read, in the order the columns stand here; its id.
+async fn filed<C: sea_orm::ConnectionTrait>(db: &C, values: Vec<sea_orm::Value>) -> Result<i64, Refusal> {
+  let row = one(
+    db,
+    r#"INSERT INTO "agent_log"
+         ("agent", "run", "chat_id", "at", "kind", "name", "parent", "ref", "truncated", "text",
+          "job_id", "sequence", "source", "source_event", "source_block", "source_id", "state",
+          "upstream_truncated", "detail_complete", "detail_length", "metadata_length", "detail", "metadata",
+          "agent_kind")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+         $24)
+       RETURNING "id""#,
+    values,
+  )
+  .await?;
+
+  Ok(row.map_or(Ok(0), |row| row.try_get::<i64>("", "id"))?)
+}
+
 /// The writer of one run's lines.
 pub struct RunLog {
   target: Target,
   tally: SpanTally,
   opened_secrets: std::collections::HashSet<String>,
   appended: u64,
-  sequence: Option<i64>,
   source_event: i64,
   // The record a job's Codex run writes its changes into, once its stream has named its thread.
   codex: Option<CodexChanges>,
@@ -131,7 +154,6 @@ impl RunLog {
       tally: SpanTally::default(),
       opened_secrets: std::collections::HashSet::new(),
       appended: 0,
-      sequence: None,
       source_event: 0,
       codex: None,
       keeps_launch: false,
@@ -157,25 +179,10 @@ impl RunLog {
     self.target.job_id
   }
 
-  /// Where the job's lines left off read again before the next line: another writer of the same job has
-  /// written its own lines meanwhile.
-  pub fn resync(&mut self) {
-    self.sequence = None;
-  }
-
   /// One line written, answering its id; a line the store would not take is said in the machine's log
   /// and lost, which never ends the run.
   pub async fn write(&mut self, db: &DatabaseConnection, line: Line) -> Option<i64> {
-    let mut kept = self.kept(db, &line).await;
-
-    // A job's line numbered past one another writer of the same job filed meanwhile is filed once more after
-    // reading where the job's lines left off (docs/run-records.md, 「Agent log」).
-    if kept.is_err() && self.target.job_id.is_some() && self.sequence.is_some() {
-      self.resync();
-      kept = self.kept(db, &line).await;
-    }
-
-    match kept {
+    match self.kept(db, &line).await {
       Ok(id) => {
         self.appended += 1;
 
@@ -212,24 +219,6 @@ impl RunLog {
 
       self.agent_named = true;
     }
-    let sequence = match job_id {
-      None => None,
-      Some(job) => {
-        let last = match self.sequence {
-          Some(last) => last,
-          None => one(
-            db,
-            r#"SELECT COALESCE(MAX("sequence"), 0) AS "sequence" FROM "agent_log" WHERE "job_id" = $1"#,
-            vec![job.into()],
-          )
-          .await?
-          .map_or(Ok(0), |row| row.try_get::<i64>("", "sequence"))?,
-        };
-
-        self.sequence = Some(last + 1);
-        Some(last + 1)
-      }
-    };
     let own = match line.kind {
       "tool" | "tool-result" => Some(MAX_TOOL_CHARS),
       "prompt" if !self.keeps_launch => Some(MAX_PROMPT_CHARS),
@@ -252,16 +241,7 @@ impl RunLog {
     let metadata = metadata.as_ref().map(Json::stringify);
     let detail_length = detail.as_deref().unwrap_or(&clipped).chars().count() as i64;
     let metadata_length = metadata.as_deref().map_or(0, |held| held.chars().count() as i64);
-    let row = one(
-      db,
-      r#"INSERT INTO "agent_log"
-           ("agent", "run", "chat_id", "at", "kind", "name", "parent", "ref", "truncated", "text",
-            "job_id", "sequence", "source", "source_event", "source_block", "source_id", "state",
-            "upstream_truncated", "detail_complete", "detail_length", "metadata_length", "detail", "metadata",
-            "agent_kind")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-           $24)
-         RETURNING "id""#,
+    let values = |sequence: Option<i64>| {
       vec![
         self.target.agent.clone().into(),
         self.target.run.clone().into(),
@@ -272,7 +252,7 @@ impl RunLog {
         line.parent.clone().into(),
         line.reference.clone().into(),
         i64::from(cut).into(),
-        clipped.into(),
+        clipped.clone().into(),
         job_id.into(),
         sequence.into(),
         Some(line.source.clone().unwrap_or_else(|| DEPLOYMENT.agent_key.clone())).into(),
@@ -284,14 +264,34 @@ impl RunLog {
         i64::from(keeps_detail || !cut).into(),
         detail_length.into(),
         metadata_length.into(),
-        detail.into(),
-        metadata.into(),
+        detail.clone().into(),
+        metadata.clone().into(),
         self.target.kind.column().into(),
-      ],
-    )
-    .await?;
+      ]
+    };
 
-    Ok(row.map_or(Ok(0), |row| row.try_get::<i64>("", "id"))?)
+    // A job's lines are numbered in order within the job whichever of its writers files them: the number is
+    // read and the line filed under the job's own lock, so two writers of one job never take the same number
+    // (docs/run-records.md, 「Agent log」).
+    let Some(job) = job_id else {
+      return filed(db, values(None)).await;
+    };
+    let held = db.begin().await.map_err(store::Fault::from)?;
+
+    run(&held, JOB_LINES_LOCK, vec![job.into()]).await?;
+
+    let last = one(
+      &held,
+      r#"SELECT COALESCE(MAX("sequence"), 0) AS "sequence" FROM "agent_log" WHERE "job_id" = $1"#,
+      vec![job.into()],
+    )
+    .await?
+    .map_or(Ok(0), |row| row.try_get::<i64>("", "sequence"))?;
+    let id = filed(&held, values(Some(last + 1))).await?;
+
+    held.commit().await.map_err(store::Fault::from)?;
+
+    Ok(id)
   }
 
   // A line's text with no credential left in it: a tool's arguments and what a tool handed back are the

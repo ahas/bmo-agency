@@ -150,7 +150,7 @@ async fn a_pass_takes_the_old_lines_in_batches_and_finishes() {
 }
 
 #[tokio::test]
-async fn a_job_s_line_numbered_past_another_writer_s_is_filed_once_more_and_never_lost() {
+async fn a_job_s_line_filed_after_another_writer_s_takes_the_next_number_and_is_never_lost() {
   let scratch = Scratch::new().await;
   let line = |text: &str| Line {
     kind: "text",
@@ -181,6 +181,52 @@ async fn a_job_s_line_numbered_past_another_writer_s_is_filed_once_more_and_neve
   let texts: Vec<String> = rows.iter().map(|row| row.try_get("", "text").unwrap()).collect();
 
   assert_eq!(texts, ["the turn's first line", "a word said to the job", "the turn's second line"]);
+}
+
+// Two writers of one job filing at the same moments, as a turn's log and a word said into it do on a loaded
+// machine, never take the same number: every line of both stands, numbered one after another.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_writers_of_one_job_filing_at_once_lose_no_line() {
+  const LINES: usize = 40;
+
+  let scratch = Scratch::new().await;
+  let writers = ["the turn", "a word"].map(|writer| {
+    let db = scratch.db().clone();
+
+    tokio::spawn(async move {
+      let mut log = RunLog::new(target("worker", "job-43", Some(43)));
+      let mut filed = 0;
+
+      for at in 0..LINES {
+        let line = Line {
+          kind: "text",
+          text: format!("{writer} {at}"),
+          ..Line::default()
+        };
+
+        filed += usize::from(log.write(&db, line).await.is_some());
+      }
+
+      filed
+    })
+  });
+  let mut filed = 0;
+
+  for writer in writers {
+    filed += writer.await.unwrap();
+  }
+
+  let rows = store::all(
+    scratch.db(),
+    r#"SELECT "sequence" FROM "agent_log" WHERE "job_id" = 43 ORDER BY "sequence""#,
+    vec![],
+  )
+  .await
+  .unwrap();
+  let numbers: Vec<i64> = rows.iter().map(|row| row.try_get("", "sequence").unwrap()).collect();
+
+  assert_eq!(filed, 2 * LINES, "a line was lost");
+  assert_eq!(numbers, (1..=(2 * LINES) as i64).collect::<Vec<_>>());
 }
 
 // A supervisor's line keeps the request its message answers, so a room reading the turn as it goes counts its spend,

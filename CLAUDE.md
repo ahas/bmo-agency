@@ -63,13 +63,18 @@ them.
   and mirrors of its prefix past an hour old that killed runs left.
 - **A test drops every database it makes, and fails where it cannot.** A store of a test's own is a copy of
   a template its harness migrates once per process on the server `BMO_TEST_POSTGRES` names. The Rust harness
-  names them `agency_rs_tmpl_` and `agency_rs_copy_`, the TypeScript one `agency_ts_tmpl_` and
-  `agency_ts_copy_`, each followed by the process id. The drop first takes no new connection to the
+  names them `agency_rs_tmpl_` and `agency_rs_copy_` followed by its claim and a count: a key the process holds
+  on that server as an advisory lock for as long as it lives, taken only where no living process holds it, so
+  no two processes name a database alike and each one's databases stand while the server sees its claim held,
+  whatever process ids either carries. The TypeScript one names them `agency_ts_tmpl_` and `agency_ts_copy_`,
+  followed by the process id and a run of its own. The drop first takes no new connection to the
   database, so nothing the test left running opens a session again, ends the suite role's own sessions on the
   database and drops it without forcing, since forcing needs the right to end an autovacuum worker, which
   the suite's role need not hold, while the plain drop stops one itself. Before a harness process makes its
-  first database it drops those of its own two names whose process no longer runs on this machine and that
-  no session is on, and names on the error stream any it cannot; it reads no other name.
+  first database it drops those of its own two names that no session is on and whose owner is gone (a claim
+  no longer held, a process that no longer runs on this machine), and names on the error stream any it cannot;
+  it reads no other name. A test ends what it started on the store, a watch of a turn it took up among it,
+  before its copy is dropped.
 - **English only** in code, comments, strings, tests and documents, and in commit messages. Korean stands
   in `prompts/`, where it is what the agents are told and answer in, and in the README's language line and
   its translations at the root (`README.ko.md`, `README.ja.md`, `README.zh-CN.md`); `tests/literals.rs`

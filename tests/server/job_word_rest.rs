@@ -187,6 +187,7 @@ struct Resting {
   herdr: HerdrModel,
   pane: String,
   program: std::process::Child,
+  place: std::path::PathBuf,
   _ground: Arc<Ground>,
   _home: tempfile::TempDir,
 }
@@ -199,6 +200,18 @@ impl Drop for Resting {
 }
 
 impl Resting {
+  /// The job's program ended and the watch that took its turn up waited out: it hands the turn back, writing
+  /// into the store as it goes, and takes the turn's place away last. A copy dropped before that would leave the
+  /// watch writing into a database that is gone, on this test's runtime, while the next store is used.
+  async fn ended(mut self) {
+    let _ = self.program.kill();
+    let _ = self.program.wait();
+
+    let place = self.place.clone();
+
+    until("the watch never let the ended turn go", || !place.exists()).await;
+  }
+
   // What the program was given, by either road words reach a pane.
   fn given(&self) -> Vec<(String, String)> {
     self.herdr.prompts().into_iter().chain(self.herdr.typed()).collect()
@@ -302,6 +315,7 @@ async fn stood_in(job: i64, status: &str, shape: Shape) -> Resting {
     herdr,
     pane,
     program,
+    place: place.path.clone(),
     _ground: ground,
     _home: home,
   }
@@ -359,6 +373,7 @@ async fn a_word_said_to_a_job_resting_on_its_own_background_work_goes_in_at_once
     None,
     "a word the program took is not carried again by the job's next turn"
   );
+  stood.ended().await;
 }
 
 // Waited out until the pass that took the turn up listens for its run. The pass starts a moment after it is
@@ -392,6 +407,7 @@ async fn a_word_goes_in_at_once_while_the_turn_sits_in_a_command_or_an_answer() 
       stood.given()
     );
     assert_eq!(stood.kept_for_next(job).await, None, "{said_as}: the word was kept again");
+    stood.ended().await;
   }
 }
 
@@ -430,6 +446,7 @@ async fn a_word_that_cannot_go_in_now_is_answered_at_once_with_when_it_will_be_t
     stood.kept_for_next(job).await.is_some(),
     "a word that did not go in stays kept for the turn that takes it"
   );
+  stood.ended().await;
 }
 
 /// Every provider of this machine's order runs a standing program in a pane and takes words put in while a
