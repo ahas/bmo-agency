@@ -1198,6 +1198,57 @@ async fn a_worker_role_s_turn_on_a_gateway_road_holds_the_worker_line_s_tools_an
   }
 }
 
+// A role's run of no account of its own whose place was placed for its seat's owner goes out on a gateway road
+// under that account's call key, the one key the owner's node is handed, and never the gateway's own key, which
+// no account's node holds (docs/own-llm.md, 「The keys」; docs/work-nodes.md, 「The model gateway on a node」).
+#[tokio::test]
+async fn a_role_s_run_placed_for_an_account_reads_that_account_s_call_key() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let ground = ground(&scratch, &machine, None);
+  let work = home.path().join("work");
+
+  std::fs::create_dir_all(&work).unwrap();
+
+  let reader = Apart {
+    provider: "deepseek".into(),
+    model: "deepseek-flash".into(),
+    cwd: work.to_string_lossy().into_owned(),
+    role: Some("transliterator".into()),
+    line: Some("search".into()),
+    ..Apart::default()
+  };
+  let helper = |args: &[String]| -> String {
+    let settings: Value =
+      serde_json::from_str(&std::fs::read_to_string(after(args, "--settings").unwrap()).unwrap()).unwrap();
+
+    settings["apiKeyHelper"].as_str().unwrap().to_owned()
+  };
+  let gateway_key = ground.roots.data.join("env/llm-gateway.key");
+
+  let (unplaced, _) = stood_on_deepseek(&ground, &reader).await;
+
+  assert_eq!(helper(&unplaced), format!("cat '{}'", gateway_key.display()), "a run of no account");
+
+  agency_server::apart_places::mark(
+    &ground,
+    "apart-run-1",
+    &SessionId("transliterator@run:1".into()),
+    Some("7"),
+  )
+  .unwrap();
+
+  let (placed, _) = stood_on_deepseek(&ground, &reader).await;
+  let call_key = agency_server::call_keys::path(&ground.roots.data, 7);
+
+  assert_eq!(helper(&placed), format!("cat '{}'", call_key.display()), "a run placed for account 7");
+  assert!(call_key.is_file(), "the account's call key stands where the helper reads it");
+}
+
 // A job's program holds the own variables of the supervisor that ordered it on every road its turn goes out on:
 // the account it acts for, with the mark of a deployment's own run beside it, or the unit it is filed under,
 // stand in the program's environment, which is where the artifact service reads the owner of what the run files.

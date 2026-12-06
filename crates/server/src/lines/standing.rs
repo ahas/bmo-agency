@@ -261,14 +261,18 @@ pub async fn gateway_command(
   // docs/supply.md, 「Owned supply」).
   // The run is its agent's, a thrown-away session's place read as its session's agent — a job's checkout — and its
   // account the one the run's supply was chosen for — a job's is its holder's, whose checkout names no account —
-  // else the one the agent itself is for.
+  // else the one the agent itself is for, else the one a thrown-away session's place was placed for: a role's run
+  // stands on its seat's owner's node, which is handed that account's call key and never the gateway's own.
   let run_agent =
     crate::apart_places::session_agent(&ground.roots.data, on.agent).unwrap_or_else(|| on.agent.to_owned());
   let chosen = crate::supply::chosen_for(&ground.roots.data, &run_agent);
   let account = match &chosen {
     Some(chosen) => chosen.account,
     None => crate::supply::account_of(ground, on.agent).await?,
-  };
+  }
+  .or_else(|| {
+    crate::apart_places::account_of(&ground.roots.data, on.agent).and_then(|account| account.parse().ok())
+  });
   let person = crate::supply::person(ground, account).await?;
   let name = match (&held.registration, person) {
     (None, Some(_)) => crate::supply::personal_member(chosen.as_ref(), machine, &placed).unwrap_or(placed),

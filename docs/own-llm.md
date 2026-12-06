@@ -495,7 +495,8 @@ never the model's name.
   and the command receive, for each address, only whether its key is usable; a key reaches the bot once,
   in the body of the save that gives it, and is never sent back.
 - **How Claude Code is handed one:** its settings name a key helper that prints a key file — the call key of the
-  account the run is for, the administrator's account among them, or the gateway's own key for a run of no account
+  account the run is for, the administrator's account among them, a role's run of no account of its own being for
+  the account its place was placed for, whose node holds that key alone, or the gateway's own key for a run of no account
   and for a run whose program holds `BMO_DEPLOYMENT_RUN=1` beside `BMO_OWNER_ACCOUNT`, a supervisor's serving the
   platform or a job it ordered (`docs/supervisors.md`, 「Serving the platform」; `docs/agent-ownership.md`, 「What the
   supervisor's row carries」) — which the program runs for its requests, so the key is read out of the file each
