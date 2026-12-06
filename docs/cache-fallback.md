@@ -539,6 +539,9 @@ When a demotion first catches — when a healthy session first drops — two thi
   deployment's rest (`docs/api.md`, 「accounts, rest and usage」) is the one exception: it sets the full windows
   kept for the platform's own logins aside with their rests, so they answer again at once, and the reader's
   next reading of each login closes it again where its window is still full.
+- **No window closes a login whose usage credits pay:** while a reading that stands found them on and not
+  spent, they pay for its runs past a full window, so the login stays open, and a rest ended by hand stays
+  ended for it (`docs/usage-windows.md`, 「What reads the windows」).
 - **A full window that names its reset closes its login until that reset, however old its reading,**
   since nothing but a newer reading can say it came back early: a newer reading that finds it short of
   full opens the login at once, and the reset opens it on time. A login spent until a day later

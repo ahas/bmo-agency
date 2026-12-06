@@ -2,7 +2,8 @@
 //! windows agency keeps in it (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」): a
 //! login whose window is kept full is closed while the reading stands and not once it is stale, a run none of whose
 //! logins answers goes out on none, a full window rests the login it was met on and no other, one model's
-//! limit rests that model on its login and no other model, a limit the windows do not confirm never rests the
+//! limit rests that model on its login and no other model, a login whose usage credits pay left open past its
+//! full window once the rest is ended by hand, a limit the windows do not confirm never rests the
 //! login, the rest that closes the last open login is published once, a standing program left on a closed
 //! login is taken down, and a login near its end is renewed in a step of its own: no run holds the account's
 //! lock across its turn, and a second run on it says its wait in its job's log, goes out once that renewal is
@@ -463,6 +464,36 @@ async fn the_rest_ended_by_hand_opens_every_login_and_its_end_is_answered_once()
   bench.read("default", 1.0, at + HOUR, at + 1).await;
 
   assert!(rest::resting(bench.judging(), at + 1).await.unwrap());
+}
+
+// A login whose usage credits were topped up while it rested stays open once the rest is ended by hand: the
+// reader's next reading still finds its window full but its credits paying, so the rest does not come back,
+// and a later reading that finds them spent closes it again.
+#[tokio::test]
+async fn the_rest_ended_by_hand_stays_ended_for_logins_whose_usage_credits_pay() {
+  let bench = Bench::new().await;
+  let windows = &bench.ground.windows;
+  let at = now();
+
+  bench.read("main", 1.0, at + HOUR, at).await;
+  bench.read("default", 1.0, at + HOUR, at).await;
+
+  assert!(rest::resting(bench.judging(), at).await.unwrap());
+  assert!(rest::end_rest(bench.judging(), at).await.unwrap());
+
+  for login in ["main", "default"] {
+    bench.read(login, 1.0, at + HOUR, at + 1).await;
+    windows.mark_credits(login, true, at + 1).await.unwrap();
+  }
+
+  assert!(!rest::resting(bench.judging(), at + 1).await.unwrap());
+  assert_eq!(bench.walk().await, ["main", "default"]);
+
+  for login in ["main", "default"] {
+    windows.mark_credits(login, false, at + 2).await.unwrap();
+  }
+
+  assert!(rest::resting(bench.judging(), at + 2).await.unwrap());
 }
 
 // A rest's moment reported in milliseconds is kept as the second it names, and one an older writer kept in

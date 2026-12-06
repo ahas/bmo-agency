@@ -99,7 +99,8 @@ person's run goes out inside its road is `docs/supply.md`.
 - **Claude Code's quota is its accounts':** a road on it has quota while the account it names has any quota
   left by its own least-left window (`docs/cache-fallback.md`, 「The account judgement」).
 - **A window read full and not reset,** all of it used, is no quota left; anything short of full is
-  quota, and no share of it is held back, so a road runs its provider to the end of its quota.
+  quota, and no share of it is held back, so a road runs its provider to the end of its quota. A login
+  whose usage credits pay has quota past a full window (`docs/usage-windows.md`, 「What reads the windows」).
 - **What a provider has left is read afresh as each run starts,** never kept on the road.
 
 ## Whether a road can answer
