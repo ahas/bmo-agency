@@ -708,10 +708,8 @@ async fn a_run_answering_on_one_walk_of_a_role_never_tells_another_walk_of_it_ba
   let mut told = ground.events.subscribe_wire(Some(vec!["road.changed".into()]));
   let mut facts = move || std::iter::from_fn(|| told.ready()).map(|named| named.body).collect::<Vec<_>>();
   // One job of the role walks the one road its item names, whose model fails; another walks the role's order.
-  let pinned_closed = resolution(vec![step(
-    "registered",
-    Answer::Cannot(Closed::plain("registered", "it answered 502")),
-  )]);
+  let pinned_closed =
+    resolution(vec![step("registered", Answer::Cannot(Closed::plain("registered", "it answered 502")))]);
   let pinned_open = resolution(vec![step("registered", Answer::Can(road("registered")))]);
   let ordered = resolution(vec![step("claude-code", Answer::Can(road("claude-code")))]);
 

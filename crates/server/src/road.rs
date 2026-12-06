@@ -299,11 +299,7 @@ impl Resolution {
   /// its walk. Runs of one role walk different roads — an item's model, a repository's pin, the asker's road, the
   /// role's own order — so each walk keeps its own, and a run on one walk answering never tells another's road back.
   pub fn kept_key(&self) -> String {
-    let row = if self.supervisor {
-      Row::Supervisor(&self.row)
-    } else {
-      Row::Role(&self.row)
-    };
+    let row = if self.supervisor { Row::Supervisor(&self.row) } else { Row::Role(&self.row) };
 
     match self.head() {
       Some(head) => format!("{}:{}:{}", row.kept_key(), head.provider, head.model),
