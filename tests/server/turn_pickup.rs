@@ -1009,14 +1009,16 @@ fn a_picked_up_turn_whose_stop_left_its_run_open_is_over_once_its_program_rests_
 
   assert_eq!(standing(&place, &turn), Standing::Going, "the stop kept the run open");
   assert!(
-    hook_round_end(&place, &turn, false, &mut rest, every).is_none(),
+    hook_round_end(&place, &turn, hooked_round(&place, &turn).as_ref(), false, &mut rest, every).is_none(),
     "herdr reads the program working"
   );
   assert!(
-    hook_round_end(&place, &turn, true, &mut rest, every).is_none(),
+    hook_round_end(&place, &turn, hooked_round(&place, &turn).as_ref(), true, &mut rest, every).is_none(),
     "one look at rest is not enough"
   );
-  assert!(hook_round_end(&place, &turn, true, &mut rest, every).is_some());
+  assert!(
+    hook_round_end(&place, &turn, hooked_round(&place, &turn).as_ref(), true, &mut rest, every).is_some()
+  );
 
   let shell = [
     json!({ "type": "assistant", "timestamp": stamp(began + 3), "message": { "content": [
@@ -1028,9 +1030,11 @@ fn a_picked_up_turn_whose_stop_left_its_run_open_is_over_once_its_program_rests_
   let place = left_open("apart-worker-a-run-31", &shell);
   let mut rest = RoundRest::default();
 
-  assert!(hook_round_end(&place, &turn, true, &mut rest, every).is_none());
   assert!(
-    hook_round_end(&place, &turn, true, &mut rest, every).is_none(),
+    hook_round_end(&place, &turn, hooked_round(&place, &turn).as_ref(), true, &mut rest, every).is_none()
+  );
+  assert!(
+    hook_round_end(&place, &turn, hooked_round(&place, &turn).as_ref(), true, &mut rest, every).is_none(),
     "its shell's notice is still to come"
   );
 
@@ -1045,12 +1049,12 @@ fn a_picked_up_turn_whose_stop_left_its_run_open_is_over_once_its_program_rests_
   assert_eq!(bound, 2, "the bound is told in looks at the wait's own pace");
 
   assert!(
-    hook_round_end(&place, &turn, true, &mut rest, pace).is_none(),
+    hook_round_end(&place, &turn, hooked_round(&place, &turn).as_ref(), true, &mut rest, pace).is_none(),
     "one look of the bound's wait"
   );
 
-  let ended =
-    hook_round_end(&place, &turn, true, &mut rest, pace).expect("the session is ended at its bound");
+  let ended = hook_round_end(&place, &turn, hooked_round(&place, &turn).as_ref(), true, &mut rest, pace)
+    .expect("the session is ended at its bound");
 
   assert!(matches!(ended, HookEnd::Session(_)), "{ended:?}");
   assert!(ended.line().contains("1 waiting"), "{}", ended.line());

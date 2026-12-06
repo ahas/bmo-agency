@@ -366,20 +366,25 @@ impl HookEnd {
 pub fn hook_round_end(
   place: &Place,
   turn: &InFlight,
+  round: Option<&HookedRound>,
   at_rest: bool,
   rest: &mut RoundRest,
   every: Duration,
 ) -> Option<HookEnd> {
-  let Some((started_at, lines, notices)) =
-    hooked_round(place, turn).filter(|_| span_named(&record_of(&place.path).1, &turn.run).is_none())
+  let Some(HookedRound {
+    started_at,
+    lines,
+    notices,
+  }) = round.filter(|_| span_named(&record_of(&place.path).1, &turn.run).is_none())
   else {
     *rest = RoundRest::default();
     crate::watches::machine_turn::park(&turn.run, false);
 
     return None;
   };
-  let failure = latest_failure(&place.path, started_at).is_some();
-  let going = work_going(&lines, notices);
+  let (lines, notices) = (lines.as_slice(), *notices);
+  let failure = latest_failure(&place.path, *started_at).is_some();
+  let going = work_going(lines, notices);
 
   // A program resting while the round waits only for its own background work is no work of its agent's, on a
   // picked-up turn as on a live one (docs/role-agents.md, 「When an agent is busy」).
@@ -390,36 +395,53 @@ pub fn hook_round_end(
   let step = rest.step(RoundLook {
     lines: lines.len(),
     at_rest,
-    at_end: at_round_end(&lines, notices),
+    at_end: at_round_end(lines, notices),
     failure_reported: failure,
     work_going: going,
-    turn_coming: turn_coming(&lines, notices),
+    turn_coming: turn_coming(lines, notices),
     wake_after: None,
     kill_after: kill_looks(every),
   });
 
   match step {
     RestStep::Over => {
-      Some(HookEnd::Round(rest_end_line(&turns_owed(&lines, notices), duration_ends(&lines))))
+      Some(HookEnd::Round(rest_end_line(&turns_owed(lines, notices), duration_ends(lines))))
     }
-    RestStep::Kill => {
-      Some(HookEnd::Session(kill_line(&turns_owed(&lines, notices), duration_ends(&lines))))
-    }
+    RestStep::Kill => Some(HookEnd::Session(kill_line(&turns_owed(lines, notices), duration_ends(lines)))),
     RestStep::Wake | RestStep::Waiting => None,
   }
 }
 
-/// The round a picked-up turn stands in, read off its place's hooks: when its run opened, the lines its round
-/// holds and how its notices come back. None where the place holds no open run of this turn, or keeps a record
-/// of its own for it, where the hooks' reading is not the turn's.
-fn hooked_round(place: &Place, turn: &InFlight) -> Option<(i64, Vec<Value>, Notices)> {
+/// The round a picked-up turn stands in, read off its place's hooks once a look and handed to every reading of
+/// that look: when its run opened, the lines its round holds and how its notices come back.
+#[derive(Clone, Debug)]
+pub struct HookedRound {
+  pub started_at: i64,
+  pub lines: Vec<Value>,
+  pub notices: Notices,
+}
+
+impl HookedRound {
+  /// Whether the round waits on background work of its own that still goes.
+  fn work_going(&self) -> bool {
+    work_going(&self.lines, self.notices)
+  }
+}
+
+/// The round a picked-up turn stands in, read off its place's hooks. None where the place holds no open run of
+/// this turn.
+pub fn hooked_round(place: &Place, turn: &InFlight) -> Option<HookedRound> {
   let run = read_run(&place.path).filter(|run| {
     !run.person && run.ended_at.is_none() && run.name.as_deref() == Some(turn.run.as_str())
   })?;
   let hooks = read_hooks(&place.path, run.started_at);
   let (lines, _) = hooks_round(place, &hooks, run.started_at);
 
-  Some((run.started_at, lines, notices_of(place)))
+  Some(HookedRound {
+    started_at: run.started_at,
+    lines,
+    notices: notices_of(place),
+  })
 }
 
 /// Whether a round waits on background work of its own that still goes: the program resting on that stands in
@@ -1527,9 +1549,12 @@ async fn followed(
     }
 
     let looked = program_look(ground, place, own).await;
+    // The round off the place's hooks is read once a look, where anything of this look reads it: the words
+    // offered to the turn, and on a pane not its own the commands it rests on and its rest rule.
+    let round = (listening.is_some() || pane.is_none()).then(|| hooked_round(place, turn)).flatten();
 
     if let Some(listening) = &listening {
-      took_words(ground, place, turn, own, listening, looked.as_ref()).await;
+      took_words(ground, place, own, listening, looked.as_ref(), round.as_ref()).await;
     }
 
     if !cut && cancelled(&ground.db, &[turn.run.as_str()]).await.unwrap_or(false) {
@@ -1567,15 +1592,13 @@ async fn followed(
     // rest rule is read: the ask, the stall telling, and nothing cut but what a verdict cuts (docs/agent-control.md,
     // 「A command the round rests on is held to the same clock」).
     if let (Some(resting), Some(program)) = (resting.as_mut(), program) {
-      let waited = looked
+      let waited = round
         .as_ref()
-        .is_some_and(|looked| looked.at_rest())
-        .then(|| hooked_round(place, turn))
-        .flatten()
-        .filter(|(_, lines, notices)| work_going(lines, *notices));
+        .filter(|_| looked.as_ref().is_some_and(|looked| looked.at_rest()))
+        .filter(|round| round.work_going());
 
-      if let Some((_, lines, _)) = waited {
-        let shells: Vec<RestCall> = shells_left(&lines)
+      if let Some(HookedRound { lines, .. }) = waited {
+        let shells: Vec<RestCall> = shells_left(lines)
           .into_iter()
           .map(|shell| RestCall {
             task: shell.task,
@@ -1584,7 +1607,7 @@ async fn followed(
           })
           .collect();
 
-        resting.note_records(&lines, 0, now);
+        resting.note_records(lines, 0, now);
 
         if let Some(record) = following.tail.as_ref().map(Tail::path) {
           resting.note_subagents(record, now);
@@ -1614,7 +1637,7 @@ async fn followed(
     // closed, and the next look reads the turn's end from it. A turn the record says is still coming holds that
     // rule off, up to its bound.
     if let Some(ended) =
-      hook_round_end(place, turn, looked.is_some_and(|now| now.at_rest()), &mut rest, every)
+      hook_round_end(place, turn, round.as_ref(), looked.is_some_and(|now| now.at_rest()), &mut rest, every)
     {
       let said = format!("{}: {}", turn.run, ended.line());
 
@@ -1681,15 +1704,15 @@ fn target_of(place: &Place, pane: Option<&OwnPane>) -> Option<String> {
 async fn took_words(
   ground: &Ground,
   place: &Place,
-  turn: &InFlight,
   pane: Option<&OwnPane>,
   listening: &aside::Listening,
   looked: Option<&crate::door::looks::Look>,
+  round: Option<&HookedRound>,
 ) {
   let (Some(herdr), Some(target), Some(looked)) = (&ground.herdr, target_of(place, pane), looked) else {
     return;
   };
-  let going = hooked_round(place, turn).is_some_and(|(_, lines, notices)| work_going(&lines, notices));
+  let going = round.is_some_and(HookedRound::work_going);
 
   if !crate::door::turn::takes_word(looked.is("working"), looked.at_rest(), going) {
     listening.answer_standing(crate::door::turn::standing_outcome(looked.is("blocked")));
