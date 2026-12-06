@@ -272,6 +272,10 @@ platform pays for takes it.
   borrower's run stands on, its token for the nodes with it (`docs/person-nodes.md`), so marking an account
   lendable is the administrator's explicit choice to hand that login to whoever the supply order lets take a
   platform source, and the account's owner is not asked.
+- **A mark taken away takes the login back.** The links' pass, once a minute, lets go every program standing on a
+  login lent to its agent's account whose mark is no longer set, on whatever node, between that program's turns as
+  below, so the next turn stands on a login the person's supply carries then and the lent token leaves the node. The
+  administrator's own runs on the platform's logins are theirs, never lent.
 - **A lent login is never sent to a node several accounts share.** Where the borrower's node is one another
   account's record names too (`docs/person-nodes.md`, 「Several accounts on one node」), every program there runs as
   the node's one user and reads the others' places, environments and records, so a token placed there would be

@@ -443,8 +443,8 @@ pub struct Settled {
   /// one, so the next pass comes soon and stands each link as its workplace turns ready (docs/account-isolation.md,
   /// 「Standing it up」).
   pub preparing: Vec<String>,
-  /// The agents whose program stood on a node several accounts share on a login lent to their account, let go
-  /// (docs/supply.md, 「The lendable accounts」).
+  /// The agents whose program stood on a login lent to their account where it may stand no longer — a node several
+  /// accounts share, or a login whose mark was taken away — let go (docs/supply.md, 「The lendable accounts」).
   pub withdrawn: Vec<String>,
   pub skipped: Vec<Skipped>,
 }
@@ -586,14 +586,18 @@ pub fn lent_login(held: &[Account], config_dir: &Path, owner: i64) -> Option<Str
     .map(|account| account.id.clone())
 }
 
-/// Every agent's program standing on a node several accounts share on a login lent to the agent's account, let go
-/// between its turns: the place's program file removed here, which the link then says gone on the node, and the
-/// program standing there ended through the link, so the lent token stays on neither (docs/supply.md, 「The lendable
-/// accounts」). A program with a turn going, or whose last turn's end has not yet reached its caller, is left to
-/// that turn and let go at a later pass. The agents let go.
+/// Every agent's program standing on a login lent to the agent's account where it may stand no longer — on a node
+/// several accounts share, or on any node once the login's lendable mark is taken away — let go between its turns:
+/// the place's program file removed here, which the link then says gone on the node, and the program standing there
+/// ended through the link, so the lent token stays on neither, and the agent's next turn stands on a login its supply
+/// carries then (docs/supply.md, 「The lendable accounts」). The administrator's program on a login of the platform's
+/// is their own, never lent. A program with a turn going, or whose last turn's end has not yet reached its caller,
+/// is left to that turn and let go at a later pass. The agents let go.
 pub async fn withdraw_lent(db: &DatabaseConnection, roots: &Roots) -> Result<Vec<String>, Refusal> {
   let mut withdrawn = Vec::new();
   let mut held: Option<Vec<Account>> = None;
+  // The administrator, read once a lent login is met: their runs go out on the platform's logins as their own.
+  let mut administrator: Option<Option<i64>> = None;
   let marked = std::fs::read_dir(roots.data.join(PLACES_DIR)).into_iter().flatten().flatten();
 
   for entry in marked {
@@ -629,21 +633,40 @@ pub async fn withdraw_lent(db: &DatabaseConnection, roots: &Roots) -> Result<Vec
       continue;
     };
 
-    if crate::person_nodes::co_owned_node(db, &owner.to_string()).await?.as_deref() != Some(node.as_str()) {
-      continue;
-    }
+    let shared =
+      crate::person_nodes::co_owned_node(db, &owner.to_string()).await?.as_deref() == Some(node.as_str());
 
     if held.is_none() {
       held = Some(accounts(db).await.map_err(|refused| crate::lines::fault(refused.error))?);
     }
 
-    let Some(login) = lent_login(held.as_deref().unwrap_or_default(), Path::new(config), owner) else {
+    let every = held.as_deref().unwrap_or_default();
+    let Some(login) = lent_login(every, Path::new(config), owner) else {
       continue;
     };
+    let account = every.iter().find(|one| one.id == login);
+
+    if administrator.is_none() {
+      administrator = Some(
+        crate::control::claude_accounts::administrator(db)
+          .await
+          .map_err(|refused| crate::lines::fault(refused.error))?,
+      );
+    }
+
+    let platform_runs_on_it = Some(owner) == administrator.flatten()
+      && account
+        .is_some_and(|one| crate::control::claude_accounts::platform_owned(one, administrator.flatten()));
+    let unmarked = account.is_some_and(|one| !one.lendable);
+
+    if platform_runs_on_it || !(shared || unmarked) {
+      continue;
+    }
 
     place.release().await;
     println!(
-      "{agent}: its program on {node} went out on {login}, a login lent to account {owner}, and is let go, since other accounts share the node"
+      "{agent}: its program on {node} went out on {login}, a login lent to account {owner}, and is let go, since {}",
+      if shared { "other accounts share the node" } else { "the login is no longer lent" }
     );
     withdrawn.push(agent);
   }

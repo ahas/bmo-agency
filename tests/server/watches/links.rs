@@ -599,6 +599,101 @@ async fn each_account_sharing_a_node_keeps_its_supervisors_folders_under_a_root_
   assert!(!pc.pull.iter().any(|landing| landing.local == roots.place("u8-bmo")));
 }
 
+// A login whose lendable mark is taken away leaves every borrower: the program standing on it for another person's
+// account is let go on a PC of that person's own as well, between its turns, while the administrator's program on a
+// login of the platform's, which is their own, stays.
+#[tokio::test]
+async fn a_program_on_a_login_no_longer_lent_is_let_go_on_any_node_and_the_administrator_s_own_stays() {
+  use agency_server::person_nodes;
+
+  let scratch = Scratch::new().await;
+  let trees = tempfile::tempdir().unwrap();
+  let roots = Roots {
+    data: trees.path().join("data"),
+    deploy: trees.path().join("agency/deploy"),
+    cli_deploy: trees.path().join("cli/deploy"),
+    agents: trees.path().join("agents"),
+    home: trees.path().to_path_buf(),
+    mcp_port: 3290,
+    gateway_port: Some(18030),
+    gateway_key: trees.path().join("data/env/llm-gateway.key"),
+    jake_hub: None,
+    config_dir: trees.path().join(".claude"),
+    path: "/usr/bin:/bin".into(),
+    bun: "bun".into(),
+  };
+  let lent = roots.data.join("env/lent-login");
+  let platform = roots.data.join("env/platform-login");
+  let db = scratch.db();
+
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account", "lendable")
+         VALUES ('lent', 'lent', 1, 1, 'directory', $1, 0, 1, true),
+                ('platform', 'platform', 2, 1, 'directory', $2, 0, NULL, false)"#,
+      vec![lent.to_string_lossy().into_owned().into(), platform.to_string_lossy().into_owned().into()],
+    )
+    .await;
+
+  for (account, node) in [("9", "pc-nine"), ("1", "pc-one")] {
+    person_nodes::set(
+      db,
+      account,
+      node,
+      person_nodes::Marks {
+        co_owned: false,
+        own: false,
+        default: false,
+      },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+  }
+
+  // u9 a person's own, borrowing; u1 the administrator's, filed under the account the store records as theirs, on a
+  // login of the platform's.
+  crate::support::rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
+  crate::support::rows::supervisor(db, "u1", &[]).await;
+
+  let placed = |name: &str, node: &str, login: &Path| {
+    let place = roots.data.join("agent-places").join(name);
+
+    std::fs::create_dir_all(&place).unwrap();
+    mark_place_on(&place, Some(node), "/folder").unwrap();
+    std::fs::write(
+      place.join("program.json"),
+      serde_json::json!({ "identity": name, "restart": null, "command": {
+        "args": [], "cwd": "/folder", "env": { "CLAUDE_CONFIG_DIR": login } } })
+      .to_string(),
+    )
+    .unwrap();
+    place
+  };
+  let u9 = placed("u9", "pc-nine", &lent);
+  let u1 = placed("u1", "pc-one", &platform);
+
+  assert!(
+    withdraw_lent(db, &roots).await.unwrap().is_empty(),
+    "a login still lent stays on a PC of its own"
+  );
+  assert!(u9.join("program.json").exists());
+
+  scratch
+    .run(r#"UPDATE "claude_accounts" SET "lendable" = false WHERE "id" = 'lent'"#, vec![])
+    .await;
+
+  assert_eq!(withdraw_lent(db, &roots).await.unwrap(), ["u9"]);
+  assert!(!u9.join("program.json").exists(), "the login no longer lent is taken back");
+  assert!(
+    u1.join("program.json").exists(),
+    "the administrator's program on the platform's login stays"
+  );
+  assert!(withdraw_lent(db, &roots).await.unwrap().is_empty());
+}
+
 // A login lent to an account never stays on a PC other accounts share: the program standing there on it is let go
 // between its turns, its program file removed so the link says it gone on the node, while a program on the account's
 // own login, one on a PC of its own and one with a turn going are left as they are.
