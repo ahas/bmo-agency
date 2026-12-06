@@ -163,16 +163,6 @@ const RELEASED_TEXTS: &[(&str, &str, &[&str])] = &[
   ),
   (
     "role",
-    "actor",
-    &[
-      "8f0cb814e66246c1826e1a19450b33c69d20cc7dbe0df051ec5f20fc043392b7",
-      "af344d387b509bc684960ec6383b561e526ca32761b89ceb4b632de81b2b5ef3",
-      "b9793f2dcde98e57f19cdb4389e111a31eb10ad2a4cbc69b67caeb2931e4e7ea",
-      "c48f0def9b96d7654e276d42d1d617367b147f69640055fd704690301fd1a2aa",
-    ],
-  ),
-  (
-    "role",
     "app-reviewer",
     &[
       "60ae2e6a9d829f56ce09c40bd2dfdb318e7d3fc0c553534938199e2f52b21c69",

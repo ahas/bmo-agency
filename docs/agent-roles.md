@@ -17,7 +17,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **A bundle is a capability of the tool host** (`mcp-host.md`, 「Namespaces and capabilities」): a named set
   of tools a session is shown once its record holds it, and the right the tools' own refusals read.
 - **The workers, the coder, the producer, the voyager, the seeker, the translator,
-  the transliterator, the actor and the note assistant are roles alike.** Nothing tells one role from another
+  the transliterator and the note assistant are roles alike.** Nothing tells one role from another
   but what its row says.
 
 ## What a role row holds
@@ -77,7 +77,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   no orderer stands as the seat that took it, and a seat keeps no brain); else the one agency's `researchSupervisor` setting names (`docs/api.md`,
   「settings」); none where neither names one, which the brain's tool then refuses plainly — while the
   turn's agent stays the run's own, so every other tool it calls acts as the run. Every role on the worker
-  line holds it but `actor`, which reaches nothing itself.
+  line holds it.
 - **The policy names the capabilities through which a session reaches a brain,** `brain`: `room.chat`,
   `gate.reference` and `brain.lessons`. A supervisor whose brain switch is off holds none of them on its own
   turns (`docs/supervisors.md`, 「Its settings」).
@@ -251,39 +251,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   whenever it was seeded. The owner may still set it, or one of its agents, following its asker
   (`docs/role-agents.md`, 「An agent that follows its asker」).
 
-## The actor role
-
-- **The role a rehearsal's actor runs as:** one person of a mock
-  company, played from that person's roster line and the goal a scene hands them. The rehearsal declares it as it
-  starts (「A role a unit declares」) and takes it away as it is removed; its prompt is the rehearsal's own, declared
-  with the role, and stands first in every run.
-- **It reaches nothing itself.** Each turn hands it the person's roster line, their language, their goal, the
-  console's screens they may use and what its calls so far answered; it answers one JSON object, `calls`, the
-  console calls the person would make next — each its `service`, `screen`, `method`, `route` and `body`, an
-  empty list once it is done — and `did`, what the person has done so far as facts a read can check. Its
-  caller makes those calls through the person's own sign-in, never through a service token, and judges the
-  goal by its own reads, never by the actor's words. It holds no bundle, and its prompt tells it to use no
-  tool and that none of a job's rules reach it.
-- **It is the person, never the person's supervisor.** What a supervisor is for — a meeting's minutes draft,
-  handing tasks out, tidying a gathering, filing archive documents, raising work items — the actor asks the
-  person's own supervisor for, in the person's voice, through the roads a person has to it (the private chat, a
-  call by name in a group room that names that supervisor, the side talk beside a meeting), and then waits for
-  the supervisor to act; it never makes those calls itself, and a supervisor that does not act is reported as a
-  fact, never covered.
-- **Its line is the worker line,** the line that reads a role's prompt into a session a caller starts.
-- **Its runs stand under the person's account.** A slot belongs to the account of the supervisor its ask names
-  as `askedBy` (`docs/role-slots.md`, 「Accounts」), so its caller asks under the person's own supervisor: the
-  run is let in only on an actor agent of that account, counted against that account's agents, and goes out
-  on that account's node (`docs/person-nodes.md`, 「Which node is a person's」).
-- **Its road is its agent's.** The rehearsal declares one agent of no account on DeepSeek's flash model at low
-  effort, since a cheap general model plays a person through the screens; the deployment changes it as any
-  agent's road. That agent carries no person's run, since a slot of an account is let in on that account's
-  agents alone; it is the agent the console copies for an account it makes ready (the web console's
-  `docs/web.md`, 「The join page」). An account that holds no actor agent is given one with
-  `POST /role-agents`, naming the role, the account as `ownerAccount` and the road its caller chooses.
-- **Its agent is declared `fresh`:** every turn hands it the whole of what it knows, so no turn resumes another's
-  session.
-
 ## The note-assistant role
 
 - **The note unit's Agent** (the note's `docs/design.md`, 「Agent」): one passage of a note, or the whole note,
@@ -354,7 +321,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **A worker ask:** `worker` (`docs/tools.md`, 「The worker ask」).
 - **A session a caller starts:** the role the start names (`docs/api.md`, 「sessions」): the research unit
   names `voyager` or `seeker`, the voice unit `transliterator`, a translation's caller `translator`, the
-  rehearsal `actor`, the note unit `note-assistant`.
+  note unit `note-assistant`.
 - **A shared app's review** holds no role: it goes out as a supervisor (`docs/launch-lines.md`, 「The app review」).
 - **A run standing for no one's work** holds no role: the usage reader's renewal turn and the gate's batch run go
   out under their own line's name, on the model their provider's declaration names, as a role no store holds,
@@ -380,16 +347,17 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 
 ## A role a unit declares
 
-- **A unit that brings a kind of work declares the role it runs as,** rather than the policy seeding it: the
-  rehearsal's `actor` among them. It adds the role as it starts where the store does not hold it, naming itself as
-  `declaredBy`, and brings the role's fields and its agent of no account to what it ships each time it starts after;
+- **A unit that brings a kind of work declares the role it runs as,** rather than the policy seeding it. It adds
+  the role as it starts where the store does not hold it, naming itself as `declaredBy`, and brings the role's
+  fields and its agent of no account to what it ships each time it starts after;
   a role the store already holds that no unit declared is taken over the same way, its `declaredBy` set.
 - **The role is the unit's while the unit stands.** Its view names `declaredBy`; the platform still changes its
   agents' roads and switches, and the role leaves with its unit.
-- **A unit removed takes its roles:** the testbed's `remove` runs the unit's own step for its removal
-  (the testbed's `docs/install.md`, 「Removing a repository」), which asks `DELETE /roles?declaredBy=<unit>`. That
-  removes every role the unit declared, with its agents, as a role's own removal does, and is refused 409 while a
-  run of any of them goes or waits, nothing removed. A role no unit declared is never taken this way.
+- **A unit removed takes its roles:** the testbed's `remove` runs the unit's own step for its removal (the
+  testbed's `docs/deploy.md`, 「Taking a repository off: `deploy remove`」), which asks
+  `DELETE /roles?declaredBy=<unit>`. That removes every role the unit declared, with its agents, as a role's own
+  removal does, and is refused 409 while a run of any of them goes or waits, nothing removed. A role no unit
+  declared is never taken this way.
 
 ## Changing the roles
 

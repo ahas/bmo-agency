@@ -18,7 +18,7 @@ program is spoken to is `docs/agent-control.md`.
   tool bundles its runs are given, its agents each on one road, its session
   policy and its compaction threshold (`docs/agent-roles.md`). The job worker, the coder, the
   producer, the voyager, the seeker, the translator, the transliterator, the
-  note assistant, any role a unit declares, such as the rehearsal's actor, and any the owner adds are roles.
+  note assistant, any role a unit declares and any the owner adds are roles.
 - **Nothing else is an agent.** No row stands for a worker, a runner or a gate: a job's worker is a run of
   a role in a repository's checkout, a search is a run of the voyager role, and a subagent a run's program
   opens is part of that run. No code lists the supervisors or the roles or answers a question about one by its name;

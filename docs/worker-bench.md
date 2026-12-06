@@ -196,7 +196,7 @@ Each repository holds three things beside the work of its jobs:
 
 ### An item's scratch
 
-- **What one item alone needs goes apart:** a rehearsal's data root, a copy of the data taken for
+- **What one item alone needs goes apart:** a trial deployment's data root, a copy of the data taken for
   that item's check, a check's build or download. It stands in `items/<item number>/` inside the
   workbench folder; a PostgreSQL database made for it on this machine's cluster is named
   `bmo_item_<item number>_<anything>`. The header tells a job both, and the job reads its item number
@@ -214,7 +214,7 @@ Each repository holds three things beside the work of its jobs:
 - **What outlives the item stays beside it,** in the workbench folder itself: the dev server's data
   copy, logins, a tool's environment several items reuse. Nothing outside `items/` is removed by the
   watch.
-- **Why:** a data copy or a rehearsal is gigabytes, and one left behind by each finished item is
+- **Why:** a data copy or a trial deployment is gigabytes, and one left behind by each finished item is
   what fills the disk.
 
 ## Working directory
