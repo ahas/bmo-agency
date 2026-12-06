@@ -716,6 +716,11 @@ pub async fn run_turn(
   }
 
   let reply = ended.map_err(failure)??;
+
+  // The windows the turn's answer read are kept under the login that answered, as a job's are, so a person's login on
+  // their node, whose usage is read off its turns' answers alone, has its windows too (docs/usage-windows.md, 「Where
+  // readings come from」).
+  crate::usage_windows::keep_reply(&ground.windows, &reply, crate::now_ms() / 1000).await;
   let session_id = reply.session_id.clone().unwrap_or_else(|| composed.session.clone());
 
   // On a registration the run is the registry's: every row filed under it and costing nothing, and its
