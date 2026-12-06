@@ -7,6 +7,9 @@ import type { RunIdRow } from "./query-rows";
 import type { RunCall } from "./run-rows";
 import type { ArchiveSql } from "./archive-sql";
 
+// One job's lines are numbered one writer at a time; the key matches the server's own job-line lock.
+const JOB_LINES_LOCK = "SELECT pg_advisory_xact_lock(hashtext('agent_log_job_sequence'), (? % 2147483647)::int) AS locked";
+
 // What a launcher opens a run's row with. Nothing of the query or the task is in it: this is a
 // record of a run, not of what was asked.
 export interface NewRun {
@@ -166,6 +169,9 @@ export class RunStore {
   private async appendedAgentLog(line: NewAgentLogLine): Promise<number> {
     return await this.sql.wrote(async () => {
       const jobId = line.jobId ?? null;
+      // The server's own writers number a job's lines under the same per-job lock, so the number
+      // read here is still free when the line goes in (docs/run-records.md, 「Agent log」).
+      if (jobId !== null && (line.sequence ?? null) === null) await this.sql.get(JOB_LINES_LOCK, jobId);
       const sequence = line.sequence ?? (jobId === null
         ? null
         : ((await this.sql.get("SELECT COALESCE(MAX(sequence), 0) + 1 AS sequence FROM agent_log WHERE job_id = ?", jobId) as { sequence: number }).sequence));

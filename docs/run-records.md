@@ -86,8 +86,9 @@ about a message is not agency's: the judgement records belong to the units that 
   lines a person reads and they are a small share of what fills the table.
 - The console reads the log through agency's run-log route, by supervisor or role and from an id onward
   (`docs/api.md`, 「log-lines」), so a finished run is scrolled back page by page.
-- **A job's lines are numbered in order within the job,** whichever of its writers files them: the turn's own
-  log, the lines of a word said to the job, a note in the bot's own words. Each line's number is read and the
+- **A job's lines are numbered in order within the job,** whichever of its writers files them, in the server or
+  in agency's TypeScript programs: the turn's own log, the lines of a word said to the job, a note in the bot's
+  own words. Each line's number is read and the
   line filed under a lock of the job's own, so two writers of one job never take the same number and no line is
   lost to a word said into the job while its turn writes.
 - **A job's lines are read by the job,** across every run its turns were logged under: its last line,
