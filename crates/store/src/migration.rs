@@ -187,7 +187,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 75] = [
+pub const OWN_TABLES: [&str; 76] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -263,6 +263,7 @@ pub const OWN_TABLES: [&str; 75] = [
   "queue_reasons",
   "catalogue_pieces",
   "catalogue_github",
+  "usage_sources",
 ];
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema is
