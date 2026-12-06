@@ -430,12 +430,17 @@
      open. Where the move would overwrite an open file git moves nothing, and the base is named on the error
      stream on every pass until that file is cleared;
   2. checked out nowhere, the base standing on a job's branch or detached: the branch is moved alone,
-     guarded by the commit it was read at;
+     guarded by the commit it was read at. The checkout does not follow it, so a repository building against
+     the base by path still sees the old tree; the same pass then puts the base back on main where its
+     branch is spent: it has the shape of a job's branch, `work/<item>` or `work/<item>-<commit>`, nothing
+     stands open, main holds every commit of it, and no other worktree has main checked out. The base is
+     switched to main and set up again, and the branch stays in the repository. Any other branch, a detached
+     base, and work main does not hold are left as they stand;
   3. checked out in another worktree: left to the repository whose base that worktree is.
 - **Only an idle base is moved:** nothing holds it (an assignment `held` or `running`, or a job at work in
   it), no job or fold holds its checkout lock or its agent's lock, it stands on this machine, and it is no
   umbrella. A base passed over is brought up on a later pass.
-- **A base checkout fast-forwarded in place is set up again,** as every checkout agency moves under its
+- **A base checkout fast-forwarded in place, or put back on main, is set up again,** as every checkout agency moves under its
   installs is (「Names and places」); a setup that fails is said on the error stream, and the move stands.
 - **When it runs:** as each job's turn ends, from what git on this machine already knows of the remote, since
   a close run here pushes from a checkout of the same repository and git records the remote's main as it

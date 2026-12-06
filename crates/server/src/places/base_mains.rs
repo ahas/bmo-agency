@@ -1,12 +1,14 @@
 //! An idle base checkout's main brought up to the remote's (docs/worker-slots.md, 「The base checkout's main
 //! brought up to the remote's」): the close moves the remote's main alone, and the base is what other
 //! repositories build against and what a new support worktree is detached at. Only a fast-forward moves it,
-//! and only where nothing holds the base.
+//! and only where nothing holds the base. A base left on a job's branch that main already holds is put back on
+//! main, so what builds against it by path sees what landed.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use super::checkouts::{Installers, git_at, main_branch, set_up};
+use super::loan_branch::{has_open, is_job_branch, standing_branch};
 use super::{Ground, locks};
 use crate::queue::holds::is_free;
 use crate::repositories::{self, Repository};
@@ -19,17 +21,26 @@ pub enum Remote {
   AsKnown,
 }
 
-/// What one pass did, by repository: the bases whose main it moved, and those git refused to move.
+/// What one pass did, by repository: the bases whose main it moved, those it put back on main from a job's
+/// branch, and those git refused to move.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Pass {
   pub moved: Vec<String>,
+  pub returned: Vec<String>,
   pub refused: Vec<String>,
 }
 
-// What became of one base.
+// What became of one base's main.
 enum Outcome {
   Moved,
   Left,
+}
+
+// What became of one base, its main and its checkout.
+#[derive(Default)]
+struct Brought {
+  moved: bool,
+  returned: bool,
 }
 
 /// One pass over every repository whose base stands on this machine, each base passed over that something
@@ -43,8 +54,14 @@ pub async fn pass(ground: &Ground, remote: Remote) -> Result<Pass, String> {
     }
 
     match bring_up(ground, &repository, remote).await {
-      Ok(Outcome::Moved) => pass.moved.push(repository.name),
-      Ok(Outcome::Left) => {}
+      Ok(brought) => {
+        if brought.moved {
+          pass.moved.push(repository.name.clone());
+        }
+        if brought.returned {
+          pass.returned.push(repository.name);
+        }
+      }
       Err(why) => {
         eprintln!("{}: its main was not brought up to the remote's: {why}", repository.name);
         pass.refused.push(repository.name);
@@ -54,6 +71,10 @@ pub async fn pass(ground: &Ground, remote: Remote) -> Result<Pass, String> {
 
   for name in &pass.moved {
     println!("{name}: its main brought up to the remote's");
+  }
+
+  for name in &pass.returned {
+    println!("{name}: its base checkout put back on main from a landed job's branch");
   }
 
   Ok(pass)
@@ -76,10 +97,11 @@ pub fn after_turn(ground: &Arc<Ground>) {
 }
 
 // One base brought up where nothing holds it: no hold of the checkout, a job at work in it among them, and no
-// lock of its own or its agent's held. The locks stay held while git moves it.
-async fn bring_up(ground: &Ground, repository: &Repository, remote: Remote) -> Result<Outcome, String> {
+// lock of its own or its agent's held. The locks stay held while git moves it: main first, then the checkout
+// put back on it, since only a main brought up holds what a close just landed.
+async fn bring_up(ground: &Ground, repository: &Repository, remote: Remote) -> Result<Brought, String> {
   if !is_free(&ground.db, &repository.name).await.map_err(|refusal| refusal.detail)? {
-    return Ok(Outcome::Left);
+    return Ok(Brought::default());
   }
 
   let data = &ground.roots.data;
@@ -93,17 +115,24 @@ async fn bring_up(ground: &Ground, repository: &Repository, remote: Remote) -> R
   }
 
   let Some(_checkout) = locks::try_hold(&locks::lock_path(data, &cwd)) else {
-    return Ok(Outcome::Left);
+    return Ok(Brought::default());
   };
   let Some(_agent) = locks::try_hold(&locks::agent_lock_path(data, &super::checkout_key(&repository.name)))
   else {
-    return Ok(Outcome::Left);
+    return Ok(Brought::default());
   };
   let installers = Installers::of(ground);
 
-  tokio::task::spawn_blocking(move || fast_forward(&cwd, &installers))
-    .await
-    .map_err(|why| why.to_string())?
+  tokio::task::spawn_blocking(move || {
+    let moved = fast_forward(&cwd, &installers)?;
+
+    Ok(Brought {
+      moved: matches!(moved, Outcome::Moved),
+      returned: return_to_main(&cwd, &installers)?,
+    })
+  })
+  .await
+  .map_err(|why| why.to_string())?
 }
 
 // The repository's main and the remote it follows, else `origin`, where the base is a checkout and that
@@ -164,6 +193,33 @@ fn fast_forward(base: &str, installers: &Installers) -> Result<Outcome, String> 
   }
 
   Ok(Outcome::Moved)
+}
+
+// The base put back on main from a job's branch where that branch is spent: it has a shape agency gives a job's
+// branch, nothing stands open, main holds every commit of it, and no other worktree has main checked out. The
+// branch stays, and the repository's setup runs on the tree main brings; a setup that fails is said on the error
+// stream and the move stands. Answers whether the base moved.
+fn return_to_main(base: &str, installers: &Installers) -> Result<bool, String> {
+  let Some(standing) = standing_branch(base).filter(|branch| is_job_branch(branch)) else {
+    return Ok(false);
+  };
+  let main = main_branch(base);
+
+  if has_open(base)?
+    || git_at(base, &["merge-base", "--is-ancestor", "HEAD", &format!("refs/heads/{main}")]).is_err()
+    || !git_at(base, &["branch", "--list", &main, "--format=%(worktreepath)"])?.is_empty()
+  {
+    return Ok(false);
+  }
+
+  git_at(base, &["switch", "--quiet", &main])
+    .map_err(|why| format!("{base} could not leave {standing}: {why}"))?;
+
+  if let Err(why) = set_up(Path::new(base), installers, false) {
+    eprintln!("{base}: it was put back on {main}, and its setup failed: {why}");
+  }
+
+  Ok(true)
 }
 
 // Whether two paths name one directory, however each is spelled.

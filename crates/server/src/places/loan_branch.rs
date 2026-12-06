@@ -15,6 +15,19 @@ pub fn job_branch(item: i64) -> String {
   format!("work/{item}")
 }
 
+/// Whether a branch has a shape agency gives a job's branch: `work/<item>`, or `work/<item>-<commit>` as a
+/// cleared worktree parks onto where the first already stands elsewhere.
+pub fn is_job_branch(branch: &str) -> bool {
+  let Some(rest) = branch.strip_prefix("work/") else { return false };
+  let made_of =
+    |text: &str, kind: fn(&u8) -> bool| !text.is_empty() && text.bytes().all(|byte| kind(&byte));
+
+  match rest.split_once('-') {
+    None => made_of(rest, u8::is_ascii_digit),
+    Some((item, commit)) => made_of(item, u8::is_ascii_digit) && made_of(commit, u8::is_ascii_hexdigit),
+  }
+}
+
 /// The branch a checkout has checked out, none where it stands detached or cannot be read.
 pub fn standing_branch(cwd: &str) -> Option<String> {
   git_at(cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"])
@@ -23,7 +36,7 @@ pub fn standing_branch(cwd: &str) -> Option<String> {
 }
 
 // Whether anything stands open in the checkout, tracked or not.
-fn has_open(cwd: &str) -> Result<bool, String> {
+pub(super) fn has_open(cwd: &str) -> Result<bool, String> {
   Ok(!git_at(cwd, &["status", "--porcelain"])?.is_empty())
 }
 

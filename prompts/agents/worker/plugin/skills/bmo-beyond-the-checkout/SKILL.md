@@ -31,7 +31,8 @@ description: "What a job owns and where it may write once the work reaches past 
   own when that holder stops, so your files would leave with it.
 - **Another repository is borrowed.** Where the work needs another repository changed, borrow one of
   its checkouts for this job with `bmo job borrow <repository>`: it prints a free one and holds it until
-  the job ends, a support worktree first and the base checkout where none of those is free. Where every
+  the job ends: a support checkout, never the base checkout of a repository whose base stands on this
+  machine, which is lent to no job; a repository whose base stands on a work node lends that base. Where every
   one of them is at work it says so: borrow once one is free, or raise the work as a row of that repository.
   - Work, commit, push and close there the way that repository closes a job.
 - The job guard refuses a write into anyone else's checkout and says the same; where it cannot see the
