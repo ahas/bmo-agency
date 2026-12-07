@@ -19,7 +19,8 @@ fn refused(why: impl std::fmt::Display) -> VerbError {
 /// The lines saying the word was kept: for which job, where each checkout stood, and the checks owed once the change
 /// is live.
 pub async fn run(live_checks: Vec<String>) -> Result<Vec<String>, VerbError> {
-  let Some(run_name) = std::env::var("BMO_RUN_NAME").ok().filter(|name| !name.is_empty()) else {
+  // A standing program keeps no run's own variables: the run standing in its place names the job's.
+  let Some(run_name) = super::turn_variable("BMO_RUN_NAME") else {
     return Err(refused("only a job says its work is done, and this is not run inside one"));
   };
   let Some(token) = control_or_run_token() else {

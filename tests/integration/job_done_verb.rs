@@ -1,0 +1,93 @@
+//! A job's word that its work is done, said from the job's own shell (docs/job-review.md, 「The worker's word that
+//! the work is done」): a job's turn a standing program carries keeps no run's own variables in the program's
+//! environment, so `bmo job done` reads the job's run from the run standing in the program's place, as every verb
+//! reads a run's own variables; a process in no job's run is refused.
+
+use std::sync::{Arc, Mutex};
+
+use agency_server::door::place_run::begin_run;
+use serde_json::{Value, json};
+
+use crate::support::binary;
+
+// A stand-in for agency's server that keeps every word of work done it is told and answers it kept.
+async fn server(told: Arc<Mutex<Vec<Value>>>) -> u16 {
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  let app = axum::Router::new().route(
+    "/work-done",
+    axum::routing::post(move |axum::Json(asked): axum::Json<Value>| {
+      let told = told.clone();
+
+      async move {
+        told.lock().unwrap().push(asked.clone());
+
+        (
+          axum::http::StatusCode::CREATED,
+          axum::Json(json!({ "jobId": 7, "heads": {}, "liveChecks": asked["liveChecks"] })),
+        )
+      }
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  port
+}
+
+// `bmo job done` as a job's shell runs it, with the variables given and none of the run's own of the caller's.
+fn done(data: &std::path::Path, port: u16, env: &[(&str, String)]) -> (i32, String) {
+  let ran = std::process::Command::new(binary::path("bmo-agency"))
+    .args(["job", "done", "--live-check", "the filter offers the four categories"])
+    .env("BMO_DATA_DIR", data)
+    .env("AGENCY_CONTROL_PORT", port.to_string())
+    .env("BMO_MCP_TOKEN", "a-job-token")
+    .env_remove("BMO_RUN_NAME")
+    .env_remove("BMO_AGENT_PLACE")
+    .env_remove("AGENCY_CONTROL_TOKEN")
+    .env_remove("AGENCY_CONTROL_TOKEN_FILE")
+    .envs(env.iter().map(|(name, value)| (*name, value.as_str())))
+    .stdin(std::process::Stdio::null())
+    .output()
+    .unwrap();
+
+  (
+    ran.status.code().unwrap_or(-1),
+    format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr)),
+  )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_the_run_standing_there() {
+  let data = tempfile::tempdir().unwrap();
+  let place = tempfile::tempdir().unwrap();
+  let told = Arc::new(Mutex::new(Vec::new()));
+  let port = server(told.clone()).await;
+
+  // The run standing in the place is the job's, its own variables kept there rather than in the program's.
+  begin_run(
+    place.path(),
+    "job-7",
+    "the job's turn",
+    1,
+    [("BMO_RUN_NAME".to_owned(), "job-7".to_owned())].into(),
+  )
+  .unwrap();
+
+  let (code, said) =
+    done(data.path(), port, &[("BMO_AGENT_PLACE", place.path().to_string_lossy().into_owned())]);
+
+  assert_eq!(code, 0, "{said}");
+  assert!(said.contains("job 7 said its work is done"), "{said}");
+  assert_eq!(
+    told.lock().unwrap().iter().map(|asked| asked["runName"].clone()).collect::<Vec<_>>(),
+    [json!("job-7")],
+    "the word names the job's run"
+  );
+
+  // A process in no run of a job is refused, and nothing is told.
+  let (code, said) = done(data.path(), port, &[]);
+
+  assert_ne!(code, 0, "{said}");
+  assert!(said.contains("not run inside one"), "{said}");
+  assert_eq!(told.lock().unwrap().len(), 1);
+}

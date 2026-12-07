@@ -11,6 +11,7 @@ mod agents_verb;
 mod claude_logins;
 mod dev_model_verbs;
 mod door_guard;
+mod job_done_verb;
 mod machine_memory;
 mod machine_verbs;
 mod nouns;

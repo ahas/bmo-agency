@@ -164,8 +164,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## The worker's word that the work is done
 
-- **A turn says its step is done with `bmo job done`,** run in the job's own shell, which names the job by its run;
-  agency's `POST /work-done` keeps the word (`docs/api.md`, 「assignments and jobs」). Done means nothing of the step
+- **A turn says its step is done with `bmo job done`,** run in the job's own shell, which names the job by its run,
+  read from the run standing in the program's place where a standing program carries the turn, as every verb reads
+  a run's own variables; agency's `POST /work-done` keeps the word (`docs/api.md`, 「assignments and jobs」). Done means nothing of the step
   is left but what comes after it: the next stage, the close, the deployment, or a check on the live system once
   it is live, each such check named with `--live-check`.
 - **The word is refused while a checkout the job holds keeps files no commit took,** naming them, so a job commits
