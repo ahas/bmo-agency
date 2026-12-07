@@ -610,6 +610,10 @@ async fn pay_on(fake: &Fake, root: &std::path::Path, confirm: Duration) -> Optio
 /// One call paid on the fake platform in `firefox` from the profiles folder `profiles`, and its answer, checked
 /// for what no answer holds, for the processes it left, for the session and settings it gave back, and for any saved
 /// value the profile kept.
+// One browser at a time on the machine: several `xvfb-run` started at once can take the same display, and the one
+// that loses ends its browser before it listens. The tool never starts two, since a call holds the owner's profile.
+static ONE_BROWSER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn pay_in(
   fake: &Fake,
   root: &std::path::Path,
@@ -617,6 +621,7 @@ async fn pay_in(
   confirm: Duration,
   firefox: &Firefox,
 ) -> String {
+  let _one = ONE_BROWSER.lock().await;
   let stand = Stand::reading(fake.balance.clone());
   let payer = payer(fake, root, profiles, confirm, firefox).await;
 
