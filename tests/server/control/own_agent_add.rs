@@ -88,6 +88,7 @@ fn template() -> RoleAgent {
     prompt: None,
     bundles: None,
     skills: None,
+    mcp_off: Vec::new(),
     added_at: 1,
     owner_account: None,
     owner_unit: None,
