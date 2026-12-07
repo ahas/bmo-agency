@@ -480,6 +480,79 @@ fn log() -> RunLog {
 }
 
 // A store whose supervisor stands on the road of `provider`, each provider named switched as the test says.
+// A job's turn that could not answer on a road through agency's gateway while the gateway cannot serve it — its
+// connection refused, as while it restarts — ends on the gateway's answer that it cannot serve now, which the job's
+// walk reads as its road stopping and holds the job on (docs/own-llm.md, 「When a registered model does not
+// answer」); on a road off the gateway, or while the gateway serves, the turn's failure stands as its own.
+#[tokio::test]
+async fn a_job_s_turn_its_gateway_cannot_serve_ends_on_an_answer_that_holds_its_road() {
+  use agency_server::chat_stand_in::job_turn_failed;
+  use agency_server::herdr_backend::failure_of;
+  use agency_server::queue::routes::JOB_WORK_KEY;
+  use agency_server::road::{BlockKind, Road, stopped_answering};
+  use agent_session::TurnEnd;
+
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+  let registered = Road {
+    provider: "registered".into(),
+    model: "a-registration".into(),
+    account: None,
+  };
+  let off_gateway = Road {
+    provider: "claude-code".into(),
+    model: "claude-opus-5".into(),
+    account: None,
+  };
+  let why = "Q4 network";
+  let ended = |no: NoAnswer| {
+    let (reason, engine) = failure_of(no);
+
+    TurnEnd::failed("job-7", reason, engine)
+  };
+  // A gateway nothing listens on, as while it restarts.
+  let closed = {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+
+    drop(listener);
+    address
+  };
+  let down = ground_on(scratch.db().clone(), home.path(), &[("BMO_LLM_GATEWAY_URL", &closed)]);
+
+  let no = job_turn_failed(&down, &registered, why.to_owned()).await;
+
+  assert!(
+    matches!(&no, NoAnswer::Errored { kind: Some(kind), .. } if kind == "server_error"),
+    "{no:?}"
+  );
+  assert_eq!(
+    stopped_answering(&ended(no), JOB_WORK_KEY).as_deref(),
+    Some(why),
+    "the job's walk reads its road as stopped"
+  );
+  assert_eq!(BlockKind::of_words(why), Some(BlockKind::Outage), "and blocks it for an outage");
+
+  let no = job_turn_failed(&down, &off_gateway, why.to_owned()).await;
+
+  assert!(matches!(&no, NoAnswer::Failed(said) if said == why), "a road off the gateway: {no:?}");
+
+  // A gateway whose model list answers: the turn's failure is its own.
+  let serving = {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let app = axum::Router::new().route("/v1/models", axum::routing::get(|| async { "{\"data\":[]}" }));
+
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    address
+  };
+  let up = ground_on(scratch.db().clone(), home.path(), &[("BMO_LLM_GATEWAY_URL", &serving)]);
+  let no = job_turn_failed(&up, &registered, why.to_owned()).await;
+
+  assert!(matches!(&no, NoAnswer::Failed(said) if said == why), "{no:?}");
+  assert_eq!(stopped_answering(&ended(no), JOB_WORK_KEY), None, "and ends the job as before");
+}
+
 async fn store_on(provider: &str, switches: &[(&str, bool)]) -> Scratch {
   let scratch = Scratch::new().await;
   let entries: Vec<OrderEntry> = switches

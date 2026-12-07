@@ -1033,9 +1033,10 @@ never the model's name.
   provider or model is tried (`docs/provider-order.md`, 「A road that fails」, `docs/cache-fallback.md`,
   「A run goes out on one road's account」).
 - **A registration that answers it cannot serve now holds the job.** A 5xx from its gateway, a service bench's
-  503 among them, or a refused connection is the registration's answer for the turn: the job waits on its
-  road, its `heldFor` naming the answer, until the block that answer wrote opens, and goes out again keeping
-  the session it had; nothing moves to another registration or provider. An answer that names when it can
+  503 among them, or a refused connection is the registration's answer for the turn, whether the turn's own
+  request met it or the gateway's model list agency reads before the turn goes out did, as while the gateway
+  restarts: the job waits on its road, its `heldFor` naming the answer, until the block that answer wrote
+  opens, and goes out again keeping the session it had; nothing moves to another registration or provider. An answer that names when it can
   serve again, the arbiter's refusal with its `retry_after_s` among them, closes the registration until then for
   every run, whatever its health answers (`docs/provider-order.md`, 「A road that fails」).
 - **A job in a repository that pins a registration does not move:** it waits until the registration can

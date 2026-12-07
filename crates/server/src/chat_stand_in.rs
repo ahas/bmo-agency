@@ -233,9 +233,29 @@ pub async fn job_turn_on(
     Ok(reply) => Ok(reply),
     Err(why) => {
       note_failed(ground, log, &step, &why).await;
-      Err(failed(why))
+      Err(job_turn_failed(ground, taken, why).await)
     }
   }
+}
+
+// The engine error a job's turn ends with where the gateway in front of its road cannot serve, which a job's walk
+// reads as its road stopping (`road::stopped_answering`).
+const GATEWAY_CANNOT_SERVE: &str = "server_error";
+
+/// What a job's turn that did not answer on `taken` came to: where the road goes through agency's model gateway and
+/// the gateway cannot serve it now — its connection refused, as while it restarts, or a server error, as while it
+/// has no table yet — the gateway's answer that it cannot serve, which holds the job on its road until the gateway
+/// answers again, as a refused request of the turn's own does (docs/own-llm.md, 「When a registered model does not
+/// answer」); else the failure, `why`, as it stands.
+pub async fn job_turn_failed(ground: &Ground, taken: &road::Road, why: String) -> NoAnswer {
+  if road::gateway_down(ground, taken).await {
+    return NoAnswer::Errored {
+      error: why,
+      kind: Some(GATEWAY_CANNOT_SERVE.to_owned()),
+    };
+  }
+
+  failed(why)
 }
 
 /// One conversational turn on the provider and model the caller named rather than on the agent's walk:
