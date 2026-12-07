@@ -2093,21 +2093,28 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
     let handed = match (&told.heard, &told.said) {
       (Heard::Ruling, _) => None,
       (_, Said::Stands { live_checks }) if live_checks.is_empty() => None,
-      (_, Said::Stands { .. }) => Some(&JOB_REVIEW.self_handed_live),
+      (_, Said::Stands { .. }) => Some((
+        &JOB_REVIEW.self_handed_live,
+        "its turn said the work is done and named checks owed once it is live, so its orderer files them",
+      )),
       (Heard::Report, _) => None,
-      (Heard::Answer, Said::Moved) => Some(&JOB_REVIEW.self_handed_moved),
-      (Heard::Answer, Said::Unsaid) => Some(&JOB_REVIEW.self_handed_unsaid),
+      (Heard::Answer, Said::Moved) => Some((
+        &JOB_REVIEW.self_handed_moved,
+        "its turn said the work is done and a checkout moved after it, so its orderer examines the answer",
+      )),
+      (Heard::Answer, Said::Unsaid) => Some((
+        &JOB_REVIEW.self_handed_unsaid,
+        "its turn did not say the work is done, so its orderer examines the answer",
+      )),
     };
 
     // Words agency does not pass go to the orderer, told why above them, who settles what it can and puts the rest
     // to the owner (docs/job-review.md, 「The checks」).
-    if let Some(why) = handed {
+    if let Some((why, logged)) = handed {
       let Ok(standing) = standing(db, id).await else { continue };
 
       tell_check(db, ground.vars(), id, &standing, told.heard, &format!("{why}\n\n{}", told.words)).await;
-      println!(
-        "job {id}: its words do not say the work is done as agency passes it, so its orderer examines them"
-      );
+      println!("job {id}: {logged}");
       continue;
     }
 
