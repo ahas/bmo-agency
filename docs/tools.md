@@ -474,8 +474,9 @@ here.
   - for the snap's Firefox, in a user scope named as the snap's launcher expects, made first through the user's
     service manager, since the launcher otherwise asks the session bus for one; the bus is cut only inside it.
 
-  It is driven over WebDriver BiDi on a loopback port it chooses itself and announces on its own output, which
-  the tool reads, so the endpoint is the call's alone. Every press and key is dispatched inside the browser, into
+  It is driven over WebDriver BiDi on a loopback port it chooses itself and announces on its error stream, which
+  the tool reads whether `xvfb-run` hands that stream on as its own output or apart, so the endpoint is the
+  call's alone. Every press and key is dispatched inside the browser, into
   the page or the payment processor's frame it is meant for, never through the screen. Every page is told, before
   its own scripts run, that the browser is not automated, as a person's Firefox tells it.
 - **The call's Firefox starts as an ordinary start of the owner's own,** with a few preferences laid over his

@@ -27,6 +27,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::io::AsyncBufReadExt;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 
 use crate::bidi::{Connection, Unanswered};
@@ -298,8 +299,14 @@ impl Said {
     }
   }
 
-  /// A task keeping every line `stream` gives, until it ends.
-  fn keep(&self, stream: Option<std::process::ChildStderr>) -> JoinHandle<()> {
+  /// A task keeping every line `stream` gives, until it ends, and handing on through `heard` the endpoint a line of
+  /// it announces: an `xvfb-run` that hands the browser's error stream on apart, rather than as its own output,
+  /// leaves the browser's announcement there.
+  fn keep(
+    &self,
+    stream: Option<std::process::ChildStderr>,
+    heard: UnboundedSender<String>,
+  ) -> JoinHandle<()> {
     let said = self.clone();
     let stream = stream.and_then(|stream| tokio::process::ChildStderr::from_std(stream).ok());
 
@@ -310,7 +317,14 @@ impl Said {
       let mut lines = tokio::io::BufReader::new(stream).split(b'\n');
 
       while let Ok(Some(line)) = lines.next_segment().await {
-        said.add(&String::from_utf8_lossy(&line));
+        let line = String::from_utf8_lossy(&line);
+
+        match line.trim().strip_prefix(ANNOUNCED) {
+          Some(endpoint) => {
+            let _ = heard.send(endpoint.to_owned());
+          }
+          None => said.add(&line),
+        }
       }
     })
   }
@@ -356,27 +370,31 @@ impl Browser {
     let mut screen = Command::new(&line[0])
       .args(&line[1..])
       .stdin(Stdio::null())
-      // `xvfb-run` hands the browser's error stream on as its own output, which carries the announced endpoint.
+      // Debian's `xvfb-run` hands the browser's error stream on as its own output, which carries the announced
+      // endpoint.
       .stdout(Stdio::piped())
-      // What the launch line itself says, `env`, the scope or `xvfb-run` refusing, is kept for a start that fails.
+      // What the launch line itself says, `env`, the scope or `xvfb-run` refusing, is kept for a start that fails;
+      // an `xvfb-run` that hands the browser's error stream on apart puts the announced endpoint here instead.
       .stderr(Stdio::piped())
       .process_group(0)
       .spawn()
       .map_err(|why| Unopened::Start(format!("{} could not run: {why}", line[0])))?;
 
     let said = Said::default();
-    let errors = said.keep(screen.stderr.take());
+    let (heard, mut hearing) = tokio::sync::mpsc::unbounded_channel();
+    let errors = said.keep(screen.stderr.take(), heard);
     let output = screen.stdout.take();
-    let (endpoint, output) = match Self::announced(output, &mut screen, place.start, &said).await {
-      Ok(announced) => announced,
-      Err(why) => {
-        end_group(&mut screen);
-        // The group has ended, so its error stream closes and the last of it is read; a bound keeps a stream some
-        // stray holder keeps open from holding the call.
-        let _ = tokio::time::timeout(SAID_READ, errors).await;
-        return Err(Unopened::Start(said.after(why)));
-      }
-    };
+    let (endpoint, output) =
+      match Self::announced(output, &mut screen, place.start, &said, &mut hearing).await {
+        Ok(announced) => announced,
+        Err(why) => {
+          end_group(&mut screen);
+          // The group has ended, so its error stream closes and the last of it is read; a bound keeps a stream some
+          // stray holder keeps open from holding the call.
+          let _ = tokio::time::timeout(SAID_READ, errors).await;
+          return Err(Unopened::Start(said.after(why)));
+        }
+      };
 
     let opened = match Connection::open(&endpoint, place.start).await {
       Ok(bidi) => Self::tab(&bidi, place.start).await.map(|tab| (bidi, tab)),
@@ -429,14 +447,16 @@ impl Browser {
     }
   }
 
-  /// The endpoint the browser announces on its output once it listens, within the start wait, and the task that
-  /// reads the rest of its output away so the browser never stands on a full pipe. Only the browser's own word
-  /// names its endpoint, on the port it chose; what it said before it is kept in `said`.
+  /// The endpoint the browser announces once it listens, within the start wait, on its output or, where `xvfb-run`
+  /// hands its error stream on apart, through `heard`, and the task that reads the rest of its output away so the
+  /// browser never stands on a full pipe. Only the browser's own word names its endpoint, on the port it chose; what
+  /// it said before it is kept in `said`. The browser has ended before it listened once both streams have closed.
   async fn announced(
     output: Option<ChildStdout>,
     screen: &mut Child,
     start: Duration,
     said: &Said,
+    heard: &mut UnboundedReceiver<String>,
   ) -> Result<(String, JoinHandle<()>), String> {
     let output = output.ok_or_else(|| "its output could not be read".to_owned())?;
     let output = tokio::process::ChildStdout::from_std(output)
@@ -444,14 +464,26 @@ impl Browser {
     let mut lines = tokio::io::BufReader::new(output).split(b'\n');
 
     let announced = tokio::time::timeout(start, async {
-      while let Ok(Some(line)) = lines.next_segment().await {
-        let line = String::from_utf8_lossy(&line);
+      let (mut reading, mut hearing) = (true, true);
 
-        if let Some(endpoint) = line.trim().strip_prefix(ANNOUNCED) {
-          return Some(endpoint.to_owned());
+      while reading || hearing {
+        tokio::select! {
+          line = lines.next_segment(), if reading => match line {
+            Ok(Some(line)) => {
+              let line = String::from_utf8_lossy(&line);
+
+              match line.trim().strip_prefix(ANNOUNCED) {
+                Some(endpoint) => return Some(endpoint.to_owned()),
+                None => said.add(&line),
+              }
+            }
+            _ => reading = false,
+          },
+          endpoint = heard.recv(), if hearing => match endpoint {
+            Some(endpoint) => return Some(endpoint),
+            None => hearing = false,
+          },
         }
-
-        said.add(&line);
       }
 
       None
