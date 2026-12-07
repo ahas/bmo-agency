@@ -62,3 +62,40 @@ fn a_full_window_in_the_programs_own_error_is_the_walks_limit_and_a_stop_is_a_st
     Err(Failure::Stopped)
   );
 }
+
+// A run whose pane went away before its program stood ready is put in again after each of the policy's waits and
+// no further; a pane gone while the turn ran, and every other ending, is not put in again (docs/sessions.md, 「A
+// program gone before it stands is put in again」).
+#[test]
+fn a_run_gone_before_it_stands_is_put_in_again_after_each_wait_and_no_other_is() {
+  let waits = &policy::resident_turn::RESIDENT_TURN.unready_again_ms;
+  let unready = Ok(Ending::Vanished {
+    screen: String::new(),
+    unready: true,
+  });
+
+  assert!(!waits.is_empty(), "the policy names at least one wait");
+
+  for (tries, ms) in waits.iter().enumerate() {
+    assert_eq!(put_again(&unready, tries), Some(std::time::Duration::from_millis(*ms)));
+  }
+
+  assert_eq!(put_again(&unready, waits.len()), None, "once the waits are spent the run ends");
+
+  let gone_while_running = Ok(Ending::Vanished {
+    screen: String::new(),
+    unready: false,
+  });
+
+  assert_eq!(put_again(&gone_while_running, 0), None);
+  assert_eq!(
+    put_again(
+      &Ok(Ending::Stopped {
+        screen: String::new()
+      }),
+      0
+    ),
+    None
+  );
+  assert_eq!(put_again(&Err("this machine names no herdr".to_owned()), 0), None);
+}

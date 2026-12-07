@@ -304,7 +304,7 @@ pub fn evidence(ending: &Ending) -> &str {
     Ending::ProgramLost { why, .. } | Ending::SilentPeer { why, .. } => why,
     Ending::Blocked { screen }
     | Ending::Untrusted { screen, .. }
-    | Ending::Vanished { screen }
+    | Ending::Vanished { screen, .. }
     | Ending::Overran { screen }
     | Ending::Silent { screen }
     | Ending::Unsubmitted { screen, .. }

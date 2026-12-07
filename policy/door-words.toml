@@ -28,6 +28,7 @@ trusted_folder = "The program came up in this folder for the first time and aske
 approved_key = "The program asked whether to use the API key the run is handed; answered that it is to be used"
 declined_offer = "The program offered to install a code-intelligence plugin; declined every such offer for good"
 person_turn = "Waiting for the turn a person put in through herdr to end"
+unready_again = "The pane went away before its program stood ready, so no word of the turn went in: it is put in again after {seconds}s"
 stand_again = "{why}, so the program is stood up again and this turn put in once more"
 untrusted = "The program did not get past the folder-trust question"
 not_ready = "The program did not come to wait for input"

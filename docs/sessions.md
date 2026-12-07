@@ -513,6 +513,17 @@ statements below about either are kept for a rollback to the road a deployment l
   closed the turn (`docs/agent-control.md`, 「Telling that a turn's program is gone」); the queue's pass
   closes what no live wait is left to close.
 
+## A program gone before it stands is put in again
+
+- **A run whose pane goes away before its program stands ready is put in again.** No word of its turn went in,
+  so putting it in again repeats nothing: it waits, one wait of `unready_again_ms` (`policy/resident-turn.toml`)
+  a try, and goes out once more on the same session, unless its caller stops it meanwhile. Where every try
+  comes to the same, the run ends `vanished` as before.
+- **What it covers:** the program its session last ran in may still be ending as the next turn's program
+  comes up, as one let go when a turn a restart picked up comes to its end; and any program that ends at
+  once, which the run's log names with the screen it left. A pane that goes away while the turn runs is
+  somebody closing it, and is not put in again.
+
 ## A role's session
 
 - **A session is the agent's, kept by the agent and the path together,** with the role, the provider and the

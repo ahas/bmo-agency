@@ -18,6 +18,7 @@ pub struct Notes {
   pub approved_key: String,
   pub declined_offer: String,
   pub person_turn: String,
+  pub unready_again: String,
   pub stand_again: String,
   pub untrusted: String,
   pub not_ready: String,

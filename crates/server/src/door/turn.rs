@@ -380,8 +380,9 @@ pub enum Ending {
     folder: String,
     config: String,
   },
-  /// The pane went away under the run.
-  Vanished { screen: String },
+  /// The pane went away under the run: before its program stood ready, so no word of the turn went in, where
+  /// `unready` says so, and otherwise while the turn was running.
+  Vanished { screen: String, unready: bool },
   /// The turn was cut on its caller's verdict once its clock had passed.
   Overran { screen: String },
   /// The turn came back to rest with no answer in its record.
@@ -2230,7 +2231,10 @@ async fn watch_turn<W: Watch>(
 
       let screen = door.kept_screen(&DOOR_WORDS.screens.vanished, screen).await;
 
-      return Ok(Ending::Vanished { screen });
+      return Ok(Ending::Vanished {
+        screen,
+        unready: true,
+      });
     }
 
     if !ready.at_rest() {
@@ -2815,6 +2819,7 @@ async fn watch_turn<W: Watch>(
 
       return Ok(Ending::Vanished {
         screen: "the pane went away while the turn was running".to_owned(),
+        unready: false,
       });
     }
 

@@ -565,7 +565,43 @@ async fn run_on<W: Watch>(
     eprintln!("{}: the place its hooks write into: {why}", turn.name);
   }
 
-  let ended = put(ground, &turn, watch).await;
+  let mut ended = put(ground, &turn, watch).await;
+  let mut tries = 0;
+
+  // A program whose pane went away before it stood ready took no word of the turn, so the turn is put in again
+  // after a wait, unless its caller stops it meanwhile.
+  while let Some(after) = put_again(&ended, tries) {
+    if watch.stopping() {
+      break;
+    }
+
+    tries += 1;
+    watch
+      .note(&policy::fill_marks(
+        &DOOR_WORDS.notes.unready_again,
+        &[("seconds", &after.as_secs().to_string())],
+      ))
+      .await;
+    tokio::time::sleep(after).await;
+
+    if watch.stopping() {
+      break;
+    }
+
+    if let Some((place, _)) = &hooks
+      && let Err(why) = begin_run(
+        &Place::of(&ground.roots.data, place).path,
+        &turn.name,
+        &turn.title,
+        now_ms(),
+        run_variables(&turn.env),
+      )
+    {
+      eprintln!("{}: the place its hooks write into: {why}", turn.name);
+    }
+
+    ended = put(ground, &turn, watch).await;
+  }
 
   if let Some(token) = &token {
     token::revoke(ground, token).await;
@@ -576,6 +612,19 @@ async fn run_on<W: Watch>(
   }
 
   ended
+}
+
+/// How long a run is waited on before it is put in again, where its pane went away before its program stood
+/// ready: it took no word of the turn, so putting it in again repeats nothing, and the program its session last
+/// ran in may still be ending, as one let go after a restart picked its turn up (docs/sessions.md, 「A program
+/// gone before it stands is put in again」). None for any other ending, and once the policy's waits are spent.
+pub fn put_again(ended: &Result<Ending, String>, tries: usize) -> Option<Duration> {
+  match ended {
+    Ok(Ending::Vanished { unready: true, .. }) => {
+      RESIDENT_TURN.unready_again_ms.get(tries).map(|ms| Duration::from_millis(*ms))
+    }
+    _ => None,
+  }
 }
 
 /// How a run ended, as its run log's end says it: its answer where it gave one, why its words never became

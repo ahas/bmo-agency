@@ -23,6 +23,9 @@ pub struct ResidentTurn {
   pub stderr_lines: usize,
   pub gone_looks: u32,
   pub gone_gap_ms: u64,
+  /// How long a run whose pane went away before its program stood ready waits before it is put in again, one
+  /// wait a try.
+  pub unready_again_ms: Vec<u64>,
   pub end_poll_ms: u64,
   /// How long a turn its record closed waits for the reading of its price after its end, before it ends with
   /// none.

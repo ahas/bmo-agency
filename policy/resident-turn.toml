@@ -49,6 +49,11 @@ stderr_lines = 300
 gone_looks = 3
 gone_gap_ms = 500
 
+# How long a run whose pane went away before its program stood ready waits before it is put in again, one wait a
+# try: the program took no word of the turn, and the program its session last ran in may still be ending
+# (docs/sessions.md, 「A program gone before it stands is put in again」).
+unready_again_ms = [3000, 10000]
+
 # How often a program ended is looked at until its process is gone, however long that takes: until then
 # the place still names it and reads it alive (docs/agent-control.md, 「Stopping, falling back and
 # standing up again」).
