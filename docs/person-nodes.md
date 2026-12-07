@@ -634,7 +634,9 @@ reaches another company.
   as `locked`, the same way a shared app's switch is.
 - **What a built-in contributes is named, not carried:** its record lists the screen its app is, the tools' entries,
   the skills, the servers, the lessons it leaves in every brain and any persona or prompt piece it speaks with, so the
-  store can show where a service reaches without anybody reading its repository.
+  store can show where a service reaches without anybody reading its repository. The record also tells what each
+  of them is, as the service's own files say it (the tool host's `docs/catalogue.md`, 「Built-in extensions」), and
+  the store answers that as the extension's `about` and the lessons it leaves as the entry's `memories`.
 
 ### Keeping the copies
 

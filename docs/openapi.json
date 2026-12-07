@@ -27427,6 +27427,17 @@
             },
             "description": "What it contributes, by contribution point: each a list of its bundle's paths.",
             "default": {}
+          },
+          "about": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "description": "What each contributed thing is, by contribution point and then by the name it stands under in `contributes`,\nas the tool host read it off the item's own files; a thing it could not tell is left out.",
+            "default": {}
           }
         },
         "required": [
@@ -27439,7 +27450,8 @@
           "engines",
           "dependencies",
           "pack",
-          "contributes"
+          "contributes",
+          "about"
         ],
         "description": "CatalogueVersion: one version of a shared app: when it was shared, its source hash, what it asks for beyond its\nCatalogueExtension: the newest version's extension manifest as the tool host read it (the tool host's\n`docs/catalogue.md`, 「The extension manifest」), its texts standing as the entry's title and description."
       },

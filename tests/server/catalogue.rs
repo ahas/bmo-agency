@@ -1603,11 +1603,25 @@ async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_o
   let kept = ground.roots.data.join("tool-host/built-in");
 
   std::fs::create_dir_all(&kept).unwrap();
-  std::fs::write(
-    kept.join("note.json"),
-    built("note", "note", json!({ "apps": ["note"], "memory_packs": ["note.when"] })),
-  )
+  // What each thing it contributes is, and the lesson it leaves, as the tool host told them off its files.
+  let mut note_record: Value = serde_json::from_str(&built(
+    "note",
+    "note",
+    json!({ "apps": ["note"], "memory_packs": ["note.when"] }),
+  ))
   .unwrap();
+
+  note_record["about"] = json!({
+    "apps": { "note": "Keeping and finding one's notes." },
+    "memory_packs": { "note.when": "Keep and find notes with bmo/note_*." },
+  });
+  note_record["memories"] = json!([{
+    "key": "note.when",
+    "type": "tip",
+    "text": "Keep and find notes with bmo/note_*.",
+    "recallCondition": "a note to keep or find",
+  }]);
+  std::fs::write(kept.join("note.json"), note_record.to_string()).unwrap();
   std::fs::write(kept.join("stage.json"), built("stage", "theater", json!({ "personas": ["stage"] })))
     .unwrap();
 
@@ -1625,6 +1639,27 @@ async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_o
   assert_eq!(note.maker, "note", "the service that declares it stands as its maker");
   assert_eq!(note.on, Some(true), "a built-in stands until it is switched off");
   assert_eq!(note.extension.as_ref().unwrap().publisher.as_deref(), Some("bmo"));
+  assert_eq!(
+    note
+      .extension
+      .as_ref()
+      .unwrap()
+      .about
+      .get("apps")
+      .and_then(|one| one.get("note"))
+      .map(String::as_str),
+    Some("Keeping and finding one's notes."),
+    "what each contributed thing is travels with the extension"
+  );
+  assert_eq!(
+    note
+      .memories
+      .iter()
+      .map(|one| (one.key.as_str(), one.recall_condition.as_str()))
+      .collect::<Vec<_>>(),
+    vec![("note.when", "a note to keep or find")],
+    "the lessons a built-in leaves stand as its memories"
+  );
   assert!(
     note.versions.is_empty() && note.installed.is_none(),
     "a built-in is never installed nor versioned"

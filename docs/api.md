@@ -2497,8 +2497,9 @@ where the shell stands in an agent's program, else the owner.
   `transport`, `local` or `remote`, and `url`, `auth`, `header`, `secret` for a remote one or `command` for a local
   one, each null where it names none; null for any other kind), `extension` (the newest version's extension manifest as
   the tool host read it, its texts standing as the entry's own: `publisher`, `version`, `iconSvg`, `iconName`,
-  `categories`, `repository`, `engines`, `dependencies` and `contributes`, by contribution point; null where it
-  carries none), `builtIn` (whether the entry is one of the platform's own built-in extensions), `on` (for a built-in,
+  `categories`, `repository`, `engines`, `dependencies`, `contributes`, by contribution point, and `about`, what
+  each contributed thing is by point and then by name as the tool host read it off the item's own files; null where
+  it carries none), `builtIn` (whether the entry is one of the platform's own built-in extensions), `on` (for a built-in,
   whether its app stands on for the reader; null for any other entry, whose standing is told by its `installed`
   copy),
   `maker`, `owner`, `targets`, `version` (the newest), `versions` (each `version`,

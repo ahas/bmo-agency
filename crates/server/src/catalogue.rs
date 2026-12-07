@@ -961,6 +961,10 @@ struct Built {
   dependencies: Vec<String>,
   #[serde(default)]
   contributes: BTreeMap<String, Vec<String>>,
+  #[serde(default)]
+  about: BTreeMap<String, BTreeMap<String, String>>,
+  #[serde(default)]
+  memories: Vec<bmo_agency_client::CatalogueLesson>,
   service: String,
 }
 
@@ -1028,6 +1032,7 @@ async fn builtins(
         dependencies: one.dependencies.clone(),
         pack: Vec::new(),
         contributes: one.contributes.clone(),
+        about: one.about.clone(),
       }),
       maker: one.service.clone(),
       owner: one.service.clone(),
@@ -1038,7 +1043,7 @@ async fn builtins(
         network: Vec::new(),
         secrets: Vec::new(),
       },
-      memories: Vec::new(),
+      memories: one.memories.clone(),
       review: CatalogueReview {
         state: "written".to_owned(),
         report: None,

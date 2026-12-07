@@ -8385,6 +8385,16 @@ export interface components {
             contributes: {
                 [key: string]: string[];
             };
+            /**
+             * @description What each contributed thing is, by contribution point and then by the name it stands under in `contributes`,
+             *     as the tool host read it off the item's own files; a thing it could not tell is left out.
+             * @default {}
+             */
+            about: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
         };
         /** @description own folders, and its review report's state and text. */
         CatalogueVersion: {
