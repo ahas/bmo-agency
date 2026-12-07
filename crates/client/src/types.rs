@@ -6340,11 +6340,14 @@ pub struct OwnAgents {
   pub providers: Vec<OwnProvider>,
 }
 
-/// An agent of a person's own asked for: its role, and its road where they name one.
+/// An agent of a person's own asked for: its role, the name it is shown by and its road where they name them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnAgentAsk {
   pub role: String,
+  /// The name a screen shows it by, at most 64 characters; none to show it by its role.
+  #[serde(default)]
+  pub label: Option<String>,
   #[serde(default)]
   pub provider: Option<String>,
   #[serde(default)]

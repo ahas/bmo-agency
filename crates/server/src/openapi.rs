@@ -3745,6 +3745,8 @@ pub const OPERATIONS: &[Operation] = &[
       "unknown-role",
       "too-many-agents",
       "agent-added-meanwhile",
+      "bad-label",
+      "label-taken",
       "road-not-supplied",
       "access-unchecked",
     ],

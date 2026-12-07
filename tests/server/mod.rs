@@ -96,6 +96,7 @@ mod control {
   mod loans;
   mod mcp;
   mod models;
+  mod own_agent_add;
   mod own_agents_view;
   mod own_llm;
   mod own_node_login;

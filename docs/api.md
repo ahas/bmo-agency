@@ -690,9 +690,11 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   models less any another person owns and any filed under a unit the person's account does not stand on, each
   `id`, `efforts`, `inService` and `supplied`, whether the person's supply
   carries it now — which a provider the chain closes leaves every model of without exception.
-- **`POST /own-agents/{ownerAccount}`** takes `role` and, optionally, `provider`, `model` and `effort`; it answers
-  201 with the agent. Refusals: 403 `own-agents-withheld`, 403 `role-off`, 422 `unknown-role`, 409
-  `too-many-agents`, 409 `agent-added-meanwhile` where another add took its name first (`docs/role-agents.md`), and for a road named 403 `road-choice-withheld` and 409 `road-not-supplied`.
+- **`POST /own-agents/{ownerAccount}`** takes `role` and, optionally, `label`, the name the agent is shown by, and
+  `provider`, `model` and `effort`; it answers 201 with the agent. Refusals: 403 `own-agents-withheld`, 403
+  `role-off`, 422 `unknown-role`, 409 `too-many-agents`, 409 `agent-added-meanwhile` where another add took its name
+  first (`docs/role-agents.md`), for a label 422 `bad-label` and 409 `label-taken` where another of the person's
+  agents is shown by it, and for a road named 403 `road-choice-withheld` and 409 `road-not-supplied`.
 - **`PATCH /own-agents/{ownerAccount}/{agentName}`** takes a road — `provider` with `model` and `effort`, or both
   null to follow the asker — and `enabled`; 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent

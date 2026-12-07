@@ -187,6 +187,27 @@ fn name_taken(name: &str) -> Refused {
   )
 }
 
+/// The name an agent is shown by as a body gives it: text of at most `LABEL_MOST` characters with no control
+/// character, or null or blank for none, which shows the agent by its key.
+pub(crate) fn label_judged(value: &Value) -> Result<Option<String>, Refused> {
+  let label = text(value, "label")?;
+
+  if label
+    .as_ref()
+    .is_some_and(|label| label.chars().count() > LABEL_MOST || label.chars().any(char::is_control))
+  {
+    return Err(
+      unprocessable(format!(
+        "label: at most {LABEL_MOST} characters with no control character, or null to show the agent by its key."
+      ))
+      .with_code("bad-label")
+      .with_field("label"),
+    );
+  }
+
+  Ok(label)
+}
+
 /// The body's fields laid over an agent, each judged.
 pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Result<RoleAgent, Refused> {
   let held_road = (held.provider.clone(), held.model.clone());
@@ -217,17 +238,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
   // The name it is shown by, apart from its key; null gives the key back (docs/role-agents.md, 「What an agent row
   // holds」). Any characters a person reads stand in it, a slash among them.
   if let Some(label) = body.get("label") {
-    agent.label = text(label, "label")?;
-
-    if agent
-      .label
-      .as_ref()
-      .is_some_and(|label| label.chars().count() > LABEL_MOST || label.chars().any(char::is_control))
-    {
-      return Err(unprocessable(format!(
-        "label: at most {LABEL_MOST} characters with no control character, or null to show the agent by its key."
-      )));
-    }
+    agent.label = label_judged(label)?;
   }
 
   // The node its runs stand on, its home (docs/role-agents.md, 「What an agent is」); null gives this machine

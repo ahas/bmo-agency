@@ -7594,9 +7594,14 @@ export interface components {
             /** @description Whether the person's supply carries it now. */
             supplied: boolean;
         };
-        /** @description An agent of a person's own asked for: its role, and its road where they name one. */
+        /** @description An agent of a person's own asked for: its role, the name it is shown by and its road where they name them. */
         OwnAgentAsk: {
             role: string;
+            /**
+             * @description The name a screen shows it by, at most 64 characters; none to show it by its role.
+             * @default null
+             */
+            label: string | null;
             /** @default null */
             provider: string | null;
             /** @default null */
@@ -9194,6 +9199,15 @@ export interface components {
         };
         /** @description bad-instructions */
         BadInstructions: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description bad-label */
+        BadLabel: {
             headers: {
                 [name: string]: unknown;
             };

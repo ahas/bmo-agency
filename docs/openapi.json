@@ -9627,6 +9627,8 @@
           "unknown-role",
           "too-many-agents",
           "agent-added-meanwhile",
+          "bad-label",
+          "label-taken",
           "road-not-supplied",
           "access-unchecked"
         ],
@@ -25030,6 +25032,14 @@
           "role": {
             "type": "string"
           },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name a screen shows it by, at most 64 characters; none to show it by its role.",
+            "default": null
+          },
           "provider": {
             "type": [
               "string",
@@ -25054,11 +25064,12 @@
         },
         "required": [
           "role",
+          "label",
           "provider",
           "model",
           "effort"
         ],
-        "description": "An agent of a person's own asked for: its role, and its road where they name one."
+        "description": "An agent of a person's own asked for: its role, the name it is shown by and its road where they name them."
       },
       "OwnAgentChange": {
         "type": "object",
@@ -29356,6 +29367,16 @@
       },
       "BadInstructions": {
         "description": "bad-instructions",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BadLabel": {
+        "description": "bad-label",
         "content": {
           "application/json": {
             "schema": {

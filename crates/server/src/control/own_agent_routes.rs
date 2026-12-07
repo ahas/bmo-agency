@@ -263,6 +263,11 @@ impl Route for OwnAgentCreate {
     let ground = call.ground();
     let asked_role = body.get("role").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_owned();
     let role = role_named(ground, person, &asked_role).await?;
+    // The name the person shows it by, none to show it by its role (docs/role-agents.md, 「What an agent row holds」).
+    let label = match body.get("label") {
+      Some(label) => super::role_agents::label_judged(label)?,
+      None => None,
+    };
 
     own_agents::may_add(ground, person)
       .await?
@@ -300,25 +305,46 @@ impl Route for OwnAgentCreate {
       None => role.template.as_ref().and_then(own_agents::road_of),
     };
     let name = own_agents::next_name(ground, &role, person).await?;
-    let agent = own_agents::seat(ground, &role, name, person, road.as_ref()).await?;
+    let mut agent = own_agents::seat(ground, &role, name, person, road.as_ref()).await?;
+
+    agent.label = label;
 
     // Checked and written alone, so two adds at once never land on one name (docs/role-agents.md, 「Every write
     // of an agent row is checked and written as one step」).
-    if let Err(clash) = role_agents::write_alone(call.store(), &agent, true).await? {
-      let reason = match clash {
-        role_agents::Clash::Named => format!("another add took the name {} first", agent.name),
-        role_agents::Clash::Shown(twin) => {
-          format!("the agent {} is shown as {} already", twin.name, twin.shown())
-        }
-      };
+    // A name another of the person's agents is shown by already is theirs to change; a key another add took first
+    // is taken again under the next free one.
+    match role_agents::write_alone(call.store(), &agent, true).await? {
+      Ok(()) => {}
+      Err(role_agents::Clash::Shown(twin)) if agent.label.is_some() => {
+        return Err(
+          Refused::new(
+            StatusCode::CONFLICT,
+            format!(
+              "The agent was not added: the agent {} is shown as {} already.",
+              twin.name,
+              twin.shown()
+            ),
+          )
+          .with_code("label-taken")
+          .with_field("label"),
+        );
+      }
+      Err(clash) => {
+        let reason = match clash {
+          role_agents::Clash::Named => format!("another add took the name {} first", agent.name),
+          role_agents::Clash::Shown(twin) => {
+            format!("the agent {} is shown as {} already", twin.name, twin.shown())
+          }
+        };
 
-      return Err(
-        Refused::new(
-          StatusCode::CONFLICT,
-          format!("The agent was not added: {reason}. Make the same call again to add it under the next free name."),
-        )
-        .with_code("agent-added-meanwhile"),
-      );
+        return Err(
+          Refused::new(
+            StatusCode::CONFLICT,
+            format!("The agent was not added: {reason}. Make the same call again to add it under the next free name."),
+          )
+          .with_code("agent-added-meanwhile"),
+        );
+      }
     }
 
     seats_changed(call.store(), call.events(), &agent.role).await?;
@@ -514,7 +540,7 @@ async fn named_agents(ground: &Ground, person: i64) -> Result<Vec<Value>, Refuse
 
   out.extend(
     own_agents::held(ground, person).await?.into_iter().map(
-      |agent| json!({ "name": agent.name, "label": Value::Null, "role": agent.role, "kind": "agent" }),
+      |agent| json!({ "name": agent.name, "label": agent.label, "role": agent.role, "kind": "agent" }),
     ),
   );
 
