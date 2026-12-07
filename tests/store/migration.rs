@@ -843,3 +843,43 @@ async fn the_supervisors_no_unit_migration_files_a_units_supervisor_under_the_ad
     .is_empty()
   );
 }
+
+// "a declaration that held its instructions fixed holds its extensions fixed too, and the held-off columns stand"
+#[tokio::test]
+async fn the_builtin_holds_migration_keeps_a_declaration_s_fixed_skills_fixed() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"ALTER TABLE "role_agents" DROP COLUMN "mcp_off";
+       ALTER TABLE "supervisors" DROP COLUMN "skills_off";
+       ALTER TABLE "supervisors" DROP COLUMN "mcp_off";
+       INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled", "keeps_cache", "added_at", "sessions",
+           "fixed") VALUES
+         ('held', 'coder', 'claude-code', 'claude-opus-5-5', 1, 0, 1, 'keep', '["instructions"]'),
+         ('roads', 'coder', 'claude-code', 'claude-opus-5-5', 1, 0, 1, 'keep', '["roads"]'),
+         ('free', 'coder', 'claude-code', 'claude-opus-5-5', 1, 0, 1, 'keep', NULL)"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(BUILTIN_HOLDS_SQL).await.unwrap();
+
+  assert_eq!(
+    texts(
+      db,
+      r#"SELECT "name" || ' ' || COALESCE("fixed", '-') AS "text" FROM "role_agents"
+         WHERE "name" IN ('held', 'roads', 'free') ORDER BY "name""#
+    )
+    .await,
+    ["free -", r#"held ["instructions", "extensions"]"#, r#"roads ["roads"]"#]
+  );
+  assert_eq!(
+    texts(
+      db,
+      r#"SELECT "table_name" || '.' || "column_name" AS "text" FROM "information_schema"."columns"
+         WHERE "column_name" IN ('mcp_off', 'skills_off') ORDER BY 1"#
+    )
+    .await,
+    ["role_agents.mcp_off", "supervisors.mcp_off", "supervisors.skills_off"]
+  );
+}

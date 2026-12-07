@@ -18,8 +18,8 @@ use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "secret";
 
-// The account service standing in: `provider.deepseek.offered` closed for every person below unit 3, and unit 4
-// on person 7's path alone.
+// The account service standing in: `provider.deepseek.offered` closed for every person below unit 3, unit 4
+// on person 7's path alone, and unit 4 withholding person 7's change of their agents' skills and MCP servers.
 async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
   let app = axum::Router::new().route(
     "/chain/kinds/{key}/resolve",
@@ -30,6 +30,11 @@ async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
           ("provider.deepseek.offered", _) => json!({
             "value": false,
             "layers": [{ "link": "platform", "value": true }, { "link": "unit:3", "value": false }],
+          }),
+          ("agency.agent-extensions", Some("7")) => json!({
+            "value": false,
+            "from": "unit:4",
+            "layers": [{ "link": "unit:4", "value": false }],
           }),
           ("supply.organisation", Some("7")) => json!({
             "value": true,
@@ -246,5 +251,33 @@ async fn the_models_of_a_provider_leave_out_what_another_owns_and_what_no_standi
     "an account standing under no unit is handed no unit's model"
   );
 
+  serving.abort();
+}
+
+// "a person whose chain withholds the change reads so, and a change of their agents' skills and MCP servers is refused"
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chain_withholding_the_extensions_change_is_read_and_refuses_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = chain_service().await;
+  let port = front(ground_on_chain(scratch.db().clone(), home.path(), address)).await;
+  let (status, listed) = read(port, "7", "/attachments/7").await;
+
+  assert_eq!(status, 200);
+  assert_eq!(listed["may"], json!({ "allowed": false, "from": "unit:4" }));
+
+  let answer = reqwest::Client::new()
+    .put(format!("http://127.0.0.1:{port}/attachments/7/agent/coder-u7"))
+    .bearer_auth(TOKEN)
+    .header("Owner-Key", "7")
+    .header("Owner-Role", "member")
+    .json(&json!({ "skills": [], "mcp": [], "builtIn": { "skills": [], "mcp": [] } }))
+    .send()
+    .await
+    .unwrap();
+  let status = answer.status().as_u16();
+  let refused = answer.json::<Value>().await.unwrap();
+
+  assert_eq!((status, refused["code"].as_str()), (403, Some("agent-extensions-withheld")));
   serving.abort();
 }
