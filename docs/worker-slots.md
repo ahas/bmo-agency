@@ -243,7 +243,7 @@
   writes only in its own checkout」, 「Landing on main」).
 - **Two roads lend one:**
   1. **At the launch,** each repository the item's label `repositories` names, comma-separated as the job
-     unit's `todo --add` writes it, other than the job's own repository. The list is read as the job is
+     unit's `job add` writes it, other than the job's own repository. The list is read as the job is
      written and held fixed with the rest of what the launch read (`docs/repositories.md`, 「An agent an item
      names」).
   2. **During the job,** `bmo job borrow <repository>` (「A job writes only in its own checkout」).

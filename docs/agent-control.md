@@ -1262,7 +1262,9 @@ The owner's words:
 - **What was said and what became of it stand in the run's record:** a `prompt` line named `word` under the
   run holding the words as said, and a `note` line under it saying whether the turn took them, whether it
   waited on a person, or why they did not go in. A job's report ends with the same, read off its log, so a
-  person reading what the job came to also reads what it was told while it ran.
+  person reading what the job came to also reads what it was told while it ran. Each word is told in the first
+  report after it was said and in no later one: the last line a report told is kept on the job, under
+  `job_words_told:<job>` among the settings rows, and let go with the job.
 
 ### A command runs alongside the turn
 

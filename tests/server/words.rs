@@ -94,6 +94,46 @@ async fn a_jobs_report_carries_the_words_said_into_its_turn_and_what_became_of_t
   assert_eq!(words::with_words(scratch.db(), 8, None).await.unwrap(), None);
 }
 
+// Each word said into a job is told in the first report after it and in no later one: an answer after that report
+// carries none of it, and a word said after it comes alone in the next (docs/agent-control.md, 「Words for a
+// running job」).
+#[tokio::test]
+async fn a_word_is_told_in_the_first_report_after_it_and_in_no_later_one() {
+  let scratch = Scratch::new().await;
+  let said = |kind: &'static str, text: &'static str| {
+    scratch.run(
+      r#"INSERT INTO "agent_log" ("agent", "run", "at", "kind", "name", "text", "job_id")
+         VALUES ('checkout', 'job-9', 1, $1, 'word', $2, 9)"#,
+      vec![kind.into(), text.into()],
+    )
+  };
+
+  said("prompt", "rebase onto main before you close").await;
+  said("note", "The turn took the words.").await;
+
+  let first = words::with_words(scratch.db(), 9, Some("the report".into())).await.unwrap().unwrap();
+
+  assert!(first.contains("rebase onto main before you close"), "{first}");
+  assert_eq!(
+    words::with_words(scratch.db(), 9, Some("the answer".into())).await.unwrap(),
+    Some("the answer".to_owned()),
+    "a word told once is told no more"
+  );
+  assert_eq!(words::report(scratch.db(), 9).await.unwrap(), None);
+
+  said("prompt", "and run the browser tests").await;
+
+  let next = words::with_words(scratch.db(), 9, Some("the next report".into()))
+    .await
+    .unwrap()
+    .unwrap();
+
+  assert!(
+    next.contains("and run the browser tests") && !next.contains("rebase onto main"),
+    "only what was said since the last report: {next}"
+  );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_runs_session_takes_words_from_the_owner_and_the_supervisor_that_asked_for_it_alone() {
   let scratch = Scratch::new().await;

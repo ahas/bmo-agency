@@ -1088,7 +1088,7 @@ and `reason`, why it did not go in, where it did not.
 - **The run's record says what was sent and what became of it:** a `prompt` line named `word` under the
   run, and a `note` line under it saying what became of them. A job's report ends with the same words, read
   off its run's log, so what a job was told mid-turn stands beside its answer (`docs/run-records.md`, 「The
-  run ledger」).
+  run ledger」); each word is told in the first report after it was said, and in no later one.
 
 **A running turn says what it waits for.** `waiting` is null while nothing holds the turn back, and while
 the turn waits before its program is put to work it names the wait, typed: `for`, what it waits for —
@@ -3012,7 +3012,7 @@ service.
   small-model instruction」); one that lacks a field is refused 400 naming it. The job keeps it, answers
   it, and its prompt renders it under the item's title.
 - **A job's prompt names its item under its title,** the item's number in one line that says to name it wherever a
-  verb asks for the item, the close's `--todo` and `bmo todo` among them, so a job launched with no instruction
+  verb asks for the item, the close's `--todo` and `bmo job stop-here` among them, so a job launched with no instruction
   still closes onto its item.
 - **A job's prompt carries two words of its item,** each under a heading of its own (`policy/job-prompt.toml`,
   `[texts]`), and nothing else of what the item says of itself: what its work is to reach, which is the item's

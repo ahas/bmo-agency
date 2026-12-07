@@ -818,14 +818,29 @@ fn word_run(worker: &str) -> String {
   format!("{}-word-{}-{}", policy::deployment::DEPLOYMENT.agent_key, slug(worker), now_ms())
 }
 
-/// What a job's report says of the words said into its turn while it ran, read off its run's own log, none
-/// where no word was said. A word and what became of it stand together.
+/// The settings row the last word line a job's report told stands under, so that the next report tells only
+/// what was said after it (docs/agent-control.md, 「Words for a running job」).
+pub fn told_key(job: i64) -> String {
+  format!("job_words_told:{job}")
+}
+
+/// What a job's report says of the words said into it since its last report, read off its run's own log, none
+/// where no word was said since. A word and what became of it stand together.
 pub async fn report(db: &sea_orm::DatabaseConnection, job: i64) -> Result<Option<String>, Refusal> {
+  Ok(untold(db, job).await?.map(|(words, _)| words))
+}
+
+// The words said into the job that no report of it told yet, and the last line among them.
+async fn untold(db: &sea_orm::DatabaseConnection, job: i64) -> Result<Option<(String, i64)>, Refusal> {
+  let through = crate::queue::settings::get(db, &told_key(job))
+    .await?
+    .and_then(|told| told.trim().parse::<i64>().ok())
+    .unwrap_or(0);
   let rows = all(
     db,
-    r#"SELECT "kind", "text" FROM "agent_log"
-       WHERE "job_id" = $1 AND "name" = $2 AND "kind" IN ('prompt', 'note') ORDER BY "id""#,
-    vec![job.into(), WORD_LINE.into()],
+    r#"SELECT "id", "kind", "text" FROM "agent_log"
+       WHERE "job_id" = $1 AND "name" = $2 AND "kind" IN ('prompt', 'note') AND "id" > $3 ORDER BY "id""#,
+    vec![job.into(), WORD_LINE.into(), through.into()],
   )
   .await?;
 
@@ -835,10 +850,14 @@ pub async fn report(db: &sea_orm::DatabaseConnection, job: i64) -> Result<Option
 
   let mut lines = vec!["Words said into this job's turn while it ran:".to_owned()];
   let mut said: Option<String> = None;
+  let mut last = through;
 
   for row in rows {
+    let id: i64 = row.try_get("", "id")?;
     let kind: String = row.try_get("", "kind")?;
     let text: String = row.try_get("", "text")?;
+
+    last = last.max(id);
 
     if kind == "prompt" {
       if let Some(before) = said.replace(text) {
@@ -855,18 +874,21 @@ pub async fn report(db: &sea_orm::DatabaseConnection, job: i64) -> Result<Option
     lines.push(format!("- {said}"));
   }
 
-  Ok(Some(lines.join("\n")))
+  Ok(Some((lines.join("\n"), last)))
 }
 
-/// A job's report with the words said into its turn, where any were.
+/// A job's report with the words said into it since its last report, where any were; those words are told then,
+/// so no later report of the job carries them again.
 pub async fn with_words(
   db: &sea_orm::DatabaseConnection,
   job: i64,
   report: Option<String>,
 ) -> Result<Option<String>, Refusal> {
-  let Some(words) = self::report(db, job).await? else {
+  let Some((words, last)) = untold(db, job).await? else {
     return Ok(report);
   };
+
+  crate::queue::settings::set(db, &told_key(job), &last.to_string()).await?;
 
   Ok(Some(match report {
     Some(report) if !report.trim().is_empty() => format!("{report}\n\n{words}"),
