@@ -28,7 +28,7 @@ use agency_server::verbs::run_stop::{self, StopArgs};
 use agency_server::verbs::supervisor_reset::{self, ResetArgs};
 use agency_server::verbs::work_node::{self, WorkNodeVerb};
 use agency_server::verbs::{
-  Answer, VerbError, agent_status, borrow, claude_token, code_tree, crud, deploy_link, job_guard,
+  Answer, VerbError, agent_status, borrow, claude_token, code_tree, crud, deploy_link, job_done, job_guard,
   live_claude, node_pane, repository, supervisor_follow, turns,
 };
 use bmo_agency_client::AgencyClient;
@@ -40,7 +40,7 @@ use rmcp::transport::stdio;
 /// The nouns `bmo` dispatches to this command, one a line as `nouns` prints them, each marked `home` after
 /// a tab where its commands act on the operations machine (bmo-cli's `docs/api.md`, 「The nouns a unit
 /// declares」; `docs/api.md`, 「The command」).
-pub const NOUNS: [&str; 30] = [
+pub const NOUNS: [&str; 31] = [
   "agent\thome",
   "agents\thome",
   "agent status\thome",
@@ -61,6 +61,7 @@ pub const NOUNS: [&str; 30] = [
   "claude batch",
   "live-claude",
   "job borrow\thome",
+  "job done\thome",
   "repository\thome",
   "role\thome",
   "role-agent\thome",
@@ -297,6 +298,13 @@ enum JobVerb {
     /// Wait for a checkout to come free rather than be refused for none.
     #[arg(long)]
     wait: bool,
+  },
+  /// Says that the step this job's turn works is done: nothing of it is left but what comes after it. Refused while
+  /// a checkout holds files no commit took; the review takes it as the turn ends, unless a checkout moves first.
+  Done {
+    /// A check owed once the change is live, in a sentence; given once for each.
+    #[arg(long = "live-check", value_name = "what", allow_hyphen_values = true)]
+    live_checks: Vec<String>,
   },
 }
 
@@ -745,6 +753,9 @@ async fn run(verb: Verb) -> ExitCode {
     Verb::Job {
       what: JobVerb::Borrow { repository, wait },
     } => ended(borrow::run(&repository, wait).await.map(Answer::from)),
+    Verb::Job {
+      what: JobVerb::Done { live_checks },
+    } => ended(job_done::run(live_checks).await.map(Answer::from)),
     Verb::Repository { what } => match what {
       RepositoryVerb::Add {
         name,

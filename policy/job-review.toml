@@ -61,13 +61,13 @@ next_stage = "The review passed the stage before this one. Do this stage now."
 # turn, not a step of the plan: no other turn merges, and nothing is merged before the examination that permitted
 # it. `{stage}` and `{stages}` say where the plan stands.
 close_turn = "The review passed every stage that works before the merge and permitted {permitted} to merge. Close the change now, as this turn's own work: commit nothing new, run the close the repository's documents give, naming every checkout the change spans, and end this turn with the report of what it merged. Nothing else on this job merges; where the close refuses, report what it refused and change nothing further."
-# A question of the review: `{check}` and `{words}`.
-# What the turn of a stage that is not examined is asked to end with, alone on its last line, where the step is
-# done whole (docs/job-review.md, 「A stage that is not examined runs on»).
-run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. End this turn with `<<RUN ON>>` alone on its last line, and only where the step is done whole — all of it carried out, and its work committed in the repository its step names. End with nothing of the mark where it is not done whole, and tell what stands in the way; your supervisor is then told at once, with what was found."
+# What the turn of a stage that is not examined is told: the step runs on once the turn said with `bmo job done`
+# that it is done whole (docs/job-review.md, 「A stage that is not examined runs on」).
+run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. Where the step is done whole — all of it carried out, and its work committed in the repository its step names — run `bmo job done` in this job's shell before you end this turn; it refuses while files stand outside a commit. Where it is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
 # What was found where a stage that was to run on could not, told to the orderer with its report.
 run_on_heading = "\n\n## What was found\n\n"
-run_on_unmarked = "- Its turn ended with nothing of `<<RUN ON>>` on its last line, so the step is not taken as done whole."
+run_on_unsaid = "- Its turn did not say with `bmo job done` that the step is done, so the step is not taken as done whole."
+run_on_moved = "- Its turn said with `bmo job done` that the step is done, then a checkout moved before the turn ended, so the step is not taken as done whole."
 run_on_uncommitted = "- {checkout} holds files no commit took: {files}"
 run_on_unreadable = "- {checkout} could not be read for files no commit took ({why}): commit what it holds, or say that it holds nothing."
 run_on_foreign = "- {checkout} holds a commit outside the repository this step changes ({repository}): {commit}"
@@ -76,7 +76,8 @@ run_on_finished = "- The item's work order has finished, so no stage stands behi
 run_on_live = "- The next stage works on the live system, which the review holds until the item's commits stand deployed."
 run_on_unplaced = "- Agency stood no places of its own to carry the next stage's turn on, so the report waits for its examination."
 
-question_turn = "The supervisor examining your report asks, on its check {check}:\n\n{words}\n\nAnswer it in this turn. Where the question shows work missing, do that work before you answer, and say what you did."
+# A question of the review: `{check}` and `{words}`.
+question_turn ="The supervisor examining your report asks, on its check {check}:\n\n{words}\n\nAnswer it in this turn. Where the question shows work missing, do that work before you answer, and say what you did."
 # The work sent back: `{words}`.
 # The product's own sentences the examiner wrote right, handed to the job to put in word for word.
 correction_turn = "The supervisor examining your report put sentences of the product right and asks you to put them in, word for word: this is a correction, not a sending back.\n\n{words}\n\nWrite each sentence where it names its file and key, mend the tests and the records that quote the sentence it replaces, commit, and end this turn naming the commit."
@@ -92,20 +93,26 @@ carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be r
 plan_investigate = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stage, where each is checked as it is done. What you hand a subagent you do not search again yourself."
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
-self_question = "Is anything this job is to do still unfinished, is every check of it done, and does every change it made stand in a commit in its checkout? Finish what is left first, and commit it. Where nothing is left and every check is done, end your answer with <<DONE>> alone on its last line. Where what is left waits only on an event outside your reach, such as a deployment, a person's action or a device to approve, put each on a line of its own opening with WAITS: and saying what it waits on. Where only the owner can settle something, put each on a line of its own opening with OWNER: and saying exactly what he must do or decide; your supervisor reads those first."
-# The turn handed to the worker where its answer to the question above leaves work undone: no correction, so it
-# names no sentence to put in, and its end is a report of its own (docs/job-review.md, 「The checks」).
-self_go_on_turn = "Your answer to the question whether anything of this job is left says work is still left. Go on with what you named, in this checkout, commit every change it made, then end this turn with your report of the work as it stands. This is not a correction: there are no sentences to put in."
-# How many such turns one stage takes before an answer that still leaves work undone goes to the orderer.
-self_go_on_limit = 3
-done_mark = "<<DONE>>"
-owner_mark = "OWNER:"
-# What opens a line of an answer naming what waits only on an event outside the worker's reach.
-waits_mark = "WAITS:"
-# What the orderer is told above the answer it takes over: past the turns a stage takes, `{turns}` their count;
-# and where the answer leaves only what waits outside the worker's reach.
-self_handed_turns = "Agency asked the worker {turns} times to go on with what it said was left, and its answer still leaves work undone, so it is not asked again: this answer is yours to examine."
-self_handed_waits = "The worker's answer leaves only what waits on an event outside its reach, each on a line opening with WAITS:, so it is not asked again: this answer is yours to examine, to settle what you can and put to the owner only what they alone can do. A wait on a deployment, or on a live check after one, is no reason to hold the item: take the work, so its close lands it and the item stands waiting for its batch deployment and then closes; where a live check is still owed once it is live, file it as its own item, and when a seat asks for it answer wait with #<item>:deploy, so it goes once that item is live. Hold an item only for what no job can ever do."
+# What agency asks the worker about its report where the orderer examines nothing and the turn did not say
+# with `bmo job done` that the work is done (docs/job-review.md, 「The checks」).
+self_question = "Is anything this job is to do still unfinished, is every check of it done, and does every change it made stand in a commit in its checkout? Finish what is left first, and commit it. Where nothing is left but what comes after this work — the close, the deployment, or a check on the live system once it is live — run `bmo job done` in this job's shell before you end your answer, naming each check owed once the change is live with `--live-check '<what to check>'`; it refuses while files stand outside a commit, and is said again after any commit you make later in the turn. Where something is left that this job cannot do, leave it unsaid and tell in your answer what it is and why, and exactly what the owner must do or decide where only he can settle it: your supervisor reads it."
+# What the turn of an examined stage, and the close's, is told after its words: the turn says with `bmo job done`
+# that nothing of its work is left, and its report then passes with no question (docs/job-review.md, 「The checks」).
+done_ask = "\n\nOnce nothing of this turn's work is left but what comes after it — the close, the deployment, or a check on the live system once it is live — run `bmo job done` in this job's shell before you end the turn, naming each check owed once the change is live with `--live-check '<what to check>'`. It refuses while files stand outside a commit; say it again after any commit you make later in the turn. Where you leave it unsaid, your supervisor reads your report."
+# What the close's turn is told after its words: it says the close merged, naming no check, since the checks owed
+# once it is live were named as the work ended (docs/job-review.md, 「The worker's word that the work is done」).
+close_done_ask = "\n\nOnce the close merged, run `bmo job done` in this job's shell before you end the turn, naming no check: those owed once it is live were named as the work ended. It refuses while files stand outside a commit. Where the close refused, leave it unsaid and report what it refused; your supervisor reads it."
+# What the orderer is told above the words it takes over (docs/job-review.md, 「The checks」): an answer whose turn
+# did not say that the work is done; one whose turn said it and whose checkout moved after it; and words whose turn
+# said it and named checks owed once it is live.
+self_handed_unsaid = "The worker's answer does not say with `bmo job done` that the work is done, so agency does not pass it: this answer is yours to examine, to settle what you can and put to the owner only what they alone can do. A wait on a deployment, or on a live check after one, is no reason to hold the item: take the work, so its close lands it and the item stands waiting for its batch deployment and then closes; where a live check is still owed once it is live, file it as its own item, and when a seat asks for it answer wait with #<item>:deploy, so it goes once that item is live. Hold an item only for what no job can ever do."
+self_handed_moved = "The worker said with `bmo job done` that the work is done, then a checkout moved before its turn ended, so the word does not stand and agency does not pass the work: this answer is yours to examine, as one that did not say it."
+self_handed_live = "The worker said with `bmo job done` that nothing of the work is left but checks owed once it is live, named below its words: pass the work, so its close lands it and the item stands waiting for its batch deployment, and file each check as its own item; when a seat asks for one, answer wait with #<item>:deploy, so it goes once that item is live."
+# The checks owed once the change is live, told under the words they came with: `{checks}`, a line each.
+live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these with `bmo job done`:\n{checks}"
+# How many checks one word that the work is done may name, and how many characters each may hold.
+live_checks_most = 8
+live_check_chars = 600
 plan_work = "Do the work the goal asks, building on the investigation above, until every part of the goal holds and is checked, and commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.

@@ -1087,6 +1087,11 @@ impl AgencyClient {
     Self::answered(self.request(Method::POST, &["borrowings"]).json(body)).await
   }
 
+  /// `POST /work-done`: Say, from a running job, that the step its turn works is done.
+  pub async fn create_work_done(&self, body: &WorkDoneAsk) -> Answer<WorkDone> {
+    Self::answered(self.request(Method::POST, &["work-done"]).json(body)).await
+  }
+
   /// `GET /assignments/{assignmentId}`: One assignment.
   pub async fn read_assignments_by_assignment_id(&self, assignment_id: i64) -> Answer<Assignment> {
     Self::answered(self.request(Method::GET, &["assignments", &assignment_id.to_string()])).await

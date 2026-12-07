@@ -67,13 +67,15 @@ pub struct JobReview {
   /// The turn asking for the close, once the examination reached it: `{permitted}` each repository and the commit
   /// the review permitted, joined by a semicolon.
   pub close_turn: String,
-  /// What the turn of a stage that is not examined is asked to end with, alone on its last line, where its step
-  /// is done whole.
+  /// What the turn of a stage that is not examined is told: that the step runs on once the turn said, with `bmo
+  /// job done`, that it is done whole.
   pub run_on_ask: String,
   /// The heading of what was found where a stage that was to run on could not.
   pub run_on_heading: String,
-  /// Its turn ended with nothing of the mark on its last line.
-  pub run_on_unmarked: String,
+  /// Its turn did not say that the step is done.
+  pub run_on_unsaid: String,
+  /// Its turn said that the step is done, and a checkout moved after it.
+  pub run_on_moved: String,
   /// A checkout holds files no commit took: `{checkout}` and `{files}`.
   pub run_on_uncommitted: String,
   /// A checkout that stands could not be read for files no commit took: `{checkout}` and `{why}`.
@@ -106,24 +108,30 @@ pub struct JobReview {
   /// Whether a job's report is examined by its orderer; where not, agency asks the worker itself whether anything
   /// is left and passes the work once the worker says nothing is.
   pub orderer_examines: bool,
-  /// What agency asks the worker about its report where the orderer examines nothing.
+  /// What agency asks the worker about its report where the orderer examines nothing and the report's turn did not
+  /// say that the work is done.
   pub self_question: String,
-  /// The turn agency hands the worker where its answer leaves work undone, recorded as no correction.
-  pub self_go_on_turn: String,
-  /// How many such turns one stage takes before an answer that still leaves work undone goes to the orderer.
-  pub self_go_on_limit: i64,
-  /// The line an answer ends on where nothing is left and every check is done.
-  pub done_mark: String,
-  /// What opens a line of an answer naming what only the owner can settle, which sends the answer to the orderer.
-  pub owner_mark: String,
-  /// What opens a line of an answer naming what waits only on an event outside the worker's reach, which sends
-  /// the answer to the orderer.
-  pub waits_mark: String,
-  /// What the orderer is told above an answer that still leaves work undone past the turns a stage takes:
-  /// `{turns}`.
-  pub self_handed_turns: String,
-  /// What the orderer is told above an answer that leaves only what waits outside the worker's reach.
-  pub self_handed_waits: String,
+  /// What the turn of an examined stage, and the close's, is told: that it says with `bmo job done` that nothing of
+  /// its work is left.
+  pub done_ask: String,
+  /// What the close's turn is told after its words: that it says with `bmo job done` that the close merged, naming
+  /// no check, since those owed once it is live were named as the work ended.
+  pub close_done_ask: String,
+  /// What the orderer is told above an answer whose turn did not say that the work is done.
+  pub self_handed_unsaid: String,
+  /// What the orderer is told above an answer whose turn said that the work is done, and whose checkout moved
+  /// after it.
+  pub self_handed_moved: String,
+  /// What the orderer is told above words whose turn said that the work is done and named checks owed once it is
+  /// live.
+  pub self_handed_live: String,
+  /// The checks owed once the change is live, as the worker named them, told under the words they came with:
+  /// `{checks}`, a line each.
+  pub live_checks_told: String,
+  /// How many checks owed once the change is live one word that the work is done may name.
+  pub live_checks_most: usize,
+  /// How many characters one such check may hold.
+  pub live_check_chars: usize,
   /// What a further instruction is answered with: the three judgements its save leaves to the orderer, `{goal}`.
   pub rewrite_owes: String,
   /// What a supervisor filing or launching an item that names no agent is answered with: `{item}`, the item it

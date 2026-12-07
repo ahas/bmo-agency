@@ -12,6 +12,7 @@ pub mod claude_token;
 pub mod crud;
 pub mod dev_servers;
 pub mod hand_tokens;
+pub mod job_done;
 pub mod job_guard;
 pub mod live_claude;
 pub mod models;

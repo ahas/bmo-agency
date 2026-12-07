@@ -3074,6 +3074,28 @@ pub struct Borrowing {
   pub assignment_id: i64,
 }
 
+/// The body that says, from a running job, that the step its turn works is done: the job named by the run it works
+/// in, and the checks owed once the change is live.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkDoneAsk {
+  pub run_name: String,
+  /// checks owed once the change is live, each in a sentence
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub live_checks: Vec<String>,
+}
+
+/// The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, and the checks
+/// owed once the change is live.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkDone {
+  pub job_id: i64,
+  /// each checkout's repository and the commit it stood at
+  pub heads: BTreeMap<String, String>,
+  pub live_checks: Vec<String>,
+}
+
 /// The body that releases an assignment the harness will not run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

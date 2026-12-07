@@ -1602,9 +1602,11 @@ async fn finish<S: Sessions + 'static>(
 ) -> Option<crate::job_review::Handover> {
   let stop = crate::queue::stops::job_stop_reason(&ground.db, id).await.ok().flatten();
   let _ = crate::queue::stops::clear_job_stop(&ground.db, id).await;
-  // The alike-call run the job's turns shared is let go with the job.
+  // The alike-call run the job's turns shared is let go with the job, and so is a word that its work is done that no
+  // turn's end took.
   let _ =
     crate::queue::settings::forget(&ground.db, &crate::job_run::claude::turn::job_clock_key(id)).await;
+  let _ = crate::queue::settings::forget(&ground.db, &crate::job_review::said_done_key(id)).await;
 
   if ended_outside(ground, id).await {
     return None;

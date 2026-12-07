@@ -1659,6 +1659,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the turn's end to take, and refused while a checkout holds files no commit took. Asked with the control token, or with the job's own session token. */
+        post: operations["createWorkDone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/borrowings": {
         parameters: {
             query?: never;
@@ -6445,6 +6462,28 @@ export interface components {
              */
             instruction: components["schemas"]["JobInstruction"] | null;
         };
+        /**
+         * @description The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, and the checks
+         *     owed once the change is live.
+         */
+        WorkDone: {
+            /** Format: int64 */
+            jobId: number;
+            /** @description each checkout's repository and the commit it stood at */
+            heads: {
+                [key: string]: string;
+            };
+            liveChecks: string[];
+        };
+        /**
+         * @description The body that says, from a running job, that the step its turn works is done: the job named by the run it works
+         *     in, and the checks owed once the change is live.
+         */
+        WorkDoneAsk: {
+            runName: string;
+            /** @description checks owed once the change is live, each in a sentence */
+            liveChecks?: string[];
+        };
         /** @description A checkout lent to a job: the checkout's name, where it stands, and the assignment held in the job's name. */
         Borrowing: {
             workerName: string;
@@ -9212,6 +9251,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description close-names-no-check */
+        CloseNamesNoCheck: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description confirmation-mismatch */
         ConfirmationMismatch: {
             headers: {
@@ -9970,6 +10018,15 @@ export interface components {
         };
         /** @description unauthorized */
         Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description uncommitted */
+        Uncommitted: {
             headers: {
                 [name: string]: unknown;
             };
@@ -13653,6 +13710,34 @@ export interface operations {
             409: components["responses"]["AgentBusy"];
             422: components["responses"]["NoHostRepository"];
             502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    createWorkDone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkDoneAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkDone"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoJob"];
+            422: components["responses"]["NotThisJob"];
         };
     };
     createBorrowings: {

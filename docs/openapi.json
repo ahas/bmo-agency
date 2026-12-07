@@ -6650,6 +6650,57 @@
         }
       }
     },
+    "/work-done": {
+      "post": {
+        "operationId": "createWorkDone",
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the turn's end to take, and refused while a checkout holds files no commit took. Asked with the control token, or with the job's own session token.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkDone"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotThisJob"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoJob"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-this-job",
+          "no-job",
+          "uncommitted",
+          "close-names-no-check"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkDoneAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/borrowings": {
       "post": {
         "operationId": "createBorrowings",
@@ -22005,6 +22056,53 @@
         ],
         "description": "JobItem: the item as the harness read it from the job service: its name, what its work is to reach and the\nstage of the plan it stands on, with the labels, the room and the repository a launch reads. Of the words an\nitem holds of itself only the goal is handed: its conversation, its background and the rewrites a further\ninstruction left behind stand where the job service keeps them and reach no launch."
       },
+      "WorkDone": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "heads": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "each checkout's repository and the commit it stood at"
+          },
+          "liveChecks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "jobId",
+          "heads",
+          "liveChecks"
+        ],
+        "description": "The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, and the checks\nowed once the change is live."
+      },
+      "WorkDoneAsk": {
+        "type": "object",
+        "properties": {
+          "runName": {
+            "type": "string"
+          },
+          "liveChecks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "checks owed once the change is live, each in a sentence"
+          }
+        },
+        "required": [
+          "runName"
+        ],
+        "description": "The body that says, from a running job, that the step its turn works is done: the job named by the run it works\nin, and the checks owed once the change is live."
+      },
       "Borrowing": {
         "type": "object",
         "properties": {
@@ -29338,6 +29436,16 @@
           }
         }
       },
+      "CloseNamesNoCheck": {
+        "description": "close-names-no-check",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "ConfirmationMismatch": {
         "description": "confirmation-mismatch",
         "content": {
@@ -30180,6 +30288,16 @@
       },
       "Unauthorized": {
         "description": "unauthorized",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Uncommitted": {
+        "description": "uncommitted",
         "content": {
           "application/json": {
             "schema": {

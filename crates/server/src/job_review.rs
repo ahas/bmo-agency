@@ -380,8 +380,6 @@ async fn task_moved(_vars: &BTreeMap<String, String>, _item: i64, _stage: i64, _
 
 /// The mark a stage that is not examined is asked to end its turn with, alone on its last line, where its step
 /// is done whole (docs/job-review.md, 「A stage that is not examined runs on」).
-pub const RUNS_ON: &str = "<<RUN ON>>";
-
 /// What a stage's task says of the work it stands for: the one repository its work changes, or none, and whether
 /// its work is examined as it ends (the job service's `docs/api.md`, 「Work orders and tasks」).
 struct Worked {
@@ -398,27 +396,20 @@ async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64) -> Opt
   })
 }
 
-/// Whether the turn of a stage is asked for the mark of a step whose work is not examined.
+/// Whether the turn of a stage works a step whose work is not examined, so that it runs on once the turn said its
+/// step is done.
 pub async fn asks_mark(vars: &BTreeMap<String, String>, item: i64, stage: i64) -> bool {
   worked(vars, item, stage).await.is_some_and(|step| !step.examined)
 }
 
-// The words a stage is handed with, asked for the mark where that stage's step is not examined.
+// The words a stage is handed with, closed with what its turn says once the step is done: a step that is not
+// examined runs on on that word, and an examined one passes on it with no question.
 async fn asked_on(vars: &BTreeMap<String, String>, item: i64, stage: i64, words: String) -> String {
   if asks_mark(vars, item, stage).await {
     return format!("{words}{}", JOB_REVIEW.run_on_ask);
   }
 
-  words
-}
-
-/// Where a turn ended on the mark of a stage that runs on: its last line holding nothing else.
-fn marked(words: &str) -> bool {
-  words
-    .lines()
-    .rev()
-    .find(|line| !line.trim().is_empty())
-    .is_some_and(|last| last.trim() == RUNS_ON)
+  format!("{words}{}", JOB_REVIEW.done_ask)
 }
 
 /// What the end of a stage's turn came to where the stage may be one that is not examined
@@ -433,9 +424,10 @@ enum Ran {
 }
 
 // The judgement a report is made on before it is owed an examination: what the stage's task says it examines,
-// whether the turn ended on the mark, what the job's checkouts hold, and the plan as it stands now. A stage whose
-// task cannot be read is examined, as is one whose next stage the plan does not leave for agency to hand over.
-async fn runs_on(ground: &Ground, id: i64, standing: &Standing, words: &str, carries: bool) -> Ran {
+// whether its turn said with `bmo job done` that the step is done, what the job's checkouts hold, and the plan as it
+// stands now. A stage whose task cannot be read is examined, as is one whose next stage the plan does not leave for
+// agency to hand over.
+async fn runs_on(ground: &Ground, id: i64, standing: &Standing, said: &Said, carries: bool) -> Ran {
   let Some(stage) = standing.stage else {
     return Ran::Examined;
   };
@@ -455,8 +447,10 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, words: &str, car
 
   let mut found = Vec::new();
 
-  if !marked(words) {
-    found.push(JOB_REVIEW.run_on_unmarked.clone());
+  match said {
+    Said::Stands { .. } => {}
+    Said::Moved => found.push(JOB_REVIEW.run_on_moved.clone()),
+    Said::Unsaid => found.push(JOB_REVIEW.run_on_unsaid.clone()),
   }
 
   found.extend(open_work(ground, id, standing, step.repository.as_deref()).await);
@@ -835,8 +829,8 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
   Some(opening(ground.vars(), &standing, ask).await)
 }
 
-// The words a job's first prompt closes with, from the stages its review keeps, asked for the mark of a step that
-// is not examined only where that is the step its first turn works.
+// The words a job's first prompt closes with, from the stages its review keeps, and what its turn says once the
+// step it works is done: the run-on word where that step is not examined, the word that the work is done where it is.
 async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool) -> String {
   let stage = standing.stage.unwrap_or(1);
   let head = head(vars, standing.item, Some(stage), &standing.stages).await;
@@ -857,7 +851,7 @@ async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool
     return format!("{words}{}", JOB_REVIEW.run_on_ask);
   }
 
-  words
+  format!("{words}{}", JOB_REVIEW.done_ask)
 }
 
 /// The plan every job runs in: its steps in order, the stage that first works on the live system, and whether it has
@@ -1091,17 +1085,149 @@ struct Told {
   words: String,
   /// When the check came due, in epoch milliseconds.
   at: i64,
+  /// What the turn that brought the words made of the word that its work is done: unsaid for the owner's word.
+  #[serde(default)]
+  said: Said,
 }
 
 impl Told {
-  fn now(heard: Heard, words: &str) -> String {
+  fn now(heard: Heard, words: &str, said: Said) -> String {
     let told = Self {
       heard,
       words: words.to_owned(),
       at: crate::now_ms(),
+      said,
     };
 
     serde_json::to_string(&told).unwrap_or_default()
+  }
+}
+
+/// The settings row a job's word that the step its turn works is done stands under, from `bmo job done` until the
+/// turn's end takes it (docs/job-review.md, 「The worker's word that the work is done」).
+pub fn said_done_key(job: i64) -> String {
+  format!("job_done:{job}")
+}
+
+// A job's word that the step its turn works is done, as `bmo job done` said it: where each checkout the job holds
+// stood, and the checks owed once the change is live.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaidDone {
+  heads: BTreeMap<String, String>,
+  #[serde(default)]
+  live_checks: Vec<String>,
+}
+
+/// What a turn's end made of the word that its work is done (docs/job-review.md, 「The worker's word that the work
+/// is done」): never said, said and then left behind by a checkout that moved, or standing with the checks owed once
+/// the change is live that it named.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Said {
+  #[default]
+  Unsaid,
+  Moved,
+  Stands {
+    live_checks: Vec<String>,
+  },
+}
+
+/// The word that the step the job's turn works is done, said with `bmo job done` (docs/job-review.md, 「The
+/// worker's word that the work is done」): refused while a checkout the job holds keeps files no commit took, else
+/// kept with where each checkout stands and the checks owed once the change is live, for the turn's end to take.
+/// Answers where each checkout stands.
+pub async fn say_done(
+  ground: &Ground,
+  id: i64,
+  live_checks: Vec<String>,
+) -> Result<BTreeMap<String, String>, Refused> {
+  let standing = standing(&ground.db, id).await?;
+
+  // The checks owed once the change is live were named as the work ended, so the close names them no second time.
+  if standing.turn.as_deref() == Some(CLOSE) && !live_checks.is_empty() {
+    return Err(refused(
+      StatusCode::UNPROCESSABLE_ENTITY,
+      "close-names-no-check",
+      "the close's turn names no check owed once the change is live: those were named as the work ended, so say it \
+       again without --live-check"
+        .to_owned(),
+    ));
+  }
+
+  let found = uncommitted(&held_checkouts(&ground.db, id, standing.assignment).await).await;
+
+  if !found.is_empty() {
+    return Err(refused(
+      StatusCode::CONFLICT,
+      "uncommitted",
+      format!(
+        "files stand outside a commit, so the work is not said to be done; commit them, or take out what does not \
+         belong to the work, and say it again:\n{}",
+        found.join("\n")
+      ),
+    ));
+  }
+
+  let heads = held_heads(&ground.db, id, &standing).await;
+  let said = SaidDone {
+    heads: heads.clone(),
+    live_checks,
+  };
+  let kept = serde_json::to_string(&said).map_err(Refused::failed)?;
+
+  crate::queue::settings::set(&ground.db, &said_done_key(id), &kept)
+    .await
+    .map_err(|why| Refused::failed(why.detail))?;
+
+  Ok(heads)
+}
+
+/// The words the close's turn goes out with: the close the review permitted, `permitted`, and how the turn says
+/// that it merged, naming no check (docs/job-review.md, 「The worker's word that the work is done」).
+pub fn close_words(permitted: &str) -> String {
+  format!(
+    "{}{}",
+    fill_marks(&JOB_REVIEW.close_turn, &[("permitted", permitted)]),
+    JOB_REVIEW.close_done_ask
+  )
+}
+
+// What the turn that just ended made of the word that its work is done, the word taken so that no later turn reads
+// it: it stands where every checkout the job holds stands where it stood as the word was said.
+async fn heard_said(db: &DatabaseConnection, id: i64, standing: &Standing) -> Said {
+  let kept = match crate::queue::settings::take(db, &said_done_key(id)).await {
+    Ok(Some(kept)) => kept,
+    Ok(None) => return Said::Unsaid,
+    Err(why) => {
+      eprintln!("job {id}: its word that the work is done was not read: {}", why.detail);
+
+      return Said::Unsaid;
+    }
+  };
+  let Ok(said) = serde_json::from_str::<SaidDone>(&kept) else {
+    return Said::Unsaid;
+  };
+
+  if held_heads(db, id, standing).await != said.heads {
+    return Said::Moved;
+  }
+
+  Said::Stands {
+    live_checks: said.live_checks,
+  }
+}
+
+// The words a check is told with, and the checks owed once the change is live under them where the turn's word named
+// any, so that whoever examines them reads those too.
+fn with_live_checks(words: String, said: &Said) -> String {
+  match said {
+    Said::Stands { live_checks } if !live_checks.is_empty() => {
+      let checks = live_checks.iter().map(|check| format!("- {check}")).collect::<Vec<_>>().join("\n");
+
+      format!("{words}{}", fill_marks(&JOB_REVIEW.live_checks_told, &[("checks", &checks)]))
+    }
+    _ => words,
   }
 }
 
@@ -1325,6 +1451,7 @@ pub async fn reported(
   let Ok(mut standing) = standing(db, id).await else {
     return None;
   };
+  let said = heard_said(db, id, &standing).await;
   let asked = standing.turn.as_deref() == Some(QUESTION);
   let heard = if asked { Heard::Answer } else { Heard::Report };
 
@@ -1333,7 +1460,7 @@ pub async fn reported(
     // belongs: its report is written, its task done and the next stage handed over, with no check owed and nobody
     // told. Where it cannot, what was found is told of it with its report
     // (docs/job-review.md, 「A stage that is not examined runs on」).
-    match runs_on(ground, id, &standing, words, carries).await {
+    match runs_on(ground, id, &standing, &said, carries).await {
       // An examined report is told with the files its checkouts hold outside any commit, which its pass would
       // send back (docs/job-review.md, 「The close's turn」).
       Ran::Examined => {
@@ -1357,6 +1484,7 @@ pub async fn reported(
   // The words the check is told with are the ones it examines: the report as it stands, or the answer this turn
   // brought to the question, never the report again in the answer's place (docs/job-review.md, 「The checks」).
   let told = if asked { words.to_owned() } else { standing.words.clone().unwrap_or_default() };
+  let told = with_live_checks(told, &said);
   let written = run(
     db,
     &format!(
@@ -1375,7 +1503,7 @@ pub async fn reported(
       spent.and_then(|spent| spent.output_tokens).into(),
       spent.and_then(|spent| spent.cache_read_tokens).into(),
       spent.and_then(|spent| spent.cache_write_tokens).into(),
-      Told::now(heard, &told).into(),
+      Told::now(heard, &told, said).into(),
     ],
   )
   .await;
@@ -1422,7 +1550,7 @@ pub async fn reported(
   None
 }
 
-// What the orderer may do with a report under review, and the one move agency's own review makes beside them.
+// What the orderer may do with a report under review; agency's own review asks and passes with the same moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
   Ask,
@@ -1430,8 +1558,6 @@ enum Action {
   Reject,
   Pass,
   Escalate,
-  /// Agency's own review sends the worker on with what its answer said was left: no orderer's word reads as it.
-  GoOn,
 }
 
 impl Action {
@@ -1644,27 +1770,6 @@ async fn acted(
       // The correction stands under the round it was made in, and only once the row moved.
       entry(ground.vars(), id, &told, "correction", text, agent, json!({ "corrects": "sentences" })).await;
     }
-    // The worker's answer to agency's own question left work undone, so it goes on with it: a turn of its own that
-    // names no sentence to put in, recorded as the question it follows from, the round moved on and the count of
-    // times the work was sent back left where it stood (docs/job-review.md, 「The checks」).
-    Action::GoOn => {
-      let told = standing.clone();
-      standing.round += 1;
-      standing.check = None;
-
-      carried_out(ground.clone(), sessions, id, &standing, WORK, text.to_owned()).await?;
-
-      entry(
-        ground.vars(),
-        id,
-        &told,
-        "question",
-        text,
-        agent,
-        json!({ "check": check, "continues": "unfinished" }),
-      )
-      .await;
-    }
     Action::Reject => {
       let told = standing.clone();
 
@@ -1871,7 +1976,7 @@ async fn close_turned(
     })
     .collect::<Vec<_>>()
     .join("; ");
-  let words = fill_marks(&JOB_REVIEW.close_turn, &[("permitted", &listed)]);
+  let words = close_words(&listed);
 
   standing.turn = Some(CLOSE.to_owned());
   standing.waits = None;
@@ -1953,11 +2058,11 @@ pub async fn orderer_examines(db: &impl sea_orm::ConnectionTrait) -> bool {
   }
 }
 
-/// The review agency makes itself where the orderer examines nothing (docs/job-review.md, 「The checks」): a report is
-/// answered with the policy's question to the worker; an answer ending on the done mark, or the owner's ruling,
-/// passes the work; an answer naming what only the owner can settle, what waits only outside the worker's reach,
-/// or work still left once the stage took every turn of going on the policy allows goes to the orderer; any other
-/// answer sends the worker on.
+/// The review agency makes itself where the orderer examines nothing (docs/job-review.md, 「The checks」): words
+/// whose turn said with `bmo job done` that the work is done pass it, and the owner's ruling does; where that word
+/// named checks owed once the change is live, the orderer takes the words instead, to file them. A report whose turn
+/// did not say it is answered with the policy's question, and an answer whose turn did not say it goes to the
+/// orderer, told why above it. Nothing is read off the words themselves.
 pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_backend::Shared>) {
   let db = &ground.db;
 
@@ -1985,51 +2090,30 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
     let Ok(id) = row.try_get::<i64>("", "id") else { continue };
     let Ok(told) = row.try_get::<String>("", "review_told") else { continue };
     let Ok(told) = serde_json::from_str::<Told>(&told) else { continue };
-    let done = told
-      .words
-      .trim_end()
-      .lines()
-      .last()
-      .is_some_and(|line| line.trim() == JOB_REVIEW.done_mark);
-    let opens = |mark: &str| told.words.lines().any(|line| line.trim_start().starts_with(mark));
+    let handed = match (&told.heard, &told.said) {
+      (Heard::Ruling, _) => None,
+      (_, Said::Stands { live_checks }) if live_checks.is_empty() => None,
+      (_, Said::Stands { .. }) => Some(&JOB_REVIEW.self_handed_live),
+      (Heard::Report, _) => None,
+      (Heard::Answer, Said::Moved) => Some(&JOB_REVIEW.self_handed_moved),
+      (Heard::Answer, Said::Unsaid) => Some(&JOB_REVIEW.self_handed_unsaid),
+    };
 
-    // An answer naming what only the owner can settle goes to the orderer, who settles what it can and puts the
-    // rest to him (docs/job-review.md, 「The checks」).
-    if matches!(told.heard, Heard::Answer) && opens(&JOB_REVIEW.owner_mark) {
+    // Words agency does not pass go to the orderer, told why above them, who settles what it can and puts the rest
+    // to the owner (docs/job-review.md, 「The checks」).
+    if let Some(why) = handed {
       let Ok(standing) = standing(db, id).await else { continue };
 
-      tell_check(db, ground.vars(), id, &standing, told.heard, &told.words).await;
-      println!("job {id}: its answer names what only the owner can settle, so its orderer examines it");
+      tell_check(db, ground.vars(), id, &standing, told.heard, &format!("{why}\n\n{}", told.words)).await;
+      println!(
+        "job {id}: its words do not say the work is done as agency passes it, so its orderer examines them"
+      );
       continue;
     }
 
-    // An answer still leaving work undone is not asked again where what is left waits only on an event outside the
-    // worker's reach, or where the stage already took every turn of going on the policy allows: the orderer takes
-    // it, told why above the answer (docs/job-review.md, 「The checks」).
-    if matches!(told.heard, Heard::Answer) && !done {
-      let Ok(standing) = standing(db, id).await else { continue };
-      let turns = standing.round - 1;
-      let why = if opens(&JOB_REVIEW.waits_mark) {
-        Some(JOB_REVIEW.self_handed_waits.clone())
-      } else if turns >= JOB_REVIEW.self_go_on_limit {
-        Some(fill_marks(&JOB_REVIEW.self_handed_turns, &[("turns", &turns.to_string())]))
-      } else {
-        None
-      };
-
-      if let Some(why) = why {
-        tell_check(db, ground.vars(), id, &standing, told.heard, &format!("{why}\n\n{}", told.words)).await;
-        println!(
-          "job {id}: its answer still leaves work undone and is not asked again, so its orderer examines it"
-        );
-        continue;
-      }
-    }
-
-    let (action, text) = match told.heard {
-      Heard::Report => (Action::Ask, JOB_REVIEW.self_question.as_str()),
-      Heard::Answer if !done => (Action::GoOn, JOB_REVIEW.self_go_on_turn.as_str()),
-      Heard::Answer | Heard::Ruling => (Action::Pass, ""),
+    let (action, text) = match (&told.heard, &told.said) {
+      (Heard::Report, Said::Unsaid | Said::Moved) => (Action::Ask, JOB_REVIEW.self_question.as_str()),
+      _ => (Action::Pass, ""),
     };
     let handed = Handed {
       text,
@@ -2264,6 +2348,11 @@ async fn carried_out(
   words: String,
 ) -> Result<(), Refused> {
   let words = under(head(ground.vars(), standing.item, standing.stage, &standing.stages).await, words);
+
+  // A turn going out has said nothing yet of its work being done: a word a turn left whose end was never heard goes.
+  if let Err(why) = crate::queue::settings::forget(&ground.db, &said_done_key(id)).await {
+    eprintln!("job {id}: a word that its work is done was not let go: {}", why.detail);
+  }
 
   run(
     &ground.db,
@@ -2597,7 +2686,7 @@ pub async fn ruled(db: &DatabaseConnection, vars: &BTreeMap<String, String>, rep
   if let Err(why) = run(
     db,
     r#"UPDATE "jobs" SET "review_question" = NULL, "review_told" = $2 WHERE "id" = $1"#,
-    vec![id.into(), Told::now(Heard::Ruling, &words).into()],
+    vec![id.into(), Told::now(Heard::Ruling, &words, Said::Unsaid).into()],
   )
   .await
   {
