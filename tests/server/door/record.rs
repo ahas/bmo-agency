@@ -560,6 +560,28 @@ fn a_turn_whose_conversation_ends_on_the_program_s_error_rests_on_it() {
   assert!(!rests_on_error(&[full, notice, prompt], 2));
 }
 
+// An answer the record holds is the round's once a turn wrote its end after it: a step a turn took before its failed
+// request, whose error has not reached the record, is none, and neither is an end with no answer before it.
+#[test]
+fn an_answer_is_written_once_a_turn_wrote_its_end_after_it() {
+  let prompt = json!({ "type": "user", "message": { "content": "say hi" } });
+  let step = json!({ "type": "assistant", "message": { "id": "s", "content": [
+    { "type": "text", "text": "Reading on." },
+    { "type": "tool_use", "id": "t", "name": "Bash", "input": {} }] } });
+  let answer = assistant(Some("hi"), "m", false, [1, 1, 0, 0]);
+
+  assert!(!answer_written(&[prompt.clone(), step.clone()], 0));
+  assert!(!answer_written(&[prompt.clone(), end()], 0));
+  assert!(answer_written(&[prompt.clone(), answer.clone(), end()], 0));
+  // A finished turn's answer stands for the round, whatever the turn after it is doing.
+  assert!(answer_written(
+    &[prompt.clone(), answer.clone(), end(), prompt.clone(), step.clone()],
+    0
+  ));
+  // Not before `from`.
+  assert!(!answer_written(&[prompt.clone(), answer, end(), prompt, step], 3));
+}
+
 // A failed request's end the place recorded names the turn's error where the record holds no answer yet,
 // and lends its kind to an error the record names none for; an answered turn is no error whatever the place
 // recorded.

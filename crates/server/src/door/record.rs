@@ -742,6 +742,16 @@ pub fn answered_since(records: &[Value], from: usize) -> bool {
     .any(|record| kind(record) == Some("assistant") && !is_true(record, "isSidechain"))
 }
 
+/// Whether a turn begun at or after `from` wrote its end after an answer of the run's own: the round then holds a
+/// finished turn's answer, which a failed request reported after it takes nothing from. An answer the record holds
+/// with no end after it is a step of a turn still going or one a failed request ended, whose error the program
+/// can write to its record only after its hook has reported the failure.
+pub fn answer_written(records: &[Value], from: usize) -> bool {
+  let round = records.get(from..).unwrap_or_default();
+
+  round.iter().rposition(is_turn_end).is_some_and(|end| answered_since(&round[..end], 0))
+}
+
 /// Whether the record holds a prompt put in after `from`: a user line of the main conversation
 /// carrying words, never one carrying a tool's answer.
 pub fn prompted_since(records: &[Value], from: usize) -> bool {

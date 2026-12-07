@@ -30,9 +30,9 @@ use crate::door::inbox::{
 };
 use crate::door::place_run::{HookRecord, end_run, latest_failure, read_hooks, read_run, transcript_since};
 use crate::door::record::{
-  CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answered_since, at_round_end,
-  background_going, duration_ends, prompted_since, read_round, read_turn, shells_left, turn_closed_since,
-  turn_coming, turn_error, turns_owed,
+  CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answer_written, answered_since,
+  at_round_end, background_going, duration_ends, prompted_since, read_round, read_turn, rests_on_error,
+  shells_left, turn_closed_since, turn_coming, turn_error, turns_owed,
 };
 use crate::door::stall::CallRun;
 use crate::door::stand::end_program;
@@ -473,7 +473,9 @@ pub fn transcript_here(place: &Place, named: &str, session: &str) -> PathBuf {
 }
 
 // How a Claude Code turn came out, read from its transcript's lines since it went in: its error, the
-// failure its place recorded, no answer, or its round's answer.
+// failure its place recorded, no answer, or its round's answer. The failure its place recorded stands unless a
+// turn of the round wrote its end after an answer: the steps a turn took before its failed request are no answer,
+// and the program can write them and its error to the transcript only after its hook reported the failure.
 fn came_of(
   lines: &[Value],
   session: &str,
@@ -483,7 +485,7 @@ fn came_of(
   let read = read_turn(lines, 0);
   let answered = answered_since(lines, 0);
 
-  if let Some((error, _)) = turn_error(&read, answered, failure) {
+  if let Some((error, _)) = turn_error(&read, answer_written(lines, 0), failure) {
     return Came::Failed(error);
   }
 
@@ -642,6 +644,9 @@ fn standing_in_lines(pane: &OwnPane, lines: &[Value]) -> Standing {
     RoundState::Ended if turn_closed_since(lines, 0) => {
       Standing::Ended(came_of(lines, &pane.session, None, Notices::Joined))
     }
+    // A turn its failed request ended writes its error in the answer's place and no closing line, and its program
+    // stands at rest on it: the turn is over.
+    _ if rests_on_error(lines, 0) => Standing::Ended(came_of(lines, &pane.session, None, Notices::Joined)),
     _ if pane.program.as_ref().is_some_and(crate::door::liveness::alive_here) => Standing::Going,
     _ => Standing::Gone,
   }
@@ -1044,14 +1049,13 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
       // A job's turn whose program did not outlive the restart goes out again in a new program on the session
       // that program was working in, its job launched again after the pickup.
       Standing::Gone if let Some(job) = turn.job => {
-        if let Some(own) = &own {
-          crate::job_review::keep_resumption(
-            &ground.db,
-            job,
-            &resumed_from(own),
-            &RESIDENT_TURN.resumed_words,
-          )
-          .await;
+        let worked = match &own {
+          Some(own) => Some(resumed_from(own)),
+          None => resident_worked(&open_rows(ground, &turn.run).await),
+        };
+
+        if let Some(worked) = &worked {
+          crate::job_review::keep_resumption(&ground.db, job, worked, &RESIDENT_TURN.resumed_words).await;
         }
 
         let_go(
@@ -1123,6 +1127,35 @@ async fn let_go(ground: &Ground, turn: &InFlight, own: Option<&OwnPane>, why: &s
   close_rows(ground, &turn.run, false).await;
   close_pane(ground, own).await;
   forget(&ground.db, &turn.run, why).await
+}
+
+/// The session a job's turn a standing program carried worked in, read off that turn's open row, since such a turn
+/// has no pane of its own: the session the row went out on, else the one the record the program writes names, on
+/// the provider, model and effort the row names; none where no open row is a standing program's.
+pub fn resident_worked(rows: &[Row]) -> Option<crate::job_review::Resumed> {
+  rows.iter().find_map(|row| {
+    let resident = row.body.get("resident").filter(|resident| resident.is_object())?;
+    let written = resident
+      .get("record")
+      .and_then(Value::as_str)
+      .and_then(|record| Path::new(record).file_stem())
+      .map(|stem| stem.to_string_lossy().into_owned());
+    let session = row
+      .text("sessionId")
+      .map(str::to_owned)
+      .filter(|session| !session.is_empty())
+      .or(written)
+      .filter(|session| !session.is_empty())?;
+
+    Some(crate::job_review::Resumed {
+      provider: row.text("provider").unwrap_or_default().to_owned(),
+      account: None,
+      model: row.text("model").unwrap_or_default().to_owned(),
+      session,
+      effort: row.text("effort").map(str::to_owned),
+      prefix: None,
+    })
+  })
 }
 
 /// The session a job's turn whose program went away is resumed on: the one the transcript its program wrote
@@ -2058,9 +2091,16 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
   let (written, records) = record_of(&place.path);
   let rows = open_rows(ground, &turn.run).await;
   // What the turn's own program left says of the session it worked in, the road it went out on and the effort it
-  // answered at, read while its execution row still stands open: a job's review goes on in that session
-  // (docs/sessions.md, 「A restart hands the session over」).
-  let worked = if turn.job.is_some() { own_pane(db, &turn.run).await } else { None };
+  // answered at, read while its execution row still stands open — off its pane of its own, or off the row of the
+  // standing program that carried it: a job's review goes on in that session (docs/sessions.md, 「A restart hands
+  // the session over」).
+  let worked = match turn.job {
+    Some(_) => match own_pane(db, &turn.run).await {
+      Some(pane) => Some(resumed_from(&pane)),
+      None => resident_worked(&rows),
+    },
+    None => None,
+  };
   let source = rows
     .first()
     .and_then(|row| row.text("provider").map(str::to_owned))
@@ -2171,8 +2211,8 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
   if let Some(job) = turn.job {
     // The session the program worked in is kept for the review's next turn before the end is written, however
     // that end came: an earlier turn's session never stands in its place.
-    if let Some(pane) = &worked {
-      crate::job_review::session_picked_up(db, job, &resumed_from(pane)).await;
+    if let Some(worked) = &worked {
+      crate::job_review::session_picked_up(db, job, worked).await;
     }
 
     crate::control::work::job_turn_ended(ground, job, end).await;

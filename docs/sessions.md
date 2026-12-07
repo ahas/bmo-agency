@@ -117,7 +117,9 @@ statements below about either are kept for a rollback to the road a deployment l
       so a closed run is read only once the transcript ends on the turn's end the round is done with, or the
       program reported the failure that ended it; until then the turn is going, for at most the bound the
       resident turn's policy sets (`policy/resident-turn.toml`, `hooks_end_wait_ms`), past which the transcript
-      is read as it stands.
+      is read as it stands. A failure the program reported is the turn's end unless a turn of the round wrote
+      its end after an answer: the steps the turn took before its failed request reach the transcript, with
+      the error, only after the hook has run, and a step is no answer.
       A stop leaves the run open while the round's count still expects a turn (`docs/agent-control.md`,
       「What a round owes, read off the record」), and the count can expect one none is coming for, so a turn
       attached to there is read with the door's rest rule as well: its program read at rest by herdr on two
@@ -130,17 +132,18 @@ statements below about either are kept for a rollback to the road a deployment l
       (`docs/work-nodes.md`, 「The link」), as the live turn reads it;
       a run naming another turn, or one the program never took, does not name this one;
     - on a Claude Code pane of the turn's own, in no agent's place — a role's turn on Claude Code's own
-      provider, a job's among them (`docs/agents.md`, 「A run in a pane of its own」) — through the
-      execution its run opened: the pane's turn goes in under the run's own name (`docs/launch-lines.md`),
-      so the turn's liveness row names the run, and that row holds the pane, the program and the session's
-      transcript. The turn is the program's only once the program took it: words handed over stand in the
-      transcript since the execution began. A turn it took is going while its program stands and the
-      transcript's round from the row's start is still working, has ended once that round has, its answer
-      or its error read from it, and has lost its program where the program is gone with the round still
-      open; a turn it never took is lost, whatever the program is doing. The pane is closed once the turn's
-      end is handed back, or once the turn is found lost, and so is the pane of its own of a turn read in a place
-      of its run's own — a job's turn, whose hooks write into such a place while its program stands in a
-      pane of its own — found through the same liveness row;
+      provider, a job's among them (`docs/agents.md`, 「A run in a pane of its own」) — through the execution
+      its run opened: the pane's turn goes in under the run's own name (`docs/launch-lines.md`), so the turn's
+      liveness row names the run, and that row holds the pane, the program and the session's transcript. The
+      turn is the program's only once the program took it: words handed over stand in the transcript since the
+      execution began. A turn it took is going while its program stands and the transcript's round from the
+      row's start is still working, has ended once that round has or once the program rests on the error it
+      wrote in the answer's place, which ends a turn with no closing line, its answer or its error read from
+      it, and has lost its program where the program is gone with the round still open; a turn it never took
+      is lost, whatever the program is doing. The pane is closed once the turn's end is handed back, or once
+      the turn is found lost, and so is the pane of its own of a turn read in a place of its run's own — a
+      job's turn, whose hooks write into such a place while its program stands in a pane of its own — found
+      through the same liveness row;
   - a turn whose end its program has written is handed back through the path a live turn's end takes:
     what of its record the run log lacks is filed there with its end, its execution row and the place's
     run are closed, a chat turn's road, spend and ledger run are written, its end is published as
@@ -153,17 +156,18 @@ statements below about either are kept for a rollback to the road a deployment l
     row names, whatever place the turn is read in: the place a job's hooks write into records no program of
     its own, so reading the program there would find every such turn's program gone at once; only a turn
     with no pane of its own is read against its place's program;
-  - **a job's turn whose program did not outlive the restart is resumed in a new program.** A job's turn
-    whose round is still open while the process its liveness row names no longer runs, whether its pane of
-    its own or the place its hooks write into is read, is not ended: its kept turn is let go, its pane and
-    rows closed, and its job launched again with the turn's words behind the resume words
+  - **a job's turn whose program did not outlive the restart is resumed in a new program.** A job's turn whose
+    round is still open while the process its liveness row names no longer runs, whether its pane of its own
+    or the place its hooks write into is read, is not ended: its kept turn is let go, its pane and rows
+    closed, and its job launched again with the turn's words behind the resume words
     (`policy/resident-turn.toml`) on the session that program was working in, named by the transcript it
-    wrote, as a turn the job's review asks for continues the job's session (`docs/job-review.md`, 「The turns
-    the review asks for」). Its road, account and prefix are those of the session the job's last answered
-    turn left where the job holds one, since that is the session the program resumed, and otherwise the
-    provider, model and effort the dead turn's execution row names. A session that cannot be continued opens
-    a new one on the job's prompt and its run log's handoff, as a review's turn does. A program that dies
-    while the server attached to it waits is a death of a live turn and ends the turn failed;
+    wrote, or by its row where a standing program carried the turn, as a turn the job's review asks for
+    continues the job's session (`docs/job-review.md`, 「The turns the review asks for」). Its road, account and
+    prefix are those of the session the job's last answered turn left where the job holds one, since that is
+    the session the program resumed, and otherwise the provider, model and effort the dead turn's execution
+    row names. A session that cannot be continued opens a new one on the job's prompt and its run log's
+    handoff, as a review's turn does. A program that dies while the server attached to it waits is a death of
+    a live turn and ends the turn failed;
   - **an attached turn no job holds is held to the bound of an adopted turn** (`policy/resident-turn.toml`):
     its caller went away with the process before, so nobody would ever cut it, and one that has not ended
     within the bound from its start is interrupted with its surface's own keys and ended failed with the
@@ -178,12 +182,13 @@ statements below about either are kept for a rollback to the road a deployment l
     is kept on the harness's behalf as every running job's is, and no launch notice is told for its item
     (`docs/api.md`, 「assignments and jobs」);
   - **a job's turn whose end is handed back keeps the session its program worked in** for the review's next
-    turn, which goes on in it as it would have had the process that launched the turn still stood there to read
-    the end (`docs/job-review.md`, 「The turns the review asks for」). The session, the road and the effort are
-    what the turn's own execution row and the record it left name; the account and the command key are what the
-    job's row holds of the session that turn resumed, since a program's record states neither. A turn keeps it
-    answered, cut off or failed alike, on every provider, and the name it gives stands in place of any earlier
-    session's, so no turn is opened on a session that missed the one that just worked;
+    turn, which goes on in it as it would have had the process that launched the turn still stood there to
+    read the end (`docs/job-review.md`, 「The turns the review asks for」). The session, the road and the effort
+    are what the turn's own execution row and the record it left name — the row of its pane of its own, or the
+    row of the standing program that carried it, which has no pane of its own; the account and the command key
+    are what the job's row holds of the session that turn resumed, since a program's record states neither. A
+    turn keeps it answered, cut off or failed alike, on every provider, and the name it gives stands in place
+    of any earlier session's, so no turn is opened on a session that missed the one that just worked;
   - a picked-up job's turn is held to the same clocks as a live one (`docs/agent-control.md`, 「A job
     turn's tool calls are held to a clock」): its calls are read from the record its program writes, a
     call that stops making progress is cut and the failed result handed to the model, a call with no

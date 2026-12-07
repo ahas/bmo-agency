@@ -963,6 +963,109 @@ fn a_picked_up_turn_closed_by_its_stop_ends_on_the_answer_after_its_last_tool_ca
   );
 }
 
+// What Claude Code's hook says of a turn its failed request ended, while agency's gateway restarted.
+const NO_TABLE: &str = "API Error: 503 the gateway has no table to serve yet";
+
+/// a picked-up turn its failed request ended, whose hook reported the failure before the turn's steps and its
+/// error reached the transcript, ends failed on that failure, never on the words of a step before it; a round one
+/// of whose turns wrote its end after its answer keeps that answer whatever failure the place recorded after it
+#[test]
+fn a_picked_up_turn_its_failed_request_ended_ends_on_the_failure_though_only_its_steps_reached_the_transcript()
+ {
+  use agency_server::door::place_run::{begin_run, record_call};
+  use agency_server::lines::place::FAILURE_KIND;
+
+  let data = tempfile::tempdir().unwrap();
+  let began = now_ms() - 5_000;
+  let turn = InFlight {
+    session: "worker-a@run:42".into(),
+    ..in_flight("job-42", "worker-a", 1, None, None, Some(42))
+  };
+  // A place whose turn's transcript holds `lines` after its prompt, and whose run the hook of its failed request
+  // closed just now.
+  let failed_after = |name: &str, lines: &[serde_json::Value]| {
+    let place = Place::of(data.path(), name);
+    let transcript = place.path.join("session-s.jsonl");
+    let payload = json!({ "session_id": "s", "transcript_path": transcript });
+    let failed = json!({ "session_id": "s", "transcript_path": transcript, "hook_event_name": "StopFailure",
+                         "error": "server_error", "last_assistant_message": NO_TABLE });
+
+    std::fs::create_dir_all(&place.path).unwrap();
+    begin_run(&place.path, "job-42", "a turn", began, Default::default()).unwrap();
+    record_call(&place.path, "submit", &payload, began + 1, false, None).unwrap();
+    transcribe(
+      &transcript,
+      &[json!({ "type": "user", "timestamp": stamp(began + 2), "message": { "content": "the work" } })],
+    );
+    transcribe(&transcript, lines);
+    record_call(&place.path, FAILURE_KIND, &failed, now_ms(), false, None).unwrap();
+    place
+  };
+
+  let place = failed_after(
+    "apart-worker-a-run-42",
+    &[
+      json!({ "type": "assistant", "timestamp": stamp(began + 3), "message": { "id": "m1", "content": [
+        { "type": "text", "text": "Now let me read the filter bar." },
+        { "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "true" } }] } }),
+      json!({ "type": "user", "timestamp": stamp(began + 4), "message": { "content": [
+        { "type": "tool_result", "tool_use_id": "t1", "content": "" }] } }),
+    ],
+  );
+
+  assert_eq!(
+    standing(&place, &turn),
+    Standing::Ended(Came::Failed(NO_TABLE.to_owned())),
+    "the step before the failed request is no answer"
+  );
+
+  let place = failed_after(
+    "apart-worker-a-run-43",
+    &[
+      json!({ "type": "assistant", "timestamp": stamp(began + 3),
+              "message": { "id": "m2", "content": [{ "type": "text", "text": "The report." }] } }),
+      json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(began + 4) }),
+    ],
+  );
+
+  match standing(&place, &turn) {
+    Standing::Ended(Came::Answered(reply)) => assert_eq!(reply.text, "The report."),
+    other => panic!("{other:?}"),
+  }
+}
+
+/// a turn in a pane of its own its failed request ended writes its error in the answer's place and no closing
+/// line, and its program stands at rest on it: the turn ends failed on that error rather than going on for as long
+/// as the program stands
+#[test]
+fn a_turn_in_a_pane_of_its_own_resting_on_its_program_s_error_ends_failed_on_it() {
+  let home = tempfile::tempdir().unwrap();
+  let transcript = home.path().join("session.jsonl");
+  let began = now_ms() - 60_000;
+  let pane = own_pane_of(&transcript, began);
+
+  transcribe(
+    &transcript,
+    &[
+      json!({ "type": "user", "timestamp": stamp(began + 10), "message": { "content": "the work" } }),
+      json!({ "type": "assistant", "timestamp": stamp(began + 20), "message": { "id": "m1", "content": [
+        { "type": "text", "text": "Reading on." },
+        { "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "true" } }] } }),
+      json!({ "type": "user", "timestamp": stamp(began + 30), "message": { "content": [
+        { "type": "tool_result", "tool_use_id": "t1", "content": "" }] } }),
+    ],
+  );
+  assert_eq!(standing_in_pane(&pane), Standing::Going, "a step taken, the turn goes on");
+
+  transcribe(
+    &transcript,
+    &[json!({ "type": "assistant", "timestamp": stamp(began + 40), "isApiErrorMessage": true,
+              "error": "server_error",
+              "message": { "id": "e1", "model": "<synthetic>", "content": [{ "type": "text", "text": NO_TABLE }] } })],
+  );
+  assert_eq!(standing_in_pane(&pane), Standing::Ended(Came::Failed(NO_TABLE.to_owned())));
+}
+
 /// a turn picked up off its place's hooks, whose stop left the run open on a count expecting a turn none is
 /// coming for, is over once its program rests on that end over an unchanged transcript, unless background work
 /// of its round still goes
@@ -2479,6 +2582,112 @@ async fn a_job_s_turn_picked_up_and_failed_keeps_its_session_for_the_next_turn()
     ),
     (Some("deepseek"), Some("deepseek-flash"), Some("session-s"), Some("high")),
     "{kept}"
+  );
+
+  let _ = program.kill();
+  let _ = program.wait();
+}
+
+// A job's turn a standing program in its thrown-away session's place carried, as agency's restart left it while the
+// gateway in front of its road restarted: the program took the turn and wrote a step of it, and the hook of the
+// request that failed then closed the place's run before the step and the error reached the transcript. The
+// turn's open row is the standing program's, which names the session it went out on and no pane of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_s_turn_a_standing_program_carried_failing_on_its_restarting_road_keeps_its_session_and_waits()
+ {
+  use agency_server::door::place_run::record_call;
+  use agency_server::lines::place::FAILURE_KIND;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = Arc::new(seeded(scratch.db(), home.path()).await);
+  let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+  let identity = agent_host::identity::ProcessIdentity::of(program.id() as i32).unwrap();
+  let began = now_ms() - 60_000;
+  let session = "worker-a@run:95".to_owned();
+
+  crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
+  running_job(&scratch, 95, now_ms() - 20 * 60 * 1000).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "turn_words" = 'the stage''s words', "roads" = $1 WHERE "id" = 95"#,
+      vec![r#"[{"provider":"registered","model":"example-q4","account":null}]"#.into()],
+    )
+    .await;
+
+  let (_, place) = apart_place(&ground, &session);
+  let (transcript, payload) = claude_code_turn(&place, "job-95", began, program.id());
+
+  scratch
+    .run(
+      r#"INSERT INTO "agent_executions" ("id", "body") VALUES ('resident-95', $1)"#,
+      vec![
+        json!({ "id": "resident-95", "line": "worker", "provider": "registered", "model": "example-q4",
+                "effort": "high", "sessionId": "s", "state": "running", "startedAt": began, "endedAt": null,
+                "paneId": "w9:p2",
+                "resident": { "place": place.path, "record": transcript, "from": 0, "pid": identity.pid,
+                              "birth": identity.birth } })
+        .to_string()
+        .into(),
+      ],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "turn_liveness" ("execution", "run", "line", "session", "phase", "pane", "program_pid",
+           "program_birth", "records", "opened_at", "written_at")
+         VALUES ('resident-95', 'job-95', 'worker', 's', 'working', 'w9:p2', $1, $2, $3, $4, $4)"#,
+      vec![
+        i64::from(identity.pid).into(),
+        identity.birth.clone().into(),
+        json!([transcript]).to_string().into(),
+        began.into(),
+      ],
+    )
+    .await;
+  keep(
+    scratch.db(),
+    &InFlight {
+      session,
+      ..in_flight("job-95", "worker-a", 90, None, None, Some(95))
+    },
+  )
+  .await;
+
+  let mut failed = payload.clone();
+
+  failed["hook_event_name"] = json!("StopFailure");
+  failed["error"] = json!("server_error");
+  failed["last_assistant_message"] = json!(NO_TABLE);
+  transcribe(
+    &transcript,
+    &[
+      json!({ "type": "assistant", "timestamp": stamp(began + 10), "message": { "id": "m1", "content": [
+      { "type": "text", "text": "Now let me read the filter bar." },
+      { "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "true" } }] } }),
+    ],
+  );
+  record_call(&place.path, FAILURE_KIND, &failed, now_ms(), false, None).unwrap();
+
+  assert_eq!(at_start(&ground).await.unwrap(), 1);
+
+  assert_eq!(
+    job_state(&scratch, 95).await.0,
+    "running",
+    "the job waits for its road rather than going to its review on a step's words"
+  );
+
+  let kept = kept_session(&scratch, 95).await;
+
+  assert_eq!(
+    (
+      kept["provider"].as_str(),
+      kept["model"].as_str(),
+      kept["session"].as_str(),
+      kept["effort"].as_str(),
+    ),
+    (Some("registered"), Some("example-q4"), Some("s"), Some("high")),
+    "the session the standing program worked in is kept for the job's next turn: {kept}"
   );
 
   let _ = program.kill();

@@ -46,10 +46,10 @@ use super::place_run::{
   latest_failure, program_drawn, read_hooks, read_run, run_variables, status_after_turn, status_file,
 };
 use super::record::{
-  COST_STATE, ChildReader, ModelSpend, Notices, Owed, Reply, ReplyWindow, RoundState, Tail, answered_since,
-  at_round_end, background_going, command_closing_since, command_words, compacted_since, duration_ends,
-  ended_on_error, last_activity, prompted_since, read_round, read_turn, rests_on_error, shells_left,
-  status_figures, turn_closed_since, turn_coming, turn_ended_since, turn_error, turns_owed,
+  COST_STATE, ChildReader, ModelSpend, Notices, Owed, Reply, ReplyWindow, RoundState, Tail, answer_written,
+  answered_since, at_round_end, background_going, command_closing_since, command_words, compacted_since,
+  duration_ends, ended_on_error, last_activity, prompted_since, read_round, read_turn, rests_on_error,
+  shells_left, status_figures, turn_closed_since, turn_coming, turn_ended_since, turn_error, turns_owed,
   word_written_down, words_handed_over,
 };
 use super::stand::{
@@ -3293,7 +3293,9 @@ async fn watch_turn<W: Watch>(
     return Ok(command_ended(door, pane, &records, from, &read, failure).await);
   }
 
-  if let Some((error, kind)) = turn_error(&read, answered, failure) {
+  // The failure the program reported stands unless a turn of the round wrote its end after an answer: the steps
+  // the turn took before its failed request reach the record, with the error, only after the hook reported it.
+  if let Some((error, kind)) = turn_error(&read, answer_written(&records, from), failure) {
     if answered {
       door.record_children().await;
     }
