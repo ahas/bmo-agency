@@ -504,9 +504,9 @@ here.
     file he did not keep removed, under Firefox's own lock so no Firefox opens the profile meanwhile. Where a
     Firefox has the profile open by then, they stay in the call's folder, which is kept and named on the tool's
     error stream, rather than being written under a running Firefox.
-  - The call's tab is opened and closed by the call, and Firefox is closed through its endpoint, so what DeepSeek
-    stored in the profile stays for the next call; whatever has not ended is then ended with everything it
-    started.
+  - The call's window is opened and closed by the call, a window rather than a tab since some Firefox builds
+    never answer a tab asked for, and Firefox is closed through its endpoint, so what DeepSeek stored in the
+    profile stays for the next call; whatever has not ended is then ended with everything it started.
   - Opening Firefox at the desktop while a call runs, for the minute or three a payment takes, shows Firefox's
     own notice that it is already running, and the call is not disturbed by it.
 - **The steps, each waited for within the policy's step wait:**

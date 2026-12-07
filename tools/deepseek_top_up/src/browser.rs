@@ -425,8 +425,10 @@ impl Browser {
       .await
       .map_err(|_| "its pages could not be unmarked".to_owned())?;
 
+    // A window of the call's own rather than a tab: some Firefox builds, Playwright's among them, never answer a
+    // tab asked for over WebDriver BiDi, while every one opens a window.
     let made = bidi
-      .call("browsingContext.create", json!({ "type": "tab" }))
+      .call("browsingContext.create", json!({ "type": "window" }))
       .await
       .map_err(|_| "no tab could be opened".to_owned())?;
     let tab = made["context"].as_str().ok_or("no tab could be opened")?.to_owned();
@@ -594,12 +596,13 @@ impl Browser {
     Ok((text, links))
   }
 
-  /// An address opened in a background tab of the same browser and profile, as a person opens a mailed link: the
-  /// tab is closed once its page has loaded or the wait is out.
+  /// An address opened in a background window of the same browser and profile, as a person opens a mailed link: the
+  /// window is closed once its page has loaded or the wait is out. A window, as the call's own is, since some
+  /// Firefox builds never answer a tab asked for.
   pub async fn visit(&self, address: &str, wait: Duration) -> Result<(), Lost> {
     let made = self
       .bidi
-      .call("browsingContext.create", json!({ "type": "tab", "background": true }))
+      .call("browsingContext.create", json!({ "type": "window", "background": true }))
       .await?;
     let tab = made["context"].as_str().ok_or(Lost)?.to_owned();
 
