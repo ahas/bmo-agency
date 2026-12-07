@@ -15,7 +15,7 @@ use std::time::Duration;
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
 use agency_server::door::stand::Interrupt;
-use agency_server::door::turn::{Ending, Seat, Timings, Turn, Watch};
+use agency_server::door::turn::{Ending, Seat, Timings, Turn, Watch, missing_paths};
 use agency_server::places::Ground;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
@@ -566,4 +566,79 @@ async fn a_pane_gone_before_its_program_stands_ends_the_turn_unready() {
 
   assert!(matches!(ended, Ending::Vanished { unready: true, .. }), "{ended:?}");
   assert!(stage.herdr.prompts().is_empty(), "no word of the turn went in");
+}
+
+// The paths a command names that stand nowhere are its folder and each absolute word of it, or the path after a
+// word's `=`, each once; a word that names no path is no path.
+#[test]
+fn the_paths_a_command_names_that_stand_nowhere_are_its_folder_and_its_absolute_words() {
+  let here = tempfile::tempdir().unwrap();
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let kept = here.path().join("kept.json");
+
+  std::fs::write(&kept, "{}").unwrap();
+
+  let gone = at(&here.path().join("gone.json"));
+  let command = vec![
+    "claude".to_owned(),
+    "--settings".to_owned(),
+    at(&kept),
+    "--mcp-config".to_owned(),
+    gone.clone(),
+    format!("--plugin-dir={gone}"),
+    "--model".to_owned(),
+    "a-model".to_owned(),
+  ];
+
+  assert_eq!(missing_paths(&command, &at(here.path())), vec![gone.clone()]);
+
+  let no_folder = at(&here.path().join("no-folder"));
+
+  assert_eq!(missing_paths(&command, &no_folder), [no_folder.clone(), gone]);
+}
+
+// A pane gone before its program stands, whose command names a file that stands nowhere, says that path with its
+// screen, so the ending names a missing file where one is its cause.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pane_gone_before_its_program_stands_says_the_paths_its_command_names_that_stand_nowhere() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let mut stage = stage("unready-44").await;
+  let gone = format!("{}/no-such-place/settings.json", stage.turn.cwd);
+
+  stage.turn.command.extend(["--settings".to_owned(), gone.clone()]);
+
+  let herdr_model = stage.herdr.clone();
+  let command = stage.turn.command.clone();
+  let ending = tokio::spawn(async move {
+    let mut pane = None;
+
+    for _ in 0..400 {
+      pane = herdr_model
+        .panes()
+        .into_iter()
+        .find(|pane| pane.command.as_deref() == Some(command.as_slice()))
+        .map(|pane| pane.id);
+
+      if pane.is_some() {
+        break;
+      }
+
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let pane = pane.expect("the door's pane");
+
+    herdr_model.agent_status("another-pane", "idle");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    herdr_model.call("pane.close", json!({ "pane_id": pane }));
+  });
+  let ended = put_unstopped(&stage, &notes).await;
+
+  ending.await.unwrap();
+
+  assert!(matches!(ended, Ending::Vanished { unready: true, .. }), "{ended:?}");
+
+  let said = notes.lock().unwrap().join("\n");
+
+  assert!(said.contains(&format!("stand nowhere: {gone}.")), "{said}");
 }

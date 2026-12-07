@@ -38,6 +38,7 @@ pub struct Notes {
 #[serde(deny_unknown_fields)]
 pub struct Screens {
   pub vanished: String,
+  pub vanished_missing: String,
   pub not_ready: String,
   pub not_taken: String,
   pub stopped: String,

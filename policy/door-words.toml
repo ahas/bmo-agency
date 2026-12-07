@@ -49,6 +49,8 @@ error_menu = "The turn ended on the program's error with a menu of what to do ne
 # on its caller's verdict or silent, or a window the reading does not know with its {screen}.
 [screens]
 vanished = "The pane went away before it was ready. The screen at that moment:"
+# The same, where paths the command names stand nowhere, its folder among them ({paths}).
+vanished_missing = "The pane went away before it was ready, and these paths its command names stand nowhere: {paths}. The screen at that moment:"
 not_ready = "The program stood at a question nobody is coming to answer. The screen at that moment:"
 not_taken = "The program did not take the words put in ({code}: {message}). The screen at that moment:"
 stopped = "The turn was stopped from outside. The screen at that moment:"

@@ -2173,6 +2173,25 @@ fn compact_boundaries(records: &[serde_json::Value]) -> usize {
 }
 
 // Whether the provider's standing program takes words put in while a turn works into that turn.
+/// The paths a command names that stand nowhere: its working folder, and each word of it that is an absolute path or
+/// carries one after its `=`, each once, in the order the command names them.
+pub fn missing_paths(command: &[String], cwd: &str) -> Vec<String> {
+  let mut missing: Vec<String> = Vec::new();
+  let named = std::iter::once(cwd).chain(
+    command
+      .iter()
+      .map(|word| word.split_once('=').map_or(word.as_str(), |(_, value)| value)),
+  );
+
+  for path in named {
+    if path.starts_with('/') && !Path::new(path).exists() && !missing.iter().any(|one| one == path) {
+      missing.push(path.to_owned());
+    }
+  }
+
+  missing
+}
+
 pub(crate) fn takes_words_mid_turn(provider: &str) -> bool {
   harness_providers::provider(provider)
     .and_then(|declared| declared.declared().resident.as_ref())
@@ -2229,7 +2248,15 @@ async fn watch_turn<W: Watch>(
     if ready == Look::Gone {
       *ending = End::Cancelled;
 
-      let screen = door.kept_screen(&DOOR_WORDS.screens.vanished, screen).await;
+      // A program gone before it stands leaves no screen to read; the paths its command names that stand nowhere,
+      // its folder among them, are said with it, so such an ending names a missing file where one is its cause.
+      let missing = missing_paths(&door.turn.command, &door.turn.cwd);
+      let why = if missing.is_empty() {
+        DOOR_WORDS.screens.vanished.clone()
+      } else {
+        fill_marks(&DOOR_WORDS.screens.vanished_missing, &[("paths", &missing.join(", "))])
+      };
+      let screen = door.kept_screen(&why, screen).await;
 
       return Ok(Ending::Vanished {
         screen,

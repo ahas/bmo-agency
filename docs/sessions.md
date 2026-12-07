@@ -525,6 +525,9 @@ statements below about either are kept for a rollback to the road a deployment l
   comes up, as one let go when a turn a restart picked up comes to its end; and any program that ends at
   once, which the run's log names with the screen it left. A pane that goes away while the turn runs is
   somebody closing it, and is not put in again.
+- **Its note names what its command names and cannot find.** A program that ends at once leaves no screen to
+  read, so the note of a pane gone before its program stood ready names the paths the command names that stand
+  nowhere, its folder among them (`policy/door-words.toml`, `[screens]`, `vanished_missing`), where any does.
 
 ## A role's session
 
