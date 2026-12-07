@@ -426,27 +426,41 @@ impl Folding<'_> {
 /// status line and hooks over them; the command handed back names them in place of its own. None for a line
 /// that holds nothing.
 pub fn hooks_place(ground: &Ground, apart: &Apart<'_>) -> Result<Option<(String, Vec<String>)>, String> {
-  if !RUN_LINES.holds_stops(apart.line) {
+  place_ready(ground, apart.line, apart.agent, &apart.session, &apart.command)
+}
+
+/// The place a run apart of `line` on `agent`'s `session` goes into, made ready as [`hooks_place`] makes it: its
+/// folder and record, and its settings written from `command`'s own; the place's name and the command naming them.
+/// A run put in again makes it ready afresh, since a turn of the same session ending before it may have taken the
+/// place down as it came up (docs/sessions.md, 「A program gone before it stands is put in again」).
+pub fn place_ready(
+  ground: &Ground,
+  line: &str,
+  agent: &str,
+  session: &str,
+  command: &Command,
+) -> Result<Option<(String, Vec<String>)>, String> {
+  if !RUN_LINES.holds_stops(line) {
     return Ok(None);
   }
 
-  let mut args = apart.command.args.clone();
+  let mut args = command.args.clone();
   let Some(at) = args
     .iter()
     .position(|arg| arg == "--settings")
     .map(|at| at + 1)
     .filter(|at| *at < args.len())
   else {
-    return Err(format!("{}: the run's command names no settings to hold its stops by", apart.line));
+    return Err(format!("{line}: the run's command names no settings to hold its stops by"));
   };
-  let session = agent_session::SessionId(format!("{}@{}", apart.agent, apart.session));
+  let session = agent_session::SessionId(format!("{agent}@{session}"));
   let name = crate::apart_places::place_name(&session);
 
   crate::apart_places::mark(ground, &name, &session, None)?;
 
-  let given = read_settings(&Path::new(&apart.command.cwd).join(&args[at]));
+  let given = read_settings(&Path::new(&command.cwd).join(&args[at]));
   let place = Place::of(&ground.roots.data, &name);
-  let settings = write_place_settings(&place.path, given, &status_root(ground), Holds::of_line(apart.line))
+  let settings = write_place_settings(&place.path, given, &status_root(ground), Holds::of_line(line))
     .map_err(|why| why.detail)?;
 
   args[at] = settings.to_string_lossy().into_owned();
@@ -507,6 +521,9 @@ async fn run_on<W: Watch>(
       return Err(why);
     }
   };
+  // What the place is made ready again from where the run is put in again.
+  let (line, agent, session, command) =
+    (apart.line, apart.agent, apart.session.clone(), apart.command.clone());
 
   // A program brought up on a configuration directory nobody has opened before stops on its first-run
   // screens before it reads a word; the machine's own login keeps its configuration in the home.
@@ -586,6 +603,14 @@ async fn run_on<W: Watch>(
 
     if watch.stopping() {
       break;
+    }
+
+    // A turn of the same session ending as this one came up may have taken its place down, the settings the
+    // command names with it: the place is made ready again before the run goes out once more.
+    if hooks.is_some()
+      && let Err(why) = place_ready(ground, line, agent, &session, &command)
+    {
+      eprintln!("{}: its place was not made ready again: {why}", turn.name);
     }
 
     if let Some((place, _)) = &hooks

@@ -1548,6 +1548,55 @@ async fn a_job_in_a_pane_of_its_own_is_given_a_place_whose_stop_hook_holds_a_too
   assert!(hooks_place(&ground, &run("search")).unwrap().is_none());
 }
 
+// A turn of the same session ending as a run comes up may take the run's place down, its settings with it, as the
+// end of a turn a restart picked up does; the run made ready again before it is put in again finds its place and
+// its settings where its command names them (docs/sessions.md, 「A program gone before it stands is put in again」).
+#[tokio::test]
+async fn a_run_s_place_taken_down_under_it_is_made_ready_again_where_its_command_names_it() {
+  use agency_server::door::apart::place_ready;
+  use agency_server::lines::claude::Command;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+  let ground = ground(&scratch, &machine, None);
+  let line_settings = home.path().join("worker-settings.json");
+
+  std::fs::write(&line_settings, r#"{"env":{"A":"1"}}"#).unwrap();
+
+  let command = Command {
+    args: vec!["claude".into(), "--settings".into(), line_settings.to_string_lossy().into_owned()],
+    cwd: home.path().to_string_lossy().into_owned(),
+    env: BTreeMap::new(),
+  };
+  let session = "a9ec75eb-373b-40b5-950a-ba958258d3aa";
+  let (place, args) =
+    place_ready(&ground, "worker", "worker", session, &command).unwrap().expect("a place");
+  let settings = after(&args, "--settings").unwrap().to_owned();
+
+  assert!(std::path::Path::new(&settings).exists());
+
+  // The end of a turn of the same session takes the place down.
+  agency_server::apart_places::end(&ground, &place).await;
+
+  assert!(!std::path::Path::new(&settings).exists(), "the place went with its settings");
+
+  let (again, again_args) =
+    place_ready(&ground, "worker", "worker", session, &command).unwrap().expect("a place");
+
+  assert_eq!(again, place, "the run's place is the same");
+  assert_eq!(
+    after(&again_args, "--settings"),
+    Some(settings.as_str()),
+    "the command names the same settings"
+  );
+  assert_eq!(
+    serde_json::from_str::<Value>(&std::fs::read_to_string(&settings).unwrap()).unwrap()["env"]["A"],
+    "1",
+    "the settings stand again where the command names them"
+  );
+}
+
 #[tokio::test]
 async fn a_node_s_thrown_away_session_takes_its_second_turn_after_its_workspace_went() {
   use agency_server::apart_places;

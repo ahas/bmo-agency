@@ -519,6 +519,10 @@ statements below about either are kept for a rollback to the road a deployment l
   so putting it in again repeats nothing: it waits, one wait of `unready_again_ms` (`policy/resident-turn.toml`)
   a try, and goes out once more on the same session, unless its caller stops it meanwhile. Where every try
   comes to the same, the run ends `vanished` as before.
+- **Its place is made ready again first.** A turn of the same session that a restart picked up takes its thrown-away
+  place down once its end is handed back, and its job's review may already be bringing the next turn up in that
+  place: the folder goes with the settings the new command names, and the program ends at once on a settings file
+  not found. The run's place, its record and its settings are written afresh before it goes out once more.
 - **A run its caller stopped is not put in again.** A stop marks the run cancelled before it closes its pane, and a
   run marked so is refused at its launch, before any program stands.
 - **What it covers:** the program its session last ran in may still be ending as the next turn's program
