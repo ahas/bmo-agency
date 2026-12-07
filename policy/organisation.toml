@@ -146,6 +146,17 @@ unit_permission = "manage"
 person_writer = "heads"
 default = true
 
+[own_agents.extensions]
+key = "agency.agent-extensions"
+description = "Whether a person here may change the skills and MCP servers their agents are handed: attach their own and installed ones, and switch the built-in ones the system hands an agent off and on. Off, every agent keeps what it is handed as it stands."
+shape = "flag"
+mode = "nearest"
+rules = true
+levels = ["platform", "unit", "person"]
+unit_permission = "manage"
+person_writer = "heads"
+default = true
+
 # The platform's own resources (docs/agents.md, docs/repositories.md, docs/model-catalogue.md, docs/run-records.md):
 # who reaches the agents, role agents, repositories, registered models and run records filed under a unit. A row a
 # unit owns is its heads' alone, and heading it is the whole of who may; this kind's unit link is the head check the

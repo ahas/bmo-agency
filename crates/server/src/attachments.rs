@@ -10,7 +10,10 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use axum::http::StatusCode;
-use bmo_agency_client::{AttachableItem, AttachmentHolder, AttachmentList, AttachmentTakes};
+use bmo_agency_client::{
+  AttachableItem, AttachmentBuiltIn, AttachmentBuiltInSet, AttachmentBuiltIns, AttachmentHolder,
+  AttachmentList, AttachmentTakes,
+};
 use policy::run_lines::RUN_LINES;
 use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
@@ -30,7 +33,7 @@ pub const SKILL: &str = "skill";
 pub const MCP: &str = "mcp";
 
 /// The line every supervisor's program goes out on.
-const SUPERVISOR_LINE: &str = "chat";
+pub const SUPERVISOR_LINE: &str = "chat";
 
 /// The head of the key the person's own MCP server stands under at home.
 pub const OWN_KEY_HEAD: &str = "own-";
@@ -224,12 +227,26 @@ pub fn place_on(
 }
 
 /// A supervisor's own plugin, under the agents root: agency's own skills the release carries, where its line takes
-/// them, then the skills attached to it (docs/supervisors.md, 「What a supervisor is handed」); none where it would
+/// them, but those it is held off, then the skills attached to it (docs/supervisors.md, 「What a supervisor is handed」); none where it would
 /// hold no skill.
 pub async fn supervisor_plugin(ground: &Ground, supervisor: &str) -> Result<Option<PathBuf>, Refusal> {
   let trees = crate::lines::Trees::of(ground);
   let mut skills = if RUN_LINES.carries(SUPERVISOR_LINE).takes_own_skills() {
+    let off = match crate::builtins::supervisor_skills_off(ground, supervisor).await {
+      Ok(off) => off,
+      Err(why) => {
+        eprintln!(
+          "agency: the built-in skills the supervisor {supervisor} is held off were not read, so it is handed all: {}",
+          why.error
+        );
+        Vec::new()
+      }
+    };
+
     crate::lines::agent_plugin::own(&trees)
+      .into_iter()
+      .filter(|(name, _)| !off.contains(name))
+      .collect()
   } else {
     vec![]
   };
@@ -459,7 +476,8 @@ pub struct WithheldMcp {
   pub why: Option<String>,
 }
 
-/// The keys of the account's MCP servers a record withholds (docs/tools.md, 「The apps a person reaches」): every one
+/// The keys of the account's MCP servers a record withholds (docs/tools.md, 「The apps a person reaches」), and of the
+/// built-in extensions whose tools its holder is held off: every server
 /// not attached to its holder, and every one where its line takes no attached MCP server or it names no holder. The
 /// servers are agency's record's and the tool host's listing's together, the record made to agree with the listing
 /// where it reads; where the listing or the holder's attachments cannot be read, every one the record holds, the
@@ -497,9 +515,16 @@ pub async fn withheld_mcp(
     .into_iter()
     .chain(listed_items.into_iter().map(|item| (item.name, item.key)))
     .collect();
+  // The built-in extensions whose tools the holder is held off, each withheld under its own key
+  // (docs/person-nodes.md, 「Built-in skills and MCP tools」).
+  let held_off: BTreeSet<String> =
+    crate::builtins::mcp_held_off(ground, holder).await?.into_iter().collect();
 
   if servers.is_empty() {
-    return Ok(WithheldMcp::default());
+    return Ok(WithheldMcp {
+      keys: held_off,
+      why,
+    });
   }
 
   let takes = line.is_some_and(|line| RUN_LINES.carries(line).takes_attached_mcp());
@@ -523,6 +548,7 @@ pub async fn withheld_mcp(
       .into_iter()
       .filter(|(name, _)| !attached.contains(name))
       .map(|(_, key)| key)
+      .chain(held_off)
       .collect(),
     why,
   })
@@ -581,8 +607,23 @@ async fn rows(ground: &Ground, account: &str) -> Result<Vec<Row>, Refused> {
   Ok(found)
 }
 
-async fn holder_view(ground: &Ground, account: &str, row: &Row) -> Result<AttachmentHolder, Refused> {
+async fn holder_view(
+  ground: &Ground,
+  account: &str,
+  row: &Row,
+  sets: &[AttachmentBuiltIn],
+) -> Result<AttachmentHolder, Refused> {
   let carries = RUN_LINES.carries(&row.line);
+  let (built_in, built_in_fixed) = match row.kind {
+    SUPERVISOR => (crate::builtins::of_supervisor(ground, &row.name, sets).await?, false),
+    _ => match crate::role_agents::named(&ground.db, &row.name).await? {
+      Some(agent) => (
+        crate::builtins::of_agent(ground, &agent, &row.line, sets).await?,
+        crate::builtins::fixed(ground, &agent).await?,
+      ),
+      None => (AttachmentBuiltIns::default(), false),
+    },
+  };
   let mut skills = Vec::new();
   let mut mcp = Vec::new();
 
@@ -618,15 +659,58 @@ async fn holder_view(ground: &Ground, account: &str, row: &Row) -> Result<Attach
     },
     skills,
     mcp,
+    built_in,
+    built_in_fixed,
   })
+}
+
+// The account's holder a call names: refused where the kind is no holder's, and where the holder is none of the
+// account's.
+async fn holder_row(
+  ground: &Ground,
+  account: &str,
+  holder_kind: &str,
+  holder: &str,
+) -> Result<Row, Refused> {
+  if holder_kind != SUPERVISOR && holder_kind != AGENT {
+    return Err(
+      Refused::new(
+        StatusCode::BAD_REQUEST,
+        format!("{holder_kind} is no holder's kind: supervisor or agent"),
+      )
+      .with_field("holderKind"),
+    );
+  }
+
+  let row = rows(ground, account)
+    .await?
+    .into_iter()
+    .find(|row| row.kind == holder_kind && row.name == holder);
+  let Some(row) = row else {
+    let elsewhere = match holder_kind {
+      SUPERVISOR => crate::supervisors::named(&ground.db, holder).await.ok().flatten().is_some(),
+      _ => crate::role_agents::named(&ground.db, holder).await.ok().flatten().is_some(),
+    };
+
+    return Err(if elsewhere {
+      Refused::new(StatusCode::FORBIDDEN, format!("the {holder_kind} {holder} is not the account's"))
+        .with_code("forbidden")
+    } else {
+      Refused::new(StatusCode::NOT_FOUND, format!("no {holder_kind} {holder} stands"))
+        .with_code("not-found")
+    });
+  };
+
+  Ok(row)
 }
 
 /// The account's holders, what is attached to each, and the skills and MCP servers that may be.
 pub async fn listing(ground: &Ground, account: &str) -> Result<AttachmentList, Refused> {
   let mut holders = Vec::new();
+  let sets = crate::builtins::tool_sets(ground).await;
 
   for row in rows(ground, account).await? {
-    holders.push(holder_view(ground, account, &row).await?);
+    holders.push(holder_view(ground, account, &row, &sets).await?);
   }
 
   let skills = crate::skills::held(&ground.roots.data, account)
@@ -658,6 +742,7 @@ pub async fn listing(ground: &Ground, account: &str) -> Result<AttachmentList, R
     holders,
     skills,
     mcp,
+    may: None,
   })
 }
 
@@ -670,34 +755,7 @@ pub async fn set(
   skills: &[String],
   mcp: &[String],
 ) -> Result<AttachmentHolder, Refused> {
-  if holder_kind != SUPERVISOR && holder_kind != AGENT {
-    return Err(
-      Refused::new(
-        StatusCode::BAD_REQUEST,
-        format!("{holder_kind} is no holder's kind: supervisor or agent"),
-      )
-      .with_field("holderKind"),
-    );
-  }
-
-  let row = rows(ground, account)
-    .await?
-    .into_iter()
-    .find(|row| row.kind == holder_kind && row.name == holder);
-  let Some(row) = row else {
-    let elsewhere = match holder_kind {
-      SUPERVISOR => crate::supervisors::named(&ground.db, holder).await.ok().flatten().is_some(),
-      _ => crate::role_agents::named(&ground.db, holder).await.ok().flatten().is_some(),
-    };
-
-    return Err(if elsewhere {
-      Refused::new(StatusCode::FORBIDDEN, format!("the {holder_kind} {holder} is not the account's"))
-        .with_code("forbidden")
-    } else {
-      Refused::new(StatusCode::NOT_FOUND, format!("no {holder_kind} {holder} stands"))
-        .with_code("not-found")
-    });
-  };
+  let row = holder_row(ground, account, holder_kind, holder).await?;
   let carries = RUN_LINES.carries(&row.line);
 
   for (kind, list, takes) in [
@@ -772,5 +830,28 @@ pub async fn set(
     }
   }
 
-  holder_view(ground, account, &row).await
+  holder_view(ground, account, &row, &crate::builtins::tool_sets(ground).await).await
+}
+
+/// One holder's built-ins set whole (docs/person-nodes.md, 「Built-in skills and MCP tools」): refused as `set` refuses
+/// a holder that is none of the account's, and as the built-ins refuse what they are not handed or a declaration
+/// holds fixed.
+pub async fn set_built_in(
+  ground: &Ground,
+  account: &str,
+  (holder_kind, holder): (&str, &str),
+  asked: &AttachmentBuiltInSet,
+) -> Result<(), Refused> {
+  let row = holder_row(ground, account, holder_kind, holder).await?;
+
+  match row.kind {
+    SUPERVISOR => crate::builtins::set_supervisor(ground, &row.name, asked).await,
+    _ => {
+      let agent = crate::role_agents::named(&ground.db, &row.name).await?.ok_or_else(|| {
+        Refused::new(StatusCode::NOT_FOUND, format!("no agent {holder} stands")).with_code("not-found")
+      })?;
+
+      crate::builtins::set_agent(ground, agent, &row.line, asked).await.map(|_| ())
+    }
+  }
 }

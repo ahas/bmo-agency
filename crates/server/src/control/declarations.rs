@@ -89,7 +89,7 @@ fn unprocessable(field: &str, error: &str) -> Refused {
 
 // The groups a body holds fixed, none where it names none; `fixed` wins over `editable` where both are named.
 fn fixed_asked(body: &Value) -> Result<Option<Vec<Group>>, Refused> {
-  const WORDS: &str = "fixed: a list of the groups roads, switch, instructions and settings.";
+  const WORDS: &str = "fixed: a list of the groups roads, switch, instructions, extensions and settings.";
 
   match body.get("fixed") {
     None | Some(Value::Null) => {
@@ -166,7 +166,7 @@ async fn declaration_named(ground: &Ground, name: &str) -> Result<RoleAgent, Ref
 }
 
 /// Every agent given of a declaration laid on it in the groups it holds fixed: its roads, its switch, its
-/// instructions and its settings, each agent keeping its name, its owner, its home and every group left free.
+/// instructions, its extensions and its settings, each agent keeping its name, its owner, its home and every group left free.
 pub async fn laid_on_given(ground: &Ground, declaration: &RoleAgent) -> Result<Vec<String>, Refused> {
   let groups = declaration.fixed_groups();
 
@@ -205,10 +205,11 @@ fn lay(agent: &mut RoleAgent, declaration: &RoleAgent, groups: &[Group]) {
         agent.follows_asker = declaration.follows_asker;
       }
       Group::Switch => agent.enabled = declaration.enabled,
-      Group::Instructions => {
-        agent.prompt = declaration.prompt.clone();
+      Group::Instructions => agent.prompt = declaration.prompt.clone(),
+      Group::Extensions => {
         agent.bundles = declaration.bundles.clone();
         agent.skills = declaration.skills.clone();
+        agent.mcp_off = declaration.mcp_off.clone();
       }
       Group::Settings => {
         agent.keeps_cache = declaration.keeps_cache;

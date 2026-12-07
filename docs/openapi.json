@@ -11857,7 +11857,7 @@
         "tags": [
           "attachments"
         ],
-        "summary": "The account's holders, what each line takes and what is attached to each, and the skills and MCP servers that may be.",
+        "summary": "The account's holders, what each line takes, the built-ins each is handed and what is attached to each, the skills and MCP servers that may be, and whether the person may change them.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -11907,7 +11907,7 @@
         "tags": [
           "attachments"
         ],
-        "summary": "Set one holder's attached skills and MCP servers whole.",
+        "summary": "Set one holder's attached skills and MCP servers whole, and the built-ins it uses where the body names them.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -11944,7 +11944,10 @@
           "forbidden",
           "not-found",
           "line-takes-none",
-          "app-refused"
+          "app-refused",
+          "agent-extensions-withheld",
+          "declared-fixed",
+          "access-unchecked"
         ],
         "parameters": [
           {
@@ -24363,6 +24366,14 @@
               "type": "string"
             }
           },
+          "mcpOff": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the built-in extensions whose MCP tools it is held off, by name",
+            "default": []
+          },
           "addedAt": {
             "type": "integer",
             "format": "int64",
@@ -24437,6 +24448,7 @@
           "prompt",
           "bundles",
           "skills",
+          "mcpOff",
           "addedAt",
           "followsAsker",
           "followsSupervisor",
@@ -25370,6 +25382,16 @@
               "type": "string"
             }
           },
+          "mcpOff": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off"
+          },
           "followsAsker": {
             "type": [
               "boolean",
@@ -25533,6 +25555,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "mcpOff": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off"
           },
           "followsAsker": {
             "type": [
@@ -25794,6 +25826,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "mcpOff": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off"
           },
           "followsAsker": {
             "type": [
@@ -26893,12 +26935,25 @@
             "items": {
               "$ref": "#/components/schemas/AttachableItem"
             }
+          },
+          "may": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentMay"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the person may change them, none where the delegation chain did not answer.",
+            "default": null
           }
         },
         "required": [
           "holders",
           "skills",
-          "mcp"
+          "mcp",
+          "may"
         ],
         "description": "AttachmentList: an account's holders and what is attached to each, and the skills and MCP servers that may be."
       },
@@ -26942,6 +26997,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "builtIn": {
+            "$ref": "#/components/schemas/AttachmentBuiltIns",
+            "description": "The skills and MCP tools the system hands it of its own, each with whether it uses it.",
+            "default": {
+              "skills": [],
+              "mcp": []
+            }
+          },
+          "builtInFixed": {
+            "type": "boolean",
+            "description": "Whether its built-ins are held by the declaration it is given of, which its person may not change.",
+            "default": false
           }
         },
         "required": [
@@ -26952,7 +27020,9 @@
           "line",
           "takes",
           "skills",
-          "mcp"
+          "mcp",
+          "builtIn",
+          "builtInFixed"
         ],
         "description": "AttachmentHolder: one of an account's holders — a `supervisor` or a role's `agent` — its line, what that line\ntakes, and the skills and MCP servers attached to it, by name."
       },
@@ -26971,6 +27041,70 @@
           "mcp"
         ],
         "description": "AttachmentTakes: whether a holder's line takes attached skills, and attached MCP servers."
+      },
+      "AttachmentBuiltIns": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentBuiltIn"
+            },
+            "default": []
+          },
+          "mcp": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentBuiltIn"
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "skills",
+          "mcp"
+        ],
+        "description": "AttachmentBuiltIns: the built-in skills and MCP tool sets a holder's line hands it, none of a kind its line\nhands none of."
+      },
+      "AttachmentBuiltIn": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "titles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {}
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "titles",
+          "description",
+          "on"
+        ],
+        "description": "AttachmentBuiltIn: a skill or an MCP tool set the system hands a holder of its own — a skill of its role or of\nagency, or a built-in extension's tools — its name, its texts, and whether the holder uses it."
       },
       "AttachableItem": {
         "type": "object",
@@ -27004,7 +27138,64 @@
         ],
         "description": "AttachableItem: a skill or an MCP server of an account's that may be attached: its name, its title and titles\nwhere it has them, and whether it is the person's own or an installed copy."
       },
+      "AttachmentMay": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "allowed",
+          "from"
+        ],
+        "description": "AttachmentMay: whether the account's person may change the skills and MCP servers their agents are handed, and\nthe link of the delegation chain that said so, none where none did."
+      },
       "AttachmentSet": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "mcp": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "builtIn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentBuiltInSet"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The built-ins it uses, set whole; left as they stand where none is named.",
+            "default": null
+          }
+        },
+        "required": [
+          "skills",
+          "mcp",
+          "builtIn"
+        ],
+        "description": "AttachmentSet: one holder's attached skills and MCP servers, by name, set whole."
+      },
+      "AttachmentBuiltInSet": {
         "type": "object",
         "properties": {
           "skills": {
@@ -27026,7 +27217,7 @@
           "skills",
           "mcp"
         ],
-        "description": "AttachmentSet: one holder's attached skills and MCP servers, by name, set whole."
+        "description": "AttachmentBuiltInSet: the built-in skills and MCP tool sets a holder uses, by name, set whole; every other one it\nis handed is held off."
       },
       "CatalogueList": {
         "type": "object",
@@ -29307,6 +29498,16 @@
       },
       "AgentBusy": {
         "description": "agent-busy",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AgentExtensionsWithheld": {
+        "description": "agent-extensions-withheld",
         "content": {
           "application/json": {
             "schema": {

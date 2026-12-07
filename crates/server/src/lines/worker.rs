@@ -116,6 +116,14 @@ pub struct StandingRules {
   pub file: PathBuf,
 }
 
+/// The plugin a run of `role` is handed: the role's own where the release places one, else the general worker's.
+pub fn role_plugin(trees: &Trees, role: Option<&str>) -> PathBuf {
+  role
+    .map(|role| trees.agent_dir(role).join("plugin"))
+    .filter(|dir| dir.exists())
+    .unwrap_or_else(|| trees.agent_dir(LINE).join("plugin"))
+}
+
 /// The report trailer every job is held to, the worker plugin's skills and the plain-writing rulebook filled in
 /// as the deployment shows them (docs/launch-lines.md): `shown` is the code root by the deployment's link, the
 /// documents being read out of `trees`.
@@ -602,10 +610,7 @@ async fn run_on_line(
   // A role that places a plugin of its own carries its own bundle; every other run carries the
   // general worker's. A run whose agent names skills carries those alone, else the ones its role names, each
   // in a plugin of the list's own (docs/role-agents.md, 「What a run reads off its agent」).
-  let role_plugin = role
-    .map(|role| trees.agent_dir(role).join("plugin"))
-    .filter(|dir| dir.exists())
-    .unwrap_or_else(|| worker_dir.join("plugin"));
+  let role_plugin = role_plugin(trees, role);
   let role_skills = match role {
     Some(role) => crate::agent_roles::named(&ground.db, role)
       .await

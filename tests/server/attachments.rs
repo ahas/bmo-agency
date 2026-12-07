@@ -4,7 +4,9 @@
 //! alone, and a supervisor's own plugin; a launch placing attached skills on a line that takes none refused; and the
 //! keys of the account's MCP servers each record withholds, by its holder and its line, and every one, the attached
 //! among them, where what is attached cannot be known; agency's own record of them made to agree with the tool host's
-//! listing; and attached skills placed whole or not at all. The tool host's registry and catalogue stand in as files
+//! listing; attached skills placed whole or not at all; and the built-ins each holder is handed, listed with whether it
+//! uses each, set whole, held off its plugin and its runs' MCP tools, and refused where a declaration holds them
+//! (「Built-in skills and MCP tools」). The tool host's registry and catalogue stand in as files
 //! the test writes.
 
 use std::collections::BTreeMap;
@@ -17,7 +19,7 @@ use agency_server::lines::Trees;
 use agency_server::lines::worker::role_run;
 use agency_server::personal_apps;
 use agency_server::places::Ground;
-use agency_server::role_agents::{self, composed_as};
+use agency_server::role_agents::{self, Group, composed_as};
 use axum::http::StatusCode;
 use serde_json::json;
 
@@ -36,6 +38,8 @@ def held(name):
     return open(file).read() if os.path.exists(file) else "[]"
 if args[2] == "list":
     print(held("owner-" + opt("--owner")))
+elif args[2] == "extension" and args[3] == "list":
+    print(held("extensions"))
 elif args[2] == "catalogue" and args[3] == "list":
     print(json.dumps({"apps": json.loads(held("catalogue-" + opt("--company"))), "seenAt": None}))
 else:
@@ -630,4 +634,168 @@ fn an_own_key_holds_the_account_and_the_name_within_an_app_key() {
 
   assert!(long.len() <= 50 && long.starts_with("own-40-"), "{long}");
   assert_eq!(long.len(), "own-40-".len() + 12);
+}
+
+// The built-in extensions the tool host lists: one contributing tools, which is a set a holder may be held off, and
+// one contributing none, which is no MCP tool set.
+fn extensions(stood: &Stood) {
+  stood.stand_in(
+    "extensions",
+    json!([
+      { "name": "mail", "title": "Mail", "titles": { "ko": "Mail ko" }, "description": "Send mail.",
+        "contributes": { "tools": ["mail_send"] } },
+      { "name": "theme", "title": "Theme", "contributes": { "screens": ["theme"] } },
+    ]),
+  );
+}
+
+fn built_in_set(skills: &[String], mcp: &[&str]) -> bmo_agency_client::AttachmentBuiltInSet {
+  bmo_agency_client::AttachmentBuiltInSet {
+    skills: skills.to_vec(),
+    mcp: mcp.iter().map(|name| (*name).to_owned()).collect(),
+  }
+}
+
+#[tokio::test]
+async fn an_agent_s_built_ins_are_listed_set_whole_and_withheld_from_its_runs() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+
+  extensions(&stood);
+
+  let listed = attachments::listing(ground, ACCOUNT).await.unwrap();
+  let coder = listed.holders.iter().find(|holder| holder.name == "coder-u40").unwrap();
+  let mcp: Vec<(&str, bool)> =
+    coder.built_in.mcp.iter().map(|item| (item.name.as_str(), item.on)).collect();
+
+  assert_eq!(mcp, [("mail", true)], "an extension that contributes no tools is no MCP tool set");
+  assert_eq!(coder.built_in.mcp[0].titles.get("ko").map(String::as_str), Some("Mail ko"));
+  assert!(!coder.built_in.skills.is_empty(), "the role's skills are the agent's built-ins");
+  assert!(coder.built_in.skills.iter().all(|item| item.on));
+  assert!(!coder.built_in_fixed);
+
+  // Every skill but the first used and the tool set held off: the skills become the agent's own list.
+  let role: Vec<String> = coder.built_in.skills.iter().map(|item| item.name.clone()).collect();
+  let kept = role[1..].to_vec();
+
+  attachments::set_built_in(ground, ACCOUNT, ("agent", "coder-u40"), &built_in_set(&kept, &[]))
+    .await
+    .unwrap();
+
+  let agent = role_agents::named(&ground.db, "coder-u40").await.unwrap().unwrap();
+
+  assert_eq!(agent.skills, Some(kept.clone()));
+  assert_eq!(agent.mcp_off, ["mail"]);
+
+  let listed = attachments::listing(ground, ACCOUNT).await.unwrap();
+  let coder = listed.holders.iter().find(|holder| holder.name == "coder-u40").unwrap();
+
+  assert!(!coder.built_in.skills.iter().find(|item| item.name == role[0]).unwrap().on);
+  assert!(!coder.built_in.mcp[0].on);
+
+  // Its runs' withheld-apps file names the held-off set; the other agent's does not.
+  let keys = |holder: &'static str| async move {
+    attachments::withheld_mcp(ground, ACCOUNT, Some(&Holder::agent(holder)), Some("worker"))
+      .await
+      .unwrap()
+      .keys
+  };
+
+  assert!(keys("coder-u40").await.contains("mail"));
+  assert!(!keys("coder-u40-02").await.contains("mail"));
+
+  // A name it is not handed is refused, and set back to all it follows its role again.
+  let refused =
+    attachments::set_built_in(ground, ACCOUNT, ("agent", "coder-u40"), &built_in_set(&role, &["theme"]))
+      .await
+      .unwrap_err();
+
+  assert_eq!((refused.status, refused.code()), (StatusCode::NOT_FOUND, "not-found".to_owned()));
+
+  attachments::set_built_in(ground, ACCOUNT, ("agent", "coder-u40"), &built_in_set(&role, &["mail"]))
+    .await
+    .unwrap();
+
+  let agent = role_agents::named(&ground.db, "coder-u40").await.unwrap().unwrap();
+
+  assert_eq!(agent.skills, None);
+  assert!(agent.mcp_off.is_empty());
+}
+
+#[tokio::test]
+async fn a_supervisor_held_off_a_built_in_skill_and_tool_set_is_handed_neither() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+
+  extensions(&stood);
+
+  let listed = attachments::listing(ground, ACCOUNT).await.unwrap();
+  let supervisor = listed.holders.iter().find(|holder| holder.name == "forty-bmo").unwrap();
+
+  assert!(supervisor.built_in.skills.iter().any(|item| item.name == "bmo-agency" && item.on));
+
+  attachments::set_built_in(ground, ACCOUNT, ("supervisor", "forty-bmo"), &built_in_set(&[], &[]))
+    .await
+    .unwrap();
+
+  let plugin = attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap();
+
+  assert!(
+    plugin.is_none_or(|plugin| !plugin.join("skills/bmo-agency").exists()),
+    "a held-off own skill is left out"
+  );
+
+  let keys =
+    attachments::withheld_mcp(ground, ACCOUNT, Some(&Holder::supervisor("forty-bmo")), Some("chat"))
+      .await
+      .unwrap()
+      .keys;
+
+  assert!(keys.contains("mail"));
+
+  let listed = attachments::listing(ground, ACCOUNT).await.unwrap();
+  let supervisor = listed.holders.iter().find(|holder| holder.name == "forty-bmo").unwrap();
+
+  assert!(supervisor.built_in.skills.iter().all(|item| !item.on));
+  assert!(supervisor.built_in.mcp.iter().all(|item| !item.on));
+}
+
+#[tokio::test]
+async fn a_declaration_holding_its_extensions_fixed_refuses_a_change_to_the_built_ins() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+
+  extensions(&stood);
+
+  let mut declaration = role_agents::of_role(&ground.db, "coder").await.unwrap().remove(0);
+
+  declaration.name = "coder-p".to_owned();
+  declaration.owner_account = None;
+  declaration.declared = true;
+  declaration.set_fixed(&[Group::Extensions]);
+  role_agents::write(&ground.db, &declaration).await.unwrap();
+
+  let mut agent = role_agents::named(&ground.db, "coder-u40").await.unwrap().unwrap();
+
+  agent.declared_from = Some("coder-p".to_owned());
+  role_agents::write(&ground.db, &agent).await.unwrap();
+
+  let listed = attachments::listing(ground, ACCOUNT).await.unwrap();
+  let coder = listed.holders.iter().find(|holder| holder.name == "coder-u40").unwrap();
+  let role: Vec<String> = coder.built_in.skills.iter().map(|item| item.name.clone()).collect();
+
+  assert!(coder.built_in_fixed);
+
+  // Unchanged, the set goes through; a change is refused.
+  attachments::set_built_in(ground, ACCOUNT, ("agent", "coder-u40"), &built_in_set(&role, &["mail"]))
+    .await
+    .unwrap();
+
+  let refused =
+    attachments::set_built_in(ground, ACCOUNT, ("agent", "coder-u40"), &built_in_set(&role, &[]))
+      .await
+      .unwrap_err();
+
+  assert_eq!((refused.status, refused.code()), (StatusCode::FORBIDDEN, "declared-fixed".to_owned()));
+  assert!(role_agents::named(&ground.db, "coder-u40").await.unwrap().unwrap().mcp_off.is_empty());
 }

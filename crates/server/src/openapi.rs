@@ -4613,7 +4613,7 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/attachments/{ownerAccount}",
     id: "listAttachments",
     tag: "attachments",
-    summary: "The account's holders, what each line takes and what is attached to each, and the skills and MCP servers that may be.",
+    summary: "The account's holders, what each line takes, the built-ins each is handed and what is attached to each, the skills and MCP servers that may be, and whether the person may change them.",
     params: &[Param {
       name: "ownerAccount",
       place: "path",
@@ -4630,7 +4630,7 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/attachments/{ownerAccount}/{holderKind}/{holder}",
     id: "setAttachments",
     tag: "attachments",
-    summary: "Set one holder's attached skills and MCP servers whole.",
+    summary: "Set one holder's attached skills and MCP servers whole, and the built-ins it uses where the body names them.",
     params: &[
       Param {
         name: "ownerAccount",
@@ -4656,7 +4656,16 @@ pub const OPERATIONS: &[Operation] = &[
     ],
     body: Some("AttachmentSet"),
     answers: &[(200, Some("AttachmentHolder"), false)],
-    codes: &["bad-request", "forbidden", "not-found", "line-takes-none", "app-refused"],
+    codes: &[
+      "bad-request",
+      "forbidden",
+      "not-found",
+      "line-takes-none",
+      "app-refused",
+      "agent-extensions-withheld",
+      "declared-fixed",
+      "access-unchecked",
+    ],
   },
   Operation {
     method: "GET",
@@ -5834,6 +5843,7 @@ fn status_of(code: &str) -> u16 {
     | "own-agents-withheld"
     | "road-choice-withheld"
     | "instructions-withheld"
+    | "agent-extensions-withheld"
     | "personal-local-ai-withheld"
     | "removal-withheld"
     | "declared-fixed"

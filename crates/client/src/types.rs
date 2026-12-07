@@ -4853,6 +4853,9 @@ pub struct RoleAgent {
   pub prompt: Option<String>,
   pub bundles: Option<Vec<String>>,
   pub skills: Option<Vec<String>>,
+  /// the built-in extensions whose MCP tools it is held off, by name
+  #[serde(default)]
+  pub mcp_off: Vec<String>,
   /// epoch milliseconds
   pub added_at: i64,
   /// whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer
@@ -5011,6 +5014,9 @@ pub struct RoleAgentChange {
   pub bundles: Option<Option<Vec<String>>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub skills: Option<Option<Vec<String>>>,
+  /// the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub mcp_off: Option<Option<Vec<String>>>,
   /// whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer
   /// now; null gives its role's setting back
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
@@ -5687,6 +5693,59 @@ pub struct AttachmentHolder {
   pub takes: AttachmentTakes,
   pub skills: Vec<String>,
   pub mcp: Vec<String>,
+  /// The skills and MCP tools the system hands it of its own, each with whether it uses it.
+  #[serde(default)]
+  pub built_in: AttachmentBuiltIns,
+  /// Whether its built-ins are held by the declaration it is given of, which its person may not change.
+  #[serde(default)]
+  pub built_in_fixed: bool,
+}
+
+/// AttachmentBuiltIn: a skill or an MCP tool set the system hands a holder of its own — a skill of its role or of
+/// agency, or a built-in extension's tools — its name, its texts, and whether the holder uses it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentBuiltIn {
+  pub name: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  #[serde(default)]
+  pub titles: BTreeMap<String, String>,
+  #[serde(default)]
+  pub description: Option<String>,
+  pub on: bool,
+}
+
+/// AttachmentBuiltIns: the built-in skills and MCP tool sets a holder's line hands it, none of a kind its line
+/// hands none of.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentBuiltIns {
+  #[serde(default)]
+  pub skills: Vec<AttachmentBuiltIn>,
+  #[serde(default)]
+  pub mcp: Vec<AttachmentBuiltIn>,
+}
+
+/// AttachmentMay: whether the account's person may change the skills and MCP servers their agents are handed, and
+/// the link of the delegation chain that said so, none where none did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentMay {
+  pub allowed: bool,
+  #[serde(default)]
+  pub from: Option<String>,
+}
+
+/// AttachmentBuiltInSet: the built-in skills and MCP tool sets a holder uses, by name, set whole; every other one it
+/// is handed is held off.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentBuiltInSet {
+  #[serde(default)]
+  pub skills: Vec<String>,
+  #[serde(default)]
+  pub mcp: Vec<String>,
 }
 
 /// AttachableItem: a skill or an MCP server of an account's that may be attached: its name, its title and titles
@@ -5709,6 +5768,9 @@ pub struct AttachmentList {
   pub holders: Vec<AttachmentHolder>,
   pub skills: Vec<AttachableItem>,
   pub mcp: Vec<AttachableItem>,
+  /// Whether the person may change them, none where the delegation chain did not answer.
+  #[serde(default)]
+  pub may: Option<AttachmentMay>,
 }
 
 /// AttachmentSet: one holder's attached skills and MCP servers, by name, set whole.
@@ -5719,6 +5781,9 @@ pub struct AttachmentSet {
   pub skills: Vec<String>,
   #[serde(default)]
   pub mcp: Vec<String>,
+  /// The built-ins it uses, set whole; left as they stand where none is named.
+  #[serde(default)]
+  pub built_in: Option<AttachmentBuiltInSet>,
 }
 
 /// CatalogueUnitSwitch: a shared app turned on or off for a unit, locked for those under it where `lock` says so.

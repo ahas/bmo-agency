@@ -66,6 +66,7 @@ fn template(role: &str) -> RoleAgent {
     fixed: Vec::new(),
     locked: false,
     withdrawn: false,
+    mcp_off: Vec::new(),
     declared_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,

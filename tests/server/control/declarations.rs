@@ -161,7 +161,7 @@ async fn the_platform_declares_and_a_fixed_declaration_s_change_is_laid_on_the_a
   assert_eq!(status, 200);
   assert_eq!(
     (held.editable, held.fixed_groups().len(), held.locked),
-    (false, 4, false),
+    (false, 5, false),
     "the given agent stays fixed in every group and locks nothing"
   );
 

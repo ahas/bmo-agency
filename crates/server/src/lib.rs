@@ -14,6 +14,7 @@ pub mod apps;
 pub mod asker;
 pub mod attachments;
 pub mod background_tasks;
+pub mod builtins;
 pub mod call_keys;
 pub mod cards;
 pub mod catalogue;

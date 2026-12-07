@@ -41,6 +41,8 @@ pub struct OwnAgents {
   pub most_agents: usize,
   pub add: Kind,
   pub road: Kind,
+  /// Whether a person may change the skills and MCP servers their agents are handed.
+  pub extensions: Kind,
 }
 
 /// The settings that stood in agency's own settings table, held on the chain (docs/api.md, 「settings」).

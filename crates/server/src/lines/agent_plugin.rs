@@ -97,6 +97,15 @@ fn copy_skill(from: &Path, to: &Path) -> Result<(), Refusal> {
   Ok(())
 }
 
+/// The folder of a skill a list names: from `base`, the role's plugin, where it carries it, else from the first other
+/// plugin of the release that does; none where no plugin carries it.
+pub fn found(trees: &Trees, base: &Path, skill: &str) -> Option<PathBuf> {
+  std::iter::once(base.to_owned())
+    .chain(plugins(trees))
+    .map(|plugin| plugin.join("skills").join(skill))
+    .find(|folder| folder.is_dir())
+}
+
 /// Whose list of skills a plugin is placed for: an agent's own, its role's, or a supervisor's attached skills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Whose<'a> {
@@ -169,12 +178,7 @@ pub fn placed(
       continue;
     }
 
-    let found = std::iter::once(base.to_owned())
-      .chain(plugins(trees))
-      .map(|plugin| plugin.join("skills").join(skill))
-      .find(|folder| folder.is_dir());
-
-    match found {
+    match found(trees, base, skill) {
       Some(folder) => sources.push((skill.clone(), folder)),
       None => eprintln!(
         "agency: {} names the skill {skill}, which no plugin of this release carries",

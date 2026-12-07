@@ -62,6 +62,11 @@ pub async fn may_choose_road(ground: &Ground, person: i64) -> Result<Permission,
   permission(ground, &ORGANISATION.own_agents.road.key, person).await
 }
 
+/// Whether the person may change the skills and MCP servers their agents are handed.
+pub async fn may_change_extensions(ground: &Ground, person: i64) -> Result<Permission, Refused> {
+  permission(ground, &ORGANISATION.own_agents.extensions.key, person).await
+}
+
 /// One seat of the set supplied to a person.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Supplied {

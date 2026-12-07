@@ -30,6 +30,7 @@ fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAge
     fixed: Vec::new(),
     locked: false,
     withdrawn: false,
+    mcp_off: Vec::new(),
     declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,

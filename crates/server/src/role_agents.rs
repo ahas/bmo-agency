@@ -76,6 +76,9 @@ pub struct RoleAgent {
   pub prompt: Option<String>,
   pub bundles: Option<Vec<String>>,
   pub skills: Option<Vec<String>>,
+  /// The built-in MCP tools it is held off, by the built-in extension's name (docs/person-nodes.md, 「Built-in
+  /// skills and MCP tools」); none held off where empty.
+  pub mcp_off: Vec<String>,
   pub added_at: i64,
   /// Whether a run of it a supervisor asks goes out on that supervisor's road while its own road stands where
   /// none does, none where its role's setting stands (docs/role-agents.md, 「An agent that follows its asker」).
@@ -94,14 +97,18 @@ pub enum Group {
   Roads,
   /// Its switch.
   Switch,
-  /// What it lays over its role's preset: its prompt, bundles and skills.
+  /// The prompt it lays over its role's.
   Instructions,
+  /// The skills and MCP tools it is handed: its bundles, its built-in skills and the built-in MCP tools it is held
+  /// off (docs/person-nodes.md, 「Built-in skills and MCP tools」).
+  Extensions,
   /// How its sessions run: whether its cache is kept, its sessions and its compaction threshold.
   Settings,
 }
 
 impl Group {
-  pub const ALL: [Self; 4] = [Self::Roads, Self::Switch, Self::Instructions, Self::Settings];
+  pub const ALL: [Self; 5] =
+    [Self::Roads, Self::Switch, Self::Instructions, Self::Extensions, Self::Settings];
 
   /// The word the group is written and stored by.
   pub fn word(self) -> &'static str {
@@ -109,6 +116,7 @@ impl Group {
       Self::Roads => "roads",
       Self::Switch => "switch",
       Self::Instructions => "instructions",
+      Self::Extensions => "extensions",
       Self::Settings => "settings",
     }
   }
@@ -125,7 +133,8 @@ impl Group {
       "provider" | "account" | "model" | "effort" | "thinking" | "answerTokens" | "advisor"
       | "followsAsker" | "roads" => Some(Self::Roads),
       "enabled" => Some(Self::Switch),
-      "prompt" | "bundles" | "skills" => Some(Self::Instructions),
+      "prompt" => Some(Self::Instructions),
+      "bundles" | "skills" | "mcpOff" => Some(Self::Extensions),
       "keepsCache" | "sessions" | "foldRatio" => Some(Self::Settings),
       _ => None,
     }
@@ -182,6 +191,7 @@ impl RoleAgent {
       prompt: text("prompt")?,
       bundles: list(row, "bundles")?,
       skills: list(row, "skills")?,
+      mcp_off: list(row, "mcp_off")?.unwrap_or_default(),
       added_at: row.try_get("", "added_at")?,
       owner_account: row.try_get("", "owner_account")?,
       owner_unit: row.try_get("", "owner_unit")?,
@@ -828,9 +838,9 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
           "place", "rest", "declared", "editable", "declared_from", "fixed", "locked",
-          "withdrawn")
+          "withdrawn", "mcp_off")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -845,7 +855,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "rest" = excluded."rest",
          "declared" = excluded."declared", "editable" = excluded."editable",
          "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked",
-         "withdrawn" = excluded."withdrawn""#,
+         "withdrawn" = excluded."withdrawn", "mcp_off" = excluded."mcp_off""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -878,6 +888,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       (!agent.fixed.is_empty()).then(|| serde_json::to_string(&agent.fixed).unwrap_or_default()).into(),
       i64::from(agent.locked).into(),
       i64::from(agent.withdrawn).into(),
+      (!agent.mcp_off.is_empty()).then(|| serde_json::to_string(&agent.mcp_off).unwrap_or_default()).into(),
     ],
   )
   .await?;

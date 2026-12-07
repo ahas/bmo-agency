@@ -51,6 +51,7 @@ mod m20271211_000001_platform_supervisors;
 mod m20271212_000001_usage_sources;
 mod m20271213_000001_declaration_terms;
 mod m20271214_000001_supervisors_no_unit;
+mod m20271215_000001_builtin_holds;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -184,6 +185,8 @@ pub const USAGE_SOURCES: &str = m20271212_000001_usage_sources::NAME;
 pub const DECLARATION_TERMS: &str = m20271213_000001_declaration_terms::NAME;
 /// The migration that files every supervisor under an account, a unit holding none.
 pub const SUPERVISORS_NO_UNIT: &str = m20271214_000001_supervisors_no_unit::NAME;
+/// The migration that keeps the built-in skills and MCP tools an agent or a supervisor is held off.
+pub const BUILTIN_HOLDS: &str = m20271215_000001_builtin_holds::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -440,6 +443,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271212_000001_usage_sources::Migration),
       Box::new(m20271213_000001_declaration_terms::Migration),
       Box::new(m20271214_000001_supervisors_no_unit::Migration),
+      Box::new(m20271215_000001_builtin_holds::Migration),
     ]
   }
 

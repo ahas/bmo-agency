@@ -123,6 +123,16 @@ impl Carries {
     self.skills.contains(&SkillSource::Own)
   }
 
+  /// Whether its program carries the plugin of its run's role.
+  pub fn takes_role_skills(&self) -> bool {
+    self.skills.contains(&SkillSource::Role)
+  }
+
+  /// Whether its program reaches the line's own MCP configuration, the system's own server among it.
+  pub fn takes_line_mcp(&self) -> bool {
+    self.mcp.contains(&McpSource::Line)
+  }
+
   /// Whether its program carries the skills attached to the run's holder.
   pub fn takes_attached_skills(&self) -> bool {
     self.skills.contains(&SkillSource::Attached)

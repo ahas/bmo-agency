@@ -437,10 +437,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **The agents a person is given are declared, by the platform and by the organisation's units.** A declaration is a
   row marked `declared` (「What an agent is」), filed under the unit that declares it (`ownerUnit`) or under none for
   the platform's own. It holds what an agent holds — its role, its label, its road, whether it is switched on, its
-  prompt, bundles and skills — with `fixed`, the groups of those settings its people may not change on the agents
+  prompt, bundles, skills and the built-in MCP tools it is held off (`mcpOff`) — with `fixed`, the groups of those settings its people may not change on the agents
   given of it, and `locked`, whether it locks its role against the links below. The groups are `roads` (provider,
   credential, model, effort, thinking, answer ceiling, advisor, further roads, following the asker), `switch`,
-  `instructions` (prompt, bundles, skills) and `settings` (cache, sessions, compaction); `editable` is true where none
+  `instructions` (prompt), `extensions` (bundles, skills, `mcpOff`) and `settings` (cache, sessions, compaction); `editable` is true where none
   is fixed, and setting it false fixes every group. An organisation holds no seat: it declares, and each of its people is given an agent of their own of each
   declaration (「What an agent is」).
 - **What stands for a person, role by role:** the declarations of the topmost link of their path that locks the role,

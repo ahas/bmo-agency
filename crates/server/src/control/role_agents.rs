@@ -368,6 +368,14 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     }
   }
 
+  if let Some(off) = body.get("mcpOff") {
+    let mut off = names(off, "mcpOff")?.unwrap_or_default();
+
+    off.sort();
+    off.dedup();
+    agent.mcp_off = off;
+  }
+
   // Its road is a provider and a model together, or neither; a road named is judged as an order's entry is.
   match (&agent.provider, &agent.model) {
     (None, None) => {
@@ -629,6 +637,7 @@ impl Route for RoleAgentCreate {
       fixed: Vec::new(),
       locked: false,
       withdrawn: false,
+      mcp_off: Vec::new(),
       declared_from: None,
       sessions: policy::roles::Sessions::default(),
       fold_ratio: None,

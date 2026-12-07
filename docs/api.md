@@ -527,8 +527,8 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   `editable`, `fixed`, `locked` and `ownerUnit`, in the order people's seats are numbered by, the oldest first.
   The platform's are read by any caller; a unit's by anyone its chain lets read the unit.
 - **`POST /declarations`** takes `unit` (absent for the platform's), `role`, and any field `POST /role-agents`
-  takes but its owners and `declared`, with `fixed`, a list of the groups `roads`, `switch`, `instructions` and
-  `settings` held fixed (none where absent), or `editable`, false fixing every group, and `locked` (false where
+  takes but its owners and `declared`, with `fixed`, a list of the groups `roads`, `switch`, `instructions`,
+  `extensions` and `settings` held fixed (none where absent), or `editable`, false fixing every group, and `locked` (false where
   absent); a unit's declaration of a role a link above it locks is refused 403 `declaration-locked`. It judges them
   as an add judges an agent's, names the row `<role>-p` for the platform's and `<role>-n<unit>` for a unit's, then
   numbered, and answers 201 with the row. The platform's own call and the administrator's write the platform's and any unit's; a head of a
@@ -610,7 +610,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
   `keepsCache`, `place` (the one queue the seat takes work of its own from, or null for a seat of no place, which
   takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
-  asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `addedAt`, `followsAsker`, true or false
+  asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now, `busy`, whether it takes no other run now as a launch reads it, a
@@ -2572,8 +2572,8 @@ where the shell stands in an agent's program, else the owner.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/attachments/{ownerAccount}` | The account's holders, what each line takes and what is attached to each, and the skills and MCP servers that may be. |
-| PUT | `/attachments/{ownerAccount}/{holderKind}/{holder}` | Set one holder's attached skills and MCP servers whole: `skills` and `mcp`, each a list of names. |
+| GET | `/attachments/{ownerAccount}` | The account's holders, what each line takes, the built-ins each is handed (`builtIn`, each with `on`) and whether a declaration holds them (`builtInFixed`), what is attached to each, the skills and MCP servers that may be, and `may`, whether the person may change them and the link that said so. |
+| PUT | `/attachments/{ownerAccount}/{holderKind}/{holder}` | Set one holder's attached skills and MCP servers whole: `skills` and `mcp`, each a list of names, and where `builtIn` stands, the built-ins it uses, its `skills` and `mcp` each a list of names; refused 403 `agent-extensions-withheld` where the chain withholds the change. |
 
 - **What it keeps is `docs/person-nodes.md`, 「Attaching skills and MCP servers」;** who acts is as for
   「personal-apps」.

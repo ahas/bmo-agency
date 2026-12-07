@@ -803,6 +803,31 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
   none of its attached skills is placed, and the log says why once a launch: a role run carries the plugin it carries
   with nothing attached, its role's or its agent's own list, and a supervisor's program a plugin of agency's own
   skills alone.
+- **The person may change what their agents are handed where the delegation chain lets them,** the kind
+  `agency.agent-extensions`: a flag, `nearest`, allowed where nothing says otherwise, set by the platform, a unit or a
+  unit's heads for one person, and delegated as every kind of the chain is. Where it says no, a change to a holder's
+  attachments or built-ins is refused 403 `agent-extensions-withheld`, and the listing's `may` says who decided.
+
+## Built-in skills and MCP tools
+
+What the system hands an agent of its own, beside what is attached, is its built-ins; each holder uses every one of
+them unless it is held off, and the listing of 「Attaching skills and MCP servers」 shows them with whether it uses each.
+
+- **A role agent's built-in skills are its role's:** the role's own list where it names one, else every skill of the
+  plugin its runs are handed, on a line whose carries take the role's skills. Holding one off writes the agent's own
+  skill list (`docs/role-agents.md`), left empty again where it comes back to the role's.
+- **A supervisor's built-in skills are agency's own,** on a line that carries them. One held off is named in
+  `supervisors.skills_off` and left out of its plugin; where that list cannot be read, every one is handed and the log
+  says so.
+- **The built-in MCP tools are those of every built-in extension that contributes tools,** as the tool host lists
+  them, on a line that reaches its own MCP configuration. One held off is named in the holder's `mcp_off`
+  (`role_agents` or `supervisors`), and the record's withheld-apps file names its key beside the rest, so its tools
+  never reach the holder's runs.
+- **A set of a holder's built-ins** names those it uses of each kind, and every other one it is handed is held off; a
+  name it is not handed is refused 404 `not-found`. One it was held off that is no longer handed stays held off.
+- **A declaration can hold them:** its `extensions` group (`docs/role-agents.md`, 「The agents an account is given」)
+  fixed, a change to the built-ins of an agent given of it is refused 403 `declared-fixed`, and the listing marks the
+  holder `builtInFixed`. The declaration's `skills` and `mcpOff` are what every agent given of it is handed.
 
 ## Who reaches a node
 

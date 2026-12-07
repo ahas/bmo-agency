@@ -71,6 +71,7 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     fixed: Vec::new(),
     locked: false,
     withdrawn: false,
+    mcp_off: Vec::new(),
     declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,
@@ -224,6 +225,7 @@ fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration()
     fixed: Vec::new(),
     locked: false,
     withdrawn: false,
+    mcp_off: Vec::new(),
     declared_from: None,
     ..seat.clone()
   };

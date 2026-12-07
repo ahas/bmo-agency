@@ -2805,7 +2805,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The account's holders, what each line takes and what is attached to each, and the skills and MCP servers that may be. */
+        /** The account's holders, what each line takes, the built-ins each is handed and what is attached to each, the skills and MCP servers that may be, and whether the person may change them. */
         get: operations["listAttachments"];
         put?: never;
         post?: never;
@@ -2823,7 +2823,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set one holder's attached skills and MCP servers whole. */
+        /** Set one holder's attached skills and MCP servers whole, and the built-ins it uses where the body names them. */
         put: operations["setAttachments"];
         post?: never;
         delete?: never;
@@ -7357,6 +7357,11 @@ export interface components {
             bundles: string[] | null;
             skills: string[] | null;
             /**
+             * @description the built-in extensions whose MCP tools it is held off, by name
+             * @default []
+             */
+            mcpOff: string[];
+            /**
              * Format: int64
              * @description epoch milliseconds
              */
@@ -7695,6 +7700,8 @@ export interface components {
             prompt?: string | null;
             bundles?: string[] | null;
             skills?: string[] | null;
+            /** @description the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off */
+            mcpOff?: string[] | null;
             /**
              * @description whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer
              *     now; null gives its role's setting back
@@ -7739,6 +7746,8 @@ export interface components {
             prompt?: string | null;
             bundles?: string[] | null;
             skills?: string[] | null;
+            /** @description the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off */
+            mcpOff?: string[] | null;
             /**
              * @description whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer
              *     now; null gives its role's setting back
@@ -7813,6 +7822,8 @@ export interface components {
             prompt?: string | null;
             bundles?: string[] | null;
             skills?: string[] | null;
+            /** @description the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off */
+            mcpOff?: string[] | null;
             /**
              * @description whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer
              *     now; null gives its role's setting back
@@ -8181,6 +8192,11 @@ export interface components {
             holders: components["schemas"]["AttachmentHolder"][];
             skills: components["schemas"]["AttachableItem"][];
             mcp: components["schemas"]["AttachableItem"][];
+            /**
+             * @description Whether the person may change them, none where the delegation chain did not answer.
+             * @default null
+             */
+            may: components["schemas"]["AttachmentMay"] | null;
         };
         /**
          * @description AttachmentHolder: one of an account's holders — a `supervisor` or a role's `agent` — its line, what that line
@@ -8197,11 +8213,50 @@ export interface components {
             takes: components["schemas"]["AttachmentTakes"];
             skills: string[];
             mcp: string[];
+            /**
+             * @description The skills and MCP tools the system hands it of its own, each with whether it uses it.
+             * @default {
+             *       "skills": [],
+             *       "mcp": []
+             *     }
+             */
+            builtIn: components["schemas"]["AttachmentBuiltIns"];
+            /**
+             * @description Whether its built-ins are held by the declaration it is given of, which its person may not change.
+             * @default false
+             */
+            builtInFixed: boolean;
         };
         /** @description AttachmentTakes: whether a holder's line takes attached skills, and attached MCP servers. */
         AttachmentTakes: {
             skills: boolean;
             mcp: boolean;
+        };
+        /**
+         * @description AttachmentBuiltIns: the built-in skills and MCP tool sets a holder's line hands it, none of a kind its line
+         *     hands none of.
+         */
+        AttachmentBuiltIns: {
+            /** @default [] */
+            skills: components["schemas"]["AttachmentBuiltIn"][];
+            /** @default [] */
+            mcp: components["schemas"]["AttachmentBuiltIn"][];
+        };
+        /**
+         * @description AttachmentBuiltIn: a skill or an MCP tool set the system hands a holder of its own — a skill of its role or of
+         *     agency, or a built-in extension's tools — its name, its texts, and whether the holder uses it.
+         */
+        AttachmentBuiltIn: {
+            name: string;
+            /** @default null */
+            title: string | null;
+            /** @default {} */
+            titles: {
+                [key: string]: string;
+            };
+            /** @default null */
+            description: string | null;
+            on: boolean;
         };
         /**
          * @description AttachableItem: a skill or an MCP server of an account's that may be attached: its name, its title and titles
@@ -8217,8 +8272,32 @@ export interface components {
             };
             origin: string;
         };
+        /**
+         * @description AttachmentMay: whether the account's person may change the skills and MCP servers their agents are handed, and
+         *     the link of the delegation chain that said so, none where none did.
+         */
+        AttachmentMay: {
+            allowed: boolean;
+            /** @default null */
+            from: string | null;
+        };
         /** @description AttachmentSet: one holder's attached skills and MCP servers, by name, set whole. */
         AttachmentSet: {
+            /** @default [] */
+            skills: string[];
+            /** @default [] */
+            mcp: string[];
+            /**
+             * @description The built-ins it uses, set whole; left as they stand where none is named.
+             * @default null
+             */
+            builtIn: components["schemas"]["AttachmentBuiltInSet"] | null;
+        };
+        /**
+         * @description AttachmentBuiltInSet: the built-in skills and MCP tool sets a holder uses, by name, set whole; every other one it
+         *     is handed is held off.
+         */
+        AttachmentBuiltInSet: {
             /** @default [] */
             skills: string[];
             /** @default [] */
@@ -9145,6 +9224,15 @@ export interface components {
         };
         /** @description agent-busy */
         AgentBusy: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description agent-extensions-withheld */
+        AgentExtensionsWithheld: {
             headers: {
                 [name: string]: unknown;
             };
