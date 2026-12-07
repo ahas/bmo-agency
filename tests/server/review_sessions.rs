@@ -251,6 +251,138 @@ async fn a_registered_job_resumed_after_a_restart_goes_on_in_its_session() {
   assert_eq!(apart.resume.as_deref(), Some("s-9"), "the restarted job names the session it worked in");
 }
 
+// A job that says its work is done in a turn of its review passes once that turn's end is heard: the word stands
+// through the turn's own end, which reads it before anything lets it go, and agency's own review passes on it
+// (docs/job-review.md, 「The worker's word that the work is done」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_said_in_a_review_turn_stands_through_the_turn_s_end() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+  let review = &policy::job_review::JOB_REVIEW;
+
+  standing_on_registered(&scratch, home.path(), 43, 430).await;
+  agency_server::queue::settings::set(
+    scratch.db(),
+    agency_server::job_review::ORDERER_EXAMINES_ROW,
+    "false",
+  )
+  .await
+  .unwrap();
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "state" = 'running', "review_turn" = 'question', "review_check" = 'promises',
+           "review_words" = 'Stage two is done.', "review_stages" = $1, "review_stage" = 2, "review_round" = 1
+         WHERE "id" = 43"#,
+      vec![json!([review.plan_investigate, review.plan_work]).to_string().into()],
+    )
+    .await;
+  agency_server::job_review::say_done(&ground, 43, Vec::new())
+    .await
+    .expect("the word that the work is done is kept");
+
+  let sessions = StandIn::answering(&[("Nothing is left.", "s-1")]);
+
+  agency_server::control::work::carry_review_turn(
+    ground.clone(),
+    Some(sessions),
+    43,
+    ReviewTurn {
+      words: review.self_question.clone(),
+      resume: None,
+    },
+  )
+  .await;
+  agency_server::job_review::self_review(ground.clone(), None).await;
+
+  let state = scratch
+    .db()
+    .query_one(sea_orm::Statement::from_string(
+      sea_orm::DatabaseBackend::Postgres,
+      r#"SELECT "state" FROM "jobs" WHERE "id" = 43"#.to_owned(),
+    ))
+    .await
+    .unwrap()
+    .and_then(|row| row.try_get::<String>("", "state").ok());
+
+  assert_eq!(
+    state.as_deref(),
+    Some("ended"),
+    "the word stood through the turn's end, so the work passed"
+  );
+}
+
+// Words said into a job are told by the end of the turn they came in, and an answer after it carries none of them:
+// each turn's own end reads which words its reports already told (docs/agent-control.md, 「Words for a running
+// job」).
+#[tokio::test(flavor = "multi_thread")]
+async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+  let review = &policy::job_review::JOB_REVIEW;
+  let kept = |column: &'static str| {
+    let db = scratch.db().clone();
+
+    async move {
+      db.query_one(sea_orm::Statement::from_string(
+        sea_orm::DatabaseBackend::Postgres,
+        format!(r#"SELECT "{column}" AS "kept" FROM "jobs" WHERE "id" = 44"#),
+      ))
+      .await
+      .unwrap()
+      .and_then(|row| row.try_get::<Option<String>>("", "kept").ok().flatten())
+      .unwrap_or_default()
+    }
+  };
+
+  standing_on_registered(&scratch, home.path(), 44, 440).await;
+  scratch
+    .run(
+      r#"INSERT INTO "agent_log" ("agent", "run", "at", "kind", "name", "text", "job_id")
+         VALUES ('helper', 'job-44', 1, 'prompt', 'word', 'rebase onto main before you close', 44)"#,
+      vec![],
+    )
+    .await;
+
+  for (turn, answer) in [("work", "Stage two is done."), ("question", "Nothing is left.")] {
+    scratch
+      .run(
+        r#"UPDATE "jobs" SET "state" = 'running', "review_turn" = $1, "review_stages" = $2, "review_stage" = 2,
+             "review_round" = 1, "review_check" = 'promises', "review_words" = COALESCE("review_words", '')
+           WHERE "id" = 44"#,
+        vec![turn.into(), json!([review.plan_investigate, review.plan_work]).to_string().into()],
+      )
+      .await;
+    agency_server::control::work::carry_review_turn(
+      ground.clone(),
+      Some(StandIn::answering(&[(answer, "s-1")])),
+      44,
+      ReviewTurn {
+        words: "Go on.".into(),
+        resume: None,
+      },
+    )
+    .await;
+  }
+
+  assert!(
+    kept("review_words").await.contains("rebase onto main before you close"),
+    "the report of the turn the words came in tells them"
+  );
+
+  let told: Value = serde_json::from_str(&kept("review_told").await).unwrap_or(Value::Null);
+  let words = told["words"].as_str().unwrap_or_default();
+
+  assert!(words.starts_with("Nothing is left."), "{told}");
+  assert!(
+    !words.contains("rebase onto main"),
+    "the answer after that report tells them no more: {words}"
+  );
+}
+
 // The registration the tests' jobs run on, offered at one node, the worker role's order put on it at the
 // effort its turns are composed at, and the job of the item pinned to it, under review.
 async fn standing_on_registered(scratch: &Scratch, home: &std::path::Path, id: i64, item: i64) {

@@ -1602,12 +1602,9 @@ async fn finish<S: Sessions + 'static>(
 ) -> Option<crate::job_review::Handover> {
   let stop = crate::queue::stops::job_stop_reason(&ground.db, id).await.ok().flatten();
   let _ = crate::queue::stops::clear_job_stop(&ground.db, id).await;
-  // The alike-call run the job's turns shared is let go with the job, and so are a word that its work is done that
-  // no turn's end took and the mark of the words its reports told.
+  // The alike-call run the job's turns shared is let go with the job.
   let _ =
     crate::queue::settings::forget(&ground.db, &crate::job_run::claude::turn::job_clock_key(id)).await;
-  let _ = crate::queue::settings::forget(&ground.db, &crate::job_review::said_done_key(id)).await;
-  let _ = crate::queue::settings::forget(&ground.db, &crate::words::told_key(id)).await;
 
   if ended_outside(ground, id).await {
     return None;
@@ -1692,6 +1689,11 @@ pub(crate) async fn written_end(
   let now = now_ms();
 
   println!("job {id}: ended {state}, outcome {}", outcome.as_deref().unwrap_or("answered"));
+
+  // What the job's turns kept between them goes with the job: a word that its work is done no turn's end took, and
+  // the mark of the words its reports told. A turn's end reads both, so they are let go here and nowhere sooner.
+  let _ = crate::queue::settings::forget(&ground.db, &crate::job_review::said_done_key(id)).await;
+  let _ = crate::queue::settings::forget(&ground.db, &crate::words::told_key(id)).await;
 
   if let Some(outcome) = &outcome {
     noted(ground, id, outcome, report.as_deref()).await;
