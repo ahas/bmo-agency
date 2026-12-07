@@ -260,7 +260,21 @@ async fn a_chain_withholding_the_extensions_change_is_read_and_refuses_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (address, serving) = chain_service().await;
-  let port = front(ground_on_chain(scratch.db().clone(), home.path(), address)).await;
+  // The tool host standing in, holding nothing, so the listing reads no machine's own.
+  let pocket = home.path().join("fake-pocket");
+
+  std::fs::write(&pocket, "#!/bin/sh\necho '[]'\n").unwrap();
+  std::fs::set_permissions(&pocket, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+  let vars = std::collections::BTreeMap::from([
+    ("WEB_ADDRESS".to_owned(), address),
+    ("WEB_TOKEN".to_owned(), "chain".to_owned()),
+    (
+      agency_server::personal_apps::POCKET_VARIABLE.to_owned(),
+      pocket.to_string_lossy().into_owned(),
+    ),
+  ]);
+  let port = front(ground_with(scratch.db().clone(), home.path(), &vars)).await;
   let (status, listed) = read(port, "7", "/attachments/7").await;
 
   assert_eq!(status, 200);
