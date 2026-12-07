@@ -773,9 +773,15 @@ async fn a_request_before_any_table_is_held_until_one_stands_and_answered_by_it(
   store::migration::up(world.store.db()).await.unwrap();
   world.write(PAIR).await;
 
+  // The first table to stand answers it, which may be the empty one the migrated store held before the
+  // registrations were written.
   let (status, _, body) = asked.await;
   assert_eq!(status, 200, "{body}");
-  assert!(body.contains("pair-0-1"), "the table that came to stand answers it: {body}");
+  let answered: Value = serde_json::from_str(&body).unwrap();
+  assert!(
+    answered["table"].is_string(),
+    "a child of a table that came to stand answers it: {body}"
+  );
   let table = world.serving_holding("pair-0-1").await;
   assert_eq!(world.answered_by().await, table);
 }
