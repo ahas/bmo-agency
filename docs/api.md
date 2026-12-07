@@ -3013,7 +3013,7 @@ service.
   small-model instruction」); one that lacks a field is refused 400 naming it. The job keeps it, answers
   it, and its prompt renders it under the item's title.
 - **A job's prompt names its item under its title,** the item's number in one line that says to name it wherever a
-  verb asks for the item, the close's `--todo` and `bmo job stop-here` among them, so a job launched with no instruction
+  verb asks for the item, the close's `--item` and `bmo job stop-here` among them, so a job launched with no instruction
   still closes onto its item.
 - **A job's prompt carries two words of its item,** each under a heading of its own (`policy/job-prompt.toml`,
   `[texts]`), and nothing else of what the item says of itself: what its work is to reach, which is the item's
