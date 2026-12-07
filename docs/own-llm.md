@@ -718,8 +718,10 @@ never the model's name.
   `text/event-stream`. It counts the requests in hand through each child.
   - The hop-by-hop headers are not handed on either way, a request asks for its answer unencoded, and an
     answer's content-encoding is not handed back.
-  - Before any table stands it answers `503`, and where the child cannot be reached `502`, each with a
-    line saying so.
+  - A request that comes before any table stands — a gateway just started, whose first child is still
+    starting — is held until the first table stands, so a restart of the gateway refuses none of them, and is
+    answered `503` once the wait for a table has passed (`policy/gateway.toml`, `table_wait_seconds`); where the
+    child cannot be reached it answers `502`, each with a line saying so.
   - A streamed answer whose bytes have stopped for the stall span is cut (「A streamed answer whose bytes
     stop is cut」 below).
   - A caller that leaves closes the front's connection to the child and its place among the requests in

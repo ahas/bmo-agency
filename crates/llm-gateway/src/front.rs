@@ -105,6 +105,8 @@ pub struct Front {
   lines: Arc<Lines>,
   /// How long a streamed answer may send no byte before it is cut.
   stall: Duration,
+  /// How long a request that comes before any table stands waits for one.
+  table_wait: Duration,
   /// The block each program session's streamed answer is writing.
   streams: Streams,
   /// What each program session's request waits on in its registration's line.
@@ -338,6 +340,7 @@ impl Front {
     key: String,
     door: Option<Arc<Door>>,
     stall: Duration,
+    table_wait: Duration,
     supply: Supply,
     records: Records,
     on_status: impl Fn(&Status) + Send + Sync + 'static,
@@ -352,6 +355,7 @@ impl Front {
       card_services: Mutex::new(HashMap::new()),
       lines: Arc::new(Lines::default()),
       stall,
+      table_wait,
       streams: Streams::default(),
       seat_waits: SeatWaits::default(),
       shapes: Shapes::default(),
@@ -494,6 +498,21 @@ impl Front {
     held.current.as_ref().map(|serving| serving.names.contains(name))
   }
 
+  // Until a table stands, or the front's wait for one has passed: a gateway just started serves no table until
+  // its first child answers, and a request that comes meanwhile is held for it rather than refused.
+  async fn until_standing(&self) {
+    let mut taken = self.taken.subscribe();
+    let standing = async {
+      while !self.stands() {
+        if taken.changed().await.is_err() {
+          return;
+        }
+      }
+    };
+
+    let _ = tokio::time::timeout(self.table_wait, standing).await;
+  }
+
   // Until the child serving holds an entry under `name`: the launcher lays a standing instance into a new
   // table on its beat, and a new child takes over once it answers.
   async fn until_served(&self, name: &str) {
@@ -573,6 +592,11 @@ impl Front {
     let Some(payer) = self.payer_of(request.headers()).await else {
       return refused();
     };
+    // A request that comes before the first table stands waits for it, so a restart of the gateway refuses
+    // nothing that comes while its first child starts (docs/own-llm.md, 「The gateway」).
+    if !self.stands() {
+      self.until_standing().await;
+    }
     let (parts, body) = request.into_parts();
     let session = parts
       .headers

@@ -250,6 +250,9 @@ struct World {
   master: Option<String>,
   /// The stall span the gateway is told in place of its policy's, in milliseconds, where the test names one.
   stall_ms: Option<u64>,
+  /// How long a request before any table waits for one, in place of the policy's, in milliseconds, where the test
+  /// names one.
+  table_wait_ms: Option<u64>,
   /// Whether the gateway is started through the world's `live` link, as its unit starts it through the
   /// deploy link, and told no code root.
   linked: bool,
@@ -287,6 +290,7 @@ impl World {
       port: 0,
       master: None,
       stall_ms: None,
+      table_wait_ms: None,
       linked: false,
       beat_ms: 100,
     };
@@ -313,6 +317,12 @@ impl World {
   /// The world with a gateway that cuts a streamed answer silent for `ms` milliseconds.
   fn stalling_after(mut self, ms: u64) -> World {
     self.stall_ms = Some(ms);
+    self
+  }
+
+  /// The world with a gateway that holds a request before any table for `ms` milliseconds at most.
+  fn waiting_for_a_table(mut self, ms: u64) -> World {
+    self.table_wait_ms = Some(ms);
     self
   }
 
@@ -402,12 +412,18 @@ impl World {
     if let Some(master) = &self.master {
       command.env("AGENCY_ARBITER_URL", master);
     }
-    command.env_remove("LLM_GATEWAY_STALL_MS").env_remove("BMO_LLM_GATEWAY_MEMBERS");
+    command
+      .env_remove("LLM_GATEWAY_STALL_MS")
+      .env_remove("LLM_GATEWAY_TABLE_WAIT_MS")
+      .env_remove("BMO_LLM_GATEWAY_MEMBERS");
     // The account service is the world's own stand-in, named in its env file, never the one the worker's environment
     // names.
     command.env_remove("WEB_ADDRESS").env_remove("WEB_TOKEN").env_remove("WEB_TOKEN_FILE");
     if let Some(ms) = self.stall_ms {
       command.env("LLM_GATEWAY_STALL_MS", ms.to_string());
+    }
+    if let Some(ms) = self.table_wait_ms {
+      command.env("LLM_GATEWAY_TABLE_WAIT_MS", ms.to_string());
     }
     command
       .args(["--port", &self.port.to_string()])
@@ -741,17 +757,38 @@ async fn read_until(world: &World, path: &str, holds: impl Fn(&(u16, String)) ->
   }
 }
 
+// A request that comes before any table stands, as while a restarted gateway's first child starts, is held until
+// the table stands and answered by it, rather than refused.
 #[tokio::test]
-async fn before_any_table_it_answers_503_and_serves_the_registry_once_it_stands() {
+async fn a_request_before_any_table_is_held_until_one_stands_and_answered_by_it() {
   let world = World::over(Scratch::blank().await, "").await.start().await;
+  let asked = world.ask("GET", "/v1/models", &[], "");
 
-  let (status, _, body) = world.ask("GET", "/v1/models", &[], "").await;
-  assert_eq!((status, body.as_str()), (503, "the gateway has no table to serve yet"));
+  tokio::pin!(asked);
+  assert!(
+    tokio::time::timeout(Duration::from_millis(500), &mut asked).await.is_err(),
+    "a request before any table is held, not answered"
+  );
 
   store::migration::up(world.store.db()).await.unwrap();
   world.write(PAIR).await;
+
+  let (status, _, body) = asked.await;
+  assert_eq!(status, 200, "{body}");
+  assert!(body.contains("pair-0-1"), "the table that came to stand answers it: {body}");
   let table = world.serving_holding("pair-0-1").await;
   assert_eq!(world.answered_by().await, table);
+}
+
+// A request no table comes to stand for within the gateway's wait is answered 503, saying so.
+#[tokio::test]
+async fn a_request_no_table_stands_for_within_the_wait_is_answered_503() {
+  let world = World::over(Scratch::blank().await, "").await.waiting_for_a_table(300).start().await;
+  let began = Instant::now();
+
+  let (status, _, body) = world.ask("GET", "/v1/models", &[], "").await;
+  assert_eq!((status, body.as_str()), (503, "the gateway has no table to serve yet"));
+  assert!(began.elapsed() >= Duration::from_millis(300), "it waited for a table first");
 }
 
 #[tokio::test]

@@ -268,6 +268,13 @@ async fn main() -> ExitCode {
     .filter(|ms| *ms > 0)
     .map_or(Duration::from_secs(policy::gateway::GATEWAY.stall_seconds), Duration::from_millis);
 
+  // How long a request that comes before any table stands waits for one: the policy's span, unless a check names
+  // a shorter one.
+  let table_wait = named("LLM_GATEWAY_TABLE_WAIT_MS")
+    .and_then(|ms| ms.parse().ok())
+    .filter(|ms| *ms > 0)
+    .map_or(Duration::from_secs(policy::gateway::GATEWAY.table_wait_seconds), Duration::from_millis);
+
   // Its own key is the only door every request passes, so without it the gateway does not stand at all.
   // It is read once here: the key the front checks and the one each child is handed.
   let Some(gateway_key) = read_key(&env_dir, "llm-gateway.key").filter(|key| !key.is_empty()) else {
@@ -310,7 +317,7 @@ async fn main() -> ExitCode {
       return ExitCode::FAILURE;
     }
   };
-  let front = Front::new(gateway_key, door, stall, Supply::new(store.clone()), records, {
+  let front = Front::new(gateway_key, door, stall, table_wait, Supply::new(store.clone()), records, {
     let path = status_path.clone();
     move |status| write_status(&path, status)
   });
