@@ -1216,7 +1216,7 @@ fn seat_words(role: &str, agent: Option<&str>) -> String {
 
 /// The work parts a run of `role` at a checkout is carried with on a road: its provider and model, and the
 /// effort and answer ceiling the road's entry names for it. `orderer` is the supervisor the job works for, the one
-/// that ordered its item, whose own variables the run holds, so it acts as that supervisor's account or unit
+/// that ordered its item, whose own variables the run holds, so it acts as that supervisor's account
 /// (docs/agent-ownership.md, 「What the supervisor's row carries」).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn role_work_parts(

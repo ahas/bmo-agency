@@ -403,10 +403,9 @@ async fn a_unit_s_count_is_what_its_removal_takes_and_another_unit_s_stand() {
 
   three_owners(&scratch, &home.path().join("data")).await;
 
-  // A supervisor, a seat and a registration filed under each unit, so the unit's own kinds are counted and
-  // taken beside the ones the fixture stands.
+  // A seat and a registration filed under each unit, so the unit's own kinds are counted and taken beside the
+  // ones the fixture stands; a unit holds no supervisor, so its count names none.
   for unit in [40i64, 41] {
-    rows::supervisor(scratch.db(), &format!("bmo-unit-{unit}"), &[("owner_unit", unit.into())]).await;
     scratch
       .run(
         r#"INSERT INTO "role_agents" ("name", "role", "owner_unit") VALUES ($1, 'worker', $2)"#,
@@ -427,7 +426,6 @@ async fn a_unit_s_count_is_what_its_removal_takes_and_another_unit_s_stand() {
   let owner = administrator(port);
   let company = OrgUnitRemovalQuery { company: Some(40) };
   let expected = kinds(&[
-    ("supervisors", 1),
     ("role-agents", 1),
     ("registered-models", 1),
     ("repositories", 1),
@@ -443,10 +441,8 @@ async fn a_unit_s_count_is_what_its_removal_takes_and_another_unit_s_stand() {
   assert_eq!(owner.remove_org_unit(40, &company).await.unwrap().removed, zeros(&expected));
 
   for (table, column, left) in [
-    ("supervisors", r#""owner_unit" = 40"#, 0),
     ("role_agents", r#""owner_unit" = 40"#, 0),
     ("registered_models", r#""owner_unit" = 40"#, 0),
-    ("supervisors", r#""owner_unit" = 41"#, 1),
     ("role_agents", r#""owner_unit" = 41"#, 1),
     ("registered_models", r#""owner_unit" = 41"#, 1),
     ("repositories", r#""owner_unit" = 40"#, 0),

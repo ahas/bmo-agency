@@ -92,7 +92,8 @@ fn words(record: &Value, field: &str) -> Vec<String> {
 
 // "a person's supervisor holds no capability that operates the platform, and its program on a node is handed the
 // tool host's namespaces in place of the servers it could not start there; the administrator's supervisors hold
-// every such capability and stand on their own node all the same, and a unit's keeps its servers at home"
+// every such capability and stand on their own node all the same, and one serving the platform keeps its servers at
+// home"
 #[tokio::test]
 async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that_operates_the_platform() {
   let scratch = Scratch::new().await;
@@ -106,7 +107,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   rows::supervisor(db, "u60", &[("owner_account", 60i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "keeper", &[]).await;
-  rows::supervisor(db, "unit-keeper", &[("owner_unit", 5i64.into())]).await;
+  rows::supervisor(db, "platform-keeper", &[("serves_platform", 1i64.into())]).await;
   scratch
     .run(
       r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('60', 'u60', false, 1)"#,
@@ -142,17 +143,6 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   }
   assert!(member["grants"].as_array().is_none_or(Vec::is_empty), "{member}");
 
-  // A supervisor filed under an organisation unit names no account, yet is the unit's, never the administrator's.
-  let unit = issue("unit-keeper").await;
-
-  for operating in &policy::person_nodes::PERSON_NODES.administrator_capabilities {
-    assert!(!words(&unit, "capabilities").contains(operating), "{operating}: {unit}");
-  }
-  for namespace in &policy::person_nodes::PERSON_NODES.administrator_namespaces {
-    assert!(!words(&unit, "namespaces").contains(namespace), "{namespace}: {unit}");
-  }
-  assert!(unit["grants"].as_array().is_none_or(Vec::is_empty), "{unit}");
-
   for agent in ["u9", "keeper"] {
     let record = issue(agent).await;
     let capabilities = words(&record, "capabilities");
@@ -180,7 +170,8 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   }
 
   // The configuration of the member's program, which stands on its node, names the tool host's namespaces in place
-  // of the servers that run with this machine's addresses and secrets; a unit's, at home, keeps those servers.
+  // of the servers that run with this machine's addresses and secrets; one serving the platform, at home, keeps
+  // those servers.
   let config = |agent: &'static str| {
     let ground = &ground;
 
@@ -205,7 +196,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
     );
   }
 
-  let at_home = config("unit-keeper").await;
+  let at_home = config("platform-keeper").await;
 
   assert_eq!(at_home["agency"]["type"], "stdio", "{at_home}");
   assert!(at_home["job"].is_object() && at_home["explorer"].is_object(), "{at_home}");
@@ -233,8 +224,8 @@ async fn a_supervisor_at_home_holds_the_web_namespace_only_with_web_pages() {
     ("web-held", ["web.pages"].to_vec(), true),
     ("web-closed", ["room.chat"].to_vec(), false),
   ] {
-    // Of a unit, so its program stands at home and not on an isolation node.
-    rows::supervisor(scratch.db(), name, &[("owner_unit", 5i64.into())]).await;
+    // Serving the platform, so its program stands at home and not on an isolation node.
+    rows::supervisor(scratch.db(), name, &[("serves_platform", 1i64.into())]).await;
 
     agency_server::control::supervisor_settings::saved(
       scratch.db(),

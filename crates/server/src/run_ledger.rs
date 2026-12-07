@@ -218,15 +218,15 @@ impl From<Refusal> for NotClosed {
 
 /// Opens a run, answering its id.
 pub async fn open<C: ConnectionTrait>(db: &C, opening: &Opening) -> Result<i64, Refusal> {
-  // The run stands under its agent's owners: the account or unit the agent row is filed under, none for the
-  // platform's, so a head's list and a stranger's are each read by the row's own ground (docs/api.md, 「runs」).
+  // The run stands under its agent's owners: the account the agent row is filed under, or a declaration's unit,
+  // none for the platform's, so a head's list and a stranger's are each read by the row's own ground (docs/api.md, 「runs」).
   // A checkout is no supervisor's and no seat's row, whatever name it shares with one.
   let owners = match opening.kind {
     AgentKind::Checkout => None,
     _ => {
       one(
         db,
-        r#"SELECT "owner_account", "owner_unit" FROM "supervisors" WHERE "name" = $1
+        r#"SELECT "owner_account", NULL::bigint AS "owner_unit" FROM "supervisors" WHERE "name" = $1
            UNION ALL
            SELECT "owner_account", "owner_unit" FROM "role_agents" WHERE "name" = $1 LIMIT 1"#,
         vec![opening.agent.clone().into()],

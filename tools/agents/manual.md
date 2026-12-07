@@ -10,8 +10,8 @@ The fields of a row, as `fields` names them (every one optional; null clears one
 role's own back):
 
 - `label`: the name it is shown by, up to 64 characters, unique among its owner's agents; null shows the key.
-- `ownerAccount` or `ownerUnit`: the account or the organisation unit whose seat it is, never both; neither for the
-  deployment's own.
+- `ownerAccount`: the account whose seat it is; none for the deployment's own. An organisation holds no seat: it
+  declares the agents its people are given instead.
 - `homeNode`: the node its runs go out on; null for this machine.
 - `provider`, `account` and `model`: its first road, provider and model both or neither, `account` where the provider
   holds logins; neither makes it follow the supervisor that asks it.

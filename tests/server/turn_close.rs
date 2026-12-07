@@ -175,7 +175,7 @@ impl Stand {
       &[
         ("provider", "deepseek".into()),
         ("model", "deepseek-flash".into()),
-        ("owner_unit", 5i64.into()),
+        ("serves_platform", 1i64.into()),
       ],
     )
     .await;

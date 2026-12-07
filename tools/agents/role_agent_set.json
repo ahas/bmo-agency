@@ -28,13 +28,6 @@
           ],
           "description": "The login account whose seat it is; null for the deployment's own."
         },
-        "ownerUnit": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "description": "The organisation unit whose seat it is, in place of an account; null for none."
-        },
         "homeNode": {
           "type": [
             "string",

@@ -50,8 +50,9 @@ async fn a_typed_turn_is_answered_only_while_its_program_is_alive_and_on_it() {
   let herdr = HerdrModel::stand(home.path().join("herdr.sock"));
 
   ground.herdr = Some(herdr::Herdr::there(herdr.socket.clone()));
-  // A unit's supervisor stands here, on this machine, as every account's stands on its isolation node.
-  supervisor(scratch.db(), AGENT, &[("owner_unit", 5i64.into())]).await;
+  // A supervisor serving the platform stands here, on this machine, as every other stands on its account's
+  // isolation node.
+  supervisor(scratch.db(), AGENT, &[("serves_platform", 1i64.into())]).await;
   scratch
     .run(
       r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', $1) ON CONFLICT ("key") DO NOTHING"#,

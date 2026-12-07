@@ -193,8 +193,8 @@ async fn a_supervisors_answered_turn_keeps_the_windows_its_reading_named_under_i
       .await;
   }
 
-  // A unit's supervisor, whose turns run here, on Claude Code's road naming the first login.
-  supervisor(scratch.db(), AGENT, &[("owner_unit", 5i64.into()), ("account", "main".into())]).await;
+  // A supervisor serving the platform, whose turns run here, on Claude Code's road naming the first login.
+  supervisor(scratch.db(), AGENT, &[("serves_platform", 1i64.into()), ("account", "main".into())]).await;
 
   let config = home.path().join("config");
 

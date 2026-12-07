@@ -12,7 +12,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **One row of the `supervisors` table is the supervisor's whole declaration.** Nothing in the code lists
   the supervisors or answers a question about one by its name.
 - **Who it is:** its name, the key every reader finds it by; its label; its call names, the words beside its
-  label that call it in a room (「Its call names」 below); its owner, the login account it belongs to or the organisation unit it is filed under, never neither; its mark on a screen;
+  label that call it in a room (「Its call names」 below); its owner, the login account it belongs to, never none, since an organisation holds no supervisor; its mark on a screen;
   whether the deployment seeds it; and whether it serves the platform (「Serving the platform」 below).
 - **What it is told:** its own prompt folder, the documents its system prompt is composed from, and its
   brain folder, whose base persona its system prompt ends with (`docs/agent-documents.md`).
@@ -1025,7 +1025,7 @@ rule to.
   place and program are stood by its first turn.
 - **Then its brain is made.** Once the row is written, the brain is asked whether it keeps a brain
   under the supervisor's name, and to make one where it keeps none, filed under its owner account's id as the
-  account key, or the deployment's for one filed under a unit (`docs/api.md`, 「Calls agency makes」). The
+  account key (`docs/api.md`, 「Calls agency makes」). The
   supervisor stands whatever the brain answers: a brain that cannot be reached, or refuses, is logged, and
   no later step makes the brain in its place. A brain made this way holds no memory of its own; only the install's
   first chat agent is given lessons to start from (below). Once a brain is newly made, the owner's copies of shared items are

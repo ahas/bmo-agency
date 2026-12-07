@@ -189,22 +189,20 @@ async fn a_store_holding_no_account_is_given_the_seed_again() {
 }
 
 // A supervisor filed under no owner is filed under the administrator's account once the settings name one, marked as
-// serving the platform, and stays as it is while they name none; one of an account or a unit keeps its owner and
-// serves no platform.
+// serving the platform, and stays as it is while they name none; one of an account keeps its owner and serves no
+// platform.
 #[tokio::test]
 async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
   let scratch = Scratch::blank().await;
 
   settle(scratch.db(), &seeds()).await.unwrap();
 
-  for (name, account, unit) in
-    [("orphan", None, None), ("theirs", Some(8i64), None), ("units", None, Some(3i64))]
-  {
+  for (name, account) in [("orphan", None), ("theirs", Some(8i64))] {
     scratch
       .run(
-        r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "owner_account", "owner_unit",
-             "created_at", "updated_at") VALUES ($1, 'room', 'pieces', $2, $3, 0, 0)"#,
-        vec![name.into(), account.into(), unit.into()],
+        r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "owner_account", "created_at",
+             "updated_at") VALUES ($1, 'room', 'pieces', $2, 0, 0)"#,
+        vec![name.into(), account.into()],
       )
       .await;
   }
@@ -225,10 +223,7 @@ async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
   settle(scratch.db(), &seeds()).await.unwrap();
   assert_eq!(
     scratch
-      .count(
-        r#"SELECT COUNT(*) FROM "supervisors" WHERE "owner_account" IS NULL AND "owner_unit" IS NULL"#,
-        vec![]
-      )
+      .count(r#"SELECT COUNT(*) FROM "supervisors" WHERE "owner_account" IS NULL"#, vec![])
       .await,
     1
   );
@@ -242,15 +237,6 @@ async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
   settle(scratch.db(), &seeds()).await.unwrap();
 
   assert_eq!((filed("orphan", 5).await, filed("theirs", 8).await), (1, 1));
-  assert_eq!(
-    scratch
-      .count(
-        r#"SELECT COUNT(*) FROM "supervisors" WHERE "name" = 'units' AND "owner_account" IS NULL"#,
-        vec![]
-      )
-      .await,
-    1
-  );
   assert_eq!(
     scratch
       .count(

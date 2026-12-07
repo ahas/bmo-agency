@@ -54,9 +54,7 @@ fn bad(field: &str, error: impl Into<String>) -> Refused {
 fn owner_required(name: &str) -> Refused {
   bad(
     "ownerAccount",
-    format!(
-      "The supervisor {name} names no owner: file it under an account (ownerAccount) or a unit (ownerUnit)."
-    ),
+    format!("The supervisor {name} names no owner: file it under an account (ownerAccount)."),
   )
   .with_code("owner-required")
 }
@@ -91,7 +89,6 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "name": supervisor.name,
     "label": supervisor.label,
     "ownerAccount": supervisor.owner_account,
-    "ownerUnit": supervisor.owner_unit,
     "aliases": supervisor.aliases,
     "nameTag": supervisor.name_tag,
     "accounts": accounts,
@@ -138,14 +135,14 @@ impl Route for SupervisorList {
       &chain,
       acting,
       call.query("ownerAccount").as_deref(),
-      call.query("unit").as_deref(),
-      call.query("unitSubtree").as_deref(),
+      None,
+      None,
     )
     .await?;
     let mut items = vec![];
 
     for supervisor in supervisors::every(call.store()).await? {
-      if !reach.reaches_row(supervisor.owner_account, supervisor.owner_unit).await? {
+      if !reach.reaches_row(supervisor.owner_account, None).await? {
         continue;
       }
 
@@ -172,7 +169,7 @@ impl Route for SupervisorRead {
     let chain = crate::organisation::resources::chain(call.ground());
     // A row the reader does not reach is answered as none stood there, as an unseen account's supply is.
     if !crate::organisation::resources::Reach::new(call.ground(), &chain, Acting::of(&call).await?)
-      .reaches_row(supervisor.owner_account, supervisor.owner_unit)
+      .reaches_row(supervisor.owner_account, None)
       .await?
     {
       return Err(not_found(&name));
@@ -399,7 +396,7 @@ async fn research_road_of(
         .await
         .map_err(|refused| refused.with_field("researchRoad"))?
         .ok_or_else(|| bad("researchRoad", SHAPE))?;
-      super::role_agents::account_judged(ground, &road, held.owner_account, held.owner_unit)
+      super::role_agents::account_judged(ground, &road, held.owner_account, None)
         .await
         .map_err(|refused| refused.with_field("researchRoad"))?;
       Ok(ResearchRoad::Chosen(road))
@@ -518,40 +515,29 @@ impl Route for SupervisorCreate {
         Some(owner.as_i64().ok_or_else(|| bad("ownerAccount", CONTROL_WORDS.agents.owner.as_str()))?)
       }
     };
-    let unit = match body.get("ownerUnit") {
-      None | Some(Value::Null) => None,
-      Some(unit) => Some(
-        unit
-          .as_i64()
-          .ok_or_else(|| bad("ownerUnit", "ownerUnit: an organisation unit's id, or null for none."))?,
-      ),
-    };
-    // A supervisor is filed under a unit the caller heads, else under an account the caller reaches, else under
-    // the caller's own; a row carries one owner, and the deployment's own call, which is no person's, names it
-    // (docs/api.md, 「supervisors」).
-    let (owner, owner_unit) = match unit {
-      Some(unit) => {
-        if named.is_some() {
-          return Err(bad("ownerUnit", "A row stands under an account or under a unit, never under both."));
-        }
+    // A supervisor is a person's: an organisation unit holds none and declares agents for its people instead
+    // (docs/agent-ownership.md, 「What the supervisor's row carries」).
+    if body.get("ownerUnit").is_some_and(|unit| !unit.is_null()) {
+      return Err(
+        Refused::new(
+          StatusCode::UNPROCESSABLE_ENTITY,
+          format!(
+            "The supervisor {name} names a unit, which holds no supervisor: a unit declares agents instead"
+          ),
+        )
+        .with_code("unit-holds-no-seat")
+        .with_field("ownerUnit"),
+      );
+    }
 
-        if !crate::organisation::resources::heads(call.ground(), Acting::of(&call).await?, unit).await? {
-          return Err(Refused::new(
-            StatusCode::FORBIDDEN,
-            format!("The signed-in person may not file the supervisor {name} under the unit {unit}: they do not head it"),
-          )
-          .with_code("forbidden"));
-        }
-
-        (None, Some(unit))
-      }
-      None => {
-        let acting = Acting::of(&call).await?;
-        let owner = acting.files_under(named, &format!("the supervisor {name}"))?.or(acting.person());
-
-        (Some(owner.ok_or_else(|| owner_required(&name))?), None)
-      }
-    };
+    // A supervisor is filed under an account the caller reaches, else under the caller's own; the deployment's own
+    // call, which is no person's, names it (docs/api.md, 「supervisors」).
+    let acting = Acting::of(&call).await?;
+    let owner = acting
+      .files_under(named, &format!("the supervisor {name}"))?
+      .or(acting.person())
+      .ok_or_else(|| owner_required(&name))
+      .map(Some)?;
 
     retired(&body)?;
 
@@ -566,15 +552,14 @@ impl Route for SupervisorCreate {
 
     run(
       call.store(),
-      r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "owner_unit", "icon", "brain_folder", "session_scope",
+      r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "icon", "brain_folder", "session_scope",
            "turn_shape", "repository", "provider", "model", "effort", "thinking", "answer_tokens", "warming",
            "fold_ratio", "created_at", "updated_at", "advisor")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18)"#,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17)"#,
       vec![
         name.clone().into(),
         label.clone().into(),
         owner.into(),
-        owner_unit.into(),
         SUPERVISORS.added_icon.clone().into(),
         format!("agents/{name}").into(),
         conversation.scope.word().into(),
@@ -693,7 +678,7 @@ impl Route for SupervisorChange {
     let road = road_of(call.ground(), &body, held.road.as_ref()).await?.or(held.road.clone());
 
     if let Some(road) = &road {
-      super::role_agents::account_judged(call.ground(), road, held.owner_account, held.owner_unit).await?;
+      super::role_agents::account_judged(call.ground(), road, held.owner_account, None).await?;
     }
     // A road the body moves — another provider, model, effort, thinking or answer ceiling — is what makes the
     // supervisor's sessions go, as the settings route's moved thinking does (docs/supervisors.md, 「Where a
@@ -871,7 +856,7 @@ async fn supervisor_road(ground: &Ground, held: &Supervisor, body: &Value) -> Re
     return Err(bad("provider", "A supervisor's road names its provider and its model."));
   };
 
-  super::role_agents::account_judged(ground, &road, held.owner_account, held.owner_unit).await?;
+  super::role_agents::account_judged(ground, &road, held.owner_account, None).await?;
 
   Ok(road)
 }

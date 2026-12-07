@@ -539,7 +539,14 @@ async fn a_unit_s_record_names_the_unit_and_its_company_and_its_space() {
   ]);
   let ground = seeded_with(db, home.path(), &more).await;
 
-  rows::supervisor(db, "unit12", &[("owner_unit", 12i64.into())]).await;
+  // A seat of the unit's, since a supervisor is always an account's.
+  store::run(
+    db,
+    r#"INSERT INTO "role_agents" ("name", "role", "owner_unit") VALUES ('unit12', 'coder', 12)"#,
+    vec![],
+  )
+  .await
+  .unwrap();
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
 
   let issue = |agent: &'static str| {

@@ -41,14 +41,13 @@ const PULLED_PLACE_FILES: [&str; 2] = [node_link::serve::PLACE_RECORD, "start-fa
 /// gateway the link carries (docs/work-nodes.md, 「The model gateway on a node」). An auth token is never among them,
 /// and an API key only as a person's own `api-key` account hands it to a run of that person, whose node alone it
 /// goes to (docs/supply.md, 「What a person brings」).
-const NODE_ENV_KEEP: [&str; 28] = [
+const NODE_ENV_KEEP: [&str; 27] = [
   "BMO_AGENT_PLACE",
   "BMO_CONSOLE_ADDRESS",
   "BMO_DEPLOY_DIR",
   "BMO_SOURCE_DIR",
   "BMO_MCP_TOKEN",
   crate::supervisors::ACCOUNT_VARIABLE,
-  crate::supervisors::UNIT_VARIABLE,
   crate::supervisors::DEPLOYMENT_RUN_VARIABLE,
   "BMO_OWNER_ID",
   "BMO_RUN_NAME",

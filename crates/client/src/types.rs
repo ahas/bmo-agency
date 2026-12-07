@@ -4385,9 +4385,6 @@ pub struct Supervisor {
   pub name: String,
   pub label: Option<String>,
   pub owner_account: Option<i64>,
-  /// the organisation unit it is filed under; null where it is no unit's
-  #[serde(default)]
-  pub owner_unit: Option<i64>,
   /// its call names as one line, joined by a comma and a space; null for none
   pub aliases: Option<String>,
   /// the words its answers carry before them in its owner's own account; null keeps the default

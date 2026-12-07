@@ -580,43 +580,6 @@ async fn a_launch_with_no_reading_of_its_title_opens_on_the_title_as_written_wit
   );
 }
 
-// A job acts as the supervisor that ordered it: its program holds that supervisor's own variables, here the unit a
-// supervisor filed under an organisation unit acts as (docs/agent-ownership.md, 「What the supervisor's row
-// carries」).
-#[tokio::test(flavor = "multi_thread")]
-async fn a_job_s_program_holds_the_variables_of_the_supervisor_that_ordered_it() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let (_peers, vars) = crate::support::peers::stand().await;
-  let ground = seeded_with(scratch.db(), home.path(), &vars).await;
-  let shop = home.path().join("shop");
-
-  checkout_on(&shop, "work/330");
-  repository(scratch.db(), "shop", &at(&shop), &[]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "owner_unit", "created_at",
-           "updated_at")
-         VALUES ('harness', 'harness', 'room', 'pieces', 4, 0, 0)"#,
-      vec![],
-    )
-    .await;
-  job(&scratch, 33, 330).await;
-
-  let sessions = StandIn::answering(&[("Done.", "s-6")]);
-
-  launched(&ground, Some(sessions.clone()), 33, None)
-    .await
-    .unwrap()
-    .expect("the turn's end");
-
-  let sent = sessions.sent.lock().unwrap();
-  let variables = &sent[0].context.work.as_ref().expect("a job's work parts").variables;
-
-  assert_eq!(variables.get("BMO_OWNER_UNIT").map(String::as_str), Some("4"), "{variables:?}");
-  assert!(!variables.contains_key("BMO_OWNER_ACCOUNT"), "{variables:?}");
-}
-
 // A job the queue's seat launched works for the supervisor that ordered its item and not for the seat that
 // started its program: its program holds the orderer's own variables, and the gate's reading is asked for the
 // orderer's brain (docs/agent-ownership.md, 「What the supervisor's row carries」; docs/agent-control.md,
@@ -635,7 +598,7 @@ async fn a_seat_s_launch_works_for_the_supervisor_that_ordered_the_item() {
   repository(scratch.db(), "shop", &at(&shop), &[]).await;
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "owner_unit", "created_at",
+      r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "owner_account", "created_at",
            "updated_at")
          VALUES ('orderer-sup', 'orderer', 'room', 'pieces', 7, 0, 0)"#,
       vec![],
@@ -676,8 +639,7 @@ async fn a_seat_s_launch_works_for_the_supervisor_that_ordered_the_item() {
     sent[0].context.work.as_ref().expect("a job's work parts").variables.clone()
   };
 
-  assert_eq!(variables.get("BMO_OWNER_UNIT").map(String::as_str), Some("7"), "{variables:?}");
-  assert!(!variables.contains_key("BMO_OWNER_ACCOUNT"), "{variables:?}");
+  assert_eq!(variables.get("BMO_OWNER_ACCOUNT").map(String::as_str), Some("7"), "{variables:?}");
   assert_eq!(
     reading.read_for(),
     vec!["orderer-sup".to_owned()],

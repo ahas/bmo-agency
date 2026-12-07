@@ -111,7 +111,7 @@ impl<'a> Reach<'a> {
 
     let held = store::all(
       &self.ground.db,
-      r#"SELECT 1 AS "first", "name", "owner_account", "owner_unit" FROM "supervisors"
+      r#"SELECT 1 AS "first", "name", "owner_account", NULL::bigint AS "owner_unit" FROM "supervisors"
            WHERE "name" IN (SELECT jsonb_array_elements_text($1::jsonb))
          UNION ALL
          SELECT 2, "name", "owner_account", "owner_unit" FROM "role_agents"

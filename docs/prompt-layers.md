@@ -90,7 +90,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   administrator writes the platform's, and a head of a unit writes that unit's and every unit's below it.
 - **Resolved for the person the supervisor serves,** its owner account, as a person: every link's text up
   that person's chain, the outermost first — the platform's, their company's, each unit's down to their home
-  unit. A supervisor filed under a unit serves no person and is given none.
+  unit.
 - **Composed as one layer:** the header and end line the policy holds (`policy/prompt-layers.toml`), and
   between them every link's text that says any, in the chain's order. The header says they bind every turn,
   whoever asks, and that the role and the persona work within them.

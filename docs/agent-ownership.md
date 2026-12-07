@@ -39,21 +39,23 @@ Beside its one road, its cache warming per provider and its compaction threshold
 | `session_scope` | one session across its rooms (`agent`) or one in each room (`room`) | `agent` | `room` |
 | `turn_shape` | the shape of its turns: the window (`window`) or the pieces (`pieces`) | `window` | `pieces` |
 | `prompts` | the folder under `prompts/agents/` a pieces-shaped turn's persona is read from, one plain name, or none | none: the chat line reads its own documents | none, or the folder its seed names |
-| `owner_account` | the id of the login account that owns it, or none for one filed under a unit | the administrator's | the one its registration files it under |
+| `owner_account` | the id of the login account that owns it | the administrator's | the one its registration files it under |
 
 - **A supervisor of an account keeps its prompt apart from every other account's:** its system prompt, in either
   turn shape, is led by a mark made from its owner account alone, so no engine or provider reuses a cached prompt
-  prefix across accounts, and no account's words are answered faster for having been read for another. A
-  supervisor filed under a unit carries no mark.
+  prefix across accounts, and no account's words are answered faster for having been read for another.
 - **A supervisor of an account's program holds that account in `BMO_OWNER_ACCOUNT`,** the user's id as a
   decimal number, on every turn shape and road alike, and on the person's node, so what
   it writes for its person names them: a secret request is that person's (`docs/agent-documents.md`). The mark
   stays the prompt's only sign of the account, since the prompt is what a provider reads; the variable is
   the program's environment alone.
-- **Every supervisor is filed under an account or under a unit,** and nothing stands in for the one it lacks.
+- **Every supervisor is filed under an account,** and nothing stands in for one it lacks. An organisation, the
+  platform's whole among them, holds no supervisor and no agent: it declares the agents its people are given and
+  sets the policies over them (`docs/role-agents.md`, 「The agents an account is given」). A registration naming a
+  unit is refused 422 `unit-holds-no-seat`.
   The platform's own supervisors are the administrator's: they are filed under the account the store records as
   the administrator's, and hold the administrator's grant as that account's supervisors do
-  (`docs/account-isolation.md`). A row that names neither is refused its turns, 422 `no-owner`, rather than run
+  (`docs/account-isolation.md`). A row that names no account is refused its turns, 422 `no-owner`, rather than run
   as anyone's; the settling files every such row under the administrator's account each time the server starts,
   where the store records one, and marks it serving the platform (`docs/store.md`, 「Its seeds」;
   `docs/supervisors.md`, 「Serving the platform」).
@@ -63,20 +65,17 @@ Beside its one road, its cache warming per provider and its compaction threshold
 - **A supervisor serving the platform holds `BMO_DEPLOYMENT_RUN=1` beside its account,** whichever account it is
   filed under, so its requests go out on the road's own key as the deployment's own runs' do (`docs/supervisors.md`,
   「Serving the platform」).
-- **A supervisor filed under an organisation unit holds that unit in `BMO_OWNER_UNIT`,** the unit's number as a
-  decimal number, and no account: it acts as its unit, so what it files through the artifact service is the
-  unit's and what it reads there is what the unit reads (bmo-artifact's `docs/artifact.md`, 「Owners」).
 - **A job's program holds the variables of the supervisor that ordered it,** the name its launch keeps on the job's
   row from the item's `ordered-by` label, and not its `holderName`, which names whoever started the program — the
-  seat a launch the ordered take carried out ran on: the account it acts for, or its unit, on every turn of the job
+  seat a launch the ordered take carried out ran on: the account it acts for, on every turn of the job
   and on the session asked for its handoff. A job acts as whoever ordered it, so a document it files through the
-  archive verb is that account's or that unit's, and it reads only what they read. Its tool session is the seat's
+  archive verb is that account's, and it reads only what it reads. Its tool session is the seat's
   it runs at (`docs/tools.md`, 「The owner and the runner a record names」), and the hosted tools act for that
   record's owner: a seat of the ordering account's own, or, for a platform seat, a record naming no account, which
   the artifact service's hosted tools refuse.
 - **The artifact MCP server is handed the variables in its own configuration,** beside its token, since a
-  harness starts a server on the environment its configuration writes: the account or the unit the program
-  holds. A program that holds neither still names no owner, and the artifact service then answers it as a call
+  harness starts a server on the environment its configuration writes: the account the program holds. A program
+  that holds none still names no owner, and the artifact service then answers it as a call
   naming no owner, which reads public documents alone and files nothing.
 - **The deployment's own work stays on the deployment's grant.** What agency itself tells the receiver, the outbox's
   instructions, the handoffs and the kept lines, names an agent or a room the deployment delivers to and is made on

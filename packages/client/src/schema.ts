@@ -1911,7 +1911,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every supervisor the caller reaches, each with the account or unit that owns it. */
+        /** Every supervisor the caller reaches, each with the account that owns it. */
         get: operations["listSupervisors"];
         put?: never;
         /** Register a supervisor; it is given its brain. */
@@ -6641,12 +6641,6 @@ export interface components {
             label: string | null;
             /** Format: int64 */
             ownerAccount: number | null;
-            /**
-             * Format: int64
-             * @description the organisation unit it is filed under; null where it is no unit's
-             * @default null
-             */
-            ownerUnit: number | null;
             /** @description its call names as one line, joined by a comma and a space; null for none */
             aliases: string | null;
             /**
@@ -14293,8 +14287,6 @@ export interface operations {
         parameters: {
             query?: {
                 ownerAccount?: number;
-                unit?: number;
-                unitSubtree?: boolean;
             };
             header?: never;
             path?: never;
@@ -14339,6 +14331,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["NameTaken"];
+            422: components["responses"]["UnitHoldsNoSeat"];
         };
     };
     getSupervisor: {

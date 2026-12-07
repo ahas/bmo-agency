@@ -51,8 +51,7 @@ pub const ACCOUNT_KINDS: [&str; 18] = [
 ];
 
 /// The kinds an organisation unit's count and removal answer, every one always present.
-pub const UNIT_KINDS: [&str; 8] = [
-  "supervisors",
+pub const UNIT_KINDS: [&str; 7] = [
   "repositories",
   "repository-checkouts",
   "role-agents",
@@ -617,11 +616,7 @@ async fn unit_counts(ground: &Ground, unit: i64) -> Result<Tally, Refused> {
   let db = &ground.db;
   let mut tally = Tally::of(&UNIT_KINDS);
 
-  for (kind, table) in [
-    ("supervisors", "supervisors"),
-    ("role-agents", "role_agents"),
-    ("registered-models", "registered_models"),
-  ] {
+  for (kind, table) in [("role-agents", "role_agents"), ("registered-models", "registered_models")] {
     tally.add(
       kind,
       count(
@@ -660,31 +655,11 @@ async fn unit_counts(ground: &Ground, unit: i64) -> Result<Tally, Refused> {
   Ok(tally)
 }
 
-/// Everything agency keeps of an organisation unit taken: its supervisors each as its own removal takes one,
-/// its seats with their plugins, its registrations as the registry removes them, and the resources removed
+/// Everything agency keeps of an organisation unit taken: its declarations with their plugins, its registrations as the registry removes them, and the resources removed
 /// under the account's rule alike.
-async fn unit_removed(
-  ground: Arc<Ground>,
-  unit: i64,
-  supervisors: Vec<(String, Left)>,
-) -> Result<Tally, Refused> {
+async fn unit_removed(ground: Arc<Ground>, unit: i64) -> Result<Tally, Refused> {
   let db = ground.db.clone();
   let mut removed = Tally::of(&UNIT_KINDS);
-
-  for (name, left) in supervisors {
-    let written = sea_orm::TransactionTrait::begin(&db).await?;
-
-    match remove(&written, &name).await {
-      Ok(()) => {}
-      Err(super::fault::Fault::Field(field, error)) => return Err(failed(format!("{field}: {error}"))),
-      Err(super::fault::Fault::Failed(refused)) => return Err(refused),
-    }
-
-    written.commit().await?;
-    left.taken(&name, false).await;
-    folder_gone(&ground.roots.agents.join("supervisor-skills").join(&name))?;
-    removed.add("supervisors", 1);
-  }
 
   for agent in names(
     &db,
@@ -831,17 +806,6 @@ impl Route for UnitRemoval {
 
     none_held(call.ground(), "owner_unit", unit).await?;
 
-    let supervisors = names(
-      call.store(),
-      r#"SELECT "name" FROM "supervisors" WHERE "owner_unit" = $1 ORDER BY "name""#,
-      vec![unit.into()],
-    )
-    .await?;
-    let resets: Vec<_> = supervisors
-      .iter()
-      .map(|name| reset_whole(&call, name, vec![], REMOVED_BY, false))
-      .collect();
-    let left: Vec<_> = supervisors.into_iter().map(|name| (name.clone(), Left::of(&call, &name))).collect();
     let registrations = count(
       call.store(),
       r#"SELECT COUNT(*) AS "n" FROM "registered_models" WHERE "owner_unit" = $1"#,
@@ -855,14 +819,7 @@ impl Route for UnitRemoval {
     )
     .await?;
     let ground = call.shared_ground();
-    let removed = to_its_end(async move {
-      for reset in resets {
-        reset.await?;
-      }
-
-      unit_removed(ground, unit, left).await
-    })
-    .await?;
+    let removed = to_its_end(unit_removed(ground, unit)).await?;
 
     if registrations > 0 {
       super::models::roads_moved(&call);

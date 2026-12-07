@@ -610,7 +610,7 @@ impl JobSpend {
         format!(
           r#" AND ({} OR ("r"."id" IS NULL AND {}))"#,
           owners.predicate(r#""r"."owner_account""#, r#""r"."owner_unit""#),
-          owners.predicate(r#""hs"."owner_account""#, r#""hs"."owner_unit""#),
+          owners.predicate(r#""hs"."owner_account""#, "NULL::bigint"),
         ),
       ),
       None => ("", "", String::new()),
@@ -769,7 +769,7 @@ async fn owner_pairs_in_span(
     db,
     r#"SELECT "owner_account", "owner_unit" FROM "runs" WHERE "started_at" >= $1 AND "started_at" <= $2
        UNION
-       SELECT "s"."owner_account", "s"."owner_unit" FROM "jobs" "j"
+       SELECT "s"."owner_account", NULL::bigint FROM "jobs" "j"
          LEFT JOIN "runs" "r" ON "r"."id" = "j"."run_id"
          JOIN "supervisors" "s" ON "s"."name" = "j"."holder_name"
          WHERE "r"."id" IS NULL AND "j"."started_at" >= $1 AND "j"."started_at" <= $2"#,

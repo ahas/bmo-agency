@@ -39,7 +39,7 @@ pub async fn supervisor(db: &DatabaseConnection, name: &str, with: &[(&str, Valu
     }
   }
 
-  if !with.iter().any(|(named, _)| matches!(*named, "owner_account" | "owner_unit")) {
+  if !with.iter().any(|(named, _)| *named == "owner_account") {
     columns.push(("owner_account", administrator(db).await.into()));
   }
 

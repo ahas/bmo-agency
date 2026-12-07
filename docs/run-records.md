@@ -132,8 +132,8 @@ about a message is not agency's: the judgement records belong to the units that 
   turn into a room, `checkout` for a job's run, `role` for a translation, none for a run opened across the
   boundary or a role session's. What reads a supervisor's runs — its rooms, the room's own supervisor, the
   owners a usage figure is put under — leaves every `checkout` run of its name out.
-- **A run stands under its agent's owners:** the account or the organisation unit the supervisor's or the
-  seat's row is filed under, written into the run's `owner_account` and `owner_unit` as it opens, neither for
+- **A run stands under its agent's owners:** the account the supervisor's row is filed under, or the account or
+  the organisation unit a seat's row is filed under, written into the run's `owner_account` and `owner_unit` as it opens, neither for
   a run of the platform's own agents nor for a checkout's, whatever name it shares. The reads of the ledger narrow by these (`docs/api.md`, 「Who a caller
   acts for」); a run opened before the columns stood names neither and stands with the platform's.
 - **A run's cost and its source are kept beside its tokens:** what it cost in millionths of a US dollar, summed

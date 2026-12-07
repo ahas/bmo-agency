@@ -45,29 +45,24 @@ pub async fn account_led<C: ConnectionTrait>(db: &C, agent: &str, system: String
 /// carries」): its owner account.
 pub const ACCOUNT_VARIABLE: &str = "BMO_OWNER_ACCOUNT";
 
-/// The variable a supervisor filed under an organisation unit holds that unit in, the unit's number as a decimal
-/// number, in place of an account: it acts as its unit (docs/agent-ownership.md, 「What the supervisor's row
-/// carries」).
-pub const UNIT_VARIABLE: &str = "BMO_OWNER_UNIT";
-
 /// The variable that marks a run of a supervisor serving the platform as the deployment's own, so its model requests
 /// stay on the road's own key (docs/own-llm.md, 「The keys」).
 pub const DEPLOYMENT_RUN_VARIABLE: &str = "BMO_DEPLOYMENT_RUN";
 
 /// The variables that name whom a program acts as toward the services that keep an owner, the artifact service
-/// among them: the account, or the unit where it holds no account.
-pub const OWNER_VARIABLES: [&str; 2] = [ACCOUNT_VARIABLE, UNIT_VARIABLE];
+/// among them: the account.
+pub const OWNER_VARIABLES: [&str; 1] = [ACCOUNT_VARIABLE];
 
 /// Every name a program holds of the supervisor it runs for or that ordered it, the whole of what
-/// `own_variables` returns: the two that name its owner, and beside them the mark of a deployment's own run.
+/// `own_variables` returns: the one that names its owner, and beside it the mark of a deployment's own run.
 /// A road that composes a program's environment of its own hands the program these names. Whom a program acts
 /// for, and whose key its requests go out on, are the program's own and never one turn's
 /// (`docs/agent-ownership.md`, 「What the supervisor's row carries」, `docs/own-llm.md`, 「The keys」).
-pub const SUPERVISOR_VARIABLES: [&str; 3] = [ACCOUNT_VARIABLE, UNIT_VARIABLE, DEPLOYMENT_RUN_VARIABLE];
+pub const SUPERVISOR_VARIABLES: [&str; 2] = [ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE];
 
 /// The variables a program holds of the supervisor it runs for or that ordered it: its owner account, with the mark
-/// of a deployment's own run where the supervisor serves the platform, or the organisation unit it is filed under.
-/// A name the store holds no supervisor under holds none. A supervisor filed under neither is refused, 422
+/// of a deployment's own run where the supervisor serves the platform. A name the store holds no supervisor under
+/// holds none. A supervisor filed under no account is refused, 422
 /// `no-owner`: nothing acts in place of the owner it lacks (docs/agent-ownership.md, 「What the supervisor's row
 /// carries」).
 pub async fn own_variables<C: ConnectionTrait>(
@@ -78,8 +73,8 @@ pub async fn own_variables<C: ConnectionTrait>(
     return Ok(Vec::new());
   };
 
-  match (supervisor.owner_account, supervisor.owner_unit) {
-    (Some(account), _) => {
+  match supervisor.owner_account {
+    Some(account) => {
       let mut variables = vec![(ACCOUNT_VARIABLE.to_owned(), account.to_string())];
 
       if supervisor.serves_platform {
@@ -88,13 +83,11 @@ pub async fn own_variables<C: ConnectionTrait>(
 
       Ok(variables)
     }
-    (None, Some(unit)) => Ok(vec![(UNIT_VARIABLE.to_owned(), unit.to_string())]),
-    (None, None) => Err(Refusal::new(
+    None => Err(Refusal::new(
       StatusCode::UNPROCESSABLE_ENTITY,
       "no-owner",
       format!(
-        "The supervisor {agent} is filed under no account and no unit, so it runs for nobody: file it under an \
-         account or a unit"
+        "The supervisor {agent} is filed under no account, so it runs for nobody: file it under an account"
       ),
     )),
   }
@@ -106,8 +99,6 @@ pub struct Supervisor {
   pub name: String,
   pub label: Option<String>,
   pub owner_account: Option<i64>,
-  /// The organisation unit it is filed under, none where it is no unit's.
-  pub owner_unit: Option<i64>,
   /// Its call names as the row keeps them, one line joined by commas (docs/supervisors.md, 「Its call names」).
   pub aliases: Option<String>,
   /// The words its answers carry before them in its owner's own account, an emoji among them as its owner writes
@@ -183,7 +174,6 @@ impl Supervisor {
       name: row.try_get("", "name")?,
       label: row.try_get("", "label")?,
       owner_account: row.try_get("", "owner_account")?,
-      owner_unit: row.try_get("", "owner_unit")?,
       aliases: row.try_get("", "aliases")?,
       name_tag: row.try_get("", "name_tag")?,
       icon: row.try_get("", "icon")?,

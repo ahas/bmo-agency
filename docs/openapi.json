@@ -7741,7 +7741,7 @@
         "tags": [
           "supervisors"
         ],
-        "summary": "Every supervisor the caller reaches, each with the account or unit that owns it.",
+        "summary": "Every supervisor the caller reaches, each with the account that owns it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -7768,24 +7768,6 @@
             "schema": {
               "type": "integer",
               "description": "rows filed under this account; a member names their own alone"
-            }
-          },
-          {
-            "name": "unit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "description": "rows filed under this organisation unit; a member names a unit they head alone"
-            }
-          },
-          {
-            "name": "unitSubtree",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "with unit: that unit and every unit under it"
             }
           }
         ]
@@ -7815,12 +7797,16 @@
           },
           "409": {
             "$ref": "#/components/responses/NameTaken"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnitHoldsNoSeat"
           }
         },
         "x-codes": [
           "unauthorized",
           "bad-request",
-          "name-taken"
+          "name-taken",
+          "unit-holds-no-seat"
         ],
         "requestBody": {
           "required": true,
@@ -22585,15 +22571,6 @@
             ],
             "format": "int64"
           },
-          "ownerUnit": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "the organisation unit it is filed under; null where it is no unit's",
-            "default": null
-          },
           "aliases": {
             "type": [
               "string",
@@ -22767,7 +22744,6 @@
           "name",
           "label",
           "ownerAccount",
-          "ownerUnit",
           "aliases",
           "nameTag",
           "accounts",

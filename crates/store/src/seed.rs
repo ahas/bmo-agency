@@ -232,7 +232,7 @@ async fn supervisors_owned<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
   run(
     db,
     r#"UPDATE "supervisors" SET "owner_account" = $1, "serves_platform" = 1
-       WHERE "owner_account" IS NULL AND "owner_unit" IS NULL"#,
+       WHERE "owner_account" IS NULL"#,
     vec![administrator.into()],
   )
   .await?;

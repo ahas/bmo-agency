@@ -239,8 +239,9 @@ seeds. The other crates and the server reach the store only through it.
   shares」).
 - **Ownership of a row stands in the same two columns across the tables that hold an owner:** `owner_account`,
   the id of the user it belongs to, or `owner_unit`, the organisation unit it belongs to, never both and
-  neither for the platform's own. The supervisors, the repositories, the roles' agents, the Claude accounts,
-  the personal supply and the registrations are alike in this, and a run's ledger row carries its agent's
+  neither for the platform's own. The repositories, the roles' agents, the Claude accounts, the personal supply
+  and the registrations are alike in this, while a supervisor holds `owner_account` alone, since no organisation
+  holds an agent, and a run's ledger row carries its agent's
   owners in the same two columns as it opened (`docs/run-records.md`, 「The run ledger」); what a run's row
   names the unit its work runs under is its own `work_unit`, which is no owner.
 - **Agency reads an account's owner and never fills one in itself,** since who the users are is the caller's;
@@ -378,7 +379,7 @@ seeds. The other crates and the server reach the store only through it.
   needs no repository history to settle its store.
 - **The account:** a store holding no account is given the one the seed names, the login the machine
   already has; a list the owner has written to is left alone.
-- **The supervisors' owner:** every supervisor filed under no account and no unit is filed under the account
+- **The supervisors' owner:** every supervisor filed under no account is filed under the account
   the settings name as the administrator's, `users_administrator`, where they name one, and marked as serving
   the platform (`docs/supervisors.md`, 「Serving the platform」); where they name none
   the row stays as it is and its turns are refused (`docs/agent-ownership.md`, 「What the supervisor's row

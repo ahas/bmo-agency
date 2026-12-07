@@ -1250,16 +1250,13 @@ async fn a_role_s_run_placed_for_an_account_reads_that_account_s_call_key() {
 }
 
 // A job's program holds the own variables of the supervisor that ordered it on every road its turn goes out on:
-// the account it acts for, with the mark of a deployment's own run beside it, or the unit it is filed under,
-// stand in the program's environment, which is where the artifact service reads the owner of what the run files.
-// A gateway road composes that environment of its own and keeps its own names, its model, its address and its
-// key, off the turn's reach (docs/agent-ownership.md, 「What the supervisor's row carries」, docs/own-llm.md,
-// 「The keys」).
+// the account it acts for, with the mark of a deployment's own run beside it, stands in the program's
+// environment, which is where the artifact service reads the owner of what the run files. A gateway road
+// composes that environment of its own and keeps its own names, its model, its address and its key, off the
+// turn's reach (docs/agent-ownership.md, 「What the supervisor's row carries」, docs/own-llm.md, 「The keys」).
 #[tokio::test]
 async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_it() {
-  use agency_server::supervisors::{
-    ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE, SUPERVISOR_VARIABLES, UNIT_VARIABLE,
-  };
+  use agency_server::supervisors::{ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE, SUPERVISOR_VARIABLES};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -1282,15 +1279,13 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
     role: Some("worker".into()),
     ..Apart::default()
   };
-  // The two owners a supervisor is filed under, and a supervisor serving the platform, each with the variables
-  // the store gives that row.
+  // A supervisor of an account, and one serving the platform, each with the variables the store gives that row.
   let ordering = [
     ("a supervisor of the administrator's account", turned(&[(ACCOUNT_VARIABLE, "1")])),
     (
       "a supervisor serving the platform",
       turned(&[(ACCOUNT_VARIABLE, "1"), (DEPLOYMENT_RUN_VARIABLE, "1")]),
     ),
-    ("a supervisor filed under a unit", turned(&[(UNIT_VARIABLE, "4")])),
   ];
 
   for (provider, model, door) in [

@@ -5,7 +5,7 @@
 
 use crate::support::scratch::Scratch;
 use agency_server::supervisors::{
-  ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE, UNIT_VARIABLE, account_led, account_mark, own_variables,
+  ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE, account_led, account_mark, own_variables,
 };
 
 async fn supervisor(scratch: &Scratch, name: &str, account: Option<i64>) {
@@ -40,19 +40,14 @@ async fn an_accounts_supervisor_leads_its_prompt_with_its_accounts_mark_alone() 
 
 // A supervisor of an account's program holds the account's user id, which what it writes names and what it reads is
 // held to, and nothing more where the account is the administrator's, marked as the deployment's own run where the
-// supervisor serves the platform (docs/supervisors.md, 「Serving the platform」); one filed under a unit
-// holds that unit and no account; one filed under neither is refused, whatever administrator the store records, and
-// a name the store holds no supervisor under holds nothing.
+// supervisor serves the platform (docs/supervisors.md, 「Serving the platform」); one filed under no account is
+// refused, whatever administrator the store records, and a name the store holds no supervisor under holds nothing.
 #[tokio::test]
 async fn a_supervisors_program_holds_the_account_it_acts_for() {
   let scratch = Scratch::new().await;
 
   supervisor(&scratch, "agent-a", Some(7)).await;
   supervisor(&scratch, "agent-c", None).await;
-  supervisor(&scratch, "agent-u", None).await;
-  scratch
-    .run(r#"UPDATE "supervisors" SET "owner_unit" = 3 WHERE "name" = 'agent-u'"#, vec![])
-    .await;
 
   assert_eq!(
     own_variables(scratch.db(), "agent-a").await.unwrap(),
@@ -82,10 +77,6 @@ async fn a_supervisors_program_holds_the_account_it_acts_for() {
       (ACCOUNT_VARIABLE.to_owned(), "7".to_owned()),
       (DEPLOYMENT_RUN_VARIABLE.to_owned(), "1".to_owned())
     ]
-  );
-  assert_eq!(
-    own_variables(scratch.db(), "agent-u").await.unwrap(),
-    vec![(UNIT_VARIABLE.to_owned(), "3".to_owned())]
   );
   assert_eq!(own_variables(scratch.db(), "agent-c").await.unwrap_err().code, "no-owner");
   assert!(own_variables(scratch.db(), "nobody").await.unwrap().is_empty());

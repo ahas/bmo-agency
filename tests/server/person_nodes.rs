@@ -310,9 +310,9 @@ async fn a_unit_s_node_is_shared_to_nobody_and_reached_only_by_its_designated_ac
 }
 
 // "every supervisor of an account stands on its isolation node, the administrator's account's as every other's, a PC
-// holding no session, and a unit's stands here"
+// holding no session, and one serving the platform stands here"
 #[tokio::test]
-async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_a_unit_s_stands_here() {
+async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_one_serving_the_platform_here() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
@@ -323,7 +323,7 @@ async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_a_unit_
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "bmo", &[]).await;
-  rows::supervisor(db, "unit5", &[("owner_unit", 5i64.into())]).await;
+  rows::supervisor(db, "ops", &[("owner_account", 9i64.into()), ("serves_platform", 1i64.into())]).await;
   person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
 
   let node =
@@ -345,7 +345,7 @@ async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_a_unit_
     Some("account-9"),
     "a supervisor named no owner is the administrator's"
   );
-  assert_eq!(node("unit5").await, None, "a unit's names no account");
+  assert_eq!(node("ops").await, None, "one serving the platform stands here");
   assert!(
     AgentRow::standing(db)
       .await
@@ -357,10 +357,10 @@ async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_a_unit_
     supervisors_placed(db).await.unwrap(),
     [
       ("bmo".into(), Some("account-9".into())),
+      ("ops".into(), None),
       ("u7".into(), Some("account-7".into())),
       ("u8".into(), Some("account-8".into())),
       ("u9".into(), Some("account-9".into())),
-      ("unit5".into(), None)
     ]
   );
 }
@@ -787,9 +787,8 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   assert!(!access("pc-8", "worker", Some("coder"), Some("/work/seven")).await.reaches);
   assert!(!access("pc-8", "worker", Some("coder"), Some("/work/other")).await.reaches);
 
-  // A supervisor or seat filed under an organisation unit answers that unit, so its runs are handed the unit's
-  // secret space (docs/accounts.md, 「The secret store」); an account's row names no unit.
-  rows::supervisor(db, "sup-unit", &[("owner_unit", 5i64.into())]).await;
+  // A seat filed under an organisation unit answers that unit, so its runs are handed the unit's secret space
+  // (docs/accounts.md, 「The secret store」); an account's row names no unit.
   scratch
     .run(
       r#"INSERT INTO "role_agents" ("name", "role", "owner_unit") VALUES ('coder-unit', 'coder', 5)"#,
@@ -813,12 +812,6 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
       .unwrap()
     }
   };
-
-  let acting = acts_as("sup-unit").await;
-
-  assert_eq!(acting.account, None, "a unit's supervisor acts for no account");
-  assert_eq!(acting.unit, Some(5), "and is named by its unit");
-  assert!(!acting.administrator, "a unit's supervisor is never the administrator's");
 
   let acting = acts_as("coder-unit").await;
 

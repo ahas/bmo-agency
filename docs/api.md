@@ -142,8 +142,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 - **A member's change of a repository needs repository management** on the delegation chain, and a repository
   an organisation unit owns is changed by that unit's heads (`docs/repositories.md`, 「Who may add and change a
   repository」 and 「An organisation's repository」). The same rule stands the other resources an organisation
-  unit holds: a supervisor, a role agent's seat and a registered model filed under the unit, and the run
-  records of the agents seated on it, belong to that unit's heads alone — heading the unit is the whole of who
+  unit holds: a declaration and a registered model filed under the unit, and the run records of the agents
+  given of its declarations, belong to that unit's heads alone — heading the unit is the whole of who
   may, the chain's answer of who writes the unit's link of `agency.unit-resources.manage` being the head
   check, and a head of a unit heading the units below it as the chain answers them. **Such a call asks no
   console section:** a member's `POST` naming `ownerUnit` — a `POST /models` naming `unit` — and a change or
@@ -280,7 +280,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/supervisors` | Every supervisor the caller reaches, each with the account or unit that owns it. |
+| GET | `/supervisors` | Every supervisor the caller reaches, each with the account that owns it. |
 | POST | `/supervisors` | Register a supervisor; it is given its brain. |
 | GET | `/supervisors/{supervisorName}` | One supervisor the caller reaches: its row, order, warming, threshold, gates, sampling, voice, and what it stands on now. |
 | GET | `/supervisors/{supervisorName}/rooms` | The rooms a supervisor's turns went into, each with its last run there. |
@@ -302,12 +302,11 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 - **Every supervisor is a row** (`docs/supervisors.md`), and these routes add, change, reset and end any of
   them alike.
 - **A supervisor is owned by a login account,** `ownerAccount`, the id of the user it belongs to, the same id
-  an account's `owner_account` names (`docs/store.md`), **or stands under an organisation unit,** `ownerUnit`,
-  never both and never neither: a supervisor is always someone's, the platform's own the administrator's
-  account's, and a row that names neither is refused its turns, 422 `no-owner`. A member named on the call
-  registers, changes, resets and ends the supervisors of their own account and, for a supervisor filed under a
-  unit, only where they head it, and registers one under either (「Who a caller acts for」); the platform's own
-  call writes the owner it is handed and is refused one it names none of.
+  an account's `owner_account` names (`docs/store.md`), and never by an organisation unit, which holds no agent
+  and declares agents for its people instead: a supervisor is always someone's, the platform's own the
+  administrator's account's, and a row that names no account is refused its turns, 422 `no-owner`. A member named
+  on the call registers, changes, resets and ends the supervisors of their own account (「Who a caller acts
+  for」); the platform's own call writes the owner it is handed and is refused one it names none of.
 - **A supervisor answers its row:** `name`, `label`, `ownerAccount`; `aliases`, its call names as one line
   joined by a comma and a space, or null for none (`docs/supervisors.md`, 「Its call names」); `nameTag`, the
   words its answers carry in its owner's own account, or null for the default (`docs/supervisors.md`, 「Its name
@@ -358,9 +357,9 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   then lowercase letters, digits and hyphens, forty characters at most, held by no supervisor yet, 409
   `name-taken` where one holds it; `label`, given; the road, `provider` and `model` with `effort`, `thinking`,
   `answerTokens` and `advisor` where it names them, judged as a road is (below);
-  `repository`, a repository the store holds, or none; `ownerUnit` where the body files the supervisor under a
-  unit the caller heads, else `ownerAccount`, an account the caller reaches, else the account of the person the
-  call names, the administrator's among them; the deployment's own call, which names no person, names one or is
+  `repository`, a repository the store holds, or none; `ownerAccount`, an account the caller reaches, else the
+  account of the person the call names, an `ownerUnit` refused 422 `unit-holds-no-seat` since an organisation holds
+  no supervisor and declares agents instead, the administrator's among them; the deployment's own call, which names no person, names one or is
   refused 400 `owner-required`; and
   `foldRatio`, the first provider's declared default where none is given. The row is written as one added
   on the console is: the `room` scope, the `pieces` shape, warmed on its road's provider, the brain folder
@@ -2030,8 +2029,6 @@ new login the same way where it names neither, a name another of the platform's 
   - `isolation-users`: the system user of the account's isolation node, taken away with its home and its
     firewall table by the isolation node's teardown (`docs/account-isolation.md`, 「Taking it down」).
 - **An organisation unit's kinds:**
-  - `supervisors`: the supervisors filed under the unit, each removed as the account's removal above takes one,
-    its conversation reset first and its brain kept for the brain's own removal;
   - `role-agents`: the declarations filed under the unit, with their own plugins of attached skills; the agents
     given of them stay their people's;
   - `registered-models`: the registrations filed under the unit, as the registry removes one;

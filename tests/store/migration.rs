@@ -13,8 +13,8 @@ use store::migration::{
   NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNERSHIP, PLATFORM_SUPERVISORS, POST_BASELINE,
   PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST, REVIEW_WAITS, ROAD_ACCOUNTS,
   ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPPORT_PATHS, SUPPORT_PER_LAUNCH,
-  TRANSLITERATOR_OWN_ROAD, UNIT_REACH, USAGE_SOURCES,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISORS_NO_UNIT, SUPPORT_PATHS,
+  SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH, USAGE_SOURCES,
 };
 
 use crate::support::scratch::Scratch;
@@ -73,6 +73,8 @@ const PLATFORM_SUPERVISORS_SQL: &str =
   include_str!("../../crates/store/src/migration/platform_supervisors.sql");
 const USAGE_SOURCES_SQL: &str = include_str!("../../crates/store/src/migration/usage_sources.sql");
 const DECLARATION_TERMS_SQL: &str = include_str!("../../crates/store/src/migration/declaration_terms.sql");
+const SUPERVISORS_NO_UNIT_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisors_no_unit.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -323,6 +325,7 @@ fn every_run() -> Vec<String> {
       PLATFORM_SUPERVISORS.to_owned(),
       USAGE_SOURCES.to_owned(),
       DECLARATION_TERMS.to_owned(),
+      SUPERVISORS_NO_UNIT.to_owned(),
     ])
     .collect()
 }
@@ -401,6 +404,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(PLATFORM_SUPERVISORS_SQL).await.unwrap();
   laid.db().execute_unprepared(USAGE_SOURCES_SQL).await.unwrap();
   laid.db().execute_unprepared(DECLARATION_TERMS_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPERVISORS_NO_UNIT_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -777,6 +781,7 @@ async fn the_platform_supervisors_migration_marks_the_administrators_supervisors
 
   db.execute_unprepared(
     r#"ALTER TABLE "supervisors" DROP COLUMN "serves_platform";
+       ALTER TABLE "supervisors" ADD COLUMN "owner_unit" bigint;
        INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', ' 7 (the owner)');
        INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at",
            "owner_account", "owner_unit") VALUES
@@ -796,5 +801,42 @@ async fn the_platform_supervisors_migration_marks_the_administrators_supervisors
     )
     .await,
     ["admins 1", "persons 0", "units 0", "unowned 1"]
+  );
+}
+
+// "a supervisor standing under a unit is filed under the settings' administrator, and the unit column goes"
+#[tokio::test]
+async fn the_supervisors_no_unit_migration_files_a_units_supervisor_under_the_administrator() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"ALTER TABLE "supervisors" ADD COLUMN "owner_unit" bigint;
+       INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', ' 7 (the owner)');
+       INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at",
+           "owner_account", "owner_unit") VALUES
+         ('persons', 'agent', 'window', 0, 0, 8, NULL),
+         ('units', 'agent', 'window', 0, 0, NULL, 3)"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(SUPERVISORS_NO_UNIT_SQL).await.unwrap();
+
+  assert_eq!(
+    texts(
+      db,
+      r#"SELECT "name" || ' ' || "owner_account" AS "text" FROM "supervisors" ORDER BY "name""#
+    )
+    .await,
+    ["persons 8", "units 7"]
+  );
+  assert!(
+    texts(
+      db,
+      r#"SELECT "column_name"::text AS "text" FROM "information_schema"."columns"
+         WHERE "table_name" = 'supervisors' AND "column_name" = 'owner_unit'"#
+    )
+    .await
+    .is_empty()
   );
 }

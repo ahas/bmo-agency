@@ -50,6 +50,7 @@ mod m20271210_000001_support_paths;
 mod m20271211_000001_platform_supervisors;
 mod m20271212_000001_usage_sources;
 mod m20271213_000001_declaration_terms;
+mod m20271214_000001_supervisors_no_unit;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -181,6 +182,8 @@ pub const PLATFORM_SUPERVISORS: &str = m20271211_000001_platform_supervisors::NA
 pub const USAGE_SOURCES: &str = m20271212_000001_usage_sources::NAME;
 /// The migration that gives a declaration its fixed groups and its lock of its role.
 pub const DECLARATION_TERMS: &str = m20271213_000001_declaration_terms::NAME;
+/// The migration that files every supervisor under an account, a unit holding none.
+pub const SUPERVISORS_NO_UNIT: &str = m20271214_000001_supervisors_no_unit::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -436,6 +439,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271211_000001_platform_supervisors::Migration),
       Box::new(m20271212_000001_usage_sources::Migration),
       Box::new(m20271213_000001_declaration_terms::Migration),
+      Box::new(m20271214_000001_supervisors_no_unit::Migration),
     ]
   }
 

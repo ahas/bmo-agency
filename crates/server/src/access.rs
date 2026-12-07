@@ -71,7 +71,7 @@ impl Part {
       (_, None) => Row::Unnamed,
       (Self::Supervisors, Some(name)) => crate::supervisors::named(db, &name)
         .await?
-        .map_or(Row::Unnamed, |held| Row::Owned("supervisor", name, held.owner_account, held.owner_unit)),
+        .map_or(Row::Unnamed, |held| Row::Owned("supervisor", name, held.owner_account, None)),
       (Self::Repositories, Some(name)) => crate::repositories::named(db, &name)
         .await?
         .map_or(Row::Unnamed, |held| Row::Owned("repository", name, held.owner_account, held.owner_unit)),

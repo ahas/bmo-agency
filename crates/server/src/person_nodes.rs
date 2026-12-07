@@ -578,7 +578,7 @@ pub async fn acting_for<C: ConnectionTrait>(
     return Ok(ActingFor {
       administrator,
       account,
-      unit: supervisor.owner_unit.filter(|_| supervisor.owner_account.is_none()),
+      unit: None,
       platform: supervisor.serves_platform,
     });
   }

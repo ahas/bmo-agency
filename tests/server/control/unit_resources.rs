@@ -2,8 +2,8 @@
 //! acts for」, 「settings」 and 「runs」): each list answers a member the rows of their own account and those
 //! of the units they head, heading read off the chain's `agency.unit-resources.manage` link asked in the
 //! caller's name; the owner parameters narrow a list; a single row and a run stand as their agent stands; a
-//! head files rows under the unit, never a seat, and a stranger is refused; agency's own settings read and write the chain's
-//! platform link; and a provider the chain turns off below a person closes a run's supply walk before any
+//! head files rows under the unit, never a supervisor or a seat, and a stranger is refused; agency's own settings read
+//! and write the chain's platform link; and a provider the chain turns off below a person closes a run's supply walk before any
 //! source of it is walked.
 
 use std::collections::{BTreeSet, HashMap};
@@ -318,43 +318,58 @@ async fn keyless(port: u16, path: &str) -> (u16, Value) {
   call(port, reqwest::Method::GET, path, None, None).await
 }
 
-/// The rows of three sides: member 7's, unit 5's and the platform's, each a supervisor, a repository and a
-/// role agent of the worker role.
+/// The rows of three sides: member 7's, unit 5's and the platform's, each a repository and a role agent of the
+/// worker role.
 async fn rows(scratch: &Scratch, home: &std::path::Path) {
   for (side, account, unit) in
     [("seven", Some(MEMBER), None), ("unit", None, Some(5i64)), ("platform", None, None)]
   {
-    supervisor(scratch, &format!("sup-{side}"), account, unit).await;
-    scratch
-      .run(
-        r#"INSERT INTO "repositories" ("name", "path", "owner_account", "owner_unit", "created_at", "updated_at")
-           VALUES ($1, $2, $3, $4, 0, 0)"#,
-        vec![
-          format!("repo-{side}").into(),
-          home.join(format!("repo-{side}")).to_string_lossy().into_owned().into(),
-          account.into(),
-          unit.into(),
-        ],
-      )
-      .await;
-    scratch
-      .run(
-        r#"INSERT INTO "role_agents" ("name", "role", "owner_account", "owner_unit")
-           VALUES ($1, 'worker', $2, $3)"#,
-        vec![format!("seat-{side}").into(), account.into(), unit.into()],
-      )
-      .await;
+    repository(scratch, home, &format!("repo-{side}"), account, unit).await;
+    seat(scratch, &format!("seat-{side}"), account, unit).await;
   }
 }
 
-/// A supervisor filed as the test says.
-async fn supervisor(scratch: &Scratch, name: &str, account: Option<i64>, unit: Option<i64>) {
+/// A supervisor filed as the test says: under an account or under none, since a unit holds no supervisor.
+async fn supervisor(scratch: &Scratch, name: &str, account: Option<i64>) {
   scratch
     .run(
       r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "owner_account",
-           "owner_unit", "created_at", "updated_at")
-         VALUES ($1, $1, 'room', 'pieces', $2, $3, 0, 0)"#,
+           "created_at", "updated_at")
+         VALUES ($1, $1, 'room', 'pieces', $2, 0, 0)"#,
+      vec![name.into(), account.into()],
+    )
+    .await;
+}
+
+/// A role agent of the worker role filed as the test says.
+async fn seat(scratch: &Scratch, name: &str, account: Option<i64>, unit: Option<i64>) {
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "owner_account", "owner_unit")
+         VALUES ($1, 'worker', $2, $3)"#,
       vec![name.into(), account.into(), unit.into()],
+    )
+    .await;
+}
+
+/// A repository filed as the test says.
+async fn repository(
+  scratch: &Scratch,
+  home: &std::path::Path,
+  name: &str,
+  account: Option<i64>,
+  unit: Option<i64>,
+) {
+  scratch
+    .run(
+      r#"INSERT INTO "repositories" ("name", "path", "owner_account", "owner_unit", "created_at", "updated_at")
+         VALUES ($1, $2, $3, $4, 0, 0)"#,
+      vec![
+        name.into(),
+        home.join(name).to_string_lossy().into_owned().into(),
+        account.into(),
+        unit.into(),
+      ],
     )
     .await;
 }
@@ -437,10 +452,9 @@ async fn the_list_of_each_resource_answers_a_member_their_own_rows_and_their_uni
   let home = tempfile::tempdir().unwrap();
   let (port, stub, _ground) = stand(&scratch, home.path()).await;
 
-  stub.grant(&[("supervisors", true, false)]);
   rows(&scratch, home.path()).await;
 
-  let parts = [("/supervisors", "sup-"), ("/role-agents", "seat-"), ("/repositories", "repo-")];
+  let parts = [("/role-agents", "seat-"), ("/repositories", "repo-")];
 
   // A head of unit 5 sees its own account's rows and unit 5's, never the platform's.
   stub.head(&[(MEMBER, 5)]);
@@ -498,34 +512,40 @@ async fn the_owner_params_narrow_lists_and_a_member_names_only_what_they_reach()
     ("unit9", None, Some(9)),
     ("platform", None, None),
   ] {
-    supervisor(&scratch, &format!("sup-{side}"), account, unit).await;
+    repository(&scratch, home.path(), &format!("repo-{side}"), account, unit).await;
   }
+
+  supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
 
   // Member 7 heads units 5 and 7; the account service answers 7 as standing under 5.
   stub.head(&[(MEMBER, 5), (MEMBER, 7)]);
   stub.under(&[5, 7]);
 
-  let (status, body) = member_get(port, "/supervisors?unit=5").await;
-  assert_eq!((status, shown(&body, "name", "sup-")), (200, names(&["sup-unit5"])), "{body}");
+  let (status, body) = member_get(port, "/repositories?unit=5").await;
+  assert_eq!((status, shown(&body, "name", "repo-")), (200, names(&["repo-unit5"])), "{body}");
 
-  let (status, body) = member_get(port, "/supervisors?ownerAccount=7").await;
-  assert_eq!((status, shown(&body, "name", "sup-")), (200, names(&["sup-seven"])), "{body}");
+  let (status, body) = member_get(port, "/repositories?ownerAccount=7").await;
+  assert_eq!((status, shown(&body, "name", "repo-")), (200, names(&["repo-seven"])), "{body}");
 
-  let (status, body) = member_get(port, "/supervisors?unit=5&unitSubtree=true").await;
+  let (status, body) = member_get(port, "/repositories?unit=5&unitSubtree=true").await;
   assert_eq!(
-    (status, shown(&body, "name", "sup-")),
-    (200, names(&["sup-unit5", "sup-unit7"])),
+    (status, shown(&body, "name", "repo-")),
+    (200, names(&["repo-unit5", "repo-unit7"])),
     "the unit and the units below it: {body}"
   );
+
+  // A supervisor is never a unit's, so its list reads no unit parameter and answers the member's own.
+  let (status, body) = member_get(port, "/supervisors?unit=9&unitSubtree=false").await;
+  assert_eq!((status, shown(&body, "name", "sup-")), (200, names(&["sup-seven"])), "{body}");
 
   // A member names their own account and a unit they head alone; the axes never stand together, and every
   // value reads as its kind.
   for (path, asked) in [
-    ("/supervisors?unit=9", 403u16),
-    ("/supervisors?ownerAccount=8", 403),
-    ("/supervisors?ownerAccount=7&unit=5", 400),
-    ("/supervisors?unit=not-a-number", 400),
-    ("/supervisors?unit=5&unitSubtree=false", 400),
+    ("/repositories?unit=9", 403u16),
+    ("/repositories?ownerAccount=8", 403),
+    ("/repositories?ownerAccount=7&unit=5", 400),
+    ("/repositories?unit=not-a-number", 400),
+    ("/repositories?unit=5&unitSubtree=false", 400),
   ] {
     let (status, body) = member_get(port, path).await;
 
@@ -537,8 +557,8 @@ async fn the_owner_params_narrow_lists_and_a_member_names_only_what_they_reach()
   }
 
   // The deployment's own call names any owner.
-  let (status, body) = keyless(port, "/supervisors?unit=9").await;
-  assert_eq!((status, shown(&body, "name", "sup-")), (200, names(&["sup-unit9"])), "{body}");
+  let (status, body) = keyless(port, "/repositories?unit=9").await;
+  assert_eq!((status, shown(&body, "name", "repo-")), (200, names(&["repo-unit9"])), "{body}");
 }
 
 #[tokio::test]
@@ -547,27 +567,20 @@ async fn a_single_row_of_a_unit_the_reader_does_not_head_is_answered_as_none_sta
   let home = tempfile::tempdir().unwrap();
   let (port, stub, _ground) = stand(&scratch, home.path()).await;
 
-  stub.grant(&[("supervisors", true, false), ("models", true, false)]);
-  supervisor(&scratch, "sup-gated", None, Some(5)).await;
+  stub.grant(&[("models", true, false)]);
+  seat(&scratch, "seat-gated", None, Some(5)).await;
   registration(&scratch, "gated", None, Some(5)).await;
-  let run = open_run(port, "sup-gated", "work-gated").await;
+  let run = open_run(port, "seat-gated", "work-gated").await;
 
-  // Member 7 heads nothing: the unit's rows answer as none stood there.
-  for path in ["/supervisors/sup-gated", "/models/registered::gated"] {
-    let (status, body) = member_get(port, path).await;
-
-    assert_eq!(status, 404, "{path}: {body}");
-  }
+  // Member 7 heads nothing: the unit's row answers as none stood there.
+  let (status, body) = member_get(port, "/models/registered::gated").await;
+  assert_eq!(status, 404, "{body}");
 
   let (status, body) = member_get(port, &format!("/runs/{}", run["id"])).await;
   assert_eq!(status, 404, "the run the unit's agent opened: {body}");
 
   // The deployment's own call reads every row whole.
-  let paths = [
-    "/supervisors/sup-gated".to_owned(),
-    "/models/registered::gated".to_owned(),
-    format!("/runs/{}", run["id"]),
-  ];
+  let paths = ["/models/registered::gated".to_owned(), format!("/runs/{}", run["id"])];
 
   for path in &paths {
     let (status, body) = keyless(port, path).await;
@@ -577,28 +590,42 @@ async fn a_single_row_of_a_unit_the_reader_does_not_head_is_answered_as_none_sta
 }
 
 #[tokio::test]
-async fn a_head_files_a_supervisor_and_a_model_under_their_unit_no_seat_and_a_stranger_is_refused() {
+async fn a_head_files_a_model_under_their_unit_no_supervisor_and_no_seat_and_a_stranger_is_refused() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (port, stub, _ground) = stand(&scratch, home.path()).await;
 
   stub.head(&[(MEMBER, 5)]);
 
-  let (status, body) = send(
-    port,
-    reqwest::Method::POST,
-    "/supervisors",
-    Some("7"),
-    Some("member"),
-    json!({ "name": "sup-made", "label": "Made", "provider": "deepseek", "model": "deepseek-flash",
-            "ownerUnit": 5 }),
-  )
-  .await;
+  // A supervisor is a person's: a unit holds none, its head's call included, and a body naming the unit beside
+  // an account is refused alike (docs/agent-ownership.md, 「What the supervisor's row carries」).
+  for (name, body) in [
+    (
+      "sup-made",
+      json!({ "name": "sup-made", "label": "Made", "provider": "deepseek", "model": "deepseek-flash",
+              "ownerUnit": 5 }),
+    ),
+    (
+      "sup-both",
+      json!({ "name": "sup-both", "label": "Both", "ownerAccount": 7, "ownerUnit": 5 }),
+    ),
+  ] {
+    let (status, answer) =
+      send(port, reqwest::Method::POST, "/supervisors", Some("7"), Some("member"), body).await;
 
-  assert_eq!(status, 201, "a head files a supervisor: {body}");
-  assert_eq!(as_id(&body["supervisor"]["ownerUnit"]), Some(5), "{body}");
-  assert!(body["supervisor"]["ownerAccount"].is_null(), "{body}");
-  assert!(filed_under(&scratch, "supervisors", "sup-made", None, Some(5)).await);
+    assert_eq!(
+      (status, answer["code"].as_str(), answer["field"].as_str()),
+      (422, Some("unit-holds-no-seat"), Some("ownerUnit")),
+      "{name}: {answer}"
+    );
+    assert_eq!(
+      scratch
+        .count(r#"SELECT COUNT(*) FROM "supervisors" WHERE "name" = $1"#, vec![name.into()])
+        .await,
+      0,
+      "{name}"
+    );
+  }
 
   let (status, body) = send(
     port,
@@ -652,12 +679,6 @@ async fn a_head_files_a_supervisor_and_a_model_under_their_unit_no_seat_and_a_st
   for (method, path, body) in [
     (
       reqwest::Method::POST,
-      "/supervisors",
-      json!({ "name": "sup-stranger", "label": "Stranger", "provider": "deepseek",
-              "model": "deepseek-flash", "ownerUnit": 5 }),
-    ),
-    (
-      reqwest::Method::POST,
       "/models",
       json!({ "key": "registered::stranger", "model": "stranger-model", "unit": 5 }),
     ),
@@ -670,24 +691,7 @@ async fn a_head_files_a_supervisor_and_a_model_under_their_unit_no_seat_and_a_st
   }
 
   // A row carries one owner: a body naming both is refused whole. (The seat answers it 422, its route's
-  // judgement of the body; the supervisor 400 under its `ownerUnit` field; a registration answers it only
-  // where a change names both.)
-  let (status, body) = send(
-    port,
-    reqwest::Method::POST,
-    "/supervisors",
-    Some("7"),
-    Some("member"),
-    json!({ "name": "sup-both", "label": "Both", "ownerAccount": 7, "ownerUnit": 5 }),
-  )
-  .await;
-
-  assert_eq!(status, 400, "a supervisor: {body}");
-  assert!(
-    body["error"].as_str().unwrap_or_default().contains("never under both"),
-    "a supervisor: {body}"
-  );
-
+  // judgement of the body; a registration answers it only where a change names both.)
   let (status, body) = send(
     port,
     reqwest::Method::POST,
@@ -725,10 +729,10 @@ async fn a_run_stands_under_its_agent_s_owners_and_the_list_narrows_by_them() {
   let home = tempfile::tempdir().unwrap();
   let (port, stub, _ground) = stand(&scratch, home.path()).await;
 
-  supervisor(&scratch, "sup-unit", None, Some(5)).await;
-  supervisor(&scratch, "sup-plain", None, None).await;
+  seat(&scratch, "seat-unit", None, Some(5)).await;
+  supervisor(&scratch, "sup-plain", None).await;
 
-  let unit_run = open_run(port, "sup-unit", "work-unit").await;
+  let unit_run = open_run(port, "seat-unit", "work-unit").await;
   let plain_run = open_run(port, "sup-plain", "work-plain").await;
   let other_run = open_run(port, "no-such-agent", "work-other").await;
 
@@ -747,10 +751,10 @@ async fn a_run_stands_under_its_agent_s_owners_and_the_list_narrows_by_them() {
   stub.head(&[(MEMBER, 5)]);
 
   let (status, body) = member_get(port, "/runs").await;
-  assert_eq!((status, shown(&body, "agentName", "")), (200, names(&["sup-unit"])), "{body}");
+  assert_eq!((status, shown(&body, "agentName", "")), (200, names(&["seat-unit"])), "{body}");
 
   let (status, body) = member_get(port, "/runs?unit=5").await;
-  assert_eq!((status, shown(&body, "agentName", "")), (200, names(&["sup-unit"])), "{body}");
+  assert_eq!((status, shown(&body, "agentName", "")), (200, names(&["seat-unit"])), "{body}");
 
   // Heading nothing: neither the unit's run nor the platform's stands in the list.
   stub.head(&[]);
@@ -763,12 +767,12 @@ async fn a_run_stands_under_its_agent_s_owners_and_the_list_narrows_by_them() {
   let (status, body) = keyless(port, "/runs").await;
   assert_eq!(
     (status, shown(&body, "agentName", "")),
-    (200, names(&["no-such-agent", "sup-plain", "sup-unit"])),
+    (200, names(&["no-such-agent", "seat-unit", "sup-plain"])),
     "{body}"
   );
 
   let (status, body) = keyless(port, "/runs?unit=5").await;
-  assert_eq!((status, shown(&body, "agentName", "")), (200, names(&["sup-unit"])), "{body}");
+  assert_eq!((status, shown(&body, "agentName", "")), (200, names(&["seat-unit"])), "{body}");
 
   // The owner parameters stand in the runs' filters; a name outside them is refused.
   let (status, body) = keyless(port, "/runs?holder=7").await;
@@ -1073,11 +1077,11 @@ async fn a_member_reads_the_log_of_the_agents_they_reach_alone() {
   let home = tempfile::tempdir().unwrap();
   let (port, stub, _ground) = stand(&scratch, home.path()).await;
 
-  supervisor(&scratch, "sup-seven", Some(MEMBER), None).await;
-  supervisor(&scratch, "sup-unit", None, Some(5)).await;
-  supervisor(&scratch, "sup-plain", None, None).await;
+  supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
+  seat(&scratch, "seat-unit", None, Some(5)).await;
+  supervisor(&scratch, "sup-plain", None).await;
   line(&scratch, "sup-seven", "r-seven", AT, "mine").await;
-  line(&scratch, "sup-unit", "r-unit", AT, "the unit's").await;
+  line(&scratch, "seat-unit", "r-unit", AT, "the unit's").await;
   line(&scratch, "sup-plain", "r-plain", AT, "the platform's").await;
 
   // A head of unit 5: their own lines and the unit's, and no line of the platform's agent.
@@ -1097,7 +1101,7 @@ async fn a_member_reads_the_log_of_the_agents_they_reach_alone() {
   );
 
   // An agent's own log page answers the same judgement, and an unreached agent as none standing.
-  let (status, body) = member_get(port, "/log/agents/sup-unit/lines").await;
+  let (status, body) = member_get(port, "/log/agents/seat-unit/lines").await;
   assert_eq!((status, texts(&body)), (200, vec!["the unit's".to_owned()]), "{body}");
 
   let (status, body) = member_get(port, "/log/agents/sup-plain/lines").await;
@@ -1127,13 +1131,13 @@ async fn the_administrator_reads_the_platform_s_log_and_their_own_and_the_header
   scratch
     .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
     .await;
-  supervisor(&scratch, "sup-nine", Some(9), None).await;
-  supervisor(&scratch, "sup-seven", Some(MEMBER), None).await;
-  supervisor(&scratch, "sup-unit", None, Some(5)).await;
-  supervisor(&scratch, "sup-plain", None, None).await;
+  supervisor(&scratch, "sup-nine", Some(9)).await;
+  supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
+  seat(&scratch, "seat-unit", None, Some(5)).await;
+  supervisor(&scratch, "sup-plain", None).await;
   line(&scratch, "sup-nine", "r-nine", AT, "the administrator's").await;
   line(&scratch, "sup-seven", "r-seven", AT, "a member's").await;
-  line(&scratch, "sup-unit", "r-unit", AT, "the unit's").await;
+  line(&scratch, "seat-unit", "r-unit", AT, "the unit's").await;
   line(&scratch, "sup-plain", "r-plain", AT, "the platform's").await;
   stub.head(&[]);
 
@@ -1207,8 +1211,8 @@ async fn a_member_writes_a_note_only_into_a_log_they_reach() {
   let home = tempfile::tempdir().unwrap();
   let (port, _stub, _ground) = stand(&scratch, home.path()).await;
 
-  supervisor(&scratch, "sup-seven", Some(MEMBER), None).await;
-  supervisor(&scratch, "sup-plain", None, None).await;
+  supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
+  supervisor(&scratch, "sup-plain", None).await;
 
   let (status, body) = send(
     port,
@@ -1242,11 +1246,11 @@ async fn a_member_s_usage_stands_over_only_the_work_they_reach() {
   let home = tempfile::tempdir().unwrap();
   let (port, stub, _ground) = stand(&scratch, home.path()).await;
 
-  supervisor(&scratch, "sup-seven", Some(MEMBER), None).await;
-  supervisor(&scratch, "sup-unit", None, Some(5)).await;
-  supervisor(&scratch, "sup-plain", None, None).await;
+  supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
+  seat(&scratch, "seat-unit", None, Some(5)).await;
+  supervisor(&scratch, "sup-plain", None).await;
 
-  for agent in ["sup-seven", "sup-unit", "sup-plain"] {
+  for agent in ["sup-seven", "seat-unit", "sup-plain"] {
     open_run(port, agent, &format!("w-{agent}")).await;
   }
   scratch

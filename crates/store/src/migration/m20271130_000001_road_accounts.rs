@@ -104,6 +104,8 @@ async fn setting<C: ConnectionTrait>(db: &C, key: &str) -> Result<Option<String>
   })
 }
 
+// The unit is read off the row as a whole, since the supervisors' table holds none once no organisation holds an
+// agent, and a later run of this pass reads it as none.
 // Each platform row of `table` on Claude Code that names no account, written out as one road for each account:
 // its first road on the first account, the same road on every other account after it, then its later roads, each
 // of Claude Code naming no account written out the same way.
@@ -114,7 +116,8 @@ async fn write_out<C: ConnectionTrait>(db: &C, table: &str, accounts: &[String])
       db,
       &format!(
         r#"SELECT "name", "provider", "model", "effort", "thinking", "answer_tokens", "advisor", "account",
-                  "fallbacks", "owner_account", "owner_unit" FROM "{table}""#
+                  "fallbacks", "owner_account", (to_jsonb("row") ->> 'owner_unit')::bigint AS "owner_unit"
+           FROM "{table}" AS "row""#
       ),
       vec![],
     ))

@@ -113,8 +113,9 @@ impl Bench {
   }
 
   async fn supervisor(&self, name: &str, label: &str) {
-    // A unit's, so its pane stands on this machine: every account's supervisor stands on its isolation node.
-    supervisor(self.scratch.db(), name, &[("label", label.into()), ("owner_unit", 5i64.into())]).await;
+    // Serving the platform, so its pane stands on this machine: every other supervisor stands on its account's
+    // isolation node.
+    supervisor(self.scratch.db(), name, &[("label", label.into()), ("serves_platform", 1i64.into())]).await;
   }
 
   fn head(&self, agent: &str) -> Vec<String> {
@@ -255,7 +256,7 @@ async fn each_room_session_has_its_follow_pane_named_by_its_room_an_older_one_re
       ("label", "Pal".into()),
       ("session_scope", "room".into()),
       ("turn_shape", "pieces".into()),
-      ("owner_unit", 5i64.into()),
+      ("serves_platform", 1i64.into()),
     ],
   )
   .await;
