@@ -55,7 +55,8 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   of a machine — its network, its disks and files, its processes, its hardware — it reads on its node and says of its
   node, never of the machine its session is kept on; its owner's own PC, and the OneDrive synced onto it, it reaches
   through `bmo/node_exec` named by the owner's account, telling the person how to link the PC from the console where
-  no node is linked; and a question about any other machine is not its to take.
+  no node is linked; asked for a Jake node's install command, it hands on the lines `bmo/node_install_command`
+  answers for its owner's account; and a question about any other machine is not its to take.
   The window shape names it in `policy/chat-line.toml` (`[system] account`), the pieces shape in
   `policy/supervisors.toml` (`pieces_account`), and the worker line carries it on a run seated on an agent of any
   account or of a unit.
