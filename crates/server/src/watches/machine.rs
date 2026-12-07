@@ -25,7 +25,8 @@ pub struct AtWork {
   pub job: Option<JobMark>,
 }
 
-/// This machine's room as the launcher reads it.
+/// This machine's room as the launcher reads it: `jobs` counts the jobs in progress, which the job-count limit
+/// is judged on, and `browser_jobs` every job at work with a browser running.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Room {
@@ -269,7 +270,11 @@ async fn room_counting(
     }
   }
 
-  let (jobs, browser_jobs) = counted(&working, &standing);
+  let (_, browser_jobs) = counted(&working, &standing);
+  // The job-count limit counts the jobs going on now: a job that rests on a road, a review or its close is left
+  // out, though its browser still counts among the browser jobs.
+  let resting = crate::queue::holds::checkouts_resting(db).await?;
+  let jobs = working.iter().filter(|one| !resting.contains(&one.worker)).count() as u64;
 
   for (name, of, count) in [
     ("launch_jobs", &MACHINE_ROOM.launch_jobs, jobs),
@@ -295,7 +300,7 @@ async fn room_counting(
 }
 
 /// This machine's room as the launch-room resource answers it: whether a launch may start, every reason
-/// it may not, and the jobs and browser jobs running.
+/// it may not, the jobs in progress and the jobs with a browser running.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchRoom {

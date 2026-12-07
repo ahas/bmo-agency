@@ -23,9 +23,10 @@ held = "disk free {value}GB < {limit}GB"
 
 # Each job-count limit: no fixed count holds a launch, so it stands only where the owner wrote a positive
 # number in a row of the settings table keyed `machine_limit:<name>`; and the reason a launch held by it is
-# written as, beside the machine's own; {jobs} is the count and {limit} the limit.
+# written as, beside the machine's own; {jobs} is the count and {limit} the limit. The job count is of the jobs
+# going on now: one waiting for a road, under review or on its close counts for none.
 [launch_jobs]
-held = "jobs {jobs} >= {limit}"
+held = "jobs in progress {jobs} >= {limit}"
 
 [launch_browser_jobs]
 held = "browser jobs {jobs} >= {limit}"

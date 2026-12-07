@@ -33,7 +33,7 @@ const WORK: &str = "work";
 /// The turn the review asks for once its examination reached the close: the job runs its own close, and the
 /// permission the review wrote for the commit it passed is what lets it merge
 /// (docs/job-review.md, 「The close's turn」).
-const CLOSE: &str = "close";
+pub const CLOSE: &str = "close";
 
 /// What a review under way waits on before its next turn goes out: the close turn whose permission is yet to be
 /// written or handed over, or the stage that works on the live system whose item is yet to go live.

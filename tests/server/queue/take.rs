@@ -205,7 +205,7 @@ fn a_resting_seat_a_seat_of_no_place_and_a_seat_whose_engine_is_full_ask_nothing
   // The same room a launch is refused by stops the asking, so a supervisor is not asked to spend an answer the
   // machine cannot take (docs/agent-control.md, 「A launch waits for room」).
   let mut roomless = standing(vec![], vec![]);
-  roomless.machine_held = vec!["jobs 8 >= 8".to_owned()];
+  roomless.machine_held = vec!["jobs in progress 8 >= 8".to_owned()];
   assert!(
     !take::may_ask(&roomless, &here),
     "a seat asks for nothing while the machine holds launches, with its figure said on the item"
@@ -1585,7 +1585,7 @@ async fn no_seat_asks_while_the_machine_holds_launches() {
   );
 
   let mut roomless = standing(vec![item(47, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
-  roomless.machine_held = vec!["jobs 8 >= 8".to_owned()];
+  roomless.machine_held = vec!["jobs in progress 8 >= 8".to_owned()];
 
   take::pass(db, &vars, &front, &roomless, now_ms()).await.expect("the take ran");
 

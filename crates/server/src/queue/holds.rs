@@ -223,6 +223,26 @@ pub async fn checkouts_at_work(db: &DatabaseConnection) -> Result<Vec<String>, R
   names(db, AT_WORK).await
 }
 
+/// The checkouts whose open jobs all rest rather than go on now, by name (docs/agent-control.md, 「Room on the
+/// machine」): a job held waiting for a road, one standing under review, one whose turn is its close and one whose
+/// item's close merged its commit. The machine's count of jobs leaves them out; a checkout with any job going on
+/// is not among them.
+pub async fn checkouts_resting(db: &DatabaseConnection) -> Result<Vec<String>, Refusal> {
+  let road = crate::job_waits::ROAD;
+  let close = crate::job_review::CLOSE;
+
+  names(
+    db,
+    &format!(
+      r#"SELECT "worker_name" FROM "jobs" WHERE "state" IN ('starting', 'running', 'reviewing')
+         EXCEPT SELECT "worker_name" FROM "jobs"
+           WHERE "state" IN ('starting', 'running') AND "held_kind" IS DISTINCT FROM '{road}'
+             AND "review_turn" IS DISTINCT FROM '{close}' AND NOT "close_merged""#
+    ),
+  )
+  .await
+}
+
 /// Every job at work now, by the checkout it works in: the job, its item and the checkout.
 pub async fn jobs_at_work(db: &DatabaseConnection) -> Result<Vec<(i64, i64, String)>, Refusal> {
   Ok(

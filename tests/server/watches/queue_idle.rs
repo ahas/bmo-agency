@@ -372,7 +372,7 @@ fn an_item_waits_on_the_machine_s_room_with_each_figure_under_its_own_code() {
   let mut held = Standing {
     agents: vec![coder("coder-a", "opus")],
     roles: vec!["coder".to_owned()],
-    machine_held: vec!["available memory 3GB < 4GB".to_owned(), "jobs 8 >= 8".to_owned()],
+    machine_held: vec!["available memory 3GB < 4GB".to_owned(), "jobs in progress 8 >= 8".to_owned()],
     held_off: vec![],
     ..standing(vec![for_coder(1)], &["w1"])
   };
@@ -380,7 +380,7 @@ fn an_item_waits_on_the_machine_s_room_with_each_figure_under_its_own_code() {
 
   assert_eq!(short.kind, agency_server::queue::take::CODE_ROOM, "{short:?}");
   assert!(
-    short.text.contains("available memory 3GB < 4GB") && short.text.contains("jobs 8 >= 8"),
+    short.text.contains("available memory 3GB < 4GB") && short.text.contains("jobs in progress 8 >= 8"),
     "{}",
     short.text
   );

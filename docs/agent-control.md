@@ -3816,6 +3816,10 @@ them run a browser, and whose a place is.
   whose repository's row names no work node. A job the queue launched runs as an execution that names no agent,
   so its own row is what counts it. A job of a repository placed on a work node is that node's and is not counted
   here.
+- **The jobs in progress, by agency:** of the jobs at work, those going on now. A checkout whose open jobs all rest
+  is left out: a job held waiting for a road (its hold of kind `road`, as a provider answering 502 leaves it),
+  one standing under review, one whose turn is its close, and one whose item's close merged its commit. A wait of
+  any other kind still counts the job. The job-count limit is judged on this count alone.
 - **The jobs with a browser:** those whose place holds a browser in the node service's standing.
 - **Whose a place is:** a place a job's run stands in is that run's, and its job and item are the ones
   the run's turn named (`docs/api.md`, 「sessions」, a turn's context); any other place is that agent's
@@ -3840,7 +3844,7 @@ them run a browser, and whose a place is.
   | `launch_memory_available_gb` | 4 | `MemAvailable` is under it |
   | `launch_load_per_thread` | 2 | the one-minute load divided by the thread count is at or above it |
   | `launch_disk_free_gb` | 20 | the free space of the data root's disk is under it, in gigabytes |
-  | `launch_jobs` | none | the jobs at work number at least the owner's count |
+  | `launch_jobs` | none | the jobs in progress number at least the owner's count |
   | `launch_browser_jobs` | none | the jobs with a browser running number at least the owner's count |
 
 - **A launch waits only on memory the machine lacks now:** nothing is reckoned ahead for what the jobs at work
@@ -3848,7 +3852,7 @@ them run a browser, and whose a place is.
   figure read. A `machine_limit:launch_job_memory_gb` row an older deployment may hold is read by nothing.
 - **The reasons are written with each figure whole:** `memory pressure <value>% >= <limit>%`,
   `available memory <value>GB < <limit>GB`, `load <value> >= <threads> threads x <limit>`,
-  `disk free <value>GB < <limit>GB`, `jobs <jobs> >= <limit>` and
+  `disk free <value>GB < <limit>GB`, `jobs in progress <jobs> >= <limit>` and
   `browser jobs <jobs> >= <limit>`.
 - **What is told as pressure** is the node service's to judge, by its `alert_memory_full_pct` (10)
   standing for `alert_minutes` (2) and its `alert_disk_free_gb` (20).

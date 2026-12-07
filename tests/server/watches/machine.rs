@@ -288,7 +288,7 @@ async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts()
       "memory pressure 5% >= 5%".to_owned(),
       "available memory 3.5GB < 4GB".to_owned(),
       "load 50 >= 24 threads x 2".to_owned(),
-      "jobs 2 >= 2".to_owned(),
+      "jobs in progress 2 >= 2".to_owned(),
     ],
     "a settings row replaces a limit, and a machine that is only short of room within it holds nothing"
   );
@@ -305,10 +305,78 @@ async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts()
 
   assert_eq!(
     unread.held,
-    vec!["jobs 2 >= 2".to_owned()],
+    vec!["jobs in progress 2 >= 2".to_owned()],
     "a standing that cannot be read holds nothing of the machine's part"
   );
   assert_eq!((unread.browser_jobs, unread.browsers), (0, 0));
+}
+
+/// the job-count limit counts only the jobs going on now: one waiting for a road, one under review, one on its
+/// close turn and one whose close merged hold no room, and the reason names the count of those going on
+#[tokio::test]
+async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_review_or_their_close() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let roomy = Machine {
+    standing: standing(reading(Some(1.0), 12.0, 10.0, 100.0)),
+    down: false,
+  };
+
+  workers(&scratch).await;
+  repository(db, "w4", "/checkouts/w4", &[]).await;
+  repository(db, "w5", "/checkouts/w5", &[]).await;
+  job_at(&scratch, 51, 1901, "w1", "running").await;
+  job_at(&scratch, 52, 1902, "w2", "running").await;
+  job_at(&scratch, 53, 1903, "w3", "running").await;
+  job_at(&scratch, 54, 1904, "w4", "starting").await;
+  job_at(&scratch, 55, 1905, "w5", "running").await;
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('machine_limit:launch_jobs', '3')"#,
+      vec![],
+    )
+    .await;
+
+  let all_going = room(db, &roomy).await.unwrap();
+
+  assert_eq!(
+    (all_going.jobs, all_going.held.clone()),
+    (5, vec!["jobs in progress 5 >= 3".to_owned()])
+  );
+
+  for sql in [
+    r#"UPDATE "jobs" SET "held_kind" = 'road', "held_for" = 'no road answers' WHERE "id" = 51"#,
+    r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 52"#,
+    r#"UPDATE "jobs" SET "review_turn" = 'close' WHERE "id" = 53"#,
+  ] {
+    scratch.run(sql, vec![]).await;
+  }
+
+  let resting = room(db, &roomy).await.unwrap();
+
+  assert_eq!(
+    (resting.jobs, resting.held.clone(), resting.browser_jobs),
+    (2, vec![], 1),
+    "a road's wait, a review and a close turn hold no room, though a resting job's browser still counts"
+  );
+
+  scratch.run(r#"UPDATE "jobs" SET "close_merged" = true WHERE "id" = 54"#, vec![]).await;
+  scratch
+    .run(
+      r#"UPDATE "settings" SET "value" = '1' WHERE "key" = 'machine_limit:launch_jobs'"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(
+    room(db, &roomy).await.unwrap().held,
+    vec!["jobs in progress 1 >= 1".to_owned()],
+    "a job whose close merged holds no room, and the reason names the jobs going on"
+  );
+
+  scratch.run(r#"UPDATE "jobs" SET "held_kind" = 'card' WHERE "id" = 55"#, vec![]).await;
+
+  assert_eq!(room(db, &roomy).await.unwrap().jobs, 1, "a wait of another kind still counts the job");
 }
 
 #[tokio::test]

@@ -306,7 +306,10 @@ async fn a_machine_with_no_room_holds_no_checkout_and_says_why() {
   let (status, refused) = assign(server.port, 71).await;
 
   assert_eq!((status, refused["code"].as_str()), (422, Some("machine-room-held")), "{refused}");
-  assert!(refused["error"].as_str().unwrap_or_default().contains("jobs 1 >= 1"), "{refused}");
+  assert!(
+    refused["error"].as_str().unwrap_or_default().contains("jobs in progress 1 >= 1"),
+    "{refused}"
+  );
 }
 
 // What an ended job left in its worktree is parked on its branch: an open edit and an untracked file committed onto
