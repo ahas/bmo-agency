@@ -23,11 +23,17 @@ session, or of none, is sent, it has the instance save the session it holds into
 session has a file on that instance has it restored first, in place of the role's file, since the session's
 state stands past the role's prefix (docs/own-llm.md, 「Session files」). The files of an instance are a fixed
 few, the one least recently used written over, so they take a bounded space on the node.
+
+The session each instance holds and the session files it keeps outlast this process: the launcher names a
+file they are written to as they change, and a new child reads it back, since a child is started again on
+every change of the table while the engines and their files stay. An instance read back that says it has read
+nothing since has started again and holds no session; its files stand on its node all the same.
 """
 
 import asyncio
 import collections
 import json
+import os
 import re
 import sys
 import time
@@ -65,9 +71,76 @@ refused_until: dict = {}
 # One check and restore at a time for each instance, so two requests do not restore it twice.
 locks: dict = {}
 
+# The variable the launcher names the file in that each instance's session and session files are kept in
+# across the gateway's children; unset, nothing is kept past this process.
+STATE_VARIABLE = "LLM_GATEWAY_ROLES_STATE"
+# The instances read back from that file whose session is not yet checked against the instance itself.
+unchecked: set = set()
+
 
 def log(text: str) -> None:
     print(f"llm-gateway roles: {text}", file=sys.stderr, flush=True)
+
+
+def state_file():
+    return os.environ.get(STATE_VARIABLE) or None
+
+
+def read_state() -> None:
+    """Each instance's session and session files as the child before this one kept them."""
+    path = state_file()
+    if path is None:
+        return
+    try:
+        with open(path, encoding="utf-8") as kept:
+            state = json.load(kept)
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as fault:
+        log(f"{path} does not read ({fault}); every instance starts on no session")
+        return
+    instances = state.get("instances") if isinstance(state, dict) else None
+    for root, one in (instances if isinstance(instances, dict) else {}).items():
+        if not isinstance(root, str) or not isinstance(one, dict):
+            continue
+        session = one.get("session")
+        on_session[root] = session if isinstance(session, str) and SESSION_NAME.match(session) else None
+        files = collections.OrderedDict()
+        for entry in one.get("files") if isinstance(one.get("files"), list) else []:
+            if (
+                isinstance(entry, list)
+                and len(entry) == 2
+                and isinstance(entry[0], str)
+                and SESSION_NAME.match(entry[0])
+                and type(entry[1]) is int
+                and entry[1] in range(SESSION_FILES)
+                and entry[1] not in files.values()
+            ):
+                files[entry[0]] = entry[1]
+        session_files[root] = files
+        unchecked.add(root)
+
+
+def write_state() -> None:
+    """Each instance's session and session files written whole to the launcher's file, where it names one."""
+    path = state_file()
+    if path is None:
+        return
+    instances = {
+        root: {"session": on_session.get(root), "files": [[session, number] for session, number in session_files.get(root, {}).items()]}
+        for root in sorted(set(on_session) | set(session_files))
+    }
+    partial = f"{path}.partial"
+    try:
+        with open(partial, "w", encoding="utf-8") as kept:
+            json.dump({"instances": instances}, kept)
+        os.replace(partial, path)
+    except OSError as fault:
+        log(f"{path} was not written ({fault}); a new child starts with these instances on no session")
+
+
+def kept_of(root: str):
+    return on_session.get(root), list(session_files.get(root, {}).items())
 
 
 def headers_of(kwargs: dict) -> dict:
@@ -203,6 +276,12 @@ async def return_to_session(root: str, key, session: str) -> bool:
 async def start_from_session(root: str, key, session) -> bool:
     """The instance put on the request's session; whether the session's own file was restored for it."""
     held = on_session.get(root)
+    if root in unchecked:
+        unchecked.discard(root)
+        # an instance that has read nothing since the child before this one has started again: it holds none
+        if held is not None and await asyncio.to_thread(last_read, root, key) == 0:
+            held = None
+            on_session[root] = None
     if held == session:
         return False
     if held is not None:
@@ -222,7 +301,11 @@ async def start_from_role(kwargs: dict) -> None:
     key = kwargs.get("api_key")
     lock = locks.setdefault(root, asyncio.Lock())
     async with lock:
-        if await start_from_session(root, key, session_of(kwargs)):
+        kept = kept_of(root)
+        restored = await start_from_session(root, key, session_of(kwargs))
+        if kept_of(root) != kept:
+            await asyncio.to_thread(write_state)
+        if restored:
             on_role[root] = role
             return
         if role is None:
@@ -251,4 +334,5 @@ class RoleStarter(CustomLogger):
         return None
 
 
+read_state()
 handler = RoleStarter()

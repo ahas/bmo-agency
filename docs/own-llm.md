@@ -370,7 +370,9 @@ never the model's name.
   reports them; whether they keep role files is the registration's.
 - **Every run on it asks a demand first:** a supervisor's turn, a role's run — a translation's request among
   them — alike ask the master for one card of the card service, with the
-  session's key as the work it continues and agency's holder as the demand's shown reference. A request at
+  session's key as the work it continues and agency's holder as the demand's shown reference. A run that
+  opens a new session chooses the session's id before it asks and asks under it, so the session's first
+  turn is granted under the key its later turns ask with. A request at
   the gateway's door on a registration with no instance standing asks one too (「The gateway」 below). A
   caller that holds a granted demand of its own hands its id in with its slot or session request, and no
   other is asked for that run. A session started on a slot whose lease holds a demand stands on that demand
@@ -378,8 +380,10 @@ never the model's name.
   beside it (below).
 - **The run goes where the demand is granted,** sized to the window the instance on the granted card opened
   (「The context window」 above). A new session is placed on the card granted; a resumed
-  session asks with its key, which brings it back to the card holding its state wherever that card is
-  open, and is computed from its first token where another card answers. The run names the card's entry,
+  session asks with its key, which brings it back to the card that last served it, its engine brought up
+  there again where it stands down, and leaves that card only while another holder uses it or its engine
+  failed to start there (the arbiter's `docs/placement.md`, 「Demands」); on another card it is computed
+  from its first token. The run names the card's entry,
   `<name>@<node>`, once the gateway serves it, an engine the grant started being taken into the gateway's
   table on the launcher's next beat. A program standing with nothing put in, a supervisor's between its
   turns, names the registration alone.
@@ -980,9 +984,12 @@ never the model's name.
 - **The files are a fixed few:** three for each instance, named `session-<n>.bin`. A further session takes
   the file least recently used, so the files' space on the node does not grow with the sessions served.
 - **A save or a restore that fails is a plain request:** the session is left without a file, with a line in
-  the log saying why, and its next request there is read as it stands. What the hook keeps is the running
-  gateway's: a new child knows no instance's session and no file, and writes the files over as sessions
-  come.
+  the log saying why, and its next request there is read as it stands.
+- **What the hook keeps outlasts a child:** each instance's session and session files are written, as they
+  change, to `roles-state.json` in the gateway's folder, which the launcher names to each child, and a new
+  child reads them back, since a child starts again on every change of the table while the engines and their
+  files stay. An instance read back whose own figures say it has read nothing since has started again: it
+  holds no session, and a session that has a file there is restored from it.
 - **Requests that reach an instance at once** are sent in the order the instance takes them, not the order
   the hook saw them, so a session whose request waits behind another's may be read again once.
 

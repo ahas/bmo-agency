@@ -2615,6 +2615,9 @@ impl HerdrSessions {
       .as_ref()
       .map(|harness| (harness.id.as_str(), harness.placement.as_deref()));
     let run = log.run().to_owned();
+    // A turn that resumes no session opens one under an id chosen here, so its card is asked under the work
+    // key the session's later turns ask under and they go back to the node that holds its prefix.
+    let opens = uuid::Uuid::new_v4().to_string();
     // A registration whose engine the arbiter stands is asked a card first, held for the turn and given
     // back at its end (docs/own-llm.md, 「An engine the arbiter stands」).
     let card = crate::cards::hold_for_model(
@@ -2622,7 +2625,7 @@ impl HerdrSessions {
       provider.name(),
       model,
       &speaker.name,
-      resume.map(|(id, _)| id),
+      Some(resume.map_or(opens.as_str(), |(id, _)| id)),
       log,
       Some(shown),
     )
@@ -2643,6 +2646,7 @@ impl HerdrSessions {
           prompt,
           privileged: context.privileged,
           resume,
+          opens: Some(&opens),
           card: card.as_ref(),
           run: &run,
           answers: &context.answers,
@@ -3992,6 +3996,7 @@ impl HerdrSessions {
       resume: Some(held.clone()),
       // The fold goes into the session it kept, never onto the words of a named resume whose record went.
       resume_else: None,
+      opens: None,
       ..run.clone()
     };
     // The fold reached the session only where it answered on that same session.

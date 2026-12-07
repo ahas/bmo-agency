@@ -70,6 +70,10 @@ pub struct SupervisorTurn<'a> {
   pub privileged: bool,
   /// The harness session the turn goes on in, and the place it stands on; none opens a new one.
   pub resume: Option<(&'a str, Option<&'a str>)>,
+  /// The session a turn that resumes none opens, where its caller chose it before the turn, so the card it holds
+  /// was asked under the same work key as the session's later turns (docs/own-llm.md, 「An engine the arbiter
+  /// stands」); none opens one of a new id.
+  pub opens: Option<&'a str>,
   /// The card the turn holds, on a registration naming a card service: the turn is placed on its node whatever
   /// its session last stood on, and sized to the window its instance opened (docs/own-llm.md, 「An engine the
   /// arbiter stands」, 「The context window」).
@@ -435,7 +439,7 @@ pub async fn compose(
   let (ceiling, sampling) = generation_run(turn.generation);
   let session = match turn.resume {
     Some((id, _)) => Session::Resume(id.to_owned()),
-    None => Session::Open(uuid::Uuid::new_v4().to_string()),
+    None => Session::Open(turn.opens.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned)),
   };
   let denied = limits.denied(&denied());
   let kept = limits.kept();

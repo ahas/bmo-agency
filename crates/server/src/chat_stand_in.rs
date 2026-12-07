@@ -606,6 +606,19 @@ async fn registered_road(
     return Ok(Err(format!("{}: {}", REGISTERED.presence.not_registered, step.model)));
   };
 
+  // A run that resumes no session opens one under an id chosen here, so its card is asked under the work key
+  // the session's later runs ask under and they go back to the node that holds its prefix.
+  let opening;
+  let run = match run.resume.as_ref().or(run.opens.as_ref()) {
+    Some(_) => run,
+    None => {
+      opening = ChatRun {
+        opens: Some(uuid::Uuid::new_v4().to_string()),
+        ..run.clone()
+      };
+      &opening
+    }
+  };
   // A registration whose engine the arbiter stands is asked a card first, which the turn holds until its
   // end; its turn goes out on the card granted (docs/own-llm.md, 「An engine the arbiter stands」).
   let card = match registry::registration(&ground.db, &step.model).await.map_err(|why| failed(why.error))? {
@@ -614,7 +627,7 @@ async fn registered_road(
         ground,
         &held,
         &run.agent,
-        run.resume.as_deref(),
+        run.resume.as_deref().or(run.opens.as_deref()),
         run.cards.clone(),
         log,
         shown,

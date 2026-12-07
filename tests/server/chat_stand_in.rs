@@ -95,6 +95,7 @@ fn chat_run(home: &std::path::Path) -> ChatRun {
     ping: false,
     resume: Some("claude-session".into()),
     resume_else: None,
+    opens: None,
     cwd: home.to_string_lossy().into_owned(),
     env: BTreeMap::from([
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
@@ -233,6 +234,54 @@ async fn an_openrouter_member_step_stands_claude_code_on_the_gateway() {
     "a road whose provider does not bill by the attribution block drops it, so the prefix holds still"
   );
   assert_eq!(env.get("CLAUDE_CODE_ENTRYPOINT"), None, "and names no entry point of its own");
+}
+
+// A run that resumes no session opens it under the id chosen before its card was asked, the work key its later
+// runs ask under (docs/own-llm.md, 「An engine the arbiter stands」).
+#[tokio::test]
+async fn a_gateway_step_opens_its_session_under_the_id_its_run_chose() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+  let ground = ground_on(scratch.db().clone(), home.path(), &[]);
+  let key = ground.roots.data.join("env/llm-gateway.key");
+
+  std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+  std::fs::write(&key, "sk-gateway\n").unwrap();
+  std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+  let held = GatewayModel {
+    name: "vendor/model".into(),
+    label: "Vendor Model".into(),
+    home: ground.roots.data.join("claude-roads/openrouter/vendor-model"),
+    context_tokens: 131_072,
+    answer_tokens: 16_384,
+    thinking: true,
+    registration: None,
+    road: Some("openrouter"),
+  };
+  let run = ChatRun {
+    opens: Some("session-chosen".into()),
+    ..chat_run(home.path())
+  };
+  let composed = compose_stand_in(
+    &ground,
+    &ground.machine(),
+    &run,
+    &step("openrouter", "vendor/model"),
+    &Door::Gateway {
+      held: Box::new(held),
+      placement: None,
+    },
+    &[],
+    1,
+  )
+  .await
+  .unwrap();
+  let args = &composed.command.args;
+  let named = args.iter().position(|arg| arg == "--session-id").map(|at| args[at + 1].as_str());
+
+  assert_eq!(composed.session, "session-chosen");
+  assert_eq!(named, Some("session-chosen"), "{args:?}");
 }
 
 // A member of the Anthropic API's road keeps Claude Code's attribution block, by which the API bills the request

@@ -153,6 +153,10 @@ pub struct ChatRun {
   /// can read: a new session opens on them, carrying what that one held (docs/sessions.md, 「A role's session
   /// may continue a session its caller names」).
   pub resume_else: Option<String>,
+  /// The id of the session a run that resumes none opens, where it was chosen before the run went out, so the
+  /// card the run holds was asked under the work key the session's later runs ask under (docs/own-llm.md,
+  /// 「An engine the arbiter stands」); none opens one of a new id.
+  pub opens: Option<String>,
   pub cwd: String,
   pub env: BTreeMap<String, String>,
   /// The demands of its own the run's caller handed in, on a registration whose engine the arbiter
@@ -835,6 +839,7 @@ pub async fn chat_run(
     ping: launch.ping,
     resume: launch.resume.clone(),
     resume_else: None,
+    opens: None,
     // The folder a run works in: the caller's, else the deploy tree's link. The link's path is the same
     // across releases though its target moves, so the resident program's own record of its session — kept
     // under the folder it was stood in — is taken up again when the program is stood after a restart,
@@ -1053,6 +1058,7 @@ pub fn gate_run(
     ping: false,
     resume: None,
     resume_else: None,
+    opens: None,
     cwd: cwd.to_owned(),
     env,
     cards: Default::default(),
@@ -1410,7 +1416,7 @@ pub async fn compose_stand_in(
   );
   env.insert("BMO_TURN_BEGAN".to_owned(), began.to_string());
 
-  let opened = uuid::Uuid::new_v4().to_string();
+  let opened = run.opens.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
   let effort = Some(step.effort.clone()).filter(|effort| !effort.is_empty());
   // The run as the road describes it, which a loop reads its turn by.
   let described = |delivery: &str, keep: bool, resume: Option<&str>, env: &BTreeMap<String, String>| {

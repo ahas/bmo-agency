@@ -156,6 +156,7 @@ impl RoleLine {
       ping: false,
       resume: turned.resume,
       resume_else: turned.resume_else,
+      opens: None,
       cwd: self.cwd,
       env: turned.env,
       cards: turned.cards,

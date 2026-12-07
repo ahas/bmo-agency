@@ -1,6 +1,8 @@
 import "@agency/test-support/setup";
 
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // The hook runs inside the gateway's LiteLLM, which the machine's own Python does not carry. The base
@@ -8,7 +10,7 @@ import { join } from "node:path";
 // restore of `role-chat.bin` and of a file it was asked to save, refuses every other file with a 404, keeps
 // each save and restore it is asked, and tells the tokens it last read as the case before it set them.
 // Every case goes through the hook in turn, in one interpreter, and the restores each one made are told
-// beside it.
+// beside it; a case marked `restart` first loads the hook afresh, as a new gateway child does.
 const driver = `
 import asyncio, http.server, importlib.util, json, sys, threading, types
 
@@ -18,9 +20,13 @@ for name in ("litellm", "litellm.integrations"):
     sys.modules[name] = types.ModuleType(name)
 sys.modules["litellm.integrations.custom_logger"] = custom_logger
 
-spec = importlib.util.spec_from_file_location("roles", sys.argv[1])
-roles = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(roles)
+def load():
+    spec = importlib.util.spec_from_file_location("roles", sys.argv[1])
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+roles = load()
 
 asked = []
 saved = set()
@@ -58,8 +64,11 @@ root = f"http://127.0.0.1:{server.server_address[1]}"
 refused = set()
 
 async def run(cases):
+    global roles
     told = []
     for case in cases:
+        if case.get("restart"):
+            roles = load()
         kwargs = {"api_base": root + case.get("path", "/v1"), "api_key": "node-key", "model_info": case.get("info")}
         headers = {}
         if case.get("role") is not None:
@@ -81,8 +90,10 @@ print(json.dumps(asyncio.run(run(json.load(sys.stdin)))))
 `;
 
 // `read` is the tokens the instance says it last read when the case's request arrives, kept for the cases
-// after it; `refuses` names the files the instance refuses to save for this case alone.
+// after it; `refuses` names the files the instance refuses to save for this case alone; `restart` loads the
+// hook afresh before the case.
 type Case = {
+  restart?: boolean;
   role?: string;
   header?: string;
   session?: string;
@@ -93,8 +104,12 @@ type Case = {
 };
 type Told = { answer: unknown; asked: { path: string; file: string; key: string }[] };
 
-async function hook(cases: Case[]): Promise<Told[]> {
+// The cases run through the hook, which keeps its instances' sessions in the state file where one is named.
+async function hook(cases: Case[], state?: string): Promise<Told[]> {
+  const env: Record<string, string | undefined> = { ...process.env, LLM_GATEWAY_ROLES_STATE: state };
+  if (state === undefined) delete env.LLM_GATEWAY_ROLES_STATE;
   const child = Bun.spawn(["python3", "-c", driver, join(import.meta.dir, "../../../crates/llm-gateway/hooks/roles.py")], {
+    env,
     stdin: new Blob([JSON.stringify(cases)]),
     stdout: "pipe",
     stderr: "pipe",
@@ -232,5 +247,73 @@ describe("the gateway's session files", () => {
     ]);
 
     expect(told.map(did)).toEqual([[], [], [], []]);
+  });
+});
+
+describe("the gateway's session files across its children", () => {
+  async function inScratch<T>(body: (state: string) => Promise<T>): Promise<T> {
+    const folder = await mkdtemp(join(tmpdir(), "roles-state-"));
+    try {
+      return await body(join(folder, "roles-state.json"));
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  test("a new child restores a session's file the child before saved", async () => {
+    const told = await inScratch((state) =>
+      hook(
+        [
+          { session: "long", info: keeps },
+          { session: "other", info: keeps, read: 160_000 },
+          { restart: true, session: "long", info: keeps, read: 500 },
+        ],
+        state,
+      ),
+    );
+
+    expect(told.map(did)).toEqual([[], ["save session-0.bin"], ["restore session-0.bin"]]);
+  });
+
+  test("a new child saves the session the instance still holds before another takes it", async () => {
+    const told = await inScratch((state) =>
+      hook(
+        [
+          { session: "long", info: keeps },
+          { restart: true, session: "other", info: keeps, read: 50_000 },
+          { session: "long", info: keeps, read: 500 },
+        ],
+        state,
+      ),
+    );
+
+    expect(told.map(did)).toEqual([[], ["save session-0.bin"], ["restore session-0.bin"]]);
+  });
+
+  test("a new child restores the session's file on an instance that has read nothing since, having started again", async () => {
+    const told = await inScratch((state) =>
+      hook(
+        [
+          { session: "long", info: keeps },
+          { session: "other", info: keeps, read: 160_000 },
+          { session: "long", info: keeps, read: 500 },
+          { restart: true, session: "long", info: keeps, read: 0 },
+          { session: "long", info: keeps, read: 0 },
+        ],
+        state,
+      ),
+    );
+
+    expect(told.map(did)).toEqual([[], ["save session-0.bin"], ["restore session-0.bin"], ["restore session-0.bin"], []]);
+  });
+
+  test("keeps nothing past the child where the launcher names no file", async () => {
+    const told = await hook([
+      { session: "long", info: keeps },
+      { session: "other", info: keeps, read: 160_000 },
+      { restart: true, session: "long", info: keeps, read: 500 },
+    ]);
+
+    expect(told.map(did)).toEqual([[], ["save session-0.bin"], []]);
   });
 });

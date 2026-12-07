@@ -40,6 +40,12 @@ pub struct Place {
 /// The variable the child is handed the front's own address in.
 pub const FRONT_VARIABLE: &str = "LLM_GATEWAY_FRONT";
 
+/// The variable the child is handed the file its role hook keeps each instance's session and session files in,
+/// so a child started again on a changed table goes on from them (docs/own-llm.md, 「Session files」).
+pub const ROLES_STATE_VARIABLE: &str = "LLM_GATEWAY_ROLES_STATE";
+/// That file, in the launcher's folder.
+const ROLES_STATE: &str = "roles-state.json";
+
 impl Place {
   pub fn table_path(&self, digest: &str) -> PathBuf {
     self.folder.join(format!("config-{digest}.yaml"))
@@ -199,6 +205,10 @@ pub async fn start(place: &Place, table: &Table, digest: &str) -> Result<Box<dyn
   env.insert("PATH".to_owned(), std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_owned()));
   env.insert("HOME".to_owned(), std::env::var("HOME").unwrap_or_default());
   env.insert(FRONT_VARIABLE.to_owned(), place.front.clone());
+  env.insert(
+    ROLES_STATE_VARIABLE.to_owned(),
+    place.folder.join(ROLES_STATE).to_string_lossy().into_owned(),
+  );
   env.insert(GATEWAY_KEY_VARIABLE.to_owned(), place.gateway_key.clone());
   for (variable, key_file) in &table.key_files {
     let key = read_key(&place.env_dir, key_file);

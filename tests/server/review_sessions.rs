@@ -555,6 +555,7 @@ fn apart_run(
     ping: false,
     resume: resume.map(str::to_owned),
     resume_else: resume_else.map(str::to_owned),
+    opens: None,
     cwd: home.to_string_lossy().into_owned(),
     env: Default::default(),
     cards: Default::default(),
