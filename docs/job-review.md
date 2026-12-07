@@ -155,7 +155,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   itself, on the turn's word alone («The worker's word that the work is done»), and reads nothing off the words:
   - words whose turn's word stands pass the work, a report as well as an answer, and so does the owner's ruling;
   - where that word named checks owed once the change is live, the orderer takes the words instead, with the checks
-    under them, to pass the work and file each check as its own item;
+    under them, to pass the work and file each check a job can make as its own item; a check only the owner can make
+    holds nothing and is left on the closed item in his language as its `owner-check` label, which his console lists;
   - a report whose turn did not say it, or whose word a moved checkout left behind, is answered with the policy's
     question to the worker, whether anything is left and every check done;
   - an answer whose turn did not say it goes to the orderer, told why above it, who settles what it can and puts

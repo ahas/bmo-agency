@@ -519,6 +519,8 @@ statements below about either are kept for a rollback to the road a deployment l
   so putting it in again repeats nothing: it waits, one wait of `unready_again_ms` (`policy/resident-turn.toml`)
   a try, and goes out once more on the same session, unless its caller stops it meanwhile. Where every try
   comes to the same, the run ends `vanished` as before.
+- **A run its caller stopped is not put in again.** A stop marks the run cancelled before it closes its pane, and a
+  run marked so is refused at its launch, before any program stands.
 - **What it covers:** the program its session last ran in may still be ending as the next turn's program
   comes up, as one let go when a turn a restart picked up comes to its end; and any program that ends at
   once, which the run's log names with the screen it left. A pane that goes away while the turn runs is
