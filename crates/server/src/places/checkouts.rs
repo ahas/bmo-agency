@@ -401,7 +401,8 @@ pub(crate) fn git_at(cwd: &str, args: &[&str]) -> Result<String, String> {
 /// pinned commit (docs/worker-slots.md, 「Names and places」). A submodule that does not stand on its
 /// pin has its pinned commit fetched first, from the checkout the place is a worktree of and
 /// otherwise from the submodule's remote, and is moved again, so a pin standing on a branch outside
-/// the submodule's default, or one its remote never received, comes up as it does in the base. A folder an older commit tracked where a submodule now
+/// the submodule's default, or one its remote never received, comes up as it does in the base. One whose
+/// remote does not answer the clone is cloned from the base's copy instead. A folder an older commit tracked where a submodule now
 /// stands keeps only what git ignored in it, installs and builds, which would refuse the clone, so it
 /// is emptied first. `discard` throws away what is open inside a submodule, for a tree no one works in;
 /// without it git refuses to move a submodule over open work, and that refusal is the answer.
@@ -459,7 +460,16 @@ pub fn bring_submodules(cwd: &Path, discard: bool) -> Result<(), String> {
     // submodules stood on, so its objects are taken from there first, and otherwise from the remote.
     let base_copy = base.as_ref().map(|main| Path::new(main).join(path).to_string_lossy().into_owned());
 
-    if !base_copy.is_some_and(|from| fetch(&at, &from, &pin)) {
+    // A submodule whose remote did not answer the clone has no repository of its own yet, and a fetch
+    // run in its folder would reach the superproject: it is cloned from the base's copy instead, and
+    // its remote is named the declared address again after it.
+    if !at.join(".git").exists()
+      && let Some(from) = &base_copy
+    {
+      clone_from_copy(cwd, path, from, discard);
+    }
+
+    if at.join(".git").exists() && !base_copy.is_some_and(|from| fetch(&at, &from, &pin)) {
       fetch(&at, "origin", &pin);
     }
 
@@ -492,6 +502,50 @@ fn stands_on(at: &Path, commit: &str) -> bool {
 // remote's name. Whether the source answers.
 fn fetch(at: &Path, source: &str, commit: &str) -> bool {
   git_here(at, &["fetch", "--quiet", source, commit]).0
+}
+
+// A submodule cloned from another checkout's copy of it, its remote named the address `.gitmodules`
+// declares again after it. The copy is a local path, whose transport git allows a submodule only when
+// told so; the address is handed to this one run, so the shared configuration keeps the declared one.
+fn clone_from_copy(cwd: &Path, path: &str, copy: &str, discard: bool) {
+  let Some(name) = submodule_name(cwd, path) else {
+    return;
+  };
+
+  let address = format!("submodule.{name}.url={copy}");
+  let mut args = vec!["-c", "protocol.file.allow=always", "-c", &address];
+  args.extend(["submodule", "update", "--quiet", "--init"]);
+
+  if discard {
+    args.push("--force");
+  }
+
+  args.extend(["--", path]);
+
+  if !git_here(cwd, &args).0 {
+    return;
+  }
+
+  let (declared, url) =
+    git_here(cwd, &["config", "--file", ".gitmodules", &format!("submodule.{name}.url")]);
+
+  if declared {
+    git_here(&cwd.join(path), &["remote", "set-url", "origin", &url]);
+  }
+}
+
+// The name `.gitmodules` gives the submodule at a path.
+fn submodule_name(cwd: &Path, path: &str) -> Option<String> {
+  let (_, listed) =
+    git_here(cwd, &["config", "--file", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$"]);
+
+  listed.lines().find_map(|line| {
+    let (key, at) = line.split_once(' ')?;
+
+    (at == path)
+      .then(|| key.strip_prefix("submodule.")?.strip_suffix(".path").map(str::to_owned))
+      .flatten()
+  })
 }
 
 // One submodule brought onto the commit its parent records: initialized and cloned where missing, its

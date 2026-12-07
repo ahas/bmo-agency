@@ -136,7 +136,8 @@
     stand on its pin has that commit fetched first, from the checkout the place is a worktree of and
     otherwise from the submodule's own remote, before the move is tried again, so a pin standing on a
     branch outside the submodule's default, or one its remote never received, comes up as it does in
-    the base. A folder an older commit
+    the base. A submodule whose remote does not answer the clone is cloned from the base's copy of it
+    instead and names its declared address as its remote again. A folder an older commit
     tracked where a submodule now stands keeps only what git ignored in it, installs and builds,
     which would refuse the clone, so it is emptied first. What is open inside a submodule is left
     as it stands, and a submodule git will not move over it fails the setup. A repository's own

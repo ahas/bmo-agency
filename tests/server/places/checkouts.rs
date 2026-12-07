@@ -1,7 +1,7 @@
 //! A checkout's submodules brought onto the commits its index pins (docs/worker-slots.md, 「Names and
 //! places」): a pin standing on a branch outside the submodule's default branch, and a pin no remote
 //! holds while the base checkout's own copy of the submodule does, are fetched and landed where the
-//! place is a worktree grown off that base.
+//! place is a worktree grown off that base, from the base's copy alone where no remote answers.
 
 use agency_server::places::checkouts::{Installers, bring_submodules, bring_up};
 
@@ -95,6 +95,57 @@ fn a_grown_place_lands_each_pin_whatever_branch_it_stands_on() {
       "{name} stands at the commit its pin records",
     );
   }
+}
+
+#[test]
+fn a_grown_place_lands_each_pin_from_the_base_copy_when_no_remote_answers() {
+  let Some(_run) =
+    alone(module_path!(), "a_grown_place_lands_each_pin_from_the_base_copy_when_no_remote_answers")
+  else {
+    return;
+  };
+
+  unsafe { std::env::set_var("GIT_ALLOW_PROTOCOL", "file") };
+
+  let home = tempfile::tempdir().unwrap();
+  let (repo, pins) = base_with_pins(home.path());
+  let place = home.path().join("repo-w2");
+
+  // The submodules' remotes are gone, as an address the machine cannot reach is: only the base's own
+  // copies hold the pins.
+  for remote in ["plain.git", "side.git"] {
+    std::fs::remove_dir_all(home.path().join(remote)).unwrap();
+  }
+
+  git(&["-C", &repo, "worktree", "add", "-q", "--detach", &at(&place), "main"]);
+
+  bring_submodules(&place, true).unwrap();
+
+  for (name, pin, remote) in [
+    ("plain", pins.plain, "plain.git"),
+    ("side", pins.side, "side.git"),
+    ("unpushed", pins.unpushed, "plain.git"),
+  ] {
+    let copy = place.join(name);
+
+    assert_eq!(git(&["-C", &at(&copy), "rev-parse", "HEAD"]), pin, "{name} stands at its pin");
+    assert_eq!(
+      git(&["-C", &at(&copy), "rev-parse", "--show-toplevel"]),
+      at(&copy),
+      "{name} is a repository of its own",
+    );
+    assert_eq!(
+      git(&["-C", &at(&copy), "remote", "get-url", "origin"]),
+      at(&home.path().join(remote)),
+      "{name} names its declared address as its remote again",
+    );
+  }
+
+  assert_eq!(
+    git(&["-C", &repo, "config", "submodule.plain.url"]),
+    at(&home.path().join("plain.git")),
+    "the shared configuration keeps the declared address",
+  );
 }
 
 #[test]
