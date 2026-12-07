@@ -4,3 +4,7 @@
 
 ALTER TABLE "role_agents" ADD COLUMN "fixed" text;
 ALTER TABLE "role_agents" ADD COLUMN "locked" bigint NOT NULL DEFAULT 0;
+
+-- A seat its declaration no longer gave was switched off by the declarations' reach, not by its person, so it is
+-- switched on again once that declaration stands for them again.
+ALTER TABLE "role_agents" ADD COLUMN "withdrawn" bigint NOT NULL DEFAULT 0;

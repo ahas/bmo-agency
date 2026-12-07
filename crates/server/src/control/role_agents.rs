@@ -279,6 +279,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
 
   if let Some(enabled) = body.get("enabled") {
     agent.enabled = enabled.as_bool().ok_or_else(|| unprocessable("enabled: true or false."))?;
+    agent.withdrawn = false;
   }
 
   if let Some(sessions) = body.get("sessions") {
@@ -616,6 +617,7 @@ impl Route for RoleAgentCreate {
       editable: true,
       fixed: Vec::new(),
       locked: false,
+      withdrawn: false,
       declared_from: None,
       sessions: policy::roles::Sessions::default(),
       fold_ratio: None,

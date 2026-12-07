@@ -40,6 +40,7 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     editable: true,
     fixed: Vec::new(),
     locked: false,
+    withdrawn: false,
     declared_from: None,
     sessions: policy::roles::Sessions::Keep,
     fold_ratio: None,

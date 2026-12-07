@@ -29,6 +29,7 @@ fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAge
     editable: true,
     fixed: Vec::new(),
     locked: false,
+    withdrawn: false,
     declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,

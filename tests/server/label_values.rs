@@ -34,6 +34,7 @@ fn agent(name: &str, role: &str, road: Option<(&str, &str)>, enabled: bool) -> R
     editable: true,
     fixed: Vec::new(),
     locked: false,
+    withdrawn: false,
     declared_from: None,
     sessions: Default::default(),
     fold_ratio: None,

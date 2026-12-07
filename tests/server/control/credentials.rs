@@ -115,6 +115,15 @@ async fn each_holder_reads_the_credentials_it_may_name_and_a_person_whether_thei
   assert_eq!(references(&unit), [(units, "unit".to_owned(), "open".to_owned())]);
   assert!(!references(&unit).iter().any(|(reference, ..)| *reference == others));
 
+  // The platform reads a person's rows as that person reads them; another person may not, and a read names a unit or
+  // an account, never both.
+  let (status, theirs) = read(port, "/credentials?account=7", None).await;
+
+  assert_eq!(status, 200, "{theirs}");
+  assert_eq!((&theirs["holder"], references(&theirs)), (&json!("person"), references(&persons)));
+  assert_eq!(read(port, "/credentials?account=7", Some("8")).await.0, 403);
+  assert_eq!(read(port, "/credentials?account=7&unit=4", None).await.0, 422);
+
   served.abort();
   consumer.down().await;
 }

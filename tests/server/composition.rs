@@ -116,6 +116,7 @@ fn template(role: &str) -> RoleAgent {
     editable: true,
     fixed: Vec::new(),
     locked: false,
+    withdrawn: false,
     declared_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
@@ -312,6 +313,23 @@ async fn a_declaration_reaches_every_person_at_once_and_a_seat_it_no_longer_give
     (first.declared_from.as_deref(), first.prompt.as_deref(), first.enabled),
     (Some("checking-n4"), Some("The unit's own words."), true)
   );
+  assert!(
+    agent("checking-u7-2").await.enabled,
+    "the seat the lock switched off is switched on once its declaration gives it again"
+  );
+
+  // A seat its person switched off stays off, though its declaration gives it.
+  role_agents::write(
+    scratch.db(),
+    &RoleAgent {
+      enabled: false,
+      ..agent("checking-u7-2").await
+    },
+  )
+  .await
+  .unwrap();
+  reach(&ground).await.unwrap();
+  assert!(!agent("checking-u7-2").await.enabled, "the person's own switch is left as it is");
 
   // The unit's first declaration removed in turn: whatever reach lays the seat on, it never switches it off.
   role_agents::remove(scratch.db(), "checking-n4").await.unwrap();

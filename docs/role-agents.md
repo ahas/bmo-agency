@@ -456,7 +456,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A declaration reaches its people at once.** As one is made or changed, every person holding agents is given the
   seats that now stand for them: a missing seat is made, a seat given of a declaration that no longer stands for its
   role is laid on the one that does, keeping its place, rest and home, and a seat no declaration gives any more is
-  switched off. A declaration removed reaches them the same way: its seats are laid on what now stands for the role,
+  switched off, marked `withdrawn`, and switched on again once its declaration gives it again; a seat its person
+  switched off stays off. A declaration removed reaches them the same way: its seats are laid on what now stands for the role,
   and those nothing gives stay their people's, on. A person's own agents, given of none, are left as they are.
 - **`POST /composed-agents/{ownerAccount}`**, the deployment's own call, makes them as the account is made ready (the
   web's `docs/web.md`, 「The join page」): for each role the person holds no agent of and that does not stand off, one

@@ -65,6 +65,7 @@ fn template(role: &str) -> RoleAgent {
     editable: true,
     fixed: Vec::new(),
     locked: false,
+    withdrawn: false,
     declared_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,

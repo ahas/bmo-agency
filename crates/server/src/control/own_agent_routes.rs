@@ -396,6 +396,7 @@ impl Route for OwnAgentChange {
       }
 
       agent.enabled = enabled;
+      agent.withdrawn = false;
     }
 
     role_agents::write(call.store(), &agent).await?;

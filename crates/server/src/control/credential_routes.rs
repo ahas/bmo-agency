@@ -124,19 +124,21 @@ fn key_view(key: &Key) -> Value {
   })
 }
 
-fn unit_param(call: &Call) -> Result<Option<i64>, Refused> {
+fn id_param(call: &Call, field: &'static str, sentence: &'static str) -> Result<Option<i64>, Refused> {
   call
-    .query("unit")
-    .map(|unit| {
-      unit.trim().parse::<i64>().ok().filter(|unit| *unit > 0).ok_or_else(|| {
-        Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "unit: an organisation unit's id.")
-          .with_field("unit")
-      })
+    .query(field)
+    .map(|id| {
+      id.trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or_else(|| Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_field(field))
     })
     .transpose()
 }
 
-/// `GET /credentials`: the credentials the caller's rows may name, or a unit's declarations' with `unit`.
+/// `GET /credentials`: the credentials the caller's rows may name, a person's rows' with `account` for the platform's
+/// or the administrator's call, or a unit's declarations' with `unit`.
 pub struct CredentialList;
 
 impl Route for CredentialList {
@@ -144,15 +146,29 @@ impl Route for CredentialList {
   const PATH: &'static str = "/credentials";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let unit = unit_param(&call)?;
+    let unit = id_param(&call, "unit", "unit: an organisation unit's id.")?;
+    let account = id_param(&call, "account", "account: a person's account id.")?;
     let (ground, acting) = (call.shared_ground(), Acting::of(&call).await?);
 
     if let Some(unit) = unit {
       super::organisation_supply::head_of(&ground, acting, unit).await?;
     }
 
-    let person = match (unit, acting) {
-      (None, Acting::Person(person)) => Some(person),
+    let person = match (unit, account, acting) {
+      (Some(_), Some(_), _) => {
+        return Err(
+          Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "Name a unit or an account, not both.")
+            .with_field("account"),
+        );
+      }
+      (None, Some(account), Acting::Person(person)) if account != person => {
+        return Err(Refused::new(
+          StatusCode::FORBIDDEN,
+          "A person reads the credentials of their own rows alone.",
+        ));
+      }
+      (None, Some(account), _) => Some(account),
+      (None, None, Acting::Person(person)) => Some(person),
       _ => None,
     };
     let holder = credentials::holder(&ground, person, unit).await?;

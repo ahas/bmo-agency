@@ -246,7 +246,20 @@ pub async fn reach(ground: &Ground) -> Result<Vec<String>, Refused> {
 
       match held {
         Some(agent) if agent.owner_account != Some(person) || agent.declared_from.is_none() => continue,
-        Some(agent) if agent.declared_from.as_deref() == Some(seat.declaration.name.as_str()) => continue,
+        // A seat this reach switched off and its declaration gives again is switched on as it stands, the
+        // person's changes kept.
+        Some(agent) if agent.declared_from.as_deref() == Some(seat.declaration.name.as_str()) => {
+          if agent.withdrawn {
+            let mut on = agent.clone();
+
+            on.enabled = true;
+            on.withdrawn = false;
+            role_agents::write(&ground.db, &on).await?;
+            written.push(on.name);
+          }
+
+          continue;
+        }
         _ => {}
       }
 
@@ -280,6 +293,7 @@ pub async fn reach(ground: &Ground) -> Result<Vec<String>, Refused> {
         let mut off = agent.clone();
 
         off.enabled = false;
+        off.withdrawn = true;
         role_agents::write(&ground.db, &off).await?;
         written.push(off.name);
       }

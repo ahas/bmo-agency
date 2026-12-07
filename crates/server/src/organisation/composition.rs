@@ -41,6 +41,7 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     editable: true,
     fixed: Vec::new(),
     locked: false,
+    withdrawn: false,
     declared_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,

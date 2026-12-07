@@ -62,6 +62,9 @@ pub struct RoleAgent {
   /// For a declaration, whether it locks its role: no link below it declares the role, and the declarations of its
   /// link stand for every person under it (docs/role-agents.md, 「The agents an account is given」).
   pub locked: bool,
+  /// For a seat, whether the declarations' reach switched it off because its declaration no longer gave it, so it is
+  /// switched on again once that declaration does (docs/role-agents.md, 「The agents an account is given」).
+  pub withdrawn: bool,
   /// The declaration an agent was given of, where it was given of one.
   pub declared_from: Option<String>,
   /// Whether its runs keep their sessions (docs/agent-roles.md, 「A role's sessions」).
@@ -172,6 +175,7 @@ impl RoleAgent {
       editable: row.try_get::<i64>("", "editable")? != 0,
       fixed: list(row, "fixed")?.unwrap_or_default(),
       locked: row.try_get::<i64>("", "locked")? != 0,
+      withdrawn: row.try_get::<i64>("", "withdrawn")? != 0,
       declared_from: text("declared_from")?,
       sessions: Sessions::of(&row.try_get::<String>("", "sessions")?).unwrap_or_default(),
       fold_ratio: row.try_get("", "fold_ratio")?,
@@ -823,9 +827,10 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
-          "place", "rest", "declared", "editable", "declared_from", "fixed", "locked")
+          "place", "rest", "declared", "editable", "declared_from", "fixed", "locked",
+          "withdrawn")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -839,7 +844,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "label" = excluded."label", "account" = excluded."account", "place" = excluded."place",
          "rest" = excluded."rest",
          "declared" = excluded."declared", "editable" = excluded."editable",
-         "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked""#,
+         "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked",
+         "withdrawn" = excluded."withdrawn""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -871,6 +877,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.declared_from.clone().into(),
       (!agent.fixed.is_empty()).then(|| serde_json::to_string(&agent.fixed).unwrap_or_default()).into(),
       i64::from(agent.locked).into(),
+      i64::from(agent.withdrawn).into(),
     ],
   )
   .await?;

@@ -5658,6 +5658,15 @@
               "type": "integer",
               "description": "the unit whose declarations' credentials are read; its head's or the platform's call"
             }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "the person whose rows' credentials are read; the platform's or the administrator's call"
+            }
           }
         ]
       }
