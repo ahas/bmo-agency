@@ -25,7 +25,7 @@ person's run goes out inside its road is `docs/supply.md`.
 
 - **A road names one provider and what the row runs on there:**
   - the credential it goes out on, or none: on a provider that holds logins one account of the provider's
-    registered accounts by its id (`docs/cache-fallback.md`, 「The accounts are registered, never walked」); on a
+    registered accounts by its id (`docs/cache-fallback.md`, 「The accounts are registered; a road's logins carry a turn」); on a
     gateway road one key of that road, a row of personal supply, by `key:<row>` (`docs/supply.md`, 「A road naming
     a credential」); none on the registry's provider;
   - the model, one the provider holds (「Models a provider holds」 below);
@@ -54,9 +54,11 @@ person's run goes out inside its road is `docs/supply.md`.
   goes out, or a turn its provider refused for the credential or a limit (「A road that fails」) — is passed
   over for the next; a road that cannot take it for anything else is waited for, never left
   (`docs/role-agents.md`, 「An agent's roads」).
-- **The list is the whole of what moves a run.** Nothing walks from one account to another by itself: a run on
-  an account that stops answering goes on on the next road of its list that can, and where none can, it fails
-  or waits as its row's line says.
+- **The list is the whole of what moves a run.** A run walks only the logins its roads offer: a run on a login
+  that stops answering is carried by the next login its road offers — on a road naming no account, the next of
+  its person's own logins in their supply's order (`docs/cache-fallback.md`, 「The accounts are registered; a
+  road's logins carry a turn」) — then by the next road of its list that can, and where none can, it fails or
+  waits as its row's line says.
 - **Roads that follow each other on one provider and model are one run's to walk.** A run goes out on a road and,
   where its account fails under it for a clear reason, goes out again at once on the next road of its list where
   that road names the same provider, model, effort, thinking and advisor on another account, as a list of logins
@@ -155,9 +157,9 @@ person's run goes out inside its road is `docs/supply.md`.
   `invalid_request` and `max_output_tokens`. The run ends failed with that error. A 400 whose words say the key
   itself cannot be used as it is — the Anthropic API's key that is not scoped to a workspace — is no request's
   shape but the credential's, and reads as a refused credential.
-- **No account is walked:** a run that fails on its road's account rests that account as the failure says
-  (`docs/cache-fallback.md`, 「The account judgement」) and goes on on the next road of its list, never on another
-  account the road does not name.
+- **No account outside the road is walked:** a run that fails on its road's account rests that account as the
+  failure says (`docs/cache-fallback.md`, 「The account judgement」) and is carried by the next login the road
+  offers, then by the next road of its list, never by an account the road does not offer.
 - **A road a turn left for its provider's failure is blocked for a while,** with the failure's kind and words:
   a job's turn leaves the road it moved off as it goes on to the next, and a role session's turn leaves the one
   it went out on. A minute for an outage — a server error, a refused connection, or a failure no kind is read off —,

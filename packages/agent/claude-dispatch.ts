@@ -56,8 +56,8 @@ async function needsLogin(archive: Archive, account: string): Promise<boolean> {
 /**
  * The logins the road offers a run, in order: the open ones in the owner's order, and where none is open the order as
  * it stands, so the run fails honestly on the first login instead of not happening at all. No account is chosen and
- * none is held in use: a run walks the accounts its road names (docs/cache-fallback.md, 「The accounts are
- * registered, never walked」).
+ * none is held in use: a run walks the accounts its road offers (docs/cache-fallback.md, 「The accounts are
+ * registered; a road's logins carry a turn」).
  */
 export async function openClaudeAccounts(archive: Archive): Promise<ClaudeAccount[]> {
   const ordered = await enabledClaudeAccounts(archive);

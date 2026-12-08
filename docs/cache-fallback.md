@@ -8,9 +8,11 @@ carries both.
   accumulated context as material it must refuse. The demotion happens at the provider's side, at run
   time, with no advance signal; agency catches it after the fact by comparing the model a run reported
   against the model it launched.
-- When an account answers nothing at all, the run goes on on the next road of its row's list, each road
-  naming its own account; no account is walked to by itself (`docs/provider-order.md`, 「A row's roads, in
-  their order」).
+- When a login answers nothing at all, the same turn is carried by the next login its road offers: the
+  accounts its row's consecutive roads on one provider and model name, or, on a road naming none, the logins
+  of the person the run is for in the order their supply gives them. Once none of those can answer, the run
+  goes on on the next road of its row's list (「The accounts are registered; a road's logins carry a turn」;
+  `docs/provider-order.md`, 「A row's roads, in their order」).
 
 No sanitiser reads the words that cross a session boundary agency owns
 (「No sanitiser stands on a session's boundary」 below), so a passage the safeguard catches is answered
@@ -152,13 +154,22 @@ When a demotion first catches — when a healthy session first drops — two thi
   misread costs only one new session — the answer is not wrong — where a job quietly answering on a
   lower model and ending costs more.
 
-## The accounts are registered, never walked
+## The accounts are registered; a road's logins carry a turn
 
 - **Above demotion, one more layer.** Demotion is an account still answering, at a lower sibling. This layer is
-  an account answering nothing at all: the run then goes on on the next road of its row's list
-  (`docs/provider-order.md`, 「A row's roads, in their order」). Once no road of the list can answer, the run
-  fails or waits as its line says; no row's run walks from one account to another by itself. A person's run on
-  a road that names no account takes that person's own accounts as their supply orders them (`docs/supply.md`).
+  a login answering nothing at all, which the run's Claude walk carries past
+  (`crates/server/src/job_run/claude/walk.rs`):
+  - **The walk is the road's logins, in order.** A road naming an account offers that account, followed by the
+    accounts the next roads of its row's list name on the same provider and model; a person's run on a road that
+    names no account is offered that person's own logins, in the order their supply gives them
+    (`docs/supply.md`, 「The sources a run walks」). A login that cannot answer now is never offered.
+  - **A turn that fails on its login is carried by the next login of that walk,** the same turn on that login's
+    own session; one that fails on the work moves nothing. The login passed over is rested or marked as its
+    failure says (「The account judgement」), and the turn hears of every login passed over.
+  - **Once no login of the walk can answer,** the run goes on on the next road of its row's list
+    (`docs/provider-order.md`, 「A row's roads, in their order」), and once no road of the list can answer, it fails
+    or waits as its line says. The walk never reaches a login its road does not offer: not another person's, and
+    not the machine's own.
 
 ### Each supervisor and each agent holds its roads
 
@@ -176,9 +187,9 @@ When a demotion first catches — when a healthy session first drops — two thi
 ### The Claude Code provider's accounts
 
 - **Agency holds several Claude credentials, and each is an account:** a name the owner gives it, an on/off,
-  and where its credential is reached. The accounts are registered, and nothing more: they hold no order among
-  themselves, no account is chosen over the others and none is kept in use, and a run goes out on an account
-  only through a road naming it.
+  and where its credential is reached. The accounts are registered, and hold no order among themselves: no
+  account is chosen over the others and none is kept in use, and a run goes out on an account only through a
+  road naming it or, on a road naming none, through the supply order of the person it is for.
 - **What an account is known by is not what it is called.** Every account carries an identifier of its
   own that never moves, and that is what its sessions, its usage windows, its rest and every road naming it
   name; the name is the owner's to rewrite at will, and rewriting it changes nothing the account already holds.
