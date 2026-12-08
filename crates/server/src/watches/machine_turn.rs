@@ -526,7 +526,14 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
       );
     }
 
-    let merged = reading.merged.contains(&job.item) && job.state != "ended";
+    // Once a job under review has its commit merged the seat stays free: the deploy taking the close's record
+    // entry back does not give it back, so the job holds no seat of its agent until it ends or goes on to new
+    // work (a turn of its own puts it back to `running`, where the reading alone marks it again).
+    let merged = if job.state == "reviewing" {
+      reading.merged.contains(&job.item) || job.merged
+    } else {
+      reading.merged.contains(&job.item) && job.state != "ended"
+    };
 
     if merged != job.merged {
       run(

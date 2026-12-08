@@ -343,6 +343,47 @@ async fn a_job_whose_commit_is_merged_frees_its_agent_while_its_verify_turn_is_o
   assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, BUSY);
 }
 
+/// a job under review whose commit merged keeps its agent's seat free once the deploy takes the close's record
+/// entry back: the seat does not drift back to the job while its review goes on to the final report
+#[tokio::test]
+async fn a_reviewing_job_whose_commit_merged_stays_free_when_the_deploy_takes_the_record_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let db = &ground.db;
+
+  // The seeded seats are the person's whose items they take.
+  crate::support::grounds::own_seeded(db).await;
+
+  deepseek_balance(&ground, 5.0).await;
+  repository(db, "first", "/checkouts/first", &[]).await;
+  repository(db, "second", "/checkouts/second", &[]).await;
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+  let agent = agents[0].name.as_str();
+
+  job(&scratch, 91, 101, "first", "running", agent).await;
+  let_in_seat(agency_server::control::work::job_seat(&ground, 91, &ask(91, "/checkouts/first", agent)))
+    .await;
+
+  // Its turn ends answered and it stands under review: the agent is still busy.
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 91"#, vec![]).await;
+  assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, BUSY);
+
+  // Its close merged its commit: the agent is free.
+  let merged = Reading {
+    merged: [101].into(),
+    ..Reading::default()
+  };
+
+  assert_eq!(mark(db, &merged).await.unwrap(), vec![91]);
+  assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, FREE);
+
+  // The deploy takes the close's record entry back: the seat stays free, it does not drift back to the job.
+  assert!(mark(db, &Reading::default()).await.unwrap().is_empty());
+  assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, FREE);
+}
+
 #[test]
 fn a_repository_s_checkout_goes_by_the_name_its_declaration_gives() {
   let home = tempfile::tempdir().unwrap();
