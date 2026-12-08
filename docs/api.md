@@ -2604,7 +2604,7 @@ where the shell stands in an agent's program, else the owner.
 | PATCH | `/jobs/{jobId}` | End a job with its outcome, or stop it, its turn asked to end first; its assignment is released and its slot given back. |
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
-| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, and `asked-by=owner` where every message of that turn is the owner's. |
+| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and, where every message of that turn is that person's, raised as that person's own word. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
@@ -2813,16 +2813,18 @@ service.
   - the repository and every repository the label names stand on the filing supervisor's side
     (「repositories」, 「A repository takes the work of its own side alone」); one of another side is refused
     403 `foreign-repository`, nothing filed;
-  - its labels gain `asked-by=owner` where the receiver marked that turn privileged — every new message in it
-    the owner's, said under the owner's own sender, which the account service links to the owner's account, whatever
-    surface it came through, the console's included (`STRUCTURE.md`, 「In the console a person is their account」) — and lose any `asked-by` the call names, so the job service's unattended labels open an item
-    the owner asked for at once while one the agent raised itself, or anyone else asked for, stays a draft
-    until an approver approves it: the owner, or the supervisor itself where the deployment marks the chat's
-    caller an approver in the job service, for the routine work its own instructions let it judge; agency
-    tells the orderer of each such draft once (`docs/agent-control.md`, 「An item's change is told to its orderer」);
-  - its labels gain `account`, the id of the account the filing supervisor is filed under, where it is filed under
-    one, and lose any `account` the call names, so a person's console reads the items their own supervisors filed
-    as theirs (bmo-web's `docs/web.md`, the TODO panel's section);
+  - it is the item of the account the filing supervisor is filed under, where it is filed under one: the job
+    service's `account`, whose `owner` relation the job service writes in the account service, and the label
+    `account` beside it, any `account` the call names let go, so a person's console reads the items their own
+    supervisors filed as theirs (bmo-web's `docs/web.md`, the TODO panel's section); an item of a supervisor of the
+    platform's carries neither;
+  - it is raised as that person's own word, `Acting-Account` naming the account (bmo-job's `docs/api.md`,
+    「Access」), where the receiver marked the turn privileged — every new message in it the owner's, said under the
+    owner's own sender, which the account service links to the owner's account, whatever surface it came through,
+    the console's included (`STRUCTURE.md`, 「In the console a person is their account」) — so the job service opens
+    it at once; one the agent raised itself, or anyone else asked for, is raised for nobody and stays a draft until
+    a person who may edit it approves it, and agency tells the orderer of each such draft once
+    (`docs/agent-control.md`, 「An item's change is told to its orderer」);
   - its labels gain `ordered-by`, the name of the supervisor that filed it, and lose any `ordered-by` the call
     names, so the item itself says whose work it is: a notice told of the item, in the room several supervisors
     answer, is spoken by the one that ordered the work (bmo-job's `docs/cli.md`, 「`bmo-job job ask`」);

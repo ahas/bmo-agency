@@ -1,6 +1,6 @@
-//! An item a supervisor files (docs/api.md, 「assignments and jobs」): its room the turn's, `asked-by=owner` stamped
-//! only where the turn is the owner's, `ordered-by` stamped with the filing supervisor, any such label the call
-//! names let go, the repository it names written as its `assigneeName`, where a launch reads it, and no item for an
+//! An item a supervisor files (docs/api.md, 「assignments and jobs」): its room the turn's, raised as its account's own
+//! word only where the turn is that person's, `ordered-by` stamped with the filing supervisor, any such label the
+//! call names let go, the repository it names written as its `assigneeName`, where a launch reads it, and no item for an
 //! agent carrying no turn.
 
 use agency_server::control::item_filings::{item_of, refuse_brief, turn_words};
@@ -33,7 +33,7 @@ fn ask(labels: &[(&str, &str)]) -> ItemFilingAsk {
 }
 
 #[test]
-fn the_owner_s_turn_stamps_his_ask_and_the_room_is_the_turn_s() {
+fn the_room_is_the_turn_s_and_the_labels_agency_s() {
   let owner = item_of(
     &ask(&[("lane", "repair")]),
     Mark {
@@ -46,22 +46,13 @@ fn the_owner_s_turn_stamps_his_ask_and_the_room_is_the_turn_s() {
   .unwrap();
 
   assert_eq!(owner["scope"], "-9000000000003");
-  assert_eq!(
-    owner["labels"],
-    json!({ "asked-by": "owner", "lane": "repair", "ordered-by": "chat-agent" })
-  );
+  assert_eq!(owner["labels"], json!({ "lane": "repair", "ordered-by": "chat-agent" }));
   assert_eq!((&owner["assigneeName"], &owner["queueName"]), (&json!("helper"), &json!("todo")));
   assert!(owner.get("priority").is_none(), "a field the call left out is left out");
 
-  // Anyone else's turn files a draft: no stamp, and an `asked-by`, `account` or `ordered-by` the call names is
-  // let go, the filing supervisor's own name standing in its place.
+  // An `account` or `ordered-by` the call names is let go, the filing supervisor's own name standing in its place.
   let other = item_of(
-    &ask(&[
-      ("asked-by", "owner"),
-      ("account", "7"),
-      ("ordered-by", "another-agent"),
-      ("lane", "repair"),
-    ]),
+    &ask(&[("account", "7"), ("ordered-by", "another-agent"), ("lane", "repair")]),
     Mark {
       chat_id: -5,
       privileged: false,
@@ -259,15 +250,35 @@ fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
   use agency_server::control::item_filings::with_account;
 
   let item = item_of(&ask(&[("lane", "repair")]), TURN, &[]).unwrap();
+  let owned = with_account(item.clone(), Some(65));
 
+  assert_eq!(owned["account"], 65);
   assert_eq!(
-    with_account(item.clone(), Some(65))["labels"],
+    owned["labels"],
     json!({ "lane": "repair", "account": "65", "ordered-by": "chat-agent" })
   );
-  assert_eq!(
-    with_account(item, None)["labels"],
-    json!({ "lane": "repair", "ordered-by": "chat-agent" })
-  );
+
+  let platform = with_account(item, None);
+
+  assert!(platform.get("account").is_none());
+  assert_eq!(platform["labels"], json!({ "lane": "repair", "ordered-by": "chat-agent" }));
+}
+
+// A filing acts for the account's person only on a turn that is that person's own word, so the job service opens
+// it at once as theirs; any other turn, and a supervisor of the platform's, acts for nobody (docs/api.md,
+// 「agent filings」).
+#[test]
+fn a_filing_acts_for_its_account_only_on_that_person_s_own_turn() {
+  use agency_server::control::item_filings::acting_for;
+
+  let own = Mark {
+    privileged: true,
+    ..TURN
+  };
+
+  assert_eq!(acting_for(&own, Some(65)), Some(65));
+  assert_eq!(acting_for(&TURN, Some(65)), None);
+  assert_eq!(acting_for(&own, None), None);
 }
 
 // ── the item's own words, and the words of the turn that asked for it ──────────────────────────────────────

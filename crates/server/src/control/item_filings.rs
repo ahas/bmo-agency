@@ -1,6 +1,6 @@
 //! An item a supervisor files (docs/api.md, 「assignments and jobs」): raised in the job service under the room of
-//! the turn the agent carries now, marked as the owner's ask where that turn is privileged, labelled with the
-//! supervisor that filed it, and carrying the words of that turn as the item's own conversation — so what the item
+//! the turn the agent carries now, for the account the supervisor is filed under and as that person's own raise
+//! where the turn is privileged, labelled with the supervisor that filed it, and carrying the words of that turn as the item's own conversation — so what the item
 //! says of where it was asked, who asked and in what words is agency's reading of the turn and none of it the
 //! model's to write. Of the three texts an item holds the model writes two, its goal and where it says one its
 //! background, and never a `brief`; the repository it names goes where a launch reads it, the item's
@@ -21,10 +21,6 @@ use crate::places::Ground;
 use crate::role_agents::ItemSeats;
 use crate::turn_marks;
 
-/// The label an item the owner asked for himself carries, which the job service's unattended labels open.
-pub const ASKED_BY: &str = "asked-by";
-/// Its value.
-pub const OWNER: &str = "owner";
 /// The label naming the account whose supervisor filed the item, agency's alone.
 pub const ACCOUNT: &str = "account";
 /// The label naming the supervisor that filed the item, agency's alone: whoever tells of the item has its voice.
@@ -49,7 +45,7 @@ pub fn assignee_of(ask: &ItemFilingAsk) -> Result<Option<&str>, String> {
 
 /// The item the job service is asked to raise: the ask as it came with its own words — the goal, the background
 /// where it names one, and `conversation` as the caller or the turn's messages gave them — its room the turn's,
-/// its `asked-by`, `account` and `ordered-by` labels agency's alone, and its `assigneeName` the repository it
+/// its `account` and `ordered-by` labels agency's alone, and its `assigneeName` the repository it
 /// names. A `brief` is written nowhere: an item raised from now holds three texts of its own, and the words that
 /// asked for it are the conversation, not a summary of them (`docs/api.md`, 「assignments and jobs」).
 pub fn item_of(
@@ -61,13 +57,9 @@ pub fn item_of(
   let mut labels: BTreeMap<String, String> = ask
     .labels
     .iter()
-    .filter(|(key, _)| !matches!(key.as_str(), ASKED_BY | ACCOUNT | ORDERED_BY))
+    .filter(|(key, _)| !matches!(key.as_str(), ACCOUNT | ORDERED_BY))
     .map(|(k, v)| (k.clone(), v.clone()))
     .collect();
-
-  if mark.privileged {
-    labels.insert(ASKED_BY.to_owned(), OWNER.to_owned());
-  }
 
   let agent = ask.agent_name.trim();
 
@@ -195,14 +187,23 @@ fn piece(message: &Value) -> Option<ConversationPiece> {
   })
 }
 
-/// The item labelled with the account the filing supervisor is filed under, where it is filed under one
-/// (docs/api.md, 「agent filings」); an item of a supervisor of the platform's carries none.
+/// The item for the account the filing supervisor is filed under, where it is filed under one (docs/api.md,
+/// 「agent filings」): the job service's `account`, whose owner relation it writes, and the label of the same name;
+/// an item of a supervisor of the platform's carries neither.
 pub fn with_account(mut item: Value, account: Option<i64>) -> Value {
   if let Some(account) = account {
+    item["account"] = Value::from(account);
     item["labels"][ACCOUNT] = Value::from(account.to_string());
   }
 
   item
+}
+
+/// The person the job service is told the filing acts for: the account the supervisor is filed under, where the
+/// turn is privileged — every new message in it that person's own — so the item is raised as their own word and
+/// opens at once; none otherwise, so the item stays a draft until a person who may edit it approves it.
+pub fn acting_for(mark: &turn_marks::Mark, account: Option<i64>) -> Option<i64> {
+  account.filter(|_| mark.privileged)
 }
 
 /// The agent an item is filed for, and what the steps check calls it by (docs/repositories.md, 「An agent an item
@@ -330,6 +331,7 @@ impl Route for FileItem {
       at: Some(crate::now_ms()),
       text: ask.goal.clone(),
     });
+    let turn = mark.clone();
     let item = item_of(&ask, mark, &conversation).map_err(|why| {
       Refused::new(StatusCode::BAD_REQUEST, format!("an item's filing: {why}")).with_code("bad-request")
     })?;
@@ -392,9 +394,12 @@ impl Route for FileItem {
     // The plan and its mark are read before anything is filed, so an item is never raised onto a plan it would
     // have to be mended off (docs/job-review.md, 「A stage that works on the live system」).
 
-    let answered = crate::transport_road::client(&url)
-      .post(format!("{url}/items"))
-      .bearer_auth(&bearer)
+    let request = crate::transport_road::client(&url).post(format!("{url}/items")).bearer_auth(&bearer);
+    let request = match acting_for(&turn, account) {
+      Some(person) => request.header(bmo_job_client::ACTING_HEADER, person.to_string()),
+      None => request,
+    };
+    let answered = request
       .json(&item)
       .send()
       .await

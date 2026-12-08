@@ -1571,7 +1571,7 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/item-filings",
     id: "createItemFilings",
     tag: "assignments-and-jobs",
-    summary: "File an item in the job service for the turn an agent is carrying now: its room as the item's scope, the repository it names as its assigneeName, ordered-by its own name, and asked-by=owner where every message of that turn is the owner's.",
+    summary: "File an item in the job service for the turn an agent is carrying now: its room as the item's scope, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word where every message of that turn is theirs.",
     params: &[],
     body: Some("ItemFilingAsk"),
     answers: &[(201, Some("ItemFiled"), false)],
