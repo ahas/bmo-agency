@@ -393,7 +393,16 @@ async fn a_translation_on_a_card_service_with_no_engine_standing_asks_its_demand
     source: "Thing-7B".into(),
     target: None,
   }];
-  let translated = translate(&ground, "document", "English", (None, &terms), "the text").await.unwrap();
+  let translated = translate(
+    &ground,
+    agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER),
+    "document",
+    "English",
+    (None, &terms),
+    "the text",
+  )
+  .await
+  .unwrap();
 
   assert_eq!(
     (translated.provider.as_str(), translated.model.as_str(), translated.text.as_str()),
@@ -517,7 +526,16 @@ async fn a_translation_on_the_registry_names_no_wait_and_is_waited_for_however_l
     .await;
   crate::support::rows::reseated(scratch.db()).await;
 
-  let translated = translate(&ground, "document", "English", (None, &[]), "the text").await.unwrap();
+  let translated = translate(
+    &ground,
+    agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER),
+    "document",
+    "English",
+    (None, &[]),
+    "the text",
+  )
+  .await
+  .unwrap();
 
   assert_eq!(translated.text, "the text, rendered", "waited for until the gateway answered");
   assert_eq!(*named.lock().unwrap(), [(String::new(), String::new())], "no wait named to the gateway");
@@ -639,7 +657,16 @@ async fn a_translation_on_a_gateway_member_s_road_is_one_request_to_the_gateway_
     .await;
   crate::support::rows::reseated(scratch.db()).await;
 
-  let translated = translate(&ground, "document", "English", (None, &[]), "the text").await.unwrap();
+  let translated = translate(
+    &ground,
+    agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER),
+    "document",
+    "English",
+    (None, &[]),
+    "the text",
+  )
+  .await
+  .unwrap();
 
   assert_eq!(
     (translated.provider.as_str(), translated.model.as_str(), translated.text.as_str()),

@@ -79,8 +79,8 @@ pub trait Attempt<T>: Renewing {
   }
 }
 
-/// One turn carried by the logins its key is offered. The attempt is handed the login it goes out on,
-/// or none where no login is registered for a run made for nobody, which is made once as it stands. A
+/// One turn carried by the logins its key is offered. The attempt is handed the login it goes out on; a run
+/// no login carries is refused, never made on the machine's own login. A
 /// run whose every login is closed goes out on none of them: it ends as the limit the first of them
 /// reopens from, or as the login a person has to sign in again. A login the turn does not take is no
 /// login of this walk; where the turn takes none of the logins carrying it, it goes out on none. A run
@@ -127,13 +127,15 @@ pub async fn on_accounts<T, A: Attempt<T>>(
       });
     }
 
+    // Nothing carries the run: it never goes out on the machine's own login, which no one owns
+    // (docs/supply.md, 「Who owns a login」).
     if let Carrying::Own(user) = user {
       return Err(Failure::error(format!(
         "claude {key}: no Claude account of user {user} is there to carry this run"
       )));
     }
 
-    return attempt.attempt(None).await;
+    return Err(Failure::error(format!("claude {key}: {}", policy::roads::ROADS.reasons.none_carried)));
   }
 
   // The last failure that was no refusal, and every login that refused the run with its words.

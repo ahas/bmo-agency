@@ -144,6 +144,21 @@ pub async fn owned_machine_login(db: &DatabaseConnection, home: &std::path::Path
   .unwrap();
 }
 
+/// A seat named as a test's sessions name their agent, of the role it names, and the seeded Claude login, both the
+/// test's person's: a session's turns walk its agent's owner's logins, and a run no one stands behind goes out on
+/// none (docs/supply.md, 「Who owns a login」).
+pub async fn owned_session_agent(db: &DatabaseConnection, name: &str, role: &str) {
+  own_seeded_login(db).await;
+  store::run(
+    db,
+    r#"INSERT INTO "role_agents" ("name", "role", "owner_account") VALUES ($1, $2, $3)
+       ON CONFLICT ("name") DO UPDATE SET "owner_account" = $3"#,
+    vec![name.into(), role.into(), SEED_OWNER.into()],
+  )
+  .await
+  .unwrap();
+}
+
 /// The seeded Claude login and every seat no one owns, a declaration aside, given to the test's person, as an owner
 /// names them after a deployment seeds them: every run then walks that person's logins (docs/supply.md, 「Who owns a
 /// login」).

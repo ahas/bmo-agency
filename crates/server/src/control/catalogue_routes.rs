@@ -353,9 +353,10 @@ app_route!(
   "`POST /catalogue/{ownerAccount}/apps/{appId}/translate`: every locale holding no text filled by the translator role.",
   |call, ground, reader, id, asked| {} => catalogue::fill_languages(&ground, &reader, &id, |language, text| {
     let ground = ground.clone();
+    let user = crate::control::claude_accounts::Carrying::of_account(Some(&reader.account()));
 
     async move {
-      crate::translate::translate(&ground, "document", language, (None, &[]), &text)
+      crate::translate::translate(&ground, user, "document", language, (None, &[]), &text)
         .await
         .map(|done| done.text)
         .map_err(|refused| format!("{refused:?}"))

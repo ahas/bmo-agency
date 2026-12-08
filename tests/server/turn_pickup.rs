@@ -1428,6 +1428,8 @@ async fn a_job_s_turn_sent_is_kept_in_flight_while_it_goes_and_the_pickup_adopts
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let line = seeded(scratch.db(), home.path()).await;
+  // The worker the job's sessions stand for is the test's person's, whose login its turns walk.
+  crate::support::grounds::owned_session_agent(scratch.db(), "worker", "worker").await;
 
   deepseek_balance(&line, 5.0).await;
   crate::support::rows::repository(scratch.db(), "worker", "/checkouts/worker", &[]).await;
@@ -1633,6 +1635,8 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let line = seeded(scratch.db(), home.path()).await;
+  // The worker the job's sessions stand for is the test's person's, whose login its turns walk.
+  crate::support::grounds::owned_session_agent(scratch.db(), "worker", "worker").await;
 
   deepseek_balance(&line, 5.0).await;
   crate::support::rows::repository(scratch.db(), "worker", "/checkouts/worker", &[]).await;

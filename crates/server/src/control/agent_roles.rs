@@ -71,8 +71,13 @@ pub fn bundle_view(name: &str) -> Value {
   json!({ "name": name, "code": name.replace('.', "-"), "label": ROLES.bundle_label(name) })
 }
 
-/// What stands of a role now: how many of its runs go and wait, its active provider and why its runs wait.
-async fn standing(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
+/// What stands of a role now for `user`, the one reading it, whose logins a road holding logins walks: how many of
+/// its runs go and wait, its active provider and why its runs wait.
+async fn standing(
+  ground: &Ground,
+  role: &AgentRole,
+  user: crate::control::claude_accounts::Carrying,
+) -> Result<Value, Refused> {
   let count = |state: &'static str| {
     let db = &ground.db;
     let name = role.name.clone();
@@ -101,9 +106,10 @@ async fn standing(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
     }));
   }
 
-  let resolution = road::resolve(ground, &Ask::of(Row::Role(&role.name), &role.line, &role.order))
-    .await
-    .map_err(Refused::failed)?;
+  let resolution =
+    road::resolve(ground, &Ask::of(Row::Role(&role.name), &role.line, &role.order).carrying(user))
+      .await
+      .map_err(Refused::failed)?;
   let provider = resolution.road().map(|road| road.provider.clone());
   let waiting_for = provider.is_none().then(|| resolution.sentence());
 
@@ -129,6 +135,7 @@ pub async fn view(
   ground: &Ground,
   role: &AgentRole,
   released: &BTreeMap<Slot, String>,
+  user: crate::control::claude_accounts::Carrying,
 ) -> Result<Value, Refused> {
   let seats = super::role_agents::Standing::of_role(&ground.db, &role.name).await?;
   let prompts = agent_roles::provider_prompts(&ground.db, &role.name).await?;
@@ -170,7 +177,7 @@ pub async fn view(
       .collect::<Vec<_>>(),
   });
 
-  if let (Some(shown), Value::Object(now)) = (shown.as_object_mut(), standing(ground, role).await?) {
+  if let (Some(shown), Value::Object(now)) = (shown.as_object_mut(), standing(ground, role, user).await?) {
     shown.extend(now);
   }
 
@@ -505,11 +512,14 @@ impl Route for RoleList {
   const PATH: &'static str = "/roles";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
+    let user =
+      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
     let mut roles = vec![];
     let released = released_prompts(&Trees::of(call.ground()).code);
 
     for role in agent_roles::every(call.store()).await? {
-      roles.push(view(call.ground(), &role, &released).await?);
+      roles.push(view(call.ground(), &role, &released, user).await?);
     }
 
     let bundles: Vec<Value> = ROLES.bundles.iter().map(|bundle| bundle_view(&bundle.name)).collect();
@@ -533,10 +543,13 @@ impl Route for RoleRead {
   const PATH: &'static str = "/roles/{roleName}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
+    let user =
+      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
     let released = released_prompts(&Trees::of(call.ground()).code);
-    let mut shown = view(call.ground(), &role, &released).await?;
+    let mut shown = view(call.ground(), &role, &released, user).await?;
 
     if let Some(asked_by) = call.query("askedBy").filter(|name| !name.trim().is_empty()) {
       let asker = crate::asker::Asker::named(call.store(), asked_by.trim()).await?;
@@ -577,6 +590,9 @@ impl Route for RoleCreate {
   const PATH: &'static str = "/roles";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
+    let user =
+      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
     let body = call.body().await?;
     let words = &CONTROL_WORDS.agent_roles;
     let name = body.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
@@ -630,7 +646,7 @@ impl Route for RoleCreate {
 
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
 
-    Ok(answer(StatusCode::CREATED, view(call.ground(), &role, &released).await?))
+    Ok(answer(StatusCode::CREATED, view(call.ground(), &role, &released, user).await?))
   }
 }
 
@@ -645,6 +661,9 @@ impl Route for RoleChange {
   const PATH: &'static str = "/roles/{roleName}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
+    let user =
+      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let Some(held) = agent_roles::named(call.store(), &name).await? else {
@@ -716,7 +735,7 @@ impl Route for RoleChange {
     }
 
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
-    let mut shown = view(call.ground(), &role, &released).await?;
+    let mut shown = view(call.ground(), &role, &released, user).await?;
 
     // The branch the change takes for the role's runs going now (docs/change-branches.md).
     if !crate::role_agents::carrying(call.store(), &name).await?.is_empty() {
@@ -738,6 +757,9 @@ impl Route for RoleMove {
   const PATH: &'static str = "/roles/{roleName}/move";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
+    let user =
+      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let mut names: Vec<String> =
@@ -774,7 +796,7 @@ impl Route for RoleMove {
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
     let released = released_prompts(&Trees::of(call.ground()).code);
 
-    Ok(answer(StatusCode::OK, view(call.ground(), &role, &released).await?))
+    Ok(answer(StatusCode::OK, view(call.ground(), &role, &released, user).await?))
   }
 }
 

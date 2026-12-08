@@ -70,6 +70,8 @@ async fn an_owner_s_release_under_a_running_turn_cuts_it_and_ends_its_session_on
   let line = seeded(scratch.db(), home.path()).await;
 
   deepseek_balance(&line, 5.0).await;
+  // The worker the session stands for is the test's person's, whose login its turns walk.
+  crate::support::grounds::owned_session_agent(scratch.db(), "worker", "worker").await;
 
   // The slot, let in under its owner.
   let asked = Asked {

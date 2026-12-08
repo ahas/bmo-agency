@@ -314,9 +314,10 @@ pub enum Refused {
   NoAnswer(String),
 }
 
-/// One text translated on the `translate` road.
+/// One text translated on the `translate` road, for `user`, whose logins a road holding logins walks.
 pub async fn translate(
   ground: &Ground,
+  user: crate::control::claude_accounts::Carrying,
   purpose: &str,
   language: &str,
   (note, terms): (Option<&str>, &[TranslationTerm]),
@@ -333,9 +334,10 @@ pub async fn translate(
     .await
     .map_err(|why| Refused::NoAnswer(why.detail))?
     .ok_or_else(|| Refused::NoAnswer(crate::agent_roles::unknown(&ROLES.translate)))?;
-  let resolution = road::resolve(ground, &Ask::of(road::Row::Role(&held.name), &held.line, &held.order))
-    .await
-    .map_err(Refused::NoAnswer)?;
+  let resolution =
+    road::resolve(ground, &Ask::of(road::Row::Role(&held.name), &held.line, &held.order).carrying(user))
+      .await
+      .map_err(Refused::NoAnswer)?;
   let Some(taken) = resolution.road().cloned() else {
     road::went(ground, &resolution, None, &[]).await;
 
