@@ -39,12 +39,15 @@ async fn a_unit_s_ground_is_the_work_folder_of_every_agent_filed_under_it() {
   .await;
   scratch
     .run(
-      r#"UPDATE "role_agents" SET "owner_unit" = 4 WHERE "name" IN ('worker-01', 'worker-03')"#,
+      r#"UPDATE "role_agents" SET "owner_unit" = 4, "owner_account" = NULL WHERE "name" IN ('worker-01', 'worker-03')"#,
       vec![],
     )
     .await;
   scratch
-    .run(r#"UPDATE "role_agents" SET "owner_unit" = 5 WHERE "name" = 'worker-02'"#, vec![])
+    .run(
+      r#"UPDATE "role_agents" SET "owner_unit" = 5, "owner_account" = NULL WHERE "name" = 'worker-02'"#,
+      vec![],
+    )
     .await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), "secret");
