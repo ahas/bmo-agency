@@ -510,7 +510,8 @@ fn a_picked_reference_stands_under_a_heading_named_by_path_and_source() {
         source: "knowledge".to_owned(),
       }]
     ),
-    "the prompt\n\n## Reference\n\n`knowledge/index.md` (knowledge)\n\na known fact\n\n"
+    "the prompt\n\n## Reference\n\nEach entry below is attached whole, its text under its name and source: a name is \
+     no file to open.\n\n`knowledge/index.md` (knowledge)\n\na known fact\n\n"
   );
 }
 

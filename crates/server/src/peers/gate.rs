@@ -81,8 +81,13 @@ pub trait Gate: Send + Sync {
   }
 }
 
+// The line under the heading the entries stand under: an entry's whole text follows its name, which a reader once
+// took for a file of the checkout and searched the disk for.
+const REFERENCE_LEAD: &str =
+  "Each entry below is attached whole, its text under its name and source: a name is no file to open.";
+
 /// A prompt with the entries the gate's reading attaches, set under a heading of their own, each
-/// named by its path and source; the prompt stands alone where no entry came.
+/// named by its path and source, its whole text beneath; the prompt stands alone where no entry came.
 pub fn attach(prompt: &str, entries: &[Entry]) -> String {
   if entries.is_empty() {
     return prompt.to_owned();
@@ -91,6 +96,8 @@ pub fn attach(prompt: &str, entries: &[Entry]) -> String {
   let mut text = prompt.to_owned();
 
   text.push_str("\n\n## Reference\n\n");
+  text.push_str(REFERENCE_LEAD);
+  text.push_str("\n\n");
 
   for entry in entries {
     text.push_str(&format!("`{}` ({})\n\n{}\n\n", entry.path, entry.source, entry.text));
