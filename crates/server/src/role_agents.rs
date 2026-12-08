@@ -809,13 +809,14 @@ pub async fn write_alone<C: ConnectionTrait + TransactionTrait>(
 }
 
 /// The label an agent written with none is given (docs/role-agents.md, 「What an agent row holds」): its role's label,
-/// numbered from 2 past every name another agent of the same owner is shown or keyed by, case aside.
+/// numbered from 2 past every name another agent of the same owner is shown or keyed by, case aside. A role's
+/// label is never empty (docs/agent-roles.md, 「A role's label」); an agent of a role the store does not hold is
+/// refused naming that role.
 pub async fn given_label<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<String, Fault> {
   let role = crate::agent_roles::named(db, &agent.role)
     .await?
     .map(|role| role.label)
-    .filter(|label| !label.trim().is_empty())
-    .unwrap_or_else(|| agent.role.clone());
+    .ok_or_else(|| Fault::new(crate::agent_roles::unknown(&agent.role)))?;
   let taken: Vec<String> = every(db)
     .await?
     .into_iter()

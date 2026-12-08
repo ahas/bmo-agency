@@ -1355,7 +1355,7 @@ pub(crate) async fn role_work_parts(
     .await
     .map_err(|why| why.detail)?
     .ok_or_else(|| format!("no worker is named {worker_name}"))?;
-  let cwd = row.cwd.unwrap_or_else(|| ground.source.to_string_lossy().into_owned());
+  let cwd = row.cwd.ok_or_else(|| format!("worker {worker_name} names no checkout directory"))?;
   let trees = Trees::of(ground);
   let mut line = worker::worker_run(ground, &trees, Some(worker_name), None, &model, &cwd)
     .await
@@ -2518,7 +2518,7 @@ async fn wait_for_road(
       continue;
     }
 
-    let role = role_of_job(ground, job.id).await;
+    let role = role_of_job(ground, job.id).await?;
     let item = taken_model(ground, job.id, &role).await;
     let orderer = orderer_of_job(ground, job.id).await;
     let asked_by = Some(orderer.as_str())
@@ -2567,7 +2567,7 @@ pub async fn carry_job<C: Carrier>(
   // places」).
   crate::places::checkouts::ensure_support_checkout(ground, job.worker).await?;
 
-  let role = role_of_job(ground, job.id).await;
+  let role = role_of_job(ground, job.id).await?;
   let item = taken_model(ground, job.id, &role).await;
   let item = item.as_ref();
   // The fallback road of the job's agent the job moved onto, where it did, in this turn or an earlier one: it stays
@@ -3996,16 +3996,18 @@ async fn item_role(ground: &Arc<Ground>, item_id: i64, item: &Value) -> Result<O
   }
 }
 
-/// The role a job runs as: the one its row names, `worker` where it names none (docs/repositories.md, 「A
-/// job」).
-pub async fn role_of_job(ground: &Ground, id: i64) -> String {
-  one(&ground.db, r#"SELECT "role" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+/// The role a job runs as: the one its row names, the policy's job role where it names none (docs/repositories.md,
+/// 「A job」). A job the store does not hold, or a store that cannot be read, is a fault naming the job.
+pub async fn role_of_job(ground: &Ground, id: i64) -> Result<String, String> {
+  let row = one(&ground.db, r#"SELECT "role" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
     .await
-    .ok()
-    .flatten()
-    .and_then(|row| row.try_get::<String>("", "role").ok())
-    .filter(|role| !role.is_empty())
-    .unwrap_or_else(|| crate::agent_roles::job_role().to_owned())
+    .map_err(|why| format!("job {id}: its role could not be read: {why}"))?
+    .ok_or_else(|| format!("job {id}: the store holds no such job"))?;
+  let role = row
+    .try_get::<Option<String>>("", "role")
+    .map_err(|why| format!("job {id}: its role could not be read: {why}"))?;
+
+  Ok(role.filter(|role| !role.is_empty()).unwrap_or_else(|| crate::agent_roles::job_role().to_owned()))
 }
 
 // One line written into a job's log under its run.
@@ -4951,7 +4953,7 @@ pub async fn launched<S: Sessions + Send + Sync>(
 
   println!("job {id}: starting on worker {worker_name} for item {item}");
 
-  let role = role_of_job(ground, id).await;
+  let role = role_of_job(ground, id).await?;
   let room = member["roomId"].as_i64().unwrap_or(0);
   let title = prompt.lines().next().unwrap_or_default().trim_start_matches("# ").to_owned();
   let name = format!("job-{id}");
