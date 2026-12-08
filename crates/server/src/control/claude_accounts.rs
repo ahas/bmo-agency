@@ -564,12 +564,19 @@ fn written_ms(path: &Path) -> Option<f64> {
 }
 
 /// The configuration directory the CLI itself would use: `CLAUDE_CONFIG_DIR` where it is set, and
-/// `.claude` under the home otherwise.
+/// `.claude` under the home otherwise. The server stops at its start where the home is missing, so this is
+/// for its own processes; a verb's process asks [`named_machine_config_dir`].
 pub fn machine_config_dir(machine: &Machine) -> PathBuf {
-  machine
-    .var("CLAUDE_CONFIG_DIR")
-    .map(PathBuf::from)
-    .unwrap_or_else(|| machine.home().join(".claude"))
+  named_machine_config_dir(machine).unwrap_or_else(|why| panic!("{why}"))
+}
+
+/// The configuration directory the CLI itself would use, or the sentence naming `HOME` where neither
+/// `CLAUDE_CONFIG_DIR` nor the home is set.
+pub fn named_machine_config_dir(machine: &Machine) -> Result<PathBuf, String> {
+  match machine.var("CLAUDE_CONFIG_DIR") {
+    Some(named) => Ok(PathBuf::from(named)),
+    None => machine.named_home().map(|home| home.join(".claude")),
+  }
 }
 
 /// Every account in the order the owner set, on or off. A row whose credential cannot be read is said

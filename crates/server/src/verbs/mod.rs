@@ -154,8 +154,9 @@ pub fn named_home() -> Result<PathBuf, String> {
     .ok_or_else(|| harness_providers::NO_HOME.to_owned())
 }
 
-/// The home the verbs' own places stand under. The verbs' binary and the server stop at their start where the
-/// environment names none (`named_home`), so a process without one here is a broken invariant.
+/// The home the verbs' own places stand under, for a place that cannot stand without it: where the environment
+/// names none, the process ends here with the sentence naming `HOME` (`named_home`). The server stops at its
+/// start without one; a verb's process asks only where it reads a place under the home.
 pub fn home() -> PathBuf {
   named_home().unwrap_or_else(|why| panic!("{why}"))
 }
@@ -185,7 +186,12 @@ pub fn deploy_root() -> PathBuf {
 
 /// The deploy tree's link, the stable path every unit names: the configured one, else agency's own.
 pub fn deploy_link() -> PathBuf {
-  Trees::of_process().deploy_link(&home())
+  let trees = Trees::of_process();
+
+  match trees.deploy {
+    Some(named) => named,
+    None => trees.deploy_link(&home()),
+  }
 }
 
 /// The tree a verb stands in: the one its binary was placed in, where it holds agency's prompts, and the

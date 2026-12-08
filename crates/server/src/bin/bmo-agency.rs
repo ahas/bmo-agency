@@ -623,13 +623,6 @@ fn main() -> ExitCode {
     };
   }
 
-  // Every verb's places stand under the home and the data root, so a process whose environment names neither
-  // stops here, naming what is missing.
-  if let Err(why) = agency_server::verbs::named_home() {
-    eprintln!("bmo-agency: {why}");
-    return ExitCode::FAILURE;
-  }
-
   let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
     Ok(runtime) => runtime,
     Err(why) => {
@@ -753,7 +746,7 @@ async fn run(verb: Verb) -> ExitCode {
       let machine = Machine::of_process(&data_root);
 
       if asked.kind == SHELL_KIND {
-        let home = machine.home().to_string_lossy().into_owned();
+        let home = machine.var("HOME").unwrap_or_default().to_owned();
         let job = job_guard::StoreGround::new(&data_root, machine);
         let answer = agent_status::shell_hook(&input, asked.refuses, &home, &job).await;
 
@@ -761,10 +754,20 @@ async fn run(verb: Verb) -> ExitCode {
       }
       record_secrets::install(&data_root);
 
+      // The machine's configuration home is read only for a status reading whose program names no home of its
+      // own; that reading is refused where the machine names none either.
+      let machine_config_dir = match agency_server::control::claude_accounts::named_machine_config_dir(&machine) {
+        Ok(dir) => dir,
+        Err(why) if asked.kind == "status" && !agent_status::names_config_dir(&env) => {
+          eprintln!("bmo-agency agent-status: {why}");
+          return ExitCode::FAILURE;
+        }
+        Err(_) => PathBuf::new(),
+      };
       let ground = agent_status::Ground {
         env: &env,
         code_tree: &code_tree(),
-        machine_config_dir: &agency_server::control::claude_accounts::machine_config_dir(&machine),
+        machine_config_dir: &machine_config_dir,
         now_ms: agency_server::now_ms(),
       };
 

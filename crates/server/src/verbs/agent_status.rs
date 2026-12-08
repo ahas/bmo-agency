@@ -371,6 +371,14 @@ pub fn shell_refusal(command: &str) -> Option<String> {
   None
 }
 
+/// Whether a program's environment names its own configuration home, so its status reading needs none of
+/// the machine's (`program_login`).
+pub fn names_config_dir(env: &BTreeMap<String, String>) -> bool {
+  [node_link::bridge::NODE_CONFIG_DIR, "CLAUDE_CONFIG_DIR"]
+    .iter()
+    .any(|name| env.get(*name).is_some_and(|value| !value.is_empty()))
+}
+
 /// One call of the hook: what it writes into the place, and the lines it prints — the status line, a block,
 /// or a typed line's composition. What goes wrong is said on the error stream and never ends the call with
 /// a fault.

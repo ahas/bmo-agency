@@ -41,9 +41,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 - Every route is answered by agency's server, `bin/agency-server`, on the loopback, on the port
   `AGENCY_CONTROL_PORT` names, under `Authorization: Bearer <token>` with the token
   `AGENCY_CONTROL_TOKEN` holds. A request without the token is answered 401.
-- **The port is read from the process's environment, else from the data root's `env/agency.env`,** which
-  the installation writes. Where neither names it, the server does not start and a client is refused,
-  each naming `AGENCY_CONTROL_PORT`.
+- **The port comes from the installation's `env/agency.env` under the data root,** which the server's unit
+  loads into its environment and a client reads where its own environment names no port. A server started
+  with no port does not start, and a client that finds none is refused, each naming `AGENCY_CONTROL_PORT`.
 - **A route a run calls for itself also takes the run's session token,** the `BMO_MCP_TOKEN` the tool host
   issued the run's program (`docs/tools.md`, 「The session record」), since a job's program is handed no
   control token. The server asks the tool host for the record the token stands for, with the host's issuer

@@ -17,7 +17,7 @@ use crate::command_reading::testbed::Classified;
 use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
 };
-use crate::control::claude_accounts::{accounts, machine_config_dir};
+use crate::control::claude_accounts::{accounts, named_machine_config_dir};
 use crate::places::job_trees::MAINS;
 use crate::queue::holds::JOB_HOLDER;
 use crate::queue::paths::resolve;
@@ -112,7 +112,13 @@ impl JobGround for StoreGround {
   }
 
   async fn config_dirs(&self) -> Vec<String> {
-    let mut dirs = vec![machine_config_dir(&self.machine)];
+    let mut dirs = Vec::new();
+
+    // A session started with no home and no configuration home of its own has no machine directory to guard.
+    match named_machine_config_dir(&self.machine) {
+      Ok(dir) => dirs.push(dir),
+      Err(why) => eprintln!("job-guard: {why}"),
+    }
 
     if let Some(db) = self.db().await {
       match accounts(db).await {

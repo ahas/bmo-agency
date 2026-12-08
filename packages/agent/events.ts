@@ -62,7 +62,7 @@ function tokenFromFile(path: string | null): string | null {
  * Agency's server as this process reaches it: the port and the token its environment names, else those
  * the data root's `env/agency.env` names (docs/api.md, 「The control port」), the token by value or in the
  * file `AGENCY_CONTROL_TOKEN_FILE` names; none where neither names a token. A token named with no port, or
- * with a port that is no whole number, throws naming `AGENCY_CONTROL_PORT`.
+ * with a port that is not a decimal number from 1 to 65535, throws naming `AGENCY_CONTROL_PORT`.
  */
 export function controlServer(): { port: number; token: string } | null {
   let file: Record<string, string | undefined> = {};
@@ -90,11 +90,13 @@ export function controlServer(): { port: number; token: string } | null {
     throw new Error("AGENCY_CONTROL_PORT is not set in this process nor in env/agency.env");
   }
 
-  if (!Number.isInteger(Number(port))) {
+  const number = /^\d+$/.test(port) ? Number(port) : 0;
+
+  if (number < 1 || number > 65535) {
     throw new Error(`AGENCY_CONTROL_PORT names ${port}, which is no port`);
   }
 
-  return { port: Number(port), token };
+  return { port: number, token };
 }
 
 // Agency's server as `controlServer` reads it, none where it names no token; a server named without a port is
