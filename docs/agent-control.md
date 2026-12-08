@@ -4294,6 +4294,12 @@ elsewhere, so it goes only where reading it is the point of the notice.
   the launch reads it, none of them a seat at rest), or it can start now on the idle agents naming them. The reasons
   are read in that order, the first that holds being the one its line says. An idle agent and the item it could take
   are never seen apart.
+- **Every held item is listed,** after the waiting ones and whatever `standingMostItems` cuts, each with why it is
+  held and what its hold waits for, each moment with whether it is still to come, came or can no longer come; a
+  hold naming no moment says that nothing will tell when it can go on. A hold is a decision taken once and
+  forgotten easily, so it stands in every standing until somebody takes it off; the minute pass reads the held
+  items for it, and the moment a wait ends is told by the job service's event alone (「A held item whose wait has
+  ended is told to its orderer」).
 - **An item its own orderer let wait is counted, never listed.** Where the reason is the orderer's own word — the
   item's `waiting-why` label, said with the job service's `todo_wait`, by answering a seat's ask `wait`, or by a
   kept wait of their own — the standing gives it no line of its own: reading that back to the one who wrote it
@@ -4430,7 +4436,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   transition it tells. A job's stall is owed by its turn's own watch, not by the minute pass, and its row is its
   mark: one standing for the item is not owed again.
 - **The job service's events.** In the same minute pass agency reads the job service's events as a page
-  (`GET /events` with `Accept: application/json`, `kinds` `item.created`, `item.changed`, `note.created`,
+  (`GET /events` with `Accept: application/json`, `kinds` `item.created`, `item.changed`, `item.wait-ended`, `note.created`,
   `question.created`, `question.due` and `reply.created`, past its cursor), keeping the last event's number as the settings row
   `job_events_after`. A pass with no cursor, or one the job service answers 410 because the cursor left its
   window, reads to the end and keeps the last number, telling nothing of what it passed but a commit waiting to
@@ -4460,7 +4466,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | An open item whose `agent` label names no agent agency registers, one switched off, or one that names no road | the orderer | instruction, from the minute pass, at once as the owner changes an agent, and as a launch is refused; once for each label | `item-agent-refused:<item>`, `item-agent-refused:#<item>` |
 | An open item whose `role` label names no role agency holds | the orderer | instruction, from the minute pass, at once as the owner changes a role, and as a launch is refused; once for each label | `item-role-unknown:<item>`, `item-role-unknown:#<item>` |
 | A draft awaiting approval | the orderer | instruction | `item-awaits-approval:<item>`, `item-awaits-approval:#<item>` |
-| A held item whose `follows` or `waiting-on` label names items that have all ended: `done`, or merged and waiting only for their repositories' batch deployment | the orderer | instruction | `item-wait-ended:<item>`, `item-wait-ended:#<item>` |
+| A held item every moment its hold waits for has ended for, as the job service's `item.wait-ended` tells it: each item it waits on `done` or gone live, or dropped or merged so it never will | the orderer | instruction, from the events | `item-wait-ended:<item>`, `item-wait-ended:#<item>` |
 | An item opened by a caller other than its orderer: a draft approved, a held item opened, or an item raised open with an unattended label | the orderer | instruction, from the events | `item-opened:<item>`, `item-opened:#<item>` |
 | An item's lease taken or given back by a caller other than its orderer and no job of agency's | the orderer | instruction, from the events | `item-lease-changed:<item>`, `item-lease-changed:#<item>` |
 | An item's lease run out, the job service's sweep giving the item back to `open` | the orderer | instruction, from the events | `item-lease-expired:<item>`, `item-lease-expired:#<item>` |
@@ -4545,19 +4551,16 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   the owner's own authority (a credential, an account, money, his own files, people's data, a judgement of
   taste), or is a member's ask, and says in one line which. The mark is let
   go once the item is no longer a draft — approved, dropped or merged.
-- **A held item whose wait has ended is told to its orderer.** An item filed to start only after others is
-  held, `state` `held`, with a label naming what it waits on (`policy/job-notices.toml`, `wait_labels`:
-  `follows` and `waiting-on`), one item's number or several separated by commas. In the same minute pass
-  agency reads the job service's items with `state` `held` and, for each that carries such a label and is not
-  told yet, the items it names with `GET /items/{itemId}`. Once every one of them has ended — it stands `done`,
-  or its close merged its commit and it waits only for its repository's batch deployment (an entry of its
-  record of closes reading `waiting-batch`), since its work stands on main and only the
-  deployment, which no follower's work waits on, is left —, agency queues one instruction for its orderer,
-  carrying the item's number and title, the label, and each item it waited on with its title and state, a merged
-  one said to be merged and waiting to go live, so the orderer judges whether the follower needs it live first. Agency never lifts the hold or starts the item
-  itself: the supervisor's manual says to lift the hold and launch the item, or say in one line why not. A
-  label any part of which names no item number, or an item named that the job service does not answer for,
-  ends no wait. The mark is let go once the item is no longer held or no longer carries such a label.
+- **A held item whose wait has ended is told to its orderer.** A hold names what it waits for as data: the job
+  service's `waitsFor` on the hold, each an item and its moment, `done` or `live` (the job service's API
+  document, Items, 「What a hold waits for」). The job service settles each moment in the change that brings it
+  and, the moment the last one ends, publishes `item.wait-ended` with the held item; agency reads it among the
+  events it tells (「An item's change is told to its orderer」) and queues one instruction for the item's
+  orderer, carrying its number, title and reason and each moment with whether it came or can no longer come,
+  its item dropped or merged. No pass looks for an ended wait. Agency never lifts the hold or starts the item
+  itself: the next step says to lift the hold and launch the item, or say in one line why not, and where a
+  moment can no longer come, to hold it again on what it waits for now, open it or drop it. A hold whose
+  reason alone says what it waits for ends no wait; the standing lists it as naming nothing it waits for.
 - **An item moved under a running job is told from the lease pass.** Where the pass renewing a running job's
   lease finds the lease gone and the item not open — held, dropped, merged, or leased by another holder — it
   takes no lease and tells the orderer once for that job and that state: the job runs on an item that moved,

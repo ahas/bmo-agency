@@ -3663,7 +3663,7 @@ a room with a program of its own — with `reason` and `room` where the turn nam
 waited on (`docs/sessions.md`, 「A restart hands the session over」); and every minute the job service's `GET /queues`, `GET /items` with `state`
 `open`, `GET /items` with `state` `draft`, `GET /items` with `state` `held` and, for the item scratch sweep
 (`docs/worker-bench.md`, 「An item's scratch」), `GET /items` with `state` `draft,open,leased,held` are read, and its events as a page, `GET /events` with `Accept:
-application/json` past the cursor agency keeps, narrowed to `item.created`, `item.changed`, `note.created`,
+application/json` past the cursor agency keeps, narrowed to `item.created`, `item.changed`, `item.wait-ended`, `note.created`,
 `question.created`, `question.due` and `reply.created`, an item's title asked of the gate as the item is raised or
 changed (`docs/worker-language.md`, 「What agency translates on the way in」), a note on the item of a job that runs
 handed to that job (「assignments and

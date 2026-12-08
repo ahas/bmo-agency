@@ -1466,13 +1466,16 @@ async fn a_supervisor_limited_to_room_chat_is_started_with_no_file_shell_or_web_
 
 // A queue notice's next step carries how its kind is judged, so no procedure document stands behind it.
 #[test]
-fn a_held_item_whose_wait_ended_has_its_hold_lifted_and_is_launched() {
+fn a_held_item_whose_wait_ended_has_its_hold_lifted_and_is_launched_or_held_on_what_it_waits_for_now() {
   let next = &policy::job_notices::JOB_NOTICES.next;
   let wait_ended = next.get("item-wait-ended").expect("the wait's next step");
 
-  assert!(wait_ended.contains("take the hold off"), "{wait_ended}");
-  assert!(wait_ended.contains("held_kind and held_reason null"), "{wait_ended}");
+  assert!(wait_ended.contains("take the hold off (todo_set with state open)"), "{wait_ended}");
   assert!(wait_ended.contains("say in one line why not"), "{wait_ended}");
+  assert!(
+    wait_ended.contains("can no longer come") && wait_ended.contains("waitsFor"),
+    "{wait_ended}"
+  );
   assert!(!tree().join("prompts/agents/chat/procedures").exists());
 }
 

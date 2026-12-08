@@ -2,9 +2,9 @@
 //! change is told to its orderer」): read as a page past the cursor agency keeps, each event's notice owed in
 //! agency's outbox — a close that handed its commit over and waits on its deployment, told once for each commit
 //! and kept until it no longer waits, an item closed by somebody other than its orderer, a run's question asked,
-//! a job's question the job service put to the owner once the supervisor's minute passed, a question past its due
-//! time, a settling reply that withdraws the question's instruction, and one the job
-//! service gave on the question's recommendation, told to the owner — and a note
+//! a job's question the job service put to the owner once the supervisor's minute passed, a held item every moment
+//! its hold waits for has ended for, a question past its due time, a settling reply that withdraws the question's
+//! instruction, and one the job service gave on the question's recommendation, told to the owner — and a note
 //! added to the item of a job that runs, handed to that job (「Words for a running job」); and the title of an item
 //! raised or changed, asked of the gate so a worker reads it translated (docs/worker-language.md). The cursor advances
 //! only past events whose notices are owed and whose notes are kept. A pass with no cursor, or one whose cursor
@@ -32,8 +32,8 @@ pub const QUESTION_OWED: &str = "question-awaits-answer:";
 /// The prefix of the key a commit waiting to go live is owed under, its item's number after it.
 pub const DEPLOY_OWED: &str = "item-awaits-deploy:";
 /// The kinds read.
-pub const KINDS: &str =
-  "item.created,item.changed,note.created,question.created,question.changed,question.due,reply.created";
+pub const KINDS: &str = "item.created,item.changed,item.wait-ended,note.created,question.created,question.changed,\
+                         question.due,reply.created";
 
 // A page of events past `after`, and whether more stand; none where the cursor left the service's window.
 async fn page(service: &JobService, after: Option<i64>) -> Result<Option<(Vec<Value>, bool)>, String> {
@@ -333,6 +333,21 @@ async fn told(
       outbox::owe(db, vars, Notice::instruction(job_notices::closed(data, by, &orderer), Keep::Once))
         .await?;
       println!("queue: item #{} closed by {by}, owed to its orderer", data["id"]);
+    }
+    // The moment a held item's hold waited for has come, or can no longer come, for every moment it names: the job
+    // service tells it as the item waited on changes, so its orderer hears it then and no pass looks for it.
+    "item.wait-ended" => {
+      let Some(id) = data["id"].as_i64() else { return Ok(()) };
+
+      if data["state"] != "held" || crate::watches::queue_idle::notices_off(data) {
+        return Ok(());
+      }
+
+      let orderer = service.orderer_of(data).await?;
+
+      outbox::owe(db, vars, Notice::instruction(job_notices::wait_ended(data, &orderer), Keep::Once))
+        .await?;
+      println!("queue: held item #{id} waits on nothing more, owed to its orderer");
     }
     // A note on the item of a job that runs is the job's, kept for it and handed to its turn
     // (docs/agent-control.md, 「Words for a running job」); a note on any other item tells nobody.

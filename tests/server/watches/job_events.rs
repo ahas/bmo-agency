@@ -9,7 +9,8 @@
 //! live; a commit waiting for its deployment told once for each commit, never again on another change, a start or
 //! the sender's retelling; a question past its due time taken again owing its parked job's notice again; and a
 //! note added to the item of a running job kept for that job before the cursor moves past it, and offered to its
-//! working turn; and an item's title asked of the gate as the item is raised or changed.
+//! working turn; a held item's ended wait told once to its orderer; and an item's title asked of the gate as the
+//! item is raised or changed.
 
 use agency_server::outbox::owed;
 use agency_server::queue::settings;
@@ -68,7 +69,7 @@ async fn a_pass_with_no_cursor_tells_nothing_it_passed_and_keeps_the_last_number
     .clone();
 
   assert!(
-    asked.contains("kinds=item.created%2Citem.changed%2Cnote.created%2Cquestion.created"),
+    asked.contains("kinds=item.created%2Citem.changed%2Citem.wait-ended%2Cnote.created%2Cquestion.created"),
     "{asked}"
   );
   assert!(!asked.contains("after="), "no cursor reads from the oldest: {asked}");
@@ -145,6 +146,58 @@ async fn an_item_closed_by_somebody_else_is_told_once_to_its_orderer_and_its_own
   );
   assert!(told[0]["said"]["order"].as_str().unwrap().contains("someone"));
   assert_eq!(settings::get(db, CURSOR_KEY).await.unwrap().as_deref(), Some("15"));
+}
+
+// The job service tells a held item's ended wait as the item waited on changes: the event is owed once to the held
+// item's orderer with its reason and its moments, and one whose notices are off, or that no longer stands held,
+// owes nothing.
+#[tokio::test]
+async fn a_held_item_s_ended_wait_is_told_once_to_its_orderer_as_the_job_service_tells_it() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+
+  settings::set(db, CURSOR_KEY, "10").await.unwrap();
+
+  {
+    let mut held = peers.lock().unwrap();
+    let hold = json!({ "reason": "starts once #4745 is live", "callerName": "lead", "at": 1,
+      "waitsFor": [{ "item": 4745, "until": "live", "outcome": "met", "endedAt": 9 }] });
+
+    held.events = vec![
+      event(
+        11,
+        "item.wait-ended",
+        item(4755, "held", json!({ "scope": "-4700", "hold": hold.clone() })),
+      ),
+      event(
+        12,
+        "item.wait-ended",
+        item(
+          4756,
+          "held",
+          json!({ "scope": "-4700", "hold": hold.clone(), "noticesOff": { "reason": "x" } }),
+        ),
+      ),
+      event(13, "item.wait-ended", item(4757, "open", json!({ "scope": "-4700", "hold": null }))),
+    ];
+  }
+
+  pass(db, &vars).await.unwrap();
+  pass(db, &vars).await.unwrap();
+
+  let told = peers.lock().unwrap().instructed();
+
+  assert_eq!(told.len(), 1, "the held item whose notices are on, once: {told:?}");
+  assert_eq!((&told[0]["kind"], &told[0]["room"]), (&json!("item-wait-ended:4755"), &json!(-4700)));
+
+  let order = told[0]["said"]["order"].as_str().unwrap();
+
+  assert!(
+    order.contains("starts once #4745 is live") && order.contains("#4745 to go live (it came)"),
+    "{order}"
+  );
+  assert_eq!(settings::get(db, CURSOR_KEY).await.unwrap().as_deref(), Some("13"));
 }
 
 // An item opened, its lease taken or given back by somebody else, and its lease run out are each told once to its

@@ -67,12 +67,17 @@ pub struct JobNotices {
   /// A folder at a support checkout's path that is no worktree of its base: `{checkout}`, `{path}`, `{base}` and
   /// `{why}`.
   pub support_cleanup_not_worktree_order: String,
-  /// The labels a held item names the items it waits on with.
-  pub wait_labels: Vec<String>,
-  /// A held item whose every item it waits on has ended: `{item}`, `{title}`, `{label}` and `{waited}`.
+  /// A held item whose every moment its hold waits for has ended: `{item}`, `{title}`, `{reason}` and
+  /// `{waited}`.
   pub wait_ended_order: String,
-  /// One item a held item waited on, as `{waited}` lists it: `{item}`, `{title}` and `{state}`.
-  pub waited_item: String,
+  /// One moment a hold waits for, as `{waited}` and a held item's standing line list it: `{item}`, `{until}`
+  /// and `{outcome}`.
+  pub waited_moment: String,
+  /// The moment a hold waits for, by the job service's `until`: `done` and `live`.
+  pub wait_until: std::collections::BTreeMap<String, String>,
+  /// How a moment a hold waits for stands, by the job service's `outcome`, `met` or `unreachable`, and
+  /// `waiting` for one still to come.
+  pub wait_outcome: std::collections::BTreeMap<String, String>,
   /// An item whose closes merged commits that wait for their repositories' batch deployments: `{item}`,
   /// `{title}` and `{merged}`, each waiting commit as `merged_commit` gives it.
   pub deploy_order: String,
@@ -257,6 +262,14 @@ pub struct Catalogue {
   pub left_out: String,
   /// The line counting the waiting items their own orderer let wait, which are never listed: `{n}`.
   pub let_wait_count: String,
+  /// The heading over the held items.
+  pub held_heading: String,
+  /// One held item: `{item}`, `{title}`, `{reason}` and `{waits}`, `held_waits` or `held_waits_none`.
+  pub held_item: String,
+  /// What a held item waits for: `{waited}`, each moment as `waited_moment` gives it, joined by a semicolon.
+  pub held_waits: String,
+  /// A held item whose hold names no moment it waits for.
+  pub held_waits_none: String,
   /// Why a waiting item does not start, each with its own marks.
   pub why: CatalogueWhy,
   /// Why an agent cannot be used now, each with its own marks.

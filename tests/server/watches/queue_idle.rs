@@ -946,79 +946,23 @@ async fn an_item_whose_agent_label_was_refused_is_told_once_for_that_label() {
   assert_eq!(kinds(&peers).len(), 2);
 }
 
-#[test]
-fn a_held_item_names_what_it_waits_on_and_an_item_waited_on_ends_once_done_or_merged_and_waiting_to_go_live()
- {
-  use agency_server::watches::queue_idle::{follower_of, wait_over};
-
-  let one = follower_of(&json!({ "id": 2650, "title": "after", "state": "held",
-    "labels": { "held_kind": "pause", "follows": "2649" }, "scope": "-9100" }))
-  .unwrap();
-
-  assert_eq!(
-    (one.label.as_str(), one.waits_on.as_slice(), one.room),
-    ("follows=2649", &[2649][..], Some(-9100))
-  );
-
-  let several =
-    follower_of(&json!({ "id": 2693, "labels": { "waiting-on": "#2664, 2665" }, "raisedBy": 2600 }))
-      .unwrap();
-
-  assert_eq!((several.waits_on.as_slice(), several.parent), (&[2664, 2665][..], Some(2600)));
-  assert_eq!(
-    follower_of(&json!({ "id": 1, "labels": { "held_kind": "pause" } })),
-    None,
-    "no wait label"
-  );
-  assert_eq!(
-    follower_of(&json!({ "id": 1, "labels": { "follows": "2649, soon" } })),
-    None,
-    "a part naming no item"
-  );
-  assert_eq!(
-    follower_of(&json!({ "labels": { "follows": "2649" } })),
-    None,
-    "a member with no number"
-  );
-
-  assert!(wait_over(&json!({ "state": "done" })));
-  assert!(wait_over(
-    &json!({ "state": "done", "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "abc" }] })
-  ));
-  assert!(
-    wait_over(
-      &json!({ "state": "done", "closeRecord": [{ "repository": null, "phase": "testing", "commit": "abc" }] })
-    ),
-    "no commit waits"
-  );
-  assert!(
-    !wait_over(
-      &json!({ "state": "leased", "closeRecord": [{ "repository": null, "phase": "open", "commit": "abc" }] })
-    ),
-    "permitted to merge is not yet merged"
-  );
-  assert!(
-    wait_over(
-      &json!({ "state": "leased", "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "abc" }] })
-    ),
-    "merged, its work on main, waiting only for its batch deployment"
-  );
-  assert!(!wait_over(
-    &json!({ "state": "leased", "closeRecord": [{ "repository": null, "phase": "testing", "commit": "abc" }] })
-  ));
-  assert!(!wait_over(&json!({ "state": "leased" })));
-  assert!(!wait_over(&json!({ "state": "open" })));
+// A held item as the job service answers it, its hold naming `waits`.
+fn held_with(id: i64, reason: &str, waits: Value) -> Value {
+  json!({ "id": id, "title": "after", "state": "held",
+    "hold": { "reason": reason, "callerName": "lead", "at": 1, "waitsFor": waits } })
 }
 
 #[test]
-fn a_held_item_whose_wait_ended_is_told_with_what_it_waited_on_and_no_instruction() {
-  let waited = [
-    json!({ "id": 2649, "title": "the first", "state": "done" }),
-    json!({ "id": 2651, "title": "the second", "state": "done",
-            "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "abc" }] }),
-  ];
-  let told =
-    agency_server::job_notices::wait_ended(2650, "after", "follows=2649,2651", &waited, &room(Some(-9100)));
+fn a_held_item_whose_wait_ended_is_told_with_its_reason_and_each_moment_and_no_instruction() {
+  let item = held_with(
+    2650,
+    "waits on the parser and its deployment",
+    json!([
+      { "item": 2649, "until": "done", "outcome": "met", "endedAt": 5 },
+      { "item": 2651, "until": "live", "outcome": "unreachable", "endedAt": 6 },
+    ]),
+  );
+  let told = agency_server::job_notices::wait_ended(&item, &room(Some(-9100)));
   let order = told["said"]["order"].as_str().unwrap();
 
   assert_eq!(
@@ -1030,11 +974,9 @@ fn a_held_item_whose_wait_ended_is_told_with_what_it_waited_on_and_no_instructio
   for word in [
     "#2650",
     "after",
-    "follows=2649,2651",
-    "#2649",
-    "the first",
-    "#2651",
-    "waiting for its deployment",
+    "waits on the parser and its deployment",
+    "#2649 to be done (it came)",
+    "#2651 to go live (it can no longer come",
   ] {
     assert!(order.contains(word), "{word}: {order}");
   }
@@ -1042,101 +984,42 @@ fn a_held_item_whose_wait_ended_is_told_with_what_it_waited_on_and_no_instructio
   assert_no_instruction(order);
 }
 
-#[tokio::test]
-async fn a_held_item_is_told_once_its_wait_ends_and_let_go_once_it_is_no_longer_held() {
-  use agency_server::watches::queue_idle::WAIT_TOLD_PREFIX;
+// "Every held item is listed with why it is held and what it waits for" (docs/agent-control.md, 「The queue's
+// standing, and which notices carry it」), whole whatever cuts the waiting ones; a hold naming no moment says so.
+#[test]
+fn the_standing_lists_every_held_item_with_why_it_is_held_and_what_it_waits_for() {
+  use agency_server::watches::queue_idle::held_item_of;
 
-  use crate::support::peers::{item, stand};
+  let empty = standing(vec![], &[]);
 
-  let scratch = Scratch::new().await;
-  let db = scratch.db();
-  let (peers, vars) = stand().await;
-
-  {
-    let mut held = peers.lock().unwrap();
-
-    held.queues = vec![json!({ "name": "todo", "state": "open", "holds": [] })];
-    // 100 is done; 101 is leased; 102 is done with its commit waiting to go live; 103 is done and live.
-    held.items.insert(100, item(100, "done", json!({})));
-    held.items.insert(101, item(101, "leased", json!({})));
-    held.items.insert(
-      102,
-      item(
-        102,
-        "leased",
-        json!({ "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "abc" }] }),
-      ),
-    );
-    held.items.insert(
-      103,
-      item(
-        103,
-        "done",
-        json!({ "closeRecord": [{ "repository": null, "phase": "waiting-batch", "commit": "def" }] }),
-      ),
-    );
-    // The held items waiting on them, and one open item naming a done one.
-    let follows =
-      |on: &str, room: &str| json!({ "labels": { "held_kind": "pause", "follows": on }, "scope": room });
-
-    held.items.insert(110, item(110, "held", follows("100", "-1100")));
-    held
-      .items
-      .insert(111, item(111, "held", json!({ "labels": { "waiting-on": "101" }, "raisedBy": 110 })));
-    held.items.insert(112, item(112, "held", follows("102", "-1120")));
-    held.items.insert(113, item(113, "held", follows("100, #103", "-1130")));
-    held.items.insert(114, item(114, "held", follows("100,101", "-1140")));
-    held.items.insert(115, item(115, "open", follows("100", "-1150")));
-    held.items.insert(116, item(116, "held", follows("999", "-1160")));
-  }
-
-  let ended = |peers: &crate::support::peers::Peers| -> Vec<(String, Value)> {
-    kinds(peers)
-      .into_iter()
-      .filter(|(kind, _)| kind.starts_with("item-wait-ended:"))
-      .collect()
-  };
-
-  pass(db, &vars).await.unwrap();
-  pass(db, &vars).await.unwrap();
-
-  assert_eq!(
-    ended(&peers),
-    vec![
-      ("item-wait-ended:110".to_owned(), json!(-1100)),
-      ("item-wait-ended:112".to_owned(), json!(-1120)),
-      ("item-wait-ended:113".to_owned(), json!(-1130))
-    ],
-    "a held item following done items, or one merged and waiting to go live, is told once; following a leased \
-     one, an item the job service does not answer for, or not held, it is not"
+  assert!(
+    !catalogue(&empty, 0).text(None).contains("Held items"),
+    "no heading where nothing is held"
   );
 
-  // The leased item is done: every item that waited on it alone or with others is told, in its orderer's room.
-  peers.lock().unwrap().items.get_mut(&101).unwrap()["state"] = json!("done");
-  pass(db, &vars).await.unwrap();
-  pass(db, &vars).await.unwrap();
-
-  assert_eq!(
-    ended(&peers)[3..],
-    [
-      ("item-wait-ended:111".to_owned(), json!(-1100)),
-      ("item-wait-ended:114".to_owned(), json!(-1140))
+  let standing = Standing {
+    held: [
+      held_with(4755, "starts once #4745 is live", json!([{ "item": 4745, "until": "live" }])),
+      held_with(4756, "waits on the owner's word", json!([])),
     ]
-  );
-
-  // Lifted, an item's mark is let go; one still held keeps its mark and is not told again.
-  peers.lock().unwrap().items.get_mut(&110).unwrap()["state"] = json!("open");
-  pass(db, &vars).await.unwrap();
-
-  let mark = |id: i64| async move {
-    agency_server::queue::settings::get(db, &format!("{WAIT_TOLD_PREFIX}{id}"))
-      .await
-      .unwrap()
+    .iter()
+    .filter_map(held_item_of)
+    .collect(),
+    ..empty
   };
+  let text = catalogue(&standing, 0).text(Some(0));
+  let lines: Vec<&str> = text.lines().collect();
+  let heading = lines.iter().position(|line| line.starts_with("Held items")).expect("{text}");
 
-  assert_eq!(mark(110).await, None, "no longer held, its mark let go");
-  assert!(mark(113).await.is_some(), "still held, its mark kept");
-  assert_eq!(ended(&peers).len(), 5, "told once while it stays held");
+  assert_eq!(
+    lines[heading + 1..],
+    [
+      "- #4755 after: held because starts once #4745 is live; it waits for #4745 to go live (still to come)",
+      "- #4756 after: held because waits on the owner's word; its hold names nothing it waits for, so nothing \
+       will say when it can go on",
+    ],
+    "held items stand whole even where a most cuts the waiting ones: {text}"
+  );
 }
 
 fn on_model(id: i64, model: &str) -> Open {
@@ -1281,15 +1164,12 @@ async fn an_item_whose_notices_are_switched_off_is_owed_no_notice_of_its_standin
       (120, "open", json!({ "queueName": "later" })),
       (122, "open", json!({ "labels": { "model": "rare-model" } })),
       (124, "draft", json!({})),
-      (126, "held", json!({ "labels": { "follows": "100" } })),
       (128, "open", json!({ "labels": { "agent": "nobody-07" } })),
       (130, "open", json!({ "labels": { "role": "ghost" } })),
     ] {
       held.items.insert(id, item(id, state, off(extra.clone(), switched_off())));
       held.items.insert(id + 1, item(id + 1, state, off(extra, Value::Null)));
     }
-
-    held.items.insert(100, item(100, "done", json!({})));
   }
 
   pass(db, &vars).await.unwrap();
@@ -1303,7 +1183,6 @@ async fn an_item_whose_notices_are_switched_off_is_owed_no_notice_of_its_standin
         "item-queue-paused:121",
         "item-no-candidate:123",
         "item-awaits-approval:125",
-        "item-wait-ended:127",
         "item-agent-refused:129",
         "item-role-unknown:131",
       ]
@@ -1622,6 +1501,7 @@ fn idle_only() -> Catalogue {
     ],
     waiting: vec!["- #7 takes the mend: it can start now on coder-a".to_owned()],
     counted: vec![],
+    held: vec![],
   }
 }
 

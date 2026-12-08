@@ -50,13 +50,14 @@ machine_returned_order = "The machine has room again: nothing holds a launch now
 # that is no worktree of the base.
 support_cleanup_failed_order = """The idle support checkout {checkout} at {path} could not be taken away, and every pass will fail the same way until it is fixed: {why}. Read what failed, fix it on this machine (a file open in it, a lock left behind, a path git no longer lists), and the next pass takes it away. This is told once; the log says when it settles."""
 support_cleanup_not_worktree_order = """The idle support checkout {checkout} at {path} is no worktree of its base {base}, so it cannot be taken away and its slot is never made afresh: {why}. Fix it on this machine without deleting anything: keep its local branches in the base with `git -C {base} fetch {path} 'refs/heads/*:refs/heads/kept/{checkout}/*'`, move the folder aside (for example to {path}.kept), and the next launch of the repository makes the worktree at {path}. This is told once; the log says when it settles."""
-# The labels a held item names what it waits on with, one item's number or several separated by commas; and
-# what its orderer is told once every item it waits on is done and none waits to go live: `{item}`, `{title}`,
-# `{label}` and `{waited}`, the items it waited on, each as `waited_item` gives it with `{item}`, `{title}` and
-# `{state}`.
-wait_labels = ["follows", "waiting-on"]
-wait_ended_order = "Item #{item} ({title}) is held under {label}, and every item it waits on has ended: {waited}."
-waited_item = "#{item} ({title}), {state}"
+# What a held item's orderer is told the moment every moment its hold waits for has ended, the job service's
+# `item.wait-ended` event: `{item}`, `{title}`, `{reason}`, its hold's reason, and `{waited}`, each moment as
+# `waited_moment` gives it, joined by a semicolon. A moment is `{item}`, the item waited on, `{until}`, one of
+# `wait_until`, and `{outcome}`, one of `wait_outcome`.
+wait_ended_order = "Item #{item} ({title}) is held ({reason}), and every moment its hold waits for has ended: {waited}."
+waited_moment = "#{item} {until} ({outcome})"
+wait_until = { done = "to be done", live = "to go live" }
+wait_outcome = { met = "it came", unreachable = "it can no longer come: that item was dropped or merged", waiting = "still to come" }
 # An item whose closes merged commits that wait for their repositories' batch deployments: `{item}`, `{title}`
 # and `{merged}`, each waiting commit as `merged_commit` gives it with `{commit}` and `{repository}`, joined by
 # a semicolon.
@@ -239,6 +240,12 @@ waiting_item = "- #{item} {title}: {why}"
 left_out = "- {n} more waiting items are left out"
 # The line counting every waiting item its own orderer let wait, which stands in no line of its own.
 let_wait_count = "- {n} more waiting items stand under their orderer's own wait and are not listed"
+# The held items, every one of them listed whole after the waiting items, each with why it is held and what it
+# waits for (docs/agent-control.md, 「The queue's standing, and which notices carry it」).
+held_heading = "Held items, each with why it is held and what it waits for:"
+held_item = "- #{item} {title}: held because {reason}; {waits}"
+held_waits = "it waits for {waited}"
+held_waits_none = "its hold names nothing it waits for, so nothing will say when it can go on"
 
 [catalogue.why]
 # The orderer's own reason, its `waiting-why` label (the job service's `todo_wait`), stands before every other.
@@ -294,7 +301,7 @@ item-agent-refused = "Next: name an agent that takes jobs, or take the agent lab
 item-role-unknown = "Next: set the item's role to one agency holds."
 item-no-candidate = "Next: where the owner's word does not hold it to that model, change its model to one the listed agents run or name an agent; else say in one line it waits for an agent on that model. Never launch it on another agent."
 item-awaits-approval = "Next: read it whole; approve it yourself where it is sound and needs no authority of the owner's (a credential, money, his files, people's data, his taste, a member's ask), saying so with its number and why; else say in one line why it waits for his approval on the console."
-item-wait-ended = "Next: take the hold off (state open, held_kind and held_reason null) and launch the item, unless the owner's own hold or a reason in its notes still stands, or an item it waited on is merged and only waiting to go live while this one needs it live: then say in one line why not."
+item-wait-ended = "Next: where every moment came, take the hold off (todo_set with state open) and launch the item, unless the owner's own hold or a reason in its notes still stands: then say in one line why not. Where a moment can no longer come, decide what the item waits for now: hold it again naming what it waits for (waitsFor), open it, or drop it, and say which in one line."
 item-moved-under-job = "Next: where the job's work is no longer wanted, put its stop to the owner; otherwise say in one line that the job runs on."
 item-closed = "Next: relay it in one line where the asker waits; nothing else is left to do."
 item-awaits-deploy = "Next: put each repository live once no related work is left."

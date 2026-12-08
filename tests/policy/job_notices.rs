@@ -5,7 +5,8 @@ use policy::job_notices::*;
 fn the_orderer_chain_is_bounded_and_every_order_carries_its_data_and_no_instruction() {
   assert!(JOB_NOTICES.orderer_depth > 0);
   assert!(!JOB_NOTICES.any_worker.is_empty());
-  assert_eq!(JOB_NOTICES.wait_labels, ["follows", "waiting-on"]);
+  assert_eq!(JOB_NOTICES.wait_until.keys().collect::<Vec<_>>(), ["done", "live"]);
+  assert_eq!(JOB_NOTICES.wait_outcome.keys().collect::<Vec<_>>(), ["met", "unreachable", "waiting"]);
 
   for (order, marks) in [
     (&JOB_NOTICES.paused_order, &["{item}", "{title}", "{queue}"][..]),
@@ -17,8 +18,8 @@ fn the_orderer_chain_is_bounded_and_every_order_carries_its_data_and_no_instruct
       &["{item}", "{title}", "{state}", "{merged}", "{job}", "{worker}"][..],
     ),
     (&JOB_NOTICES.closed_order, &["{item}", "{title}", "{by}"][..]),
-    (&JOB_NOTICES.wait_ended_order, &["{item}", "{title}", "{label}", "{waited}"][..]),
-    (&JOB_NOTICES.waited_item, &["{item}", "{title}", "{state}"][..]),
+    (&JOB_NOTICES.wait_ended_order, &["{item}", "{title}", "{reason}", "{waited}"][..]),
+    (&JOB_NOTICES.waited_moment, &["{item}", "{until}", "{outcome}"][..]),
     (&JOB_NOTICES.question_order, &["{question}", "{item}", "{text}", "{choices}"][..]),
     (&JOB_NOTICES.waiting_order, &["{item}", "{worker}", "{why}"][..]),
     (&JOB_NOTICES.close_order, &["{item}", "{lease}"][..]),
@@ -64,6 +65,8 @@ fn the_kinds_that_carry_the_standing_are_notice_kinds_that_say_their_next_step()
     (&JOB_NOTICES.catalogue.left_out, &["{n}"]),
     (&JOB_NOTICES.catalogue.let_wait_count, &["{n}"]),
     (&JOB_NOTICES.catalogue.waiting_item, &["{item}", "{title}", "{why}"]),
+    (&JOB_NOTICES.catalogue.held_item, &["{item}", "{title}", "{reason}", "{waits}"]),
+    (&JOB_NOTICES.catalogue.held_waits, &["{waited}"]),
   ] {
     for mark in marks {
       assert!(line.contains(mark), "{mark} in {line}");

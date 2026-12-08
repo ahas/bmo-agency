@@ -40,12 +40,14 @@ pub fn minute(at: i64) -> String {
 
 /// The queue's standing as a minute pass read it (docs/agent-control.md, 「The queue's standing, and which notices
 /// carry it」): its lines above the waiting items, their heading last, the line of each waiting item an orderer
-/// could move in the queue's order, and the line counting the items their own orderer let wait.
+/// could move in the queue's order, the line counting the items their own orderer let wait, and the held items.
 #[derive(Clone, Debug, Default)]
 pub struct Catalogue {
   pub lines: Vec<String>,
   pub waiting: Vec<String>,
   pub counted: Vec<String>,
+  /// The held items' lines, their heading first; empty where none is held.
+  pub held: Vec<String>,
 }
 
 impl Catalogue {
@@ -56,8 +58,8 @@ impl Catalogue {
   }
 
   /// The standing's lines, its heading first: the idle agents, the agents that cannot be used now, the heading over
-  /// the waiting items, those items, the count of what `most` left out and the count of the items their own
-  /// orderer let wait.
+  /// the waiting items, those items, the count of what `most` left out, the count of the items their own
+  /// orderer let wait, and every held item under its heading.
   fn render(&self, most: Option<usize>) -> Vec<String> {
     let words = &JOB_NOTICES.catalogue;
     let shown = most.unwrap_or(usize::MAX).min(self.waiting.len());
@@ -76,6 +78,7 @@ impl Catalogue {
     }
 
     lines.extend(self.counted.iter().cloned());
+    lines.extend(self.held.iter().cloned());
     lines
   }
 }
@@ -402,30 +405,45 @@ pub fn item_moved(item: &Value, event: &str, was: &str, by: &str, orderer: &Orde
   instruction(event, id, orderer, format!("Item #{id} moved from {was}"), order)
 }
 
-/// A held item whose every item it waits on has ended, `label` the label naming them and `waited` each of
-/// them as the job service answers it (docs/agent-control.md, 「An item's change is told to its orderer」).
-pub fn wait_ended(item: i64, title: &str, label: &str, waited: &[Value], orderer: &Orderer) -> Value {
-  let number = item.to_string();
-  let waited = waited
-    .iter()
-    .map(|other| {
-      let state = other["state"].as_str().unwrap_or_default();
-      let waits = crate::watches::closes::of(other).iter().any(crate::watches::closes::Close::awaits);
-      let state = if waits { format!("{state}, waiting for its deployment") } else { state.to_owned() };
+/// The moments a held item's hold waits for, each as `waited_moment` gives it, joined by a semicolon; empty where
+/// its hold names none (the job service's `docs/api.md`, Items, 「What a hold waits for」).
+pub fn waited_moments(item: &Value) -> String {
+  item["hold"]["waitsFor"]
+    .as_array()
+    .into_iter()
+    .flatten()
+    .map(|wait| {
+      let until = wait["until"].as_str().unwrap_or_default();
+      let outcome = wait["outcome"].as_str().unwrap_or("waiting");
 
       fill_marks(
-        &JOB_NOTICES.waited_item,
-        &[("item", &id_of(other).to_string()), ("title", title_of(other)), ("state", &state)],
+        &JOB_NOTICES.waited_moment,
+        &[
+          ("item", &wait["item"].as_i64().unwrap_or_default().to_string()),
+          ("until", JOB_NOTICES.wait_until.get(until).map_or(until, String::as_str)),
+          ("outcome", JOB_NOTICES.wait_outcome.get(outcome).map_or(outcome, String::as_str)),
+        ],
       )
     })
     .collect::<Vec<_>>()
-    .join("; ");
+    .join("; ")
+}
+
+/// A held item every moment its hold waits for has ended for, as the job service's `item.wait-ended` event carries
+/// it (docs/agent-control.md, 「An item's change is told to its orderer」).
+pub fn wait_ended(item: &Value, orderer: &Orderer) -> Value {
+  let id = id_of(item);
   let order = fill_marks(
     &JOB_NOTICES.wait_ended_order,
-    &[("item", &number), ("title", title), ("label", label), ("waited", &waited)],
+    &[
+      ("item", &id.to_string()),
+      ("title", title_of(item)),
+      ("reason", item["hold"]["reason"].as_str().unwrap_or_default()),
+      ("waited", &waited_moments(item)),
+    ],
   );
 
-  instruction("item-wait-ended", item, orderer, format!("Item #{item} waits on nothing more"), order)
+  instruction("item-wait-ended", id, orderer, format!("Item #{id} waits on nothing more"), order)
 }
 
 /// The commits an item's closes merged, each waiting for its repository's batch deployment, `waiting` the closes

@@ -43,8 +43,6 @@ pub const AGENT_TOLD_PREFIX: &str = "queue_agent_told:";
 pub const NO_CANDIDATE_TOLD_PREFIX: &str = "queue_no_candidate_told:";
 /// The settings rows, one an item by its number, of when the orderer was told the draft awaits approval.
 pub const DRAFT_TOLD_PREFIX: &str = "queue_draft_told:";
-/// The settings rows, one an item by its number, of when the orderer was told the held item's wait has ended.
-pub const WAIT_TOLD_PREFIX: &str = "queue_wait_told:";
 
 /// The settings rows, one an agent by its name, of when a free agent that can be used was first seen with nothing
 /// to take.
@@ -189,6 +187,9 @@ pub struct Standing {
   /// The accounts the open items are for, each one's seats the queue offers to that account's items alone
   /// (docs/role-agents.md, 「Which agent a run takes」).
   pub accounts: BTreeSet<i64>,
+  /// The held items, by their number, which the standing lists with why each is held and what it waits for; the
+  /// pass reads them in beside the open ones.
+  pub held: Vec<HeldItem>,
 }
 
 impl Standing {
@@ -495,75 +496,38 @@ pub fn approval_instruction(draft: &Draft, orderer: &Orderer) -> Value {
   )
 }
 
-/// A held item that names the items it waits on, as the pass reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Follower {
+/// A held item as the standing lists it (docs/agent-control.md, 「The queue's standing, and which notices carry
+/// it」): its number, its title, why it is held and the moments its hold waits for, as the notices say them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HeldItem {
   pub id: i64,
   pub title: String,
-  /// The labels naming what it waits on, each as `name=value`.
-  pub label: String,
-  /// The items it waits on, by their number.
-  pub waits_on: Vec<i64>,
-  /// The room it was asked in, where it names one itself.
-  pub room: Option<i64>,
-  /// The item it was raised from, where it names one.
-  pub parent: Option<i64>,
-  /// The supervisor its `ordered-by` label names, where it names one: the voice its notice takes.
-  pub ordered_by: Option<String>,
+  pub reason: String,
+  /// Each moment its hold waits for as `waited_moment` gives it, joined; empty where its hold names none.
+  pub waits: String,
 }
 
-impl Follower {
-  /// The item as the orderer's resolver reads it, its ordering supervisor kept under the label it reads.
-  pub fn as_item(&self) -> Value {
-    json!({
-      "id": self.id,
-      "roomId": self.room,
-      "raisedBy": self.parent,
-      "labels": { (ORDERED_BY): self.ordered_by },
-    })
-  }
-}
-
-/// A job service item read as one that waits on others: none for a member that carries no number or no wait
-/// label, or whose wait label has a part naming no item number. A label is the job service's own
-/// comma-separated list of numbers, each with or without its `#`.
-pub fn follower_of(item: &Value) -> Option<Follower> {
-  let mut label = Vec::new();
-  let mut waits_on = Vec::new();
-
-  for name in &JOB_NOTICES.wait_labels {
-    let value = match &item["labels"][name.as_str()] {
-      Value::String(value) => value.clone(),
-      Value::Number(value) => value.to_string(),
-      _ => continue,
-    };
-
-    for part in value.split(',') {
-      waits_on.push(part.trim().trim_start_matches('#').parse::<i64>().ok().filter(|id| *id > 0)?);
-    }
-
-    label.push(format!("{name}={value}"));
-  }
-
-  if waits_on.is_empty() {
-    return None;
-  }
-
-  Some(Follower {
+/// A job service item read as a held one; none for a member that carries no number.
+pub fn held_item_of(item: &Value) -> Option<HeldItem> {
+  Some(HeldItem {
     id: item["id"].as_i64()?,
     title: item["title"].as_str().unwrap_or_default().to_owned(),
-    label: label.join(" and "),
-    waits_on,
-    room: room_of(item),
-    parent: parent_of(item),
-    ordered_by: ordered_by_of(item),
+    reason: item["hold"]["reason"].as_str().unwrap_or_default().to_owned(),
+    waits: crate::job_notices::waited_moments(item),
   })
 }
 
-/// Whether an item waited on has ended: it stands `done`, or its close merged its commit and it waits only for its
-/// repository's batch deployment, its work on main already.
-pub fn wait_over(item: &Value) -> bool {
-  item["state"] == "done" || merged_awaiting_deploy(item)
+/// The job service's held items, an item whose notices are off left out, by their number.
+pub async fn held_items(service: &JobService) -> Result<Vec<HeldItem>, String> {
+  Ok(
+    service
+      .every_page("/items", &[("state", "held")])
+      .await?
+      .iter()
+      .filter(|item| !notices_off(item))
+      .filter_map(held_item_of)
+      .collect(),
+  )
 }
 
 // The item numbers a family of rows is kept for, each with its moment.
@@ -1306,6 +1270,7 @@ pub async fn held(
     resting,
     held_off,
     accounts,
+    held: Vec::new(),
   })
 }
 
@@ -1401,64 +1366,15 @@ pub async fn tell_drafts(db: &DatabaseConnection, vars: &BTreeMap<String, String
   Ok(())
 }
 
-/// Each held item every item it waits on has ended told to its orderer, once while it stays held: the told rows
-/// of items no longer held, or no longer naming what they wait on, let go, and a row kept for each told now. An
-/// item waited on that the job service does not answer for ends no wait.
-pub async fn tell_waits(db: &DatabaseConnection, vars: &BTreeMap<String, String>) -> Result<(), String> {
-  let (Some(service), Some(_)) = (JobService::of(vars), Receiver::of(vars)) else {
-    return Ok(());
-  };
-  let fault = |why: Refusal| why.detail;
-  let followers: Vec<Follower> = service
-    .every_page("/items", &[("state", "held")])
-    .await?
-    .iter()
-    .filter(|item| !notices_off(item))
-    .filter_map(follower_of)
-    .collect();
-  let standing: BTreeSet<i64> = followers.iter().map(|follower| follower.id).collect();
-  let told = kept_marks(db, WAIT_TOLD_PREFIX, &standing).await?;
-  let mut read: BTreeMap<i64, Option<Value>> = BTreeMap::new();
-
-  for follower in followers.iter().filter(|follower| !told.contains(&follower.id)) {
-    let mut waited = Vec::new();
-
-    for id in &follower.waits_on {
-      if !read.contains_key(id) {
-        read.insert(*id, service.read(&format!("/items/{id}"), &[]).await.ok());
-      }
-
-      waited.push(read[id].clone());
-    }
-
-    let Some(waited) = waited.into_iter().collect::<Option<Vec<Value>>>() else { continue };
-
-    if !waited.iter().all(wait_over) {
-      continue;
-    }
-
-    let orderer = service.orderer_of(&follower.as_item()).await?;
-
-    let notice = job_notices::wait_ended(follower.id, &follower.title, &follower.label, &waited, &orderer);
-
-    outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
-    settings::set(db, &format!("{WAIT_TOLD_PREFIX}{}", follower.id), &crate::now_ms().to_string())
-      .await
-      .map_err(fault)?;
-    println!("queue: held item #{} waits on nothing more, owed to its orderer", follower.id);
-  }
-
-  Ok(())
-}
-
 /// One pass: the label values published where they changed; the queue read; each idle agent, each open item that
-/// cannot go, each draft awaiting approval and each held item whose wait has ended told to its orderer; and the job
-/// service's events told.
+/// cannot go and each draft awaiting approval told to its orderer; and the job service's events told, a held
+/// item's ended wait among them.
 /// The queue's standing as the notices that carry one read it (docs/agent-control.md, 「The queue's standing, and
 /// which notices carry it」), read at `at` in epoch milliseconds: the idle agents, each with its role and model, the
 /// free agents that cannot be used now, each with its reason, and the waiting items an orderer could move in the
-/// queue's order, the paused ones after them, each with why it does not start. An item its own orderer let wait is
-/// counted in a line of its own rather than listed.
+/// queue's order, the paused ones after them, each with why it does not start, and the held items, each with why
+/// it is held and what it waits for. An item its own orderer let wait is counted in a line of its own rather than
+/// listed.
 pub fn catalogue(standing: &Standing, at: i64) -> crate::job_notices::Catalogue {
   let words = &JOB_NOTICES.catalogue;
   let minute = crate::job_notices::minute(at);
@@ -1556,10 +1472,34 @@ pub fn catalogue(standing: &Standing, at: i64) -> crate::job_notices::Catalogue 
     .into_iter()
     .collect();
 
+  // Every held item is listed with why it is held and what it waits for, so a hold its orderer forgot stands in
+  // every standing until it is taken off.
+  let held = (!standing.held.is_empty())
+    .then(|| words.held_heading.clone())
+    .into_iter()
+    .chain(standing.held.iter().map(|item| {
+      let waits = match item.waits.is_empty() {
+        true => words.held_waits_none.clone(),
+        false => fill_marks(&words.held_waits, &[("waited", &item.waits)]),
+      };
+
+      fill_marks(
+        &words.held_item,
+        &[
+          ("item", &item.id.to_string()),
+          ("title", &item.title),
+          ("reason", &item.reason),
+          ("waits", &waits),
+        ],
+      )
+    }))
+    .collect();
+
   crate::job_notices::Catalogue {
     lines,
     waiting,
     counted,
+    held,
   }
 }
 
@@ -1877,6 +1817,11 @@ pub async fn pass(
     BTreeMap::new()
   });
 
+  standing.held = held_items(&service).await.unwrap_or_else(|why| {
+    eprintln!("queue: the held items were not read: {why}");
+    Vec::new()
+  });
+
   crate::job_notices::read_catalogue_settings(db).await;
   crate::job_notices::hold_catalogue(now, catalogue(&standing, now));
 
@@ -1922,10 +1867,6 @@ pub async fn pass(
 
   if let Err(why) = tell_drafts(db, vars).await {
     eprintln!("queue: a draft awaiting approval was not told: {why}");
-  }
-
-  if let Err(why) = tell_waits(db, vars).await {
-    eprintln!("queue: a held item whose wait has ended was not told: {why}");
   }
 
   if let Err(why) = crate::job_notices::long_starts(db, vars).await {
