@@ -1859,3 +1859,72 @@ async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next
     );
   }
 }
+
+// 「Organisation supply」: a person who holds no Claude login of their own, under a unit that holds one and whose
+// organisation supply the platform opens, has their job go out on Claude Code's road as the run's own start walks
+// it, on the unit's login; with no organisation supply in their order the road carries none of it and the job goes
+// out on nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_s_job_goes_out_on_their_organisation_s_login_where_their_own_carry_none() {
+  for (sources, goes) in [(json!(["personal", "organisation"]), true), (json!(["personal"]), false)] {
+    let scratch = Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+    let (address, serving) = crate::server::supply::organisation::account_service().await;
+    let vars = std::collections::BTreeMap::from([
+      ("WEB_ADDRESS".to_owned(), address),
+      ("WEB_TOKEN".to_owned(), "chain".to_owned()),
+    ]);
+    let ground = standing_naming(&scratch, home.path(), &vars).await;
+    let consumer = crate::server::supply::Consumer::stand().await;
+    let mut carrier = Ends {
+      ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
+      turns: vec![],
+    };
+
+    // The job's seat is the person's, who holds no login of their own; the seeded login is the unit's on their path.
+    scratch
+      .run(
+        r#"UPDATE "role_agents" SET "owner_account" = $1
+           WHERE "name" = (SELECT "item_agent" FROM "jobs" WHERE "id" = 7)"#,
+        vec![crate::server::supply::PERSON.into()],
+      )
+      .await;
+    scratch
+      .run(
+        r#"UPDATE "claude_accounts" SET "owner_account" = NULL, "owner_unit" = 4 WHERE "id" = $1"#,
+        vec![agency_server::control::claude_accounts::SEED_ACCOUNT.into()],
+      )
+      .await;
+    item_names(&scratch, "claude-code", ITEM_MODEL).await;
+    seat_holds_no_road(&scratch).await;
+    consumer.register(&ground);
+    consumer.answers("order", json!({ "sources": sources }));
+    consumer.answers(
+      "reserve:organisation",
+      json!({ "accepted": true, "reservation": "r-org", "amountUsd": 1.0, "expiresAt": agency_server::now_ms() + 3_600_000 }),
+    );
+
+    let ended =
+      tokio::time::timeout(Duration::from_secs(20), carry_job(&ground, &job(), &mut carrier)).await;
+
+    if goes {
+      let (_, outcome, _, _) = ended.expect("the job ends rather than waits").unwrap().expect("an end");
+
+      assert_eq!(
+        carrier.turns.iter().map(|(road, _, _)| road.provider.as_str()).collect::<Vec<_>>(),
+        ["claude-code"],
+        "the unit's login carries the person's job"
+      );
+      assert_eq!(outcome, None, "the job went on and answered: {:?}", carrier.turns);
+    } else {
+      assert!(
+        carrier.turns.is_empty(),
+        "no login of the person's carries the job: {:?}",
+        carrier.turns
+      );
+    }
+
+    consumer.down().await;
+    serving.abort();
+  }
+}

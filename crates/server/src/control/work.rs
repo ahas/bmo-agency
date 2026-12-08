@@ -2915,6 +2915,8 @@ async fn fallback_for_job(
     .filter(|line| !line.is_empty())
     .collect::<Vec<_>>()
     .join(" ");
+  // Whose logins the job walks is asked once for every fallback the turn tries.
+  let carrying = job_carrying(ground, job.id, job.holder).await;
 
   for fallback in roads.into_iter().skip(from) {
     // A road the job's turn just left, refused for its credential or a limit on its way, is not asked again.
@@ -2925,9 +2927,7 @@ async fn fallback_for_job(
       continue;
     }
 
-    let resolution =
-      road::for_job_on(ground, role, &fallback, &[], job_carrying(ground, job.id, job.holder).await)
-        .await?;
+    let resolution = road::for_job_on(ground, role, &fallback, &[], carrying).await?;
 
     if resolution.going().is_some() {
       return Ok(Some((fallback, why)));
@@ -2972,18 +2972,52 @@ async fn fallback_written(ground: &Ground, job: i64, fallback: &crate::order::En
 /// The logins a job's runs walk: its seat's owner's, none where its seat is gone or names no owner.
 /// Whom a job's runs are for, whose logins alone its roads walk (docs/supply.md, 「Who owns a login」): the owner of the
 /// seat it runs on, else the account or the unit its holder, the supervisor or the seat that holds it, acts for;
-/// nobody's where neither names an owner.
+/// nobody's where neither names an owner. A person's job walks the logins their supply reaches as the run's own start
+/// walks them: their own, or their organisation's where their own carry none and their order takes the organisation's
+/// (docs/supply.md, 「Organisation supply」).
 async fn job_carrying(
   ground: &Ground,
   job: i64,
   holder: &str,
 ) -> crate::control::claude_accounts::Carrying {
+  use crate::control::claude_accounts::Carrying;
+
   let seat = match item_agent_of_job(ground, job).await {
     Some(name) => crate::role_agents::carrying_of(&ground.db, &name).await,
-    None => crate::control::claude_accounts::Carrying::Nobody,
+    None => Carrying::Nobody,
   };
 
-  carrying_or_holder(ground, seat, holder).await
+  match carrying_or_holder(ground, seat, holder).await {
+    Carrying::Own(account) => {
+      supplied_carrying(ground, job, account).await.unwrap_or(Carrying::Own(account))
+    }
+    other => other,
+  }
+}
+
+// The logins a person's job on Claude Code's road walks as the supply judges it, reserving nothing: theirs, or their
+// organisation's where the walk reaches it; none where the judgement closes the road or cannot be asked, the
+// person's own then standing so the road says why each of theirs is closed.
+async fn supplied_carrying(
+  ground: &Ground,
+  job: i64,
+  account: i64,
+) -> Option<crate::control::claude_accounts::Carrying> {
+  let agent = item_agent_of_job(ground, job).await.unwrap_or_default();
+  let asked = crate::supply::Asked {
+    kind: crate::supply::Kind::Job,
+    id: job,
+    agent: &agent,
+    account: Some(account),
+    provider: crate::supply::CLAUDE_CODE,
+    model: "",
+    credential: None,
+    job: Some(job),
+    supervisor: None,
+    room: None,
+  };
+
+  crate::supply::judged(ground, &asked).await.ok()?.ok()
 }
 
 /// A seat's owner's logins, or its holder's where the seat names no owner.

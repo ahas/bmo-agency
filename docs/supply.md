@@ -265,7 +265,8 @@ platform pays for takes it.
 - **A run walks the logins of whom it is for:** its seat's owner, its supervisor's owner, the account its request
   names, or the owner of the repository whose checkout it works in, each through the sources its supply takes. A
   run nobody stands behind carries no login, and a road holding logins refuses it rather than send it out on the
-  machine's own login.
+  machine's own login. A person's job is judged on its road as its run's start walks it: their own logins, or their
+  organisation's where their own carry none and their order takes the organisation's (「Organisation supply」).
 - **No login is lent.** Another person's run goes out on a login only through their organisation's (「Organisation
   supply」); a global need is a unit at the top of the chain holding the login for everyone under it.
 - **A road naming a login offers it only to a run that may go out on it:** its person's own or their unit's, judged
