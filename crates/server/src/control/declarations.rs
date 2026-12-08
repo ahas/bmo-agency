@@ -220,15 +220,20 @@ fn lay(agent: &mut RoleAgent, declaration: &RoleAgent, groups: &[Group]) {
   }
 }
 
-/// The declarations reach every person who holds agents at once (docs/role-agents.md, 「The agents an account is
-/// given」): a seat that stands for them and is missing is made, a seat given of a declaration that no longer stands
-/// for its role is laid on the one that does, and one whose seat no declaration stands for any more is switched off.
-/// A person's own agents, given of none, are left as they are. Answers the agents written.
+/// The locked declarations reach every person who holds agents at once (docs/role-agents.md, 「The agents an
+/// account is given」): a seat that stands for them and is missing is made, a seat given of a declaration that no
+/// longer stands for its role is laid on the one that does, and one whose seat no declaration stands for any more
+/// is switched off. An unlocked declaration is an initial setting: it reaches no one and makes no agent, and the
+/// agents an account holds of it are its own, left as they are. Answers the agents written.
 pub async fn reach(ground: &Ground) -> Result<Vec<String>, Refused> {
   let every = role_agents::every(&ground.db).await?;
+  // Only a locked declaration supplies a seat that stands for its people, so only its name marks an agent as given
+  // of a declaration whose seat may be withdrawn: an agent of an unlocked declaration is its person's own whatever
+  // the declaration does.
   let declared: Vec<String> = role_agents::declarations(&ground.db)
     .await?
     .into_iter()
+    .filter(|declaration| declaration.locked)
     .map(|declaration| declaration.name)
     .collect();
   let mut people: Vec<i64> = every.iter().filter_map(|agent| agent.owner_account).collect();

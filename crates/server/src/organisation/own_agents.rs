@@ -118,9 +118,13 @@ pub async fn supply(ground: &Ground, person: i64) -> Result<Vec<RoleSupply>, Ref
   for role in agent_roles::every(&ground.db).await? {
     let said = standing.get(&role.name);
     let off = said.is_some_and(super::declared::Declared::off);
+    // Only a declaration that locks its role supplies a seat: an unlocked declaration is the role's initial setting,
+    // it gives no seat of its own, makes no agent and stands in no list (docs/role-agents.md, 「The agents an
+    // account is given」).
     let supplied: Vec<Supplied> = match said {
       Some(said) if !off => said
         .giving()
+        .filter(|declaration| declaration.locked)
         .enumerate()
         .map(|(index, declaration)| Supplied {
           role: role.name.clone(),
@@ -132,9 +136,11 @@ pub async fn supply(ground: &Ground, person: i64) -> Result<Vec<RoleSupply>, Ref
         .collect(),
       _ => Vec::new(),
     };
-    let template = supplied
-      .first()
-      .map(|seat| seat.declaration.clone())
+    // The settings an agent the person adds of the role carries: the first declaration that stands for them — an
+    // unlocked one standing as the role's initial setting — else the platform's.
+    let template = said
+      .and_then(|said| said.giving().next())
+      .cloned()
       .or_else(|| role_agents::declaration_of(&declarations, &role.name).cloned());
 
     out.push(RoleSupply {

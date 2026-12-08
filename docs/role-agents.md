@@ -443,11 +443,14 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   given of it, and `locked`, whether it locks its role against the links below. The groups are `roads` (provider,
   credential, model, effort, thinking, answer ceiling, advisor, further roads, following the asker), `switch`,
   `instructions` (prompt), `extensions` (bundles, skills, `mcpOff`) and `settings` (cache, sessions, compaction); `editable` is true where none
-  is fixed, and setting it false fixes every group. An organisation holds no seat: it declares, and each of its people is given an agent of their own of each
-  declaration (「What an agent is」).
+  is fixed, and setting it false fixes every group. An organisation holds no seat: it declares. A declaration that
+  locks its role stands as a fixed supply — each of its people is given an agent of their own of it and kept in step
+  with it. A declaration that does not lock its role is the role's initial setting: it supplies no seat, makes no
+  agent and stands in no list, and its settings are what an agent the person adds of the role starts from (「What an
+  agent is」).
 - **What stands for a person, role by role:** the declarations of the topmost link of their path that locks the role,
   where one does; else those of the nearest link that declares any agent of the role, their units the nearest first
-  and the platform's last. Each declaration of that link gives one
+  and the platform's last. Each locked declaration of that link gives one
   agent; where none of that link's declarations of the role is switched on, the role stands off for the person, so a
   unit turns a role off for its people by declaring it with every declaration switched off. A role no link declares
   gives nothing.
@@ -455,15 +458,16 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   call and a platform administrator's, a unit's by a head of that unit and by the platform's (`docs/api.md`, 「declarations」).
   A declaration takes no run and is taken by no launch, whatever its road. A unit's declaration of a role a link above
   it locks is refused 403 `declaration-locked`.
-- **A declaration reaches its people at once.** As one is made or changed, every person holding agents is given the
+- **A locked declaration reaches its people at once.** As one is made or changed, every person holding agents is given the
   seats that now stand for them: a missing seat is made, a seat given of a declaration that no longer stands for its
   role is laid on the one that does, keeping its place, rest and home, and a seat no declaration gives any more is
   switched off, marked `withdrawn`, and switched on again once its declaration gives it again; a seat its person
   switched off stays off. A declaration removed reaches them the same way: its seats are laid on what now stands for the role,
-  and those nothing gives stay their people's, on. A person's own agents, given of none, are left as they are.
+  and those nothing gives stay their people's, on. An unlocked declaration reaches no one: the agents an account holds
+  of it are its own, left as they are whatever the declaration does. A person's own agents, given of none, are left as they are.
 - **`POST /composed-agents/{ownerAccount}`**, the deployment's own call, makes them as the account is made ready (the
   web's `docs/web.md`, 「The join page」): for each role the person holds no agent of and that does not stand off, one
-  agent of each declaration that stands, named `<role>-u<user>` and then numbered in the declarations' order, each
+  agent of each locked declaration that stands, named `<role>-u<user>` and then numbered in the declarations' order, each
   carrying the declaration's settings and road and naming it as `declaredFrom`. Each stands in the global place, at
 rest, so an unnamed run of its role may be let in on it while it asks for no item of its own
 (「The place a seat belongs to」, 「A seat at rest」). A road the role's line refuses is said
@@ -478,10 +482,11 @@ rest, so an unnamed run of its role may be let in on it while it asks for no ite
 ## A person's own agents
 
 - **The organisation supplies a person's agents, and the person lays their own changes over that set.** The set
-  supplied is what the declarations standing for the person give now (「The agents an account is given」): for each
-  role that does not stand off, one seat of each declaration, each `<role>-u<user>` and then numbered in the
-  declarations' order, on the declaration's road, or on none, which follows the asker. Each seat is supplied by the
-  link that declared it, and is editable or fixed as its declaration is. The person's own layer is everything else of their agents: an agent of their own added beside the
+  supplied is what the locked declarations standing for the person give now (「The agents an account is given」): for
+  each role that does not stand off, one seat of each locked declaration, each `<role>-u<user>` and then numbered in
+  the declarations' order, on the declaration's road, or on none, which follows the asker. Each seat is supplied by
+  the link that declared it, and is editable or fixed as its declaration is. An unlocked declaration supplies no
+  seat. The person's own layer is everything else of their agents: an agent of their own added beside the
   seats, a road chosen for an agent, a supplied agent switched off.
 - **Each change a person may make is a setting of the delegation chain,** a flag, `nearest`, allowed by default, held
   at the platform's link, a unit's and the person's, with rules for a person, a group or a unit, a head writing a

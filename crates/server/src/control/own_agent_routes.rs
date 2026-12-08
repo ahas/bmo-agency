@@ -83,8 +83,10 @@ fn agent_view(
   })
 }
 
-// Every role as it stands for the person, with their agents: the seats supplied first, in their order, then the
-// agents of their own.
+// Every role as it stands for the person, with the agents they hold: the seats supplied first, in their order, then
+// the agents of their own. A supplied seat stands here only where the person holds an agent of it — a seat no
+// declaration has made an agent of is no agent of theirs and stands in no list, so a role never shows twice
+// (docs/role-agents.md, 「The agents an account is given」).
 async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused> {
   let supply = own_agents::supply(ground, person).await?;
   let held = own_agents::held(ground, person).await?;
@@ -95,6 +97,7 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
     let mut agents: Vec<Value> = role
       .supplied
       .iter()
+      .filter(|seat| held.iter().any(|agent| agent.name == seat.name))
       .map(|seat| {
         let agent = held.iter().find(|agent| agent.name == seat.name);
 

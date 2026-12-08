@@ -1,8 +1,8 @@
 //! The agents an account is given (docs/role-agents.md, 「The agents an account is given」): what stands for a role
-//! read off the declarations of the person's path, and the agents made for a person — one of each declaration of the
-//! nearest link declaring the role, a role off where that link switches every declaration of it off, and nothing
-//! made twice; a link locking a role standing over every link below; and a declaration reaching every person who
-//! holds agents at once.
+//! read off the declarations of the person's path, and the agents made for a person — one of each locked declaration
+//! of the nearest link declaring the role, a role off where that link switches every declaration of it off, and
+//! nothing made twice; a link locking a role standing over every link below; and a locked declaration reaching every
+//! person who holds agents at once, an unlocked one reaching no one.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -94,7 +94,7 @@ async fn account_service_while(
   (address, tokio::spawn(async move { axum::serve(listener, app).await.unwrap() }))
 }
 
-// Three roles, `making` and `checking` declared by the platform, `reading` declared by none.
+// The three roles the declarations are made of, `reading` declared by none.
 async fn roles(scratch: &Scratch) {
   scratch
     .run(
@@ -106,11 +106,14 @@ async fn roles(scratch: &Scratch) {
       vec![],
     )
     .await;
+}
 
-  for role in ["making", "checking"] {
-    role_agents::write(scratch.db(), &declared(&format!("{role}-p"), role, None, 1))
-      .await
-      .unwrap();
+// A declaration that locks its role, so it supplies a seat and makes an agent (docs/role-agents.md, 「The agents an
+// account is given」).
+fn locked(name: &str, role: &str, unit: Option<i64>, at: i64) -> RoleAgent {
+  RoleAgent {
+    locked: true,
+    ..declared(name, role, unit, at)
   }
 }
 
@@ -151,7 +154,7 @@ fn template(role: &str) -> RoleAgent {
   }
 }
 
-async fn made_for(units: &[RoleAgent], path: Value) -> Vec<RoleAgent> {
+async fn made_for(platform: &[RoleAgent], units: &[RoleAgent], path: Value) -> Vec<RoleAgent> {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (address, serving) = account_service(path).await;
@@ -161,7 +164,7 @@ async fn made_for(units: &[RoleAgent], path: Value) -> Vec<RoleAgent> {
 
   roles(&scratch).await;
 
-  for row in units {
+  for row in platform.iter().chain(units) {
     role_agents::write(scratch.db(), row).await.unwrap();
   }
 
@@ -174,7 +177,12 @@ async fn made_for(units: &[RoleAgent], path: Value) -> Vec<RoleAgent> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn with_the_platform_alone_declaring_every_declared_role_gives_one_agent_carrying_its_settings() {
-  let made = made_for(&[], json!(["platform", "person:7"])).await;
+  let made = made_for(
+    &[locked("making-p", "making", None, 1), locked("checking-p", "checking", None, 1)],
+    &[],
+    json!(["platform", "person:7"]),
+  )
+  .await;
   let named: Vec<(&str, &str)> =
     made.iter().map(|agent| (agent.role.as_str(), agent.name.as_str())).collect();
 
@@ -188,11 +196,17 @@ async fn with_the_platform_alone_declaring_every_declared_role_gives_one_agent_c
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_unit_switching_its_declaration_off_turns_the_role_off_for_its_people() {
-  let off = RoleAgent {
-    enabled: false,
-    ..declared("making-n3", "making", Some(3), 2)
-  };
-  let made = made_for(&[off], json!(["platform", "unit:3", "person:7"])).await;
+  // The platform's making declaration is no lock, so the unit's own — switched off — stands the role off; its
+  // checking declaration locks, so checking is still given.
+  let made = made_for(
+    &[declared("making-p", "making", None, 1), locked("checking-p", "checking", None, 1)],
+    &[RoleAgent {
+      enabled: false,
+      ..declared("making-n3", "making", Some(3), 2)
+    }],
+    json!(["platform", "unit:3", "person:7"]),
+  )
+  .await;
   let named: Vec<&str> = made.iter().map(|agent| agent.name.as_str()).collect();
 
   assert_eq!(named, ["checking-u7"]);
@@ -233,10 +247,12 @@ async fn a_path_the_chain_stops_answering_is_not_kept_and_a_role_s_standing_is_r
 #[tokio::test(flavor = "multi_thread")]
 async fn a_unit_s_declarations_give_one_agent_each_numbered_from_the_second() {
   let own = |name: &str, at: i64| RoleAgent {
+    locked: true,
     prompt: Some("The unit's own words.".to_owned()),
     ..declared(name, "checking", Some(4), at)
   };
   let made = made_for(
+    &[declared("checking-p", "checking", None, 1)],
     &[own("checking-n4", 2), own("checking-n4-2", 3)],
     json!(["platform", "unit:4", "person:7"]),
   )
@@ -293,6 +309,7 @@ async fn a_declaration_reaches_every_person_at_once_and_a_seat_it_no_longer_give
     BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
   let ground = ground_with(scratch.db().clone(), home.path(), &vars);
   let own = |name: &str, at: i64| RoleAgent {
+    locked: true,
     prompt: Some("The unit's own words.".to_owned()),
     ..declared(name, "checking", Some(4), at)
   };
@@ -325,7 +342,7 @@ async fn a_declaration_reaches_every_person_at_once_and_a_seat_it_no_longer_give
   )
   .await
   .unwrap();
-  role_agents::write(scratch.db(), &declared("reading-p", "reading", None, 4))
+  role_agents::write(scratch.db(), &locked("reading-p", "reading", None, 4))
     .await
     .unwrap();
 

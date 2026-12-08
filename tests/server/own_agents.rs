@@ -1,7 +1,7 @@
-//! A person's own agents (docs/role-agents.md, 「A person's own agents」): the set the declarations of their path
-//! supply, each seat with the link that declared it and its road; whether the person may change the set
-//! and choose roads, the link that withheld it named; and a seat laid on another road no longer standing as supplied
-//! until it is put back.
+//! A person's own agents (docs/role-agents.md, 「A person's own agents」): the set the locked declarations of their
+//! path supply, each seat with the link that declared it and its road; an unlocked declaration supplying no seat and
+//! standing as the role's initial setting; whether the person may change the set and choose roads, the link that
+//! withheld it named; and a seat laid on another road no longer standing as supplied until it is put back.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -103,22 +103,34 @@ async fn the_supplied_set_is_the_declarations_with_each_seat_s_origin_and_the_pe
     )
     .await;
 
-  for role in ["making", "reading", "checking"] {
-    role_agents::write(scratch.db(), &template(role)).await.unwrap();
-  }
+  // The platform's making declaration locks its role, so it supplies a seat; its reading and checking declarations
+  // do not lock, so the units below stand for those roles instead.
+  role_agents::write(
+    scratch.db(),
+    &RoleAgent {
+      locked: true,
+      ..template("making")
+    },
+  )
+  .await
+  .unwrap();
+  role_agents::write(scratch.db(), &template("reading")).await.unwrap();
+  role_agents::write(scratch.db(), &template("checking")).await.unwrap();
 
-  let unit = |name: &str, role: &str, unit: i64, enabled: bool, at: i64| RoleAgent {
+  let unit = |name: &str, role: &str, unit: i64, enabled: bool, at: i64, locked: bool| RoleAgent {
     name: name.to_owned(),
     owner_unit: Some(unit),
     enabled,
     added_at: at,
+    locked,
     ..template(role)
   };
 
+  // Unit 3 switches reading off for its people; unit 4's checking declarations lock, so they supply two seats.
   for row in [
-    unit("reading-n3", "reading", 3, false, 2),
-    unit("checking-n4", "checking", 4, true, 2),
-    unit("checking-n4-2", "checking", 4, true, 3),
+    unit("reading-n3", "reading", 3, false, 2, false),
+    unit("checking-n4", "checking", 4, true, 2, true),
+    unit("checking-n4-2", "checking", 4, true, 3, true),
   ] {
     role_agents::write(scratch.db(), &row).await.unwrap();
   }
@@ -178,6 +190,46 @@ async fn the_supplied_set_is_the_declarations_with_each_seat_s_origin_and_the_pe
   agent.enabled = false;
   assert!(!own_agents::as_supplied(&agent, seat), "a seat switched off is the person's own change");
   assert_eq!(own_agents::next_name(&ground, making, PERSON).await.unwrap(), "making-u7-2");
+
+  serving.abort();
+}
+
+// An unlocked declaration is the role's initial setting, not a fixed supply: it supplies no seat and stands in no
+// list, yet its settings are what an agent the person adds of the role carries (docs/role-agents.md, 「The agents an
+// account is given」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unlocked_declaration_supplies_no_seat_and_stands_as_the_roles_initial_setting() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = account_service().await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+           "line", "provider_order", "fold_ratio")
+         VALUES ('making', 'Making', '[]', 1, 0, 1, 1, 'worker', '[]', 0.5)"#,
+      vec![],
+    )
+    .await;
+
+  let mut unlocked = template("making");
+  unlocked.locked = false;
+  role_agents::write(scratch.db(), &unlocked).await.unwrap();
+
+  let supply = own_agents::supply(&ground, PERSON).await.unwrap();
+  let making = supply.iter().find(|role| role.role.name == "making").unwrap();
+
+  assert!(
+    making.supplied.is_empty(),
+    "an unlocked declaration supplies no seat, so the role shows no agent of it"
+  );
+  assert!(
+    making.template.as_ref().is_some_and(|template| template.name == "making-01"),
+    "the unlocked declaration stands as the role's initial setting, the settings an added agent carries"
+  );
 
   serving.abort();
 }

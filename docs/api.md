@@ -682,11 +682,12 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   section.
 - **`GET /own-agents/{ownerAccount}`** answers `account`; `add` and `road`, each `allowed` and `from`, the link that
   said it where one did; `roles`, every role the store holds, each with `role`, `label`, `description`, `line`,
-  `off` and `offFrom`, `most`, the most agents of one role a person holds, and `agents`, the seats supplied in their
-  order and then the person's own, each `name`, `agent` (the row as `GET /role-agents` answers it, null for a seat
-  supplied that no longer stands), `supplied` (`road`, its `provider`, `model` and `effort` or null to follow the
+  `off` and `offFrom`, `most`, the most agents of one role a person holds, and `agents`, the agents the person holds
+  — the seats supplied of them, of the locked declarations standing for the person and only where the person holds
+  an agent of the seat, in their order, and then the person's own — each `name`, `agent` (the row as `GET /role-agents`
+  answers it), `supplied` (`road`, its `provider`, `model` and `effort` or null to follow the
   asker, `from`, the link that declared it, `declaration`, its name, and `editable`, whether the person may change
-  it; null for an agent of the person's own) and `changed`; and `providers`, every provider the build carries with its `name`, `label`
+  it; null for an agent no locked declaration supplies) and `changed`; and `providers`, every provider the build carries with its `name`, `label`
   and `lines`, every line agency runs and the same on each, each with `off` — `owner` where the owner's switch stands it off, `chain` where the person's chain
   closes it, `from` naming the link that said so, and null where its sources stand open for the person
   (`docs/supply.md`, 「A closed provider is read as closed, not as absent」).
