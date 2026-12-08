@@ -42,7 +42,7 @@ async fn provider_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
     "quota": quota,
     "reason": missing.as_ref().map(|missing| missing.text.clone()),
     "reasonCode": missing.as_ref().map(|missing| missing.code.clone()),
-    "foldRatioDefault": declared.fold_ratio.unwrap_or(crate::order::DEFAULT_FOLD_RATIO),
+    "foldRatioDefault": declared.fold_ratio.unwrap_or_else(crate::order::general_fold_ratio),
     "keyFile": provider.key_file(),
     // The workspace its requests are spent in, where it takes one: none for the key's default
     // (docs/provider-presence.md, 「A provider's workspace」).

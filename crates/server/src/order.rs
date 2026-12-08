@@ -186,19 +186,22 @@ impl Order {
   }
 
   /// The compaction threshold a row added on this order is given where it names none: its first provider's
-  /// declared default, 0.85 where it declares none (docs/supervisors.md, 「What a provider declares for a
-  /// conversation」).
+  /// declared default, the policy's general share where it declares none (docs/supervisors.md, 「What a provider
+  /// declares for a conversation」).
   pub fn default_fold_ratio(&self) -> f64 {
     self
       .first()
       .and_then(|entry| harness_providers::provider(&entry.provider))
       .and_then(|provider| provider.declared().fold_ratio)
-      .unwrap_or(DEFAULT_FOLD_RATIO)
+      .unwrap_or_else(general_fold_ratio)
   }
 }
 
-/// The compaction threshold of a row whose first provider declares none.
-pub const DEFAULT_FOLD_RATIO: f64 = 0.85;
+/// The compaction threshold of a row whose provider declares none: the general share the policy names
+/// (`policy/resident-turn.toml`, `fold_ratio`).
+pub fn general_fold_ratio() -> f64 {
+  policy::resident_turn::RESIDENT_TURN.fold_ratio
+}
 
 /// The field an advisor a road may not name is refused under.
 pub const ADVISOR: &str = "advisor";

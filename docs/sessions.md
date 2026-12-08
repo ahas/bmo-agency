@@ -408,7 +408,7 @@ statements below about either are kept for a rollback to the road a deployment l
   - a session's is its row's threshold, read afresh as the session's state is read (`foldRatio`), so a
     change reaches the next turn of every session of that row;
   - a row is given its threshold as it is added: the one it names, else the default its first provider
-    declares — 0.5 for DeepSeek and OpenRouter — and 0.85 where that provider declares none;
+    declares — 0.5 for DeepSeek and OpenRouter — and the general share `policy/resident-turn.toml` names, `fold_ratio`, where that provider declares none;
   - **a session's state carries the context its last turn left,** `context` with `carried` and `window`,
     read off that turn's answer and held while agency's process stands, and let go as the session folds
     or ends; a fold that did not happen leaves it as it stood; a session no turn has ended on since then

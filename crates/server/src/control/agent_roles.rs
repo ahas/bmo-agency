@@ -633,7 +633,7 @@ impl Route for RoleCreate {
         fields.description.flatten().into(),
         line.into(),
         "[]".into(),
-        fields.fold_ratio.unwrap_or(order::DEFAULT_FOLD_RATIO).into(),
+        fields.fold_ratio.unwrap_or_else(order::general_fold_ratio).into(),
         listed(fields.skills.flatten().as_deref())?.into(),
         i64::from(fields.follows_asker.unwrap_or(false)).into(),
         declared_by.into(),

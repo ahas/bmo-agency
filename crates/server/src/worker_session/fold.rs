@@ -61,7 +61,7 @@ pub async fn worker_fold_ratio(
   // An agent that sets none, and a job whose agent cannot be told, folds at the ratio its provider declares.
   harness_providers::provider(provider)
     .and_then(|provider| provider.declared().fold_ratio)
-    .unwrap_or(crate::order::DEFAULT_FOLD_RATIO)
+    .unwrap_or_else(crate::order::general_fold_ratio)
 }
 
 // What the program answers in its own words for a session with too little in it to fold.

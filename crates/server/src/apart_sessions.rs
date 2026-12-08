@@ -321,7 +321,7 @@ pub async fn take_for_fold<C: ConnectionTrait>(
   .map(|row| row.try_get::<String>("", "provider"))
   .transpose()?
   .and_then(|provider| harness_providers::provider(&provider).and_then(|held| held.declared().fold_ratio))
-  .unwrap_or(crate::order::DEFAULT_FOLD_RATIO);
+  .unwrap_or_else(crate::order::general_fold_ratio);
 
   if !fold_due(context_share, own.unwrap_or(declared)) {
     return Ok(None);

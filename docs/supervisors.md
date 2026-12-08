@@ -343,7 +343,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   Code's `/compact`); or `handoff`, the session asked for a note in one more turn and a new generation
   opening with it (「Its limit」 below). The registry's provider hands over; Claude Code's folds.
 - **Its default compaction threshold:** the share a supervisor's row is seeded with where it is added on
-  that provider and names none. DeepSeek and OpenRouter declare 0.5; a provider declaring none gives 0.85.
+  that provider and names none. DeepSeek and OpenRouter declare 0.5; a provider declaring none gives the general share `policy/resident-turn.toml` names, `fold_ratio` (0.85).
 - **The limits that cut a turn going nowhere,** where the provider declares them (「A turn that goes
   nowhere」 below). The registry's provider declares them.
 - **The wait for an engine a job holds:** a turn on a registration an open job runs on waits until the job

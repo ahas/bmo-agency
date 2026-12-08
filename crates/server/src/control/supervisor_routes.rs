@@ -493,11 +493,11 @@ fn call_names_of(body: &Value) -> Result<Option<Option<String>>, Refused> {
 }
 
 // The compaction threshold a supervisor added on a road is given where it names none: its provider's declared
-// default, 0.85 where it declares none (docs/supervisors.md, 「What a provider declares for a conversation」).
+// default, the policy's general share where it declares none (docs/supervisors.md, 「What a provider declares for a conversation」).
 fn default_fold_ratio(road: &Entry) -> f64 {
   harness_providers::provider(&road.provider)
     .and_then(|provider| provider.declared().fold_ratio)
-    .unwrap_or(order::DEFAULT_FOLD_RATIO)
+    .unwrap_or_else(order::general_fold_ratio)
 }
 
 /// `POST /supervisors`: a supervisor registered as one added on the console is, on its one road, and given its
