@@ -104,7 +104,7 @@ async fn each_holder_reads_the_credentials_it_may_name_and_a_person_whether_thei
   let (status, platforms) = read(port, "/credentials", None).await;
 
   assert_eq!(status, 200, "{platforms}");
-  assert_eq!(references(&platforms), [(platform, "platform".to_owned(), "open".to_owned())]);
+  assert_eq!(references(&platforms), [(platform, "none".to_owned(), "open".to_owned())]);
   assert_eq!(
     platforms["items"][0]["closed"],
     Value::Null,

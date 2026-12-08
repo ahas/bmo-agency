@@ -1202,8 +1202,6 @@ pub struct OrganisationSupplyChange {
 pub struct SupplySources {
   /// Their own login or key.
   pub personal: bool,
-  /// The platform's supply.
-  pub platform: bool,
   /// Their organisation's own supply.
   pub organisation: bool,
   /// Whether a unit on their path holds supply of its own that is on.

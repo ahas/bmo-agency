@@ -6057,8 +6057,6 @@ export interface components {
         SupplySources: {
             /** @description Their own login or key. */
             personal: boolean;
-            /** @description The platform's supply. */
-            platform: boolean;
             /** @description Their organisation's own supply. */
             organisation: boolean;
             /** @description Whether a unit on their path holds supply of its own that is on. */

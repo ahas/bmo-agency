@@ -85,11 +85,11 @@ pub async fn keys(db: &DatabaseConnection) -> Result<Vec<Key>, Refused> {
   .collect()
 }
 
-/// Whose a credential is.
+/// Whose a credential is: a person's or a unit's, or no one's, which only the deployment's own rows name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
-  /// The platform's: no person's and no unit's.
-  Platform,
+  /// No person's and no unit's.
+  Nobody,
   Person(i64),
   Unit(i64),
 }
@@ -100,7 +100,7 @@ impl Owner {
     match (account.owner_account, account.owner_unit) {
       (_, Some(unit)) => Self::Unit(unit),
       (Some(person), None) => Self::Person(person),
-      (None, None) => Self::Platform,
+      (None, None) => Self::Nobody,
     }
   }
 
@@ -109,7 +109,7 @@ impl Owner {
     match (key.owner_account, key.owner_unit) {
       (Some(person), _) => Self::Person(person),
       (None, Some(unit)) => Self::Unit(unit),
-      (None, None) => Self::Platform,
+      (None, None) => Self::Nobody,
     }
   }
 }
@@ -136,12 +136,12 @@ impl Holder {
   /// of no one's, which the deployment's own rows alone name (docs/supply.md, 「Who owns a login」).
   pub fn may_name(&self, owner: Owner) -> bool {
     match (self, owner) {
-      (Self::Platform, Owner::Platform) => true,
+      (Self::Platform, Owner::Nobody) => true,
       (Self::Platform, _) => false,
       (Self::Person { account, .. }, Owner::Person(person)) => *account == person,
       (Self::Person { units, .. } | Self::Unit { units }, Owner::Unit(unit)) => units.contains(&unit),
       (Self::Unit { .. }, Owner::Person(_)) => false,
-      (Self::Person { .. } | Self::Unit { .. }, Owner::Platform) => false,
+      (Self::Person { .. } | Self::Unit { .. }, Owner::Nobody) => false,
     }
   }
 }

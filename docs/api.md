@@ -1896,7 +1896,7 @@ configuration home of its own under the data root; it answers 201 with the item,
 `organisation-supply-closed` while the unit's supply stands closed, 409 `conflict` for a secret the unit holds
 already as a key of the road, and 422 `unknown-road` as a person's is. `PATCH` takes `enabled` and answers the
 page; turning a refused key on clears `refusedAt`. `DELETE` answers 204. An item of no such unit's is 404
-`unknown-supply`. `GET /supply-sources` answers a person's call `personal`, `platform`, `organisation`,
+`unknown-supply`. `GET /supply-sources` answers a person's call `personal`, `organisation`,
 `organisationSupply`, `personalOnly`, `ownSupply`, `localAi` (`docs/supply.md`, 「The sources a run walks」) and
 `providers`, every provider the build carries as the person's chain and the owner's switch leave it — each
 `provider` with `off`, `owner` for the owner's switch or `chain` for the chain's
@@ -1913,7 +1913,8 @@ refused 422. It answers `holder`
 (`platform`, `person` or `unit`), `account`, `unit`, `units`, the units whose credentials it may name, `order`, the
 sources a person's supply order holds now, and `items`: every Claude account and gateway key it may name, each
 `reference` a road names it by, `provider`, `kind`, `name`, `place`, `state` (`open`, `off`, `refused`
-or `needs-login`), `owner` with `ownerAccount` or `ownerUnit`, and `closed`, the sentence a person's run on it is
+or `needs-login`), `owner` — `person` with `ownerAccount`, `unit` with `ownerUnit`, or `none` for one no one owns,
+which the deployment's own rows alone name — and `closed`, the sentence a person's run on it is
 closed with where their order does not hold its source, null otherwise. No secret is answered.
 
 **Withheld models** (`docs/supply.md`, 「The sources a run walks」) are the chain's

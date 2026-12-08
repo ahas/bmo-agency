@@ -20,7 +20,7 @@ platform pays for takes it.
   membership shares is a unit at the top of the chain holding the credential for everyone under it (「Organisation
   supply」).
 - **Stop:** nothing left. A run waits or ends saying so (「Running out mid-turn」).
-- **The deployment's own runs** go out on the platform's credentials, their cost recorded and reserved nowhere: a
+- **The deployment's own runs** go out on credentials no one owns, their cost recorded and reserved nowhere: a
   run of no account, on a gateway road on the gateway's own key. A supervisor serving the platform is no such run:
   its runs and the jobs it holds are its account's (`docs/supervisors.md`, 「Serving the platform」).
   What no person and no unit owns, the platform's functions such as the translator's engine, answers them alone
@@ -181,15 +181,14 @@ platform pays for takes it.
   refused as uncarried (`docs/role-agents.md`, 「A person's own agents」). A model the chain withholds is read the
   same way: its provider's model list marks it not supplied, and a road choice of it is refused as uncarried.
 - **`GET /supply-sources`** answers the signed-in person what the order their runs walk holds — `personal`,
-  `platform`, always false as the platform holds no source of a person's run (「The sources」), `organisation` —
-  whether a unit of their path holds supply of its own that is on, `personalOnly`, whether their own login or key is
-  all that can carry their runs, `ownSupply`, whether they hold one of their own that is on, a local AI among them,
-  and `localAi`, whether they may add a local AI of their own now — their chain allows it and they hold a PC of
-  their own (「A person's local AI」) —, which the console reads to ask a new person for one before they start (the
-  web's `docs/web.md`, 「The join page」). It answers `providers` beside them: every provider the build carries, each
-  saying whether its sources stand open for the person, or stand closed by the owner's switch, or closed by their
-  chain with the link that said it (「A closed provider is read as closed, not as absent」 above). With no hook
-  registered, or one that does not answer, the order is personal supply alone.
+  `organisation` — whether a unit of their path holds supply of its own that is on, `personalOnly`, whether their
+  own login or key is all that can carry their runs, `ownSupply`, whether they hold one of their own that is on, a
+  local AI among them, and `localAi`, whether they may add a local AI of their own now — their chain allows it and
+  they hold a PC of their own (「A person's local AI」) —, which the console reads to ask a new person for one before
+  they start (the web's `docs/web.md`, 「The join page」). It answers `providers` beside them: every provider the
+  build carries, each saying whether its sources stand open for the person, or stand closed by the owner's switch,
+  or closed by their chain with the link that said it (「A closed provider is read as closed, not as absent」 above).
+  With no hook registered, or one that does not answer, the order is personal supply alone.
 
 ## Testing a source
 
@@ -335,7 +334,7 @@ platform pays for takes it.
 - **A road may name the one credential it goes out on:** a Claude account by its id on Claude Code, or a key of a
   gateway road, a row of personal supply, by `key:<row>` (`docs/provider-order.md`, 「What a road is」). A road
   naming none takes what its source chooses, as above.
-- **Who may name which is the row's owner's:** a row of the platform's names the platform's own credentials; a
+- **Who may name which is the row's owner's:** a row of the deployment's own names the credentials no one owns; a
   person's row their own and those of their path's units; a unit's declaration its own path's. A credential of
   anyone else, or a key of another road, is refused as the road is written.
 - **The credential sets the source.** A person's run on a road naming their own credential takes personal supply,

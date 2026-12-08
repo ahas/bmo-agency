@@ -450,8 +450,8 @@ async fn own_supply(ground: &Ground, person: i64) -> Result<bool, Refused> {
   )
 }
 
-/// `GET /supply-sources`: the sources the order the signed-in person's runs walk holds — their own, their
-/// organisation's and the platform's — whether a unit on their path holds supply of its own, whether their own is
+/// `GET /supply-sources`: the sources the order the signed-in person's runs walk holds — their own and their
+/// organisation's — whether a unit on their path holds supply of its own, whether their own is
 /// all that can carry their runs, whether they hold one of their own that is on, and every provider the build
 /// carries as it stands for them, closed providers named with what closes them
 /// (`docs/supply.md`, 「A closed provider is read as closed, not as absent」).
@@ -503,9 +503,6 @@ impl Route for SupplySources {
       StatusCode::OK,
       json!({
         "personal": personal,
-        // The platform holds no source of a person's run (docs/supply.md, 「The sources」); the field stands, false,
-        // for the consumer that reads it.
-        "platform": false,
         "organisation": !units.is_empty(),
         "organisationSupply": organisation_supply,
         "personalOnly": personal && !organisation_supply,

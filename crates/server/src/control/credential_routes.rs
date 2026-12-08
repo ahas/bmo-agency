@@ -57,7 +57,7 @@ async fn order_of(ground: &Ground, person: i64) -> Order {
 
 fn owner_view(owner: Owner) -> Value {
   match owner {
-    Owner::Platform => json!({ "owner": "platform", "ownerAccount": null, "ownerUnit": null }),
+    Owner::Nobody => json!({ "owner": "none", "ownerAccount": null, "ownerUnit": null }),
     Owner::Person(account) => json!({ "owner": "person", "ownerAccount": account, "ownerUnit": null }),
     Owner::Unit(unit) => json!({ "owner": "unit", "ownerAccount": null, "ownerUnit": unit }),
   }

@@ -21215,10 +21215,6 @@
             "type": "boolean",
             "description": "Their own login or key."
           },
-          "platform": {
-            "type": "boolean",
-            "description": "The platform's supply."
-          },
           "organisation": {
             "type": "boolean",
             "description": "Their organisation's own supply."
@@ -21251,7 +21247,6 @@
         },
         "required": [
           "personal",
-          "platform",
           "organisation",
           "organisationSupply",
           "personalOnly",
