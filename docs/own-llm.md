@@ -192,8 +192,11 @@ never the model's name.
   them, and writes its results in English where its brief names a language outside them (「A run on the
   worker line is composed as on Claude」 below; `docs/worker-language.md`, 「A model that writes only some
   languages」).
-- **Its owner:** the account it belongs to, or the organisation unit it is filed under, or neither for the
-  platform's (`docs/supply.md`, 「Owned supply」; `docs/api.md`, 「Who a caller acts for」). An
+- **Its owner:** the account it belongs to, or the organisation unit it is filed under, or neither for a
+  platform function: a service the platform runs for every account alike, such as the translator's engine,
+  which no account owns and the deployment's own runs reach on the gateway's own key (`docs/supply.md`, 「Owned
+  supply」; `docs/api.md`, 「Who a caller acts for」). Such a service stands on its own, apart from the
+  deployment, and is registered at its own address with the key it issued to the deployment. An
   owned registration is served to its owner's call key and the gateway's own key alone; a registration filed
   under a unit is no one's personal supply and no platform source — it is the unit's organisation supply, which
   the walk that takes a unit's things takes with its keys, Claude accounts and members, for the people of the
