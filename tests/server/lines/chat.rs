@@ -815,21 +815,29 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
 
   assert_eq!(std::fs::read_to_string(job_file).unwrap(), "job-token-value");
   assert_eq!(std::fs::read_to_string(control_file).unwrap(), "control-token-value");
+  assert!(config["mcpServers"]["job"]["env"].get("BMO_JOB_APPROVAL_ACCOUNT").is_none(), "{config}");
 
   // Another supervisor's configuration carries the same servers, agency's own plugin among them, under its
-  // own name.
+  // own name, and the job plugin approves as the account its row names.
+  let owner = [("BMO_OWNER_ACCOUNT".to_owned(), "1".to_owned())];
   let supervisor = mcp_config(
     &ground,
     &Trees::of(&ground),
     "supervisor-agent",
     "supervisor-agent",
     &Limits::open(),
-    &[],
+    &owner,
   )
   .unwrap();
   let config: serde_json::Value =
     serde_json::from_str(&std::fs::read_to_string(&supervisor).unwrap()).unwrap();
   let agency = config["mcpServers"]["agency"]["args"].as_array().unwrap();
+
+  assert_eq!(
+    config["mcpServers"]["job"]["env"]["BMO_JOB_APPROVAL_ACCOUNT"].as_str(),
+    Some("1"),
+    "{config}"
+  );
 
   assert!(agency.windows(2).any(|pair| pair == ["--agent", "supervisor-agent"]), "{config}");
   assert!(config["mcpServers"]["job"].is_object(), "{config}");

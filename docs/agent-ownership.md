@@ -49,6 +49,9 @@ Beside its one road, its cache warming per provider and its compaction threshold
   it writes for its person names them: a secret request is that person's (`docs/agent-documents.md`). The mark
   stays the prompt's only sign of the account, since the prompt is what a provider reads; the variable is
   the program's environment alone.
+- **An approval a supervisor gives through the job plugin is its owner account's.** The chat line hands the plugin
+  that account, read from the supervisor's row and never from a turn, as `BMO_JOB_APPROVAL_ACCOUNT`, so the job
+  service opens a draft that account holds `editor` on and keeps the approval as a recommendation where it does not.
 - **Every supervisor is filed under an account,** and nothing stands in for one it lacks. An organisation, the
   platform's whole among them, holds no supervisor and no agent: it declares the agents its people are given and
   sets the policies over them (`docs/role-agents.md`, 「The agents an account is given」). A registration naming a

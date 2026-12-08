@@ -385,8 +385,8 @@ pub async fn server_digest(ground: &Ground) -> Option<String> {
 /// handed the tool host's namespaces carrying their work in place of the servers that run with this machine's
 /// addresses and secrets (docs/person-nodes.md, 「A supervisor's tools on a node」). Written on every composition,
 /// since this line is the one writer. `owner` is the variables naming whom the program acts as, its account or its
-/// unit, which the artifact server is handed in its own configuration (docs/agent-ownership.md, 「What the
-/// supervisor's row carries」).
+/// unit, which the artifact server is handed in its own configuration, and the job server its account as the one
+/// it approves as (docs/agent-ownership.md, 「What the supervisor's row carries」).
 /// The tool configuration of a supervisor's program, written under the key of the place the program stands in, so
 /// two programs of one supervisor never write one file (docs/supervisors.md, 「A room with a program of its own」).
 pub fn mcp_config(
@@ -478,17 +478,27 @@ fn harness_servers(
         .cloned()
     };
     let by_value = |variable: &str| env.get(variable).filter(|token| !token.trim().is_empty()).cloned();
+    // An approval the plugin gives is made for the account the program acts as, the owner account its
+    // supervisor's row names and never anything a turn says: it opens what that account holds editor on and is
+    // kept as a recommendation elsewhere (docs/agent-ownership.md, 「What the supervisor's row carries」).
+    let approving = owner
+      .iter()
+      .find(|(name, _)| name == crate::supervisors::ACCOUNT_VARIABLE)
+      .map(|(_, account)| ("BMO_JOB_APPROVAL_ACCOUNT", Ordered::text(account.as_str())));
     let fields = match readable("BMO_JOB_CHAT_TOKEN").or_else(|| readable("BMO_JOB_TOKEN")) {
       Some(file) => {
         let mut wrapped = vec![Ordered::text("-c"), Ordered::text(TOKEN_FROM_FILE), Ordered::text(plugin)];
 
         wrapped.extend(args);
 
+        let mut server_env = vec![("BMO_JOB_TOKEN_FILE", Ordered::text(file))];
+        server_env.extend(approving);
+
         vec![
           ("type", Ordered::text("stdio")),
           ("command", Ordered::text("/bin/sh")),
           ("args", Ordered::List(wrapped)),
-          ("env", Ordered::map([("BMO_JOB_TOKEN_FILE", Ordered::text(file))])),
+          ("env", Ordered::map(server_env)),
         ]
       }
       None => {
@@ -497,9 +507,15 @@ fn harness_servers(
           ("command", Ordered::text(plugin)),
           ("args", Ordered::List(args)),
         ];
+        let mut server_env = Vec::new();
 
         if let Some(token) = by_value("BMO_JOB_CHAT_TOKEN").or_else(|| by_value("BMO_JOB_TOKEN")) {
-          fields.push(("env", Ordered::map([("BMO_JOB_TOKEN", Ordered::text(token))])));
+          server_env.push(("BMO_JOB_TOKEN", Ordered::text(token)));
+        }
+        server_env.extend(approving);
+
+        if !server_env.is_empty() {
+          fields.push(("env", Ordered::map(server_env)));
         }
 
         fields
