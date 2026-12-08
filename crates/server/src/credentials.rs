@@ -120,12 +120,10 @@ impl Owner {
 pub enum Holder {
   /// The deployment's own row.
   Platform,
-  /// A person's row, with whether the relations answer them `admin` on the platform, which names the platform's
-  /// credentials as the platform's own rows do.
+  /// A person's row.
   Person {
     account: i64,
     units: Vec<i64>,
-    platform: bool,
   },
   Unit {
     units: Vec<i64>,
@@ -134,8 +132,8 @@ pub enum Holder {
 
 impl Holder {
   /// Whether a road of this holder may name a credential of `owner`: a person's own, and a unit's of their path; no
-  /// other person's, since another person's run goes out on a credential only through their organisation's
-  /// (docs/supply.md, 「Who owns a login」).
+  /// other person's, since another person's run goes out on a credential only through their organisation's, and none
+  /// of no one's, which the deployment's own rows alone name (docs/supply.md, 「Who owns a login」).
   pub fn may_name(&self, owner: Owner) -> bool {
     match (self, owner) {
       (Self::Platform, Owner::Platform) => true,
@@ -143,8 +141,7 @@ impl Holder {
       (Self::Person { account, .. }, Owner::Person(person)) => *account == person,
       (Self::Person { units, .. } | Self::Unit { units }, Owner::Unit(unit)) => units.contains(&unit),
       (Self::Unit { .. }, Owner::Person(_)) => false,
-      (Self::Person { platform, .. }, Owner::Platform) => *platform,
-      (Self::Unit { .. }, Owner::Platform) => false,
+      (Self::Person { .. } | Self::Unit { .. }, Owner::Platform) => false,
     }
   }
 }
@@ -220,25 +217,20 @@ pub fn keyed_road(provider: &str) -> bool {
   provider != crate::supply::CLAUDE_CODE && provider != crate::supply::REGISTERED
 }
 
-/// The holder a row of `owner` or `unit` stands for: the platform for a row of neither, a person with their path
-/// and whether they stand `admin` on the platform, or a unit with its own.
-pub async fn holder(
-  ground: &crate::places::Ground,
-  owner: Option<i64>,
-  unit: Option<i64>,
-) -> Result<Holder, Refused> {
+/// The holder a row of `owner` or `unit` stands for: the platform for a row of neither, a person with their path, or
+/// a unit with its own.
+pub async fn holder(ground: &crate::places::Ground, owner: Option<i64>, unit: Option<i64>) -> Holder {
   if let Some(unit) = unit {
-    return Ok(Holder::Unit {
+    return Holder::Unit {
       units: crate::supply::sources::unit_path(ground, unit).await,
-    });
+    };
   }
 
-  Ok(match owner {
+  match owner {
     Some(account) => Holder::Person {
       account,
       units: crate::supply::sources::path_for(ground, account).await,
-      platform: crate::relations::is_admin(ground, account).await?,
     },
     None => Holder::Platform,
-  })
+  }
 }

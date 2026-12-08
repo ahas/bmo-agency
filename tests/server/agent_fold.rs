@@ -279,11 +279,8 @@ impl Stand {
     let line = seeded(scratch.db(), home.path()).await;
 
     deepseek_balance(&line, 5.0).await;
-    // The supervisor's person is a platform administrator, granted the platform's own supply where their order
-    // leaves none, as its runs are its account's.
-    crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
-      .await
-      .admin(crate::support::rows::OWNER);
+    // The supervisor's person holds a key of their own on the road, as its runs are their account's.
+    crate::support::rows::own_key(scratch.db(), crate::support::rows::OWNER, "deepseek").await;
     supervisor(
       scratch.db(),
       AGENT,

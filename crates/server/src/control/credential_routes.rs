@@ -169,7 +169,7 @@ impl Route for CredentialList {
       (None, None, Acting::Person(person)) => Some(person),
       _ => None,
     };
-    let holder = credentials::holder(&ground, person, unit).await?;
+    let holder = credentials::holder(&ground, person, unit).await;
     let order = match person {
       Some(person) => Some(order_of(&ground, person).await),
       None => None,

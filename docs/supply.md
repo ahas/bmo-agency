@@ -25,7 +25,7 @@ platform pays for takes it.
   its runs and the jobs it holds are its account's (`docs/supervisors.md`, 「Serving the platform」).
   What no person and no unit owns, the platform's functions such as the translator's engine, answers them alone
   (`docs/own-llm.md`, 「What a registration holds」). Every rule below holds for the other runs of every account, a
-  platform administrator's among them, until their order leaves nothing (「The platform's supply by relation」).
+  platform administrator's among them.
 
 ## What a person brings
 
@@ -325,26 +325,9 @@ platform pays for takes it.
   - **with nothing left,** the run is stopped (「Running out mid-turn」), saying why (「Why none is left」).
 - **The order is asked afresh for every run,** so a personal login that reopens is taken again from the next
   run.
-- **With no hook registered, or one that does not answer,** the order is personal supply alone, and a person's run
-  goes out on the platform's credentials only as 「The platform's supply by relation」 grants it.
-- **What the run went out on is its source:** `personal`, `organisation`, or `platform` for a run that reserved
-  nothing, a run on the platform's supply by relation among them. It is kept on the run and its job (「The ledger」).
-
-## The platform's supply by relation
-
-- **Whether a person may run on the platform's own supply is the account service's relations' word:** `admin` on
-  the platform (`docs/account-isolation.md`, 「Relations」). No setting of agency's names such a person.
-- **It is taken last,** where the person's order leaves no source for the run — none named, none holding a
-  credential for the road, or every reservation refused — and never where their chain closes the provider, withholds
-  the model or answers an order naming no source, nor on a road naming a credential of a person's or a unit's.
-- **It goes out as the deployment's own runs do:** on the platform's credentials, reserved nowhere, the Claude
-  logins no account and no unit owns and, on a gateway road, the gateway's own key to the members and
-  registrations no one owns; a model a person or a unit owns is none of it. Its source word is `platform`, and the
-  run keeps the person's account for its ledger.
-- **The road judgement and a person's own-agent reads count it** as a run's start takes it, so a road the run would
-  take is not closed beforehand.
-- **A check the account service does not answer grants nothing:** the run closes, or its job waits for supply, as
-  the order alone leaves it, and the next run or the next beat of the wait asks again.
+- **With no hook registered, or one that does not answer,** the order is personal supply alone.
+- **What the run went out on is its source:** `personal`, `organisation`, or `platform` for a run of no account,
+  which reserved nothing. It is kept on the run and its job (「The ledger」).
 
 ## A road naming a credential
 

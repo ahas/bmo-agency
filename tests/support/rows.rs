@@ -80,6 +80,23 @@ pub async fn harness(db: &DatabaseConnection) {
   holders(db, &["harness"]).await;
 }
 
+/// A key of an account's own on a gateway road, its first: the personal supply a run of that account's on the road
+/// goes out on (`docs/supply.md`, 「The sources」).
+pub async fn own_key(db: &DatabaseConnection, account: i64, road: &str) {
+  insert(
+    db,
+    "personal_supply",
+    vec![
+      ("owner_account", account.into()),
+      ("road", road.into()),
+      ("secret", "key".into()),
+      ("place", 1i64.into()),
+      ("added_at", 0i64.into()),
+    ],
+  )
+  .await;
+}
+
 /// A repository whose base checkout stands at a path. A repository is always someone's, so one the test names no
 /// owner for is `OWNER`'s.
 pub async fn repository(db: &DatabaseConnection, name: &str, path: &str, with: &[(&str, Value)]) {

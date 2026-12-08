@@ -390,11 +390,9 @@ async fn a_stopped_job_s_relaunch_sends_its_first_turn_on_the_handoff_the_stoppe
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
   // The ground seeds its own seats as it is made, which the launch takes as its account's, and the holder's person
-  // is a platform administrator, granted the platform's own supply as its jobs are its account's.
+  // holds a key of their own on the road, as its jobs are their account's.
   crate::support::rows::harness(scratch.db()).await;
-  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
-    .await
-    .admin(crate::support::rows::OWNER);
+  crate::support::rows::own_key(scratch.db(), crate::support::rows::OWNER, "deepseek").await;
   let port = front(ground.clone()).await;
   let handoff = "Done: the parser. Doing: its tests in tests/area.rs, uncommitted. Left: the docs.";
 

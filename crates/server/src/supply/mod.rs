@@ -37,9 +37,7 @@ pub const REGISTERED: &str = "registered";
 /// The source a run goes out on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
-  /// The platform's own credentials, reserved nowhere: a run of no account, of a supervisor serving the
-  /// platform, or of a person the account service's relations grant the platform's supply where their order
-  /// leaves none (docs/supply.md, 「The platform's supply by relation」).
+  /// The platform's own credentials, reserved nowhere: a run of no account (docs/supply.md, 「The sources」).
   Deployment,
   /// The person's own credential: a Claude login or key of theirs, or their own key of a gateway road.
   Personal,
@@ -540,57 +538,9 @@ pub async fn organisation_source(
   Ok(None)
 }
 
-/// Whether the platform's own credentials carry a run on the road, as the deployment's own runs go out on them: on a
-/// road other than Claude Code's a model no person and no unit owns; on Claude Code's none, since every login is a
-/// person's or a unit's and one that names no owner carries no run (docs/supply.md, 「Who owns a login」).
-async fn deployment_open(ground: &Ground, provider: &str, model: &str) -> Result<bool, Refusal> {
-  if provider == CLAUDE_CODE {
-    return Ok(false);
-  }
-
-  Ok(
-    owner_of(ground, provider, model).await?.is_none()
-      && model_unit(ground, provider, model).await?.is_none(),
-  )
-}
-
-/// Whether the account service's relations grant a person the platform's own supply: `admin` on the platform
-/// (docs/supply.md, 「The platform's supply by relation」). A check unanswered grants nothing, and the next run asks
-/// again.
-async fn platform_granted(ground: &Ground, account: i64) -> bool {
-  crate::relations::is_admin(ground, account).await.unwrap_or_else(|why| {
-    eprintln!("agency: whether account {account} is granted the platform's supply went unanswered: {why}");
-    false
-  })
-}
-
-/// Whether a person's run on the road goes out on the platform's own supply once their order leaves none: the road
-/// names no credential or one of the platform's, the platform's credentials carry it, and the relations grant the
-/// person the platform's supply.
-async fn granted(
-  ground: &Ground,
-  account: i64,
-  provider: &str,
-  model: &str,
-  credential: Option<&str>,
-) -> Result<bool, Refusal> {
-  if let Some(reference) = credential {
-    let owner = crate::credentials::owner_named(&ground.db, provider, reference)
-      .await
-      .map_err(|refused| Refusal::failed(refused.error))?;
-
-    if !matches!(owner, None | Some(crate::credentials::Owner::Platform)) {
-      return Ok(false);
-    }
-  }
-
-  Ok(deployment_open(ground, provider, model).await? && platform_granted(ground, account).await)
-}
-
 /// Whether the person's supply carries a run on each of `models` of a provider now, as a run's start walks it but
 /// reserving nothing (docs/role-agents.md, 「A person's own agents」): a source of the hook's order holding a
-/// credential for the road, else the platform's own supply where the relations grant it to the person. The
-/// deployment's own runs go out on every road.
+/// credential for the road. The deployment's own runs go out on every road.
 pub async fn carries(
   ground: &Ground,
   account: i64,
@@ -628,8 +578,6 @@ pub async fn carries(
   let order = hook::order(&ground.hooks, ask).await.unwrap_or_else(|| vec![PERSONAL.to_owned()]);
   let units = sources::units_for(ground, account, &order).await;
   let mut carried = Vec::with_capacity(models.len());
-  // Asked once, of the first model the order leaves uncarried.
-  let mut platform_grant = None;
 
   for model in models {
     if withheld.contains_key(model) {
@@ -652,13 +600,6 @@ pub async fn carries(
       if any {
         break;
       }
-    }
-
-    if !any && deployment_open(ground, provider, model).await? {
-      any = match platform_grant {
-        Some(granted) => granted,
-        None => *platform_grant.insert(platform_granted(ground, account).await),
-      };
     }
 
     carried.push(any);
@@ -790,8 +731,7 @@ fn run_key(asked: &Asked<'_>) -> String {
 
 /// The source a run takes as it starts (docs/supply.md, 「Choosing a source as a run starts」): the deployment's
 /// own runs the platform's, unreserved; a person's the first of their order that can take it inside the road,
-/// their organisation's only once the hook reserved it, the platform's own unreserved where nothing of it is left
-/// and the relations grant the person the platform's supply, and none otherwise.
+/// their organisation's only once the hook reserved it, and none otherwise.
 pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusal> {
   let run = run_key(asked);
   let Some(account) = person(ground, asked.account).await? else {
@@ -811,7 +751,7 @@ pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusa
     Some(reference) => match named_sources(ground, asked.provider, reference, account, order, units).await?
     {
       Ok(narrowed) => narrowed,
-      Err(closed) => return granted_choice(ground, asked, account, run, closed).await,
+      Err(closed) => return Ok(Choice::Closed(closed)),
     },
     None => (order, units),
   };
@@ -829,28 +769,8 @@ pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusa
 
   match next_walked_source(ground, &mut chosen, &order).await? {
     Ok(()) => Ok(Choice::Go(chosen)),
-    Err(closed) => granted_choice(ground, asked, account, chosen.run, closed).await,
+    Err(closed) => Ok(Choice::Closed(closed)),
   }
-}
-
-/// Where a person's order leaves no source for the run, the platform's own supply, reserved nowhere, for a person
-/// the relations grant it (docs/supply.md, 「The platform's supply by relation」); else the run closed as the walk
-/// closed it.
-async fn granted_choice(
-  ground: &Ground,
-  asked: &Asked<'_>,
-  account: i64,
-  run: String,
-  closed: Closed,
-) -> Result<Choice, Refusal> {
-  if !granted(ground, account, asked.provider, asked.model, asked.credential).await? {
-    return Ok(Choice::Closed(closed));
-  }
-
-  Ok(Choice::Go(Chosen {
-    account: Some(account),
-    ..Chosen::deployment(run, asked.provider, asked.model)
-  }))
 }
 
 // The order a run on a road naming one credential walks (docs/supply.md, 「A road naming a credential」): the one
@@ -1076,8 +996,8 @@ async fn offer(
 
 /// The Claude logins a run would walk if it started now, or why none is left, judged as a run's start walks its
 /// order but reserving nothing (docs/api.md, 「supervisors」): a person's those of the first source of their order
-/// that holds a credential for the road, a source the hook reserves counted as taking it, else their own where the
-/// relations grant the person the platform's supply; none for a run no person stands behind.
+/// that holds a credential for the road, a source the hook reserves counted as taking it; none for a run no person
+/// stands behind.
 pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carrying, Closed>, Refusal> {
   let Some(account) = person(ground, asked.account).await? else {
     return Ok(Ok(Carrying::Nobody));
@@ -1097,7 +1017,7 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
     Some(reference) => match named_sources(ground, asked.provider, reference, account, order, units).await?
     {
       Ok(narrowed) => narrowed,
-      Err(closed) => return granted_carrying(ground, asked, account, closed).await,
+      Err(closed) => return own_or_closed(ground, asked, account, closed).await,
     },
     None => (order, units),
   };
@@ -1122,23 +1042,19 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
     }
   }
 
-  granted_carrying(ground, asked, account, last).await
+  own_or_closed(ground, asked, account, last).await
 }
 
-/// `granted_choice` as the judgement answers it: the person's own logins, the only ones a run of theirs walks, or why
-/// none is left. On Claude Code's road a person who holds logins of their own, none of them open now, is judged on
-/// those logins, so the road says why each is closed — its limit, its sign-in and the command that signs it in again —
+/// Where the judgement finds no source, the person's own logins, the only ones a run of theirs walks, or why none
+/// is left. On Claude Code's road a person who holds logins of their own, none of them open now, is judged on those
+/// logins, so the road says why each is closed — its limit, its sign-in and the command that signs it in again —
 /// rather than that they hold none.
-async fn granted_carrying(
+async fn own_or_closed(
   ground: &Ground,
   asked: &Asked<'_>,
   account: i64,
   closed: Closed,
 ) -> Result<Result<Carrying, Closed>, Refusal> {
-  if granted(ground, account, asked.provider, asked.model, asked.credential).await? {
-    return Ok(Ok(Carrying::Own(account)));
-  }
-
   if asked.provider == CLAUDE_CODE
     && asked.credential.is_none()
     && !carried_for_user(Judging::of(ground), Carrying::Own(account))

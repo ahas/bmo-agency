@@ -272,9 +272,8 @@ pub async fn gateway_command(
     _ => placed,
   };
   // Every account's run goes out on its own call key, the administrator's and a supervisor's serving the platform
-  // among them; the gateway reads whose supply each key reaches. A run of no account, and a run whose supply is the
-  // platform's own, reserved nowhere, goes out on the road's own key, being the deployment's own (docs/supply.md,
-  // 「The platform's supply by relation」).
+  // among them; the gateway reads whose supply each key reaches. A run of no account goes out on the road's own key,
+  // being the deployment's own (docs/supply.md, 「The sources」).
   let platform = chosen.as_ref().is_some_and(|chosen| chosen.source == crate::supply::Source::Deployment);
   let key_file = match account.filter(|_| !platform) {
     Some(account) => crate::call_keys::ensure(&ground.db, &ground.roots.data, account).await?,

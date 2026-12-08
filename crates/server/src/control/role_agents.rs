@@ -866,7 +866,7 @@ pub async fn account_judged(
       format!("account: no account {id} is registered.")
     }));
   };
-  let holder = crate::credentials::holder(ground, owner, unit).await?;
+  let holder = crate::credentials::holder(ground, owner, unit).await;
 
   if !holder.may_name(credential_owner) {
     return Err(unprocessable(format!("account: {id} is no credential this row's owner may use.")));
