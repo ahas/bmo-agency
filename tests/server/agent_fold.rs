@@ -281,6 +281,8 @@ impl Stand {
     deepseek_balance(&line, 5.0).await;
     // The supervisor's person holds a key of their own on the road, as its runs are their account's.
     crate::support::rows::own_key(scratch.db(), crate::support::rows::OWNER, "deepseek").await;
+    // The account service answers the console mode's judgements (docs/account-isolation.md, 「The platform mode」).
+    crate::support::relations::Stub::on(scratch.db(), &home.path().join("data")).await;
     supervisor(
       scratch.db(),
       AGENT,

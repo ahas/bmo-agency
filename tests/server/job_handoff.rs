@@ -394,6 +394,8 @@ async fn a_stopped_job_s_relaunch_sends_its_first_turn_on_the_handoff_the_stoppe
   // holds a key of their own on the road, as its jobs are their account's.
   crate::support::rows::harness(scratch.db()).await;
   crate::support::rows::own_key(scratch.db(), crate::support::rows::OWNER, "deepseek").await;
+  // The account service answers the console mode's judgements (docs/account-isolation.md, 「The platform mode」).
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data")).await;
   let port = front(ground.clone()).await;
   let handoff = "Done: the parser. Doing: its tests in tests/area.rs, uncommitted. Left: the docs.";
 
