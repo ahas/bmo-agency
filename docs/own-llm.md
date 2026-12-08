@@ -500,16 +500,14 @@ never the model's name.
   in the body of the save that gives it, and is never sent back.
 - **How Claude Code is handed one:** its settings name a key helper that prints a key file — the call key of the
   account the run is for, a platform administrator's among them, a role's run of no account of its own being for
-  the account its place was placed for, whose node holds that key alone, or the gateway's own key for a run of no account
-  and for a run whose program holds `BMO_DEPLOYMENT_RUN=1` beside `BMO_OWNER_ACCOUNT`, a supervisor's serving the
-  platform or a job it ordered (`docs/supervisors.md`, 「Serving the platform」; `docs/agent-ownership.md`, 「What the
-  supervisor's row carries」) — which the program runs for its requests, so the key is read out of the file each
+  the account its place was placed for, whose node holds that key alone, a supervisor's serving the platform and a
+  job it ordered among them (`docs/supervisors.md`, 「Serving the platform」), or the gateway's own key for a run of no
+  account — which the program runs for its requests, so the key is read out of the file each
   time and stands in no command, environment or record of agency's.
 - **How the gateway is handed the registrations' keys:** its launcher reads each file into its child's
   environment alone (「The gateway」 below).
 - **The gateway's own key is the platform's door:** `llm-gateway.key` under `env/`, which the deployment's
-  own callers present as `Authorization: Bearer <key>`: its own runs here, a supervisor serving the platform among
-  them, its translations, its gates. It never goes to a node that is a person's.
+  own callers present as `Authorization: Bearer <key>`: its runs of no account here, its translations, its gates. It never goes to a node that is a person's.
   - It is the installer's token `agency.gateway`, minted as `sk-bmo-` followed by 64 hex characters; one minted
     before without the prefix keeps working, since the front compares the key whole.
   - `bmo install --rotate agency.gateway` makes it anew and restarts the services reading it, the gateway's

@@ -396,9 +396,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Its turns carry the platform's rulebooks** beside its account's organisation's instructions
   (`docs/prompt-layers.md`, 「The platform's rules」).
 - **Its runs are its account's toward supply,** as every supervisor's and every job it holds are: that account's
-  order chooses their source (`docs/supply.md`). Its program still holds the mark of a deployment's own run beside
-  its account, so its requests go out on the road's own key (`docs/own-llm.md`, 「The keys」), and its records keep
-  every app but the MCP servers its holder is not attached to (`docs/tools.md`, 「The apps a person reaches」).
+  order chooses their source (`docs/supply.md`), and its requests go out on that account's call key
+  (`docs/own-llm.md`, 「The keys」). Its records keep every app but the MCP servers its holder is not attached to
+  (`docs/tools.md`, 「The apps a person reaches」).
 - **The mark is the platform's word alone:** the platform's own call or a platform administrator's sets it with
   `PATCH /supervisors/{name}` naming `servesPlatform` (`docs/api.md`, 「supervisors」), and no seed sets it. A
   platform administrator's authority is a grant and never this mark: a supervisor of such an account the mark does

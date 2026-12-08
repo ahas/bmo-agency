@@ -60,9 +60,8 @@ Beside its one road, its cache warming per provider and its compaction threshold
 - **A supervisor of a platform administrator's account runs as that account's,** as any account's supervisor does:
   it holds its account in `BMO_OWNER_ACCOUNT` and nothing beside it, so its requests to the model gateway go out on
   that account's call key (`docs/own-llm.md`, 「The keys」), unless it serves the platform.
-- **A supervisor serving the platform holds `BMO_DEPLOYMENT_RUN=1` beside its account,** whichever account it is
-  filed under, so its requests go out on the road's own key as the deployment's own runs' do (`docs/supervisors.md`,
-  「Serving the platform」).
+- **A supervisor serving the platform runs as its account,** as every supervisor does: its requests go out on its
+  account's call key, and its runs on its account's supply (`docs/supervisors.md`, 「Serving the platform」).
 - **A job's program holds the variables of the supervisor that ordered it,** the name its launch keeps on the job's
   row from the item's `ordered-by` label, and not its `holderName`, which names whoever started the program — the
   seat a launch the ordered take carried out ran on: the account it acts for, on every turn of the job

@@ -341,7 +341,7 @@ platform pays for takes it.
   marked lendable. The gateway holds to the same line on every request (`docs/own-llm.md`,
   「The gateway」).
 - **What no account and no unit owns is the platform's,** and the deployment's own runs go out on it: a run of no
-  account or of a supervisor serving the platform is sent on the gateway's own key, which reaches the members and
+  account is sent on the gateway's own key, which reaches the members and
   registrations no one owns. No Claude login is among it: a login that names no owner carries no run (「Who owns a
   login」). A platform
   administrator's own logins, members and registrations are that person's personal supply as anyone's are, and a

@@ -60,9 +60,8 @@ pub const OWNER_VARIABLES: [&str; 1] = [ACCOUNT_VARIABLE];
 /// (`docs/agent-ownership.md`, 「What the supervisor's row carries」, `docs/own-llm.md`, 「The keys」).
 pub const SUPERVISOR_VARIABLES: [&str; 2] = [ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE];
 
-/// The variables a program holds of the supervisor it runs for or that ordered it: its owner account, with the mark
-/// of a deployment's own run where the supervisor serves the platform. A name the store holds no supervisor under
-/// holds none. A supervisor filed under no account is refused, 422
+/// The variables a program holds of the supervisor it runs for or that ordered it: its owner account. A name the
+/// store holds no supervisor under holds none. A supervisor filed under no account is refused, 422
 /// `no-owner`: nothing acts in place of the owner it lacks (docs/agent-ownership.md, 「What the supervisor's row
 /// carries」).
 pub async fn own_variables<C: ConnectionTrait>(
@@ -75,13 +74,9 @@ pub async fn own_variables<C: ConnectionTrait>(
 
   match supervisor.owner_account {
     Some(account) => {
-      let mut variables = vec![(ACCOUNT_VARIABLE.to_owned(), account.to_string())];
-
-      if supervisor.serves_platform {
-        variables.push((DEPLOYMENT_RUN_VARIABLE.to_owned(), "1".to_owned()));
-      }
-
-      Ok(variables)
+      // A supervisor serving the platform runs as its account as any supervisor does: its requests go out on its
+      // account's call key (docs/supervisors.md, 「Serving the platform」).
+      Ok(vec![(ACCOUNT_VARIABLE.to_owned(), account.to_string())])
     }
     None => Err(Refusal::new(
       StatusCode::UNPROCESSABLE_ENTITY,
