@@ -2989,37 +2989,13 @@ async fn job_carrying(
 
   match carrying_or_holder(ground, seat, holder).await {
     Carrying::Own(account) => {
-      supplied_carrying(ground, job, account).await.unwrap_or(Carrying::Own(account))
+      let agent = item_agent_of_job(ground, job).await.unwrap_or_default();
+
+      crate::supply::judged_logins(ground, account, &agent, crate::supply::Kind::Job, job)
+        .await
+        .unwrap_or(Carrying::Own(account))
     }
     other => other,
-  }
-}
-
-// The logins a person's job on Claude Code's road walks as the supply judges it, reserving nothing: theirs, or their
-// organisation's where the walk reaches it; none where the judgement closes the road, cannot be asked or finds no
-// person behind the run, the seat owner's own then standing so the road says why each of theirs is closed.
-async fn supplied_carrying(
-  ground: &Ground,
-  job: i64,
-  account: i64,
-) -> Option<crate::control::claude_accounts::Carrying> {
-  let agent = item_agent_of_job(ground, job).await.unwrap_or_default();
-  let asked = crate::supply::Asked {
-    kind: crate::supply::Kind::Job,
-    id: job,
-    agent: &agent,
-    account: Some(account),
-    provider: crate::supply::CLAUDE_CODE,
-    model: "",
-    credential: None,
-    job: Some(job),
-    supervisor: None,
-    room: None,
-  };
-
-  match crate::supply::judged(ground, &asked).await.ok()?.ok()? {
-    crate::control::claude_accounts::Carrying::Nobody => None,
-    carrying => Some(carrying),
   }
 }
 

@@ -306,3 +306,58 @@ async fn an_order_that_names_no_source_closes_the_run_saying_so() {
   consumer.down().await;
   serving.abort();
 }
+
+// 「Who owns a login」: a person's run walks the logins their supply reaches — their organisation's where they hold no
+// login of their own and their order takes the organisation's — and none of the organisation's where it does not,
+// their own then standing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_without_a_login_of_their_own_walks_their_organisation_s_where_their_order_takes_it() {
+  use agency_server::control::claude_accounts::Carrying;
+
+  for (sources, reaches) in [(json!(["personal", "organisation"]), true), (json!(["personal"]), false)] {
+    let scratch = Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+    let (ground, serving) = super::organisation_ground(&scratch, home.path()).await;
+    let consumer = Consumer::stand().await;
+    let login = home.path().join("login");
+    let ends = agency_server::now_ms() + 3_600_000;
+
+    // The unit's login, signed in with a credential an hour from its moment.
+    std::fs::create_dir_all(&login).unwrap();
+    std::fs::write(
+      login.join(agency_server::control::claude_accounts::CREDENTIAL_FILE),
+      json!({ "claudeAiOauth": { "accessToken": "a", "refreshToken": "r", "expiresAt": ends } })
+        .to_string(),
+    )
+    .unwrap();
+    scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+    scratch
+      .run(
+        r#"INSERT INTO "claude_accounts"
+             ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_unit")
+           VALUES ('team', 'team', 1, 1, 'directory', $1, 0, 4)"#,
+        vec![login.to_string_lossy().into_owned().into()],
+      )
+      .await;
+    consumer.register(&ground);
+    consumer.answers("order", json!({ "sources": sources }));
+
+    let walked = agency_server::supply::judged_logins(
+      &ground,
+      PERSON,
+      super::AGENT,
+      agency_server::supply::Kind::Job,
+      41,
+    )
+    .await;
+
+    if reaches {
+      assert_eq!(walked, Some(Carrying::Organisation(4)), "{sources}");
+    } else {
+      assert_eq!(walked, None, "the person's own then stand: {sources}");
+    }
+
+    consumer.down().await;
+    serving.abort();
+  }
+}

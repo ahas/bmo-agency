@@ -122,9 +122,11 @@ pub async fn road_turn(
   }
 
   let order = supervisor.order();
-  // A supervisor's turn walks its owner's logins.
-  let ask = road::Ask::of(road::Row::Supervisor(agent), "chat", &order)
-    .carrying(crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None));
+  // A supervisor's turn walks the logins its supply took, its owner's otherwise.
+  let ask = road::Ask::of(road::Row::Supervisor(agent), "chat", &order).carrying(crate::supply::carrying(
+    crate::supply::chosen_for(&ground.roots.data, agent).as_ref(),
+    crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None),
+  ));
   let resolution = match on {
     Some(_) => None,
     None => Some(road::resolve(ground, &ask).await.map_err(failed)?),

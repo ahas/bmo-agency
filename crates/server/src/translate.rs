@@ -183,9 +183,11 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
     .map_err(|why| why.detail)?
     .ok_or_else(|| format!("no supervisor named {supervisor} is held"))?;
   let order = held.order();
-  // A supervisor's turn walks its owner's logins.
-  let ask = Ask::of(road::Row::Supervisor(&held.name), LINE, &order)
-    .carrying(crate::control::claude_accounts::Carrying::of_owner(held.owner_account, None));
+  // A supervisor's turn walks the logins its supply took, its owner's otherwise.
+  let ask = Ask::of(road::Row::Supervisor(&held.name), LINE, &order).carrying(crate::supply::carrying(
+    crate::supply::chosen_for(&ground.roots.data, &held.name).as_ref(),
+    crate::control::claude_accounts::Carrying::of_owner(held.owner_account, None),
+  ));
   let resolution = road::resolve(ground, &ask).await?;
   let Some(taken) = resolution.road().cloned() else {
     road::went(ground, &resolution, None, &[]).await;

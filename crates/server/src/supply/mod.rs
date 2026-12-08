@@ -991,6 +991,36 @@ async fn offer(
   Ok(None)
 }
 
+/// The logins a person's run on Claude Code's road walks as the supply judges it, reserving nothing (docs/supply.md,
+/// 「Who owns a login」): theirs, or their organisation's where their own carry none and their order takes it; none
+/// where the judgement closes the road, cannot be asked or finds no person behind the run, the caller then standing
+/// on the person's own.
+pub async fn judged_logins(
+  ground: &Ground,
+  account: i64,
+  agent: &str,
+  kind: Kind,
+  id: i64,
+) -> Option<Carrying> {
+  let asked = Asked {
+    kind,
+    id,
+    agent,
+    account: Some(account),
+    provider: CLAUDE_CODE,
+    model: "",
+    credential: None,
+    job: (kind == Kind::Job).then_some(id),
+    supervisor: None,
+    room: None,
+  };
+
+  match judged(ground, &asked).await.ok()?.ok()? {
+    Carrying::Nobody => None,
+    carrying => Some(carrying),
+  }
+}
+
 /// The Claude logins a run would walk if it started now, or why none is left, judged as a run's start walks its
 /// order but reserving nothing (docs/api.md, 「supervisors」): a person's those of the first source of their order
 /// that holds a credential for the road, a source the hook reserves counted as taking it; none for a run no person

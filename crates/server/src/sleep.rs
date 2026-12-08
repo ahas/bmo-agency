@@ -377,9 +377,12 @@ impl Nightly {
       .map_err(|why| why.detail)?
       .ok_or_else(|| format!("no supervisor named {agent} is held"))?;
     let order = supervisor.order();
-    // A supervisor's turn walks its owner's logins.
-    let ask = road::Ask::of(road::Row::Supervisor(agent), "chat", &order)
-      .carrying(crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None));
+    // A supervisor's turn walks the logins its supply took, its owner's otherwise.
+    let ask =
+      road::Ask::of(road::Row::Supervisor(agent), "chat", &order).carrying(crate::supply::carrying(
+        crate::supply::chosen_for(&self.ground.roots.data, agent).as_ref(),
+        crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None),
+      ));
     let resolution = road::resolve(&self.ground, &ask).await?;
     let Some(taken) = resolution.road() else {
       return Err(resolution.sentence());
