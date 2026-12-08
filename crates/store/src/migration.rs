@@ -54,6 +54,7 @@ mod m20271214_000001_supervisors_no_unit;
 mod m20271215_000001_builtin_holds;
 mod m20271216_000001_owner_relations;
 mod m20271217_000001_custom_provider_owners;
+mod m20271218_000001_custom_provider_headers;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -193,6 +194,8 @@ pub const BUILTIN_HOLDS: &str = m20271215_000001_builtin_holds::NAME;
 pub const OWNER_RELATIONS: &str = m20271216_000001_owner_relations::NAME;
 /// The migration that gives a custom provider its owner.
 pub const CUSTOM_PROVIDER_OWNERS: &str = m20271217_000001_custom_provider_owners::NAME;
+/// The migration that gives a custom provider the headers every request to its addresses carries.
+pub const CUSTOM_PROVIDER_HEADERS: &str = m20271218_000001_custom_provider_headers::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -453,6 +456,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271215_000001_builtin_holds::Migration),
       Box::new(m20271216_000001_owner_relations::Migration),
       Box::new(m20271217_000001_custom_provider_owners::Migration),
+      Box::new(m20271218_000001_custom_provider_headers::Migration),
     ]
   }
 

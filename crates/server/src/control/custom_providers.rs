@@ -4,7 +4,7 @@
 //! provider owns, so the gateway, the placement of a session and the count of a model's runs read them as any
 //! other address; the model's settings stay on the model.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use axum::http::StatusCode;
@@ -49,6 +49,8 @@ pub struct Custom {
   /// provider」).
   pub owner_account: Option<i64>,
   pub owner_unit: Option<i64>,
+  /// The headers every request to its addresses carries beside its key, by name (docs/providers.md, 「The form」).
+  pub headers: BTreeMap<String, String>,
 }
 
 impl Custom {
@@ -97,6 +99,7 @@ pub async fn every<C: ConnectionTrait>(db: &C) -> Result<Vec<Custom>, Refused> {
       models: listed,
       owner_account: row.try_get("", "owner_account")?,
       owner_unit: row.try_get("", "owner_unit")?,
+      headers: kept_headers(&row.try_get::<String>("", "headers")?),
       name,
     });
   }
@@ -148,8 +151,20 @@ pub async fn form<C: ConnectionTrait>(db: &C, custom: &Custom) -> Result<Map<Str
   shown.insert("models".into(), json!(models));
   shown.insert("account".into(), json!(custom.owner_account));
   shown.insert("unit".into(), json!(custom.owner_unit));
+  shown.insert("headers".into(), json!(custom.headers));
 
   Ok(shown)
+}
+
+// The headers a provider's row keeps: its JSON object, each name with a text value.
+fn kept_headers(kept: &str) -> BTreeMap<String, String> {
+  match serde_json::from_str(kept) {
+    Ok(Value::Object(named)) => named
+      .into_iter()
+      .filter_map(|(name, value)| value.as_str().map(|value| (name, value.to_owned())))
+      .collect(),
+    _ => BTreeMap::new(),
+  }
 }
 
 // A label no other provider is shown by, case aside: a built-in one by its declaration's label, a custom one by its
@@ -256,6 +271,36 @@ fn checked_addresses(named: &Value, name: &str, protocol: &str) -> Result<Vec<Cu
   Ok(read)
 }
 
+// The headers a change names: an object of header names, each letters, digits and hyphens, with a text value on one
+// line; null or an empty object for none. A value is no secret, since the key stands in its file alone
+// (docs/providers.md, 「The form」).
+fn checked_headers(named: &Value) -> Result<BTreeMap<String, String>, Fault> {
+  let refusal = || refused("headers", CONTROL_WORDS.providers.headers.as_str());
+  let listed = match named {
+    Value::Null => return Ok(BTreeMap::new()),
+    Value::Object(listed) => listed,
+    _ => return refusal(),
+  };
+  let mut read = BTreeMap::new();
+
+  for (name, value) in listed {
+    let Some(value) = value.as_str() else {
+      return refusal();
+    };
+
+    if name.is_empty()
+      || !name.chars().all(|one| one.is_ascii_alphanumeric() || one == '-')
+      || value.contains(['\r', '\n'])
+    {
+      return refusal();
+    }
+
+    read.insert(name.clone(), value.to_owned());
+  }
+
+  Ok(read)
+}
+
 // The models a change names, each a key with the settings it names beside it, which are saved on the model.
 // A provider's owner: a person's account and an organisation unit, one of them at most.
 type Owner = (Option<i64>, Option<i64>);
@@ -349,8 +394,9 @@ impl<C: ConnectionTrait> Change<'_, C> {
       true => {
         run(
           self.db,
-          "INSERT INTO custom_providers (name, label, protocol, key_file, enabled, added_at, owner_account, owner_unit)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+          "INSERT INTO custom_providers (name, label, protocol, key_file, enabled, added_at, owner_account, owner_unit,
+             headers)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
           vec![
             custom.name.as_str().into(),
             custom.label.as_str().into(),
@@ -360,6 +406,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
             (now_ms() / 1000).into(),
             custom.owner_account.into(),
             custom.owner_unit.into(),
+            json!(custom.headers).to_string().into(),
           ],
         )
         .await?;
@@ -368,7 +415,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
         run(
           self.db,
           "UPDATE custom_providers SET label = $1, protocol = $2, key_file = $3, enabled = $4, owner_account = $5,
-             owner_unit = $6 WHERE name = $7",
+             owner_unit = $6, headers = $7 WHERE name = $8",
           vec![
             custom.label.as_str().into(),
             custom.protocol.as_str().into(),
@@ -376,6 +423,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
             i64::from(custom.enabled).into(),
             custom.owner_account.into(),
             custom.owner_unit.into(),
+            json!(custom.headers).to_string().into(),
             custom.name.as_str().into(),
           ],
         )
@@ -613,6 +661,7 @@ pub async fn added(
   let key_file = checked_key(body.get("keyFile").unwrap_or(&Value::Null))?;
   let addresses = checked_addresses(body.get("addresses").unwrap_or(&Value::Null), &name, &protocol)?;
   let models = checked_models(body.get("models").unwrap_or(&json!([])))?;
+  let headers = checked_headers(body.get("headers").unwrap_or(&Value::Null))?;
   let enabled = match body.get("enabled") {
     None | Some(Value::Null) => true,
     Some(Value::Bool(on)) => *on,
@@ -652,6 +701,7 @@ pub async fn added(
     models: models.iter().map(|(key, _)| key.clone()).collect(),
     owner_account,
     owner_unit,
+    headers,
   };
 
   change.models(&models).await?;
@@ -687,7 +737,15 @@ pub async fn changed(
   if let Some(field) = asked.keys().find(|field| {
     !matches!(
       field.as_str(),
-      "label" | "protocol" | "keyFile" | "addresses" | "models" | "enabled" | "account" | "unit"
+      "label"
+        | "protocol"
+        | "keyFile"
+        | "addresses"
+        | "models"
+        | "headers"
+        | "enabled"
+        | "account"
+        | "unit"
     )
   }) {
     return refused(field, CONTROL_WORDS.providers.fields.as_str());
@@ -706,6 +764,10 @@ pub async fn changed(
 
   if let Some(key) = asked.get("keyFile") {
     custom.key_file = checked_key(key)?;
+  }
+
+  if let Some(headers) = asked.get("headers") {
+    custom.headers = checked_headers(headers)?;
   }
 
   // Its owner given to a person's account or a unit; a provider is never left owned by no one.

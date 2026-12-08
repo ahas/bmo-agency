@@ -276,7 +276,9 @@ impl Route for ChangeProvider {
         .cloned()
     }) {
       return Err(match field.as_str() {
-        "label" | "protocol" | "keyFile" | "addresses" | "models" => custom_providers::built_in(&name),
+        "label" | "protocol" | "keyFile" | "addresses" | "models" | "headers" => {
+          custom_providers::built_in(&name)
+        }
         _ => Refused::new(
           StatusCode::BAD_REQUEST,
           policy::control_words::CONTROL_WORDS.providers.fields.as_str(),

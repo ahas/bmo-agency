@@ -36,6 +36,10 @@ Every provider in the form answers the same fields (`docs/api.md`, 「providers,
   its road names (`docs/cache-fallback.md`).
 - **Its addresses,** one or more, each with a node label unique within the provider, the address itself and
   **its most requests at once**, `mostRuns`, a whole number from 1, or none for no limit of its own.
+- **Its headers,** a custom provider's alone: what every request to its addresses carries beside its key, by name,
+  such as a setting its engine reads from a header of its own. A name is letters, digits and `-`; a value is one line
+  and no secret, since a secret stands in a key file alone. They stay the provider's: every address it lays carries
+  them, and laying its addresses again keeps them.
 - **Its models,** each a model of the registry with its window, its answer size and its thinking default.
   The registry's effort words are whether a model thinks (`policy/providers/registered.toml`), so a model's
   thinking default is its effort.

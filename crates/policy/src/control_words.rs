@@ -374,6 +374,7 @@ pub struct ProvidersWords {
   pub node_taken: String,
   pub owner_needed: String,
   pub one_owner: String,
+  pub headers: String,
   pub fields: String,
 }
 

@@ -16852,6 +16852,16 @@
               "$ref": "#/components/schemas/CustomProviderModel"
             },
             "description": "The models a custom provider lists, each as the registry holds it; null on a built-in provider, whose models\nare read through `/provider-models`."
+          },
+          "headers": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers every request to a custom provider's addresses carries beside its key, by name; absent on a\nbuilt-in provider (docs/providers.md, 「The form」)."
           }
         },
         "required": [
@@ -17110,6 +17120,16 @@
               "$ref": "#/components/schemas/ProviderModelEntry"
             },
             "description": "A custom provider's models, the list replaced whole."
+          },
+          "headers": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "A custom provider's headers, replaced whole; an empty object takes them all away."
           }
         },
         "description": "The body that throws a provider's switch."
@@ -17200,6 +17220,16 @@
               "$ref": "#/components/schemas/ProviderModelEntry"
             },
             "default": []
+          },
+          "headers": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers every request to its addresses carries beside its key, by name: each name letters, digits and `-`,\neach value one line and no secret; none where absent."
           },
           "enabled": {
             "type": [

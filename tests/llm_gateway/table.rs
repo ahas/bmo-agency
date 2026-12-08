@@ -43,6 +43,7 @@ fn address(node: &str, url: &str, key_file: Option<&str>) -> RegisteredAddress {
     placed_at: None,
     role_files: false,
     reach_port: None,
+    headers: Default::default(),
   }
 }
 
@@ -656,4 +657,29 @@ fn a_member_s_headers_ride_with_its_requests() {
 
   assert_eq!(params("claude-sonnet-5")["extra_headers"]["anthropic-workspace-id"], "wrkspc_example");
   assert!(params("claude-plain").get("extra_headers").is_none());
+}
+
+// An address a custom provider laid carries the provider's headers with every request to it, beside its key, under
+// the registration's name and under its node; a model's own address carries none (docs/providers.md, 「The form」).
+#[test]
+fn a_custom_provider_s_headers_ride_with_every_request_to_the_addresses_it_laid() {
+  let mut laid = address("lab-gpu", "http://127.0.0.1:18031/v1/chat/completions", None);
+  let own = address("own", "http://127.0.0.1:18032/v1/chat/completions", None);
+
+  laid.provider = Some("lab".into());
+  laid.provider_node = Some("gpu".into());
+  laid.headers.insert("x-engine-mode".into(), "steady".into());
+
+  let config: Value =
+    serde_json::from_str(&gateway_table(&[registration("served", vec![laid, own])]).text).unwrap();
+  let entries = config["model_list"].as_array().unwrap();
+  let headers = |node: &str| {
+    entries.iter().find(|entry| entry["model_name"] == format!("served@{node}")).unwrap()["litellm_params"]
+      .get("extra_headers")
+      .cloned()
+  };
+
+  assert_eq!(headers("lab-gpu"), Some(json!({ "x-engine-mode": "steady" })));
+  assert_eq!(entries[0]["litellm_params"]["extra_headers"], json!({ "x-engine-mode": "steady" }));
+  assert_eq!(headers("own"), None);
 }

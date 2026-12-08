@@ -266,6 +266,7 @@ fn laid() -> RegisteredAddress {
     placed_at: None,
     role_files: false,
     reach_port: None,
+    headers: Default::default(),
   }
 }
 

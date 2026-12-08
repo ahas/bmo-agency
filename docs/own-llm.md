@@ -701,6 +701,8 @@ never the model's name.
   the launcher sets from the key's file in that child's environment alone, and never a key; the child's
   environment holds nothing else but its `PATH`, its `HOME` and the front's own address, `LLM_GATEWAY_FRONT`, which
   the costs hook hands each request's cost to.
+  - An address a custom provider laid is asked with the provider's headers beside its key, every request to it
+    alike (`docs/providers.md`, 「The form」); a model's own address carries none.
   - A registry not settled yet reads as nothing to serve for now, and is read again at the next beat.
     A launcher with no store address named at all does not start.
   - A child is ready once its readiness check answers, however long it takes to come up; one that ends

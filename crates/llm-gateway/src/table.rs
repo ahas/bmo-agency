@@ -276,7 +276,8 @@ struct Params {
   /// An address that takes no key is still handed one, since the OpenAI client will not go without;
   /// the backend reads none.
   api_key: String,
-  /// Headers every request to the provider carries beside its key, a member's own; none for a registration.
+  /// Headers every request to the provider carries beside its key: a member's own, or those of the custom provider
+  /// that laid a registration's address; none for a model's own address.
   #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
   extra_headers: std::collections::BTreeMap<String, String>,
   /// Thinking off where a request names nothing: the template's own default thinks for minutes on a
@@ -336,6 +337,7 @@ pub fn laid_instances(mut registrations: Vec<Registration>, picture: Option<&Val
           placed_at: None,
           role_files: registration.role_files,
           reach_port: None,
+          headers: BTreeMap::new(),
         })
       })
       .collect();
@@ -388,7 +390,7 @@ pub fn gateway_table_with_personal(
         model: format!("{}/{}", protocol.provider(), registration.model),
         api_base: Some(api_base(&address.url, protocol, address.reach_port)),
         api_key: variable.map_or_else(|| "no-key".to_owned(), |variable| format!("os.environ/{variable}")),
-        extra_headers: std::collections::BTreeMap::new(),
+        extra_headers: address.headers.clone(),
         chat_template_kwargs: (protocol == Protocol::OpenAi).then_some(TemplateSettings {
           enable_thinking: false,
         }),

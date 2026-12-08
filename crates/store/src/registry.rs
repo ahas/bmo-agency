@@ -2,6 +2,8 @@
 //! its addresses, in the order the registry lists them: registrations by when they were added, then by
 //! name; a registration's addresses by their place in it, then by node.
 
+use std::collections::BTreeMap;
+
 use sqlx::any::AnyRow;
 use sqlx::{AnyConnection, Row};
 
@@ -65,6 +67,9 @@ pub struct RegisteredAddress {
   /// The port of this machine's loopback the address is asked at, its owner's PC's link carrying it there; none
   /// where it is asked as it stands (docs/own-llm.md, 「A person's local AI」).
   pub reach_port: Option<i64>,
+  /// The headers every request to it carries beside its key, by name: the custom provider's that laid it, none
+  /// for a model's own address (docs/providers.md, 「The form」).
+  pub headers: BTreeMap<String, String>,
 }
 
 // An integer column, however the writer stored it.
@@ -90,6 +95,12 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
   )
   .fetch_all(&mut *store)
   .await?;
+  // A store a deployment has not yet migrated to the providers' headers reads as none, so the gateway keeps serving
+  // every registration across the deployment rather than nothing until the server has migrated.
+  let laid_by = provider_headers(store).await.unwrap_or_else(|why| {
+    eprintln!("store: the custom providers' headers could not be read, so none are carried: {why}");
+    BTreeMap::new()
+  });
 
   let mut read = Vec::with_capacity(models.len());
   for row in &models {
@@ -101,6 +112,11 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
       }
       let node: String = address.try_get("node")?;
       let provider: Option<String> = address.try_get("provider")?;
+      let headers = provider
+        .as_ref()
+        .and_then(|provider| laid_by.get(provider))
+        .cloned()
+        .unwrap_or_default();
       served.push(RegisteredAddress {
         provider_node: provider
           .as_deref()
@@ -116,6 +132,7 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
         placed_at: whole(address, "placed_at")?,
         role_files: flag(address, "role_files")?,
         reach_port: whole(address, "reach_port")?,
+        headers,
       });
     }
     read.push(Registration {
@@ -135,5 +152,29 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
       name,
     });
   }
+  Ok(read)
+}
+
+/// Each custom provider's headers, by its name: the JSON object its row keeps, each name with a text value; an
+/// entry of any other shape is passed over, since the provider's form refuses one.
+async fn provider_headers(
+  store: &mut AnyConnection,
+) -> Result<BTreeMap<String, BTreeMap<String, String>>, sqlx::Error> {
+  let rows = sqlx::query("SELECT name, headers FROM custom_providers").fetch_all(&mut *store).await?;
+  let mut read = BTreeMap::new();
+
+  for row in &rows {
+    let kept: String = row.try_get("headers")?;
+    let Ok(serde_json::Value::Object(named)) = serde_json::from_str(&kept) else {
+      continue;
+    };
+    let headers = named
+      .into_iter()
+      .filter_map(|(name, value)| value.as_str().map(|value| (name, value.to_owned())))
+      .collect();
+
+    read.insert(row.try_get("name")?, headers);
+  }
+
   Ok(read)
 }

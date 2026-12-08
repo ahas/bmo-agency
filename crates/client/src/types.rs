@@ -739,6 +739,10 @@ pub struct Provider {
   /// The models a custom provider lists, each as the registry holds it; null on a built-in provider, whose models
   /// are read through `/provider-models`.
   pub models: Option<Vec<CustomProviderModel>>,
+  /// The headers every request to a custom provider's addresses carries beside its key, by name; absent on a
+  /// built-in provider (docs/providers.md, 「The form」).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub headers: Option<BTreeMap<String, String>>,
 }
 
 /// One address of a custom provider.
@@ -808,6 +812,10 @@ pub struct ProviderAdd {
   pub addresses: Vec<ProviderAddress>,
   #[serde(default)]
   pub models: Vec<ProviderModelEntry>,
+  /// The headers every request to its addresses carries beside its key, by name: each name letters, digits and `-`,
+  /// each value one line and no secret; none where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub headers: Option<BTreeMap<String, String>>,
   /// On where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub enabled: Option<bool>,
@@ -3848,6 +3856,9 @@ pub struct ProviderChange {
   /// A custom provider's models, the list replaced whole.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub models: Option<Vec<ProviderModelEntry>>,
+  /// A custom provider's headers, replaced whole; an empty object takes them all away.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub headers: Option<BTreeMap<String, String>>,
 }
 
 /// One address of a registration set, its key named by a file in the platform's space of the secret store.

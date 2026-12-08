@@ -1,6 +1,7 @@
 //! Providers in one form (docs/providers.md): a custom provider added, changed and removed through `/providers`, its
-//! addresses laid on the models it lists, and what the form refuses — a built-in provider's removal and reshaping, a
-//! name or a label another provider holds, and a field the form does not hold.
+//! addresses laid on the models it lists, its headers kept as its own, and what the form refuses — a built-in
+//! provider's removal and reshaping, a name or a label another provider holds, headers that are no headers, and a
+//! field the form does not hold.
 
 use serde_json::{Value, json};
 
@@ -152,6 +153,7 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
   );
   assert_eq!(added["models"][0]["key"], json!("dq8"));
   assert_eq!(added["models"][0]["answerTokens"], json!(4000));
+  assert_eq!(added["headers"], json!({}), "a form naming no headers keeps none");
   assert_eq!(laid(&scratch, "dq8").await, [("lab-one-main".into(), Some("lab-one".into()), Some(2))]);
 
   // The list holds the built-in providers first, each answering its place in the form, then the custom one.
@@ -180,12 +182,14 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
         { "node": "two", "url": "https://second.test/v1/chat/completions" },
       ],
       "models": [{ "key": "dq8", "answerTokens": 8000 }],
+      "headers": { "x-engine-mode": "steady" },
     })),
   )
   .await;
 
   assert_eq!(status, 200, "{changed}");
   assert_eq!(changed["label"], json!("Lab"));
+  assert_eq!(changed["headers"], json!({ "x-engine-mode": "steady" }));
   assert_eq!(changed["models"][0]["answerTokens"], json!(8000));
   assert_eq!(
     laid(&scratch, "dq8").await,
@@ -210,6 +214,11 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
     200
   );
   assert_eq!(laid(&scratch, "dq8").await.len(), 2);
+  // Its headers are the provider's own, so laying its addresses again keeps them.
+  assert_eq!(
+    ask(port, reqwest::Method::GET, "/providers/lab-one", None).await.1["headers"],
+    json!({ "x-engine-mode": "steady" })
+  );
 
   // The address belongs to the provider: the model's own route leaves it alone, and the model stays while listed.
   let (status, refused) = ask(
@@ -278,6 +287,17 @@ async fn the_form_refuses_a_built_in_change_a_taken_name_and_what_it_does_not_ho
       .0,
     409
   );
+  assert_eq!(
+    ask(
+      port,
+      reqwest::Method::PATCH,
+      "/providers/openrouter",
+      Some(json!({ "headers": { "x-engine-mode": "steady" } }))
+    )
+    .await
+    .0,
+    409
+  );
 
   // A name or a label another provider holds.
   let (status, taken) =
@@ -304,6 +324,10 @@ async fn the_form_refuses_a_built_in_change_a_taken_name_and_what_it_does_not_ho
     (json!({ "models": ["nobody"] }), "models"),
     (json!({ "models": ["carded"] }), "models"),
     (json!({ "keyFile": "../bot.env" }), "keyFile"),
+    (json!({ "headers": { "x engine": "steady" } }), "headers"),
+    (json!({ "headers": { "x-engine-mode": "one\ntwo" } }), "headers"),
+    (json!({ "headers": { "x-engine-mode": 1 } }), "headers"),
+    (json!({ "headers": ["x-engine-mode"] }), "headers"),
   ] {
     let (status, refused) =
       ask(port, reqwest::Method::POST, "/providers", Some(form(changes.clone()))).await;

@@ -4376,6 +4376,13 @@ export interface components {
              *     are read through `/provider-models`.
              */
             models: components["schemas"]["CustomProviderModel"][] | null;
+            /**
+             * @description The headers every request to a custom provider's addresses carries beside its key, by name; absent on a
+             *     built-in provider (docs/providers.md, 「The form」).
+             */
+            headers?: {
+                [key: string]: string;
+            } | null;
         };
         /** @description ProviderQuota: what a provider has left as an order reads it. */
         ProviderQuota: {
@@ -4467,6 +4474,10 @@ export interface components {
             addresses?: components["schemas"]["ProviderAddress"][] | null;
             /** @description A custom provider's models, the list replaced whole. */
             models?: components["schemas"]["ProviderModelEntry"][] | null;
+            /** @description A custom provider's headers, replaced whole; an empty object takes them all away. */
+            headers?: {
+                [key: string]: string;
+            } | null;
         };
         /**
          * @description One entry of a custom provider's model list as a change names it: a model's key, or the key with settings saved
@@ -4496,6 +4507,13 @@ export interface components {
             addresses: components["schemas"]["ProviderAddress"][];
             /** @default [] */
             models: components["schemas"]["ProviderModelEntry"][];
+            /**
+             * @description The headers every request to its addresses carries beside its key, by name: each name letters, digits and `-`,
+             *     each value one line and no secret; none where absent.
+             */
+            headers?: {
+                [key: string]: string;
+            } | null;
             /** @description On where absent. */
             enabled?: boolean | null;
         };
