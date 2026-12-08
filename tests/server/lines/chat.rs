@@ -476,7 +476,7 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
     "`bmo/node_exec`'s own argument for saved secrets",
     "nor typing or signing in for what a saved secret covers.**",
     "a secret no saved one fits, named by the file and keys its consumer reads and what for",
-    "a password or an account of his that no saved secret holds",
+    "a password or an account of theirs that no saved secret",
   ] {
     assert!(rules.contains(said), "{said}");
   }

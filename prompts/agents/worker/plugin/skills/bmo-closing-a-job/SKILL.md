@@ -46,9 +46,10 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 
 - `--unfinished` is only for what this job's hands could not reach. Closing without it is the ordinary ending;
   it is never a record of what you did not do or a check you did not make.
-- Number the strands, one to a line, each opened with `비모 몫:` (host work no repository's service owns — a
-  machine or OS setting, a mount, a backup, the router — with its exact steps) or `주인 몫:` (the one thing only
-  the owner holds, from the trailer's list). A strand with neither mark, or a `주인 몫:` that reads as host
+- Number the strands, one to a line, each opened with `감독자 몫:` (host work no repository's service owns — a
+  machine or OS setting, a mount, a backup, the router — with its exact steps, which the supervisor does) or
+  `요청자 몫:` (the one thing only the person who asked holds, from the trailer's list). A strand with neither
+  mark, or a `요청자 몫:` that reads as host
   work, is refused.
 - An improvement is never a strand: make it. Work a repository's own domain covers is done here or said in the
   report's Left part as a fact.

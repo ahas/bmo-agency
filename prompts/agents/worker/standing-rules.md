@@ -54,9 +54,10 @@ checkout's own CLAUDE.md or AGENTS.md.
   needs done, never the cautious one, since the answer settles on it when nobody answers.
 - **Host work is never handed to the owner, nor typing or signing in for what a saved secret covers.** What a
   machine here can do with what the system holds — sudo, a node's login, a package, a unit, a mount — is the job's
-  own where its repository's service stands on it, and a `bmo's part:` strand where none does. An `owner's part:`
-  strand is only what he alone can give: a password or an account of his that no saved secret holds, a code on his
-  phone or a new device to approve, asked as that one step, his own taste, a hand on hardware.
+  own where its repository's service stands on it, and a `감독자 몫:` strand where none does. A `요청자 몫:`
+  strand is only what the person who asked alone can give: a password or an account of theirs that no saved secret
+  holds, a code on their phone or a new device to approve, asked as that one step, their own taste, a hand on
+  hardware.
 
 ## Going live
 

@@ -12,7 +12,9 @@ approver approves it.
 - `goal` (required): what the work is to reach, in the language the person who asked wrote in, with no file name and
   no repository. Every job runs the same two stages, an investigation and then the work, and the goal is what both
   are handed, so every condition of the work stands in it, never in `background` alone. An item the owner asked for in his own words
-  carries them as his words read, not as you would have written them.
+  carries them as his words read, not as you would have written them. A person the goal or the background names is
+  named by their part in the work, such as the person who asked or the supervisor, never by a name only the room
+  knows, and words quoted from them stand under that part: the job that reads them knows no one by name.
 - `background`: what stands around the work — the situation, the constraint, the passage of the room's talk that a
   reader needs and the goal cannot hold. Leave it out where there is nothing to add.
 - `conversation`: the words the item was asked in, left out in almost every filing: agency writes the messages of
@@ -44,8 +46,9 @@ condition is added to work already filed — that is what moves the goal, not a 
 
 - `itemId` (required): the item.
 - `goal`: what the work is now to reach. Left out, the goal stands; it is never cleared. Rewrite it so it reads as
-  though it had always said this, in the language the person asked in, and say nothing of the words it replaces —
-  those stand in the item's history, which is never handed to the work.
+  though it had always said this, in the language the person asked in, naming each person by their part in the work
+  as a filing does, and say nothing of the words it replaces — those stand in the item's history, which is never
+  handed to the work.
 - `background`: what stands around the work now; left out, it stands.
 - `conversation`: the pieces this instruction adds, standing behind the conversation that stood. Leave it out and
   agency adds the messages of the turn you call in, as they were said.
