@@ -3515,7 +3515,7 @@ notice to a reader resuming too late (「events」 above), never published as an
 
   | `op` | Ask | Answer |
   |---|---|---|
-  | `order` | `run`, `account`, `provider`, `model`, `kind` (`job` or `turn`), `job`, `supervisor`, `room` | `sources`: in order, each `personal` or a platform source's name |
+  | `order` | `run`, `account`, `provider`, `model`, `kind` (`job` or `turn`), `job`, `supervisor`, `room` | `sources`: in order, each `personal` or `organisation`; agency passes any other word over |
   | `reserve` | `run`, `step`, `account`, `source`, `key` | `accepted`, `reservation`, `amountUsd`, `expiresAt`, and `reopensAt` where it refuses |
   | `extend` | `run`, `step`, `account`, `source`, `reservation`, `spentUsd`, `key` | `accepted`, `amountUsd` (the whole), `expiresAt` |
   | `capture` | `run`, `step`, `account`, `source`, `reservation`, `costUsd`, `key` | `taken` |

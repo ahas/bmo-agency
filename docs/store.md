@@ -86,8 +86,7 @@ seeds. The other crates and the server reach the store only through it.
     it was found refused; `gateway_call_keys`, one row an account's call key — the account, the key's SHA-256
     digest, when it was issued and when it was revoked; `gateway_requests`, one row a request the gateway
     carried — when, the account or none, the model, the run name and the program's session or none, its input
-    and output tokens and its cost in millionths of a US dollar; `supply_reservations`, one row a reservation of a run on a platform source
-    or on organisation supply — the run, the step it was opened at, the account, the source, the unit whose
+    and output tokens and its cost in millionths of a US dollar; `supply_reservations`, one row a reservation of a run on organisation supply — the run, the step it was opened at, the account, the source, the unit whose
     supply it is for organisation supply, the consumer's reservation, its amount and the amount it was opened at, what it has covered,
     when it expires, the step last used on it and its state, `open`, `captured` or `released`; and
     `supply_settlements`, the supply outbox, one row an ask owed to the supply hook keyed by its idempotency

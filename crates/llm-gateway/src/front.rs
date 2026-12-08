@@ -15,8 +15,8 @@
 //! key. A personal member answers its own person alone, a member or registration a person owns answers its
 //! owner's call key alone, what stands filed under a unit answers the call keys of accounts holding an
 //! open reservation naming that unit, and every listing or description of models leaves out what a
-//! call key does not reach while the gateway's own key lists the whole table; a person reaches the
-//! platform's supply only on an open reservation of the platform's own (`supply`). What each request cost comes back from the
+//! call key does not reach while the gateway's own key lists the whole table; what no one owns, the platform's
+//! own, answers the gateway's own key alone (`supply`). What each request cost comes back from the
 //! child's costs hook and is written down (`costs`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -298,11 +298,11 @@ fn model_unread() -> Response {
   )
 }
 
-// A request of a person's on the platform's supply with no reservation open.
+// A request of a person's on a name no one owns, the platform's own, which the deployment's own runs alone reach.
 fn no_supply() -> Response {
   openai_error(
     StatusCode::PAYMENT_REQUIRED,
-    "This account holds no open reservation of the platform's supply, so the request was not sent.",
+    "This model is the platform's own, which no account's supply reaches, so the request was not sent.",
     "insufficient_quota",
     "no-supply",
   )
@@ -465,8 +465,8 @@ impl Front {
   }
 
   // Why a request naming `model` is not sent, where it is not: a person's own member or registration under
-  // a key it does not answer, or a person on the platform's supply with no reservation open while a supply
-  // hook stands.
+  // a key it does not answer, or a name no one owns, the platform's own, under any call key (docs/own-llm.md,
+  // 「The gateway」).
   async fn withheld(&self, payer: Payer, model: &str) -> Option<Response> {
     let owner = self.owner_of(model);
     if let Some(Owner::Organisation(unit)) = owner {
@@ -479,9 +479,7 @@ impl Front {
       return Some(not_yours());
     }
     match payer {
-      Payer::Account(account) if owner.is_none() && !self.supply.supplied(account).await => {
-        Some(no_supply())
-      }
+      Payer::Account(_) if owner.is_none() => Some(no_supply()),
       _ => None,
     }
   }
@@ -856,12 +854,12 @@ impl Front {
     owners.get(model).or_else(|| owners.get(model.rsplit_once('@')?.0)).copied()
   }
 
-  // Whether a request its payer sends reaches the model name: one no one owns always does, and one filed
-  // under a unit under the key of an account holding an open reservation naming that unit alone
+  // Whether a request its payer sends reaches the model name: one no one owns under the gateway's own key alone,
+  // and one filed under a unit under the key of an account holding an open reservation naming that unit alone
   // (docs/own-llm.md, 「The gateway's members」).
   async fn reaches(&self, payer: Payer, model: &str) -> bool {
     match self.owner_of(model) {
-      None => true,
+      None => payer == Payer::Platform,
       Some(Owner::Organisation(unit)) => {
         matches!(payer, Payer::Account(account) if self.supply.supplied_by_unit(account, unit).await)
       }

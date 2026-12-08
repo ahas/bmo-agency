@@ -1750,7 +1750,7 @@ fn call_key(account: i64, key: &str, revoked: bool) -> String {
 const SUPPLY_HOOK: &str =
   r#"INSERT INTO settings (key, value) VALUES ('hook_kept:supply', '{"url":"http://127.0.0.1:9/hooks"}');"#;
 
-// A platform reservation of the account's, in the state given, expiring at the moment named, or never.
+// A reservation of the account's naming no unit, in the state given, expiring at the moment named, or never.
 fn reservation(account: i64, state: &str, expires_at: Option<i64>) -> String {
   format!(
     "INSERT INTO supply_reservations (run, opened_step, last_step, account, source, reservation, amount_micros, \
@@ -1778,7 +1778,7 @@ async fn a_call_key_reaches_the_child_under_the_gateways_key_and_the_front_names
   let world = World::new(&format!(
     "{PAIR}{}{}",
     call_key(7, "call-key-seven", false),
-    reservation(7, "open", None)
+    "UPDATE registered_models SET owner_account = 7 WHERE name = 'pair-0-1';"
   ))
   .await
   .start()
@@ -1946,8 +1946,8 @@ async fn an_owned_member_or_registration_answers_its_owner_alone_and_the_gateway
   for key in [GATEWAY_KEY, "call-key-seven", "call-key-eight"] {
     assert_openai_error(chat_on(&world, key, "router-own").await, 403, "not-your-member");
   }
-  // The platform's member is no person's own, so a call key reaches it only on a reservation, account 1's as
-  // every other.
+  // The platform's member is no person's own, so no call key reaches it, account 1's as every other: the
+  // deployment's own runs alone do, on the gateway's own key.
   for key in ["call-key-one", "call-key-eight"] {
     assert_openai_error(chat_on(&world, key, "router-free").await, 402, "no-supply");
   }
@@ -1956,17 +1956,13 @@ async fn an_owned_member_or_registration_answers_its_owner_alone_and_the_gateway
   // lists the whole table, which the deployment's reads of what stands go by, a person's own registration
   // among it.
   for path in ["/v1/models", "/model/info", "/model_group/info"] {
-    assert_eq!(listed_models(&world, path, "call-key-eight").await, ["router-free"], "{path}");
+    assert!(listed_models(&world, path, "call-key-eight").await.is_empty(), "{path}");
     assert_eq!(
       listed_models(&world, path, "call-key-seven").await,
-      ["pair-0-1", "pair-0-1@alpha", "pair-0-1@bravo", "router-flash", "router-free"],
+      ["pair-0-1", "pair-0-1@alpha", "pair-0-1@bravo", "router-flash"],
       "{path}"
     );
-    assert_eq!(
-      listed_models(&world, path, "call-key-one").await,
-      ["router-free", "router-own"],
-      "{path}"
-    );
+    assert_eq!(listed_models(&world, path, "call-key-one").await, ["router-own"], "{path}");
     assert_eq!(
       listed_models(&world, path, GATEWAY_KEY).await,
       [
@@ -1996,9 +1992,9 @@ async fn an_owned_member_or_registration_answers_its_owner_alone_and_the_gateway
 }
 
 // A reservation naming an organisation unit opens that unit's names and none other: the unit's own member and
-// the unit's own registration answer the key that holds it, the platform's names stay behind a platform
-// reservation the unit's does not grant, and a platform reservation opens none of the unit's
-// (docs/own-llm.md, 「Each reservation opens what it names and nothing else」).
+// the unit's own registration answer the key that holds it, the platform's own names stay shut to it, and a
+// reservation naming no unit opens none of the unit's (docs/own-llm.md, 「A reservation opens what it names and
+// nothing else」).
 #[tokio::test]
 async fn each_reservation_opens_what_it_names_and_nothing_else() {
   let unit_of_four = "INSERT INTO supply_reservations (run, opened_step, last_step, account, source, \
@@ -2034,33 +2030,23 @@ async fn each_reservation_opens_what_it_names_and_nothing_else() {
   // The unit's people reach the unit's names: its own member under its own name, and its registration.
   assert_eq!(chat_on(&world, "call-key-seven", "router-team").await.0, 200);
   assert_eq!(chat_on(&world, "call-key-seven", "team-router").await.0, 200);
-  // The platform's door stays shut to it: a run of a platform name asks a reservation of the platform's own.
+  // The platform's own stays shut to it: no call key reaches a name no one owns.
   assert_openai_error(chat_on(&world, "call-key-seven", "router-free").await, 402, "no-supply");
   // Another unit's member stands behind that unit's reservation, which this key does not hold.
   assert_openai_error(chat_on(&world, "call-key-seven", "router-above").await, 403, "not-your-member");
 
-  // And the platform's reservation runs the platform's names and none of the unit's.
+  // And a reservation naming no unit opens none of the unit's names, nor the platform's own.
   assert_openai_error(chat_on(&world, "call-key-eight", "team-router").await, 403, "not-your-member");
   assert_openai_error(chat_on(&world, "call-key-eight", "router-team").await, 403, "not-your-member");
-  assert_eq!(chat_on(&world, "call-key-eight", "router-free").await.0, 200);
+  assert_openai_error(chat_on(&world, "call-key-eight", "router-free").await, 402, "no-supply");
 
-  // The listings name each key what it reaches: the unit's people see their unit's names among the standing
-  // ones, and an account holding only the platform's reservation is handed none of the unit's.
+  // The listings name each key what it reaches: the unit's people see their unit's names, and an account holding a
+  // reservation of no unit's is handed none.
   assert_eq!(
     listed_models(&world, "/v1/models", "call-key-seven").await,
-    [
-      "pair-0-1",
-      "pair-0-1@alpha",
-      "pair-0-1@bravo",
-      "router-free",
-      "router-team",
-      "team-router"
-    ]
+    ["router-team", "team-router"]
   );
-  assert_eq!(
-    listed_models(&world, "/v1/models", "call-key-eight").await,
-    ["pair-0-1", "pair-0-1@alpha", "pair-0-1@bravo", "router-free"]
-  );
+  assert!(listed_models(&world, "/v1/models", "call-key-eight").await.is_empty());
 
   // The description asks the same reach as the request.
   let (answered, _, body) = world
@@ -2127,13 +2113,11 @@ async fn a_call_key_reaches_the_request_routes_and_the_model_lists_alone() {
 
 #[tokio::test]
 async fn an_owner_set_while_the_gateway_runs_holds_from_the_next_beat() {
-  let world = World::new(&format!(
-    "{PAIR}{}{}",
-    call_key(8, "call-key-eight", false),
-    reservation(8, "open", None)
-  ))
-  .await
-  .with_members(owned_members());
+  let mut eight_s = owned_members();
+  eight_s[2]["account"] = json!(8);
+  let world = World::new(&format!("{PAIR}{}", call_key(8, "call-key-eight", false)))
+    .await
+    .with_members(eight_s);
   private(&world.root().join("data/env/openrouter.key"), "platform-key\n", 0o600);
   let world = world.start().await;
   world.serving_holding("router-free").await;
@@ -2188,14 +2172,16 @@ async fn chat_on_the_pair(world: &World, authorization: String) -> (u16, hyper::
     .await
 }
 
+// What no person and no unit owns is the platform's own, which no call key reaches, whatever reservation its account
+// holds: the deployment's own runs alone reach it, on the gateway's own key (docs/own-llm.md, 「No call key reaches
+// what no one owns」).
 #[tokio::test]
-async fn a_person_reaches_platform_supply_only_on_an_open_reservation_hook_or_none() {
+async fn no_call_key_reaches_a_name_no_one_owns_whatever_it_holds() {
   let world = World::new(&format!(
-    "{PAIR}{}{}{SUPPLY_HOOK}{}{}",
+    "{PAIR}{}{}{SUPPLY_HOOK}{}",
     call_key(7, "call-key-seven", false),
     call_key(8, "call-key-eight", false),
-    reservation(7, "open", Some(1)),
-    reservation(7, "captured", None),
+    reservation(7, "open", Some(i64::MAX)),
   ))
   .await
   .reading_the_store_once()
@@ -2205,23 +2191,15 @@ async fn a_person_reaches_platform_supply_only_on_an_open_reservation_hook_or_no
   let (seven, eight) = (bearer("call-key-seven"), bearer("call-key-eight"));
   let chat = |key: &String| chat_on_the_pair(&world, key.clone());
 
-  // An expired reservation and a captured one open nothing.
+  // An open reservation opens nothing of the platform's, and no reservation either.
   assert_openai_error(chat(&seven).await, 402, "no-supply");
-  // A request naming no model, and the platform's own, are not the person's supply to refuse.
+  assert_openai_error(chat(&eight).await, 402, "no-supply");
+  // A request naming no model is not the person's supply to refuse, and the gateway's own key reaches the platform's
+  // own.
   let (status, _, body) = world.ask("GET", "/v1/models", &[("authorization", &seven)], "").await;
   assert_eq!(status, 200, "{body}");
   let (status, _, body) = chat(&bearer(GATEWAY_KEY)).await;
   assert_eq!(status, 200, "{body}");
-
-  // A reservation opened after the last reading is looked up before the refusal.
-  world.write(&reservation(7, "open", Some(i64::MAX))).await;
-  let (status, _, body) = chat(&seven).await;
-  assert_eq!(status, 200, "{body}");
-
-  // With no hook registered no reservation is opened, so the platform's supply stays out of reach.
-  assert_openai_error(chat(&eight).await, 402, "no-supply");
-  world.write("DELETE FROM settings WHERE key = 'hook_kept:supply';").await;
-  assert_openai_error(chat(&eight).await, 402, "no-supply");
 }
 
 #[tokio::test]

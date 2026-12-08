@@ -64,7 +64,7 @@ fn resolved(key: &str) -> Value {
   })
 }
 
-async fn account_service() -> (String, tokio::task::JoinHandle<()>) {
+pub(crate) async fn account_service() -> (String, tokio::task::JoinHandle<()>) {
   account_service_with(resolved).await
 }
 
@@ -111,7 +111,8 @@ async fn a_person_s_run_takes_the_nearest_unit_s_key_through_a_reservation_namin
     )
     .await;
   consumer.register(&ground);
-  // The consumer closed the person's own supply and opened their organisation's before the platform's.
+  // The consumer closed the person's own supply and opened their organisation's; the word after it names no
+  // source agency knows.
   consumer.answers("order", json!({ "sources": ["organisation", "plan"] }));
   consumer.answers(
     "reserve:organisation",
@@ -200,7 +201,7 @@ fn the_units_own_member_answers_under_its_own_name_and_another_under_the_units_v
 }
 
 // A registration filed under a unit is the unit's own supply: the walk of a person whose path names the unit
-// takes the run's model as the unit's registration, and no platform source carries what a unit is filed under
+// takes the run's model as the unit's registration, and one filed under no unit answers no organisation walk
 // (docs/supply.md, 「Organisation supply」 and 「Owned supply」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_registration_filed_under_a_unit_answers_the_walk_of_its_peoples_run() {
@@ -258,19 +259,6 @@ async fn a_registration_filed_under_a_unit_answers_the_walk_of_its_peoples_run()
     matches!(chosen.source, Source::Organisation { unit: 4, .. }),
     "the unit's own registration opens its unit: {:?}",
     chosen.source
-  );
-
-  // What a unit is filed under stands with the unit's things: the platform's sources carry none of it,
-  // and a registration of no one's stands open on them still.
-  assert!(
-    !agency_server::supply::platform_open(&ground, "registered", "team-router")
-      .await
-      .unwrap()
-  );
-  assert!(
-    agency_server::supply::platform_open(&ground, "registered", "open-router")
-      .await
-      .unwrap()
   );
 
   // Filed under no unit, the same registration answers no organisation walk.

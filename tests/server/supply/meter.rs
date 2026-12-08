@@ -1,19 +1,17 @@
 //! The meter on a person's reserved run (docs/supply.md, 「Reservations」 and 「Running out mid-turn」), one look
 //! at a time over the gateway's request records of the run: the cost written on the reservation, an extension
-//! asked at the policy's share of the amount, an extension refused handing the run to the next platform source
-//! with what it covered captured and the move published, and with no source left one more unit of grace before
-//! the meter says the run ran out.
+//! asked at the policy's share of the amount, and an extension refused handing the run to no other source but one
+//! more unit of grace before the meter says the run ran out.
 
 use agency_server::now_ms;
+use agency_server::supply::Chosen;
 use agency_server::supply::meter::{Reading, Shared, look, metered};
 use agency_server::supply::reservations::held;
-use agency_server::supply::told::SupplyMoved;
-use agency_server::supply::{Chosen, chosen_for};
 use policy::fill_marks;
 use policy::supply::SUPPLY;
 use serde_json::json;
 
-use super::{AGENT, Consumer, reserved, row_of, state_of};
+use super::{AGENT, Consumer, organisation_ground, reserved, row_of, state_of};
 use crate::support::grounds::ground_on;
 use crate::support::scratch::Scratch;
 
@@ -38,12 +36,12 @@ fn meter_on(chosen: &Chosen, since: i64) -> Shared {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_meter_writes_the_cost_extends_near_the_amount_and_hands_a_refused_extension_on() {
+async fn the_meter_writes_the_cost_and_extends_near_the_amount() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = ground_on(scratch.db().clone(), home.path());
+  let (ground, serving) = organisation_ground(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
-  let chosen = reserved(&ground, &consumer, &[("first", 1.0), ("second", 0.5)]).await;
+  let chosen = reserved(&ground, &consumer, 1.0).await;
   let (run, first) = (chosen.run.clone(), row_of(&chosen));
   let since = now_ms() - 1_000;
   let shared = meter_on(&chosen, since);
@@ -71,56 +69,22 @@ async fn the_meter_writes_the_cost_extends_near_the_amount_and_hands_a_refused_e
   assert_eq!((extended.amount_micros, extended.unit_micros), (2_000_000, 1_000_000));
   assert_eq!(
     (&extend["op"], &extend["spentUsd"], &extend["reservation"]),
-    (&json!("extend"), &json!(0.9), &json!("r-first"))
+    (&json!("extend"), &json!(0.9), &json!("r-organisation"))
   );
-
-  // Refused, the run moves to the next platform source, what the first covered captured there.
-  let mut moves = ground.events.subscribe::<SupplyMoved>();
-
-  consumer.answers("extend", json!({ "accepted": false }));
-  spend(&scratch, AGENT, since, 800_000).await;
-
-  assert_eq!(look(&ground, &shared).await.unwrap(), None);
-  assert_eq!(state_of(scratch.db(), first).await, ("captured".to_owned(), 1_700_000));
-
-  let metered = shared.lock().await;
-  let second = row_of(&metered.chosen);
-
-  assert_eq!(metered.chosen.source.word(), "second");
-  assert_eq!(state_of(scratch.db(), second).await, ("open".to_owned(), 0));
-  assert_eq!(
-    metered.offset_micros, 1_700_000,
-    "the next source pays from the cost it took the run at"
-  );
-  assert_eq!(chosen_for(&ground.roots.data, AGENT).as_ref(), Some(&metered.chosen));
-
-  let moved = moves.ready().expect("the move was published");
-
-  assert_eq!(
-    (moved.fact, moved.run.as_str(), moved.from.as_str(), moved.to.as_str(), moved.job),
-    ("supply-moved", run.as_str(), "first", "second", Some(41))
-  );
-  assert_eq!(moved.reason, fill_marks(&SUPPLY.words.ran_out, &[("source", "first")]));
-  assert!(moves.ready().is_none(), "the move is published once");
 
   // Each ask that moves money is keyed by the run and a step that rises with each.
-  assert_eq!(
-    consumer.keys(),
-    ["1:reserve", "2:extend", "3:extend", "4:reserve", "5:capture", "6:release"]
-      .map(|key| format!("{run}:{key}"))
-  );
-
-  drop(metered);
+  assert_eq!(consumer.keys(), ["1:reserve", "2:extend"].map(|key| format!("{run}:{key}")));
   consumer.down().await;
+  serving.abort();
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn with_no_source_left_the_meter_gives_one_unit_of_grace_then_says_the_run_ran_out() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = ground_on(scratch.db().clone(), home.path());
+  let (ground, serving) = organisation_ground(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
-  let chosen = reserved(&ground, &consumer, &[("plan", 1.0)]).await;
+  let chosen = reserved(&ground, &consumer, 1.0).await;
   let row = row_of(&chosen);
   let since = now_ms() - 1_000;
   let shared = meter_on(&chosen, since);
@@ -150,10 +114,11 @@ async fn with_no_source_left_the_meter_gives_one_unit_of_grace_then_says_the_run
 
   assert_eq!(
     (closed.source.as_str(), closed.reason, closed.reopens_at),
-    ("plan", fill_marks(&SUPPLY.words.ran_out, &[("source", "plan")]), None)
+    ("organisation", fill_marks(&SUPPLY.words.ran_out, &[("source", "organisation")]), None)
   );
   assert_eq!(state_of(scratch.db(), row).await, ("open".to_owned(), 2_500_000));
   consumer.down().await;
+  serving.abort();
 }
 
 #[tokio::test(flavor = "multi_thread")]

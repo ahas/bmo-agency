@@ -103,10 +103,6 @@ pub struct Words {
   /// With `{provider}`.
   pub no_personal: String,
   pub no_order: String,
-  /// With `{provider}`.
-  pub no_lendable: String,
-  /// With `{model}`.
-  pub owned: String,
   /// With `{source}`.
   pub refused: String,
   /// With `{source}`.
@@ -141,10 +137,7 @@ pub struct ClosedWords {
   pub own_refused: String,
   pub no_organisation: String,
   pub organisation_refused: String,
-  pub no_lendable: String,
-  pub owned: String,
   pub model_withheld: String,
-  pub refused: String,
   pub ran_out: String,
   pub credential_closed: String,
 }

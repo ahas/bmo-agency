@@ -198,7 +198,7 @@ never the model's name.
   supply」; `docs/api.md`, 「Who a caller acts for」). Such a service stands on its own, apart from the
   deployment, and is registered at its own address with the key it issued to the deployment. An
   owned registration is served to its owner's call key alone; a registration filed
-  under a unit is no one's personal supply and no platform source — it is the unit's organisation supply, which
+  under a unit is no one's personal supply — it is the unit's organisation supply, which
   the walk that takes a unit's things takes with its keys, Claude accounts and members, for the people of the
   unit's path alone (`docs/supply.md`, 「Organisation supply」); none is owned until the owner names one.
 - **Nothing else of a run's prompt:** what a run on it is told is its line's, and an agent's base prompt is
@@ -585,8 +585,7 @@ never the model's name.
   (「Personal members」). **What stands filed under a unit answers the unit's people's runs:** a request naming
   it, or `<name>@<node>` of it, goes on under the call key of an account holding an open reservation naming that
   unit, as the unit's key variants do (「Personal members」 below), and under no other key, the gateway's own
-  among them — a unit's model is its organisation supply, never a platform source (`docs/supply.md`, 「Owned
-  supply」). Every route that lists or describes models — `/v1/models`, `/models` and LiteLLM's
+  among them — a unit's model is its organisation supply (`docs/supply.md`, 「Owned supply」). Every route that lists or describes models — `/v1/models`, `/models` and LiteLLM's
   model information routes — leaves it out under a call key it does not answer: a name filed under a unit stands
   in the lists of the keys holding an open reservation naming that unit alone, and a person's key variant in its
   own key's list alone. The gateway's own key lists the
@@ -902,16 +901,12 @@ never the model's name.
   reads — is refused 403 to a call key before it reaches the child, and stays the gateway's own key's.
 - **The front names the payer to the child:** it sets `x-bmo-payer` to the account a call key is, or
   `platform` for the gateway's own key, in place of any the caller sent.
-- **A person's call key reaches platform supply only on a reservation.** A request on a call key naming a
-  model that is neither one of that person's personal members nor a member or registration they own is
-  answered `402` with the code `no-supply` and the type `insufficient_quota` unless the account holds an open
-  platform reservation in the store, read as the call keys are: on the beat, and once more on a miss. With no
-  supply hook registered no reservation is ever opened (`docs/supply.md`, 「Choosing a source as a run
-  starts」), so a call key reaches nothing of the platform's.
-- **Each reservation opens what it names and nothing else.** A reservation naming a unit opens its account's
-  runs of that unit's names and no others: it is no platform reservation, so a run of that account's on a
-  platform name is still refused for want of supply, and a platform reservation is no unit's, so it opens no
-  run of a unit's name (「An owned member or registration answers its owner alone」 above).
+- **No call key reaches what no one owns.** A request on a call key naming a model no person and no unit owns,
+  the platform's own, is answered `402` with the code `no-supply` and the type `insufficient_quota`, and no listing
+  under a call key names one: the deployment's own runs alone reach the platform's functions, on the gateway's
+  own key (`docs/supply.md`, 「The sources」).
+- **A reservation opens what it names and nothing else.** A reservation naming a unit opens its account's runs of
+  that unit's names and no others (「An owned member or registration answers its owner alone」 above).
 - **What a request costs is recorded.** A hook of the gateway's own, `costs`, reads the cost of each request
   that ends, answered or failed — the provider's own word where its answer's usage names one, as OpenRouter's
   does, else LiteLLM's price of it — with its model, its tokens, its payer, the run name its `x-bmo-run`

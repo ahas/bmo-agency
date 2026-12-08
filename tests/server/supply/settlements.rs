@@ -8,7 +8,7 @@ use agency_server::supply::reservations::{held, send_due, settle, settle_expired
 use policy::supply::SUPPLY;
 use serde_json::json;
 
-use super::{Consumer, PERSON, owed, reserved, row_of, state_of};
+use super::{Consumer, PERSON, organisation_ground, owed, reserved, row_of, state_of};
 use crate::support::grounds::ground_on;
 use crate::support::scratch::Scratch;
 
@@ -21,9 +21,9 @@ fn wait_after(tries: u32) -> i64 {
 async fn a_settled_reservation_owes_its_capture_and_release_until_the_hook_takes_them() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = ground_on(scratch.db().clone(), home.path());
+  let (ground, serving) = organisation_ground(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
-  let mut chosen = reserved(&ground, &consumer, &[("plan", 1.0)]).await;
+  let mut chosen = reserved(&ground, &consumer, 1.0).await;
   let row = row_of(&chosen);
   let kept = held(scratch.db(), row).await.unwrap().unwrap();
   let (run, step) = (chosen.run.clone(), chosen.step);
@@ -44,7 +44,7 @@ async fn a_settled_reservation_owes_its_capture_and_release_until_the_hook_takes
       &settlements[0].ask["costUsd"],
       &settlements[0].ask["reservation"]
     ),
-    (&json!("capture"), &json!(0.42), &json!("r-plan"))
+    (&json!("capture"), &json!(0.42), &json!("r-organisation"))
   );
   assert_eq!(
     (&settlements[1].ask["op"], settlements[1].ask.get("costUsd")),
@@ -81,6 +81,7 @@ async fn a_settled_reservation_owes_its_capture_and_release_until_the_hook_takes
   assert_eq!(send_due(&ground).await, 2);
   assert!(owed(scratch.db()).await.is_empty());
   consumer.down().await;
+  serving.abort();
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -11,7 +11,7 @@ mod granted;
 mod kept_hook;
 mod meter;
 mod named;
-mod organisation;
+pub(crate) mod organisation;
 mod settlements;
 mod told;
 mod usage;
@@ -66,21 +66,43 @@ pub async fn personal_key(db: &sea_orm::DatabaseConnection, road: &str) {
   .unwrap();
 }
 
-/// A person's run gone out on the first source of an order of platform sources, the consumer scripted to
-/// accept a reservation of each at its amount, `r-<source>`, expiring in an hour.
-pub async fn reserved(ground: &Ground, consumer: &Consumer, sources: &[(&str, f64)]) -> Chosen {
+/// A ground whose account service stands the person's chain, their path naming units 3 and 4, with a key of unit 4's on
+/// DeepSeek's road: a person's organisation supply to reserve (docs/supply.md, 「Organisation supply」). The stand-in
+/// goes with the handle.
+pub async fn organisation_ground(
+  scratch: &crate::support::scratch::Scratch,
+  home: &std::path::Path,
+) -> (Ground, tokio::task::JoinHandle<()>) {
+  let (address, serving) = organisation::account_service().await;
+  let vars = std::collections::BTreeMap::from([
+    ("WEB_ADDRESS".to_owned(), address),
+    ("WEB_TOKEN".to_owned(), "chain".to_owned()),
+  ]);
+  let ground = crate::support::grounds::ground_with(scratch.db().clone(), home, &vars);
+
+  store::run(
+    scratch.db(),
+    r#"INSERT INTO "personal_supply" ("owner_unit", "road", "secret", "place", "added_at")
+       VALUES (4, 'deepseek', 'team-key', 1, 0)"#,
+    vec![],
+  )
+  .await
+  .unwrap();
+
+  (ground, serving)
+}
+
+/// A person's run gone out on their organisation's supply, the consumer scripted to accept its reservation at
+/// `amount`, `r-organisation`, expiring in an hour.
+pub async fn reserved(ground: &Ground, consumer: &Consumer, amount: f64) -> Chosen {
   let expires = agency_server::now_ms() + 3_600_000;
-  let names: Vec<&str> = sources.iter().map(|(name, _)| *name).collect();
 
   consumer.register(ground);
-  consumer.answers("order", json!({ "sources": names }));
-
-  for (name, amount) in sources {
-    consumer.answers(
-      &format!("reserve:{name}"),
-      json!({ "accepted": true, "reservation": format!("r-{name}"), "amountUsd": amount, "expiresAt": expires }),
-    );
-  }
+  consumer.answers("order", json!({ "sources": ["organisation"] }));
+  consumer.answers(
+    "reserve:organisation",
+    json!({ "accepted": true, "reservation": "r-organisation", "amountUsd": amount, "expiresAt": expires }),
+  );
 
   match choose(ground, &asked(Some(PERSON), "deepseek")).await.unwrap() {
     Choice::Go(chosen) => chosen,
@@ -91,8 +113,8 @@ pub async fn reserved(ground: &Ground, consumer: &Consumer, sources: &[(&str, f6
 /// The row of a reservation a run's source holds.
 pub fn row_of(chosen: &Chosen) -> i64 {
   match chosen.source {
-    Source::Platform { reservation, .. } => reservation,
-    ref other => panic!("a reserved platform source was due: {other:?}"),
+    Source::Organisation { reservation, .. } => reservation,
+    ref other => panic!("a reserved organisation source was due: {other:?}"),
   }
 }
 

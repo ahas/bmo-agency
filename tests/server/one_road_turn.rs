@@ -32,6 +32,7 @@ async fn a_room_turn_on_a_road_that_cannot_answer_fails_with_why_and_nothing_sta
   );
 
   store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+  // The deployment's own supervisor, whose turn takes no supply, so what refuses it is its road alone.
   supervisor(
     scratch.db(),
     agent,
@@ -40,6 +41,7 @@ async fn a_room_turn_on_a_road_that_cannot_answer_fails_with_why_and_nothing_sta
       ("turn_shape", "pieces".into()),
       ("provider", "codex".into()),
       ("model", "gpt-5.6-sol".into()),
+      ("owner_account", Option::<i64>::None.into()),
     ],
   )
   .await;
@@ -58,15 +60,6 @@ async fn a_room_turn_on_a_road_that_cannot_answer_fails_with_why_and_nothing_sta
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
   let data = ground.roots.data.clone();
-  // The supervisor is a person's, whose turn goes out on the platform source their order holds.
-  let consumer = crate::server::supply::Consumer::stand().await;
-
-  consumer.register(&ground);
-  consumer.answers("order", serde_json::json!({ "sources": ["global"] }));
-  consumer.answers(
-    "reserve:global",
-    serde_json::json!({ "accepted": true, "reservation": "r-global", "amountUsd": 1.0 }),
-  );
   let sessions = Arc::new(HerdrSessions::new(Places::new(ground, Arc::default())));
   let turn = Turn {
     session: SessionId(format!("{agent}@-5")),
@@ -102,5 +95,4 @@ async fn a_room_turn_on_a_road_that_cannot_answer_fails_with_why_and_nothing_sta
     1,
     "no provider answered for it"
   );
-  consumer.down().await;
 }

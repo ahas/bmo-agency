@@ -73,7 +73,7 @@ async fn each_holder_reads_the_credentials_it_may_name_and_a_person_whether_thei
   let units = key(&scratch, None, Some(4), true).await;
 
   consumer.register(&ground);
-  // The person's organisation keeps them off their own keys: their order names a platform source alone.
+  // The person's organisation keeps them off their own keys: their order names no source of theirs.
   consumer.answers("order", json!({ "sources": ["plan"] }));
 
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

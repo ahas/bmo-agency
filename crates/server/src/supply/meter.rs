@@ -14,7 +14,7 @@ use store::one;
 use tokio::sync::Mutex;
 
 use super::reservations::{self, Held, cover, extend, of_source, settle};
-use super::{Chosen, Closed, next_source, platform_after, told};
+use super::{Chosen, Closed};
 use crate::Refusal;
 use crate::places::Ground;
 
@@ -146,43 +146,18 @@ pub async fn look(ground: &Ground, shared: &Shared) -> Result<Option<Closed>, Re
     return Ok(None);
   }
 
-  hand_over(ground, &mut metered, &held, cost, covered).await
+  Ok(hand_over(&mut metered, &held))
 }
 
-// An extension refused: the run handed to the next platform source of its order that accepts a reservation,
-// what the source it leaves covered captured there; or, with none left, its unit of grace begun.
-async fn hand_over(
-  ground: &Ground,
-  metered: &mut Metered,
-  held: &Held,
-  cost: i64,
-  covered: i64,
-) -> Result<Option<Closed>, Refusal> {
+// An extension refused: no other source takes the run over, since an organisation's supply is the one source a
+// person's run reserves, so its unit of grace begins (docs/supply.md, 「Running out mid-turn」).
+fn hand_over(metered: &mut Metered, held: &Held) -> Option<Closed> {
   let left = metered.chosen.source.word().to_owned();
-  let mut next = metered.chosen.clone();
+  let reason = policy::fill_marks(&SUPPLY.words.ran_out, &[("source", &left)]);
+  let closed = Closed::of(super::Shortfall::RanOut, &left, reason, None);
 
-  match next_source(ground, &mut next, &platform_after(&metered.chosen)).await? {
-    Ok(()) => {
-      settle(ground, &mut next, held, covered).await?;
-      metered.offset_micros = cost;
-
-      let why = policy::fill_marks(&SUPPLY.words.ran_out, &[("source", &left)]);
-
-      told::moved(ground, metered, &left, next.source.word(), &why).await;
-      metered.chosen = next;
-      super::remember(&ground.roots.data, &metered.agent, &metered.chosen);
-      Ok(None)
-    }
-    Err(_) => {
-      metered.chosen.step = next.step;
-
-      let reason = policy::fill_marks(&SUPPLY.words.ran_out, &[("source", &left)]);
-      let closed = Closed::of(super::Shortfall::RanOut, &left, reason, None);
-
-      metered.grace = Some((held.amount_micros + held.unit_micros, closed));
-      Ok(None)
-    }
-  }
+  metered.grace = Some((held.amount_micros + held.unit_micros, closed));
+  None
 }
 
 /// A run's reservation settled as it ends: captured with what the source it ends on covered, the rest released.

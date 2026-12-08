@@ -12,9 +12,9 @@ use crate::support::scratch::Scratch;
 
 fn closed() -> Closed {
   Closed::of(
-    Shortfall::NoLendable,
-    "global",
-    "no platform login lent answers claude-code now".to_owned(),
+    Shortfall::NoPersonal,
+    "personal",
+    "no login of the person's own answers claude-code now".to_owned(),
     None,
   )
 }
@@ -44,7 +44,7 @@ async fn no_source_left_is_told_once_as_a_rider_and_afresh_after_a_run_went_out(
   assert_eq!(said[0]["ridesForGood"], true, "the fact opens no turn of its own");
   assert_eq!(
     said[0]["line"],
-    serde_json::json!({ "code": "supply-closed", "why": "no-lendable", "until": null }),
+    serde_json::json!({ "code": "supply-closed", "why": "no-personal", "until": null }),
     "the room hears why at once, with no round going out"
   );
 

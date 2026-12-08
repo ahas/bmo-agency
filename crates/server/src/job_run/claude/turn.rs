@@ -523,8 +523,8 @@ pub async fn carry(asked: &WorkAsked<'_>, shown: &dyn Shows) -> Result<TurnEnd, 
   }
 
   // A turn naming its user walks that user's own logins; any other walks the logins its supply takes: a
-  // person's own, those of others they may use on a platform source, and otherwise its agent's owner's
-  // (docs/supply.md, 「Choosing a source as a run starts」).
+  // person's own or their organisation's, and otherwise its agent's owner's (docs/supply.md, 「Choosing a source
+  // as a run starts」).
   let user = match work.user.as_deref().map(str::trim).filter(|user| !user.is_empty()) {
     None => {
       let data = &asked.ground.roots.data;

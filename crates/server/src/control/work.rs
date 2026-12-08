@@ -2542,7 +2542,7 @@ pub async fn carry_job<C: Carrier>(
     let (end, ran_out) = Box::pin(metered_carry(ground, job, &taken, &chosen, carried)).await?;
     let end = end?;
 
-    // A platform source with nothing left stopped the turn: the job waits for supply and carries on in the same
+    // A reservation with nothing left stopped the turn: the job waits for supply and carries on in the same
     // checkout once a source takes it (docs/supply.md, 「Running out mid-turn」).
     if let Some(closed) = ran_out {
       spent = summed(spent, turn_spent(&end));

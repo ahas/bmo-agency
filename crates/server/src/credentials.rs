@@ -149,22 +149,22 @@ impl Holder {
   }
 }
 
-/// The source of a person's order a run on a credential of `owner` goes out on: their own, their unit's, or the
-/// platform's.
+/// The source of a person's order a run on a credential of `owner` goes out on: their own, their unit's, or none,
+/// a credential no one they stand for owns being no source of theirs (docs/supply.md, 「The sources」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wanted {
   Personal,
   Organisation(i64),
-  Platform,
+  Nothing,
 }
 
 /// What a person's run on a credential of `owner` takes: their own where it is theirs, a unit's of their `path`
-/// where that unit's, and a platform source for every other.
+/// where that unit's, and nothing for every other.
 pub fn wanted(owner: Owner, person: i64, path: &[i64]) -> Wanted {
   match owner {
     Owner::Person(own) if own == person => Wanted::Personal,
     Owner::Unit(unit) if path.contains(&unit) => Wanted::Organisation(unit),
-    _ => Wanted::Platform,
+    _ => Wanted::Nothing,
   }
 }
 
@@ -190,15 +190,7 @@ pub fn sources_for(
       Ok((vec![organisation.to_owned()], vec![unit]))
     }
     Wanted::Organisation(_) => Err(organisation),
-    Wanted::Platform => {
-      let platform: Vec<String> = order
-        .iter()
-        .filter(|source| *source != PERSONAL && *source != organisation)
-        .cloned()
-        .collect();
-
-      if platform.is_empty() { Err(PLATFORM) } else { Ok((platform, Vec::new())) }
-    }
+    Wanted::Nothing => Err(PLATFORM),
   }
 }
 

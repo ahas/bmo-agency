@@ -1,21 +1,19 @@
 //! The source a run takes as it starts (docs/supply.md, 「Choosing a source as a run starts」, 「Owned
-//! supply」): the deployment's own runs the platform's, unreserved and unasked; a
-//! person's personal supply alone with no hook; a member or registration the person owns their personal
-//! supply, its refusal marking no key of theirs and passing it over to no platform source, and another
-//! person's no platform source; with a hook its order walked past a refused reservation to the first
-//! accepted, the run closed with the policy's sentence where every source refuses, and personal supply alone
-//! where the hook fails or answers what does not read; and a platform source holds no Claude login, each person's
-//! runs carrying their own alone (「Who owns a login」).
+//! supply」): the deployment's own runs the platform's, unreserved and unasked; a person's personal supply alone
+//! with no hook; a member or registration the person owns their personal supply, its refusal marking no key of
+//! theirs and passing it over to nothing else, and another person's nothing; a word of the hook's order that names
+//! no source agency knows passed over, nothing reserved on it; personal supply alone where the hook fails or
+//! answers what does not read; no source holding another person's Claude login, each person's runs carrying their
+//! own alone (「Who owns a login」); and a closed run naming why the last source failed in a sentence of its own.
 
-use agency_server::control::claude_accounts::{Carrying, Judging, carried_for_user, moment_words};
-use agency_server::supply::reservations::held;
+use agency_server::control::claude_accounts::{Carrying, Judging, carried_for_user};
 use agency_server::supply::{Choice, Chosen, Shortfall, Source, choose, pass_owned, refuse_personal_key};
 use axum::http::StatusCode;
 use policy::fill_marks;
 use policy::supply::SUPPLY;
 use serde_json::json;
 
-use super::{Consumer, PERSON, asked, personal_key, row_of, state_of};
+use super::{Consumer, PERSON, asked, personal_key};
 use crate::support::grounds::{deepseek_road, ground_on, signed_in};
 use crate::support::scratch::Scratch;
 
@@ -74,7 +72,7 @@ async fn with_no_hook_a_person_takes_their_own_supply_alone() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_person_s_own_member_or_registration_is_their_personal_supply_and_another_s_offers_no_platform() {
+async fn a_person_s_own_member_or_registration_is_their_personal_supply_and_another_s_offers_nothing() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(scratch.db().clone(), home.path());
@@ -94,9 +92,8 @@ async fn a_person_s_own_member_or_registration_is_their_personal_supply_and_anot
     if owner == PERSON {
       assert_eq!(going(choice).source, Source::Owned, "{kind} owned by the person");
     } else {
-      let owned = fill_marks(&SUPPLY.words.owned, &[("model", "deepseek-flash")]);
-
-      assert_eq!(closed(choice), ("plan".to_owned(), owned), "{kind} owned by another");
+      // The platform's sources are no more, so the word is passed over and the person's own is what is left.
+      assert_eq!(closed(choice).0, "personal", "{kind} owned by another");
     }
   }
 
@@ -140,7 +137,7 @@ async fn a_refusal_of_a_model_the_person_owns_marks_no_key_of_theirs() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_model_the_person_owns_passed_over_offers_them_no_platform_source() {
+async fn a_model_the_person_owns_passed_over_offers_them_nothing_else() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(scratch.db().clone(), home.path());
@@ -156,10 +153,7 @@ async fn a_model_the_person_owns_passed_over_offers_them_no_platform_source() {
   let owned = going(choose(&ground, &asked(Some(PERSON), "deepseek")).await.unwrap());
   let passed = pass_owned(&ground, &owned).await.unwrap();
 
-  assert_eq!(
-    closed(passed),
-    ("plan".to_owned(), fill_marks(&SUPPLY.words.owned, &[("model", "deepseek-flash")]))
-  );
+  assert_eq!(closed(passed).1, SUPPLY.words.no_order, "the platform's source word is passed over");
   assert!(
     !consumer.ops().contains(&"reserve".to_owned()),
     "nothing is reserved past a person's own model"
@@ -191,86 +185,34 @@ async fn owned_by(scratch: &Scratch, home: &std::path::Path, account: i64) {
     .await;
 }
 
+// The platform's sources are no more: a word of the order naming one is passed over and nothing is reserved on it,
+// so a person's run takes their own supply where they hold it and is closed for want of it where they do not
+// (docs/supply.md, 「The sources」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_hook_s_order_is_walked_past_a_refused_reservation_to_the_first_accepted() {
+async fn the_platform_s_old_source_words_are_passed_over_and_nothing_is_reserved_on_them() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
-  let expires = agency_server::now_ms() + 3_600_000;
 
   consumer.register(&ground);
-  consumer.answers("order", json!({ "sources": ["personal", "credits", "plan"] }));
-  consumer.answers("reserve:credits", json!({ "accepted": false }));
-  consumer.answers(
-    "reserve:plan",
-    json!({ "accepted": true, "reservation": "r-plan", "amountUsd": 1.25, "expiresAt": expires }),
-  );
+  consumer.answers("order", json!({ "sources": ["credits", "plan", "personal", "global"] }));
+  consumer.answers("reserve", json!({ "accepted": true, "reservation": "r", "amountUsd": 1.0 }));
 
-  let chosen = going(choose(&ground, &asked(Some(PERSON), "deepseek")).await.unwrap());
-  let row = row_of(&chosen);
-  let kept = held(scratch.db(), row).await.unwrap().unwrap();
-  let (state, _) = state_of(scratch.db(), row).await;
-
-  assert_eq!(chosen.source.word(), "plan");
-  assert_eq!(chosen.order, ["personal", "credits", "plan"]);
   assert_eq!(
-    (kept.run.as_str(), kept.account, kept.source.as_str(), kept.reservation.as_str()),
-    (chosen.run.as_str(), PERSON, "plan", "r-plan")
-  );
-  assert_eq!(
-    (kept.amount_micros, kept.unit_micros, kept.expires_at, state.as_str()),
-    (1_250_000, 1_250_000, Some(expires), "open")
-  );
-
-  let heard = consumer.heard();
-  let order = &heard[0].ask;
-
-  assert_eq!(consumer.ops(), ["order", "reserve", "reserve"]);
-  assert_eq!(
-    (&order["account"], &order["provider"], &order["kind"], &order["job"]),
-    (&json!(PERSON), &json!("deepseek"), &json!("job"), &json!(41))
-  );
-  assert_eq!(
-    consumer.keys(),
-    [format!("{}:1:reserve", chosen.run), format!("{}:2:reserve", chosen.run)]
-  );
-  assert_eq!(heard[1].ask["source"], "credits");
-  consumer.down().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn every_source_refused_closes_the_run_with_the_policy_s_sentence() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let ground = ground_on(scratch.db().clone(), home.path());
-  let consumer = Consumer::stand().await;
-  let reopens = agency_server::now_ms() + 7_200_000;
-
-  consumer.register(&ground);
-  consumer.answers("order", json!({ "sources": ["credits", "plan"] }));
-  consumer.answers("reserve:credits", json!({ "accepted": false }));
-  consumer.answers("reserve:plan", json!({ "accepted": false, "reopensAt": reopens }));
-
-  let Choice::Closed(closed) = choose(&ground, &asked(Some(PERSON), "deepseek")).await.unwrap() else {
-    panic!("the run was due to be closed");
-  };
-  let reopening = fill_marks(&SUPPLY.words.reopens, &[("at", &moment_words(reopens / 1000))]);
-
-  assert_eq!((closed.source.as_str(), closed.reopens_at), ("plan", Some(reopens)));
-  assert_eq!(closed.why, Shortfall::Refused);
-  assert_eq!(closed.reason, fill_marks(&SUPPLY.words.refused, &[("source", "plan")]));
-  assert_eq!(
-    closed.sentence,
-    fill_marks(
-      &SUPPLY.words.closed.refused,
-      &[
-        ("source", "plan"),
-        ("reopens", &reopening),
-        ("settings", &SUPPLY.words.settings_section)
-      ]
+    closed(choose(&ground, &asked(Some(PERSON), "deepseek")).await.unwrap()),
+    (
+      "personal".to_owned(),
+      fill_marks(&SUPPLY.words.no_personal, &[("provider", "deepseek")])
     )
   );
+
+  personal_key(scratch.db(), "deepseek").await;
+
+  let chosen = going(choose(&ground, &asked(Some(PERSON), "deepseek")).await.unwrap());
+
+  assert_eq!(chosen.source, Source::Personal);
+  assert_eq!(consumer.ops(), ["order", "order"], "nothing is reserved");
   assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "supply_reservations""#, vec![]).await, 0);
   consumer.down().await;
 }
@@ -322,11 +264,11 @@ async fn carried(scratch: &Scratch, carrying: Carrying) -> Vec<String> {
     .collect()
 }
 
-// A platform source holds no Claude login: every login is a person's or a unit's, and another person's run goes out on
-// one only through their organisation's, so a person with no login of their own is closed on it, and each person's
-// own runs carry their own logins alone (docs/supply.md, 「Who owns a login」).
+// No source holds a Claude login of another person's: every login is a person's or a unit's, and another person's
+// run goes out on one only through their organisation's, so a person with no login of their own is closed for want of
+// it, and each person's own runs carry their own logins alone (docs/supply.md, 「Who owns a login」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_platform_source_holds_no_claude_login_and_each_person_s_runs_carry_their_own_alone() {
+async fn no_source_holds_another_person_s_claude_login_and_each_person_s_runs_carry_their_own_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(scratch.db().clone(), home.path());
@@ -354,8 +296,8 @@ async fn a_platform_source_holds_no_claude_login_and_each_person_s_runs_carry_th
   assert_eq!(
     closed(choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap()),
     (
-      "global".to_owned(),
-      fill_marks(&SUPPLY.words.no_lendable, &[("provider", "claude-code")])
+      "personal".to_owned(),
+      fill_marks(&SUPPLY.words.no_personal, &[("provider", "claude-code")])
     )
   );
   assert_eq!(carried(&scratch, Carrying::Own(1)).await, ["owner"]);
@@ -382,22 +324,17 @@ async fn a_closed_run_names_the_reason_the_last_source_failed_in_a_sentence_of_i
   consumer.answers("order", json!({ "sources": ["personal", "global"] }));
   consumer.answers("reserve:global", json!({ "accepted": true, "reservation": "r", "amountUsd": 1.0 }));
 
-  // A Claude Code run of a person with no login of their own, and no platform account lent: the platform's credits
-  // are not what ran out, so the person is not told to top up.
+  // A Claude Code run of a person with no login of their own: no credits ran out, so the person is not told to top
+  // up.
   let (shortfall, sentence) = why(choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap());
 
-  assert_eq!(shortfall, Shortfall::NoLendable);
-  assert_eq!(shortfall.word(), "no-lendable");
-  assert_eq!(
-    sentence,
-    fill_marks(&SUPPLY.words.closed.no_lendable, &[("settings", &SUPPLY.words.settings_section)])
-  );
+  assert_eq!(shortfall, Shortfall::NoPersonal);
+  assert_eq!(shortfall.word(), "no-personal");
   assert!(!sentence.contains("Top up"), "{sentence}");
 
-  // A gateway road whose only key of the person's own its provider refused, the platform's source refusing too: the
+  // A gateway road whose only key of the person's own its provider refused, the old platform word passed over: the
   // last tried names why.
   consumer.answers("order", json!({ "sources": ["global", "personal"] }));
-  consumer.answers("reserve:global", json!({ "accepted": false }));
   personal_key(scratch.db(), "deepseek").await;
   scratch
     .run(
@@ -422,9 +359,6 @@ async fn a_closed_run_names_the_reason_the_last_source_failed_in_a_sentence_of_i
     &SUPPLY.words.closed.own_refused,
     &SUPPLY.words.closed.no_organisation,
     &SUPPLY.words.closed.organisation_refused,
-    &SUPPLY.words.closed.no_lendable,
-    &SUPPLY.words.closed.owned,
-    &SUPPLY.words.closed.refused,
     &SUPPLY.words.closed.ran_out,
   ];
 

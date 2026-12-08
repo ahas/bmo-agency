@@ -46,9 +46,6 @@ pub enum Source {
   /// A gateway road's member or a registration the person owns, which no key of theirs carries
   /// (docs/supply.md, 「Owned supply」).
   Owned,
-  /// A platform source, by the name the hook gave it, with the store's row of the reservation it goes out
-  /// on.
-  Platform { name: String, reservation: i64 },
   /// An organisation unit's own credential, on the person's path, with the store's row of the reservation it
   /// goes out on (docs/supply.md, 「Organisation supply」).
   Organisation { unit: i64, reservation: i64 },
@@ -60,7 +57,6 @@ impl Source {
     match self {
       Self::Deployment => PLATFORM,
       Self::Personal | Self::Owned => PERSONAL,
-      Self::Platform { name, .. } => name,
       Self::Organisation { .. } => &ORGANISATION.sources.organisation_word,
     }
   }
@@ -75,7 +71,7 @@ impl Source {
   /// The reservation it goes out on, where it holds one.
   pub fn reservation(&self) -> Option<i64> {
     match self {
-      Self::Platform { reservation, .. } | Self::Organisation { reservation, .. } => Some(*reservation),
+      Self::Organisation { reservation, .. } => Some(*reservation),
       _ => None,
     }
   }
@@ -146,14 +142,8 @@ pub enum Shortfall {
   NoOrganisation,
   /// The hook refused a reservation of the organisation's own supply.
   OrganisationRefused,
-  /// No Claude account marked lendable answers for other people's runs.
-  NoLendable,
-  /// The run's model is another person's own.
-  Owned,
   /// The person's chain withholds the run's model.
   ModelWithheld,
-  /// The hook refused a reservation of a platform source.
-  Refused,
   /// The source the run went out on ran out mid-run and no other took it.
   RanOut,
   /// The run's road names a credential whose source the person's order does not hold.
@@ -170,11 +160,8 @@ impl Shortfall {
       Self::OwnRefused => "own-refused",
       Self::NoOrganisation => "no-organisation",
       Self::OrganisationRefused => "organisation-refused",
-      Self::NoLendable => "no-lendable",
-      Self::Owned => "owned",
       Self::ModelWithheld => "model-withheld",
       Self::CredentialClosed => "credential-closed",
-      Self::Refused => "refused",
       Self::RanOut => "ran-out",
     }
   }
@@ -190,10 +177,7 @@ impl Shortfall {
       Self::OwnRefused => &words.own_refused,
       Self::NoOrganisation => &words.no_organisation,
       Self::OrganisationRefused => &words.organisation_refused,
-      Self::NoLendable => &words.no_lendable,
-      Self::Owned => &words.owned,
       Self::ModelWithheld => &words.model_withheld,
-      Self::Refused => &words.refused,
       Self::RanOut => &words.ran_out,
       Self::CredentialClosed => &words.credential_closed,
     }
@@ -341,7 +325,6 @@ async fn acting(ground: &Ground, agent: &str) -> Result<crate::person_nodes::Act
 pub fn carrying(chosen: Option<&Chosen>, owner: Carrying) -> Carrying {
   match chosen.map(|chosen| (&chosen.source, chosen.account)) {
     Some((Source::Personal | Source::Owned, Some(account))) => Carrying::Own(account),
-    Some((Source::Platform { .. }, Some(_))) => Carrying::Nobody,
     Some((Source::Organisation { unit, .. }, Some(_))) => Carrying::Organisation(*unit),
     _ => owner,
   }
@@ -557,14 +540,6 @@ pub async fn organisation_source(
   Ok(None)
 }
 
-/// Whether the platform's credentials can carry a person's run on the road: on a road other than Claude Code's a model
-/// no person and no unit owns, since what a person or a unit owns stands with their things; on Claude Code's none,
-/// since every login is a person's or a unit's and another person's run goes out on one only through their
-/// organisation's (docs/supply.md, 「Owned supply」, 「Who owns a login」).
-pub async fn platform_open(ground: &Ground, provider: &str, model: &str) -> Result<bool, Refusal> {
-  deployment_open(ground, provider, model).await
-}
-
 /// Whether the platform's own credentials carry a run on the road, as the deployment's own runs go out on them: on a
 /// road other than Claude Code's a model no person and no unit owns; on Claude Code's none, since every login is a
 /// person's or a unit's and one that names no owner carries no run (docs/supply.md, 「Who owns a login」).
@@ -665,12 +640,13 @@ pub async fn carries(
     let mut any = false;
 
     for source in &order {
+      // A word naming no source agency knows carries nothing (docs/supply.md, 「The sources」).
       any = if source == PERSONAL {
         personal_source(ground, account, provider, model).await?.is_some()
       } else if source == organisation_word() {
         organisation_source(ground, &units, provider, model).await?.is_some()
       } else {
-        platform_open(ground, provider, model).await?
+        false
       };
 
       if any {
@@ -814,8 +790,8 @@ fn run_key(asked: &Asked<'_>) -> String {
 
 /// The source a run takes as it starts (docs/supply.md, 「Choosing a source as a run starts」): the deployment's
 /// own runs the platform's, unreserved; a person's the first of their order that can take it inside the road,
-/// a platform source only once the hook reserved it, the platform's own unreserved where nothing of it is left and
-/// the relations grant the person the platform's supply, and none otherwise.
+/// their organisation's only once the hook reserved it, the platform's own unreserved where nothing of it is left
+/// and the relations grant the person the platform's supply, and none otherwise.
 pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusal> {
   let run = run_key(asked);
   let Some(account) = person(ground, asked.account).await? else {
@@ -878,9 +854,9 @@ async fn granted_choice(
 }
 
 // The order a run on a road naming one credential walks (docs/supply.md, 「A road naming a credential」): the one
-// source of the person's order that credential is — their own, the unit's that owns it, or the platform's sources
-// for one lent to them — or, where their order does not hold it, why the run takes none. A credential the store no
-// longer holds leaves the order as it is: the road's judgement closes such a road before the run asks.
+// source of the person's order that credential is, their own or the unit's that owns it, or, where their order does
+// not hold it or the credential is no one's they stand for, why the run takes none. A credential the store no longer
+// holds leaves the order as it is: the road's judgement closes such a road before the run asks.
 async fn named_sources(
   ground: &Ground,
   provider: &str,
@@ -975,38 +951,33 @@ async fn next_walked_source(
   let mut last = no_order();
 
   for source in sources {
+    // A word naming no source agency knows, such as one of the platform's sources that are no more, is passed over
+    // (docs/supply.md, 「The sources」).
     let unit = match offer(ground, account, chosen, source).await? {
-      Err(closed) => {
+      None => continue,
+      Some(Err(closed)) => {
         last = closed;
         continue;
       }
-      Ok(Offer::Personal(personal)) => {
+      Some(Ok(Offer::Personal(personal))) => {
         chosen.source = personal;
         return Ok(Ok(()));
       }
-      Ok(Offer::Organisation(unit)) => Some(unit),
-      Ok(Offer::Platform) => None,
+      Some(Ok(Offer::Organisation(unit))) => unit,
     };
 
     match reservations::reserve(ground, chosen, source, unit).await? {
       Ok(row) => {
-        chosen.source = match unit {
-          Some(unit) => Source::Organisation {
-            unit,
-            reservation: row,
-          },
-          None => Source::Platform {
-            name: source.clone(),
-            reservation: row,
-          },
+        chosen.source = Source::Organisation {
+          unit,
+          reservation: row,
         };
         return Ok(Ok(()));
       }
       Err(reopens_at) => {
         let reason = fill_marks(&SUPPLY.words.refused, &[("source", source)]);
-        let why = if unit.is_some() { Shortfall::OrganisationRefused } else { Shortfall::Refused };
 
-        last = Closed::of(why, source, reason, reopens_at);
+        last = Closed::of(Shortfall::OrganisationRefused, source, reason, reopens_at);
       }
     }
   }
@@ -1043,8 +1014,6 @@ enum Offer {
   Personal(Source),
   /// The nearest unit of the person's path holding an open credential for the road, once the hook reserves it.
   Organisation(i64),
-  /// The platform's credentials, once the hook reserves them.
-  Platform,
 }
 
 impl Offer {
@@ -1053,25 +1022,30 @@ impl Offer {
     match self {
       Self::Personal(_) => Carrying::Own(account),
       Self::Organisation(unit) => Carrying::Organisation(*unit),
-      Self::Platform => Carrying::Nobody,
     }
   }
 }
 
-// Whether `source` of the order holds a credential that can take the run, or why it cannot.
+// Whether `source` of the order holds a credential that can take the run, or why it cannot: the person's own or their
+// organisation's; none for a word naming no source agency knows, which the walk passes over.
 async fn offer(
   ground: &Ground,
   account: i64,
   chosen: &Chosen,
   source: &str,
-) -> Result<Result<Offer, Closed>, Refusal> {
+) -> Result<Option<Result<Offer, Closed>>, Refusal> {
   if source == PERSONAL {
     if let Some(personal) = personal_source(ground, account, &chosen.provider, &chosen.model).await? {
-      return Ok(Ok(Offer::Personal(personal)));
+      return Ok(Some(Ok(Offer::Personal(personal))));
     }
 
     if own_local_withheld(ground, account, &chosen.provider, &chosen.model).await? {
-      return Ok(Err(Closed::of(Shortfall::Withheld, PERSONAL, SUPPLY.words.withheld.clone(), None)));
+      return Ok(Some(Err(Closed::of(
+        Shortfall::Withheld,
+        PERSONAL,
+        SUPPLY.words.withheld.clone(),
+        None,
+      ))));
     }
 
     let reason = fill_marks(&SUPPLY.words.no_personal, &[("provider", &chosen.provider)]);
@@ -1081,11 +1055,11 @@ async fn offer(
       Shortfall::NoPersonal
     };
 
-    return Ok(Err(Closed::of(why, PERSONAL, reason, None)));
+    return Ok(Some(Err(Closed::of(why, PERSONAL, reason, None))));
   }
 
   if source == organisation_word() {
-    return Ok(
+    return Ok(Some(
       match organisation_source(ground, &chosen.units, &chosen.provider, &chosen.model).await? {
         Some(unit) => Ok(Offer::Organisation(unit)),
         None => {
@@ -1094,23 +1068,10 @@ async fn offer(
           Err(Closed::of(Shortfall::NoOrganisation, source, reason, None))
         }
       },
-    );
+    ));
   }
 
-  if platform_open(ground, &chosen.provider, &chosen.model).await? {
-    return Ok(Ok(Offer::Platform));
-  }
-
-  let (why, reason) = if chosen.provider == CLAUDE_CODE {
-    (
-      Shortfall::NoLendable,
-      fill_marks(&SUPPLY.words.no_lendable, &[("provider", &chosen.provider)]),
-    )
-  } else {
-    (Shortfall::Owned, fill_marks(&SUPPLY.words.owned, &[("model", &chosen.model)]))
-  };
-
-  Ok(Err(Closed::of(why, source, reason, None)))
+  Ok(None)
 }
 
 /// The Claude logins a run would walk if it started now, or why none is left, judged as a run's start walks its
@@ -1155,8 +1116,9 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
 
   for source in &order {
     match offer(ground, account, &chosen, source).await? {
-      Ok(offered) => return Ok(Ok(offered.carrying(account))),
-      Err(closed) => last = closed,
+      None => {}
+      Some(Ok(offered)) => return Ok(Ok(offered.carrying(account))),
+      Some(Err(closed)) => last = closed,
     }
   }
 
@@ -1188,24 +1150,6 @@ async fn granted_carrying(
   }
 
   Ok(Err(closed))
-}
-
-/// The sources of a run's order after the one it goes out on now, the platform's alone: where an extension
-/// refused hands the run on along (docs/supply.md, 「Running out mid-turn」). A run on its organisation's own
-/// credential is handed to none, since a platform source goes out on another credential.
-pub fn platform_after(chosen: &Chosen) -> Vec<String> {
-  if matches!(chosen.source, Source::Organisation { .. }) {
-    return Vec::new();
-  }
-
-  let now = chosen.source.word().to_owned();
-  let at = chosen.order.iter().position(|source| *source == now).map_or(0, |at| at + 1);
-
-  chosen.order[at.min(chosen.order.len())..]
-    .iter()
-    .filter(|source| *source != PERSONAL && *source != organisation_word())
-    .cloned()
-    .collect()
 }
 
 /// The sources of a run's order after personal supply, for a run whose own credential was refused.

@@ -479,9 +479,7 @@ impl Route for SupplySources {
     let order = crate::supply::hook::order(&ground.hooks, ask)
       .await
       .unwrap_or_else(|| vec![crate::supply::PERSONAL.to_owned()]);
-    let organisation = crate::supply::organisation_word();
     let personal = order.iter().any(|source| source == crate::supply::PERSONAL);
-    let platform = order.iter().any(|source| source != crate::supply::PERSONAL && source != organisation);
     let units = sources::units_for(&ground, person, &order).await;
     let organisation_supply = any_supply(&ground, &units).await?;
     let own_supply = own_supply(&ground, person).await?;
@@ -505,10 +503,12 @@ impl Route for SupplySources {
       StatusCode::OK,
       json!({
         "personal": personal,
-        "platform": platform,
+        // The platform holds no source of a person's run (docs/supply.md, 「The sources」); the field stands, false,
+        // for the consumer that reads it.
+        "platform": false,
         "organisation": !units.is_empty(),
         "organisationSupply": organisation_supply,
-        "personalOnly": personal && !platform && !organisation_supply,
+        "personalOnly": personal && !organisation_supply,
         "ownSupply": own_supply,
         "localAi": local_ai,
         "providers": providers,

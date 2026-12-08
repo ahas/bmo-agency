@@ -17,13 +17,7 @@ retry_ceiling_seconds = 600
 no_personal = "no credential of the person's own answers {provider} now"
 # Why a run has no source at all: the order named none.
 no_order = "the supply order named no source for this run"
-# Why a platform source is passed over on Claude Code: every login is a person's or a unit's, and another person's run
-# goes out on one only through their organisation's (docs/supply.md, 「Who owns a login」).
-no_lendable = "the platform holds no login of {provider} for other people's runs"
-# Why a platform source is passed over on a gateway road or the registry: the run's model is a person's own.
-# With {model}.
-owned = "{model} is a person's own, which no platform source carries"
-# Why a platform source is passed over: the hook refused its reservation.
+# Why an organisation's source is passed over: the hook refused its reservation.
 refused = "{source} refused a reservation"
 # Why a person's run starts on another source than their last run took. With {source}.
 taken_first = "the order took {source} first as the run started"
@@ -64,14 +58,8 @@ own_refused = "No supply is left for this run: the provider refused your own key
 no_organisation = "No supply is left for this run: your organisation holds no open login or key for its provider. Ask your organisation's administrator."
 # The hook refused a reservation of the organisation's own supply.
 organisation_refused = "No supply is left for this run: your organisation's credits ran out{reopens}. Ask your organisation's administrator to grant more."
-# The platform holds no Claude login for other people's runs.
-no_lendable = "No supply is left for this run: the platform holds no Claude login for other people's runs. Add your own Claude login in your settings ({settings}), or ask your organisation to register one."
-# The run's model is another person's own, which no platform source carries.
-owned = "No supply is left for this run: its model is another person's own, which no platform supply carries. Choose another model for the agent."
 # The person's chain withholds the run's model, whatever source would carry it.
 model_withheld = "No supply is left for this run: your organisation's settings withhold its model. Choose another model for the agent, or ask your organisation's administrator."
-# The hook refused a reservation of a platform source: the person's credits are spent.
-refused = "No supply is left for this run: {source} ran out{reopens}. Top up or change the supply order in your settings ({settings})."
 # The source the run went out on ran out while it went on, and no other took it.
 ran_out = "The run stopped: {source} ran out while it went on{reopens}. Top up or change the supply order in your settings ({settings})."
 # The run's road names a credential whose source the person's supply order does not hold.

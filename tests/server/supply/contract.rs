@@ -7,7 +7,7 @@ use agency_server::supply::{Choice, choose};
 use serde_json::Value;
 
 use super::{Consumer, PERSON, asked};
-use crate::support::grounds::{deepseek_road, ground_on};
+use crate::support::grounds::deepseek_road;
 use crate::support::scratch::Scratch;
 
 /// The asks as they were captured, the run's moment fixed.
@@ -24,15 +24,15 @@ fn fixed(body: &Value, run: &str, captured_run: &str) -> Value {
 async fn a_person_s_run_posts_the_captured_order_and_reserve_asks() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = ground_on(scratch.db().clone(), home.path());
+  let (ground, serving) = super::organisation_ground(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
 
   deepseek_road(home.path());
   consumer.register(&ground);
-  consumer.answers("order", serde_json::json!({ "sources": ["global"] }));
+  consumer.answers("order", serde_json::json!({ "sources": ["organisation"] }));
   consumer.answers(
-    "reserve:global",
-    serde_json::json!({ "accepted": true, "reservation": "r-global", "amountUsd": 1.0, "expiresAt": agency_server::now_ms() + 3_600_000 }),
+    "reserve:organisation",
+    serde_json::json!({ "accepted": true, "reservation": "r-organisation", "amountUsd": 1.0, "expiresAt": agency_server::now_ms() + 3_600_000 }),
   );
 
   let chosen = match choose(&ground, &asked(Some(PERSON), "deepseek")).await.unwrap() {
@@ -54,4 +54,5 @@ async fn a_person_s_run_posts_the_captured_order_and_reserve_asks() {
 
   assert_eq!(heard, captured, "the asks posted differ from the captured contract");
   consumer.down().await;
+  serving.abort();
 }

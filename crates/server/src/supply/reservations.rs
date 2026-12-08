@@ -1,8 +1,9 @@
-//! A person's run's platform reservations and their settlement (docs/supply.md, 「Reservations」): reserved before
-//! the run goes out on a platform source, at the size the hook answers; extended as its cost nears the amount; and
-//! captured with the actual cost and the rest released as it ends, through the supply outbox, one row an ask keyed
-//! by its idempotency key, sent until the hook takes it. A reservation left open past its expiry while agency was
-//! down is captured as the server starts, with what the store last recorded it covered.
+//! A person's run's reservations on their organisation's supply and their settlement (docs/supply.md,
+//! 「Reservations」): reserved before the run goes out on a unit's credential, at the size the hook answers; extended
+//! as its cost nears the amount; and captured with the actual cost and the rest released as it ends, through the
+//! supply outbox, one row an ask keyed by its idempotency key, sent until the hook takes it. A reservation left open
+//! past its expiry while agency was down is captured as the server starts, with what the store last recorded it
+//! covered.
 
 use policy::supply::SUPPLY;
 use sea_orm::ConnectionTrait;
@@ -71,15 +72,15 @@ pub async fn held<C: ConnectionTrait>(db: &C, id: i64) -> Result<Option<Held>, R
     .transpose()
 }
 
-/// A reservation asked of the hook for the run's source at its next step: the store's row where it was
-/// accepted, or the moment the hook says the source reopens where it was refused. A reservation of an
-/// organisation's own supply names the unit whose credential the run goes out on, which the gateway reads to let
-/// the person's call key reach that unit's members (docs/own-llm.md, 「Personal members」).
+/// A reservation asked of the hook for the run's organisation supply at its next step: the store's row where it was
+/// accepted, or the moment the hook says the source reopens where it was refused. It names the unit whose credential
+/// the run goes out on, which the gateway reads to let the person's call key reach that unit's members
+/// (docs/own-llm.md, 「Personal members」).
 pub async fn reserve(
   ground: &Ground,
   chosen: &mut Chosen,
   source: &str,
-  unit: Option<i64>,
+  unit: i64,
 ) -> Result<Result<i64, Option<i64>>, Refusal> {
   let Some(account) = chosen.account else { return Ok(Err(None)) };
   let step = chosen.step;

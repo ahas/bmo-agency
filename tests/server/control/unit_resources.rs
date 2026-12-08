@@ -20,7 +20,7 @@ use axum::routing::{get, put};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::support::grounds::{ground_on, seeded};
+use crate::support::grounds::seeded;
 use crate::support::relations::Stub as Relations;
 use crate::support::scratch::Scratch;
 
@@ -995,30 +995,6 @@ async fn the_withheld_models_are_read_with_the_link_naming_each_and_a_list_is_ju
   let (status, body) = judge(json!({ "provider": "registered", "value": ["alpha"] })).await;
 
   assert_eq!((status, &body["code"]), (422, &json!("bad-value")), "{body}");
-}
-
-#[tokio::test]
-async fn a_registration_filed_under_a_unit_is_no_platform_source() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let ground = ground_on(scratch.db().clone(), home.path());
-
-  registration(&scratch, "unit-model", None, Some(5)).await;
-  registration(&scratch, "account-model", Some(9), None).await;
-  registration(&scratch, "free-model", None, None).await;
-
-  assert!(
-    !supply::platform_open(&ground, "registered", "unit-model").await.unwrap(),
-    "a registration a unit owns is the unit's, no platform source"
-  );
-  assert!(
-    !supply::platform_open(&ground, "registered", "account-model").await.unwrap(),
-    "a registration an account owns is no platform source either"
-  );
-  assert!(
-    supply::platform_open(&ground, "registered", "free-model").await.unwrap(),
-    "the platform's own registration stands open"
-  );
 }
 
 /// One line in the log, written by `agent` under `run`.

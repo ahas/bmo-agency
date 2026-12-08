@@ -842,15 +842,18 @@ async fn a_job_of_a_role_whose_agents_name_no_road_goes_out_on_the_road_of_the_s
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = standing(&scratch, home.path()).await;
-  // The asking supervisor is a person's, whose job goes out on the platform source their order holds.
+  // The asking supervisor is a person's, whose job goes out on their own key, the source their order holds.
   let consumer = Consumer::stand().await;
 
   consumer.register(&ground);
-  consumer.answers("order", json!({ "sources": ["global"] }));
-  consumer.answers(
-    "reserve:global",
-    json!({ "accepted": true, "reservation": "r-global", "amountUsd": 1.0 }),
-  );
+  consumer.answers("order", json!({ "sources": ["personal"] }));
+  scratch
+    .run(
+      r#"INSERT INTO "personal_supply" ("owner_account", "road", "secret", "place", "added_at")
+         VALUES ($1, 'deepseek', 'key', 1, 0)"#,
+      vec![crate::support::rows::OWNER.into()],
+    )
+    .await;
 
   // The worker's agents are switched on and name no road.
   scratch
