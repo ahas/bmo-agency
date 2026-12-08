@@ -1753,14 +1753,24 @@ async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next
     )
     .await;
 
-  let seat = async |key: &str| {
+  // A request asks with no road or with the road its agent stands on named, as a job's launch does.
+  let named = Entry {
+    provider: "claude-code".to_owned(),
+    account: None,
+    model: ITEM_MODEL.to_owned(),
+    effort: None,
+    thinking: None,
+    answer_tokens: None,
+    advisor: None,
+  };
+  let seat = async |key: &str, fixed: Option<Entry>| {
     let asked = Asked {
       request_key: format!("seat:{key}"),
       owner: format!("seat:{key}"),
       wanted: Wanted {
         role: "worker",
         path: None,
-        fixed: None,
+        fixed,
         agent: Some(&agent),
       },
       ..Asked::default()
@@ -1775,13 +1785,15 @@ async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next
     seats.into_iter().find(|seat| seat.agent == agent).expect("the named agent's seat")
   };
 
-  let first = seat("answers").await;
+  for (key, fixed) in [("answers", None), ("answers-named", Some(named.clone()))] {
+    let first = seat(key, fixed).await;
 
-  assert_eq!(
-    first.road.as_ref().map(|road| road.account.as_deref()),
-    Ok(Some("default")),
-    "the login its own road names answers, so the seat takes it: {first:?}"
-  );
+    assert_eq!(
+      first.road.as_ref().map(|road| road.account.as_deref()),
+      Ok(Some("default")),
+      "{key}: the login its own road names answers, so the seat takes it: {first:?}"
+    );
+  }
 
   // The first login rests at its limit for a day: a clear reason, so the seat takes the next road that answers.
   let until = chrono::Utc::now().timestamp() + 86_400;
@@ -1794,16 +1806,18 @@ async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next
     )
     .await;
 
-  let moved = seat("rests").await;
+  for (key, fixed) in [("rests", None), ("rests-named", Some(named.clone()))] {
+    let moved = seat(key, fixed).await;
 
-  assert_eq!(
-    moved.road.as_ref().map(|road| road.account.as_deref()),
-    Ok(Some("second")),
-    "the seat falls back to the login of its next road: {moved:?}"
-  );
-  assert!(
-    moved.fell_back.as_deref().is_some_and(|why| why.contains("(fallback 1)")),
-    "{:?}",
-    moved.fell_back
-  );
+    assert_eq!(
+      moved.road.as_ref().map(|road| road.account.as_deref()),
+      Ok(Some("second")),
+      "{key}: the seat falls back to the login of its next road: {moved:?}"
+    );
+    assert!(
+      moved.fell_back.as_deref().is_some_and(|why| why.contains("(fallback 1)")),
+      "{key}: {:?}",
+      moved.fell_back
+    );
+  }
 }

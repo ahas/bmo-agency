@@ -810,19 +810,86 @@ async fn seats_on(
     return Ok(seats);
   }
 
-  let road = road_of(ground, held, role).await?;
+  // An agent on the road the request names is judged on its own roads of that provider and model, the login each
+  // names with it, in its order: each asked only where the one before it cannot answer for a clear reason, as the
+  // run that goes out there walks it (docs/role-agents.md, 「An agent's roads」). An agent that names no road takes
+  // the request's road as asked.
+  let mut judged: Vec<(Entry, Result<(), Refused>)> = vec![];
+  let mut asked: Option<Result<Entry, String>> = None;
 
-  Ok(
-    taken
+  for agent in taken {
+    let own: Vec<Entry> = agent
+      .roads()
       .into_iter()
-      .map(|agent| Seat {
+      .filter(|road| road.provider == held.provider && road.model == held.model)
+      .map(|road| Entry {
+        effort: held.effort.clone().or(road.effort.clone()),
+        ..road
+      })
+      .collect();
+
+    if own.is_empty() {
+      let road = match &asked {
+        Some(road) => road.clone(),
+        None => {
+          let road = road_of(ground, held, role).await?;
+
+          asked = Some(road.clone());
+          road
+        }
+      };
+
+      seats.push(Seat {
         agent: agent.name.clone(),
-        road: road.clone(),
+        road,
         passed_over: None,
         fell_back: None,
-      })
-      .collect(),
-  )
+      });
+      continue;
+    }
+
+    let mut refusals: Vec<String> = vec![];
+    let mut chosen: Option<Entry> = None;
+    let mut fell_back: Option<String> = None;
+    let mut before: Option<(String, String)> = None;
+
+    for (at, road) in own.iter().enumerate() {
+      match answers_now(ground, role, road, &mut judged).await? {
+        Ok(()) => {
+          if let (true, Some((road_words, why))) = (at > 0, &before) {
+            fell_back = Some(format!(
+              "on its fallback road {}/{} (fallback {at}), its road {road_words} cannot answer now: {}",
+              road.provider,
+              road.model,
+              one_line(why)
+            ));
+          }
+
+          chosen = Some(road.clone());
+          break;
+        }
+        Err(refused) => {
+          let clear = refused.clear;
+
+          before = Some((format!("{}/{}", road.provider, road.model), refused.why.clone()));
+          refusals.push(refused.why);
+
+          if !clear {
+            break;
+          }
+        }
+      }
+    }
+
+    seats.push(Seat {
+      agent: agent.name.clone(),
+      road: chosen.ok_or_else(|| refusals.join("; on its own road, ")),
+      passed_over: None,
+      fell_back,
+    });
+  }
+
+  Ok(seats)
 }
 
 // A road's sentence, which runs over several lines, on one line as a log keeps it.
