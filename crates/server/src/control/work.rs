@@ -2996,8 +2996,8 @@ async fn job_carrying(
 }
 
 // The logins a person's job on Claude Code's road walks as the supply judges it, reserving nothing: theirs, or their
-// organisation's where the walk reaches it; none where the judgement closes the road or cannot be asked, the
-// person's own then standing so the road says why each of theirs is closed.
+// organisation's where the walk reaches it; none where the judgement closes the road, cannot be asked or finds no
+// person behind the run, the seat owner's own then standing so the road says why each of theirs is closed.
 async fn supplied_carrying(
   ground: &Ground,
   job: i64,
@@ -3017,7 +3017,10 @@ async fn supplied_carrying(
     room: None,
   };
 
-  crate::supply::judged(ground, &asked).await.ok()?.ok()
+  match crate::supply::judged(ground, &asked).await.ok()?.ok()? {
+    crate::control::claude_accounts::Carrying::Nobody => None,
+    carrying => Some(carrying),
+  }
 }
 
 /// A seat's owner's logins, or its holder's where the seat names no owner.
