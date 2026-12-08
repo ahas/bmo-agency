@@ -215,6 +215,49 @@ async fn a_word_said_to_a_running_job_goes_into_the_turn_it_works_now_and_waits_
   );
 }
 
+// A note that reaches a turn settling the plan, a stage that is not examined, is no new instruction there: the
+// paragraph it goes in behind says to do none of its work now and name it in the plan; at the work stage it goes in
+// behind the ordinary paragraph (docs/agent-control.md, 「A note added to the job's item is a word of its
+// orderer's」).
+#[tokio::test]
+async fn a_note_reaching_the_plan_asks_none_of_its_work_now() {
+  // What a note added at `stage` of a two-stage review goes into the job's next turn behind.
+  async fn handed_at(stage: i64) -> String {
+    let scratch = Scratch::new().await;
+    let db = scratch.db().clone();
+
+    job(&scratch, 64, 11, "running", "worker@run:64", None).await;
+    scratch
+      .run(
+        r#"UPDATE "jobs" SET "review_stage" = $1, "review_stages" = '["settle the plan", "do the work"]'
+           WHERE "id" = 64"#,
+        vec![stage.into()],
+      )
+      .await;
+
+    let note = Note::of(
+      &json!({ "id": 1, "itemId": 11, "actorName": "harness", "text": "Also find who moved it.",
+                                  "createdAt": now_ms() }),
+    )
+    .unwrap();
+
+    job_words::note_added(&db, &gates::none(), &Default::default(), note).await.unwrap();
+    job_words::carried(&db, &NoGate, 64).await.behind("")
+  }
+
+  let planning = handed_at(1).await;
+  let working = handed_at(2).await;
+
+  assert!(planning.contains("while you settle the plan"), "{planning}");
+  assert!(planning.contains("Do none of the work the note asks now"), "{planning}");
+  assert!(planning.contains("Also find who moved it."), "{planning}");
+  assert!(
+    working.contains("It widens nothing: the stage you are under way with stands as it is"),
+    "{working}"
+  );
+  assert!(!working.contains("while you settle the plan"), "{working}");
+}
+
 #[tokio::test]
 async fn a_note_added_to_a_running_job_s_item_reaches_its_next_turn_and_is_never_lost() {
   let scratch = Scratch::new().await;

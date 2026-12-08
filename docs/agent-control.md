@@ -1438,7 +1438,9 @@ takes them, however the job stands when they arrive.
   events (「An item's change is told to its orderer」 below) reads `note.created` too, and a note on the item of a
   job that runs is handed to that job behind a paragraph naming it a note of the item, with who added it
   (`policy/worker-words.toml`, `[job]`), which says what a note does not do: it widens no step of the plan the job
-  runs in, and the stage under way stands as it is. A note the job's own turn wrote — its worker's or its agent's
+  runs in, and the stage under way stands as it is. While the job's turn settles the plan, a stage that is not
+  examined, the paragraph says the note is no new instruction and that none of the work it asks is done now: it is
+  named in the plan for the work stage. A note the job's own turn wrote — its worker's or its agent's
   name as the note's actor — and the job service's own record are not handed back to it, nor is a note the item
   held before the job launched: a job is launched on its item's goal, and words written on
   the item earlier are its orderer's record, not a word for that work; and nor is a handoff note,

@@ -396,6 +396,24 @@ async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64) -> Opt
   })
 }
 
+/// Whether the job's turn works now a step whose work is not examined, the plan settled before any work, read from
+/// where its review stands; not where the job's standing cannot be read.
+pub async fn plans_now(
+  vars: &BTreeMap<String, String>,
+  db: &DatabaseConnection,
+  job: i64,
+  item: i64,
+) -> bool {
+  match standing(db, job).await {
+    Ok(Standing {
+      item: held,
+      stage: Some(stage),
+      ..
+    }) => asks_mark(vars, item.max(held), stage).await,
+    _ => false,
+  }
+}
+
 /// Whether the turn of a stage works a step whose work is not examined, so that it runs on once the turn said its
 /// step is done.
 pub async fn asks_mark(vars: &BTreeMap<String, String>, item: i64, stage: i64) -> bool {

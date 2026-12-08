@@ -36,6 +36,9 @@ silent = "The worker ended its turn without an answer."
 # The paragraph a note added to the job's item goes into its turn behind. `{item}`, `{actor}` and `{note}`
 # are filled in.
 note = "A note was added to this item by {actor} while you work. It widens nothing: the stage you are under way with stands as it is, and what you owe this turn is still its step and the item's goal. Where the note asks work beyond that step, carry your stage to its end and say in your report what the note asks: your orderer writes that work behind the work or files it as its own item. Where it makes the step you are under way with wrong, go no further on it and report what stands in the way.\n\n{note}"
+# The same paragraph while the job's turn works a step that is not examined, the plan settled before any work: what
+# the note asks is named in the plan for the work stage and none of it is done now (docs/job-review.md, 「Stages」).
+note_planning = "A note was added to this item by {actor} while you settle the plan. It is no new instruction and widens nothing: this stage still only settles the plan and reports it. Do none of the work the note asks now: name it in your plan for the work stage, where your orderer writes it behind the work or files it as its own item. Where it makes the plan you are settling wrong, say so in the plan.\n\n{note}"
 # The paragraph a later turn of the job carries the words that waited for it behind, after its own prompt.
 waited = "These words for this job arrived while no turn of it could take them. They are part of this job; act on them in this turn:"
 # The line written under a word no turn of the job took now.
