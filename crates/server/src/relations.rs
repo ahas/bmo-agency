@@ -88,6 +88,10 @@ const OWNED: &str = r#"
   UNION
   SELECT 'agency/node:' || "node", 'user:' || "owner_account"
     FROM "person_nodes" WHERE "owner_account" <> ''
+  UNION
+  SELECT 'agency/provider:' || "name",
+         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text ELSE 'user:' || "owner_account"::text END
+    FROM "custom_providers" WHERE "owner_unit" IS NOT NULL OR "owner_account" IS NOT NULL
 "#;
 
 /// What one reconcile changed: the owner relations written and removed.

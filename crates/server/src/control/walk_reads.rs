@@ -178,8 +178,10 @@ impl Route for AddProvider {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     platform_only(&call).await?;
 
+    // The provider is the adding person's where the form names no owner of its own.
+    let person = crate::access::Acting::of(&call).await?.person();
     let asked = call.body().await?;
-    let name = custom_providers::added(call.store(), &call.data_root(), &asked)
+    let name = custom_providers::added(call.store(), &call.data_root(), &asked, person)
       .await
       .map_err(field_refused)?;
 

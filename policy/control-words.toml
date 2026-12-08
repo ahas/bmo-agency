@@ -341,7 +341,10 @@ model_twice = "The model {model} stands twice."
 not_registered = "{model} is not a model of the registry."
 card_model = "{model} names a card service, whose addresses are the arbiter's: it is never a custom provider's."
 node_taken = "{model} already has its own address {node}."
-fields = "A provider is changed by label, protocol, keyFile, addresses, models or enabled."
+fields = "A provider is changed by label, protocol, keyFile, addresses, models, enabled, account or unit."
+# A provider every one of which is someone's: a person's account or an organisation unit.
+owner_needed = "A provider is owned by a person's account or an organisation unit: name the account or the unit."
+one_owner = "A provider names one owner: account, or unit, never both."
 
 # The model catalogue: a source, a {what}'s word, a field's {label} out of its {min} and {max}, a label
 # or a note past its {most} characters, a {name} not catalogued or being switched to, an {engine} serving

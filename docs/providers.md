@@ -57,6 +57,14 @@ Every provider in the form answers the same fields (`docs/api.md`, 「providers,
 - **The two are told apart nowhere work is divided.** A run naming a model goes out at any address serving
   it, whichever kind of provider the address belongs to.
 
+## Who owns a custom provider
+
+- **A custom provider is owned by a person's account or an organisation unit, never both,** as every row is; its
+  view answers `account` and `unit`. Its owner relation stands in the account service as
+  `agency/provider:<name>`, written as every owned row's is (`docs/account-isolation.md`, 「Relations」).
+- **Adding one names its owner:** the form's `account` or `unit`, else the person whose call adds it; a form naming
+  neither from a call acting for no person is refused. A change may give it another owner and never none.
+
 ## A custom provider's addresses on its models
 
 - **A custom provider's addresses are laid on each model it lists,** one address of the model for each address

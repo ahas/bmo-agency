@@ -372,6 +372,8 @@ pub struct ProvidersWords {
   pub card_model: String,
   /// With `{model}` and `{node}`.
   pub node_taken: String,
+  pub owner_needed: String,
+  pub one_owner: String,
   pub fields: String,
 }
 

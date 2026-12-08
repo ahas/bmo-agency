@@ -67,6 +67,7 @@ pub enum Kind {
   Model,
   Repository,
   Node,
+  Provider,
 }
 
 impl Kind {
@@ -80,6 +81,7 @@ impl Kind {
       Self::Model => "model",
       Self::Repository => "repository",
       Self::Node => "node",
+      Self::Provider => "provider",
     }
   }
 

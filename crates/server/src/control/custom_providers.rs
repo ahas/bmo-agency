@@ -45,6 +45,10 @@ pub struct Custom {
   pub addresses: Vec<CustomAddress>,
   /// The registry's models it lists, by their keys, in its order.
   pub models: Vec<String>,
+  /// Its owner: a person's account, or an organisation unit, never both (docs/providers.md, 「Who owns a custom
+  /// provider」).
+  pub owner_account: Option<i64>,
+  pub owner_unit: Option<i64>,
 }
 
 impl Custom {
@@ -91,6 +95,8 @@ pub async fn every<C: ConnectionTrait>(db: &C) -> Result<Vec<Custom>, Refused> {
       enabled: row.try_get::<i64>("", "enabled")? == 1,
       addresses: held,
       models: listed,
+      owner_account: row.try_get("", "owner_account")?,
+      owner_unit: row.try_get("", "owner_unit")?,
       name,
     });
   }
@@ -140,6 +146,8 @@ pub async fn form<C: ConnectionTrait>(db: &C, custom: &Custom) -> Result<Map<Str
   shown.insert("keyFile".into(), json!(custom.key_file));
   shown.insert("addresses".into(), json!(addresses));
   shown.insert("models".into(), json!(models));
+  shown.insert("account".into(), json!(custom.owner_account));
+  shown.insert("unit".into(), json!(custom.owner_unit));
 
   Ok(shown)
 }
@@ -249,6 +257,17 @@ fn checked_addresses(named: &Value, name: &str, protocol: &str) -> Result<Vec<Cu
 }
 
 // The models a change names, each a key with the settings it names beside it, which are saved on the model.
+// The owner a body names, where it names one: `account`, a person's id, or `unit`, never both; null for either takes
+// that axis away. None where the body names neither.
+fn checked_owner(body: &Value) -> Result<Option<(Option<i64>, Option<i64>)>, Fault> {
+  match (body.get("account"), body.get("unit")) {
+    (None, None) => Ok(None),
+    (Some(account), None) => Ok(Some((registry::checked_account(account)?, None))),
+    (None, Some(unit)) => Ok(Some((None, registry::checked_unit(unit)?))),
+    (Some(_), Some(_)) => refused("account", CONTROL_WORDS.providers.one_owner.as_str()),
+  }
+}
+
 fn checked_models(named: &Value) -> Result<Listed, Fault> {
   let Some(listed) = named.as_array() else {
     return refused("models", CONTROL_WORDS.providers.models.as_str());
@@ -327,8 +346,8 @@ impl<C: ConnectionTrait> Change<'_, C> {
       true => {
         run(
           self.db,
-          "INSERT INTO custom_providers (name, label, protocol, key_file, enabled, added_at)
-           VALUES ($1, $2, $3, $4, $5, $6)",
+          "INSERT INTO custom_providers (name, label, protocol, key_file, enabled, added_at, owner_account, owner_unit)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
           vec![
             custom.name.as_str().into(),
             custom.label.as_str().into(),
@@ -336,6 +355,8 @@ impl<C: ConnectionTrait> Change<'_, C> {
             custom.key_file.clone().into(),
             i64::from(custom.enabled).into(),
             (now_ms() / 1000).into(),
+            custom.owner_account.into(),
+            custom.owner_unit.into(),
           ],
         )
         .await?;
@@ -343,12 +364,15 @@ impl<C: ConnectionTrait> Change<'_, C> {
       false => {
         run(
           self.db,
-          "UPDATE custom_providers SET label = $1, protocol = $2, key_file = $3, enabled = $4 WHERE name = $5",
+          "UPDATE custom_providers SET label = $1, protocol = $2, key_file = $3, enabled = $4, owner_account = $5,
+             owner_unit = $6 WHERE name = $7",
           vec![
             custom.label.as_str().into(),
             custom.protocol.as_str().into(),
             custom.key_file.clone().into(),
             i64::from(custom.enabled).into(),
+            custom.owner_account.into(),
+            custom.owner_unit.into(),
             custom.name.as_str().into(),
           ],
         )
@@ -568,7 +592,12 @@ async fn committed(
 
 /// `POST /providers`: a custom provider added from the whole form, its addresses laid on its models in the same
 /// transaction; its name.
-pub async fn added(db: &DatabaseConnection, data_root: &Path, body: &Value) -> Result<String, Fault> {
+pub async fn added(
+  db: &DatabaseConnection,
+  data_root: &Path,
+  body: &Value,
+  person: Option<i64>,
+) -> Result<String, Fault> {
   let name = body.get("name").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_owned();
 
   registry::checked_name(&name)?;
@@ -586,6 +615,16 @@ pub async fn added(db: &DatabaseConnection, data_root: &Path, body: &Value) -> R
     Some(Value::Bool(on)) => *on,
     Some(_) => return refused("enabled", CONTROL_WORDS.providers.fields.as_str()),
   };
+  // Every provider is someone's: the owner the body names, else the person who adds it (docs/providers.md, 「Who owns
+  // a custom provider」).
+  let (owner_account, owner_unit) = match checked_owner(body)? {
+    Some(owner) => owner,
+    None => (person, None),
+  };
+
+  if owner_account.is_none() && owner_unit.is_none() {
+    return refused("account", CONTROL_WORDS.providers.owner_needed.as_str());
+  }
 
   let written = locked(db).await?;
 
@@ -608,6 +647,8 @@ pub async fn added(db: &DatabaseConnection, data_root: &Path, body: &Value) -> R
     enabled,
     addresses,
     models: models.iter().map(|(key, _)| key.clone()).collect(),
+    owner_account,
+    owner_unit,
   };
 
   change.models(&models).await?;
@@ -641,7 +682,10 @@ pub async fn changed(
   };
 
   if let Some(field) = asked.keys().find(|field| {
-    !matches!(field.as_str(), "label" | "protocol" | "keyFile" | "addresses" | "models" | "enabled")
+    !matches!(
+      field.as_str(),
+      "label" | "protocol" | "keyFile" | "addresses" | "models" | "enabled" | "account" | "unit"
+    )
   }) {
     return refused(field, CONTROL_WORDS.providers.fields.as_str());
   }
@@ -659,6 +703,15 @@ pub async fn changed(
 
   if let Some(key) = asked.get("keyFile") {
     custom.key_file = checked_key(key)?;
+  }
+
+  // Its owner given to a person's account or a unit; a provider is never left owned by no one.
+  if let Some((account, unit)) = checked_owner(body)? {
+    if account.is_none() && unit.is_none() {
+      return refused("account", CONTROL_WORDS.providers.owner_needed.as_str());
+    }
+
+    (custom.owner_account, custom.owner_unit) = (account, unit);
   }
 
   // The addresses as the change names them, else as they stand, held to the protocol either way.

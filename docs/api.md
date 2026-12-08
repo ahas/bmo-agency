@@ -1531,14 +1531,15 @@ refused 409 `provider-name-taken`; `label`, its name where none is given; `proto
 the registry's rule for a key file, or null; `addresses`, one or more, each `node`, `url` held to the protocol's path (`/chat/completions`
 for `openai`, `/v1/messages` for `anthropic`) and `mostRuns`; `models`, each a model's key, or an object of `key`
 with any of `model`, `contextTokens`, `answerTokens` and `thinking`, saved on the model by the registry's rules and
-making it where the registry holds none of the key; and `enabled`, on where absent. It answers 201 with the
-provider as the read answers it. A field the form refuses is 400 with the sentence and its `field`: a label another
+making it where the registry holds none of the key; `enabled`, on where absent; and its owner, `account` or `unit`,
+else the person the call acts for, refused 400 naming `account` where neither stands (`docs/providers.md`, 「Who owns
+a custom provider」). It answers 201 with the provider as the read answers it. A field the form refuses is 400 with the sentence and its `field`: a label another
 provider is shown by, case aside; a node label twice, or one whose joined label (the provider's name, a hyphen and
 the node label) the registry's rule refuses; a model twice, one the registry holds none of with no settings
 named, or one naming a card service; a model's own address under the joined label.
 
-A custom provider's `PATCH` takes any of `label`, `protocol`, `keyFile`, `addresses`, `models` and `enabled`, a
-list replacing the list it names whole; any other field is 400. A built-in provider's `PATCH` naming any of them
+A custom provider's `PATCH` takes any of `label`, `protocol`, `keyFile`, `addresses`, `models`, `enabled`, `account`
+and `unit`, a list replacing the list it names whole, and an owner never taken away; any other field is 400. A built-in provider's `PATCH` naming any of them
 but `enabled` is refused 409 `built-in`, and one naming a field no provider holds is 400 with its `field`. Each change lays the provider's addresses on its models again in the
 transaction it writes in (`docs/providers.md`, 「A custom provider's addresses on its models」); one that would
 leave a model something names with no address, while the provider stays on, is refused 400 naming what names it.

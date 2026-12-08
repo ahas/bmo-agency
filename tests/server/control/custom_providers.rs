@@ -95,8 +95,9 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let port = server.port;
 
-  // Added from its whole form: the model's own address at the provider's address is taken in by it.
-  let (status, added) = ask(
+  // A form naming no owner, from the deployment's own call that acts for no person, is refused: every provider is
+  // someone's.
+  let (status, refused) = ask(
     port,
     reqwest::Method::POST,
     "/providers",
@@ -111,7 +112,36 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
   )
   .await;
 
+  assert_eq!((status, refused["field"].as_str()), (400, Some("account")), "{refused}");
+
+  // Added from its whole form, owned by the account it names: the model's own address at the provider's address is
+  // taken in by it.
+  let (status, added) = ask(
+    port,
+    reqwest::Method::POST,
+    "/providers",
+    Some(json!({
+      "name": "lab-one",
+      "label": "Lab One",
+      "protocol": "openai",
+      "keyFile": "registered/dq8-lab.key",
+      "addresses": [{ "node": "main", "url": "https://engine.test/v1/chat/completions", "mostRuns": 2 }],
+      "models": ["dq8"],
+      "account": 7,
+    })),
+  )
+  .await;
+
   assert_eq!(status, 201, "{added}");
+  assert_eq!((added["account"].clone(), added["unit"].clone()), (json!(7), Value::Null), "{added}");
+  assert!(
+    agency_server::relations::owned(scratch.db())
+      .await
+      .unwrap()
+      .iter()
+      .any(|tuple| tuple.object == "agency/provider:lab-one"),
+    "its owner is mirrored into the account service's relations"
+  );
   assert_eq!(added["builtIn"], json!(false));
   assert_eq!(added["road"], json!("registered"));
   assert_eq!(added["keyFile"], json!("registered/dq8-lab.key"));
@@ -228,6 +258,7 @@ async fn the_form_refuses_a_built_in_change_a_taken_name_and_what_it_does_not_ho
       "protocol": "openai",
       "addresses": [{ "node": "main", "url": "https://engine.test/v1/chat/completions" }],
       "models": ["plain"],
+      "account": 7,
     });
 
     for (field, value) in changes.as_object().unwrap() {
