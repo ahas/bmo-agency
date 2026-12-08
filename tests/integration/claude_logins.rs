@@ -295,6 +295,44 @@ async fn a_road_naming_no_account_offers_its_supply_s_logins_in_its_own_place_in
   assert_eq!(walked("agent-b").await.as_deref(), Some("main"));
 }
 
+// A road naming a login offers it only to a run that may go out on it: its person's own, so another account's run
+// whose road names that login is offered nothing, on a supervisor's turn and on a job's alike, while the owner's own
+// run goes out on it (docs/supply.md, 「Who owns a login」).
+#[tokio::test]
+async fn a_road_naming_another_account_s_login_offers_it_to_no_run_of_another_account() {
+  let bench = Bench::new().await;
+  let db = bench.scratch.db();
+  let ground = &bench.ground;
+  supervisor(
+    db,
+    "theirs",
+    &[("model", FABLE.into()), ("account", "default".into()), ("owner_account", 70_i64.into())],
+  )
+  .await;
+  supervisor(db, "owners", &[("model", FABLE.into()), ("account", "default".into())]).await;
+
+  assert!(walked_login(ground, "theirs").await.is_err());
+  assert_eq!(
+    walked_login(ground, "owners").await.unwrap().map(|login| login.id).as_deref(),
+    Some("default")
+  );
+
+  let named = ["default".to_owned()];
+  let walking = Walking {
+    accounts: &named,
+    ..bench.walking()
+  };
+  let mut theirs = Turn::full_on(vec![]);
+  let mut owners = Turn::full_on(vec![]);
+
+  assert!(on_accounts(&walking, "bmo", Some(70), &mut theirs).await.is_err());
+  assert!(theirs.tried.is_empty());
+  assert_eq!(
+    on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut owners).await,
+    Ok("default".to_owned())
+  );
+}
+
 // A role's session runs as the seat of the slot it was started on, so its login is walked down that seat's roads in
 // their order; a run of an account whose agent names no owner walks that account's own logins, the account its
 // place was placed for, and never goes out on none (docs/role-agents.md, 「What a run reads off its agent」).

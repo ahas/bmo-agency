@@ -197,10 +197,16 @@ pub(crate) async fn walked_login_for(
   // logins its supply carries (docs/provider-order.md, 「A row's roads, in their order」).
   if roads.iter().any(Option::is_some) {
     let judging = claude_accounts::Judging::of(ground);
+    // A road naming a login offers it only to a run that may go out on it (docs/supply.md, 「Who owns a login」).
+    let usable = claude_accounts::usable_named(judging, carrying)
+      .await
+      .map_err(|refused| fault(refused.error))?;
 
     for road in &roads {
       let offered = match road {
-        Some(account) => claude_accounts::walk_named(judging, std::slice::from_ref(account), None).await,
+        Some(account) => claude_accounts::walk_named(judging, std::slice::from_ref(account), None)
+          .await
+          .map(|named| named.into_iter().filter(|login| usable.contains(&login.id)).collect()),
         None => claude_accounts::walk_for_user(judging, carrying, None).await,
       }
       .map_err(|refused| fault(refused.error))?;

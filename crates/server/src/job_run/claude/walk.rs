@@ -24,7 +24,7 @@ use super::failure::{AccountFailure, Failure, names_model};
 use super::renewal::{Renewing, renewed};
 use crate::control::claude_accounts::{
   self, Account, Carrying, Judging, carried_for_user, full_window_until, named_accounts, next_reset,
-  reopens_at, walk_for_user, walk_named,
+  reopens_at, usable_named, walk_for_user, walk_named,
 };
 use crate::keepalive::logins;
 use crate::now_ms;
@@ -95,6 +95,12 @@ pub async fn on_accounts<T, A: Attempt<T>>(
   let db = &walking.ground.db;
   let user: Carrying = user.into();
   let named = !walking.accounts.is_empty();
+  // A road naming a login offers it only to a run that may go out on it (docs/supply.md, 「Who owns a login」).
+  let usable = if named {
+    usable_named(walking.judging(), user).await.map_err(refused)?
+  } else {
+    Default::default()
+  };
   let mut walk = if named {
     walk_named(walking.judging(), walking.accounts, Some(walking.model))
       .await
@@ -103,11 +109,18 @@ pub async fn on_accounts<T, A: Attempt<T>>(
     walk_for_user(walking.judging(), user, Some(walking.model)).await.map_err(refused)?
   };
 
+  if named {
+    walk.retain(|account| usable.contains(&account.id));
+  }
+
   walk.retain(|account| attempt.takes(account));
 
   if walk.is_empty() {
     let carried = if named {
-      named_accounts(db, walking.accounts).await.map_err(refused)?
+      let mut named = named_accounts(db, walking.accounts).await.map_err(refused)?;
+
+      named.retain(|account| usable.contains(&account.id));
+      named
     } else {
       carried_for_user(walking.judging(), user).await.map_err(refused)?
     };

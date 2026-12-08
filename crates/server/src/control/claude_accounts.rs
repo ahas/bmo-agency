@@ -1124,6 +1124,32 @@ pub async fn carried_for_user(
   Ok(ordered.into_iter().filter(|one| carries(one)).collect())
 }
 
+/// The logins a run carried for `carrying` may go out on where its road names them: a person's own and those of
+/// others they may use, a unit's own; none for a run no person and no unit stands behind. A road naming any other
+/// login offers nothing, so no run goes out on a login its owner did not give it (docs/supply.md, 「Who owns a
+/// login」).
+pub async fn usable_named(
+  judging: Judging<'_>,
+  carrying: Carrying,
+) -> Result<std::collections::BTreeSet<String>, Refused> {
+  let mut usable: std::collections::BTreeSet<String> = carried_for_user(judging, carrying)
+    .await?
+    .into_iter()
+    .map(|account| account.id)
+    .collect();
+
+  if let Carrying::Own(user) | Carrying::Lent(user) = carrying {
+    let other = match carrying {
+      Carrying::Own(_) => Carrying::Lent(user),
+      _ => Carrying::Own(user),
+    };
+
+    usable.extend(carried_for_user(judging, other).await?.into_iter().map(|account| account.id));
+  }
+
+  Ok(usable)
+}
+
 // The logins of others among `accounts` a person may use, as the account service's relations answer: those they
 // hold `viewer` on, asked in one call; the relations give a platform administrator every one (docs/supply.md, 「The
 // lendable accounts」). None where the service does not answer.
