@@ -242,6 +242,13 @@ async fn a_note_reaching_the_plan_asks_none_of_its_work_now() {
     .unwrap();
 
     job_words::note_added(&db, &gates::none(), &Default::default(), note).await.unwrap();
+    // The offer to the job's turn goes on apart; the note is read once that offer has kept it.
+    until(|| {
+      let db = db.clone();
+
+      async move { words::report(&db, 64).await.unwrap().is_some_and(|report| report.contains("kept")) }
+    })
+    .await;
     job_words::carried(&db, &NoGate, 64).await.behind("")
   }
 
