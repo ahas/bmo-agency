@@ -70,6 +70,8 @@ every node shares are `docs/work-nodes.md`.
   `env/platform-mode`, the bare word `standalone` or `console`. The server reads it once as its ground stands, a
   verb or a tool as it starts, and keeps it. Nothing else decides it, never whether the account service is named.
   A file missing, unreadable or empty, or holding another word, is console mode, said in one line naming the file.
+  Each deployment writes the input's default, `console`, there before the flip where the file holds no word (the
+  `platform-mode` deploy step), and leaves a word standing there as it is.
 - **The mode stands in the relation client alone,** `tool_call::relations`, beside the account service's settings
   it is read with (`tool_call::account_service`); every check, write and removal goes through it.
 - **Standalone mode judges nothing:** every relation check is allowed and every platform administrator check

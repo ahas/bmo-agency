@@ -106,6 +106,23 @@ units = ["deploy/*.service"]
 # job, whose lease pass takes its item again (docs/sessions.md, 「A restart hands the session over」).
 quiet = "sh deploy/quiet"
 
+# The platform mode every unit reads once as it starts (bmo-web's docs/accounts.md, 「The platform mode」), written
+# before the flip as the value the install input `platform.mode` declares by default, `console`, where the data root
+# holds no word for it, so no unit starts on a value nobody wrote. A word standing there, kept by the install's
+# `--set` or by hand, is left as it stands.
+[[deploy.step]]
+id = "platform-mode"
+phase = "before-flip"
+command = '''
+set -eu
+mode="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/platform-mode"
+if ! grep -q '[^[:space:]]' "$mode" 2>/dev/null; then
+  mkdir -p "${mode%/*}"
+  printf 'console\n' > "$mode.writing"
+  mv "$mode.writing" "$mode"
+fi
+'''
+
 # The verbs' binary, linked into `.local/bin` under the home directory beside `bmo`, which serves the nouns it
 # declares from there (bmo-cli's docs/api.md, 「The unit command」).
 [[deploy.step]]
