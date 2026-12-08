@@ -1707,3 +1707,103 @@ async fn a_job_whose_road_names_a_credential_its_order_keeps_it_off_goes_out_on_
   assert!(report.unwrap_or_default().starts_with("Done."));
   consumer.down().await;
 }
+
+// A seat is let in on the login its road names, judged as the run that goes out there walks it, never on the logins
+// no person owns: an agent whose own road names a person's login resting at its limit is let in on its fallback road
+// naming another login of theirs that answers, while the one login no person owns waits for a person
+// (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next_that_answers() {
+  use agency_server::order_run::dispatch::{self, Asked, Wanted, enqueue};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = two_logins(&scratch, home.path()).await;
+  let agent: String = store::one(
+    scratch.db(),
+    r#"SELECT "name" FROM "role_agents" WHERE "role" = 'worker' AND "provider" = 'deepseek' ORDER BY "name" LIMIT 1"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap()
+  .try_get("", "name")
+  .unwrap();
+
+  // Both logins are a person's own; the one login no person owns holds no key, so none of its kind answers.
+  scratch
+    .run(
+      r#"UPDATE "claude_accounts" SET "owner_account" = 7 WHERE "id" IN ('default', 'second')"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+         VALUES ('spare', 'spare', 3, 1, 'directory', $1, 1)"#,
+      vec![home.path().join("logins").join("spare").to_string_lossy().into_owned().into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'claude-code', "account" = 'default', "model" = $2,
+           "fallbacks" = '[{"provider":"claude-code","account":"second","model":"item-model"}]'
+         WHERE "name" = $1"#,
+      vec![agent.clone().into(), ITEM_MODEL.into()],
+    )
+    .await;
+
+  let seat = async |key: &str| {
+    let asked = Asked {
+      request_key: format!("seat:{key}"),
+      owner: format!("seat:{key}"),
+      wanted: Wanted {
+        role: "worker",
+        path: None,
+        fixed: None,
+        agent: Some(&agent),
+      },
+      ..Asked::default()
+    };
+    let held = enqueue(&ground, &asked, "job", async |_, _| Ok(())).await.unwrap();
+    let role = agency_server::agent_roles::named(&ground.db, "worker").await.unwrap().unwrap();
+    let seats = dispatch::seats_for(&ground, &held, &role).await.unwrap();
+
+    dispatch::cancel_waiting(&ground.db, &ground.events, std::slice::from_ref(&held.token), "judged")
+      .await
+      .unwrap();
+    seats.into_iter().find(|seat| seat.agent == agent).expect("the named agent's seat")
+  };
+
+  let first = seat("answers").await;
+
+  assert_eq!(
+    first.road.as_ref().map(|road| road.account.as_deref()),
+    Ok(Some("default")),
+    "the login its own road names answers, so the seat takes it: {first:?}"
+  );
+
+  // The first login rests at its limit for a day: a clear reason, so the seat takes the next road that answers.
+  let until = chrono::Utc::now().timestamp() + 86_400;
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:default', $1)
+         ON CONFLICT ("key") DO UPDATE SET "value" = $1"#,
+      vec![until.to_string().into()],
+    )
+    .await;
+
+  let moved = seat("rests").await;
+
+  assert_eq!(
+    moved.road.as_ref().map(|road| road.account.as_deref()),
+    Ok(Some("second")),
+    "the seat falls back to the login of its next road: {moved:?}"
+  );
+  assert!(
+    moved.fell_back.as_deref().is_some_and(|why| why.contains("(fallback 1)")),
+    "{:?}",
+    moved.fell_back
+  );
+}

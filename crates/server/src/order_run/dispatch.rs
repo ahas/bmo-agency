@@ -603,8 +603,19 @@ pub async fn judged_road(
     answer_tokens: role.order.entry_of(&held.provider, &held.model).and_then(|entry| entry.answer_tokens),
     advisor: role.order.entry_of(&held.provider, &held.model).and_then(|entry| entry.advisor.clone()),
   });
+
+  judged_entry(ground, fixed.as_ref(), role).await
+}
+
+/// The road judgement of one road as it stands, the login it names with it, so a road is let in on the login its
+/// run goes out on (docs/role-agents.md, 「An agent's roads」); none where the role's order is walked.
+async fn judged_entry(
+  ground: &Ground,
+  fixed: Option<&Entry>,
+  role: &AgentRole,
+) -> Result<Result<Entry, Refused>, Fault> {
   let ask = Ask {
-    fixed: fixed.as_ref(),
+    fixed,
     ..Ask::of(Row::Role(&role.name), &role.line, &role.order)
   };
   let resolution = road::resolve(ground, &ask).await?;
@@ -685,8 +696,8 @@ async fn seats_on(
         .and_then(|supervisor| supervisor.road()),
       _ => None,
     };
-    // One road is asked of its provider once, whichever agents stand on it.
-    let mut judged: Vec<(String, String, Result<(), Refused>)> = vec![];
+    // One road, the login it names with it, is asked of its provider once, whichever agents stand on it.
+    let mut judged: Vec<(Entry, Result<(), Refused>)> = vec![];
 
     for agent in on {
       // The asker's road first where the agent follows it, then the agent's own, which stands where no
@@ -708,7 +719,7 @@ async fn seats_on(
       let mut fell_back: Option<String> = None;
 
       if let Some(asker) = &asker {
-        match answers_now(ground, held, role, asker, &mut judged).await? {
+        match answers_now(ground, role, asker, &mut judged).await? {
           Ok(()) => taken = Some(asker.clone()),
           Err(refused) => {
             asker_refused = Some(refused.why.clone());
@@ -727,7 +738,7 @@ async fn seats_on(
             break;
           }
 
-          let answered = match answers_now(ground, held, role, road, &mut judged).await? {
+          let answered = match answers_now(ground, role, road, &mut judged).await? {
             // An agent's road that answers but stands blocked for a refused access or a limit gives way to its
             // fallback where it holds one; an outage block gives way to nothing.
             Ok(()) if !agent.fallbacks.is_empty() && at + 1 < roads.len() => {
@@ -832,36 +843,31 @@ pub async fn clear_block(ground: &Ground, road: &Entry) -> Option<String> {
     .then(|| format!("its road is blocked for {kind}: {}", standing.reason))
 }
 
-// Whether a road can take the request now, asked of its provider once however many agents stand on it: `judged`
-// keeps each road's answer.
+// Whether a road can take the request now, judged as it stands, the login it names with it, and asked once however
+// many agents stand on it: `judged` keeps each road's answer, two roads on one provider and model that name
+// different logins answering apart.
 async fn answers_now(
   ground: &Ground,
-  held: &Request,
   role: &AgentRole,
   road: &Entry,
-  judged: &mut Vec<(String, String, Result<(), Refused>)>,
+  judged: &mut Vec<(Entry, Result<(), Refused>)>,
 ) -> Result<Result<(), Refused>, Fault> {
-  if let Some((_, _, answers)) = judged
-    .iter()
-    .find(|(provider, model, _)| *provider == road.provider && *model == road.model)
-  {
+  let same = |seen: &Entry| {
+    seen.provider == road.provider && seen.account == road.account && seen.model == road.model
+  };
+
+  if let Some((_, answers)) = judged.iter().find(|(seen, _)| same(seen)) {
     return Ok(answers.clone());
   }
 
-  let asked = Request {
-    provider: road.provider.clone(),
-    model: road.model.clone(),
-    effort: road.effort.clone(),
-    ..held.clone()
-  };
-  let answers = match judged_road(ground, &asked, role).await? {
+  let answers = match judged_entry(ground, Some(road), role).await? {
     Ok(_) => most_runs_met(&ground.db, road)
       .await?
       .map_or(Ok(()), |why| Err(Refused { why, clear: true })),
     Err(refused) => Err(refused),
   };
 
-  judged.push((road.provider.clone(), road.model.clone(), answers.clone()));
+  judged.push((road.clone(), answers.clone()));
 
   Ok(answers)
 }
