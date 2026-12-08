@@ -172,6 +172,16 @@ pub async fn running_on(db: &impl ConnectionTrait, item: i64) -> Result<Option<J
   .await
 }
 
+/// The job that runs on a worker, where one does: the newest where more than one stands running.
+pub async fn running_at(db: &impl ConnectionTrait, worker: &str) -> Result<Option<Job>, Fault> {
+  job_where(
+    db,
+    r#"j."worker_name" = $1 AND j."state" IN ('starting', 'running', 'reviewing')"#,
+    vec![worker.into()],
+  )
+  .await
+}
+
 /// A session a turn of the job started, recorded against the job so its id addresses the job until it ends.
 pub async fn session_began(db: &impl ConnectionTrait, job: i64, session: &str) {
   let written = run(

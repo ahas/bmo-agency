@@ -4270,6 +4270,40 @@ pub const OPERATIONS: &[Operation] = &[
   },
   Operation {
     method: "GET",
+    path: "/run-ground/{worker}",
+    id: "getRunGround",
+    tag: "person-ground",
+    summary: "The ground the job running now on a worker stands on: its acting account's ground, then the worker's own work folder and its workbench folder.",
+    params: &[Param {
+      name: "worker",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "the worker the job runs on",
+    }],
+    body: None,
+    answers: &[(200, Some("RunGround"), false)],
+    codes: &["bad-request", "forbidden", "no-running-job", "no-owner"],
+  },
+  Operation {
+    method: "GET",
+    path: "/unit-ground/{unit}",
+    id: "getUnitGround",
+    tag: "person-ground",
+    summary: "An organisation unit's own ground as agency keeps it: each of its agents' work folder.",
+    params: &[Param {
+      name: "unit",
+      place: "path",
+      required: true,
+      kind: "integer",
+      description: "the unit",
+    }],
+    body: None,
+    answers: &[(200, Some("UnitGround"), false)],
+    codes: &["bad-request", "forbidden"],
+  },
+  Operation {
+    method: "GET",
     path: "/person-nodes",
     id: "listPersonNodes",
     tag: "person-nodes",
@@ -5439,6 +5473,8 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "ClaudeLoginCode" => g.subschema_for::<ClaudeLoginCode>(),
     "PersonNodeList" => g.subschema_for::<PersonNodeList>(),
     "PersonGround" => g.subschema_for::<PersonGround>(),
+    "RunGround" => g.subschema_for::<RunGround>(),
+    "UnitGround" => g.subschema_for::<UnitGround>(),
     "PersonNodeAsk" => g.subschema_for::<PersonNodeAsk>(),
     "UnitNode" => g.subschema_for::<UnitNode>(),
     "UnitNodeList" => g.subschema_for::<UnitNodeList>(),
@@ -5832,7 +5868,7 @@ fn status_of(code: &str) -> u16 {
     "forbidden" => 403,
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"
     | "unknown-account" | "unknown-supply" | "unknown-source" | "unknown-member" | "not-supplied"
-    | "unknown-model" | "no-recommendation" | "no-output" => 404,
+    | "unknown-model" | "no-recommendation" | "no-output" | "no-running-job" => 404,
     "not-the-sender"
     | "personal-apps-withheld"
     | "permission-withheld"

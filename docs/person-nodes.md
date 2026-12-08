@@ -43,6 +43,9 @@ desktop coding agent whose models and tools are served from elsewhere.
 - **An organisation unit holds nodes, many units a node and many nodes a unit,** each a record of the unit and
   the node (`docs/api.md`, 「unit-nodes」). A node a unit holds is the unit's and the units under it: it is an
   owned node whose owners are the accounts designated onto it, and no account reaches it by being in the unit.
+- **A unit's node is written as the unit's owner relation:** each record stands in the account service as `owner`
+  of `agency/node:<node>` for `unit:<unit>`, written and taken back with the record as every owned row's is
+  (`docs/account-isolation.md`, 「Relations」).
 - **Who may give a unit a node:** the deployment's own call and the administrator's give a unit a node no account
   holds as its own; a person who heads a unit holding the node delegates it down, to a unit they head as well,
   a head of a unit heading the units below it as the chain answers (`docs/api.md`, 「Who a caller acts for」). The

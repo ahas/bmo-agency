@@ -11008,6 +11008,106 @@
         ]
       }
     },
+    "/run-ground/{worker}": {
+      "get": {
+        "operationId": "getRunGround",
+        "tags": [
+          "person-ground"
+        ],
+        "summary": "The ground the job running now on a worker stands on: its acting account's ground, then the worker's own work folder and its workbench folder.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunGround"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoRunningJob"
+          },
+          "422": {
+            "$ref": "#/components/responses/NoOwner"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "no-running-job",
+          "no-owner"
+        ],
+        "parameters": [
+          {
+            "name": "worker",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the worker the job runs on"
+            }
+          }
+        ]
+      }
+    },
+    "/unit-ground/{unit}": {
+      "get": {
+        "operationId": "getUnitGround",
+        "tags": [
+          "person-ground"
+        ],
+        "summary": "An organisation unit's own ground as agency keeps it: each of its agents' work folder.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitGround"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden"
+        ],
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the unit"
+            }
+          }
+        ]
+      }
+    },
     "/person-nodes": {
       "get": {
         "operationId": "listPersonNodes",
@@ -26459,6 +26559,61 @@
         ],
         "description": "PersonGround: the folders of an account's own ground that agency keeps: the home its isolation node\nruns as, and the work folder kept for every agent whose owner account it is."
       },
+      "RunGround": {
+        "type": "object",
+        "properties": {
+          "worker": {
+            "type": "string"
+          },
+          "job": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The item the job works."
+          },
+          "account": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "worker",
+          "job",
+          "item",
+          "account",
+          "folders"
+        ],
+        "description": "RunGround: the ground the job running now on a worker stands on: the ground of the account its run acts\nfor, then the worker's own work folder and its workbench folder."
+      },
+      "UnitGround": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "unit",
+          "folders"
+        ],
+        "description": "UnitGround: the folders of an organisation unit's own ground that agency keeps: the work folder kept for\nevery agent filed under the unit."
+      },
       "PersonNodeList": {
         "type": "object",
         "properties": {
@@ -30026,6 +30181,16 @@
           }
         }
       },
+      "NoOwner": {
+        "description": "no-owner",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "NoPc": {
         "description": "no-pc",
         "content": {
@@ -30048,6 +30213,16 @@
       },
       "NoRunner": {
         "description": "no-runner",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoRunningJob": {
+        "description": "no-running-job",
         "content": {
           "application/json": {
             "schema": {

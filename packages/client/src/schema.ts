@@ -2607,6 +2607,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/run-ground/{worker}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ground the job running now on a worker stands on: its acting account's ground, then the worker's own work folder and its workbench folder. */
+        get: operations["getRunGround"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/unit-ground/{unit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An organisation unit's own ground as agency keeps it: each of its agents' work folder. */
+        get: operations["getUnitGround"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/person-nodes": {
         parameters: {
             query?: never;
@@ -8026,6 +8060,32 @@ export interface components {
             account: number;
             folders: string[];
         };
+        /**
+         * @description RunGround: the ground the job running now on a worker stands on: the ground of the account its run acts
+         *     for, then the worker's own work folder and its workbench folder.
+         */
+        RunGround: {
+            worker: string;
+            /** Format: int64 */
+            job: number;
+            /**
+             * Format: int64
+             * @description The item the job works.
+             */
+            item: number;
+            /** Format: int64 */
+            account: number;
+            folders: string[];
+        };
+        /**
+         * @description UnitGround: the folders of an organisation unit's own ground that agency keeps: the work folder kept for
+         *     every agent filed under the unit.
+         */
+        UnitGround: {
+            /** Format: int64 */
+            unit: number;
+            folders: string[];
+        };
         /** @description PersonNodeList: every account's node, by account. */
         PersonNodeList: {
             items: components["schemas"]["PersonNode"][];
@@ -9690,6 +9750,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-owner */
+        NoOwner: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-pc */
         NoPc: {
             headers: {
@@ -9710,6 +9779,15 @@ export interface components {
         };
         /** @description no-runner */
         NoRunner: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description no-running-job */
+        NoRunningJob: {
             headers: {
                 [name: string]: unknown;
             };
@@ -16093,6 +16171,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonGround"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getRunGround: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                worker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunGround"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NoRunningJob"];
+            422: components["responses"]["NoOwner"];
+        };
+    };
+    getUnitGround: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitGround"];
                 };
             };
             400: components["responses"]["BadRequest"];

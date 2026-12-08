@@ -116,6 +116,7 @@ mod control {
   mod repository_removal;
   mod resources;
   mod room_session_reads;
+  mod run_ground_routes;
   mod run_launch;
   mod session_ops;
   mod session_reset_clean;
@@ -127,6 +128,7 @@ mod control {
   mod supply_test;
   mod support_growth;
   mod turn_restart;
+  mod unit_ground_routes;
   mod unit_resources;
   mod usage_sources;
   mod worker_runtime;

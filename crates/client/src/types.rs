@@ -5231,6 +5231,28 @@ pub struct PersonGround {
   pub folders: Vec<String>,
 }
 
+/// RunGround: the ground the job running now on a worker stands on: the ground of the account its run acts
+/// for, then the worker's own work folder and its workbench folder.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RunGround {
+  pub worker: String,
+  pub job: i64,
+  /// The item the job works.
+  pub item: i64,
+  pub account: i64,
+  pub folders: Vec<String>,
+}
+
+/// UnitGround: the folders of an organisation unit's own ground that agency keeps: the work folder kept for
+/// every agent filed under the unit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitGround {
+  pub unit: i64,
+  pub folders: Vec<String>,
+}
+
 /// One entry of a personal app, by its full name, as the tool host holds it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

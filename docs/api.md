@@ -2297,6 +2297,34 @@ where the shell stands in an agent's program, else the owner.
 - **Who may ask:** a caller acting for a person asks their own account alone, and the deployment's own hand asks
   any account; another person's account is refused 403.
 
+### run-ground
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/run-ground/{worker}` | `worker`, `job`, `item`, `account` and `folders`: the ground the job running now on the worker stands on. |
+
+- **The account is the one the job's run acts for:** the owner account of the supervisor that ordered the job's
+  item, else of its holder, which the run holds as `BMO_OWNER_ACCOUNT` (`docs/agent-ownership.md`, 「What the
+  supervisor's row carries」). An orderer filed under no account, or no supervisor at all, is refused 422
+  `no-owner`: the run acts for nobody.
+- **The folders are that account's ground, then the worker's own:** the folders 「person-ground」 answers for the
+  account, the worker's own work folder named as an agent's is, and its workbench folder (`docs/worker-bench.md`,
+  「Workbench folder」), each once, in that order.
+- **A worker no job runs on now** (`starting`, `running` or `reviewing`) is 404 `no-running-job`.
+- **Who may ask:** a caller acting for a person asks a run acting for their own account alone, and the
+  deployment's own hand asks any; another account's run is refused 403.
+
+### unit-ground
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/unit-ground/{unit}` | `unit` and `folders`: an organisation unit's own ground as agency keeps it, the work folder kept for every agent filed under the unit. |
+
+- **The folders are its agents' work folders,** each role agent whose owner unit it is, named as 「person-ground」
+  names an agent's, in name order. A unit holding no agent, or one agency does not know, is answered no folder.
+- **Who may ask:** the deployment's own hand; a caller acting for a person is refused 403 `forbidden`. A unit
+  that is not a whole number is 400 `bad-request`.
+
 ### person-nodes
 
 | Method | Path | Does |

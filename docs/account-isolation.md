@@ -89,14 +89,18 @@ every node shares are `docs/work-nodes.md`.
     store and the outboxes that those rooms' ids name, and the picture a room of its own wears;
   - **the work folders of its own agents:** the workspace kept under the data root for every supervisor and role
     agent whose owner account it is, where its runs work (`docs/agent-control.md`, 「Asking a worker directly」).
-    A job's workbench folder is no part of it: the run of a job is the deployment's own hand and keeps the whole
-    machine (`docs/worker-bench.md`, 「Workbench folder」).
   Everything else is outside an account's ground: the owner's home, every folder of the data root but those,
   another account's home, another room's kept files, the stores' tokens and keys, and the system's own files.
+- **A job's run stands on the ground of the account it acts for, and on its own two folders beside it:** the
+  account its orderer's row hands the run (`docs/agent-ownership.md`, 「What the supervisor's row carries」), the
+  work folder of the worker it runs on, and that worker's workbench folder (`docs/worker-bench.md`, 「Workbench
+  folder」). A hosted entry holds a job's run to these folders: it is never the deployment's own hand there.
+- **A unit's ground is the work folders of the agents filed under it,** as an account's is of its own agents.
 - **The ground is answered by the units that keep its folders:** the isolation home and each agent's work folder
-  by agency (`GET /person-ground/{ownerAccount}`), the kept files of the rooms by the unit holding the rooms,
-  which hands the whole to the opening. No entry gathers folders of its own, and no unit adds a folder to
-  another's answer.
+  by agency (`GET /person-ground/{ownerAccount}`), the same for a running job's account with its worker's two
+  folders after them (`GET /run-ground/{worker}`) and a unit's agents' work folders (`GET /unit-ground/{unit}`),
+  the kept files of the rooms by the unit holding the rooms, which hands the whole to the opening. No entry
+  gathers folders of its own, and no unit adds a folder to another's answer.
 - **A path outside the ground is refused in one sentence that tells nothing of the file.** The same refusal answers
   a path that climbs out, a folder that is not the caller's, a file that stands and a file that does not, so no
   refusal ever tells a caller whether what it named is there.

@@ -109,3 +109,30 @@ async fn a_deployment_naming_no_account_service_writes_nothing() {
   assert_eq!(reconcile(&ground).await.unwrap(), Reconciled::default());
   assert_eq!(scratch.count(r#"SELECT count(*) FROM "relation_writes""#, vec![]).await, 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_a_unit_holds_is_written_as_the_unit_s_own() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+
+  let ground = ground_on(scratch.db().clone(), home.path());
+  let owner = Tuple::new(Subject::Unit(4), Relation::Owner, Kind::Node.object("lab-node"));
+
+  scratch
+    .run(
+      r#"INSERT INTO "unit_nodes" ("unit", "node", "set_at") VALUES (4, 'lab-node', 0)"#,
+      vec![],
+    )
+    .await;
+
+  assert!(reconcile(&ground).await.unwrap().written >= 1);
+  assert!(stub.written().contains(&owner), "{:?}", stub.written());
+
+  scratch.run(r#"DELETE FROM "unit_nodes""#, vec![]).await;
+
+  assert!(reconcile(&ground).await.unwrap().removed >= 1);
+  assert!(!stub.written().contains(&owner));
+}
