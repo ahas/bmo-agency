@@ -25,7 +25,8 @@ platform pays for takes it.
 - **The deployment's own runs** go out on the platform's credentials, their cost recorded and reserved nowhere: a
   run of no account, and a run of a supervisor serving the platform, whichever account it is filed under, a job it
   holds among them, on a gateway road on the gateway's own key (`docs/supervisors.md`, 「Serving the platform」).
-  Every rule below holds for the other runs of every account, a platform administrator's among them.
+  Every rule below holds for the other runs of every account, a platform administrator's among them, until their
+  order leaves nothing (「The platform's supply by relation」).
 
 ## What a person brings
 
@@ -360,9 +361,25 @@ platform pays for takes it.
   run.
 - **With no hook registered, or one that does not answer,** the order is personal supply alone: the platform's
   supply is off for other people until the consumer answers for it, and a person's run never goes out on it
-  without a reservation.
+  without a reservation, but as 「The platform's supply by relation」 grants it.
 - **What the run went out on is its source:** `personal`, `organisation`, the platform source the hook named, or
-  `platform` for a run that reserved nothing. It is kept on the run and its job (「The ledger」).
+  `platform` for a run that reserved nothing, a run on the platform's supply by relation among them. It is kept on the run and its job (「The ledger」).
+
+## The platform's supply by relation
+
+- **Whether a person may run on the platform's own supply is the account service's relations' word:** `admin` on
+  the platform (`docs/account-isolation.md`, 「Relations」). No setting of agency's names such a person.
+- **It is taken last,** where the person's order leaves no source for the run — none named, none holding a
+  credential for the road, or every reservation refused — and never where their chain closes the provider, withholds
+  the model or answers an order naming no source, nor on a road naming a credential of a person's or a unit's.
+- **It goes out as the deployment's own runs do:** on the platform's credentials, reserved nowhere, the Claude
+  logins no account and no unit owns and, on a gateway road, the gateway's own key to the members and
+  registrations no one owns; a model a person or a unit owns is none of it. Its source word is `platform`, and the
+  run keeps the person's account for its ledger.
+- **The road judgement and a person's own-agent reads count it** as a run's start takes it, so a road the run would
+  take is not closed beforehand.
+- **A check the account service does not answer grants nothing:** the run closes, or its job waits for supply, as
+  the order alone leaves it, and the next run or the next beat of the wait asks again.
 
 ## A road naming a credential
 

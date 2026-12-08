@@ -7,6 +7,7 @@
 mod call_keys;
 mod choice;
 mod contract;
+mod granted;
 mod kept_hook;
 mod meter;
 mod named;
