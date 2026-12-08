@@ -25,8 +25,11 @@ fn ground(vars: &[(&str, &str)], data: &std::path::Path) -> Ground {
     DatabaseConnection::Disconnected,
     Config::read(|name| variables.get(name).cloned()).unwrap(),
   );
-  let machine =
-    Machine::with_env(vars.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())), data);
+  let home = ("HOME".to_owned(), data.to_string_lossy().into_owned());
+  let machine = Machine::with_env(
+    vars.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).chain([home]),
+    data,
+  );
 
   Ground::new(&service, &machine, None)
 }

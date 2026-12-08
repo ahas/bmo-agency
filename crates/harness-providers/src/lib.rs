@@ -25,7 +25,8 @@ pub mod toolbook;
 pub const HOME: &str = "HOME";
 
 /// What a process whose environment names no home is told as it stops.
-pub const NO_HOME: &str = "HOME is not set: agency's places and its providers' files stand under the home it names";
+pub const NO_HOME: &str =
+  "HOME is not set: agency's places and its providers' files stand under the home it names";
 
 /// What a provider reads of the machine it is asked about: the asking process's environment and the
 /// data root.

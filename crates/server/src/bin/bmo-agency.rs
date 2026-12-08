@@ -756,14 +756,15 @@ async fn run(verb: Verb) -> ExitCode {
 
       // The machine's configuration home is read only for a status reading whose program names no home of its
       // own; that reading is refused where the machine names none either.
-      let machine_config_dir = match agency_server::control::claude_accounts::named_machine_config_dir(&machine) {
-        Ok(dir) => dir,
-        Err(why) if asked.kind == "status" && !agent_status::names_config_dir(&env) => {
-          eprintln!("bmo-agency agent-status: {why}");
-          return ExitCode::FAILURE;
-        }
-        Err(_) => PathBuf::new(),
-      };
+      let machine_config_dir =
+        match agency_server::control::claude_accounts::named_machine_config_dir(&machine) {
+          Ok(dir) => dir,
+          Err(why) if asked.kind == "status" && !agent_status::names_config_dir(&env) => {
+            eprintln!("bmo-agency agent-status: {why}");
+            return ExitCode::FAILURE;
+          }
+          Err(_) => PathBuf::new(),
+        };
       let ground = agent_status::Ground {
         env: &env,
         code_tree: &code_tree(),

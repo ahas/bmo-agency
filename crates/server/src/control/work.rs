@@ -4007,7 +4007,11 @@ pub async fn role_of_job(ground: &Ground, id: i64) -> Result<String, String> {
     .try_get::<Option<String>>("", "role")
     .map_err(|why| format!("job {id}: its role could not be read: {why}"))?;
 
-  Ok(role.filter(|role| !role.is_empty()).unwrap_or_else(|| crate::agent_roles::job_role().to_owned()))
+  Ok(
+    role
+      .filter(|role| !role.is_empty())
+      .unwrap_or_else(|| crate::agent_roles::job_role().to_owned()),
+  )
 }
 
 // One line written into a job's log under its run.

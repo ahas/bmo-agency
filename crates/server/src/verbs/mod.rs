@@ -348,7 +348,10 @@ pub fn control_port_in(data_root: &Path) -> Result<u16, String> {
       )
     })?;
 
-  named.trim().parse::<u16>().map_err(|_| format!("{CONTROL_PORT} names {named}, which is no port"))
+  named
+    .trim()
+    .parse::<u16>()
+    .map_err(|_| format!("{CONTROL_PORT} names {named}, which is no port"))
 }
 
 /// The deployment's settings file under the data root.

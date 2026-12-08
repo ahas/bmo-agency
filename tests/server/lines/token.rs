@@ -95,6 +95,7 @@ fn a_line_hands_its_record_the_deployment_variables_it_names_where_they_are_set(
       ("BMO_GATE_URL".to_owned(), " http://[::1]:9 ".to_owned()),
       ("BMO_GATE_TOKEN_FILE".to_owned(), String::new()),
       ("BMO_OTHER".to_owned(), "x".to_owned()),
+      ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
     ],
     home.path().join("data"),
   );

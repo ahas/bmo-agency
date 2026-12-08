@@ -71,7 +71,8 @@ async fn nodes_moved_is_published_when_the_node_services_list_moves() {
 
   service.peers.node = listed.clone();
 
-  let ground = Ground::new(&service, &Machine::with_env([], "/data"), None);
+  let ground =
+    Ground::new(&service, &Machine::with_env([("HOME".to_owned(), "/home".to_owned())], "/data"), None);
   let mut moved = ground.events.subscribe::<NodesMoved>();
   let list = NodeList::default();
 

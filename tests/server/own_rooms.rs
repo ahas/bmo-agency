@@ -23,7 +23,10 @@ fn ground(scratch: &Scratch, data: &std::path::Path) -> Ground {
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let machine = harness_providers::Machine::with_env(
-    [("PATH".to_owned(), "/usr/bin:/bin".to_owned())],
+    [
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("HOME".to_owned(), data.to_string_lossy().into_owned()),
+    ],
     data.to_path_buf(),
   );
 
