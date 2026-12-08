@@ -58,6 +58,7 @@ async fn a_room_turn_on_a_road_that_cannot_answer_fails_with_why_and_nothing_sta
   let variables: HashMap<String, String> = HashMap::new();
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = Ground::new(&service, &machine, None);
   let data = ground.roots.data.clone();
   let sessions = Arc::new(HerdrSessions::new(Places::new(ground, Arc::default())));

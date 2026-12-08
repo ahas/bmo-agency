@@ -21,6 +21,7 @@ fn wait_after(tries: u32) -> i64 {
 async fn a_settled_reservation_owes_its_capture_and_release_until_the_hook_takes_them() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (ground, serving) = organisation_ground(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
   let mut chosen = reserved(&ground, &consumer, 1.0).await;

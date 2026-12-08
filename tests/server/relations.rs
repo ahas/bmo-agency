@@ -1,6 +1,8 @@
 //! The owner relations agency writes to the account service (docs/account-isolation.md, 「Relations」): each row filed
 //! under an account or a unit has its owner written, a row moved or gone has the one agency wrote removed, a tuple
-//! agency did not write is left alone, and what the service did not take is written on the next pass.
+//! agency did not write is left alone, and what the service did not take is written on the next pass. A
+//! standalone deployment (「The platform mode」) writes none, and the delegation chain unnamed says nothing there,
+//! while in console mode it answers nothing at all.
 
 use agency_server::relations::{Kind, Reconciled, Relation, Subject, Tuple, reconcile};
 
@@ -135,4 +137,36 @@ async fn a_node_a_unit_holds_is_written_as_the_unit_s_own() {
 
   assert!(reconcile(&ground).await.unwrap().removed >= 1);
   assert!(!stub.written().contains(&owner));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_standalone_deployment_writes_no_owner() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+  let data = home.path().join("data");
+
+  stub.name_to(&data);
+  std::fs::write(data.join(tool_call::account_service::MODE_FILE), "standalone\n").unwrap();
+  rows::supervisor(db, "tester", &[("owner_account", 8i64.into())]).await;
+
+  let ground = ground_on(db.clone(), home.path());
+
+  assert_eq!(reconcile(&ground).await.unwrap(), Reconciled::default());
+  assert!(stub.written().is_empty());
+}
+
+#[tokio::test]
+async fn an_unnamed_chain_says_nothing_in_standalone_and_answers_nothing_in_console() {
+  use agency_server::chain::{Subject, resolve};
+  use tool_call::account_service::{AccountService, Mode};
+
+  let unnamed = |mode| AccountService {
+    mode,
+    ..AccountService::default()
+  };
+
+  assert_eq!(resolve(&unnamed(Mode::Standalone), "a.kind", Subject::Person(7)).await, Ok(None));
+  assert!(resolve(&unnamed(Mode::Console), "a.kind", Subject::Person(7)).await.is_err());
 }

@@ -278,6 +278,9 @@ pub struct Ground {
   pub hooks: Hooks,
   pub readiness: Arc<Readiness>,
   pub roots: Roots,
+  /// The platform mode permissions are judged in, read from the data root once as the ground stands
+  /// (docs/account-isolation.md, 「The platform mode」).
+  pub mode: tool_call::account_service::Mode,
   pub herdr: Option<Herdr>,
   pub source: PathBuf,
   /// The thrown-away sessions a pickup carries across this process's start, by their id: each stands until
@@ -341,6 +344,7 @@ impl Ground {
     let home = PathBuf::from(machine.var("HOME").unwrap_or("/"));
     let trees = &service.config.trees;
     let renewals = LoginRenewals::default();
+    let roots = Roots::of_machine(machine, trees.deploy_link(&home));
     let mut ground = Self {
       db: service.db.clone(),
       config: service.config.clone(),
@@ -350,7 +354,8 @@ impl Ground {
       events: service.events.clone(),
       hooks: service.hooks.clone(),
       readiness: service.readiness.clone(),
-      roots: Roots::of_machine(machine, trees.deploy_link(&home)),
+      mode: tool_call::account_service::Mode::read(&roots.data),
+      roots,
       herdr,
       source: trees.source_root(),
       carried: Arc::default(),

@@ -61,10 +61,12 @@ pub async fn person_node(data_root: &Path, verb: PersonNodeVerb) -> Result<Answe
   let service = service(data_root).await?;
   let nodes = super::node_service(data_root, &service);
 
-  let relations =
-    crate::relations::Relations::new(tool_call::account_service::AccountService::read(data_root, |name| {
-      std::env::var(name).ok()
-    }));
+  let mode = tool_call::account_service::Mode::read(data_root);
+  let relations = crate::relations::Relations::new(tool_call::account_service::AccountService::read(
+    data_root,
+    mode,
+    |name| std::env::var(name).ok(),
+  ));
 
   person_node_on(&service.db, nodes.as_ref(), &relations, verb).await
 }

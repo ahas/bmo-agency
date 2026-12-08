@@ -92,6 +92,7 @@ impl Stub {
     Relations::new(tool_call::account_service::AccountService {
       address: self.address.clone(),
       token: self.state.token.clone(),
+      ..Default::default()
     })
   }
 

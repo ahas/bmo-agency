@@ -48,8 +48,8 @@ every node shares are `docs/work-nodes.md`.
 - **One client module asks them,** `tool_call::relations`: one check, a batch of checks answered in order, and the
   idempotent write and removal of a tuple, each on the account service's own token. The server reaches it through
   `crate::relations`, which turns a check the service did not answer into a 503 `access-unchecked`: nothing is
-  allowed on an unanswered check, and a person's call where no account service is named is refused so. Only the
-  platform's own call, which names no person, is judged by no check.
+  allowed on an unanswered check, and in console mode a person's call where no account service is named is refused
+  so (「The platform mode」). Only the platform's own call, which names no person, is judged by no check.
 - **A row is never the administrator's by being ownerless.** A row filed under no account and no unit is the
   platform's, reached by the platform's own call and by a person standing `admin` on the platform; no account
   reaches it otherwise, and no seed or route files it under one.
@@ -63,6 +63,24 @@ every node shares are `docs/work-nodes.md`.
   room of the account owning the supervisor that ordered it; a model's or a node's availability change to its
   owning account's room (`docs/agent-control.md`, 「An item's change is told to its orderer」). A notice of the
   platform's names no room and is placed by its receiver.
+
+## The platform mode
+
+- **One start setting decides how permissions are judged:** the platform mode the install keeps at the data root's
+  `env/platform-mode`, the bare word `standalone` or `console`. The server reads it once as its ground stands, a
+  verb or a tool as it starts, and keeps it. Nothing else decides it, never whether the account service is named.
+  A file missing, unreadable or empty, or holding another word, is console mode, said in one line naming the file.
+- **The mode stands in the relation client alone,** `tool_call::relations`, beside the account service's settings
+  it is read with (`tool_call::account_service`); every check, write and removal goes through it.
+- **Standalone mode judges nothing:** every relation check is allowed and every platform administrator check
+  answers yes, with no account service asked; no relation is written or removed, and `reconcile` passes over. A
+  delegation chain setting no account service is named for says nothing, so its default stands.
+- **Console mode allows only what an explicit relation tuple says.** A check where no account service is named,
+  where it does not answer, answers other than 2xx, answers unreadably or answers a batch with the wrong count
+  allows nothing; a delegation chain setting asked where no account service is named, or which it does not
+  answer, lets nothing through either, its default never standing in for it; no answer is kept past a failed read.
+- **The deployment's own call is judged by its token in both modes:** the control token admits it, and an empty
+  configured token matches nothing.
 
 ## A hosted entry's path
 

@@ -469,7 +469,7 @@ rest, so an unnamed run of its role may be let in on it while it asks for no ite
 (「The place a seat belongs to」, 「A seat at rest」). A road the role's line refuses is said
   to the log and left out. It answers the agents made; asked again, it makes none twice.
 - **A role off for a person takes no agent of theirs:** a member's `POST /role-agents` for it is refused 403
-  `role-off`. Where the account service does not answer, the role stands on.
+  `role-off`. Where the account service does not answer, the call is refused 503 `access-unchecked`.
 - **An agent given of a declaration follows it in the groups it holds fixed:** the person's change of a field of a
   fixed group, its roads among them, is refused 403 `declared-fixed`, and each change of the declaration is laid on
   every agent given of it in those groups. The groups left free take the person's changes as「A person's own agents」

@@ -187,11 +187,11 @@ fn forbidden(error: String) -> Refused {
   Refused::new(StatusCode::FORBIDDEN, error).with_code("forbidden")
 }
 
-/// Whether work held by an account may stand on a repository (docs/api.md, 「assignments and jobs」): its owner's
-/// work, and a holder's the account service's relations answer `editor` on it, which they give a platform
-/// administrator on every one. Work of no account stands on none, and a repository no person and no unit owns takes
-/// no work. Refused 403 `foreign-repository` naming the repository otherwise; a repository the store does not hold is
-/// its route's to answer.
+/// Whether work held by an account may stand on a repository (docs/api.md, 「assignments and jobs」): a holder's
+/// the account service's relations answer `editor` on it, which its owner holds by the owner relation agency
+/// writes and a platform administrator holds on every one. Work of no account stands on none, and a repository no
+/// person and no unit owns takes no work. Refused 403 `foreign-repository` naming the repository otherwise; a
+/// repository the store does not hold is its route's to answer.
 pub async fn works_on(ground: &Ground, account: Option<i64>, repository: &str) -> Result<(), Refused> {
   let Some(held) = crate::repositories::named(&ground.db, repository).await? else {
     return Ok(());
@@ -201,9 +201,8 @@ pub async fn works_on(ground: &Ground, account: Option<i64>, repository: &str) -
     return crate::organisation::repositories::works_on_unit(ground, account, unit, repository).await;
   }
 
-  if let (Some(owner), Some(user)) = (held.owner_account, account)
-    && (owner == user
-      || crate::relations::may_edit(ground, user, &Kind::Repository.object(repository)).await?)
+  if let (Some(_), Some(user)) = (held.owner_account, account)
+    && crate::relations::may_edit(ground, user, &Kind::Repository.object(repository)).await?
   {
     return Ok(());
   }

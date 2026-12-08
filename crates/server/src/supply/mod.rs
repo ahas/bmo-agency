@@ -566,14 +566,15 @@ pub async fn carries(
     return Ok(vec![false; models.len()]);
   }
 
-  // A model the chain withholds carries nothing either; a chain that does not answer is read as saying nothing,
-  // as every read of it is (docs/supply.md, 「A closed provider is read as closed, not as absent」).
+  // A model the chain withholds carries nothing either; a chain that does not answer leaves the models unjudged,
+  // and nothing is let through on it (docs/account-isolation.md, 「The platform mode」).
   let withheld = withheld::resolved(ground, provider, crate::chain::Subject::Person(account))
     .await
-    .unwrap_or_else(|why| {
-      eprintln!("agency: the models of {provider} withheld for account {account} were not read: {why}");
-      Default::default()
-    });
+    .map_err(|why| {
+      crate::relations::Unanswered(format!(
+        "the models of {provider} withheld for account {account}: {why}"
+      ))
+    })?;
 
   let order = hook::order(&ground.hooks, ask).await.unwrap_or_else(|| vec![PERSONAL.to_owned()]);
   let units = sources::units_for(ground, account, &order).await;
@@ -653,15 +654,11 @@ pub async fn provider_state(
   let key = format!("provider.{provider}.offered");
   let answer =
     crate::chain::resolve(&crate::apps::service(ground), &key, crate::chain::Subject::Person(person)).await;
-  let answered = match answer {
-    // A chain that does not answer says nothing: as every narrowing flag does, its default stands open
-    // (docs/cache-fallback.md, 「The account judgement」).
-    Err(why) => {
-      eprintln!("agency: the offer of provider {provider} for account {person} was not read: {why}");
-      return Ok(None);
-    }
-    Ok(answer) => answer,
-  };
+  // A chain that does not answer leaves the offer unjudged, and nothing is let through on it
+  // (docs/account-isolation.md, 「The platform mode」).
+  let answered = answer.map_err(|why| {
+    crate::relations::Unanswered(format!("the offer of provider {provider} for account {person}: {why}"))
+  })?;
 
   if crate::chain::flag(answered.as_ref(), true) {
     return Ok(None);

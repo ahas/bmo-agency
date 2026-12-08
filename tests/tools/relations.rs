@@ -1,8 +1,9 @@
 //! The account service's relations as agency asks them (docs/account-isolation.md, 「Relations」): one check, a
 //! batch answered in the order asked, the idempotent write and removal of a tuple, each on the service's own token,
-//! and a check the service does not answer never taken as allowed.
+//! a check the service does not answer never taken as allowed, and the platform mode the data root keeps
+//! (「The platform mode」): standalone judging nothing and asking nothing.
 
-use tool_call::account_service::AccountService;
+use tool_call::account_service::{AccountService, MODE_FILE, Mode};
 use tool_call::relations::{Kind, Relation, Relations, Subject, Tuple};
 
 use crate::support::relations::Stub;
@@ -62,10 +63,12 @@ async fn a_service_unnamed_refusing_the_token_or_not_answering_answers_no_check(
   let unnamed = Relations::new(AccountService {
     address: String::new(),
     token: String::new(),
+    ..AccountService::default()
   });
   let wrong = Relations::new(AccountService {
     address: stub.address.clone(),
     token: "other".to_owned(),
+    ..AccountService::default()
   });
 
   assert!(!unnamed.named());
@@ -77,4 +80,47 @@ async fn a_service_unnamed_refusing_the_token_or_not_answering_answers_no_check(
 
   assert!(stub.relations().check(&admin).await.is_err());
   assert!(stub.relations().checks(std::slice::from_ref(&admin)).await.is_err());
+}
+
+#[test]
+fn the_mode_file_names_standalone_or_console_and_anything_else_is_console() {
+  let root = tempfile::tempdir().unwrap();
+  let keep = |text: &str| {
+    std::fs::create_dir_all(root.path().join("env")).unwrap();
+    std::fs::write(root.path().join(MODE_FILE), text).unwrap();
+    Mode::read(root.path())
+  };
+
+  assert_eq!(Mode::read(root.path()), Mode::Console);
+  assert_eq!(keep("standalone\n"), Mode::Standalone);
+  assert_eq!(keep(" console "), Mode::Console);
+  assert_eq!(keep("open"), Mode::Console);
+  assert_eq!(keep(""), Mode::Console);
+}
+
+// "No call is made to the account service"
+#[tokio::test]
+async fn standalone_allows_every_check_and_writes_nothing_without_asking_the_service() {
+  let stub = Stub::new().await;
+  let tuple = Tuple::new(Subject::User(8), Relation::Owner, Kind::Supervisor.object("tester"));
+  let standalone = |address: String| {
+    Relations::new(AccountService {
+      address,
+      token: "token".to_owned(),
+      mode: Mode::Standalone,
+    })
+  };
+
+  stub.answering(false);
+
+  for relations in [standalone(stub.address.clone()), standalone(String::new())] {
+    assert!(!relations.judges());
+    assert!(relations.check(&tuple).await.unwrap());
+    assert!(relations.is_admin(9).await.unwrap());
+    assert_eq!(relations.checks(&[tuple.clone(), Tuple::admin(9)]).await.unwrap(), [true, true]);
+    relations.write(&tuple).await.unwrap();
+    relations.remove(&tuple).await.unwrap();
+  }
+
+  assert!(stub.written().is_empty());
 }

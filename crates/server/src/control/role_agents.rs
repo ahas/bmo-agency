@@ -665,7 +665,7 @@ impl Route for RoleAgentCreate {
     // A role the person's composition turns off takes no agent of theirs (docs/role-agents.md, 「The agents an
     // account is given」).
     if let Acting::Person(person) = acting
-      && crate::organisation::declared::role_off(call.ground(), person, &agent.role).await
+      && crate::organisation::declared::role_off(call.ground(), person, &agent.role).await?
     {
       return Err(
         Refused::new(

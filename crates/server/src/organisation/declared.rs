@@ -98,21 +98,26 @@ pub fn locked_above(declarations: &[RoleAgent], role: &str, above: &[i64]) -> Op
   })
 }
 
-/// What stands for the person now, read afresh: their path as the delegation chain answers it, else as it was last
-/// read.
+/// What stands for the person now, read afresh: their path as the delegation chain answers it; refused 503
+/// `access-unchecked` where the account service does not answer it.
 pub async fn standing_for(ground: &Ground, person: i64) -> Result<BTreeMap<String, Declared>, Refused> {
   let declarations = role_agents::declarations(&ground.db).await?;
-  let path = crate::supply::sources::path_for(ground, person).await;
+  let path = path_of(ground, person).await?;
 
   Ok(standing(&declarations, &path))
 }
 
-/// Whether the role stands off for the person.
-pub async fn role_off(ground: &Ground, person: i64, role: &str) -> bool {
-  match standing_for(ground, person).await {
-    Ok(standing) => standing.get(role).is_some_and(Declared::off),
-    Err(_) => false,
-  }
+/// The person's path as the delegation chain answers it now, refused 503 `access-unchecked` where it does not.
+pub async fn path_of(ground: &Ground, person: i64) -> Result<Vec<i64>, Refused> {
+  crate::supply::sources::path_read(ground, person).await.map_err(|why| {
+    eprintln!("agency: the path of account {person} was not read: {why}");
+    super::unchecked()
+  })
+}
+
+/// Whether the role stands off for the person; refused where what stands for them cannot be read.
+pub async fn role_off(ground: &Ground, person: i64, role: &str) -> Result<bool, Refused> {
+  Ok(standing_for(ground, person).await?.get(role).is_some_and(Declared::off))
 }
 
 /// The refusal of a change to an agent given of a declaration that holds fixed a group the change touches, made by

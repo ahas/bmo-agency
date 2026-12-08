@@ -3,16 +3,20 @@
 //! roles none, and work stands only on a repository of its holder's side. A platform administrator is a person the
 //! relations answer `admin` on the platform, never a key the `Owner-Role` header calls one: they reach their own rows
 //! and the platform's, and another account's no more than a member does; a caller carrying no key keeps every row.
+//! An empty control token is no token, and a repository's owner works on it by the owner relation written alone.
 
 use std::sync::Arc;
 
+use agency_server::access::works_on;
 use agency_server::control::{Front, router};
 use agency_server::places::Ground;
+use agency_server::relations::{Kind, Relation, Subject, Tuple};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::support::grounds::seeded;
+use crate::support::grounds::{ground_on, seeded};
 use crate::support::relations::Stub;
+use crate::support::rows;
 use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "secret";
@@ -647,4 +651,50 @@ async fn a_console_login_naming_a_role_and_no_key_is_never_the_platform() {
 
     assert_eq!((status, &answer["code"]), (403, &json!("forbidden")), "{method} {path}: {answer}");
   }
+}
+
+// A front whose control token is empty answers a call carrying an empty Bearer as one carrying none. The call is
+// handed to the router itself, since a header's trailing space does not cross the wire.
+#[tokio::test]
+async fn an_empty_control_token_matches_no_call() {
+  use hyper::service::Service as _;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _stub) = ground(&scratch, home.path()).await;
+  let front = hyper_util::service::TowerToHyperService::new(router(Arc::new(
+    Front::new(String::new(), ground).unwrap(),
+  )));
+  let request = axum::http::Request::get("/supervisors")
+    .header("authorization", "Bearer ")
+    .body(axum::body::Body::empty())
+    .unwrap();
+
+  assert_eq!(front.call(request).await.unwrap().status(), 401);
+}
+
+// The store's owner column alone lets no work stand on a repository: its owner works on it by the owner relation
+// the account service holds, and not at all where the service does not answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repository_s_owner_works_on_it_by_the_owner_relation_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+  rows::repository(db, "tools", "/repos/tools", &[("owner_account", 7i64.into())]).await;
+
+  let ground = ground_on(db.clone(), home.path());
+  let refused = works_on(&ground, Some(7), "tools").await.unwrap_err();
+
+  assert_eq!((refused.status.as_u16(), refused.code.as_deref()), (403, Some("foreign-repository")));
+
+  stub.grant(Tuple::new(Subject::User(7), Relation::Owner, Kind::Repository.object("tools")));
+  works_on(&ground, Some(7), "tools").await.unwrap();
+  stub.answering(false);
+
+  let refused = works_on(&ground, Some(7), "tools").await.unwrap_err();
+
+  assert_eq!((refused.status.as_u16(), refused.code.as_deref()), (503, Some("access-unchecked")));
 }

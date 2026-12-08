@@ -841,6 +841,7 @@ async fn a_job_of_a_role_whose_agents_name_no_road_goes_out_on_the_road_of_the_s
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
   // The asking supervisor is a person's, whose job goes out on their own key, the source their order holds.
   let consumer = Consumer::stand().await;
@@ -1706,6 +1707,7 @@ async fn a_job_whose_road_names_a_credential_its_order_keeps_it_off_goes_out_on_
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
   let key: i64 = store::one(

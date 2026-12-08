@@ -511,6 +511,7 @@ async fn a_running_assignment_whose_job_ended_is_released_as_the_assignments_are
     )
     .await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
@@ -563,6 +564,7 @@ async fn a_job_whose_agent_names_no_road_is_refused() {
   crate::support::rows::harness(scratch.db()).await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
@@ -621,6 +623,7 @@ async fn a_job_carries_its_instruction_whole_into_its_prompt_and_a_step_s_line()
   crate::support::rows::harness(scratch.db()).await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let assignment = assigned(port, token, 43).await;
@@ -716,6 +719,7 @@ async fn a_job_borrows_a_support_checkout_with_its_session_token_until_it_no_lon
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
   crate::support::rows::harness(scratch.db()).await;
   repository(scratch.db(), "other", &other, &[]).await;
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server_with(
     home.path(),
     &data,
@@ -868,6 +872,7 @@ async fn a_job_that_ends_with_no_report_frees_its_worker() {
     )
     .await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let (status, ended) = patch(port, token, "/jobs/3", json!({ "state": "ended" })).await;
@@ -898,6 +903,7 @@ async fn an_assign_for_the_same_item_and_holder_answers_the_standing_hold() {
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
   crate::support::rows::harness(scratch.db()).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let ask = json!({ "itemId": 41, "holderName": "harness", "assigneeName": "helper", "item": item() });
@@ -935,6 +941,7 @@ async fn an_assign_naming_a_checkout_takes_that_one_alone_and_is_refused_while_i
   crate::support::rows::harness(scratch.db()).await;
   supports(scratch.db(), "helper", 2).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let ask = |id: i64, assignee: &str| json!({ "itemId": id, "holderName": "harness", "assigneeName": assignee, "item": item() });
@@ -973,6 +980,7 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
     crate::support::rows::harness(scratch.db()).await;
   }
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let going_to = |id: i64, assignee: Option<&str>| {
@@ -1030,6 +1038,7 @@ async fn a_hold_its_item_was_asked_for_again_after_is_released() {
     )
     .await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let (status, held) = get(port, token, "/assignments?state=held").await;
@@ -1065,6 +1074,7 @@ async fn a_release_frees_the_worker_for_the_next_item() {
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
   crate::support::rows::harness(scratch.db()).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let assignment = assigned(port, token, 41).await;
@@ -1147,6 +1157,7 @@ async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_
   crate::support::rows::harness(scratch.db()).await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
@@ -1302,6 +1313,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   )
   .await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let db = scratch.db();
@@ -1629,6 +1641,7 @@ async fn a_launch_keeps_the_supervisor_that_ordered_the_item_on_its_job() {
   )
   .await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let db = scratch.db();

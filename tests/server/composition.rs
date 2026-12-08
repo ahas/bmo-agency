@@ -5,12 +5,16 @@
 //! holds agents at once.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use agency_server::control::declarations::reach;
 use agency_server::organisation::composition::compose;
-use agency_server::organisation::declared::{locked_above, standing};
+use agency_server::organisation::declared::{locked_above, role_off, standing};
 use agency_server::role_agents::{self, RoleAgent};
+use agency_server::supply::sources::path_for;
 use axum::extract::{Path as Route, Query};
+use axum::response::IntoResponse;
 use serde_json::{Value, json};
 
 use crate::support::grounds::ground_with;
@@ -62,12 +66,26 @@ fn a_role_stands_as_the_nearest_link_declaring_it_and_is_off_where_that_link_swi
 }
 
 async fn account_service(path: Value) -> (String, tokio::task::JoinHandle<()>) {
+  account_service_while(path, Arc::new(AtomicBool::new(true))).await
+}
+
+// The same, answering 503 while `answering` is false.
+async fn account_service_while(
+  path: Value,
+  answering: Arc<AtomicBool>,
+) -> (String, tokio::task::JoinHandle<()>) {
   let app = axum::Router::new().route(
     "/chain/kinds/{key}/resolve",
     axum::routing::get(move |Route(_key): Route<String>, Query(_asked): Query<HashMap<String, String>>| {
       let path = path.clone();
+      let answering = answering.load(Ordering::SeqCst);
 
-      async move { axum::Json(json!({ "layers": [], "path": path })) }
+      async move {
+        match answering {
+          true => axum::Json(json!({ "layers": [], "path": path })).into_response(),
+          false => axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        }
+      }
     }),
   );
   let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -178,6 +196,38 @@ async fn a_unit_switching_its_declaration_off_turns_the_role_off_for_its_people(
   let named: Vec<&str> = made.iter().map(|agent| agent.name.as_str()).collect();
 
   assert_eq!(named, ["checking-u7"]);
+}
+
+// A path the chain answered is not kept past its silence: once it stops answering, the person's path stands empty
+// and whether a role is off for them is refused rather than read off the path it gave before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_the_chain_stops_answering_is_not_kept_and_a_role_s_standing_is_refused() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let answering = Arc::new(AtomicBool::new(true));
+  let (address, serving) =
+    account_service_while(json!(["platform", "unit:3", "person:7"]), answering.clone()).await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+  let off = RoleAgent {
+    enabled: false,
+    ..declared("making-n3", "making", Some(3), 2)
+  };
+
+  roles(&scratch).await;
+  role_agents::write(scratch.db(), &off).await.unwrap();
+
+  assert_eq!(path_for(&ground, PERSON).await, [3]);
+  assert!(role_off(&ground, PERSON, "making").await.unwrap());
+
+  answering.store(false, Ordering::SeqCst);
+
+  let refused = role_off(&ground, PERSON, "making").await.unwrap_err();
+
+  assert_eq!((refused.status.as_u16(), refused.code.as_deref()), (503, Some("access-unchecked")));
+  assert!(path_for(&ground, PERSON).await.is_empty());
+  serving.abort();
 }
 
 #[tokio::test(flavor = "multi_thread")]

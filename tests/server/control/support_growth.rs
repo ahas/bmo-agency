@@ -113,6 +113,7 @@ async fn a_seat_goes_back_to_the_checkout_it_last_worked_in() {
   std::fs::create_dir_all(&data).unwrap();
   helper(&scratch, home.path()).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
 
   // One seat holds two checkouts in turn, the second because the first was still its own.
@@ -149,6 +150,7 @@ async fn every_launch_holds_a_support_checkout_of_its_own_and_never_the_base() {
   std::fs::create_dir_all(&data).unwrap();
   helper(&scratch, home.path()).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let mut taken = vec![];
 
@@ -188,6 +190,7 @@ async fn an_ended_job_s_copy_is_parked_and_taken_away() {
   git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
   helper(&scratch, home.path()).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let (status, held) = assign(server.port, 85).await;
 
@@ -255,6 +258,7 @@ async fn host_work_starts_in_an_empty_workbench_of_its_own() {
   )
   .await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let ((first, one), (second, other)) =
     tokio::join!(assign_to(server.port, 91, None), assign_to(server.port, 92, None));
@@ -305,6 +309,7 @@ async fn a_machine_with_no_room_holds_no_checkout_and_says_why() {
     )
     .await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let (status, refused) = assign(server.port, 71).await;
 
@@ -426,6 +431,7 @@ async fn two_items_of_one_repository_start_together_on_two_idle_agents() {
   // started for it.
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let ((first, one), (second, other)) =
     tokio::join!(assign_as(server.port, 81, "harness"), assign_as(server.port, 82, "harness"));
@@ -510,6 +516,7 @@ async fn an_item_naming_no_repository_starts_in_an_empty_workbench_with_none_mar
   helper(&scratch, home.path()).await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let (status, held) = assign_to(server.port, 93, None).await;
 

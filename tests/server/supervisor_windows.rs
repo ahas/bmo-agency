@@ -176,6 +176,7 @@ async fn a_supervisors_answered_turn_keeps_the_windows_its_reading_named_under_i
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
+  crate::support::grounds::standalone(&home.path().join("data"));
   seeded(scratch.db(), home.path()).await;
 
   // Two signed-in logins on this machine, as the accounts list holds them, the supervisor's owner's.

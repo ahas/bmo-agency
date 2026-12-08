@@ -1,7 +1,9 @@
 //! The account service's relation tuples as agency's code reaches them (docs/account-isolation.md, 「Relations」):
 //! who stands in which relation to an agency object or to the platform, asked and written there. Agency keeps no
 //! permission rule of its own; every access and ownership decision is a check here, and an answer that cannot be
-//! read is a refusal.
+//! read is a refusal. The platform mode is held here alone: in standalone mode every check is allowed and nothing is
+//! written or removed, with no account service asked; in console mode a check is allowed only where the service
+//! answers that the tuple holds.
 
 use std::fmt;
 use std::time::Duration;
@@ -9,7 +11,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::account_service::AccountService;
+use crate::account_service::{AccountService, Mode};
 
 /// How long one relation call waits on the account service before it is answered unreadable.
 const ASK_SECONDS: u64 = 10;
@@ -156,13 +158,23 @@ impl Relations {
     Self { service }
   }
 
-  /// Whether the account service is named at all; a deployment that names none answers every check unreadable.
+  /// Whether the account service is named at all; a console deployment that names none answers every check
+  /// unreadable.
   pub fn named(&self) -> bool {
     !self.service.address.is_empty() && !self.service.token.is_empty()
   }
 
-  /// Whether the tuple holds.
+  /// Whether permissions are judged at all: in standalone mode none is, and no relation store stands.
+  pub fn judges(&self) -> bool {
+    self.service.mode == Mode::Console
+  }
+
+  /// Whether the tuple holds; always in standalone mode.
   pub async fn check(&self, tuple: &Tuple) -> Result<bool, Unanswered> {
+    if !self.judges() {
+      return Ok(true);
+    }
+
     let answer = self.send(reqwest::Method::POST, "/relations/check", tuple.body()).await?;
 
     serde_json::from_value::<Checked>(answer)
@@ -170,8 +182,12 @@ impl Relations {
       .map_err(unreadable)
   }
 
-  /// Whether each tuple holds, in the order asked.
+  /// Whether each tuple holds, in the order asked; every one in standalone mode.
   pub async fn checks(&self, tuples: &[Tuple]) -> Result<Vec<bool>, Unanswered> {
+    if !self.judges() {
+      return Ok(vec![true; tuples.len()]);
+    }
+
     if tuples.is_empty() {
       return Ok(Vec::new());
     }
@@ -194,13 +210,21 @@ impl Relations {
     self.check(&Tuple::admin(user)).await
   }
 
-  /// Writes the tuple; writing one that stands already changes nothing.
+  /// Writes the tuple; writing one that stands already changes nothing, and standalone mode writes none.
   pub async fn write(&self, tuple: &Tuple) -> Result<(), Unanswered> {
+    if !self.judges() {
+      return Ok(());
+    }
+
     self.send(reqwest::Method::PUT, "/relations", tuple.body()).await.map(drop)
   }
 
-  /// Removes the tuple; removing one that stands not changes nothing.
+  /// Removes the tuple; removing one that stands not changes nothing, and standalone mode removes none.
   pub async fn remove(&self, tuple: &Tuple) -> Result<(), Unanswered> {
+    if !self.judges() {
+      return Ok(());
+    }
+
     self.send(reqwest::Method::DELETE, "/relations", tuple.body()).await.map(drop)
   }
 

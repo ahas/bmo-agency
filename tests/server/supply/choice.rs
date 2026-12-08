@@ -15,6 +15,7 @@ use serde_json::json;
 
 use super::{Consumer, PERSON, asked, personal_key};
 use crate::support::grounds::{deepseek_road, ground_on, signed_in};
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
 fn going(choice: Choice) -> Chosen {
@@ -53,6 +54,7 @@ async fn the_deployment_s_own_runs_go_out_unreserved_and_unasked() {
 async fn with_no_hook_a_person_takes_their_own_supply_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
 
   // A Claude Code run of a person with no login of their own is lent no platform account either.
@@ -75,6 +77,7 @@ async fn with_no_hook_a_person_takes_their_own_supply_alone() {
 async fn a_person_s_own_member_or_registration_is_their_personal_supply_and_another_s_offers_nothing() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
 
@@ -109,6 +112,7 @@ async fn a_person_s_own_member_or_registration_is_their_personal_supply_and_anot
 async fn a_refusal_of_a_model_the_person_owns_marks_no_key_of_theirs() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let refused =
     || scratch.count(r#"SELECT COUNT(*) FROM "personal_supply" WHERE "refused_at" IS NOT NULL"#, vec![]);
@@ -140,6 +144,7 @@ async fn a_refusal_of_a_model_the_person_owns_marks_no_key_of_theirs() {
 async fn a_model_the_person_owns_passed_over_offers_them_nothing_else() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
 
@@ -192,6 +197,7 @@ async fn owned_by(scratch: &Scratch, home: &std::path::Path, account: i64) {
 async fn the_platform_s_old_source_words_are_passed_over_and_nothing_is_reserved_on_them() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
 
@@ -221,6 +227,7 @@ async fn the_platform_s_old_source_words_are_passed_over_and_nothing_is_reserved
 async fn a_hook_that_fails_or_does_not_read_leaves_personal_supply_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
   let no_personal = fill_marks(&SUPPLY.words.no_personal, &[("provider", "deepseek")]);
@@ -271,6 +278,7 @@ async fn carried(scratch: &Scratch, carrying: Carrying) -> Vec<String> {
 async fn no_source_holds_another_person_s_claude_login_and_each_person_s_runs_carry_their_own_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
   let login = home.path().join("login");
@@ -313,6 +321,7 @@ async fn no_source_holds_another_person_s_claude_login_and_each_person_s_runs_ca
 async fn a_closed_run_names_the_reason_the_last_source_failed_in_a_sentence_of_its_own() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
   let why = |choice: Choice| match choice {

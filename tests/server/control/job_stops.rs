@@ -242,6 +242,7 @@ async fn a_stopped_job_s_turn_is_cut_short_first_and_its_checkout_takes_the_next
   let scratch = Scratch::new().await;
   crate::support::rows::harness(scratch.db()).await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = ground(&scratch, home.path());
   let port = front(ground.clone()).await;
   let place = Place::of(&ground.roots.data, "worker-a");

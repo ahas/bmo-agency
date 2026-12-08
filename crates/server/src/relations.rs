@@ -106,13 +106,14 @@ pub struct Reconciled {
 
 /// Sets the account service's owner relations right against the store: each owned row's owner written where agency
 /// has not written it, and each one agency wrote that no row names any longer removed. A relation the service does
-/// not take is left for the next pass; a deployment naming no account service is passed over.
+/// not take is left for the next pass; a standalone deployment, where no relation store stands, and one naming no
+/// account service are passed over.
 pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
   static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
   let relations = of(ground);
 
-  if !relations.named() {
+  if !relations.judges() || !relations.named() {
     return Ok(Reconciled::default());
   }
 

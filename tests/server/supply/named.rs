@@ -38,6 +38,7 @@ fn naming(reference: &'static str) -> Asked<'static> {
 async fn a_road_naming_a_persons_own_key_goes_out_on_their_own_supply_under_that_key_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
 
@@ -71,6 +72,7 @@ async fn a_road_naming_a_persons_own_key_goes_out_on_their_own_supply_under_that
 async fn a_road_naming_a_key_whose_source_the_order_does_not_hold_takes_no_run() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
   let id = own_key(&scratch, "deepseek", "mine").await;

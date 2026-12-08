@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use tool_call::account_service::AccountService;
+use tool_call::account_service::{AccountService, Mode};
 use tool_call::{Control, Session};
 use worker_ask_tool::{Api, AskInput, ask_with};
 
@@ -294,10 +294,11 @@ fn the_account_service_is_read_from_the_environment_or_the_web_unit_s_env_file()
   .unwrap();
 
   assert_eq!(
-    AccountService::read(root.path(), |_| None),
+    AccountService::read(root.path(), Mode::Console, |_| None),
     AccountService {
       address: "http://127.0.0.1:4".into(),
       token: "from-file".into(),
+      mode: Mode::Console,
     }
   );
 
@@ -306,7 +307,7 @@ fn the_account_service_is_read_from_the_environment_or_the_web_unit_s_env_file()
   std::fs::write(&token, "in-a-file\n").unwrap();
 
   let token = token.to_string_lossy().into_owned();
-  let named = AccountService::read(root.path(), |name| match name {
+  let named = AccountService::read(root.path(), Mode::Console, |name| match name {
     "WEB_ADDRESS" => Some("http://127.0.0.1:5".into()),
     "WEB_TOKEN_FILE" => Some(token.clone()),
     _ => None,

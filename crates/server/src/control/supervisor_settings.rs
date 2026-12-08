@@ -812,7 +812,8 @@ pub async fn shown(
   roots: &Roots,
   agent: &str,
 ) -> Result<Value, String> {
-  let service = AccountService::read(&roots.data, |name| std::env::var(name).ok());
+  let mode = tool_call::account_service::Mode::read(&roots.data);
+  let service = AccountService::read(&roots.data, mode, |name| std::env::var(name).ok());
 
   view(db, hooks, (roots, &service), agent).await.map_err(said)
 }

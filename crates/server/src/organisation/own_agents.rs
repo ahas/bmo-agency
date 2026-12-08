@@ -111,7 +111,7 @@ pub struct RoleSupply {
 /// Every role as it stands for the person, with the seats supplied of it, as the declarations standing for them give.
 pub async fn supply(ground: &Ground, person: i64) -> Result<Vec<RoleSupply>, Refused> {
   let declarations = role_agents::declarations(&ground.db).await?;
-  let path = crate::supply::sources::path_for(ground, person).await;
+  let path = super::declared::path_of(ground, person).await?;
   let standing = super::declared::standing(&declarations, &path);
   let mut out = Vec::new();
 

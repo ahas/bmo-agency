@@ -122,6 +122,7 @@ async fn a_stopped_job_s_answer_is_noted_as_its_handoff_and_the_item_s_next_job_
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (peers, vars) = crate::support::peers::stand().await;
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
   let port = front(ground.clone()).await;
   let place = Place::of(&ground.roots.data, "worker-01");

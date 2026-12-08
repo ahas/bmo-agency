@@ -469,7 +469,7 @@ async fn one(ground: &Ground, company: i64, id: &str) -> Result<Kept, Fault> {
 struct Asked {
   heads: BTreeMap<i64, bool>,
   groups: BTreeMap<String, bool>,
-  flags: BTreeMap<String, Option<Value>>,
+  flags: BTreeMap<String, Result<Option<Value>, ()>>,
 }
 
 impl Asked {
@@ -506,23 +506,27 @@ impl Asked {
     member
   }
 
-  // A kind resolved for the person, its answer whole.
-  async fn resolved(&mut self, ground: &Ground, person: i64, key: &str) -> Option<Value> {
+  // A kind resolved for the person, its answer whole; an error where the chain did not answer.
+  async fn resolved(&mut self, ground: &Ground, person: i64, key: &str) -> Result<Option<Value>, ()> {
     if let Some(known) = self.flags.get(key) {
       return known.clone();
     }
 
     let answer = chain::resolve(&crate::apps::service(ground), key, Subject::Person(person))
       .await
-      .ok()
-      .flatten();
+      .map_err(|why| eprintln!("agency: {key} was not resolved for person {person}: {why}"));
 
     self.flags.insert(key.to_owned(), answer.clone());
     answer
   }
 
+  // A flag resolved for the person, `fallback` where the chain says nothing; a chain that does not answer allows
+  // nothing, whatever the fallback.
   async fn flag(&mut self, ground: &Ground, person: i64, key: &str, fallback: bool) -> bool {
-    chain::flag(self.resolved(ground, person, key).await.as_ref(), fallback)
+    self
+      .resolved(ground, person, key)
+      .await
+      .is_ok_and(|answer| chain::flag(answer.as_ref(), fallback))
   }
 }
 
@@ -2360,7 +2364,11 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
     }
 
     let copy = app.installs.get(account);
-    let offered = asked.flag(ground, person, &app.setting("offered"), true).await;
+    // A copy is taken away only on the chain's word that the app is no longer offered, never on its silence.
+    let Ok(offered) = asked.resolved(ground, person, &app.setting("offered")).await else {
+      continue;
+    };
+    let offered = chain::flag(offered.as_ref(), true);
     let done = match copy {
       Some(_) if !offered => drop_copy(ground, account, app, place.company).await,
       Some(copy) if copy.version != latest.version && latest.approved() => {
@@ -2376,7 +2384,7 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
       }
       Some(_) => Ok(()),
       None => {
-        let on = asked.resolved(ground, person, &app.setting("on")).await;
+        let on = asked.resolved(ground, person, &app.setting("on")).await.ok().flatten();
         let by_unit = on.as_ref().is_some_and(|on| {
           on["value"] == true && on["from"].as_str().is_some_and(|from| from.starts_with("unit:"))
         });

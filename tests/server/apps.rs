@@ -103,6 +103,7 @@ fn reached(address: &str) -> AccountService {
   AccountService {
     address: address.to_owned(),
     token: "chain-token".to_owned(),
+    ..AccountService::default()
   }
 }
 

@@ -43,10 +43,12 @@ struct Recorded {
 
 /// The account service of a test: the console's sections, the chain's entries and values — a unit's entry
 /// answered writable to the pairs it heads alone, and the platform's entry whole, with whatever the last
-/// write left on it — the resolutions it is told, and the subtree of a unit it is told.
+/// write left on it — the resolutions it is told, the kinds it answers no resolution of, and the subtree of a unit
+/// it is told.
 #[derive(Clone, Default)]
 struct Stub {
   sections: Arc<Mutex<Vec<Grant>>>,
+  silent: Arc<Mutex<BTreeSet<String>>>,
   heads: Arc<Mutex<Vec<(i64, i64)>>>,
   subtree: Arc<Mutex<Vec<i64>>>,
   resolved: Arc<Mutex<Vec<(String, Value)>>>,
@@ -81,6 +83,11 @@ impl Stub {
     let mut held = self.layered.lock().unwrap();
     held.retain(|(key, _)| key != kind);
     held.push((kind.to_owned(), layers));
+  }
+
+  /// The kinds whose resolution is answered 503, as an account service that is not answering.
+  fn silence(&self, kinds: &[&str]) {
+    *self.silent.lock().unwrap() = kinds.iter().map(|kind| (*kind).to_owned()).collect();
   }
 
   fn writes(&self) -> Vec<Recorded> {
@@ -185,16 +192,20 @@ async fn resolve(
   State(stub): State<Stub>,
   Path(kind): Path<String>,
   Query(_asked): Query<HashMap<String, String>>,
-) -> Json<Value> {
+) -> (StatusCode, Json<Value>) {
+  if stub.silent.lock().unwrap().contains(&kind) {
+    return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({})));
+  }
+
   if let Some((_, value)) = stub.resolved.lock().unwrap().iter().find(|(key, _)| *key == kind) {
-    return Json(json!({ "value": value.clone() }));
+    return (StatusCode::OK, Json(json!({ "value": value.clone() })));
   }
 
   if let Some((_, layers)) = stub.layered.lock().unwrap().iter().find(|(key, _)| *key == kind) {
-    return Json(json!({ "layers": layers.clone() }));
+    return (StatusCode::OK, Json(json!({ "layers": layers.clone() })));
   }
 
-  Json(json!({ "layers": [] }))
+  (StatusCode::OK, Json(json!({ "layers": [] })))
 }
 
 async fn declare() -> StatusCode {
@@ -913,6 +924,27 @@ async fn a_model_the_chain_withholds_closes_the_walk_the_road_judgement_and_the_
   let closed = walk(&ground).await.expect("the person holds no personal source here");
 
   assert_ne!(closed.why, Shortfall::ModelWithheld, "the walk itself said: {}", closed.sentence);
+}
+
+// A chain that does not answer whether a provider is offered to the person, or which of its models it withholds,
+// lets no model through: the road choice is refused unchecked (docs/account-isolation.md, 「The platform mode」).
+#[tokio::test]
+async fn a_chain_silent_on_the_offer_or_the_withheld_models_carries_nothing() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let stub = Stub::default();
+  let (ground, _relations) = ground(&scratch, home.path(), stub.clone()).await;
+  let models = ["deepseek-flash".to_owned()];
+
+  assert_eq!(supply::carries(&ground, MEMBER, "deepseek", &models).await.unwrap().len(), 1);
+
+  for silent in ["provider.deepseek.offered", "provider.deepseek.withheld-models"] {
+    stub.silence(&[silent]);
+
+    let refused = supply::carries(&ground, MEMBER, "deepseek", &models).await.unwrap_err();
+
+    assert_eq!((refused.status.as_u16(), refused.code.as_str()), (503, "access-unchecked"), "{silent}");
+  }
 }
 
 // A registration the registry offers, served by a card service.

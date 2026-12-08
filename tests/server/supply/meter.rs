@@ -39,6 +39,7 @@ fn meter_on(chosen: &Chosen, since: i64) -> Shared {
 async fn the_meter_writes_the_cost_and_extends_near_the_amount() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (ground, serving) = organisation_ground(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
   let chosen = reserved(&ground, &consumer, 1.0).await;
@@ -82,6 +83,7 @@ async fn the_meter_writes_the_cost_and_extends_near_the_amount() {
 async fn with_no_source_left_the_meter_gives_one_unit_of_grace_then_says_the_run_ran_out() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (ground, serving) = organisation_ground(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
   let chosen = reserved(&ground, &consumer, 1.0).await;

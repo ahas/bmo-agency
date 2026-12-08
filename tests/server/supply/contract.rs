@@ -24,6 +24,7 @@ fn fixed(body: &Value, run: &str, captured_run: &str) -> Value {
 async fn a_person_s_run_posts_the_captured_order_and_reserve_asks() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (ground, serving) = super::organisation_ground(&scratch, home.path()).await;
   let consumer = Consumer::stand().await;
 

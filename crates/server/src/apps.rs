@@ -317,9 +317,9 @@ async fn get(
     .map_err(|why| format!("the account service's answer does not read: {why}"))
 }
 
-/// The account service as agency reaches it.
+/// The account service as agency reaches it, in the platform mode the ground holds.
 pub fn service(ground: &Ground) -> AccountService {
-  AccountService::read(&ground.roots.data, |name| ground.vars().get(name).cloned())
+  AccountService::read(&ground.roots.data, ground.mode, |name| ground.vars().get(name).cloned())
 }
 
 /// The file written for `person` before a record naming it is issued; where the account service cannot be asked,

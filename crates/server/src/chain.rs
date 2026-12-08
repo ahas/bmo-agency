@@ -11,7 +11,7 @@ use bmo_chain::{Chain, Resolution};
 use policy::organisation::ORGANISATION;
 use policy::prompt_layers::{Kind, PROMPT_LAYERS};
 use serde_json::{Value, json};
-use tool_call::account_service::AccountService;
+use tool_call::account_service::{AccountService, Mode};
 
 /// The chain as agency asks it: the account service's address and token, agency named as the unit declaring its
 /// kinds (bmo-chat's `docs/chain.md`).
@@ -138,8 +138,11 @@ pub async fn declare(service: &AccountService) -> Result<(), String> {
 }
 
 /// One kind resolved for a subject, every kind declared again and the kind asked once more where it stood
-/// undeclared; a kind that stays undeclared, or a subject the service does not hold, says nothing. Where no
-/// account service is named, nothing is said either.
+/// undeclared; a kind that stays undeclared, or a subject the service does not hold, says nothing, and a declaration
+/// the service does not take answers nothing. Where no
+/// account service is named, nothing is said in standalone mode, and in console mode nothing is answered at all, so
+/// no setting's default stands in for a judgement that could not be made (docs/account-isolation.md, 「The
+/// platform mode」).
 pub async fn resolve(
   service: &AccountService,
   key: &str,
@@ -148,17 +151,19 @@ pub async fn resolve(
   let chain = of(service);
 
   if !chain.named() {
-    return Ok(None);
+    return match service.mode {
+      Mode::Standalone => Ok(None),
+      Mode::Console => Err("no account service is named (WEB_ADDRESS, WEB_TOKEN)".to_owned()),
+    };
   }
 
   match chain.resolve(key, subject).await? {
     Resolution::Resolved(answer) => Ok(Some(answer)),
     Resolution::Nothing => Ok(None),
     Resolution::Undeclared => {
-      if let Err(why) = declare(service).await {
-        eprintln!("agency: its delegation chain kinds were not declared: {why}");
-        return Ok(None);
-      }
+      declare(service)
+        .await
+        .map_err(|why| format!("its delegation chain kinds were not declared: {why}"))?;
 
       match chain.resolve(key, subject).await? {
         Resolution::Resolved(answer) => Ok(Some(answer)),

@@ -446,6 +446,7 @@ async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_chec
   repository(scratch.db(), "other", &at(&other), &[]).await;
 
   // The server answers a waiting borrowing within a tenth of a second, so the verb says it still waits at once.
+  crate::support::grounds::standalone(&data);
   let server = standing::stand_server_with(
     home.path(),
     &data,

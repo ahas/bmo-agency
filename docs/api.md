@@ -2162,9 +2162,10 @@ new login the same way where it names neither, a name another account here holds
 - **A repository takes the work of its own side alone.** A side is one account; a repository an organisation unit
   owns, `ownerUnit`, takes the work of the people of that unit's path alone (`docs/repositories.md`, 「An
   organisation's repository」). Work stands on a repository only where its holder — the supervisor that files or
-  holds it, or the role agent's seat, by its `ownerAccount` — owns it or is one the account service's relations
-  answer `editor` on it, which they give a platform administrator on every one, so a member's supervisor works on
-  its account's repositories alone. Work of no account stands on none, and a repository no one owns takes no work. An item filing, an assignment, a launch with every repository it lends, and a
+  holds it, or the role agent's seat, by its `ownerAccount` — is one the account service's relations answer
+  `editor` on it, which they give its owner by the owner relation agency writes (`docs/account-isolation.md`,
+  「Relations」) and a platform administrator on every one, so a member's supervisor works on its account's
+  repositories alone. Work of no account stands on none, and a repository no one owns takes no work. An item filing, an assignment, a launch with every repository it lends, and a
   borrowing that cross the sides are refused 403 `foreign-repository` (「assignments and jobs」).
 - **`prefixDocuments`** is the paths of the documents a run's prefix carries at the repository's path, in order
   (`docs/worker-bench.md`, 「Prefix documents」); the add and the change take the list whole, an empty list

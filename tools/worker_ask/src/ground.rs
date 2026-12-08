@@ -20,7 +20,7 @@ use std::path::{Component, Path, PathBuf};
 
 use bmo_app_transport::Ground;
 use serde_json::Value;
-use tool_call::account_service::AccountService;
+use tool_call::account_service::{AccountService, Mode};
 use tool_call::relations::Relations;
 use tool_call::{Session, Turn};
 
@@ -245,17 +245,19 @@ fn turn_agent(session: &Session, environment: &Environment) -> Option<String> {
 
 /// Whether the account the call acts for stands `admin` on the platform, as the account service's relations
 /// answer, the service read where the record's variables, the environment or the web unit's env file under the
-/// data root name it. A service named nowhere or not answering answers no: the call is then judged on the
-/// account's own folders.
+/// data root name it, in the platform mode the data root keeps. In console mode a service named nowhere or not
+/// answering answers no: the call is then judged on the account's own folders; in standalone mode it answers yes.
 async fn platform_administrator(session: &Session, environment: &Environment) -> bool {
   let Some(user) = session.owner_account.as_deref().and_then(|account| account.trim().parse::<i64>().ok())
   else {
     return false;
   };
-  let service = AccountService::read(&session.data_root(), |name| variable(session, environment, name));
+  let data_root = session.data_root();
+  let service =
+    AccountService::read(&data_root, Mode::read(&data_root), |name| variable(session, environment, name));
   let relations = Relations::new(service);
 
-  relations.named() && relations.is_admin(user).await.unwrap_or(false)
+  relations.is_admin(user).await.unwrap_or(false)
 }
 
 /// Whether a marker of the call's own stands.

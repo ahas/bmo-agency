@@ -181,6 +181,7 @@ async fn account_service(declared: bool) -> (AccountService, Shared) {
     AccountService {
       address,
       token: "chain-token".to_owned(),
+      ..AccountService::default()
     },
     chain,
   )
@@ -448,6 +449,7 @@ async fn a_chain_that_does_not_answer_keeps_the_last_read_and_refuses_an_account
   let gone = AccountService {
     address: "http://127.0.0.1:1".to_owned(),
     token: "chain-token".to_owned(),
+    ..AccountService::default()
   };
 
   assert_eq!(prompt_layers::of(scratch.db(), &gone, Some(LOCKED_PERSON), false).await.unwrap(), read);

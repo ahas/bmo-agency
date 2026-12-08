@@ -692,11 +692,12 @@ impl Front {
   }
 
   /// Whom a request comes from: the control token's holder, or, on a route that takes a run's session token,
-  /// the holder of the record the tool host keeps for the token it carries; none for any other request.
+  /// the holder of the record the tool host keeps for the token it carries; none for any other request. An empty
+  /// control token is no token, and matches nothing.
   async fn bearer(&self, authorization: Option<String>, route: Option<&dyn Answers>) -> Option<Bearer> {
     let given = authorization?.strip_prefix("Bearer ")?.to_owned();
 
-    if given == self.token {
+    if !self.token.is_empty() && given == self.token {
       return Some(Bearer::Control);
     }
 

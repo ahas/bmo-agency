@@ -1,5 +1,6 @@
 //! A ground of a test's own on a scratch store, the store seeded as the deployment seeds it, and DeepSeek's
-//! road standing on it so a run may go out on a provider of the machine's own: its key and its gateway member.
+//! road standing on it so a run may go out on a provider of the machine's own: its key and its gateway member. A
+//! test standing a deployment that names no account service keeps its data root a standalone one's.
 
 use std::collections::{BTreeMap, HashMap};
 use std::os::unix::fs::PermissionsExt;
@@ -15,6 +16,15 @@ use agency_server::seeds::deployment;
 use cache_siren::{Balance, Slot};
 use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
+
+/// Keeps the data root a standalone deployment's (docs/account-isolation.md, 「The platform mode」): one that names no
+/// account service and judges no permission, as a ground or a server standing on it reads as it stands.
+pub fn standalone(data: &std::path::Path) {
+  let file = data.join(tool_call::account_service::MODE_FILE);
+
+  std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+  std::fs::write(file, "standalone\n").unwrap();
+}
 
 /// A ground on a store, under a home of the test's own with no program on its path, marked a test's by that
 /// home (docs/live-claude-guard.md, 「Second layer: the guard in agency's code」).

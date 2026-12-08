@@ -19,7 +19,7 @@ use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use serde_json::{Value, json};
 
-use crate::support::grounds::seeded_with;
+use crate::support::grounds::{ground_with, seeded_with};
 use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
@@ -1690,6 +1690,36 @@ async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_o
     catalogue::builtin(ground, &teammate, "nothere").await,
     Err(Fault::NotFound(_))
   ));
+}
+
+// A chain that does not answer switches nothing on: the platform's own service a person has never switched stands
+// off for them while the account service is silent, its default allowing nothing (docs/account-isolation.md, 「The
+// platform mode」).
+#[tokio::test]
+async fn a_chain_that_does_not_answer_switches_no_built_in_on() {
+  let stood = stood().await;
+  let kept = stood.ground.roots.data.join("tool-host/built-in");
+
+  std::fs::create_dir_all(&kept).unwrap();
+  std::fs::write(kept.join("note.json"), built("note", "note", json!({ "apps": ["note"] }))).unwrap();
+
+  let teammate = reader(&stood, TEAMMATE).await;
+  let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+  let silent = ground_with(
+    stood.ground.db.clone(),
+    stood.home.path(),
+    &BTreeMap::from([
+      (
+        personal_apps::POCKET_VARIABLE.to_owned(),
+        stood.ground.vars()[personal_apps::POCKET_VARIABLE].clone(),
+      ),
+      ("WEB_ADDRESS".to_owned(), format!("http://{gone}")),
+      ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
+    ]),
+  );
+  let listed = catalogue::list(&silent, &teammate).await.unwrap();
+
+  assert_eq!(listed.apps.iter().find(|one| one.name == "note").unwrap().on, Some(false));
 }
 
 // A supervisor's brain newly made is the one a memory pack could not stand in before, so its owner's copies are kept

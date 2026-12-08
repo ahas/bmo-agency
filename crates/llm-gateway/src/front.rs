@@ -247,9 +247,10 @@ fn same_secret(given: &[u8], key: &[u8]) -> bool {
   std::hint::black_box(differ) == 0
 }
 
-/// Whether a request carries the key as its Bearer: the scheme in any case, the key as it stands.
+/// Whether a request carries the key as its Bearer: the scheme in any case, the key as it stands. An empty key is
+/// no key, and nothing carries it.
 pub fn carries_key(headers: &header::HeaderMap, key: &str) -> bool {
-  bearer(headers).is_some_and(|given| same_secret(given, key.as_bytes()))
+  !key.is_empty() && bearer(headers).is_some_and(|given| same_secret(given, key.as_bytes()))
 }
 
 // The key a request carries as its Bearer, the scheme in any case, trimmed.
