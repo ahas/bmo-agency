@@ -86,7 +86,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The step says so, and its turn is asked for the word that it is done.** A step whose task holds `examined`
   false is worked by one turn that is not examined as it ends (the job service's `docs/api.md`, 「Work orders and
   tasks」). The turn handed that stage is told to say with `bmo job done` that the step is done, and only where it
-  is done whole («The worker's word that the work is done»). Nothing is read off the report's words.
+  is done whole («The worker's word that the work is done»), then to end the turn with its report and call no tool
+  after it; a step that changed no file has nothing to commit. Nothing is read off the report's words.
 - **With the word the stage runs on.** Where the turn's word stands as its end is heard, every checkout the job holds is clean
   of uncommitted files, and every commit those checkouts hold stands in the repository the step names — or the
   step names none, and no commit stands outside the checkout the job was launched on — then the report is written

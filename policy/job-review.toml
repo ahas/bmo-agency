@@ -63,7 +63,7 @@ next_stage = "The review passed the stage before this one. Do this stage now."
 close_turn = "The review passed every stage that works before the merge and permitted {permitted} to merge. Close the change now, as this turn's own work: commit nothing new, run the close the repository's documents give, naming every checkout the change spans, and end this turn with the report of what it merged. Nothing else on this job merges; where the close refuses, report what it refused and change nothing further."
 # What the turn of a stage that is not examined is told: the step runs on once the turn said with `bmo job done`
 # that it is done whole (docs/job-review.md, 「A stage that is not examined runs on」).
-run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. Where the step is done whole — all of it carried out, and its work committed in the repository its step names — run `bmo job done` in this job's shell before you end this turn; it refuses while files stand outside a commit. Where it is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
+run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. A step that changed no file has nothing to commit. Once the step is done whole, run `bmo job done` in this job's shell, which refuses while files stand outside a commit, then end this turn at once with the step's report as your last words, calling no tool after it. Where the step is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
 # What was found where a stage that was to run on could not, told to the orderer with its report.
 run_on_heading = "\n\n## What was found\n\n"
 run_on_unsaid = "- Its turn did not say with `bmo job done` that the step is done, so the step is not taken as done whole."
@@ -90,7 +90,7 @@ carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be r
 
 # The two stages every item's job runs in (docs/job-review.md, 「Stages」): the supervisor writes the goal and the
 # background, and the worker investigates first, then works.
-plan_investigate = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stage, where each is checked as it is done. What you hand a subagent you do not search again yourself."
+plan_investigate = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stage, where each is checked as it is done: what the plan leaves open is named in it for that stage, not settled now. What you hand a subagent you do not search again yourself."
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
 # What agency asks the worker about its report where the orderer examines nothing and the turn did not say
