@@ -320,11 +320,22 @@ pub struct ListRoadBlocksQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GetFallbackQuery {
+  /// true for only the accounts the caller holds owner on in the account service's relations
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub owned: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListAccountsQuery {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub provider: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub user_name: Option<String>,
+  /// true for only the accounts the caller holds owner on in the account service's relations
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub owned: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -784,8 +795,8 @@ impl AgencyClient {
   }
 
   /// `GET /fallback`: The fallback roads and whether the fallback is answering.
-  pub async fn get_fallback(&self) -> Answer<Fallback> {
-    Self::answered(self.request(Method::GET, &["fallback"])).await
+  pub async fn get_fallback(&self, query: &GetFallbackQuery) -> Answer<Fallback> {
+    Self::answered(self.request(Method::GET, &["fallback"]).query(query)).await
   }
 
   /// `PATCH /fallback`: Change the fallback roads.

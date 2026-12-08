@@ -12321,7 +12321,9 @@ export interface operations {
     };
     getFallback: {
         parameters: {
-            query?: never;
+            query?: {
+                owned?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -12829,6 +12831,7 @@ export interface operations {
             query?: {
                 provider?: string;
                 userName?: string;
+                owned?: boolean;
             };
             header?: never;
             path?: never;

@@ -3857,6 +3857,17 @@
         },
         "x-codes": [
           "unauthorized"
+        ],
+        "parameters": [
+          {
+            "name": "owned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true for only the accounts the caller holds owner on in the account service's relations"
+            }
+          }
         ]
       },
       "patch": {
@@ -4748,6 +4759,15 @@
             "schema": {
               "type": "string",
               "description": ""
+            }
+          },
+          {
+            "name": "owned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true for only the accounts the caller holds owner on in the account service's relations"
             }
           }
         ]

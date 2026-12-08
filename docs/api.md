@@ -115,6 +115,10 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   changes `docs/supply.md` gives an administrator alone, filing an account under a unit and naming a gateway
   member's or a registration's owner. In what follows, 「the administrator」 is a platform
   administrator so answered.
+- **A read of one's own accounts alone is `owned=true`** on `GET /fallback` and `GET /accounts`: the accounts the
+  caller holds `owner` on in the relations, filed under them or under a unit they belong to, with no platform slot
+  and no person's roads. Standing `admin` owns nothing, so the administrator reads their own as every person does;
+  the deployment's own call, which names no person, owns none. A person's own usage and own logins read this way.
 - **A member's access to agent management is the console's.** Agent management is five parts, each under the
   console section of the agent management tab that holds it (the web's `docs/accounts.md`, 「Console
   sections」), a role's agents standing under the roles section with the roles:

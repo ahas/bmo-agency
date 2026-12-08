@@ -5,7 +5,9 @@ mod client;
 mod tools;
 mod types;
 
-pub use client::{AgencyClient, Answer, ClientFailure, ListAccountsQuery, OrgUnitRemovalQuery};
+pub use client::{
+  AgencyClient, Answer, ClientFailure, GetFallbackQuery, ListAccountsQuery, OrgUnitRemovalQuery,
+};
 /// The method a route is asked with, as `AgencyClient::relayed` takes it.
 pub use reqwest::Method;
 pub use tools::{

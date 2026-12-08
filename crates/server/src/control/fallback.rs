@@ -217,18 +217,23 @@ impl Route for FallbackView {
     }
 
     // What the supervisors stand on now is the platform's, and names its account: a person reads it only where the
-    // relations answer them `admin` on the platform.
-    let with_platform = acting.with_platform(call.ground()).await?;
+    // relations answer them `admin` on the platform, and never in a read of their own accounts alone.
+    let owned = owned_asked(&call);
+    let with_platform = !owned && acting.with_platform(call.ground()).await?;
     let active = match with_platform {
       true => active_agent_usage(judging).await?,
       false => Value::Null,
+    };
+    let accounts = match owned {
+      true => owned_views(judging, acting).await?,
+      false => account_views(judging, acting).await?,
     };
     let mut view = json!({
       "codexPresent": missing(db, machine, named("codex")?).await?.is_none(),
       "keyPresent": missing(db, machine, named("openrouter")?).await?.is_none(),
       "services": services,
       "active": active,
-      "accounts": account_views(judging, acting).await?,
+      "accounts": accounts,
     });
 
     if with_platform {
@@ -258,6 +263,42 @@ pub(super) async fn account_views(judging: Judging<'_>, acting: Acting) -> Resul
 
   claude_accounts::views_of(judging, |one| person.is_none() || one.owner_account == person || with_platform)
     .await
+}
+
+/// Whether a read asks for the caller's own accounts alone, `owned=true` (docs/api.md, 「Who a caller acts for」).
+pub(super) fn owned_asked(call: &Call) -> bool {
+  call.query("owned").is_some_and(|owned| owned == "true")
+}
+
+/// The ids of the accounts the caller owns, as the account service's relations answer `owner` on each: a login
+/// filed under the person, or under a unit the person belongs to. Being a platform administrator owns nothing, and
+/// the deployment's own call, which names no person, owns no account.
+pub(super) async fn owned_ids(
+  ground: &crate::places::Ground,
+  acting: Acting,
+  held: &[Account],
+) -> Result<std::collections::HashSet<String>, Refused> {
+  let Some(person) = acting.person() else { return Ok(Default::default()) };
+  let tuples: Vec<crate::relations::Tuple> = held
+    .iter()
+    .map(|one| {
+      crate::relations::Tuple::new(
+        crate::relations::Subject::User(person),
+        crate::relations::Relation::Owner,
+        claude_accounts::object(one),
+      )
+    })
+    .collect();
+  let owns = crate::relations::of(ground).checks(&tuples).await?;
+
+  Ok(held.iter().zip(owns).filter(|(_, owns)| *owns).map(|(one, _)| one.id.clone()).collect())
+}
+
+/// The views of the accounts the caller owns, in the road's order.
+async fn owned_views(judging: Judging<'_>, acting: Acting) -> Result<Vec<Value>, Refused> {
+  let owned = owned_ids(judging.ground, acting, &accounts(judging.db).await?).await?;
+
+  claude_accounts::views_of(judging, |one| owned.contains(&one.id)).await
 }
 
 pub(super) async fn accounts_answer(judging: Judging<'_>, acting: Acting) -> Result<Response, Refused> {

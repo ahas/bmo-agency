@@ -98,8 +98,8 @@ impl Route for UsageRest {
 crate::moved!(UsageRest);
 
 /// Whether a user holds a login that is on. A person's call reads their own accounts, and every one where the
-/// relations answer them `admin` on the platform; the deployment's own hand reads every account (docs/api.md, 「Who a
-/// caller acts for」).
+/// relations answer them `admin` on the platform; the deployment's own hand reads every account. `owned=true` reads
+/// only the accounts the caller holds `owner` on (docs/api.md, 「Who a caller acts for」).
 pub struct AccountHeld;
 
 impl Route for AccountHeld {
@@ -120,13 +120,22 @@ impl Route for AccountHeld {
     };
 
     let judging = Judging::of(call.ground());
-    let with_platform = acting.with_platform(call.ground()).await?;
-    let shown = |account: &super::claude_accounts::Account| match acting {
-      crate::access::Acting::Person(person) => account.owner_account == Some(person) || with_platform,
-      crate::access::Acting::Platform => true,
+    let held = accounts(call.store()).await?;
+    // A read of the caller's own accounts alone is judged by `owner` in the relations, whoever the caller is.
+    let owned = match super::fallback::owned_asked(&call) {
+      true => Some(super::fallback::owned_ids(call.ground(), acting, &held).await?),
+      false => None,
+    };
+    let with_platform = owned.is_none() && acting.with_platform(call.ground()).await?;
+    let shown = |account: &super::claude_accounts::Account| match (&owned, acting) {
+      (Some(owned), _) => owned.contains(&account.id),
+      (None, crate::access::Acting::Person(person)) => {
+        account.owner_account == Some(person) || with_platform
+      }
+      (None, crate::access::Acting::Platform) => true,
     };
 
-    for account in accounts(call.store()).await?.into_iter().filter(|one| shown(one)) {
+    for account in held.into_iter().filter(|one| shown(one)) {
       let (session, week) = account_headlines(judging.windows, &account).await?;
       let balance = account_balance(judging.windows, &account).await?;
       let held = match wanted {
@@ -158,7 +167,7 @@ impl Route for AccountHeld {
 
     let mut page = json!({ "items": items, "more": false });
 
-    if acting == crate::access::Acting::Platform {
+    if acting == crate::access::Acting::Platform && owned.is_none() {
       page["personalSupply"] = json!(super::personal_supply::people(call.store()).await?);
     }
 

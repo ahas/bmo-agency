@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use agency_server::control::claude_accounts::{Judging, carried_for_user};
 use agency_server::control::{Front, router};
-use bmo_agency_client::{AgencyClient, ClientFailure, FallbackChange, ListAccountsQuery};
+use agency_server::relations::{Relation, Subject, Tuple};
+use bmo_agency_client::{AgencyClient, ClientFailure, FallbackChange, GetFallbackQuery, ListAccountsQuery};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -109,20 +110,23 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
   let administrator = client(port, Some(("1", "member")));
   let deployment = client(port, None);
 
-  let own = member.get_fallback().await.unwrap();
+  let own = member.get_fallback(&GetFallbackQuery::default()).await.unwrap();
 
   assert_eq!(ids(&own.accounts), ["seven"]);
   assert_eq!(own.accounts[0].user_id, Some(7));
   assert_eq!((own.active, own.personal_supply), (None, None));
 
   // A member's key claiming the administrator's role reads their own still: the role widens nothing.
-  let claimed = client(port, Some(("7", "administrator"))).get_fallback().await.unwrap();
+  let claimed = client(port, Some(("7", "administrator")))
+    .get_fallback(&GetFallbackQuery::default())
+    .await
+    .unwrap();
 
   assert_eq!(ids(&claimed.accounts), ["seven"]);
   assert_eq!(claimed.personal_supply, None);
 
   // The administrator reads every account, as the relations give a platform administrator every object.
-  let platform = administrator.get_fallback().await.unwrap();
+  let platform = administrator.get_fallback(&GetFallbackQuery::default()).await.unwrap();
   let people: Vec<(i64, Vec<String>)> = platform
     .personal_supply
     .unwrap()
@@ -151,6 +155,54 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
   assert_eq!((listed(&own), own.personal_supply), (vec!["seven".to_owned()], None));
   assert_eq!(listed(&platform), ["main", "owner", "seven", "eight"]);
   assert_eq!(platform.personal_supply.map(|people| people.len()), Some(3));
+}
+
+// A read of one's own accounts alone (`owned=true`) is the relations' `owner` and nothing else: the administrator
+// reads their own login and not the platform's or another person's, a member of a unit reads their own and the
+// unit's, and the deployment's own call, which names no person, owns none.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_of_one_s_own_accounts_holds_only_what_the_relations_say_they_own() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let stub = accounts_of_four(&scratch, home.path()).await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_unit")
+         VALUES ('team', 'team', 5, 1, 'directory', '/nowhere', 0, 40)"#,
+      vec![],
+    )
+    .await;
+  stub.grant(Tuple::new(Subject::User(8), Relation::Member, "unit:40"));
+
+  let port = front(ground_on(scratch.db().clone(), home.path())).await;
+  let owned_fallback = GetFallbackQuery { owned: Some(true) };
+  let owned_list = ListAccountsQuery {
+    owned: Some(true),
+    ..ListAccountsQuery::default()
+  };
+  let listed = |page: &bmo_agency_client::AccountPage| -> Vec<String> {
+    page.items.iter().map(|account| account.id.clone()).collect()
+  };
+
+  let administrator = client(port, Some(("1", "member")));
+  let own = administrator.get_fallback(&owned_fallback).await.unwrap();
+
+  assert_eq!(ids(&own.accounts), ["owner"]);
+  assert_eq!((own.active, own.personal_supply), (None, None));
+  assert_eq!(listed(&administrator.list_accounts(&owned_list).await.unwrap()), ["owner"]);
+
+  let member = client(port, Some(("8", "member")));
+
+  assert_eq!(ids(&member.get_fallback(&owned_fallback).await.unwrap().accounts), ["eight", "team"]);
+  assert_eq!(listed(&member.list_accounts(&owned_list).await.unwrap()), ["eight", "team"]);
+
+  let deployment = client(port, None);
+  let none = deployment.list_accounts(&owned_list).await.unwrap();
+
+  assert!(deployment.get_fallback(&owned_fallback).await.unwrap().accounts.is_empty());
+  assert_eq!((listed(&none), none.personal_supply), (Vec::<String>::new(), None));
 }
 
 #[tokio::test(flavor = "multi_thread")]
