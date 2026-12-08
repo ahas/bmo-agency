@@ -358,6 +358,33 @@ fn the_row_carries_the_wait_the_read_made() {
 }
 
 #[test]
+fn a_waiting_item_carries_its_waiting_reason_and_no_other_place_does() {
+  // The reason an item in the queue with no job of it under way waits stands beside its code alone: the words
+  // its `wait-reason` label keeps, else the reason derived of its last ended job (docs/api.md, 「item states」).
+  let mut standing = read(item(1, "open", json!({})));
+
+  standing.wait_reason = Some("close-wait".to_owned());
+
+  let row = judged(1, standing, &[]);
+
+  assert_eq!(row["state"], "waiting");
+  assert_eq!(row["waitReason"], "close-wait");
+
+  // An item the read holds no reason for says none.
+  assert_eq!(judged(1, read(item(1, "open", json!({}))), &[])["waitReason"], Value::Null);
+
+  let mut working = read(item(2, "leased", json!({})));
+
+  working.job = Some(job(96, "running", 0, None));
+  working.wait_reason = Some("job-stopped".to_owned());
+
+  let row = judged(2, working, &[]);
+
+  assert_eq!(row["state"], "working");
+  assert_eq!(row["waitReason"], Value::Null, "the reason stands beside the queue's waiting alone");
+}
+
+#[test]
 fn an_item_carried_by_work_still_going_is_not_finished() {
   let carried = vec![(12, item(12, "leased", json!({})))];
   let going = judged(11, read(item(11, "merged", json!({ "mergedInto": 12 }))), &carried);

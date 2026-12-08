@@ -2983,6 +2983,13 @@ service.
 - **A job that is stopped gives its lease back.** A stop — the harness's or the owner's, or the pass below
   ending a job whose process went away — returns the item's lease to the job service as the end is written,
   so the item is open again for a rerun.
+- **A job's end tells its item why it waits.** As the end is written, the reason is kept on the item under
+  its `wait-reason` label, at this moment, on either road the end takes: `close-wait` where the job ended and
+  the item is not closed, its close ending it, and `job-stopped` where the job ended any other way and the
+  item went back to the queue for a rerun. The console keeps `hold-released` under the same label when it
+  takes an item off its hold. `GET /item-states` answers it as the `waitReason` of an item in the queue with
+  no job of it under way, deriving the same reason of the item's last ended job where no label stands
+  (「item states」 above).
 - **A job's end reaches the room.** A job's answered turn ends it only once its review has taken the
   work (`docs/job-review.md`, 「The job's end」); however a job ends, agency queues the job's report
   for the item's orderer through the receiver's `POST /instructions`: an order under the sort `job`
@@ -3294,11 +3301,12 @@ job of its own that stands in the machine's turn, whose `reason` names that job,
 
 A screen that shows an item shows one word for it, and `GET /item-states` is that word's one source, so a
 consumer never works an item's place out again. Agency reads what it already reads of the item — its state,
-its record of closes, the hold on it, the label that says a hold was made only until its change goes live and
-the two labels that say what it was set to wait on and why, as the job service holds them; the job of it under
-way, its state, its review's stage and what that review waits on, from agency's own store; the stage of its
-plan that first works on the live system; and, in the deployment's own record, whether a run carries the
-commit that waits (`docs/job-review.md`, 「The close's turn」 and 「A stage that works on the live system」)
+its record of closes, the hold on it, the label that says a hold was made only until its change goes live,
+the two labels that say what it was set to wait on and why, and the label that says why it waits, as the job
+service holds them; the job of it under way, its state, its review's stage, what that review waits on, and the
+state of its last ended job, from agency's own store; the stage of its plan that first works on the live
+system; and, in the deployment's own record, whether a run carries the commit that waits
+(`docs/job-review.md`, 「The close's turn」 and 「A stage that works on the live system」)
 — and answers one code per item, beside the facts that code needs. It answers no sentence of a person's
 language: as with a queue reason above, a consumer matches on the code and makes its own words, and the
 same answer serves the list, an item's page and a job's page, so the three cannot say different things
@@ -3388,6 +3396,14 @@ The facts beside the code:
   own rule and no other (`docs/agent-control.md`, 「A seat asks for an item and is answered」), so a screen never
   reads the difference out of `named` again. A consumer words a wait off these parts and of the orderer's own
   words, and never of the item's labels;
+- `waitReason`, the reason an item in the queue with no job of it under way waits, answered beside `waiting`
+  alone: one code, each screen having fixed words of its own for it. The code stands on the item under the
+  `wait-reason` label, kept there at the moment a job's end was delivered — `close-wait` where the job ended
+  and the item is not closed, its close ending it, and `job-stopped` where the job ended any other way and
+  the item went back to the queue for a rerun — or at the moment the console took an item off its hold,
+  `hold-released`. Where no label stands, the reason is derived of the item's last ended job, the same reason
+  its end would have kept. The label's words are carried unchanged and never rewritten, and the fact is null
+  at every other place and where nothing of the item holds a reason;
 - `jobWaiting`, what the job of it under way waits on, and null where it waits on nothing or where its row names no
   kind of hold. It is the same object `GET /jobs` answers under the same key (「assignments and jobs」 below): the
   kind under `for`, the moment the wait began under `since`, the kind's own value under the key that names it, and

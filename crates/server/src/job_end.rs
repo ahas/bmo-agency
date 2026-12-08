@@ -3,7 +3,8 @@
 //! whatever its lease is bound to; the report a run left, owed to the item's orderer in agency's outbox, which
 //! queues it through the receiver's instruction route, and a failure in another room owed to the owner as well; the job service's lease on the
 //! item kept standing where the job ended, so the item stays leased until its close ends the lease, and given
-//! back where it was stopped, so the item is open again for a rerun. A run's end is written where the run
+//! back where it was stopped, so the item is open again for a rerun; and the item told, at this moment, why it
+//! waits, kept under its `wait-reason` label on either road the end takes. A run's end is written where the run
 //! ends, so neither the room's session being replaced nor the harness that launched the job being gone loses
 //! it: the outbox keeps the notice until the receiver takes it, and the receiver keeps it until a turn does.
 
@@ -78,6 +79,28 @@ pub async fn slot_given_back(db: &DatabaseConnection, events: &crate::events::Bu
 // The most characters of an end's reason a given-back request keeps, within what the line keeps of one.
 const REASON_CHARS: usize = 400;
 
+/// The label a waiting item keeps its waiting reason under: the reason kept at the moment a job's end was
+/// delivered, or a hold taken off, so an item back in the queue is never left without one (docs/api.md,
+/// 「item states」). Agency writes the two codes below at a job's end, and the console writes `hold-released`
+/// under the same label when it takes an item off its hold; the reading of where items stand answers the
+/// label's words as they stand and never rewrites them.
+pub const WAIT_REASON_LABEL: &str = "wait-reason";
+
+/// The reason a job that ended keeps for its item: the item is not closed, and no job of it ends that either,
+/// for its close does.
+pub const REASON_CLOSE_WAIT: &str = "close-wait";
+
+/// The reason a job that ended any other way keeps for its item: it went back to the queue where it was, for a
+/// rerun.
+pub const REASON_JOB_STOPPED: &str = "job-stopped";
+
+/// The waiting reason a job's end keeps for its item: `close-wait` where the job ended, `job-stopped` where it
+/// ended any other way. The reading of where the item stands derives the same reason of an item's last ended
+/// job where no label was kept (docs/api.md, 「item states」).
+pub fn reason_of(state: &str) -> &'static str {
+  if state == "ended" { REASON_CLOSE_WAIT } else { REASON_JOB_STOPPED }
+}
+
 /// Whether a job's end keeps its item's lease standing for the item's close: a job that ended, holding a
 /// lease. A stopped job's item is open again for a rerun.
 pub fn keeps_lease(member: &Value) -> bool {
@@ -116,11 +139,38 @@ pub async fn delivered_with(db: &DatabaseConnection, vars: &BTreeMap<String, Str
     return;
   }
 
+  item_told_why(vars, member).await;
+
   if !keeps_lease(member) {
     return_lease(vars, member).await;
   }
 
   tell_room(db, vars, member).await;
+}
+
+/// The item told why it waits, as its job's end is delivered: the reason kept under the label at this moment,
+/// on either road the end takes, the lease kept for the close or given back, so the item is never back in the
+/// queue, or kept for its close, without one (docs/api.md, 「item states」). A service that names none and a
+/// merge it refuses are said and never fail the end: the reading of where the item stands derives the same
+/// reason of the job's own end where the label never stood.
+async fn item_told_why(vars: &BTreeMap<String, String>, member: &Value) {
+  let Some(item) = member["itemId"].as_i64().filter(|item| *item > 0) else {
+    return;
+  };
+  let Some(service) = crate::queue::orderer::JobService::of(vars) else {
+    eprintln!(
+      "job {}: its item #{} was not told why it waits: no job service is named",
+      id_of(member),
+      item
+    );
+
+    return;
+  };
+  let reason = reason_of(member["state"].as_str().unwrap_or_default());
+
+  if let Err(why) = service.merge_labels(&[item], &[(WAIT_REASON_LABEL, Some(reason))]).await {
+    eprintln!("job {}: its item #{} was not told why it waits: {why}", id_of(member), item);
+  }
 }
 
 /// The lease a stopped job's item was held by, given back, so the item is open again for a rerun. A lease

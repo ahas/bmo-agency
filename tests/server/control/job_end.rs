@@ -177,6 +177,11 @@ async fn stand_in(
     }
     ("PATCH", "/leases/64") if leased => (StatusCode::OK, axum::Json(json!({ "id": 64 }))).into_response(),
     ("PATCH", "/leases/64") => (StatusCode::GONE, axum::Json(json!({ "code": "gone" }))).into_response(),
+    // The list route's merge of several items' labels, which the end keeps its item's waiting reason with:
+    // answered as the merge came to, with nothing refused.
+    ("PATCH", "/items") => {
+      (StatusCode::OK, axum::Json(json!({ "changed": [], "refused": [] }))).into_response()
+    }
     // The close moves a leased item to done, which ends its lease.
     ("PATCH", "/items/2224") if body["state"] == "done" && leased => {
       heard.item.push("done".to_owned());
@@ -313,6 +318,45 @@ async fn a_stopped_job_gives_its_lease_back_so_its_item_is_open_for_a_rerun() {
     .to_owned();
 
   assert!(!order.contains("lease 64"), "a stopped job's order names no lease: {order}");
+}
+
+// A job's end keeps its item a waiting reason at this moment, on either road the end takes (docs/api.md,
+// 「item states」): the code the item's `wait-reason` label keeps, `close-wait` where the job ended and the
+// item is not closed, `job-stopped` where it ended any other way and went back to the queue.
+#[tokio::test]
+async fn a_jobs_end_keeps_its_item_a_waiting_reason_on_either_road() {
+  let scratch = Scratch::new().await;
+  let (address, heard) = served().await;
+  let vars = peers(&address);
+  let mut stopped = member(Some("Stopped on the owner's word."), Some("stopped"));
+
+  stopped["state"] = json!("stopped");
+
+  delivered_with(scratch.db(), &vars, &member(Some("The work is done."), None)).await;
+  delivered_with(scratch.db(), &vars, &stopped).await;
+
+  let heard = heard.lock().unwrap();
+  let merges: Vec<&Call> = heard
+    .calls
+    .iter()
+    .filter(|call| call.method == Method::PATCH && call.path == "/items")
+    .collect();
+
+  assert_eq!(
+    merges.len(),
+    2,
+    "each end told its item why it waits, the calls it made: {}",
+    heard
+      .calls
+      .iter()
+      .map(|call| format!("{} {}", call.method, call.path))
+      .collect::<Vec<_>>()
+      .join(", ")
+  );
+  assert_eq!(merges[0].body["ids"], json!([2224]));
+  assert_eq!(merges[0].body["labels"], json!({ "wait-reason": "close-wait" }));
+  assert_eq!(merges[1].body["ids"], json!([2224]));
+  assert_eq!(merges[1].body["labels"], json!({ "wait-reason": "job-stopped" }));
 }
 
 /// A stand-in no call should reach, counting every request it is sent.

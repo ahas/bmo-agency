@@ -514,6 +514,40 @@ async fn answer(
 
       axum::Json(json!({ "items": items, "more": false })).into_response()
     }
+    ("PATCH", "/items") => {
+      // Several items' labels merged at once (the job service's docs/api.md, `PATCH /items`): each item the
+      // stand-in holds takes the merge whole, a key given null taken off it, and every one answers as it now
+      // stands with nothing refused.
+      let mut changed = Vec::new();
+
+      for id in body["ids"].as_array().cloned().unwrap_or_default() {
+        let Some(item) = held.items.get_mut(&id.as_i64().unwrap_or_default()) else {
+          continue;
+        };
+
+        if item.get("labels").is_none() {
+          item["labels"] = json!({});
+        }
+
+        if let Some(labels) = item["labels"].as_object_mut() {
+          for (key, value) in body["labels"].as_object().into_iter().flatten() {
+            // A merge's value is a string set to it, or null taken off; nothing else reaches this route.
+            match value.as_str() {
+              Some(said) => {
+                labels.insert(key.clone(), json!(said));
+              }
+              None => {
+                labels.remove(key);
+              }
+            }
+          }
+        }
+
+        changed.push(item.clone());
+      }
+
+      axum::Json(json!({ "changed": changed, "refused": [] })).into_response()
+    }
     ("POST", path) if path.starts_with("/items/") && path.ends_with("/notes") => {
       let item: i64 = path
         .trim_start_matches("/items/")

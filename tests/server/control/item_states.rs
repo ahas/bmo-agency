@@ -317,3 +317,76 @@ async fn nothing_is_read_of_a_deployment_that_names_no_job_service() {
 
   assert_eq!(codes, ["unread", "unread"], "an answer reads nothing it cannot reach, and says so");
 }
+
+/// A job of an item that has ended, its end kept at `ended_at`, as agency's own row holds it.
+async fn ended(scratch: &Scratch, job: i64, item: i64, state: &str, ended_at: i64) {
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "ended_at")
+         VALUES ($1, $2, 0, 'harness', $1, 'bmo-agency', $3, $4, 'work', $5)"#,
+      vec![
+        job.into(),
+        item.into(),
+        state.to_owned().into(),
+        (ended_at - 1_000).into(),
+        ended_at.into(),
+      ],
+    )
+    .await;
+}
+
+// The reason an item in the queue with no job of it under way waits is answered beside its code: the words its
+// `wait-reason` label keeps as they stand, else the reason derived of its last ended job, and none where neither
+// holds one (docs/api.md, 「item states」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_waiting_item_answers_its_waiting_reason_from_its_label_or_its_last_ended_job() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = peers::stand().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = grounds::ground_with(scratch.db().clone(), home.path(), &vars);
+  let now = now_ms();
+  {
+    let mut held = peers.lock().unwrap();
+    // The label stands: an item taken off a hold keeps the reason the console wrote when it did.
+    held
+      .items
+      .insert(1, peers::item(1, "open", json!({ "labels": { "wait-reason": "hold-released" } })));
+    // The lease stands with no job of it under way: an ended job's item, kept for its close.
+    held.items.insert(2, peers::item(2, "leased", json!({})));
+    // No label and a job that ended any other way: the item went back to the queue for a rerun.
+    held.items.insert(3, peers::item(3, "open", json!({})));
+    // No label and no job of it ever ended: a raised item waiting its turn in the queue.
+    held.items.insert(4, peers::item(4, "open", json!({})));
+  }
+
+  ended(&scratch, 90, 2, "ended", now).await;
+  ended(&scratch, 91, 3, "stopped", now).await;
+  // Of the many ends one item has had, the newest is the one the reason is read of.
+  ended(&scratch, 92, 2, "stopped", now - 20_000).await;
+  ended(&scratch, 93, 2, "ended", now - 10_000).await;
+
+  let answer = item_states::read(&ground, &[1, 2, 3, 4]).await;
+
+  assert_eq!(answer["items"][0]["state"], "waiting");
+  assert_eq!(
+    answer["items"][0]["waitReason"], "hold-released",
+    "the label's words stand as they were written, beside any job the read holds"
+  );
+  assert_eq!(answer["items"][1]["state"], "waiting");
+  assert_eq!(
+    answer["items"][1]["waitReason"], "close-wait",
+    "the reason derived of the last ended job"
+  );
+  assert_eq!(answer["items"][2]["state"], "waiting");
+  assert_eq!(
+    answer["items"][2]["waitReason"], "job-stopped",
+    "a job ended any other way stopped the item's run"
+  );
+  assert_eq!(answer["items"][3]["state"], "waiting");
+  assert_eq!(
+    answer["items"][3]["waitReason"],
+    Value::Null,
+    "an item no job of it ever ended says no reason"
+  );
+}

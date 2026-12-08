@@ -18,6 +18,7 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::all;
 
+use crate::job_end;
 use crate::job_waits;
 use crate::places::Ground;
 use crate::queue::orderer::JobService;
@@ -169,6 +170,9 @@ pub struct Standing {
   /// What the item waits on, read of its two labels and of the things the one it named each are: null where it
   /// waits on nothing.
   pub wait: Value,
+  /// The reason an item in the queue with no job of it under way waits: the words its `wait-reason` label keeps
+  /// as they stand, else the reason derived of its last ended job. Null where neither holds one.
+  pub wait_reason: Option<String>,
   /// What the job of it under way waits on, where it waits on anything: its kind and its facts.
   pub waiting: Option<job_waits::Waiting>,
 }
@@ -183,6 +187,7 @@ impl Default for Standing {
       jobs_read: true,
       deploying: None,
       wait: Value::Null,
+      wait_reason: None,
       waiting: None,
     }
   }
@@ -203,6 +208,7 @@ fn row(item: i64, state: &str) -> Value {
     "commit": Value::Null,
     "waitingCommits": [],
     "wait": Value::Null,
+    "waitReason": Value::Null,
     "jobWaiting": Value::Null,
     "heldBy": Value::Null,
     "at": Value::Null,
@@ -253,6 +259,11 @@ pub fn answer(item: i64, standing: &Standing, carried: &BTreeMap<i64, Value>) ->
 
   answer["at"] = at.or(moved).into();
   answer["wait"] = standing.wait.clone();
+  // The waiting reason stands beside the queue's `waiting` alone: it says why an item with no job of it under
+  // way is there, which no other place asks.
+  if answer["state"].as_str() == Some(WAITING) {
+    answer["waitReason"] = standing.wait_reason.clone().map_or(Value::Null, Value::String);
+  }
   answer["jobWaiting"] = standing.waiting.as_ref().map(job_waits::Waiting::carried).unwrap_or(Value::Null);
   answer
 }
@@ -495,7 +506,11 @@ pub async fn carried(
 pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let read_at = crate::now_ms();
   let service = JobService::of(ground.vars());
-  let (held, under_way) = tokio::join!(listed(service.as_ref(), items), under_ways(&ground.db, items));
+  let (held, under_way, last_ends) = tokio::join!(
+    listed(service.as_ref(), items),
+    under_ways(&ground.db, items),
+    last_ends(&ground.db, items)
+  );
   let carried = carried_items(service.as_ref(), &held).await;
   let checkouts = local_checkouts(&ground.db).await;
   let jobs_read = under_way.is_some();
@@ -513,7 +528,7 @@ pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let standings = join_all(
     items
       .iter()
-      .map(|id| standing(ground, &page, *id, held.get(id), jobs.get(id), jobs_read)),
+      .map(|id| standing(ground, &page, *id, held.get(id), jobs.get(id), jobs_read, last_ends.as_ref())),
   )
   .await;
   let rows: Vec<Value> = items
@@ -571,9 +586,11 @@ fn waiting_for(member: &Value) -> Option<&str> {
 }
 
 /// What is read of one item beside what the job service and agency's own store have already answered: the
-/// deployment carrying one of its commits, and what the item waits on. The deployment read looks at the commits of the item's
-/// record that wait, and answers nothing where none does. The wait is read of the item's two labels alone, so an
-/// item waiting on nothing costs no read at all.
+/// deployment carrying one of its commits, what the item waits on, and the reason it waits. The deployment read
+/// looks at the commits of the item's record that wait, and answers nothing where none does. The wait is read of
+/// the item's two labels alone, so an item waiting on nothing costs no read at all. The waiting reason is the
+/// item's own `wait-reason` label's words as they stand, else the reason derived of its last ended job, which
+/// the read already holds.
 async fn standing(
   ground: &Ground,
   page: &Page<'_>,
@@ -581,6 +598,7 @@ async fn standing(
   member: Option<&Value>,
   job: Option<&Job>,
   jobs_read: bool,
+  ended: Option<&BTreeMap<i64, String>>,
 ) -> Standing {
   let deploying = match member {
     Some(member) => {
@@ -594,6 +612,12 @@ async fn standing(
     Some(member) => wait_of(&ground.db, page, item, member).await,
     None => Value::Null,
   };
+  let wait_reason = member
+    .and_then(|member| member["labels"][job_end::WAIT_REASON_LABEL].as_str())
+    .map(str::trim)
+    .filter(|said| !said.is_empty())
+    .map(str::to_owned)
+    .or_else(|| ended.and_then(|ends| ends.get(&item)).map(|state| job_end::reason_of(state).to_owned()));
   let waiting = job.and_then(|job| job_waits::read_of(page.data, &job.waiting()));
 
   Standing {
@@ -602,6 +626,7 @@ async fn standing(
     jobs_read,
     deploying,
     wait,
+    wait_reason,
     waiting,
   }
 }
@@ -730,6 +755,44 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i
     ),
     Err(why) => {
       eprintln!("item states: the jobs were not read: {}", why.detail);
+
+      None
+    }
+  }
+}
+
+/// The state of each of `items`' last job that has ended, from agency's own store; none at all where the store
+/// did not answer, which is not the same reading as none of them standing. The waiting reason of an item whose
+/// end never kept a label on it is derived of this, the same reason its end would have kept
+/// (docs/api.md, 「item states」).
+async fn last_ends(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i64, String>> {
+  if items.is_empty() {
+    return Some(BTreeMap::new());
+  }
+
+  let asked = items.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+
+  match all(
+    db,
+    r#"SELECT DISTINCT ON ("item_id") "item_id", "state"
+       FROM "jobs"
+       WHERE "state" NOT IN ('starting', 'running', 'reviewing')
+         AND "item_id" IN (SELECT jsonb_array_elements($1::jsonb)::bigint)
+       ORDER BY "item_id", "ended_at" DESC NULLS LAST, "id" DESC"#,
+    vec![format!("[{asked}]").into()],
+  )
+  .await
+  {
+    Ok(rows) => Some(
+      rows
+        .iter()
+        .filter_map(|row| {
+          Some((row.try_get::<i64>("", "item_id").ok()?, row.try_get::<String>("", "state").ok()?))
+        })
+        .collect(),
+    ),
+    Err(why) => {
+      eprintln!("item states: the ended jobs were not read: {}", why.detail);
 
       None
     }
