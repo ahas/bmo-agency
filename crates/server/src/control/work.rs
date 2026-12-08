@@ -930,9 +930,12 @@ impl Route for CreateJob {
     let asked_role = item_role(&call.shared_ground(), item_id, &item).await?.unwrap_or_else(|| {
       held["roleName"].as_str().unwrap_or_else(|| crate::agent_roles::job_role()).to_owned()
     });
-    let account = crate::supervisors::named(db, &holder)
-      .await?
-      .and_then(|supervisor| supervisor.owner_account);
+    // The launch is its holder's account's: a supervisor's owner's, or, for the queue's own take, which names the seat
+    // it launches on as the holder, that seat's owner's, the account of the item it offered the seat to.
+    let account = match crate::supervisors::named(db, &holder).await? {
+      Some(supervisor) => supervisor.owner_account,
+      None => crate::role_agents::named(db, &holder).await?.and_then(|seat| seat.owner_account),
+    };
     let seat = item_seat(&call.shared_ground(), item_id, &item, &asked_role, account).await?;
     // A launch of the item opens where the last session that worked on it left off (docs/sessions.md, 「The
     // handoff a job's session leaves」).
