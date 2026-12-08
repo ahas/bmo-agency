@@ -161,7 +161,9 @@ impl Route for PersonalModelPut {
     let key_file = match body.get("keyName") {
       None | Some(Value::Null) => None,
       Some(Value::String(secret)) if secret.trim().is_empty() => None,
-      Some(Value::String(secret)) => Some(local_ai::key_file(account, &checked_secret(secret)?)),
+      Some(Value::String(secret)) => {
+        Some(local_ai::key_file(call.ground(), account, &checked_secret(secret)?).await)
+      }
       Some(_) => return Err(Refused::failed(&words().key_name).with_field("keyName")),
     };
     let held = local_ai::named(call.store(), account, &name).await?;

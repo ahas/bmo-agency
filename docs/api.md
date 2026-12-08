@@ -101,7 +101,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   they head. A person the relations answer `admin` on the platform is a platform administrator, and there may be
   several: beside what they reach as a person, they reach the platform's own rows, those filed under no account and
   no unit, change the roles, file a row under another account and act on the platform's supply as the platform
-  does. Another account's rows, and the rows of a unit they do not head, they reach no more than any person does.
+  does. Whether anyone reaches another account's rows is the relations' answer as well: the account service's rules
+  give every platform administrator, and the heads of the units above an owner, `admin` on what the owner holds,
+  which counts as `editor` (bmo-web's `docs/accounts.md`, 「Relations」).
   A check the account service does not answer, or a person's call where no account service is named, is refused
   503 `access-unchecked`.
 - **A call naming `Owner-Role` and no key is a console login with no user, never the platform's,** and is refused
@@ -2189,8 +2191,9 @@ new login the same way where it names neither, a name another of the platform's 
   issued, so an owner's supervisor whose program started before the capability reached it removes all the same,
   and the shell verb `bmo repository remove`, which an agent's shell runs with its session token since it holds no
   control token, is let in. Any other run, and any other person's call, is refused 403 `removal-withheld`, with `whoMay` and `next`. An
-  administrator's call is judged on the row as any change of it is: one filed under another account is refused 403
-  `forbidden` before the removal is weighed, as is one of a unit they do not head; the deployment's own
+  administrator's call is judged on the row as any change of it is, on the relations, which give a platform
+  administrator every account's rows; one of a unit they do not head is refused 403 `forbidden` before the removal
+  is weighed; the deployment's own
   call and the owner's supervisors remove any.
 - **A removal takes two calls.** A call naming no `confirmation` removes nothing and answers 428
   `confirmation-required`, its body `RepositoryRemoval`: `code`, `error`, `next`, `repositoryName`, `checkouts`,

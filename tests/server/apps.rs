@@ -475,12 +475,10 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
 
     assert_eq!(record["ownerAccount"], "9", "{agent}: {record}");
     assert_eq!(record["runner"], administrators, "{agent}: {record}");
-    assert_eq!(
-      record["secretSpace"],
-      json!(ground.roots.data.join("env").join("users").join("9")),
-      "{agent}: {record}"
-    );
-    assert_eq!(record["labels"]["secrets"], "users/9", "{agent}: {record}");
+    // A platform administrator's record names the space the console's secret store keeps their secrets in, the
+    // platform's (docs/tools.md, 「Whose secret space」).
+    assert_eq!(record["secretSpace"], json!(ground.roots.data.join("env")), "{agent}: {record}");
+    assert_eq!(record["labels"]["secrets"], "platform", "{agent}: {record}");
   }
 
   let stray = issue("stray").await;

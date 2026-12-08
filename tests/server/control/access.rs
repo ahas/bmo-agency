@@ -237,7 +237,7 @@ async fn a_member_changes_the_supervisors_repositories_and_role_agents_of_their_
 }
 
 #[tokio::test]
-async fn every_account_s_rows_are_the_keyless_caller_s_and_the_administrator_changes_its_own_and_the_platform_s()
+async fn every_account_s_rows_are_the_keyless_caller_s_and_a_platform_administrator_s_and_a_member_changes_its_own()
  {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -255,19 +255,29 @@ async fn every_account_s_rows_are_the_keyless_caller_s_and_the_administrator_cha
     }
   }
 
+  // A platform administrator governs every account's rows, as the account service's rules give `admin` on every
+  // object to each of them; the deployment's own call changes them as well.
   for (path, body) in changes("eight") {
     let (administrator, answer) =
-      send(port, reqwest::Method::PATCH, &path, Some("7"), Some("administrator"), body.clone()).await;
+      send(port, reqwest::Method::PATCH, &path, Some("7"), Some("member"), body.clone()).await;
 
-    assert_eq!((administrator, &answer["code"]), (403, &json!("forbidden")), "{path}: {answer}");
-    assert!(answer["error"].as_str().unwrap().contains("another account"), "{path}: {answer}");
+    assert_eq!(administrator, 200, "a platform administrator changes {path}: {answer}");
 
     let (keyless, answer) = send(port, reqwest::Method::PATCH, &path, None, None, body).await;
 
     assert_eq!(keyless, 200, "the deployment's own call changes {path}: {answer}");
   }
 
-  // A key the store does not name as the administrator's is a member's, the header claiming otherwise.
+  // A member is refused another account's rows.
+  for (path, body) in changes("seven") {
+    let (member, answer) =
+      send(port, reqwest::Method::PATCH, &path, Some("8"), Some("administrator"), body).await;
+
+    assert_eq!((member, &answer["code"]), (403, &json!("forbidden")), "{path}: {answer}");
+    assert!(answer["error"].as_str().unwrap().contains("another account"), "{path}: {answer}");
+  }
+
+  // A key the relations do not answer `admin` on the platform is a member's, the header claiming otherwise.
   for (path, body) in changes("platform") {
     let (claimed, answer) =
       send(port, reqwest::Method::PATCH, &path, Some("8"), Some("administrator"), body).await;

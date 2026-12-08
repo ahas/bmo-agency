@@ -29,6 +29,17 @@ async fn each_owned_row_s_owner_is_written_once_and_taken_back_when_it_moves() {
   let first = reconcile(&ground).await.unwrap();
 
   assert!(first.written >= 2, "{first:?}");
+  // The relation written for a row is `owner`, which the account service's rules read to give the heads above
+  // the owner and the platform administrators `admin` on it; none other is written for a row.
+  assert!(
+    stub
+      .written()
+      .iter()
+      .filter(|tuple| tuple.object != agency_server::relations::PLATFORM)
+      .all(|tuple| tuple.relation == Relation::Owner),
+    "{:?}",
+    stub.written()
+  );
   assert!(
     stub
       .written()

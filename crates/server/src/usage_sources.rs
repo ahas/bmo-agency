@@ -248,7 +248,8 @@ struct Source {
 
 // The key a source's secret holds, read from the owner's own space and dropped once the request is sent.
 async fn key_of(ground: &Ground, owner: i64, secret: &str) -> Result<String, String> {
-  let space = crate::secret_spaces::of_owner(Some(owner));
+  let spaces = crate::secret_spaces::of_owner(ground, Some(owner)).await;
+  let space = crate::secret_spaces::holding(&spaces, &ground.roots.data, secret);
   let path = crate::control::claude_account_changes::secret_path(&ground.roots.data, &space, secret)
     .ok_or("the key's name is not a plain name")?;
 

@@ -99,15 +99,16 @@ impl CredentialGiven {
   }
 
   /// The same parts with the secret an `api-key` account's key sits in resolved under the data root's
-  /// `env/`, in `space`, the secret space of the account's owner (docs/tools.md, 「Whose secret space」): a change
-  /// names the secret by its plain name, or by its whole address in that space, never another path
+  /// `env/`, in the first of `spaces`, the account owner's secret spaces in the order they are read, that holds it,
+  /// the first where none does (docs/tools.md, 「Whose secret space」): a change names the secret by its plain name,
+  /// or by its whole address in that space, never another path
   /// (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」). A key file given for another kind is
   /// left as it was given; `held` is the kind of the account changed, none for one added.
   pub fn with_secret_under(
     mut self,
     held: Option<CredentialKind>,
     data_root: &Path,
-    space: SecretSpace,
+    spaces: &[SecretSpace],
   ) -> Result<Self, SecretRefused> {
     let kind = self.kind.or(held).unwrap_or(CredentialKind::Directory);
 
@@ -116,6 +117,7 @@ impl CredentialGiven {
     }
 
     if let Some(named) = self.key_file.as_deref().map(str::trim).filter(|named| !named.is_empty()) {
+      let space = crate::secret_spaces::holding(spaces, data_root, named);
       let path = secret_path(data_root, &space, named).ok_or(SecretRefused::Name)?;
 
       self.key_file = Some(path.to_string_lossy().into_owned());

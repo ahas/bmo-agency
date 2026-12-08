@@ -2,7 +2,8 @@
 //! (`/relations/check`, `/relations/checks`, `PUT` and `DELETE /relations`), named to a data root through its
 //! `env/web.env`. It keeps the tuples written to it, and answers beside them the owner relation of every row the
 //! test's store files under an account or a unit, so it stands in step with the store as a reconciled service does.
-//! `owner` holds `editor` and `viewer`, and a unit's relation reaches each account written `member` of the unit.
+//! `owner` and `admin` hold `editor` and `viewer`, a platform administrator holds `admin`, `editor` and `viewer` on
+//! every object, and a unit's relation reaches each account written `member` of the unit.
 //! A test whose account service answers other routes too serves them beside the relations on one port
 //! (`Stub::serving`). It is spawned on the test's runtime and goes with it.
 
@@ -10,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use agency_server::relations::{Relation, Relations, Subject, Tuple};
+use agency_server::relations::{PLATFORM, Relation, Relations, Subject, Tuple};
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -174,16 +175,24 @@ async fn standing(state: &Shared) -> BTreeSet<Tuple> {
   all
 }
 
-// Whether `asked` holds among `all`: written as it is, implied by `owner`, or held by a unit the subject is a member
-// of.
+// Whether `asked` holds among `all`: written as it is, implied by `owner` or `admin` on the object, held by a unit
+// the subject is a member of, or, on an object of a service, `admin`, `editor` or `viewer` held by a platform
+// administrator, who governs every object as the account service's rules say.
 fn holds(all: &BTreeSet<Tuple>, asked: &Tuple) -> bool {
   let direct = |subject: Subject| {
     all.contains(&Tuple::new(subject, asked.relation, asked.object.clone()))
       || matches!(asked.relation, Relation::Editor | Relation::Viewer)
-        && all.contains(&Tuple::new(subject, Relation::Owner, asked.object.clone()))
+        && [Relation::Owner, Relation::Admin]
+          .iter()
+          .any(|implying| all.contains(&Tuple::new(subject, *implying, asked.object.clone())))
   };
+  let governs = asked.object != PLATFORM
+    && matches!(asked.relation, Relation::Admin | Relation::Editor | Relation::Viewer)
+    && matches!(asked.subject, Subject::User(_))
+    && all.contains(&Tuple::new(asked.subject, Relation::Admin, PLATFORM));
 
-  direct(asked.subject)
+  governs
+    || direct(asked.subject)
     || all.iter().any(|tuple| {
       tuple.subject == asked.subject
         && tuple.relation == Relation::Member

@@ -409,8 +409,7 @@ async fn a_folder_beyond_the_callers_ground_is_refused_before_agency_hears_its_n
   let stub = stub(&theirs, 0);
   let held = stub.asked.clone();
   let api = server(stub).await;
-  let session =
-    acting(home.path(), json!({ "account": 60, "administrator": false, "folders": [own] })).await;
+  let session = acting(home.path(), json!({ "account": 60, "folders": [own] })).await;
 
   let answer =
     serde_json::to_string(&ask_with(&api, &bare, &session, asked("do it", &theirs.join("work"))).await)
@@ -430,8 +429,7 @@ async fn a_folder_of_the_callers_own_ground_is_carried_to_the_slot_as_the_place_
   let stub = stub(&named, 0);
   let held = stub.asked.clone();
   let api = server(stub).await;
-  let session =
-    acting(home.path(), json!({ "account": 60, "administrator": false, "folders": [own.clone()] })).await;
+  let session = acting(home.path(), json!({ "account": 60, "folders": [own.clone()] })).await;
 
   ask_with(&api, &bare, &session, asked("do it", &named)).await;
 

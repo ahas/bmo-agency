@@ -177,16 +177,21 @@ here.
   gives it, and every part of agency that reads or names a person's or a unit's secret takes the space from it.
 - **A unit's caller is answered the unit's space,** `env/units/<unit>/`, where its agent row stands filed under an
   organisation unit, whatever account it otherwise acts for; no standing is read for it.
-- **A person's caller is answered their own space,** `env/users/<account>/`, whatever their standing: a platform
-  administrator's secrets stand in their own space as anyone's do, and no standing is read for the space.
+- **A person's secrets are read from their own space,** `env/users/<account>/`, **and, where the account service's
+  relations answer them `admin` on the platform, from the platform's beside it,** the space the console's secret
+  store writes a platform administrator's secrets to unless it is asked for their own folder. A secret agency's
+  server reads by name is taken from the first of the two holding it; a session record, whose tools read one
+  folder, names the store's space for them, the platform's for a platform administrator and their own for anyone
+  else. A standing the account service does not answer leaves a person their own space alone. Nothing is moved
+  between the spaces: the store keeps each where it wrote it.
 - **What no account owns is the platform's,** in `env/` itself: a key file of the deployment's own, a caller of no
   account, a row of supply or a registration no account owns.
 - **A secret's address** is its path under `env/`: the name alone in the platform space, `users/<account>/<name>`
   in a person's, `units/<unit>/<name>` in a unit's. A key file a row keeps is that address, named as the row is
   written; the model gateway names each owner's space as it reads its rows (`docs/own-llm.md`, 「Personal
   members」).
-- **A person is never shown the platform space:** no answer made for them names a path under it or
-  says whether a file stands there.
+- **A person is never shown the platform space unless the relations answer them `admin` on the platform:** no
+  other answer made for them names a path under it or says whether a file stands there.
 
 ## Agency's server as a tool reaches it
 
@@ -249,8 +254,10 @@ here.
   beneath one of those, the way down held at every step and no step taking a link out, and the slot is handed the
   place it stands at, since the run reads that road in another process. A folder beyond that ground is refused in
   the one sentence that says nothing of whether it exists, and a ground no unit can answer is refused as
-  `ground-unknown` rather than reaching the machine. A platform administrator's account, a run carrying the job
-  runner's marker and a record naming no account keep any path here (`docs/account-isolation.md`, 「A hosted entry's
+  `ground-unknown` rather than reaching the machine. An account the account service's relations answer `admin` on
+  the platform, asked directly and never read off the receiver's answer, a run carrying the job runner's marker and
+  a record naming no account keep any path here; a relations check that is not answered leaves the account its own
+  folders (`docs/account-isolation.md`, 「A hosted entry's
   path」). An app names no path, so its folder is never judged: this entry derives it from the app's name under the
   data root and makes it as it always did, as it makes the scratch workspace a call naming neither is set to.
 - **Its words reach the run in English.** Words holding a letter outside the Latin script are asked of the gate

@@ -444,7 +444,12 @@ async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>
     return Ok(());
   }
 
-  let space = crate::secret_spaces::of(acting.unit, account.as_deref());
+  let space = match (acting.unit, &account) {
+    (None, Some(account)) => {
+      crate::secret_spaces::named(&crate::secret_spaces::of_person(ground, account).await)
+    }
+    (unit, _) => crate::secret_spaces::of_unit(unit),
+  };
 
   request.labels.insert(secret_space::LABEL.to_owned(), json!(space.to_string()));
   request.secret_space = Some(space.folder(&ground.roots.data));
@@ -556,7 +561,10 @@ pub async fn issue_screen_session(
     withheld_apps_file: None,
     owner_account: Some(account.to_owned()),
     runner: Some(runner),
-    secret_space: Some(crate::secret_spaces::of(None, Some(account)).folder(&ground.roots.data)),
+    secret_space: Some(
+      crate::secret_spaces::named(&crate::secret_spaces::of_person(ground, account).await)
+        .folder(&ground.roots.data),
+    ),
     labels,
     ttl_ms: Some(SCREEN_SESSION_MS),
   };

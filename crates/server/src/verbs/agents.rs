@@ -636,7 +636,7 @@ async fn account_change(ground: &crate::places::Ground, args: &AgentsArgs) -> Re
 
     // An api-key account's key is named as the platform's secret, resolved under the data root's env/.
     let platform = tool_call::secret_space::SecretSpace::Platform;
-    let given = match credential().with_secret_under(None, data_root, platform) {
+    let given = match credential().with_secret_under(None, data_root, &[platform]) {
       Ok(given) => given,
       Err(why) => return Ok(said.misread(why.sentence())),
     };
@@ -680,9 +680,11 @@ async fn account_change(ground: &crate::places::Ground, args: &AgentsArgs) -> Re
     // A credential given in part keeps the parts the account already holds; the id never moves. An api-key
     // account's secret is resolved in its owner's space under the data root's env/.
     let given = if credential_given {
-      let space = crate::secret_spaces::of_owner(held.owner_account);
+      let spaces = crate::secret_spaces::of_owner(ground, held.owner_account).await;
 
-      credential().with_secret_under(Some(held.credential.kind()), data_root, space).map(Some)
+      credential()
+        .with_secret_under(Some(held.credential.kind()), data_root, &spaces)
+        .map(Some)
     } else {
       Ok(None)
     };

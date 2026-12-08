@@ -1,7 +1,7 @@
 //! The ground a worker ask judges its `folder` against (docs/account-isolation.md, 「A hosted entry's path」):
 //! a folder of the caller's own made and answered where it stands, a folder beyond that ground refused in one
 //! sentence that says nothing of whether it stands, and the machine whole for a hand naming no account, for a
-//! job's run and for the administrator's account.
+//! job's run and for an account the account service's relations answer `admin` on the platform.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -90,13 +90,9 @@ impl Ground {
     path.to_string_lossy().into_owned()
   }
 
-  /// The receiver's answer for the account: these folders of its own, or the machine whole.
-  fn answer(&self, administrator: bool) -> Value {
-    json!({
-      "account": 60,
-      "administrator": administrator,
-      "folders": if administrator { Value::Null } else { json!([self.own, self.room]) },
-    })
+  /// The receiver's answer for the account: these folders of its own.
+  fn answer(&self) -> Value {
+    json!({ "account": 60, "folders": [self.own, self.room] })
   }
 }
 
@@ -119,7 +115,7 @@ fn call(root: &Path, mut variables: BTreeMap<String, String>) -> Session {
 
 /// The reach of a call acting for an account, on the answer the test names.
 async fn own_reach(ground: &Ground) -> Reach {
-  let (_, variables) = receiver(ground.answer(false)).await;
+  let (_, variables) = receiver(ground.answer()).await;
 
   Reach::of(&call(ground.root.path(), variables), &bare)
     .await
@@ -186,7 +182,7 @@ async fn a_folder_of_somebody_else_is_refused_without_saying_whether_it_stands()
 #[tokio::test]
 async fn a_hand_that_names_no_account_makes_the_folder_as_it_always_did() {
   let ground = Ground::new();
-  let (stand, _) = receiver(ground.answer(false)).await;
+  let (stand, _) = receiver(ground.answer()).await;
   let session = Session {
     variables: BTreeMap::from([("BMO_DATA_DIR".to_owned(), ground.text(ground.root.path()).clone())]),
     ..Session::default()
@@ -206,7 +202,7 @@ async fn a_hand_that_names_no_account_makes_the_folder_as_it_always_did() {
 #[tokio::test]
 async fn a_jobs_run_keeps_todays_behaviour_and_asks_nothing() {
   let ground = Ground::new();
-  let (stand, variables) = receiver(ground.answer(false)).await;
+  let (stand, variables) = receiver(ground.answer()).await;
   let mut session = call(ground.root.path(), variables);
   session.variables.insert("BMO_TASK_LOCKED".to_owned(), "1".to_owned());
   let reached = Reach::of(&session, &bare).await.expect("a job's run is the deployment's own hand");
@@ -221,7 +217,7 @@ async fn a_jobs_run_keeps_todays_behaviour_and_asks_nothing() {
 #[tokio::test]
 async fn a_jobs_marker_the_environment_alone_holds_keeps_the_machine_whole() {
   let ground = Ground::new();
-  let (stand, variables) = receiver(ground.answer(false)).await;
+  let (stand, variables) = receiver(ground.answer()).await;
   let session = call(ground.root.path(), variables);
   let job = |name: &str| (name == "BMO_TASK_LOCKED").then(|| "1".to_owned());
 
@@ -235,17 +231,50 @@ async fn a_jobs_marker_the_environment_alone_holds_keeps_the_machine_whole() {
 }
 
 #[tokio::test]
-async fn the_administrators_account_keeps_the_machine_whole() {
+async fn a_platform_administrators_account_keeps_the_machine_whole() {
   let ground = Ground::new();
-  let (stand, variables) = receiver(ground.answer(true)).await;
+  let (stand, variables) = receiver(ground.answer()).await;
   let session = call(ground.root.path(), variables);
-  let reached = Reach::of(&session, &bare).await.expect("the administrator keeps the machine whole");
+  let relations = crate::support::relations::Stub::new().await;
+
+  relations.name_to(ground.root.path());
+  relations.admin(60);
+
+  let reached = Reach::of(&session, &bare)
+    .await
+    .expect("a platform administrator keeps the machine whole");
   let named = ground.theirs.join("as-administrator");
 
   let stands = reached.work_folder(&ground.text(&named)).expect("any folder, as it was");
 
   assert!(stands.is_dir());
-  assert_eq!(stand.count(), 1, "asked once, for the turn's supervisor");
+  assert_eq!(stand.count(), 0, "the relations answer it, and the receiver is asked nothing");
+}
+
+#[tokio::test]
+async fn a_receiver_calling_the_account_an_administrator_widens_nothing() {
+  let ground = Ground::new();
+  let (_, variables) =
+    receiver(json!({ "account": 60, "administrator": true, "folders": [ground.own] })).await;
+  let session = call(ground.root.path(), variables);
+  let relations = crate::support::relations::Stub::new().await;
+
+  relations.name_to(ground.root.path());
+
+  let reached = Reach::of(&session, &bare).await.expect("the receiver answers the ground");
+
+  assert_eq!(
+    reached.work_folder(&ground.text(&ground.theirs.join("work"))).unwrap_err(),
+    OUTSIDE,
+    "only the relations make a platform administrator"
+  );
+
+  // The account service not answering judges the call on its own folders all the same.
+  relations.answering(false);
+
+  let reached = Reach::of(&session, &bare).await.expect("the receiver answers the ground");
+
+  assert!(reached.work_folder(&ground.text(&ground.theirs.join("work"))).is_err());
 }
 
 /// The reason a call's ground could not be read, panicking where it was read instead.
@@ -259,7 +288,7 @@ async fn refused(session: &Session) -> String {
 #[tokio::test]
 async fn a_turn_that_names_no_supervisor_is_refused_without_asking() {
   let ground = Ground::new();
-  let (stand, variables) = receiver(ground.answer(false)).await;
+  let (stand, variables) = receiver(ground.answer()).await;
   let mut held = variables;
   held.remove("BMO_TURN_AGENT");
   let session = Session {
@@ -277,7 +306,7 @@ async fn a_turn_that_names_no_supervisor_is_refused_without_asking() {
 #[tokio::test]
 async fn a_resident_programs_turn_is_read_off_the_run_its_place_names() {
   let ground = Ground::new();
-  let (stand, mut variables) = receiver(ground.answer(false)).await;
+  let (stand, mut variables) = receiver(ground.answer()).await;
   variables.insert("BMO_DATA_DIR".to_owned(), ground.text(ground.root.path()));
   // One record serves every turn of a resident program: it names the place, never the turn's agent.
   let place = ground.root.path().join("place");
@@ -314,7 +343,7 @@ async fn a_resident_programs_turn_is_read_off_the_run_its_place_names() {
 #[tokio::test]
 async fn a_receiver_answering_no_folders_is_refused_rather_than_reaching_the_machine() {
   let ground = Ground::new();
-  let (_, variables) = receiver(json!({ "account": 60, "administrator": false, "folders": [] })).await;
+  let (_, variables) = receiver(json!({ "account": 60, "folders": [] })).await;
   let session = call(ground.root.path(), variables);
 
   let why = refused(&session).await;
@@ -343,7 +372,7 @@ async fn a_receiver_that_does_not_answer_is_refused() {
 #[tokio::test]
 async fn the_receiver_is_read_from_the_data_roots_env_file_when_the_call_names_nothing() {
   let ground = Ground::new();
-  let (stand, variables) = receiver(ground.answer(false)).await;
+  let (stand, variables) = receiver(ground.answer()).await;
   let address = variables["RECEIVER_ADDRESS"].clone();
   std::fs::create_dir_all(ground.root.path().join("env")).unwrap();
   std::fs::write(

@@ -8,10 +8,11 @@
 //! `..` climbs nothing. What the slot is handed is the place the made folder stands at, since a run reads it
 //! in another process.
 //!
-//! A hand that keeps the machine whole names a folder the tool makes as it always did, with nothing asked of
-//! any unit: a call acting for no account, a run carrying the job runner's marker, and the platform
-//! administrator's account. Where the account is not the administrator's and no unit can answer which folders
-//! are its own, the ask is refused rather than reaching the machine.
+//! A hand that keeps the machine whole names a folder the tool makes as it always did: a call acting for no
+//! account and a run carrying the job runner's marker, with nothing asked of any unit, and a call acting for an
+//! account the account service's relations answer `admin` on the platform. Any other account's folders are the
+//! receiver's answer; where the relations or the receiver cannot answer, the ask reaches no further than an
+//! account's own folders, and is refused where those cannot be read rather than reaching the machine.
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
@@ -19,6 +20,8 @@ use std::path::{Component, Path, PathBuf};
 
 use bmo_app_transport::Ground;
 use serde_json::Value;
+use tool_call::account_service::AccountService;
+use tool_call::relations::Relations;
 use tool_call::{Session, Turn};
 
 /// The variables a call reads where its record names none: this process's environment as the tool runs, and
@@ -60,11 +63,15 @@ pub enum Reach {
 
 impl Reach {
   /// The reach of the call the record stands for: the machine whole for a hand acting for no account, for a
-  /// run carrying the job runner's marker, and for the administrator's account; those folders of its own for
-  /// every other account, read from the receiver once, for the turn's supervisor.
+  /// run carrying the job runner's marker, and for an account the relations answer `admin` on the platform;
+  /// those folders of its own for every other account, read from the receiver once, for the turn's supervisor.
   /// A variable the record does not name is read from `environment`.
   pub async fn of(session: &Session, environment: &Environment) -> Result<Self, String> {
     if !names_account(session) || stands(session, environment, JOB_VARIABLE) {
+      return Ok(Self::Machine);
+    }
+
+    if platform_administrator(session, environment).await {
       return Ok(Self::Machine);
     }
 
@@ -81,11 +88,6 @@ impl Reach {
       )
     })?;
     let answered = acting_account(&address, &token, &agent).await?;
-
-    if answered.get("administrator").and_then(Value::as_bool) == Some(true) {
-      return Ok(Self::Machine);
-    }
-
     let folders = folders_of(&answered);
 
     if folders.is_empty() {
@@ -239,6 +241,21 @@ fn turn_agent(session: &Session, environment: &Environment) -> Option<String> {
   Turn::of(session)
     .agent
     .or_else(|| variable(session, environment, tool_call::AGENT_VARIABLE))
+}
+
+/// Whether the account the call acts for stands `admin` on the platform, as the account service's relations
+/// answer, the service read where the record's variables, the environment or the web unit's env file under the
+/// data root name it. A service named nowhere or not answering answers no: the call is then judged on the
+/// account's own folders.
+async fn platform_administrator(session: &Session, environment: &Environment) -> bool {
+  let Some(user) = session.owner_account.as_deref().and_then(|account| account.trim().parse::<i64>().ok())
+  else {
+    return false;
+  };
+  let service = AccountService::read(&session.data_root(), |name| variable(session, environment, name));
+  let relations = Relations::new(service);
+
+  relations.named() && relations.is_admin(user).await.unwrap_or(false)
 }
 
 /// Whether a marker of the call's own stands.

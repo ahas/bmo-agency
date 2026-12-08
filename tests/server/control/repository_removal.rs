@@ -258,8 +258,8 @@ async fn only_the_owner_removes_a_repository() {
 
   // A platform administrator is an account the relations answer `admin` on the platform, never a key the header
   // calls one: account 5 claiming the role is refused even its own repository. Account 9, whatever it claims, is
-  // answered the confirmation for the platform's repository, and refused another account's as any change of that
-  // row is.
+  // answered the confirmation for the platform's repository and for another account's, a platform administrator
+  // governing every row as the account service's rules say.
   crate::support::relations::Stub::on(scratch.db(), data).await.admin(9);
 
   let asked = |name: &'static str, key: &'static str, role: &'static str| async move {
@@ -280,7 +280,7 @@ async fn only_the_owner_removes_a_repository() {
   for (name, key, role, expected) in [
     ("mine", "5", "administrator", (403, "removal-withheld")),
     ("kept", "9", "member", (428, "confirmation-required")),
-    ("mine", "9", "administrator", (403, "forbidden")),
+    ("mine", "9", "member", (428, "confirmation-required")),
   ] {
     let (status, code, body) = asked(name, key, role).await;
 

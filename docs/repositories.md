@@ -82,8 +82,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   who may remove it and the step to take instead. The console's call is the person its key names, never the role
   the console names (`docs/api.md`, 「Who a caller acts for」): a person the relations answer `admin` on the
   platform, and any other is refused 403 `removal-withheld`, the owner of the repository among them. That call is
-  judged as a change of the row as well: one filed under another account or under a unit they do not head is
-  refused; the platform's supervisors and the deployment's own call remove any.
+  judged as a change of the row as well, on the relations, which give a platform administrator every account's
+  rows; one of a unit they do not head is refused; the platform's supervisors and the deployment's own call remove
+  any.
 - **The first call removes nothing.** It answers what the removal would take, the repository and every checkout
   of it, base, support and node, each with its path, node and the job holding it, together with a confirmation
   token and when the token lapses, ten minutes on (`policy/workers.toml`).

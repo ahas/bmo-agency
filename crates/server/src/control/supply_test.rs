@@ -377,7 +377,7 @@ async fn local_tried(
       Some(secret) => {
         let secret = super::personal_models::checked_secret(secret)?;
 
-        Some(crate::local_ai::key_file(person, &secret))
+        Some(crate::local_ai::key_file(ground, person, &secret).await)
       }
     };
 

@@ -15,7 +15,7 @@ refused for being busy.
   this conversation: say everything it needs.
 - `folder`: the absolute path the run works in, made if it does not exist. default: your scratch workspace. Name a
   repository's checkout only in the owner's own turn; a checkout on another node cannot be named. Where you act for
-  an account that is not the platform administrator's, the folder stands in a folder that is yours: your own home,
+  an account that is not a platform administrator's, the folder stands in a folder that is yours: your own home,
   your own work folder, or a room you stand in. A folder of somebody else, the machine owner's own folders among
   them, is refused, and the refusal says nothing of whether it exists.
 - `app`: a personal app of the person you serve, by its name (a lower-case letter, then lower-case letters, digits

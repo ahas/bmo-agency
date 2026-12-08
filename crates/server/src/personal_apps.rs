@@ -323,10 +323,9 @@ fn secret_name(name: &str) -> bool {
     && name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '_' | '-'))
 }
 
-/// The secrets a place of an MCP server carries (docs/person-nodes.md, 「MCP servers」): each read from the
-/// account's secret space as the tool host's relay reads it (docs/tools.md, 「Whose secret space」), its bytes in
-/// base64 by its name; one the space holds no file of is refused, naming it and never what it holds, and a space
-/// the account's standing could not name refuses them all.
+/// The secrets a place of an MCP server carries (docs/person-nodes.md, 「MCP servers」): each read from the first
+/// of the account's secret spaces holding it (docs/tools.md, 「Whose secret space」), its bytes in base64 by its
+/// name; one no space of theirs holds a file of is refused, naming it and never what it holds.
 pub async fn read_secrets(
   ground: &Ground,
   account: &str,
@@ -338,7 +337,7 @@ pub async fn read_secrets(
     return Ok(BTreeMap::new());
   }
 
-  let space = crate::secret_spaces::of(None, Some(account)).folder(&ground.roots.data);
+  let spaces = crate::secret_spaces::of_person(ground, account).await;
   let mut read = BTreeMap::new();
 
   for name in names {
@@ -346,7 +345,9 @@ pub async fn read_secrets(
       return Err(Fault::Refused(format!("{name:?} is no secret's name")));
     }
 
-    let bytes = std::fs::read(space.join(name)).map_err(|_| Fault::SecretMissing(name.clone()))?;
+    let space = crate::secret_spaces::holding(&spaces, &ground.roots.data, name);
+    let bytes = std::fs::read(space.folder(&ground.roots.data).join(name))
+      .map_err(|_| Fault::SecretMissing(name.clone()))?;
 
     read.insert(name.clone(), base64::engine::general_purpose::STANDARD.encode(bytes));
   }

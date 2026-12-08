@@ -371,7 +371,11 @@ async fn own_change(
       let name = text("name").ok_or_else(|| bad(CONTROL_WORDS.accounts.name_needed.as_str()))?;
 
       let given = credential_given(body)?
-        .with_secret_under(None, judging.data_root, crate::secret_spaces::of_owner(acting.person()))
+        .with_secret_under(
+          None,
+          judging.data_root,
+          &crate::secret_spaces::of_owner(judging.ground, acting.person()).await,
+        )
         .map_err(secret_refused)?;
 
       if given.path.as_deref().is_none_or(|path| path.trim().is_empty()) {
@@ -403,7 +407,7 @@ async fn own_change(
         .with_secret_under(
           held.map(|one| one.credential.kind()),
           judging.data_root,
-          crate::secret_spaces::of_owner(owner),
+          &crate::secret_spaces::of_owner(judging.ground, owner).await,
         )
         .map_err(secret_refused)?;
       let lendable = match body.get("lendable") {
