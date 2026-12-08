@@ -1424,6 +1424,64 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   assert!(why.contains("worker-01") && why.contains("worker-09"), "{why}");
 }
 
+// The queue's own take names the seat it launches on as the job's holder: that launch acts for the seat's owner, the
+// account the take offered the seat to an item of, and takes the seat rather than being refused as a launch of no
+// account (docs/role-agents.md, 「Which agent a run takes」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_held_by_a_seat_acts_for_the_seat_s_owner_and_takes_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+
+  let _relations = crate::support::relations::Stub::on(scratch.db(), &data).await;
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+  let db = scratch.db();
+
+  // The seats are a person's, the item's checkout their repository's, and no supervisor holds the launch.
+  crate::support::grounds::own_seeded(db).await;
+  crate::support::rows::taking_work(db).await;
+  std::fs::create_dir_all(home.path().join("helper-95")).unwrap();
+  repository(
+    db,
+    "helper-95",
+    &home.path().join("helper-95").to_string_lossy(),
+    &[("owner_account", crate::support::rows::OWNER.into())],
+  )
+  .await;
+
+  let (status, assignment) = post(
+    port,
+    token,
+    "/assignments",
+    json!({ "itemId": 95, "holderName": AGENT, "assigneeName": "helper-95", "item": item() }),
+  )
+  .await;
+
+  assert_eq!(status, 201, "{assignment}");
+
+  let (status, launched) = post(
+    port,
+    token,
+    "/jobs",
+    json!({
+      "assignmentId": assignment["id"].as_i64().unwrap(),
+      "itemId": 95,
+      "leaseId": 1,
+      "holderName": AGENT,
+      "item": item(),
+    }),
+  )
+  .await;
+
+  assert_eq!(status, 201, "the launch takes its holder's own seat: {launched}");
+  assert_eq!(launched["agentName"], AGENT, "{launched}");
+}
+
 // The queue's standing, the idle agent's notice and the launch read an agent's room by one rule from the same
 // rows (docs/role-agents.md, 「When an agent is busy」): with no job on it, and with its only job on another
 // checkout standing in the machine's turn, all three find it free and the launch goes; with a job at work on
