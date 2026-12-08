@@ -79,8 +79,8 @@ impl Machine {
     self.var(HOME).map(Path::new).ok_or_else(|| NO_HOME.to_owned())
   }
 
-  /// The home the environment names. Every process of agency that reads one stops at its start where its
-  /// environment names none (`named_home`), so a machine without one here is a broken invariant.
+  /// The home the environment names, for the server and the providers' binary, which stop at their start where
+  /// their environment names none; a process that may run without one, a verb's among them, asks `named_home`.
   pub fn home(&self) -> &Path {
     self.named_home().unwrap_or_else(|why| panic!("{why}"))
   }
