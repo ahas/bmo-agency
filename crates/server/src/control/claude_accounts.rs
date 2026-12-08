@@ -1124,30 +1124,20 @@ pub async fn carried_for_user(
   Ok(ordered.into_iter().filter(|one| carries(one)).collect())
 }
 
-/// The logins a run carried for `carrying` may go out on where its road names them: a person's own and those of
-/// others they may use, a unit's own; none for a run no person and no unit stands behind. A road naming any other
-/// login offers nothing, so no run goes out on a login its owner did not give it (docs/supply.md, 「Who owns a
-/// login」).
+/// The logins a run carried for `carrying` may go out on where its road names them: a person's own, a unit's own;
+/// none for a run no person and no unit stands behind. A road naming any other login offers nothing, so no run goes
+/// out on a login its owner did not give it, and supply reaches another person only through their organisation's
+/// (docs/supply.md, 「Who owns a login」). It asks no other service, so a turn never waits on one for it.
 pub async fn usable_named(
   judging: Judging<'_>,
   carrying: Carrying,
 ) -> Result<std::collections::BTreeSet<String>, Refused> {
-  let mut usable: std::collections::BTreeSet<String> = carried_for_user(judging, carrying)
-    .await?
-    .into_iter()
-    .map(|account| account.id)
-    .collect();
+  let own = match carrying {
+    Carrying::Lent(user) => Carrying::Own(user),
+    carrying => carrying,
+  };
 
-  if let Carrying::Own(user) | Carrying::Lent(user) = carrying {
-    let other = match carrying {
-      Carrying::Own(_) => Carrying::Lent(user),
-      _ => Carrying::Own(user),
-    };
-
-    usable.extend(carried_for_user(judging, other).await?.into_iter().map(|account| account.id));
-  }
-
-  Ok(usable)
+  Ok(carried_for_user(judging, own).await?.into_iter().map(|account| account.id).collect())
 }
 
 // The logins of others among `accounts` a person may use, as the account service's relations answer: those they

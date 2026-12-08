@@ -272,8 +272,9 @@ platform pays for takes it.
   run nobody stands behind carries no login, and a road holding logins refuses it rather than send it out on the
   machine's own login.
 - **Another's login is used only by the relations or a lending mark** (「The lendable accounts」 below).
-- **A road naming a login offers it only to a run that may go out on it:** its person's own, one of another's they
-  may use, or their unit's. A road a seat or a supervisor of another account carries that names a login of
+- **A road naming a login offers it only to a run that may go out on it:** its person's own or their unit's, judged
+  from agency's own rows with no call to another service, so supply reaches another person only through their
+  organisation's (「Organisation supply」). A road a seat or a supervisor of another account carries that names a login of
   someone else's offers nothing, and the run goes on to its next road, so no road copied from a declaration, nor
   any road left naming a login whose owner changed, sends a run out on a login its owner did not give it.
 
