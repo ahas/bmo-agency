@@ -614,5 +614,20 @@ pub async fn road_entry<C: sea_orm::ConnectionTrait>(
     return Ok(entry);
   }
 
-  row_entry(db, row, provider, supervisor).await
+  match row_entry(db, row, provider, supervisor).await {
+    Ok(entry) => Ok(entry),
+    // A road the role's order holds no entry for may still be a seat's own, a fallback of its list its slot was let
+    // in on (docs/role-agents.md, 「An agent's roads」): the run goes out on that road as the seat holds it.
+    Err(why) => crate::agent_roles::named(db, row)
+      .await
+      .map_err(|fault| fault.detail)?
+      .and_then(|role| {
+        role
+          .agents
+          .iter()
+          .flat_map(crate::role_agents::RoleAgent::roads)
+          .find(|road| road.provider == provider && road.model == model)
+      })
+      .ok_or(why),
+  }
 }

@@ -1652,3 +1652,44 @@ async fn a_run_naming_no_agent_takes_only_the_seat_of_the_place_it_is_for() {
 async fn the_seat(ground: &Ground, held: &dispatch::Request) -> Option<String> {
   dispatch::request(&ground.db, &held.token).await.unwrap().unwrap().seat
 }
+
+// A seat's own fallback road on a provider the role's order holds no entry for carries the run its slot was let in on:
+// the run's road is that seat's road there, never refused for the order's want of an entry (docs/role-agents.md, 「An
+// agent's roads」).
+#[tokio::test]
+async fn a_run_let_in_on_a_seat_s_own_fallback_road_goes_out_on_it_though_the_order_holds_none() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "fallbacks" = '[{"provider":"anthropic","model":"claude-sonnet-5","effort":"low"}]'
+         WHERE "role" = 'transliterator'"#,
+      vec![],
+    )
+    .await;
+
+  assert!(
+    agency_server::order::row_entry(&ground.db, "transliterator", "anthropic", None)
+      .await
+      .is_err(),
+    "the role's order holds no entry there"
+  );
+
+  let entry =
+    agency_server::order::road_entry(&ground.db, "transliterator", "anthropic", "claude-sonnet-5", None)
+      .await
+      .expect("the seat's own fallback road carries the run");
+
+  assert_eq!(
+    (entry.provider.as_str(), entry.model.as_str(), entry.effort.as_deref()),
+    ("anthropic", "claude-sonnet-5", Some("low"))
+  );
+  assert!(
+    agency_server::order::road_entry(&ground.db, "transliterator", "anthropic", "claude-opus-5", None)
+      .await
+      .is_err(),
+    "a model no seat holds there is still refused"
+  );
+}
