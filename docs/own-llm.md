@@ -197,7 +197,7 @@ never the model's name.
   which no account owns and the deployment's own runs reach on the gateway's own key (`docs/supply.md`, 「Owned
   supply」; `docs/api.md`, 「Who a caller acts for」). Such a service stands on its own, apart from the
   deployment, and is registered at its own address with the key it issued to the deployment. An
-  owned registration is served to its owner's call key and the gateway's own key alone; a registration filed
+  owned registration is served to its owner's call key alone; a registration filed
   under a unit is no one's personal supply and no platform source — it is the unit's organisation supply, which
   the walk that takes a unit's things takes with its keys, Claude accounts and members, for the people of the
   unit's path alone (`docs/supply.md`, 「Organisation supply」); none is owned until the owner names one.
