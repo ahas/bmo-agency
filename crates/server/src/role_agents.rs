@@ -1087,6 +1087,11 @@ pub async fn composed_as<F: Future>(agent: String, work: F) -> F::Output {
   COMPOSED_AS.scope(agent, work).await
 }
 
+/// The agent the work in hand is composed as, where it names one outright (`composed_as`).
+pub fn composed_seat() -> Option<String> {
+  COMPOSED_AS.try_with(Clone::clone).ok()
+}
+
 /// The seat of the slot a role's session was started on, where the slot still stands active; none otherwise.
 pub async fn session_seat<C: ConnectionTrait>(db: &C, session: &str) -> Result<Option<String>, Fault> {
   one(

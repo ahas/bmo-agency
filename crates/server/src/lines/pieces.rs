@@ -29,7 +29,7 @@ use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::worker::{Reasoning, effort_of, system_prompt_file};
 use super::{Trees, fault};
 use crate::Refusal;
-use crate::control::claude_accounts::{self, Account};
+use crate::control::claude_accounts::{self, Account, Carrying};
 use crate::control::registry::{self, Registration};
 use crate::order::Entry;
 use crate::places::Ground;
@@ -178,14 +178,18 @@ pub(crate) async fn walked_login_for(
   agent: &str,
   on_node: bool,
 ) -> Result<Option<Account>, Refusal> {
-  let run_agent =
-    crate::apart_places::session_agent(&ground.roots.data, agent).unwrap_or_else(|| agent.to_owned());
+  let run_agent = run_agent_of(ground, agent).await;
   // The logins the agent's supply takes: a person's own or those of others they may use, its owner's otherwise
-  // (docs/supply.md, 「Choosing a source as a run starts」).
-  let carrying = crate::supply::carrying(
-    crate::supply::chosen_for(&ground.roots.data, &run_agent).as_ref(),
-    crate::role_agents::carrying_of(&ground.db, &run_agent).await,
-  );
+  // (docs/supply.md, 「Choosing a source as a run starts」); a run of an account whose agent names no owner, the
+  // account's its place was placed for, as a role's run on the model gateway goes out on that account's key.
+  let owner = match crate::role_agents::carrying_of(&ground.db, &run_agent).await {
+    Carrying::Nobody => {
+      Carrying::of_account(crate::apart_places::account_of(&ground.roots.data, agent).as_deref())
+    }
+    owner => owner,
+  };
+  let carrying =
+    crate::supply::carrying(crate::supply::chosen_for(&ground.roots.data, &run_agent).as_ref(), owner);
   let roads = road_accounts(ground, &run_agent).await;
 
   // A row whose roads name their accounts goes out on the first login its roads offer that answers, in its list's
@@ -225,6 +229,24 @@ pub(crate) async fn walked_login_for(
   }
 
   Ok(login)
+}
+
+// The agent a run's login is walked for: a role's session runs as the seat of the slot it was started on, or the
+// seat its turn is composed as (docs/role-agents.md, 「What a run reads off its agent」), whose roads and owner it
+// reads; any other thrown-away session's place as its session's agent; anything else as itself.
+async fn run_agent_of(ground: &Ground, agent: &str) -> String {
+  if let Some(seat) = crate::role_agents::composed_seat() {
+    return seat;
+  }
+
+  let seat = match crate::apart_places::session_of(&ground.roots.data, agent) {
+    Some(session) => crate::role_agents::session_seat(&ground.db, &session).await.ok().flatten(),
+    None => None,
+  };
+
+  seat
+    .or_else(|| crate::apart_places::session_agent(&ground.roots.data, agent))
+    .unwrap_or_else(|| agent.to_owned())
 }
 
 // The accounts a supervisor's or an agent's roads on Claude Code name, in its list's order, a road naming none

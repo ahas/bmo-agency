@@ -210,6 +210,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   Each MCP server of the account's attached to the agent is reached by its runs, and every other one is withheld
   from their records. A line whose carries take neither (`docs/launch-lines.md`, 「What a line carries」) carries
   none of them.
+- **Its login,** on Claude Code's own road: the agent's roads in their order and the logins of its owner
+  (`docs/provider-order.md`, 「A row's roads, in their order」). A run of an account whose agent names no owner
+  carries that account's own logins, the account its place was placed for, as its run on the model gateway goes
+  out on that account's key.
 - **Its sessions:** the agent's `sessions` says whether the run resumes the session the last answered run
   left at its key and keeps its own (`docs/sessions.md`, 「A role's session」).
 - **Its compaction threshold:** the agent's `foldRatio`, where it sets one, is the share a run's kept

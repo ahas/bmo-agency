@@ -295,6 +295,62 @@ async fn a_road_naming_no_account_offers_its_supply_s_logins_in_its_own_place_in
   assert_eq!(walked("agent-b").await.as_deref(), Some("main"));
 }
 
+// A role's session runs as the seat of the slot it was started on, so its login is walked down that seat's roads in
+// their order; a run of an account whose agent names no owner walks that account's own logins, the account its
+// place was placed for, and never goes out on none (docs/role-agents.md, 「What a run reads off its agent」).
+#[tokio::test]
+async fn a_role_s_session_walks_its_seat_s_roads_and_else_the_logins_of_the_account_it_runs_for() {
+  let bench = Bench::new().await;
+  let ground = &bench.ground;
+  let session = agent_session::SessionId("translator@run:1".to_owned());
+  let place = agency_server::apart_places::place_name(&session);
+  let owner = crate::support::grounds::SEED_OWNER.to_string();
+
+  agency_server::apart_places::mark(ground, &place, &session, Some(&owner)).unwrap();
+  bench
+    .scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "account", "model", "owner_account")
+         VALUES ('translator-01', 'translator', 'claude-code', 'default', $1, $2)"#,
+      vec![FABLE.into(), crate::support::grounds::SEED_OWNER.into()],
+    )
+    .await;
+
+  // No slot stands for it: the account's own logins, its first in the order.
+  assert_eq!(
+    walked_login(ground, &place).await.unwrap().map(|login| login.id).as_deref(),
+    Some("main")
+  );
+
+  // Its slot let in on the seat: the login the seat's first road names, ahead of the order.
+  bench
+    .scratch
+    .run(
+      r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "provider", "model",
+           "effort", "capacity", "state", "enqueued_at", "class", "seat", "session", "account")
+         VALUES ('one', 'one', 'u1', 'chat', 'translator', 'claude-code', $1, '', 1, 'active', 0, 'foreground',
+           'translator-01', $2, $3)"#,
+      vec![FABLE.into(), session.0.clone().into(), owner.clone().into()],
+    )
+    .await;
+
+  assert_eq!(
+    walked_login(ground, &place).await.unwrap().map(|login| login.id).as_deref(),
+    Some("default")
+  );
+
+  // Its turn composed as the seat outright, its slot no longer standing: that seat's road still.
+  bench
+    .scratch
+    .run(r#"UPDATE "role_slot_requests" SET "state" = 'released'"#, vec![])
+    .await;
+
+  let composed =
+    agency_server::role_agents::composed_as("translator-01".to_owned(), walked_login(ground, &place));
+
+  assert_eq!(composed.await.unwrap().map(|login| login.id).as_deref(), Some("default"));
+}
+
 // A full window that names its reset closes its login until that reset however old its reading is, since
 // only a newer reading can say it came back early; one whose reset has passed closes nothing.
 #[tokio::test]
