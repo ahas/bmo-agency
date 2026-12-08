@@ -74,6 +74,9 @@ pub struct AgentsArgs {
   pub account_off: Option<String>,
   #[arg(long)]
   pub account_add: Option<String>,
+  /// The person an account added belongs to, by their account id: no login stands without an owner.
+  #[arg(long)]
+  pub owner: Option<i64>,
   #[arg(long)]
   pub account_set: Option<String>,
   #[arg(long)]
@@ -641,7 +644,13 @@ async fn account_change(ground: &crate::places::Ground, args: &AgentsArgs) -> Re
       Err(why) => return Ok(said.misread(why.sentence())),
     };
 
-    if let Err(refused) = changes::add(db, name, &given, base.clone()).await {
+    let owning = changes::Owning {
+      owner_account: args.owner,
+      owner_unit: None,
+      node: None,
+    };
+
+    if let Err(refused) = changes::add_owned(db, name, &given, base.clone(), &owning).await {
       return Ok(said.refused(refused.error));
     }
 

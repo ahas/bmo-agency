@@ -87,7 +87,7 @@ platform pays for takes it.
 
 - **The sign-in runs on the person's node,** in the node's herdr session as the node's own user: the CLI's
   subscription sign-in with a configuration directory named after the account in the data root's `node-logins`
-  folder, apart from `env`, whose names are the platform's own logins and secrets. The
+  folder, apart from `env`, whose names are the logins and secrets kept on this machine. The
   address it prints and the code the person pastes travel as they do for the owner's (`docs/cache-fallback.md`,
   「Signing an account in from the console」), and the login it writes stays on the node.
 - **The account names that directory and its node.** It names the directory as this machine's data root reads it,
@@ -261,17 +261,29 @@ platform pays for takes it.
   platform's own link opens it for the unit and no link of its path closes it. The kind is the account service's;
   agency reads it and declares none of the supply settings.
 
+## Who owns a login
+
+- **Every Claude login is owned, by a person or by an organisation unit,** and none is the platform's or anyone's
+  by default. An account added names its owner, refused 422 `owner-needed` where it names neither; a login that
+  names no owner, as the one a fresh deployment seeds, is offered to no run, closed for having no owner, until it
+  is given one.
+- **A run walks the logins of whom it is for:** its seat's owner, its supervisor's owner, the account its request
+  names, or the owner of the repository whose checkout it works in, each through the sources its supply takes. A
+  run nobody stands behind carries no login, and a road holding logins refuses it rather than send it out on the
+  machine's own login.
+- **Another's login is used only by the relations or a lending mark** (「The lendable accounts」 below).
+
 ## The lendable accounts
 
-- **A Claude account goes out for another person's run only where it is marked lendable,** and the mark is
-  the one switch: an account of no one's, a unit's or a person's own is lent once it
-  is marked and never otherwise. None is marked by default, and only the deployment's own call or a platform
+- **A Claude account goes out for another person's run only where it is marked lendable or the relations let
+  them use it:** a unit's or a person's own account is lent once it is marked, or to whom the account service's
+  relations answer `viewer` on it. None is marked by default, and only the deployment's own call or a platform
   administrator's marks or unmarks one; any other person's call naming it is refused, their own account's mark
   among them.
-- **A run on a platform source walks the platform's own logins its person may use beside the lent ones:** those
-  of no account and no unit on which the account service's relations answer them `viewer`, and every one where
-  they stand `admin` on the platform, asked in one batch as the walk is made (`docs/account-isolation.md`,
-  「Relations」); a batch the service does not answer adds none.
+- **A run on a platform source walks the logins of others its person may use:** those marked lendable and those
+  on which the account service's relations answer them `viewer`, its rules giving a platform administrator every
+  one, asked in one batch as the walk is made (`docs/account-isolation.md`, 「Relations」); a batch the service
+  does not answer adds none.
 - **Lending an account sends its login to the borrower's node.** A lent login goes out on the node the
   borrower's run stands on, its token for the nodes with it (`docs/person-nodes.md`), so marking an account
   lendable is a platform administrator's explicit choice to hand that login to whoever the supply order lets take
@@ -328,9 +340,10 @@ platform pays for takes it.
   else's run goes out on it, as a platform source or any other, unless it is a Claude account
   marked lendable. The gateway holds to the same line on every request (`docs/own-llm.md`,
   「The gateway」).
-- **What no account and no unit owns is the platform's,** and the deployment's own runs go out on it: a run of
-  no account walks the platform's Claude accounts, and a run of no account or of a supervisor serving the platform
-  is sent on the gateway's own key, which reaches the members and registrations no one owns. A platform
+- **What no account and no unit owns is the platform's,** and the deployment's own runs go out on it: a run of no
+  account or of a supervisor serving the platform is sent on the gateway's own key, which reaches the members and
+  registrations no one owns. No Claude login is among it: a login that names no owner carries no run (「Who owns a
+  login」). A platform
   administrator's own logins, members and registrations are that person's personal supply as anyone's are, and a
   deployment run naming a model a person owns is refused by the gateway as any stranger's request is.
 - **A model a person owns that refuses their run** is passed over as a refused personal key is (「Running out

@@ -89,8 +89,8 @@ async fn a_running_server_answers_a_user_s_login_the_record_homes_and_a_job_s_us
   let (_, someone) = get(port, token, "/accounts?userName=someone").await;
   assert!(someone["items"].as_array().unwrap().is_empty());
 
-  // The platform's own call reads the logins no one owns; asked after one user's, it is answered over every login,
-  // each with the home its records are kept under.
+  // The deployment's own call reads every login, one no one owns among them; asked after one user's, it is answered
+  // over every login, each with the home its records are kept under.
   let homes = |accounts: &serde_json::Value| -> Vec<String> {
     accounts["items"]
       .as_array()
@@ -109,7 +109,7 @@ async fn a_running_server_answers_a_user_s_login_the_record_homes_and_a_job_s_us
       .iter()
       .map(|one| one["id"].clone())
       .collect::<Vec<_>>(),
-    [json!("login-c")]
+    [json!("login-a"), json!("login-b"), json!("login-c")]
   );
 
   let accounts = seven;

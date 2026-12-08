@@ -57,7 +57,8 @@ pub struct Ask<'a> {
   pub row: Row<'a>,
   pub line: &'a str,
   pub order: &'a Order,
-  /// The logins a provider that holds logins is walked over: the platform's, a person's own, or the lendable ones.
+  /// The logins a provider that holds logins is walked over: those of whom the run is for, a person's own, a unit's
+  /// own or the ones lent to a person; none for a run nobody stands behind.
   pub user: claude_accounts::Carrying,
   pub left: &'a [Closed],
   pub fixed: Option<&'a Entry>,
@@ -70,10 +71,15 @@ impl<'a> Ask<'a> {
       row,
       line,
       order,
-      user: claude_accounts::Carrying::Platform,
+      user: claude_accounts::Carrying::Nobody,
       left: &[],
       fixed: None,
     }
+  }
+
+  /// The same question asked for whom the run is for: the logins it walks are theirs.
+  pub fn carrying(self, user: claude_accounts::Carrying) -> Self {
+    Self { user, ..self }
   }
 }
 
@@ -377,6 +383,7 @@ pub async fn for_job(
   item: Option<&Pin>,
   left: &[Closed],
   asked_by: Option<&str>,
+  user: claude_accounts::Carrying,
 ) -> Result<Resolution, String> {
   let role = role.unwrap_or_else(|| crate::agent_roles::job_role());
   let held = crate::agent_roles::named(&ground.db, role)
@@ -450,7 +457,7 @@ pub async fn for_job(
   let ask = Ask {
     left,
     fixed: fixed.as_ref(),
-    ..Ask::of(Row::Role(&held.name), &held.line, order)
+    ..Ask::of(Row::Role(&held.name), &held.line, order).carrying(user)
   };
   let resolution = resolve(ground, &ask).await?;
 
@@ -468,6 +475,7 @@ pub async fn for_job_on(
   role: Option<&str>,
   entry: &Entry,
   left: &[Closed],
+  user: claude_accounts::Carrying,
 ) -> Result<Resolution, String> {
   let role = role.unwrap_or_else(|| crate::agent_roles::job_role());
   let held = crate::agent_roles::named(&ground.db, role)
@@ -477,7 +485,7 @@ pub async fn for_job_on(
   let ask = Ask {
     left,
     fixed: Some(entry),
-    ..Ask::of(Row::Role(&held.name), &held.line, &held.order)
+    ..Ask::of(Row::Role(&held.name), &held.line, &held.order).carrying(user)
   };
   let resolution = resolve(ground, &ask).await?;
 
@@ -1070,8 +1078,10 @@ async fn logins(
     .await
     .map_err(refused)?;
 
+  // A run whose owner holds no login of it, and none lent to them, is refused: it never goes out on a login that is
+  // not theirs, nor on the machine's own in its place.
   if carried.is_empty() {
-    return Ok(Ok(None));
+    return Ok(Err(Closed::plain(name, &ROADS.reasons.none_carried)));
   }
 
   let now = now_ms();

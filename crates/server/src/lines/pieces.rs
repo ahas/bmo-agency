@@ -180,10 +180,12 @@ pub(crate) async fn walked_login_for(
 ) -> Result<Option<Account>, Refusal> {
   let run_agent =
     crate::apart_places::session_agent(&ground.roots.data, agent).unwrap_or_else(|| agent.to_owned());
-  // The logins the agent's supply takes: a person's own or the lendable ones, the platform's otherwise
+  // The logins the agent's supply takes: a person's own or those of others they may use, its owner's otherwise
   // (docs/supply.md, 「Choosing a source as a run starts」).
-  let carrying =
-    crate::supply::carrying(crate::supply::chosen_for(&ground.roots.data, &run_agent).as_ref());
+  let carrying = crate::supply::carrying(
+    crate::supply::chosen_for(&ground.roots.data, &run_agent).as_ref(),
+    crate::role_agents::carrying_of(&ground.db, &run_agent).await,
+  );
   let roads = road_accounts(ground, &run_agent).await;
 
   // A row whose roads name their accounts goes out on the first login its roads offer that answers, in its list's

@@ -61,7 +61,8 @@ async fn a_platform_administrator_runs_on_the_platform_s_registration_once_their
   };
 
   assert_eq!((chosen.source, chosen.account), (Source::Deployment, Some(PERSON)));
-  assert_eq!(judgement, Ok(Carrying::Platform));
+  // The Claude logins such a run walks are the person's own alone, as every run's are.
+  assert_eq!(judgement, Ok(Carrying::Own(PERSON)));
   assert_eq!(carried, vec![true]);
   assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "supply_reservations""#, vec![]).await, 0);
 }

@@ -137,13 +137,21 @@ async fn a_job_waiting_for_a_road_then_its_slot_is_launched_again_by_each_proces
   signed_in(&login);
   std::fs::create_dir_all(home.path().join("helper")).unwrap();
   tool_host(&host);
-  repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  // The repository is the person's whose supervisor launches the work.
+  repository(
+    scratch.db(),
+    "helper",
+    &home.path().join("helper").to_string_lossy(),
+    &[("owner_account", crate::support::rows::OWNER.into())],
+  )
+  .await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
   scratch
     .run(
-      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
-         VALUES ('login-a', 'login-a', 1, 1, 'directory', $1, 0)"#,
-      vec![login.to_string_lossy().into_owned().into()],
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+         VALUES ('login-a', 'login-a', 1, 1, 'directory', $1, 0, $2)"#,
+      vec![login.to_string_lossy().into_owned().into(), crate::support::rows::OWNER.into()],
     )
     .await;
   // The login rests, so the job is taken while its agent is free and first waits for a road.
@@ -168,9 +176,14 @@ async fn a_job_waiting_for_a_road_then_its_slot_is_launched_again_by_each_proces
 
   let host_socket = host.to_string_lossy().into_owned();
   let variables = [("BMO_MCP_HOST_SOCKET", host_socket.as_str()), ("BMO_MCP_HOST_ISSUER_TOKEN", "issuer")];
+  // The account service's relations, which judge whether the launching supervisor's person may take the seat.
+  let _relations = crate::support::relations::Stub::on(scratch.db(), &data).await;
   let first = standing::stand_server_with(home.path(), &data, &scratch.address(), TOKEN, &variables);
 
   crate::support::rows::seated_on_order(scratch.db(), "worker").await;
+  crate::support::grounds::own_seeded(scratch.db()).await;
+  // The launch is the person's supervisor's, which takes that person's seats.
+  crate::support::rows::supervisor(scratch.db(), "harness", &[]).await;
 
   let agent = store::one(
     scratch.db(),

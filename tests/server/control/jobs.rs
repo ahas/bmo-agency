@@ -149,13 +149,21 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   signed_in(&login);
   std::fs::create_dir_all(home.path().join("helper")).unwrap();
   tool_host(&host);
-  repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  // The repository is the person's whose supervisor launches the work.
+  repository(
+    scratch.db(),
+    "helper",
+    &home.path().join("helper").to_string_lossy(),
+    &[("owner_account", crate::support::rows::OWNER.into())],
+  )
+  .await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
   scratch
     .run(
-      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
-         VALUES ('login-a', 'login-a', 1, 1, 'directory', $1, 0)"#,
-      vec![login.to_string_lossy().into_owned().into()],
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+         VALUES ('login-a', 'login-a', 1, 1, 'directory', $1, 0, $2)"#,
+      vec![login.to_string_lossy().into_owned().into(), crate::support::rows::OWNER.into()],
     )
     .await;
   scratch
@@ -178,6 +186,8 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   .await
   .unwrap();
 
+  // The account service's relations, which judge whether the launching supervisor's person may take the seat.
+  let _relations = crate::support::relations::Stub::on(scratch.db(), &data).await;
   let server = standing::stand_server_with(
     home.path(),
     &data,
@@ -193,8 +203,11 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   let port = server.port;
 
   // The worker's agents stand one on each road of its row, Claude Code's among them, once the server has
-  // settled the store.
+  // settled the store, the seats and the seeded login one person's.
   crate::support::rows::seated_on_order(scratch.db(), "worker").await;
+  crate::support::grounds::own_seeded(scratch.db()).await;
+  // The launches are the person's supervisor's, which takes that person's seats.
+  crate::support::rows::supervisor(scratch.db(), "harness", &[]).await;
   // The job's item names the agent on Claude Code's road, the one provider of the order the owner has on.
   let on_claude = store::one(
     scratch.db(),
@@ -432,16 +445,17 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
 
   let next = next["id"].as_i64().unwrap();
 
-  // The agent is free and its road answers, but a request ahead in the line asks for that agent: the next job
+  // The agent is free and its road answers, but a request of the same person ahead in the line asks for that agent: the
+  // next job
   // is written waiting for it, and its launch's answer names the wait before its first turn has asked
   // (docs/api.md, 「assignments and jobs」).
   scratch
     .run(
       r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "path", "provider",
-           "model", "effort", "capacity", "state", "enqueued_at", "class", "agent_wanted")
+           "model", "effort", "capacity", "state", "enqueued_at", "class", "agent_wanted", "account")
          VALUES ('ahead', 'ahead', 'ahead', 'job', 'worker', '/elsewhere/', 'claude-code', '', '', 1, 'waiting', 0,
-           'foreground', $1)"#,
-      vec![on_claude.clone().into()],
+           'foreground', $1, $2)"#,
+      vec![on_claude.clone().into(), crate::support::rows::OWNER.to_string().into()],
     )
     .await;
 

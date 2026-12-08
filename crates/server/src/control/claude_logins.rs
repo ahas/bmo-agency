@@ -204,8 +204,8 @@ fn login_folder(name: &str) -> String {
 }
 
 /// A person's new login's directory, as this machine's data root reads it: under the data root's own folder for
-/// the logins signed in on a node, named as `new_home` names one, apart from `env`, whose names are the platform's
-/// own logins and secrets. The node holds it at the path the link reads that as there (docs/supply.md, 「Signing a
+/// the logins signed in on a node, named as `new_home` names one, apart from `env`, whose names are the logins and
+/// secrets kept on this machine. The node holds it at the path the link reads that as there (docs/supply.md, 「Signing a
 /// person's login in」).
 pub fn new_node_home(data_root: &Path, name: &str) -> PathBuf {
   data_root.join(NODE_LOGINS).join(login_folder(name))
@@ -279,7 +279,7 @@ pub fn next_login_name(names: &[&str]) -> String {
 
 /// The name a person's new login takes where its start names none: `u<account>-claude-NN`, one past the highest
 /// number among the names given that carry the person's own account in front, so their first login is their
-/// `-claude-01` whatever the platform's and other people's logins are numbered (docs/supply.md, 「Signing a person's
+/// `-claude-01` whatever other people's logins are numbered (docs/supply.md, 「Signing a person's
 /// login in」).
 pub fn next_person_login_name(account: i64, names: &[&str]) -> String {
   let own = format!("u{account}-");
@@ -565,7 +565,13 @@ impl Route for ClaudeLoginCode {
         path: Some(home.to_string_lossy().into_owned()),
         ..CredentialGiven::default()
       };
-      changes::add(call.store(), name, &given, BasePromptGiven::Keep).await?;
+      let owning = changes::Owning {
+        owner_account: acting.person(),
+        owner_unit: None,
+        node: None,
+      };
+
+      changes::add_owned(call.store(), name, &given, BasePromptGiven::Keep, &owning).await?;
     }
 
     accounts_answer(Judging::of(call.ground()), acting).await

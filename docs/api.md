@@ -111,7 +111,7 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 - **The platform's supply is reached by a platform administrator as the platform reaches it** (`docs/supply.md`,
   「Owned supply」), so on the supply routes, `/fallback`, `/accounts`, `/claude-logins`, `/personal-supply`,
   `/supply-test`, `/gateway-members`, the registry's owner fields under `/models` and the custom providers, a
-  platform administrator's call reads the platform's accounts and its own, each person's roads, and makes the
+  platform administrator's call reads every account, each person's roads, and makes the
   changes `docs/supply.md` gives an administrator alone, lending any account, filing an account under a unit and
   naming a gateway member's or a registration's owner. In what follows, 「the administrator」 is a platform
   administrator so answered.
@@ -199,9 +199,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   `/accounts`, `/claude-logins` and `/personal-supply`, a call naming a member with `Owner-Key`, whatever its
   `Owner-Role`, acts on that person's own Claude accounts and keys alone: what it reads holds no other
   account, an account it adds is pinned to that person, a change naming another's account is answered 404
-  `unknown-account` as if it stood nowhere, and the actions that order or choose the platform's accounts are
-  refused 403 `forbidden`. The administrator's call and the deployment's own read the platform's accounts
-  and the administrator's own alone in the lists, each carrying its `userId`, and of each person's supply only `personalSupply`: the person and the roads their
+  `unknown-account` as if it stood nowhere, and the actions that order the accounts or choose one are refused 403
+  `forbidden`. The administrator's call and the deployment's own read every account in the lists,
+  each carrying its `userId`, and of each person's supply only `personalSupply`: the person and the roads their
   supply serves; `GET /accounts` asked by `userName` or `user` still answers whether that person holds a login,
   as the job unit asks it. A key that is not a person's number is refused 403 `forbidden`.
 
@@ -1625,7 +1625,9 @@ now (`docs/cache-fallback.md`, 「A directory account carries on by its token」
 `week` and `balance`, the same the accounts list answers (「accounts, rest and usage」), and `roads`, how many roads
 of supervisors and agents name it. Its change takes the account actions `add-account`, `update-account`,
 `remove-account` and `set-account-enabled` (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」), an
-`api-key` account's `workspace` among the fields the first two take; `remove-account` is refused 409 `account-in-use`
+`api-key` account's `workspace` among the fields the first two take; `add-account` adds a person's account to them,
+the deployment's own hand naming its owner with `owner`, a person's id, or `unit`, and is refused 422 `owner-needed`
+where it names neither (`docs/supply.md`, 「Who owns a login」); `remove-account` is refused 409 `account-in-use`
 while a road names the account, naming the rows. No order of accounts and no choice of one is any part of it.
 
 A sign-in (`docs/cache-fallback.md`, 「Signing an account in from the console」) starts with `account`, a
@@ -1784,14 +1786,13 @@ change and null on the list. A report's usage rests its login only where a windo
 `utilization` or `weeklyUtilization` at 1: until the five-hour window's `resetsAt`, or the week's
 `weeklyResetsAt`, or the rest policy's fallback from now where the week names none; the answer's
 `restUntil` is that moment, or null where no window reads full. Accounts are added and changed through
-`PATCH /fallback`'s `add-account` and `update-account` actions, and with `bmo-agency agent --account-add`
-and `--account-set`.
+`PATCH /fallback`'s `add-account` and `update-account` actions, and with `bmo-agency agent --account-add`, which
+names the owner with `--owner`, and `--account-set`.
 
-The deployment rests while the service's own outage rest stands, or while every enabled Claude account the
-platform's own work runs on (`docs/cache-fallback.md`, 「The account judgement」, the logins a run of no person
-walks) is closed for its limit — a rest written under it, a limit's or a refusal's, or a window of its own
-read full — until the soonest of them reopens. A person's or an organisation's own login neither holds the
-rest nor lifts it. `GET /rest` answers `resting`, `until` in epoch seconds and `kind`, `outage` where the
+The deployment rests while the service's own outage rest stands, or while every enabled Claude account a person
+or an organisation unit owns (`docs/supply.md`, 「Who owns a login」) is closed for its limit — a rest written
+under it, a limit's or a refusal's, or a window of its own read full — until the soonest of them reopens. A
+login that names no owner carries no run and neither holds the rest nor lifts it. `GET /rest` answers `resting`, `until` in epoch seconds and `kind`, `outage` where the
 service's own rest stands and `limit` otherwise, both null where it does not rest. `PATCH /rest` with `until`
 in epoch seconds, `kind` (`limit` or `outage`) and `account` writes a rest as a run's failure would, and
 answers what then stands: `resting`, whether the deployment rests now; `until`, the moment the rest it wrote
@@ -1807,7 +1808,7 @@ milliseconds never rests a login for ever. That holds for a rest written through
 report's reset moments and for a rest already kept.
 
 `DELETE /rest` is the administrator's end of the rest, for a quota the owner knows has come back before the
-moment kept for it: it clears the service's outage, every rest written under the platform's own logins, a
+moment kept for it: it clears the service's outage, every rest written under the owned logins, a
 limit's or a refusal's, and every model's rest on them, and sets aside the full windows kept for those logins
 until their reader reads them again (`docs/cache-fallback.md`, 「The account judgement」); a login whose
 next reading finds its usage credits paying stays open past its full window (`docs/usage-windows.md`,
@@ -1973,7 +1974,7 @@ to install it (`docs/supply.md`, 「Signing a person's login in」). It takes `a
 A person's login that stands on a node is signed in again there alone: the owner's sign-in naming it by `account`
 is refused 422 `not-a-directory`, as an account that keeps no login here is. The owner's sign-in takes `account` or
 `name` as a person's does, 400 `account-or-name` for both, an account not there 404 `unknown-account`, and names a
-new login the same way where it names neither, a name another of the platform's accounts holds 409 `name-taken`.
+new login the same way where it names neither, a name another account here holds 409 `name-taken`.
 
 ### owners and organisation units removed for good
 

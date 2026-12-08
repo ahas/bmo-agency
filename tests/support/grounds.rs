@@ -106,6 +106,59 @@ pub fn signed_in(home: &std::path::Path) {
   std::fs::write(home.join(CREDENTIAL_FILE), "{}").unwrap();
 }
 
+/// The person a seeded ground's Claude login belongs to, whose runs walk it: the account a supervisor the test names no
+/// owner for is filed under. Every login stands owned, a person's or a unit's, and none is anyone's by default
+/// (docs/supply.md, 「Who owns a login」).
+pub const SEED_OWNER: i64 = crate::support::rows::OWNER;
+
+/// The seeded Claude login given its owner, as the console names one after a deployment seeds it.
+pub async fn own_seeded_login(db: &DatabaseConnection) {
+  store::run(
+    db,
+    r#"UPDATE "claude_accounts" SET "owner_account" = $1 WHERE "id" = $2 AND "owner_unit" IS NULL"#,
+    vec![SEED_OWNER.into(), agency_server::control::claude_accounts::SEED_ACCOUNT.into()],
+  )
+  .await
+  .unwrap();
+}
+
+/// The machine's own Claude login, `home`'s configuration directory signed in, filed as the seed files it and given
+/// to the test's person before any server seeds the store, which then seeds no other.
+pub async fn owned_machine_login(db: &DatabaseConnection, home: &std::path::Path) {
+  let login = home.join(".claude");
+
+  signed_in(&login);
+  store::run(
+    db,
+    r#"INSERT INTO "claude_accounts"
+         ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+       VALUES ($1, 'claude-01', 1, 1, 'directory', $2, 0, $3)
+       ON CONFLICT ("id") DO UPDATE SET "credential_path" = $2, "owner_account" = $3"#,
+    vec![
+      agency_server::control::claude_accounts::SEED_ACCOUNT.into(),
+      login.to_string_lossy().into_owned().into(),
+      SEED_OWNER.into(),
+    ],
+  )
+  .await
+  .unwrap();
+}
+
+/// The seeded Claude login and every seat no one owns, a declaration aside, given to the test's person, as an owner
+/// names them after a deployment seeds them: every run then walks that person's logins (docs/supply.md, 「Who owns a
+/// login」).
+pub async fn own_seeded(db: &DatabaseConnection) {
+  own_seeded_login(db).await;
+  store::run(
+    db,
+    r#"UPDATE "role_agents" SET "owner_account" = $1
+       WHERE "owner_account" IS NULL AND "owner_unit" IS NULL AND "declared" = 0"#,
+    vec![SEED_OWNER.into()],
+  )
+  .await
+  .unwrap();
+}
+
 /// The control token a test's own server answers its callers with, the one a ground of the test's own stands on
 /// when its configuration names none.
 pub const FRONT_TOKEN: &str = "secret";
@@ -138,6 +191,7 @@ pub async fn seeded_with(
   let ground = ground_with(db.clone(), home, more);
 
   store::seed::settle(db, &deployment(&ground.machine())).await.unwrap();
+  own_seeded_login(db).await;
   // Every seat the seeding laid down is put on duty. The store gives a fresh seat rest, which is a person's
   // switch and not a fact about the seat, and a test of a seat's room or of what it is offered means a seat that
   // takes work of its own; a test that wants one resting sets it itself

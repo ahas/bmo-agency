@@ -43,6 +43,9 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   // A supervisor serving the platform, whose runs go out on the platform's own supply.
   crate::support::rows::supervisor(scratch.db(), "chat-agent", &[("serves_platform", 1i64.into())]).await;
 
+  // The machine's own login is the supervisor's owner's.
+  crate::support::grounds::owned_machine_login(scratch.db(), home.path()).await;
+
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 

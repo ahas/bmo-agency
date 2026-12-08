@@ -146,9 +146,12 @@ async fn a_runs_session_takes_words_from_the_owner_and_the_supervisor_that_asked
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
-  // The producer's agents stand on Claude Code, the road the run below is asked on.
+  // The producer's agents stand on Claude Code, the road the run below is asked on, the seats, the asking supervisor
+  // and the seeded login all one person's.
   crate::support::rows::seats(scratch.db(), "producer", &[("claude-code", "claude-haiku-4-5-20251001")])
     .await;
+  crate::support::rows::supervisor(scratch.db(), "supervisor-a", &[]).await;
+  crate::support::grounds::own_seeded(scratch.db()).await;
 
   let (_, roles) = get(port, token, "/roles/producer").await;
   let entry = roles["agents"]

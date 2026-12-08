@@ -17,7 +17,7 @@ use crate::integration::common;
 use crate::support::rows::supervisor;
 
 use agency_server::control::claude_accounts::{
-  Account, CREDENTIAL_FILE, Judging, open_accounts, rest_until, walk_for, walk_for_user,
+  Account, CREDENTIAL_FILE, Judging, open_accounts, rest_until, walk_for_user,
 };
 use agency_server::lines::claude::{Runs, account_env};
 use std::sync::{Arc, Mutex};
@@ -81,10 +81,16 @@ impl Bench {
       crate::support::grounds::signed_in(&home);
       scratch
         .run(
-          r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
-             VALUES ($1, $1, $2, 1, 'directory', $3, 1)
-             ON CONFLICT ("id") DO UPDATE SET "place" = $2, "credential_path" = $3"#,
-          vec![id.into(), place.into(), home.to_string_lossy().into_owned().into()],
+          r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at",
+               "owner_account")
+             VALUES ($1, $1, $2, 1, 'directory', $3, 1, $4)
+             ON CONFLICT ("id") DO UPDATE SET "place" = $2, "credential_path" = $3, "owner_account" = $4"#,
+          vec![
+            id.into(),
+            place.into(),
+            home.to_string_lossy().into_owned().into(),
+            crate::support::grounds::SEED_OWNER.into(),
+          ],
         )
         .await;
     }
@@ -130,12 +136,17 @@ impl Bench {
   }
 
   async fn walk(&self) -> Vec<String> {
-    walk_for(self.judging()).await.unwrap().into_iter().map(|account| account.id).collect()
+    walk_for_user(self.judging(), Some(crate::support::grounds::SEED_OWNER), None)
+      .await
+      .unwrap()
+      .into_iter()
+      .map(|account| account.id)
+      .collect()
   }
 
   // The logins a run on a model is offered now.
   async fn walk_on(&self, model: &str) -> Vec<String> {
-    walk_for_user(self.judging(), None, Some(model))
+    walk_for_user(self.judging(), Some(crate::support::grounds::SEED_OWNER), Some(model))
       .await
       .unwrap()
       .into_iter()
@@ -317,7 +328,8 @@ async fn a_run_none_of_whose_logins_answers_goes_out_on_none() {
   assert!(open_accounts(bench.judging()).await.unwrap().is_empty());
 
   let mut turn = Turn::full_on(vec![]);
-  let walked = on_accounts(&bench.walking(), "bmo", None, &mut turn).await;
+  let walked =
+    on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await;
 
   assert_eq!(walked, Err(Failure::limit(Some(reopens), None)));
   assert!(turn.tried.is_empty());
@@ -331,7 +343,10 @@ async fn a_full_window_rests_the_login_it_was_met_on_and_no_other() {
   let bench = Bench::new().await;
   let mut turn = Turn::full_on(vec!["main"]);
 
-  assert_eq!(on_accounts(&bench.walking(), "bmo", None, &mut turn).await, Ok("default".to_owned()));
+  assert_eq!(
+    on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await,
+    Ok("default".to_owned())
+  );
   assert_eq!(turn.tried, [Some("main".to_owned()), Some("default".to_owned())]);
   assert!(bench.setting("rest_until:main").await.is_some());
   assert_eq!(bench.setting("rest_until:default").await, None);
@@ -342,7 +357,8 @@ async fn a_full_window_rests_the_login_it_was_met_on_and_no_other() {
     .await;
 
   let mut turn = Turn::full_on(vec!["main", "default"]);
-  let walked = on_accounts(&bench.walking(), "bmo", None, &mut turn).await;
+  let walked =
+    on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await;
 
   assert!(matches!(walked, Err(Failure::Limit { account: Some(ref last), .. }) if last == "default"));
   assert!(bench.setting("rest_until:main").await.is_some());
@@ -362,7 +378,10 @@ async fn one_models_limit_rests_that_model_alone_and_another_model_goes_out_on_t
 
   let mut turn = Turn::saying(vec!["main"], FABLE_LIMIT);
 
-  assert_eq!(on_accounts(&bench.walking(), "bmo", None, &mut turn).await, Ok("default".to_owned()));
+  assert_eq!(
+    on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await,
+    Ok("default".to_owned())
+  );
   assert_eq!(turn.tried, [Some("main".to_owned()), Some("default".to_owned())]);
   assert_eq!(bench.setting("rest_until:main").await, None);
 
@@ -377,13 +396,15 @@ async fn one_models_limit_rests_that_model_alone_and_another_model_goes_out_on_t
   let mut opus = Turn::full_on(vec![]);
 
   assert_eq!(
-    on_accounts(&bench.walking_on(OPUS), "bmo", None, &mut opus).await,
+    on_accounts(&bench.walking_on(OPUS), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut opus).await,
     Ok("main".to_owned())
   );
   assert_eq!(opus.tried, [Some("main".to_owned())]);
 
   let mut both = Turn::saying(vec!["default"], FABLE_LIMIT);
-  let walked = on_accounts(&bench.walking(), "bmo", None, &mut both).await.unwrap_err();
+  let walked = on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut both)
+    .await
+    .unwrap_err();
 
   assert!(
     matches!(&walked, Failure::Limit { model: Some(model), account: Some(on), .. } if model == FABLE && on == "default"),
@@ -413,7 +434,10 @@ async fn a_login_ceiling_the_windows_confirm_rests_the_login_and_no_other_limit_
     ..Turn::saying(vec!["main"], "You've hit your limit")
   };
 
-  assert_eq!(on_accounts(&bench.walking(), "bmo", None, &mut turn).await, Ok("default".to_owned()));
+  assert_eq!(
+    on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await,
+    Ok("default".to_owned())
+  );
   assert_eq!(rest_until(bench.judging(), "main").await.unwrap(), Some(resets));
   assert_eq!(bench.setting(&format!("model_rest:main:{FABLE}")).await, None);
   assert_eq!(bench.walk_on(OPUS).await, ["default"]);
@@ -424,7 +448,11 @@ async fn a_login_ceiling_the_windows_confirm_rests_the_login_and_no_other_limit_
 
   let mut turn = Turn::saying(vec!["default"], "You've hit your limit");
 
-  assert!(on_accounts(&bench.walking(), "bmo", None, &mut turn).await.is_err());
+  assert!(
+    on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn)
+      .await
+      .is_err()
+  );
   assert_eq!(bench.setting("rest_until:default").await, None);
   assert_eq!(bench.walk_on(OPUS).await, ["default"]);
   assert_eq!(bench.walk_on(FABLE).await, Vec::<String>::new());
@@ -443,7 +471,7 @@ async fn the_rest_that_closes_the_last_login_is_published_once() {
   let both_full = || Turn::full_on(vec!["main", "default"]);
 
   assert!(matches!(
-    on_accounts(&bench.walking(), "bmo", None, &mut both_full()).await,
+    on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut both_full()).await,
     Err(Failure::Limit { .. })
   ));
 
@@ -452,7 +480,7 @@ async fn the_rest_that_closes_the_last_login_is_published_once() {
   assert_eq!(published.kind, "limit");
   assert_eq!(resting.ready(), None);
   assert!(matches!(
-    on_accounts(&bench.walking(), "bmo", None, &mut both_full()).await,
+    on_accounts(&bench.walking(), "bmo", Some(crate::support::grounds::SEED_OWNER), &mut both_full()).await,
     Err(Failure::Limit { account: None, .. })
   ));
   assert_eq!(resting.ready(), None);
@@ -594,10 +622,10 @@ async fn the_watch_tells_no_silence_the_written_rests_alone_hold() {
   assert_eq!(resting.ready(), None);
 }
 
-// An organisation's own login is no login of the platform's own work: spent or open, it neither holds the
-// deployment's rest nor lifts it.
+// Every owned login carries work, an organisation's among them: while it answers the deployment does not rest, and
+// once it too is spent the deployment rests until the first of them comes back.
 #[tokio::test]
-async fn an_organisations_login_neither_holds_the_rest_nor_lifts_it() {
+async fn an_organisations_login_holds_the_rest_off_while_it_answers() {
   let bench = Bench::new().await;
   let at = now();
   let home = bench.homes.path().join("unit");
@@ -614,12 +642,15 @@ async fn an_organisations_login_neither_holds_the_rest_nor_lifts_it() {
   bench.read("main", 1.0, at + HOUR, at).await;
   bench.read("default", 1.0, at + HOUR, at).await;
 
+  assert_eq!(
+    rest::rest_until(bench.judging(), at).await.unwrap(),
+    None,
+    "the unit's login still answers"
+  );
+
+  bench.read("unit", 1.0, at + 2 * HOUR, at).await;
+
   assert_eq!(rest::rest_until(bench.judging(), at).await.unwrap(), Some(at + HOUR));
-
-  bench.read("main", 0.5, at + HOUR, at + 1).await;
-  bench.read("unit", 1.0, at + HOUR, at).await;
-
-  assert_eq!(rest::rest_until(bench.judging(), at + 1).await.unwrap(), None);
 }
 
 // The loop in a pane starts the program its place holds again on the login written into it, so a program
@@ -846,7 +877,7 @@ async fn near_its_end() -> Bench {
 #[tokio::test]
 async fn a_second_run_goes_out_after_the_renewal_not_after_the_first_run_s_turn() {
   let bench = near_its_end().await;
-  let main = walk_for(bench.judging())
+  let main = walk_for_user(bench.judging(), Some(crate::support::grounds::SEED_OWNER), None)
     .await
     .unwrap()
     .into_iter()
@@ -862,10 +893,10 @@ async fn a_second_run_goes_out_after_the_renewal_not_after_the_first_run_s_turn(
   let walking = bench.walking();
   let runs = async {
     tokio::join!(
-      on_accounts(&walking, "bmo", None, &mut first),
+      on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut first),
       async {
         stage.holds.notified().await;
-        on_accounts(&walking, "bmo", None, &mut second).await
+        on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut second).await
       },
       async {
         stage.waits.notified().await;
@@ -926,10 +957,10 @@ async fn a_renewal_that_finds_the_login_gone_ends_the_run_waiting_on_it() {
   let walking = bench.walking();
   let runs = async {
     tokio::join!(
-      on_accounts(&walking, "bmo", None, &mut first),
+      on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut first),
       async {
         stage.holds.notified().await;
-        on_accounts(&walking, "bmo", None, &mut second).await
+        on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut second).await
       },
       async {
         stage.waits.notified().await;
@@ -946,7 +977,10 @@ async fn a_renewal_that_finds_the_login_gone_ends_the_run_waiting_on_it() {
   // A run after them renews nothing on the credential whose renewal was refused and is carried on at once.
   let mut third = Second::of(&stage, &bench);
 
-  assert_eq!(on_accounts(&walking, "bmo", None, &mut third).await, Ok("default".to_owned()));
+  assert_eq!(
+    on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut third).await,
+    Ok("default".to_owned())
+  );
   assert!(!stage.said().contains(&"second goes out on main".to_owned()));
 }
 
@@ -1062,7 +1096,8 @@ async fn a_login_that_refuses_a_job_s_turn_rests_alone_and_the_job_goes_out_on_t
   .unwrap();
 
   let mut turn = Refusing::of(&bench, vec!["main"]).await;
-  let walked = on_accounts(&bench.walking(), "coder", None, &mut turn).await;
+  let walked =
+    on_accounts(&bench.walking(), "coder", Some(crate::support::grounds::SEED_OWNER), &mut turn).await;
 
   assert_eq!(walked, Ok("default".to_owned()));
   assert_eq!(turn.tried, ["main", "default"]);
@@ -1103,7 +1138,8 @@ async fn a_run_every_login_of_which_refuses_ends_on_the_login_failure_naming_eac
   }
 
   let mut turn = Refusing::of(&bench, vec!["main", "default"]).await;
-  let walked = on_accounts(&bench.walking(), "coder", None, &mut turn).await;
+  let walked =
+    on_accounts(&bench.walking(), "coder", Some(crate::support::grounds::SEED_OWNER), &mut turn).await;
 
   assert_eq!(
     walked,
@@ -1208,7 +1244,7 @@ impl Attempt<String> for Handed {
 impl Bench {
   // `main`'s token for the work nodes, kept where this machine keeps it.
   async fn node_token(&self) {
-    let main = walk_for(self.judging())
+    let main = walk_for_user(self.judging(), Some(crate::support::grounds::SEED_OWNER), None)
       .await
       .unwrap()
       .into_iter()
@@ -1249,7 +1285,10 @@ async fn a_login_here_that_ends_hands_its_runs_to_its_token_and_takes_them_back_
 
   let mut turn = Handed::of(&bench, vec![]);
 
-  assert_eq!(on_accounts(&bench.walking(), "coder", None, &mut turn).await, Ok("main".to_owned()));
+  assert_eq!(
+    on_accounts(&bench.walking(), "coder", Some(crate::support::grounds::SEED_OWNER), &mut turn).await,
+    Ok("main".to_owned())
+  );
   assert_eq!(turn.tried, ["main renewed", "main on its token"]);
   assert!(bench.marked("main").await, "the login here waits for a person");
   assert_eq!(bench.setting("rest_until:main").await, None, "an account on its token takes no rest");
@@ -1257,7 +1296,10 @@ async fn a_login_here_that_ends_hands_its_runs_to_its_token_and_takes_them_back_
 
   let mut next = Handed::of(&bench, vec![]);
 
-  assert_eq!(on_accounts(&bench.walking(), "coder", None, &mut next).await, Ok("main".to_owned()));
+  assert_eq!(
+    on_accounts(&bench.walking(), "coder", Some(crate::support::grounds::SEED_OWNER), &mut next).await,
+    Ok("main".to_owned())
+  );
   assert_eq!(next.tried, ["main on its token"]);
 
   // A credential that still states a moment ahead, never written since the mark, does not take the run back to
@@ -1273,7 +1315,10 @@ async fn a_login_here_that_ends_hands_its_runs_to_its_token_and_takes_them_back_
   let mut still = Handed::of(&bench, vec![]);
 
   std::fs::write(&credentials, credential(now_ms() as i64 + HOUR * 1000)).unwrap();
-  assert_eq!(on_accounts(&bench.walking(), "coder", None, &mut still).await, Ok("main".to_owned()));
+  assert_eq!(
+    on_accounts(&bench.walking(), "coder", Some(crate::support::grounds::SEED_OWNER), &mut still).await,
+    Ok("main".to_owned())
+  );
   assert_eq!(still.tried, ["main on its token"]);
 
   // Signed in again, after the mark.
@@ -1288,7 +1333,10 @@ async fn a_login_here_that_ends_hands_its_runs_to_its_token_and_takes_them_back_
 
   let mut back = Handed::of(&bench, vec!["main"]);
 
-  assert_eq!(on_accounts(&bench.walking(), "coder", None, &mut back).await, Ok("main".to_owned()));
+  assert_eq!(
+    on_accounts(&bench.walking(), "coder", Some(crate::support::grounds::SEED_OWNER), &mut back).await,
+    Ok("main".to_owned())
+  );
   assert_eq!(back.tried, ["main on its login"]);
   assert!(!bench.marked("main").await, "the mark lifted off the credential");
 }
@@ -1311,7 +1359,8 @@ async fn a_token_that_fails_here_is_marked_gone_and_the_run_goes_to_the_next_acc
     token_answers: false,
     ..Handed::of(&bench, vec!["default"])
   };
-  let walked = on_accounts(&bench.walking(), "coder", None, &mut turn).await;
+  let walked =
+    on_accounts(&bench.walking(), "coder", Some(crate::support::grounds::SEED_OWNER), &mut turn).await;
 
   assert_eq!(turn.tried, ["main renewed", "main on its token", "default on its login"]);
   assert_eq!(walked, Ok("default".to_owned()));

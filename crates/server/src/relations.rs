@@ -196,20 +196,8 @@ fn now() -> i64 {
   SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64)
 }
 
-/// Whether a person may change or work on an object: `editor` on it, and, for one no account or unit owns, `admin`
-/// on the platform beside it, asked together.
-pub async fn may_edit(ground: &Ground, user: i64, object: &str, unowned: bool) -> Result<bool, Unanswered> {
-  let editor = Tuple::new(Subject::User(user), Relation::Editor, object);
-
-  if !unowned {
-    return holds(ground, &editor).await;
-  }
-
-  Ok(
-    of(ground)
-      .checks(&[editor, Tuple::admin(user)])
-      .await?
-      .into_iter()
-      .any(|allowed| allowed),
-  )
+/// Whether a person may change or work on an object: `editor` on it, as the account service's relations answer, the
+/// one judgement whoever owns it; its rules give a platform administrator every object.
+pub async fn may_edit(ground: &Ground, user: i64, object: &str) -> Result<bool, Unanswered> {
+  holds(ground, &Tuple::new(Subject::User(user), Relation::Editor, object)).await
 }

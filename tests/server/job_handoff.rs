@@ -512,10 +512,17 @@ async fn a_review_turn_whose_session_record_is_gone_opens_on_the_run_log_and_not
   // answers on a session of its own.
   job_on(&scratch, home.path(), 13, 130, "# item 130\n\nDo the work.").await;
 
-  let road =
-    agency_server::road::for_job(&ground, Some("worker"), Some("helper"), None, &[], Some("harness"))
-      .await
-      .unwrap();
+  let road = agency_server::road::for_job(
+    &ground,
+    Some("worker"),
+    Some("helper"),
+    None,
+    &[],
+    Some("harness"),
+    agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER),
+  )
+  .await
+  .unwrap();
   let (taken, _) = road.going().expect("a road");
   let left = Resumed {
     account: None,
@@ -617,10 +624,17 @@ async fn a_review_turn_whose_prefix_moved_mid_job_asks_its_session_for_the_hando
   // since: the role's prompt, its tools or its thinking changed mid-job.
   job_on(&scratch, home.path(), 15, 150, "# item 150\n\nDo the work.").await;
 
-  let road =
-    agency_server::road::for_job(&ground, Some("worker"), Some("helper"), None, &[], Some("harness"))
-      .await
-      .unwrap();
+  let road = agency_server::road::for_job(
+    &ground,
+    Some("worker"),
+    Some("helper"),
+    None,
+    &[],
+    Some("harness"),
+    agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER),
+  )
+  .await
+  .unwrap();
   let (taken, _) = road.going().expect("a road");
   let left = Resumed {
     account: None,

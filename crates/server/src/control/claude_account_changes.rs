@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use axum::http::StatusCode;
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use regex::Regex;
@@ -389,9 +390,9 @@ pub async fn account_named(db: &DatabaseConnection, named: &str) -> Result<Optio
   Ok(by_id.or_else(by_name).map(|at| held[at].clone()))
 }
 
-/// Whom an account added belongs to and where its login stands: a person's, pinned to them, and a login
-/// signed in on their node, whose directory stands there; none of either for the platform's (docs/supply.md,
-/// 「What a person brings」).
+/// Whom an account added belongs to and where its login stands: a person's or an organisation unit's, one of the two
+/// always, and a login signed in on a person's node, whose directory stands there (docs/supply.md, 「What a person
+/// brings」).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Owning {
   pub owner_account: Option<i64>,
@@ -400,20 +401,10 @@ pub struct Owning {
   pub node: Option<String>,
 }
 
-/// An account the owner named added at the end of the order, minted its own id, or the refusal. The
-/// name, the credential's parts and the base prompt it names are stored with their edges trimmed; a
-/// relative path is refused, never resolved.
-pub async fn add(
-  db: &DatabaseConnection,
-  name: &str,
-  given: &CredentialGiven,
-  base_prompt: BasePromptGiven,
-) -> Result<(), Refused> {
-  add_owned(db, name, given, base_prompt, &Owning::default()).await.map(|_| ())
-}
-
-/// An account added as `add` adds one, belonging to whom `owning` names, answered with the id it was
-/// minted. A login on a person's node names a directory there, which this machine cannot look at: its path
+/// An account added at the end of the order, belonging to whom `owning` names, answered with the id it was minted,
+/// or the refusal: an account that names no owner is refused, since no login stands without one. The name, the
+/// credential's parts and the base prompt it names are stored with their edges trimmed; a relative path is refused,
+/// never resolved. A login on a person's node names a directory there, which this machine cannot look at: its path
 /// is held to being absolute alone.
 pub async fn add_owned(
   db: &DatabaseConnection,
@@ -422,6 +413,13 @@ pub async fn add_owned(
   base_prompt: BasePromptGiven,
   owning: &Owning,
 ) -> Result<String, Refused> {
+  if owning.owner_account.is_none() && owning.owner_unit.is_none() {
+    return Err(
+      Refused::new(StatusCode::UNPROCESSABLE_ENTITY, CONTROL_WORDS.accounts.owner_needed.clone())
+        .with_code("owner-needed"),
+    );
+  }
+
   let held = accounts(db).await?;
   let ids: Vec<&str> = held.iter().map(|one| one.id.as_str()).collect();
   let names = Names::of(owning.owner_account, owning.owner_unit).held(&held, None);

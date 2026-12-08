@@ -97,9 +97,8 @@ impl Route for UsageRest {
 
 crate::moved!(UsageRest);
 
-/// Whether a user holds a login that is on. A person's call reads their own accounts, and the platform's where the
-/// relations answer them `admin` on the platform; the platform's reads the platform's accounts, save where it asks
-/// after one user's logins, as the job unit does, which it is answered over every account (docs/api.md, 「Who a
+/// Whether a user holds a login that is on. A person's call reads their own accounts, and every one where the
+/// relations answer them `admin` on the platform; the deployment's own hand reads every account (docs/api.md, 「Who a
 /// caller acts for」).
 pub struct AccountHeld;
 
@@ -123,11 +122,8 @@ impl Route for AccountHeld {
     let judging = Judging::of(call.ground());
     let with_platform = acting.with_platform(call.ground()).await?;
     let shown = |account: &super::claude_accounts::Account| match acting {
-      crate::access::Acting::Person(person) => {
-        account.owner_account == Some(person)
-          || with_platform && super::claude_accounts::platform_owned(account)
-      }
-      crate::access::Acting::Platform => user.is_some() || super::claude_accounts::platform_owned(account),
+      crate::access::Acting::Person(person) => account.owner_account == Some(person) || with_platform,
+      crate::access::Acting::Platform => true,
     };
 
     for account in accounts(call.store()).await?.into_iter().filter(|one| shown(one)) {

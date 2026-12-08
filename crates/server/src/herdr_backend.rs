@@ -814,9 +814,11 @@ async fn choice_of(
   let order = supervisor.order();
   let mut ask = crate::road::Ask::of(crate::road::Row::Supervisor(&supervisor.name), "chat", &order);
 
-  // A person's supervisor walks the logins its supply took: its own, or the lendable ones.
-  ask.user =
-    crate::supply::carrying(crate::supply::chosen_for(&ground.roots.data, &supervisor.name).as_ref());
+  // A supervisor walks the logins its supply took, its owner's otherwise.
+  ask.user = crate::supply::carrying(
+    crate::supply::chosen_for(&ground.roots.data, &supervisor.name).as_ref(),
+    crate::role_agents::carrying_of(&ground.db, &supervisor.name).await,
+  );
   let resolution = crate::road::resolve(ground, &ask).await?;
   let Some(road) = resolution.road() else {
     return Err(resolution.sentence());

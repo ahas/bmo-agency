@@ -885,6 +885,8 @@ pub enum LoginClosed {
   ModelResting { model: String, until: i64 },
   /// An endpoint account whose balance, as last read, is at or below zero.
   Balance,
+  /// It names no owner, a person or an organisation unit, so no run is offered it.
+  NoOwner,
 }
 
 impl LoginClosed {
@@ -899,6 +901,7 @@ impl LoginClosed {
       Self::Resting(_) => &words.resting,
       Self::ModelResting { .. } => &words.model_resting,
       Self::Balance => &words.balance,
+      Self::NoOwner => &words.no_owner,
     };
     let (until, model) = match self {
       Self::Resting(until) => (moment_words(*until), ""),
@@ -952,6 +955,10 @@ pub async fn closed_why(
 ) -> Result<Option<LoginClosed>, Refused> {
   if !account.enabled {
     return Ok(Some(LoginClosed::Off));
+  }
+
+  if !owned(account) {
+    return Ok(Some(LoginClosed::NoOwner));
   }
 
   if !account.credential.key_held() {
@@ -1028,9 +1035,11 @@ pub fn judged(mut account: Account, data_root: &Path, now: i64) -> Account {
   account
 }
 
-/// Whether an account is the platform's own: one of no person's and no organisation's.
-pub fn platform_owned(account: &Account) -> bool {
-  account.owner_unit.is_none() && account.owner_account.is_none()
+/// Whether an account stands owned, by a person or by an organisation unit: the one kind of login a run is offered.
+/// No login is anyone's by default and none is the platform's; one that names no owner carries no run until it is
+/// given one (docs/supply.md, 「Who owns a login」).
+pub fn owned(account: &Account) -> bool {
+  account.owner_unit.is_some() || account.owner_account.is_some()
 }
 
 /// The login's object among the account service's relations.
@@ -1041,32 +1050,49 @@ pub fn object(account: &Account) -> String {
 /// The logins a run may go out on (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Carrying {
-  /// The platform's own work's: the accounts no person and no organisation owns, lent or not.
-  Platform,
+  /// A run no person and no organisation unit stands behind: it carries no login.
+  Nobody,
   /// One person's own accounts alone.
   Own(i64),
-  /// The accounts marked lendable, whoever owns them, save the borrowing person's own, and the platform's own the
-  /// account service's relations let the borrower use, which that person's run on a platform source walks
-  /// (docs/supply.md, 「The lendable accounts」).
+  /// The accounts of others the borrowing person may use: those marked lendable, and those the account service's
+  /// relations answer them `viewer` on, which that person's run on a platform source walks (docs/supply.md,
+  /// 「The lendable accounts」).
   Lent(i64),
   /// One organisation unit's own accounts alone, which a run of a person under it on organisation supply walks
   /// (docs/supply.md, 「Organisation supply」).
   Organisation(i64),
 }
 
+impl Carrying {
+  /// The logins of whom a thing that names its owner is for: its unit's where a unit owns it, its person's where a
+  /// person does, none where it names neither.
+  pub fn of_owner(owner_account: Option<i64>, owner_unit: Option<i64>) -> Self {
+    match (owner_unit, owner_account) {
+      (Some(unit), _) => Self::Organisation(unit),
+      (None, Some(user)) => Self::Own(user),
+      (None, None) => Self::Nobody,
+    }
+  }
+
+  /// The logins of the account a slot's line names in digits, none where it names none.
+  pub fn of_account(account: Option<&str>) -> Self {
+    account.and_then(|account| account.trim().parse::<i64>().ok()).into()
+  }
+}
+
 impl From<Option<i64>> for Carrying {
   fn from(user: Option<i64>) -> Self {
     match user {
       Some(user) => Self::Own(user),
-      None => Self::Platform,
+      None => Self::Nobody,
     }
   }
 }
 
 /// The logins a run may go out on for whom it carries, whether or not they answer now, in the order the
-/// road takes them: one person's own logins alone, the lendable ones of others and the platform's own the person
-/// may use — none for a person whose node other accounts share (docs/supply.md, 「The lendable accounts」) — or for
-/// no person the platform's own work's.
+/// road takes them: one person's own logins alone, or the logins of others the person may use — none for a person
+/// whose node other accounts share (docs/supply.md, 「The lendable accounts」) — or one unit's own; none for a run
+/// nobody stands behind. A login that names no owner is carried for no run.
 pub async fn carried_for_user(
   judging: Judging<'_>,
   user: impl Into<Carrying>,
@@ -1081,16 +1107,16 @@ pub async fn carried_for_user(
     return Ok(Vec::new());
   }
 
-  let ordered = road_order(db).await?;
+  let ordered: Vec<Account> = road_order(db).await?.into_iter().filter(owned).collect();
   let usable = match carrying {
-    Carrying::Lent(borrower) => platform_usable(judging.ground, borrower, &ordered).await,
+    Carrying::Lent(borrower) => usable_by(judging.ground, borrower, &ordered).await,
     _ => Default::default(),
   };
   let carries = |account: &Account| match carrying {
+    Carrying::Nobody => false,
     Carrying::Own(user) => account.owner_account == Some(user),
-    Carrying::Platform => platform_owned(account),
     Carrying::Lent(borrower) => {
-      account.lendable && account.owner_account != Some(borrower) || usable.contains(&account.id)
+      account.owner_account != Some(borrower) && (account.lendable || usable.contains(&account.id))
     }
     Carrying::Organisation(unit) => account.owner_unit == Some(unit),
   };
@@ -1098,49 +1124,39 @@ pub async fn carried_for_user(
   Ok(ordered.into_iter().filter(|one| carries(one)).collect())
 }
 
-// The platform's own logins among `accounts` a person may use, as the account service's relations answer: those
-// they hold `viewer` on, and every one where they stand `admin` on the platform, asked in one call. None where the
-// service does not answer.
-async fn platform_usable(
-  ground: &Ground,
-  user: i64,
-  accounts: &[Account],
-) -> std::collections::BTreeSet<String> {
+// The logins of others among `accounts` a person may use, as the account service's relations answer: those they
+// hold `viewer` on, asked in one call; the relations give a platform administrator every one (docs/supply.md, 「The
+// lendable accounts」). None where the service does not answer.
+async fn usable_by(ground: &Ground, user: i64, accounts: &[Account]) -> std::collections::BTreeSet<String> {
   use crate::relations::{Relation, Subject, Tuple};
 
-  let platform: Vec<&Account> = accounts.iter().filter(|one| platform_owned(one)).collect();
+  let others: Vec<&Account> = accounts.iter().filter(|one| one.owner_account != Some(user)).collect();
 
-  if platform.is_empty() {
+  if others.is_empty() {
     return Default::default();
   }
 
-  let mut asked: Vec<Tuple> = platform
+  let asked: Vec<Tuple> = others
     .iter()
     .map(|one| Tuple::new(Subject::User(user), Relation::Viewer, object(one)))
     .collect();
 
-  asked.push(Tuple::admin(user));
-
   match crate::relations::of(ground).checks(&asked).await {
-    Ok(allowed) => {
-      let admin = allowed.last().copied().unwrap_or(false);
-
-      platform
-        .iter()
-        .zip(allowed)
-        .filter(|(_, viewer)| admin || *viewer)
-        .map(|(one, _)| one.id.clone())
-        .collect()
-    }
+    Ok(allowed) => others
+      .iter()
+      .zip(allowed)
+      .filter(|(_, viewer)| *viewer)
+      .map(|(one, _)| one.id.clone())
+      .collect(),
     Err(why) => {
-      eprintln!("agency: which platform logins account {user} may use was not read: {why}");
+      eprintln!("agency: which logins of others account {user} may use was not read: {why}");
       Default::default()
     }
   }
 }
 
-/// The accounts marked lendable and the platform's own that `borrower`'s run on a platform source may go out on,
-/// in the order the road takes them (docs/supply.md, 「The lendable accounts」).
+/// The logins of others that `borrower`'s run on a platform source may go out on, in the order the road takes them
+/// (docs/supply.md, 「The lendable accounts」).
 pub async fn lent_accounts(judging: Judging<'_>, borrower: i64) -> Result<Vec<Account>, Refused> {
   carried_for_user(judging, Carrying::Lent(borrower)).await
 }
@@ -1194,11 +1210,6 @@ pub async fn walk_named(
   }
 
   Ok(open)
-}
-
-/// The logins the platform's own work is offered, in order.
-pub async fn walk_for(judging: Judging<'_>) -> Result<Vec<Account>, Refused> {
-  walk_for_user(judging, None, None).await
 }
 
 /// The moment, in epoch seconds, the first of these logins that rests on its limit, or whose `model` rests on

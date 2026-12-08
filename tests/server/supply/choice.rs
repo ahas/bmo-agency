@@ -365,7 +365,7 @@ async fn an_account_marked_lendable_is_lent_on_a_platform_source_whoever_owns_it
   let chosen = going(choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap());
 
   assert_eq!(chosen.source.word(), "global");
-  assert_eq!(carrying(Some(&chosen)), Carrying::Lent(PERSON));
+  assert_eq!(carrying(Some(&chosen), Carrying::Nobody), Carrying::Lent(PERSON));
   assert_eq!(carried(&scratch, Carrying::Lent(PERSON)).await, ["owner"]);
 
   // The owner's own runs still carry it as their own, and a person's lendable account is lent to others alone.
@@ -373,8 +373,8 @@ async fn an_account_marked_lendable_is_lent_on_a_platform_source_whoever_owns_it
 
   assert_eq!(carried(&scratch, Carrying::Own(1)).await, ["owner"]);
   assert!(
-    carried(&scratch, Carrying::Platform).await.is_empty(),
-    "an owned login is not the platform's"
+    carried(&scratch, Carrying::Nobody).await.is_empty(),
+    "a run nobody stands behind carries no login"
   );
   assert_eq!(carried(&scratch, Carrying::Own(8)).await, ["eight"]);
   assert_eq!(carried(&scratch, Carrying::Lent(8)).await, ["owner"]);
@@ -550,7 +550,7 @@ async fn no_login_is_lent_to_a_person_whose_node_other_accounts_share() {
 
   let chosen = going(choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap());
 
-  assert_eq!(carrying(Some(&chosen)), Carrying::Lent(PERSON));
+  assert_eq!(carrying(Some(&chosen), Carrying::Nobody), Carrying::Lent(PERSON));
   assert_eq!(carried(&scratch, Carrying::Lent(PERSON)).await, ["owner"]);
   consumer.down().await;
 }

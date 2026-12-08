@@ -16,7 +16,7 @@ use super::claude_account_changes::{
   self as changes, BasePromptGiven, CredentialGiven, Owning, SecretRefused,
 };
 use super::claude_accounts::{
-  self, Account, CredentialKind, EndpointModels, Judging, SEED_ACCOUNT, accounts, walk_for,
+  self, Account, CredentialKind, EndpointModels, Judging, SEED_ACCOUNT, accounts, walk_for_user,
 };
 use super::harness::{missing, named};
 use super::{Call, Refused, Route, answer};
@@ -138,17 +138,24 @@ pub(super) async fn active_agent_usage(judging: Judging<'_>) -> Result<Value, Re
   // The provider the latest turn went out on, else the road of the first supervisor that names one.
   let latest = store::one(
     db,
-    r#"SELECT COALESCE("last_mode", "provider") AS "provider" FROM "supervisors"
+    r#"SELECT COALESCE("last_mode", "provider") AS "provider", "owner_account" FROM "supervisors"
        WHERE COALESCE("last_mode", "provider") IS NOT NULL
        ORDER BY "last_run_at" DESC NULLS LAST, "name" LIMIT 1"#,
     vec![],
   )
-  .await?
-  .map(|row| row.try_get::<String>("", "provider"))
-  .transpose()?;
+  .await?;
+  let owner = latest
+    .as_ref()
+    .and_then(|row| row.try_get::<Option<i64>>("", "owner_account").ok().flatten());
+  let latest = latest.map(|row| row.try_get::<String>("", "provider")).transpose()?;
   let name = latest.unwrap_or_else(|| "claude-code".to_owned());
   let provider = named(&name)?;
-  let account = if provider.holds_logins() { walk_for(judging).await?.into_iter().next() } else { None };
+  // The login the supervisor's next turn walks to is its owner's.
+  let account = if provider.holds_logins() {
+    walk_for_user(judging, owner, None).await?.into_iter().next()
+  } else {
+    None
+  };
   let id = account.as_ref().map(|one| one.id.clone());
   let marked = account.as_ref().and_then(|one| one.needs_login_at);
   let (session, week) = headline_windows(judging.windows, &name, id.as_deref(), marked).await?;
@@ -243,16 +250,14 @@ fn secret_refused(refused: SecretRefused) -> Refused {
   bad(refused.sentence())
 }
 
-/// The accounts a caller reads (docs/api.md, 「Who a caller acts for」): a person their own, and the platform's where
-/// the relations answer them `admin` on the platform; the platform its own.
+/// The accounts a caller reads (docs/api.md, 「Who a caller acts for」): a person their own, and every one where the
+/// relations answer them `admin` on the platform; the deployment's own hand every one.
 pub(super) async fn account_views(judging: Judging<'_>, acting: Acting) -> Result<Vec<Value>, Refused> {
   let with_platform = acting.with_platform(judging.ground).await?;
   let person = acting.person();
 
-  claude_accounts::views_of(judging, |one| {
-    person.is_some() && one.owner_account == person || with_platform && claude_accounts::platform_owned(one)
-  })
-  .await
+  claude_accounts::views_of(judging, |one| person.is_none() || one.owner_account == person || with_platform)
+    .await
 }
 
 pub(super) async fn accounts_answer(judging: Judging<'_>, acting: Acting) -> Result<Response, Refused> {
@@ -279,9 +284,7 @@ async fn changed_account(judging: Judging<'_>, acting: Acting, id: &str) -> Resu
   let Some(held) = held else { return Err(unknown_account(id)) };
   let object = claude_accounts::object(&held);
 
-  if crate::relations::may_edit(judging.ground, user, &object, claude_accounts::platform_owned(&held))
-    .await?
-  {
+  if crate::relations::may_edit(judging.ground, user, &object).await? {
     Ok(())
   } else {
     Err(unknown_account(id))
@@ -341,8 +344,8 @@ pub fn base_prompt_given(body: &Value) -> Result<BasePromptGiven, Refused> {
 }
 
 /// A change of the Claude accounts answered, or nothing where the action is none of them. A person's call
-/// changes the accounts the relations let them edit, their own and, standing `admin` on the platform, the
-/// platform's, and pins what it adds to them; lending an account and filing it under a unit is a caller's with the
+/// changes the accounts the relations let them edit, their own and, standing `admin` on the platform, every one,
+/// and pins what it adds to them; lending an account and filing it under a unit is a caller's with the
 /// platform (docs/api.md, 「Who a caller acts for」).
 async fn own_change(
   ground: &crate::places::Ground,
@@ -382,9 +385,10 @@ async fn own_change(
         return Err(bad(CONTROL_WORDS.accounts.credential_path.as_str()));
       }
 
+      // A person's account is their own; the deployment's own hand names the owner, a person or a unit.
       let owning = Owning {
-        owner_account: acting.person(),
-        owner_unit: None,
+        owner_account: acting.person().or_else(|| body.get("owner").and_then(Value::as_i64)),
+        owner_unit: acting.person().is_none().then(|| body.get("unit").and_then(Value::as_i64)).flatten(),
         node: None,
       };
 

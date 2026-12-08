@@ -114,6 +114,8 @@ pub struct AccountsWords {
   pub models_shape: String,
   pub base_prompt_shape: String,
   pub name_needed: String,
+  /// An account added names no owner, a person or an organisation unit.
+  pub owner_needed: String,
   pub which_to_change: String,
   pub which_to_remove: String,
   pub choice: String,

@@ -443,8 +443,8 @@ When a demotion first catches — when a healthy session first drops — two thi
   - an account that is there is a directory account, signed in again in its own directory, where its login
     has ended or is about to; a token or endpoint account keeps no login of its own and is refused;
   - an account that is not yet is named, or named by agency where the start names none: `claude-NN`, one past
-    the highest number among the platform's own accounts' names, the next number taken where that name's directory
-    already holds anything. A name another of the platform's accounts holds is refused 409 `name-taken`. Its directory is made under the data root's env directory, named by the account's
+    the highest number among the accounts' names on this machine, the next number taken where that name's directory
+    already holds anything. A name another account here holds is refused 409 `name-taken`. Its directory is made under the data root's env directory, named by the account's
     name, readable by this user alone; a name whose directory already holds anything is refused. The account is added, at the end of the order, only once the CLI has left a login there, so a
     sign-in abandoned leaves no account behind; the directory it made, which the CLI writes its own files into
     as it starts, is taken away whole as that sign-in ends, given up, refused or ended for standing too long, so
@@ -537,7 +537,7 @@ When a demotion first catches — when a healthy session first drops — two thi
   read on a clock from the account's own login, so a login spent elsewhere is closed by the reading, and
   a rest removed by hand does not reopen a login whose window is still full. A platform administrator's end of the
   deployment's rest (`docs/api.md`, 「accounts, rest and usage」) is the one exception: it sets the full windows
-  kept for the platform's own logins aside with their rests, so they answer again at once, and the reader's
+  kept for the owned logins aside with their rests, so they answer again at once, and the reader's
   next reading of each login closes it again where its window is still full.
 - **No window closes a login whose usage credits pay:** while a reading that stands found them on and not
   spent, they pay for its runs past a full window, so the login stays open, and a rest ended by hand stays

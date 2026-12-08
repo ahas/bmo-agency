@@ -92,11 +92,15 @@ async fn a_prompt_an_account_names_is_listed_with_it_and_cannot_be_removed() {
   let port = server.port;
 
   create(port, token, "harness-base").await;
-  changes::add(
+  changes::add_owned(
     scratch.db(),
     "deep",
     &directory(logins.path()),
     BasePromptGiven::Named("harness-base".into()),
+    &agency_server::control::claude_account_changes::Owning {
+      owner_account: Some(crate::support::grounds::SEED_OWNER),
+      ..Default::default()
+    },
   )
   .await
   .unwrap();
@@ -172,11 +176,15 @@ async fn an_account_names_a_kept_base_prompt_or_none() {
   let port = server.port;
 
   // A prompt that is not kept cannot be named, and no account is written.
-  let refused = changes::add(
+  let refused = changes::add_owned(
     scratch.db(),
     "deep",
     &directory(logins.path()),
     BasePromptGiven::Named("nowhere".into()),
+    &agency_server::control::claude_account_changes::Owning {
+      owner_account: Some(crate::support::grounds::SEED_OWNER),
+      ..Default::default()
+    },
   )
   .await
   .unwrap_err();
@@ -185,11 +193,15 @@ async fn an_account_names_a_kept_base_prompt_or_none() {
   assert!(accounts(scratch.db()).await.unwrap().iter().all(|one| one.name != "deep"));
 
   create(port, token, "harness-base").await;
-  changes::add(
+  changes::add_owned(
     scratch.db(),
     "deep",
     &directory(logins.path()),
     BasePromptGiven::Named(" harness-base ".into()),
+    &agency_server::control::claude_account_changes::Owning {
+      owner_account: Some(crate::support::grounds::SEED_OWNER),
+      ..Default::default()
+    },
   )
   .await
   .unwrap();
@@ -230,11 +242,15 @@ async fn saving_the_text_of_a_base_an_account_names_asks_no_reset_for_the_accoun
   let port = server.port;
 
   create(port, token, "harness-base").await;
-  changes::add(
+  changes::add_owned(
     scratch.db(),
     "deep",
     &directory(logins.path()),
     BasePromptGiven::Named("harness-base".into()),
+    &agency_server::control::claude_account_changes::Owning {
+      owner_account: Some(crate::support::grounds::SEED_OWNER),
+      ..Default::default()
+    },
   )
   .await
   .unwrap();

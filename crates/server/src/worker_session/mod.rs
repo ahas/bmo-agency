@@ -20,7 +20,7 @@ use self::held::{SessionRun, prepare, remember};
 use self::records::{
   WorkerSession, fallen_model, heal, launch_model, note_carried, note_keepalive, note_usage, record,
 };
-use crate::control::claude_accounts::{self, Account};
+use crate::control::claude_accounts::{self, Account, Carrying};
 use crate::control::harness::provider_enabled;
 use crate::door::execution::Identity;
 use crate::door::record::Reply;
@@ -123,25 +123,33 @@ pub async fn account_named(ground: &Ground, id: &str) -> Result<Option<Account>,
   )
 }
 
-// Whether logins are registered to carry the worker line and none of them answers now, which a turn
-// is never put out on the machine's own login in place of.
-async fn no_login_answers(ground: &Ground) -> Result<bool, Refusal> {
-  let carried = claude_accounts::carried_for_user(claude_accounts::Judging::of(ground), None)
+// Whether a turn for `user` has no login to go out on: none of theirs answers now, or they hold none at all, which a
+// turn is never put out on the machine's own login in place of.
+async fn no_login_answers(ground: &Ground, user: Carrying) -> Result<bool, Refusal> {
+  let open = claude_accounts::walk_for_user(claude_accounts::Judging::of(ground), user, None)
     .await
     .map_err(|refused| fault(refused.error))?;
 
-  Ok(!carried.is_empty())
+  Ok(open.is_empty())
 }
 
-/// The login a job's walk offers now on the worker line.
-pub async fn walked_account(ground: &Ground) -> Result<Option<Account>, Refusal> {
+/// The login a job's walk offers now on the worker line for `user`, whom the turn is for.
+pub async fn walked_account(ground: &Ground, user: Carrying) -> Result<Option<Account>, Refusal> {
   Ok(
-    claude_accounts::walk_for(claude_accounts::Judging::of(ground))
+    claude_accounts::walk_for_user(claude_accounts::Judging::of(ground), user, None)
       .await
       .map_err(|refused| fault(refused.error))?
       .into_iter()
       .next(),
   )
+}
+
+/// Whom words on a checkout's own session are for: its repository's owner, none where it names none.
+pub async fn checkout_carrying(ground: &Ground, checkout: &str) -> Carrying {
+  match crate::queue::workers::repository_of(&ground.db, checkout).await {
+    Ok(Some(repository)) => Carrying::of_owner(repository.owner_account, repository.owner_unit),
+    _ => Carrying::Nobody,
+  }
 }
 
 /// The turn put into the worker's resident program: its line as the program's command with the place's
@@ -276,8 +284,10 @@ async fn idle_turn_stands(
     return Ok(false);
   }
 
-  let resolution =
-    crate::road::for_job(ground, None, Some(worker), None, &[], None).await.map_err(fault)?;
+  let user = checkout_carrying(ground, worker).await;
+  let resolution = crate::road::for_job(ground, None, Some(worker), None, &[], None, user)
+    .await
+    .map_err(fault)?;
 
   if resolution.road().is_none_or(|taken| taken.provider != PROVIDER) {
     return Ok(false);
@@ -355,12 +365,13 @@ pub async fn turn<W: Watch>(side: &Side<'_>, asked: Asked<'_>, watch: &mut W) ->
     None => false,
   };
   let (held, resume) = if closed { (None, None) } else { (held, asked.session.clone()) };
+  let user = checkout_carrying(ground, &asked.worker.name).await;
   let account = match &held {
-    None => walked_account(ground).await?,
+    None => walked_account(ground, user).await?,
     Some(held) => account_named(ground, &held.account).await?,
   };
 
-  if account.is_none() && no_login_answers(ground).await? {
+  if account.is_none() && no_login_answers(ground, user).await? {
     eprintln!("{label} {worker} {model}: no login answers now, so nothing was put");
 
     return Ok(Turned::missed(Missed::Resting));

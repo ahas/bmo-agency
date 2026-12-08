@@ -12,6 +12,7 @@ use serde::Serialize;
 use store::{all, one, run};
 
 use crate::agent_roles::{self, AgentRole};
+use crate::control::claude_accounts::Carrying;
 use crate::events::{Bus, Event};
 use crate::order::Entry;
 use crate::places::Ground;
@@ -604,7 +605,7 @@ pub async fn judged_road(
     advisor: role.order.entry_of(&held.provider, &held.model).and_then(|entry| entry.advisor.clone()),
   });
 
-  judged_entry(ground, fixed.as_ref(), role).await
+  judged_entry(ground, fixed.as_ref(), role, Carrying::of_account(held.account.as_deref())).await
 }
 
 /// The road judgement of one road as it stands, the login it names with it, so a road is let in on the login its
@@ -613,10 +614,11 @@ async fn judged_entry(
   ground: &Ground,
   fixed: Option<&Entry>,
   role: &AgentRole,
+  user: Carrying,
 ) -> Result<Result<Entry, Refused>, Fault> {
   let ask = Ask {
     fixed,
-    ..Ask::of(Row::Role(&role.name), &role.line, &role.order)
+    ..Ask::of(Row::Role(&role.name), &role.line, &role.order).carrying(user)
   };
   let resolution = road::resolve(ground, &ask).await?;
 
@@ -697,7 +699,7 @@ async fn seats_on(
       _ => None,
     };
     // One road, the login it names with it, is asked of its provider once, whichever agents stand on it.
-    let mut judged: Vec<(Entry, Result<(), Refused>)> = vec![];
+    let mut judged: Vec<RoadJudged> = vec![];
 
     for agent in on {
       // The asker's road first where the agent follows it, then the agent's own, which stands where no
@@ -719,7 +721,7 @@ async fn seats_on(
       let mut fell_back: Option<String> = None;
 
       if let Some(asker) = &asker {
-        match answers_now(ground, role, asker, &mut judged).await? {
+        match answers_now(ground, role, asker, agent.carrying(), &mut judged).await? {
           Ok(()) => taken = Some(asker.clone()),
           Err(refused) => {
             asker_refused = Some(refused.why.clone());
@@ -738,7 +740,7 @@ async fn seats_on(
             break;
           }
 
-          let answered = match answers_now(ground, role, road, &mut judged).await? {
+          let answered = match answers_now(ground, role, road, agent.carrying(), &mut judged).await? {
             // An agent's road that answers but stands blocked for a refused access or a limit gives way to its
             // fallback where it holds one; an outage block gives way to nothing.
             Ok(()) if !agent.fallbacks.is_empty() && at + 1 < roads.len() => {
@@ -814,7 +816,7 @@ async fn seats_on(
   // names with it, in its order: each asked only where the one before it cannot answer for a clear reason, as the
   // run that goes out there walks it (docs/role-agents.md, 「An agent's roads」). An agent that names no road takes
   // the request's road as asked.
-  let mut judged: Vec<(Entry, Result<(), Refused>)> = vec![];
+  let mut judged: Vec<RoadJudged> = vec![];
   let mut asked: Option<Result<Entry, String>> = None;
 
   for agent in taken {
@@ -854,7 +856,7 @@ async fn seats_on(
     let mut before: Option<(String, String)> = None;
 
     for (at, road) in own.iter().enumerate() {
-      match answers_now(ground, role, road, &mut judged).await? {
+      match answers_now(ground, role, road, agent.carrying(), &mut judged).await? {
         Ok(()) => {
           if let (true, Some((road_words, why))) = (at > 0, &before) {
             fell_back = Some(format!(
@@ -910,31 +912,38 @@ pub async fn clear_block(ground: &Ground, road: &Entry) -> Option<String> {
     .then(|| format!("its road is blocked for {kind}: {}", standing.reason))
 }
 
-// Whether a road can take the request now, judged as it stands, the login it names with it, and asked once however
-// many agents stand on it: `judged` keeps each road's answer, two roads on one provider and model that name
-// different logins answering apart.
+// One road's answer kept for the agents a request is judged on: the road, whom its run is for, and the answer.
+type RoadJudged = (Entry, Carrying, Result<(), Refused>);
+
+// Whether a road can take the request now, judged as it stands, the login it names with it, for whom the run on it is,
+// and asked once however many agents stand on it: `judged` keeps each road's answer, two roads on one provider and
+// model that name different logins, or whose runs are for different owners, answering apart.
 async fn answers_now(
   ground: &Ground,
   role: &AgentRole,
   road: &Entry,
-  judged: &mut Vec<(Entry, Result<(), Refused>)>,
+  user: Carrying,
+  judged: &mut Vec<RoadJudged>,
 ) -> Result<Result<(), Refused>, Fault> {
-  let same = |seen: &Entry| {
-    seen.provider == road.provider && seen.account == road.account && seen.model == road.model
+  let same = |seen: &Entry, whose: &Carrying| {
+    seen.provider == road.provider
+      && seen.account == road.account
+      && seen.model == road.model
+      && *whose == user
   };
 
-  if let Some((_, answers)) = judged.iter().find(|(seen, _)| same(seen)) {
+  if let Some((_, _, answers)) = judged.iter().find(|(seen, whose, _)| same(seen, whose)) {
     return Ok(answers.clone());
   }
 
-  let answers = match judged_entry(ground, Some(road), role).await? {
+  let answers = match judged_entry(ground, Some(road), role, user).await? {
     Ok(_) => most_runs_met(&ground.db, road)
       .await?
       .map_or(Ok(()), |why| Err(Refused { why, clear: true })),
     Err(refused) => Err(refused),
   };
 
-  judged.push((road.clone(), answers.clone()));
+  judged.push((road.clone(), user, answers.clone()));
 
   Ok(answers)
 }

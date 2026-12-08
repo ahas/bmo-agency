@@ -217,7 +217,8 @@ impl Route for SupervisorRoad {
     let name = call.param("supervisorName").unwrap_or_default().to_owned();
     let supervisor = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
     let order = supervisor.order();
-    let mut ask = Ask::of(Row::Supervisor(&name), CHAT_LINE, &order);
+    let mut ask = Ask::of(Row::Supervisor(&name), CHAT_LINE, &order)
+      .carrying(crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None));
     // A person's supervisor is judged on the logins its supply would carry, and where none is left, by the one
     // sentence its turn would end with (docs/api.md, 「supervisors」).
     let closed = match &supervisor.road {
@@ -240,6 +241,11 @@ impl Route for SupervisorRoad {
           .await
           .map_err(|why| Refused::failed(why.detail))?
         {
+          // A run no person pays for, as a supervisor serving the platform runs, still walks its owner's logins.
+          Ok(crate::control::claude_accounts::Carrying::Nobody) => {
+            ask.user = crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None);
+            None
+          }
           Ok(carrying) => {
             ask.user = carrying;
             None

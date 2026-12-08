@@ -1,9 +1,9 @@
 //! The Claude accounts a person owns (docs/api.md, 「Who a caller acts for」; docs/supply.md, 「What a person
 //! brings」, 「The lendable accounts」), through the agency's own client: a member's call reads and changes
 //! their own accounts alone, pins what it adds to them and is refused the platform's order and choice; the
-//! platform's calls read the platform's accounts and each person's roads; an account is lent where the
-//! administrator marks it, whoever owns it, and a person marks none; and a person's sign-in waits for their
-//! node's link.
+//! administrator's and the deployment's calls read every account and each person's roads; an owned account is lent
+//! where the administrator marks it, whoever owns it, one no one owns to no run, and a person marks none; and a
+//! person's sign-in waits for their node's link.
 
 use std::sync::Arc;
 
@@ -59,8 +59,8 @@ fn change(body: Value) -> FallbackChange {
   serde_json::from_value(body).unwrap()
 }
 
-// The platform's account `main`, the platform administrator's own `owner`, and two people's, `seven` and
-// `eight`; user 1 a platform administrator in the relations stand-in named in the data root, and person 8 holding a
+// An account `main` no one owns, as a fresh deployment seeds it, the platform administrator's own `owner`, and two
+// people's, `seven` and `eight`; user 1 a platform administrator in the relations stand-in named in the data root, and person 8 holding a
 // key for DeepSeek's road beside their login.
 async fn accounts_of_four(scratch: &Scratch, home: &std::path::Path) -> Stub {
   let login = home.join("login");
@@ -122,7 +122,7 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
   assert_eq!(ids(&claimed.accounts), ["seven"]);
   assert_eq!(claimed.personal_supply, None);
 
-  // The administrator reads their own login beside the platform's.
+  // The administrator reads every account, as the relations give a platform administrator every object.
   let platform = administrator.get_fallback().await.unwrap();
   let people: Vec<(i64, Vec<String>)> = platform
     .personal_supply
@@ -131,7 +131,7 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
     .map(|person| (person.user, person.roads))
     .collect();
 
-  assert_eq!(ids(&platform.accounts), ["main", "owner"]);
+  assert_eq!(ids(&platform.accounts), ["main", "owner", "seven", "eight"]);
   assert_eq!(
     people,
     [
@@ -141,8 +141,8 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
     ]
   );
 
-  // The accounts list answers the same: the person's own, and to the deployment's own call the platform's alone,
-  // no person's among them, with each person's roads.
+  // The accounts list answers the same: the person's own, and to the deployment's own call every account, with each
+  // person's roads.
   let listed = |page: &bmo_agency_client::AccountPage| -> Vec<String> {
     page.items.iter().map(|account| account.id.clone()).collect()
   };
@@ -150,7 +150,7 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
   let platform = deployment.list_accounts(&ListAccountsQuery::default()).await.unwrap();
 
   assert_eq!((listed(&own), own.personal_supply), (vec!["seven".to_owned()], None));
-  assert_eq!(listed(&platform), ["main"]);
+  assert_eq!(listed(&platform), ["main", "owner", "seven", "eight"]);
   assert_eq!(platform.personal_supply.map(|people| people.len()), Some(3));
 }
 
@@ -217,8 +217,8 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
     );
   }
 
-  // Any account is lent once the administrator marks it, the administrator's own among them; a person may mark
-  // none, their own neither.
+  // Any owned account is lent once the administrator marks it, the administrator's own among them, and one no one owns
+  // to no run though marked; a person may mark none, their own neither.
   let lent = deployment
     .change_fallback(&change(json!({ "action": "update-account", "account": "main", "lendable": true })))
     .await
@@ -247,7 +247,7 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
     .map(|account| account.id)
     .collect();
 
-  assert_eq!(lendable, ["main", "owner"]);
+  assert_eq!(lendable, ["owner"]);
   assert!(
     accounts(scratch.db())
       .await

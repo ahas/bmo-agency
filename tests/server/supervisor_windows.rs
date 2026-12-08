@@ -178,17 +178,23 @@ async fn a_supervisors_answered_turn_keeps_the_windows_its_reading_named_under_i
 
   seeded(scratch.db(), home.path()).await;
 
-  // Two signed-in logins on this machine, as the accounts list holds them.
+  // Two signed-in logins on this machine, as the accounts list holds them, the supervisor's owner's.
   for (id, place) in [("main", 1_i64), ("default", 2)] {
     let login = home.path().join("logins").join(id);
 
     signed_in(&login);
     scratch
       .run(
-        r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
-           VALUES ($1, $1, $2, 1, 'directory', $3, 1)
-           ON CONFLICT ("id") DO UPDATE SET "place" = $2, "credential_path" = $3"#,
-        vec![id.into(), place.into(), login.to_string_lossy().into_owned().into()],
+        r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at",
+             "owner_account")
+           VALUES ($1, $1, $2, 1, 'directory', $3, 1, $4)
+           ON CONFLICT ("id") DO UPDATE SET "place" = $2, "credential_path" = $3, "owner_account" = $4"#,
+        vec![
+          id.into(),
+          place.into(),
+          login.to_string_lossy().into_owned().into(),
+          crate::support::grounds::SEED_OWNER.into(),
+        ],
       )
       .await;
   }

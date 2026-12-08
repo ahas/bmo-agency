@@ -643,6 +643,8 @@ async fn a_road_that_cannot_answer_fails_the_turn_and_nothing_stands_in() {
 async fn a_road_on_claude_code_leaves_the_turn_to_claude_s_own_session() {
   let home = tempfile::tempdir().unwrap();
   let scratch = store_on("claude-code", &[("claude-code", true), ("codex", true)]).await;
+  // The supervisor's owner's login is the machine's own.
+  crate::support::grounds::owned_machine_login(scratch.db(), home.path()).await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
   let turned =
     road_turn(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
@@ -675,6 +677,7 @@ async fn a_handoff_turn_goes_out_on_the_road_it_is_named_onto() {
 async fn a_turn_stopped_from_outside_does_not_go_out() {
   let home = tempfile::tempdir().unwrap();
   let scratch = store_on("claude-code", &[("claude-code", true)]).await;
+  crate::support::grounds::owned_machine_login(scratch.db(), home.path()).await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
 
   agency_server::queue::settings::set(

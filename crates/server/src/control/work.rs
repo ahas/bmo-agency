@@ -965,6 +965,7 @@ impl Route for CreateJob {
       item_model.as_ref(),
       &[],
       Some(holder.as_str()),
+      carrying_or_holder(call.ground(), item_agent.carrying(), &holder).await,
     )
     .await
     .map_err(|why| Refused::new(StatusCode::SERVICE_UNAVAILABLE, why))?;
@@ -2291,6 +2292,7 @@ async fn wait_for_road(
       item.as_ref(),
       &[],
       asked_by,
+      job_carrying(ground, job.id, job.holder).await,
     )
     .await?
     .road()
@@ -2339,6 +2341,8 @@ pub async fn carry_job<C: Carrier>(
   // The job's own agent's road for its item's model, the road it goes out on first; a road it stands on that is not
   // this one is a fallback it moved onto.
   let own_road = own_road_on(ground, job.id, item).await;
+  // Whom the job's runs are for: its seat's owner, else its holder's, whose logins alone its roads walk.
+  let user = job_carrying(ground, job.id, job.holder).await;
   let mut on_fallback: Option<crate::order::Entry> = standing.or_else(|| own_road.clone());
   // Why the job moved onto its fallback, kept for the road the next turn goes out on.
   let mut fell_back_why: Option<String> = None;
@@ -2362,8 +2366,8 @@ pub async fn carry_job<C: Carrier>(
 
   loop {
     let resolution = match &on_fallback {
-      Some(fallback) => road::for_job_on(ground, role, fallback, &left).await?,
-      None => road::for_job(ground, role, Some(job.worker), item, &left, asked_by).await?,
+      Some(fallback) => road::for_job_on(ground, role, fallback, &left, user).await?,
+      None => road::for_job(ground, role, Some(job.worker), item, &left, asked_by, user).await?,
     };
     let Some((taken, entry)) = resolution.going().map(|(road, entry)| (road.clone(), entry.clone())) else {
       // A provider that answered it cannot serve now — a 5xx, a refused connection — is waited for rather
@@ -2424,7 +2428,7 @@ pub async fn carry_job<C: Carrier>(
       if !answered_it_cannot_serve
         && let Some((state, outcome, report, _)) = last.take()
         && (refused_everywhere
-          || road::for_job(ground, role, Some(job.worker), item, &[], asked_by)
+          || road::for_job(ground, role, Some(job.worker), item, &[], asked_by, user)
             .await?
             .road()
             .is_some())
@@ -2886,7 +2890,9 @@ async fn fallback_for_job(
       continue;
     }
 
-    let resolution = road::for_job_on(ground, role, &fallback, &[]).await?;
+    let resolution =
+      road::for_job_on(ground, role, &fallback, &[], job_carrying(ground, job.id, job.holder).await)
+        .await?;
 
     if resolution.going().is_some() {
       return Ok(Some((fallback, why)));
@@ -2928,6 +2934,37 @@ async fn fallback_written(ground: &Ground, job: i64, fallback: &crate::order::En
 /// need not be the job's own agent's, so a job asked on it would move onto its own road on its first turn and open
 /// that turn on a handoff (docs/role-agents.md, 「An agent's roads」). None where the item names no model or the
 /// agent holds no road on it.
+/// The logins a job's runs walk: its seat's owner's, none where its seat is gone or names no owner.
+/// Whom a job's runs are for, whose logins alone its roads walk (docs/supply.md, 「Who owns a login」): the owner of the
+/// seat it runs on, else the account or the unit its holder, the supervisor or the seat that holds it, acts for;
+/// nobody's where neither names an owner.
+async fn job_carrying(
+  ground: &Ground,
+  job: i64,
+  holder: &str,
+) -> crate::control::claude_accounts::Carrying {
+  let seat = match item_agent_of_job(ground, job).await {
+    Some(name) => crate::role_agents::carrying_of(&ground.db, &name).await,
+    None => crate::control::claude_accounts::Carrying::Nobody,
+  };
+
+  carrying_or_holder(ground, seat, holder).await
+}
+
+/// A seat's owner's logins, or its holder's where the seat names no owner.
+async fn carrying_or_holder(
+  ground: &Ground,
+  seat: crate::control::claude_accounts::Carrying,
+  holder: &str,
+) -> crate::control::claude_accounts::Carrying {
+  match seat {
+    crate::control::claude_accounts::Carrying::Nobody => {
+      crate::role_agents::carrying_of(&ground.db, holder).await
+    }
+    owned => owned,
+  }
+}
+
 async fn own_road_on(ground: &Ground, job: i64, item: Option<&Pin>) -> Option<crate::order::Entry> {
   let item = item?;
   let name = item_agent_of_job(ground, job).await?;

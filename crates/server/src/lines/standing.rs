@@ -21,7 +21,6 @@ use super::place::{Holds, Place, write_place_settings};
 use super::prefix::{PrefixReading, prefix_digest};
 use super::worker::worker_run;
 use super::{Trees, fault};
-use crate::control::claude_accounts;
 use crate::control::registry;
 use crate::places::Ground;
 use crate::places::trust::{config_file, ready_config};
@@ -55,14 +54,8 @@ pub async fn worker_prefix_digest(
   effort: Option<&str>,
 ) -> Result<String, Refusal> {
   let source = trees.source.to_string_lossy().into_owned();
-  // The run this stands for goes out on the login the walk offers now, so its base prompt is that
-  // login's.
-  let account = claude_accounts::walk_for(claude_accounts::Judging::of(ground))
-    .await
-    .map_err(|refused| fault(refused.error))?
-    .into_iter()
-    .next();
-  let mut line = worker_run(ground, trees, None, account.as_ref(), model, &source).await?;
+  // The run this stands for is no one's yet, so it names no login and its base prompt is the line's own.
+  let mut line = worker_run(ground, trees, None, None, model, &source).await?;
 
   if let Some(effort) = effort {
     line.effort = effort.to_owned();

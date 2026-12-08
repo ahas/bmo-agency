@@ -234,12 +234,12 @@ fn login_stands(closed: Option<&LoginClosed>) -> bool {
   )
 }
 
-// The Claude accounts that are on for whom the test acts: a person's own, or the platform's with those marked
-// lendable (docs/supply.md, 「Owned supply」 and 「The lendable accounts」).
+// The Claude accounts that are on for whom the test acts: a person's own, or for the deployment's own hand those
+// marked lendable (docs/supply.md, 「Owned supply」 and 「The lendable accounts」).
 async fn logins_on(ground: &Ground, acting: Acting) -> Result<Vec<Account>, Refused> {
   let carrying = match acting {
     Acting::Person(person) => Carrying::Own(person),
-    Acting::Platform => Carrying::Platform,
+    Acting::Platform => Carrying::Nobody,
   };
   let mut on = carried_for_user(Judging::of(ground), carrying).await?;
 

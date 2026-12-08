@@ -71,6 +71,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
+  // What the server seeded is the person's whose supervisor asks for runs below.
+  crate::support::grounds::own_seeded(scratch.db()).await;
+
   // Each provider names its default compaction threshold and what it has left, typed.
   let (status, providers) = get(port, token, "/providers").await;
 
@@ -430,7 +433,7 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
     reqwest::Method::POST,
     "/slot-requests",
     Some(json!({
-      "role": "producer", "requestKey": "console:sessions", "owner": "console-sessions",
+      "role": "producer", "requestKey": "console:sessions", "owner": "console-sessions", "askedBy": "chat-agent",
       "provider": entry["provider"], "model": entry["model"],
     })),
   )

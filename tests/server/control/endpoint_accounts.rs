@@ -8,7 +8,9 @@ use std::collections::HashMap;
 
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::control::claude_account_changes::{BasePromptGiven, CredentialGiven, add, update};
+use agency_server::control::claude_account_changes::{
+  BasePromptGiven, CredentialGiven, Owning, add_owned, update,
+};
 use agency_server::control::claude_accounts::{
   Account, Credential, CredentialKind, EndpointModels, Judging, accounts, open_accounts, walk_for_user,
 };
@@ -62,8 +64,17 @@ impl Logins {
       }),
     };
 
-    add(logins.scratch.db(), "main", &directory, BasePromptGiven::Keep).await.unwrap();
-    add(logins.scratch.db(), "deep", &endpoint, BasePromptGiven::Keep).await.unwrap();
+    let owning = Owning {
+      owner_account: Some(crate::support::grounds::SEED_OWNER),
+      ..Owning::default()
+    };
+
+    add_owned(logins.scratch.db(), "main", &directory, BasePromptGiven::Keep, &owning)
+      .await
+      .unwrap();
+    add_owned(logins.scratch.db(), "deep", &endpoint, BasePromptGiven::Keep, &owning)
+      .await
+      .unwrap();
 
     logins
   }
@@ -294,7 +305,11 @@ async fn an_endpoints_refusal_marks_or_rests_its_account_and_the_walk_moves_on()
       tried: vec![],
     };
 
-    assert_eq!(on_accounts(&walking, "bmo", None, &mut turn).await, Ok("main".to_owned()), "{said}");
+    assert_eq!(
+      on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await,
+      Ok("main".to_owned()),
+      "{said}"
+    );
     assert_eq!(turn.tried, ["deep", "main"], "{said}");
 
     let deep = logins.deep().await;
@@ -309,7 +324,9 @@ async fn an_endpoints_refusal_marks_or_rests_its_account_and_the_walk_moves_on()
     };
     let rest = count("rest_until:deep".to_owned()).await;
     let model_rest = count(format!("model_rest:deep:{MODEL}")).await;
-    let walk = walk_for_user(Judging::of(&ground), None, Some(MODEL)).await.unwrap();
+    let walk = walk_for_user(Judging::of(&ground), Some(crate::support::grounds::SEED_OWNER), Some(MODEL))
+      .await
+      .unwrap();
 
     // Either way the account is closed to the next run on the model.
     assert_eq!(walk.into_iter().map(|account| account.id).collect::<Vec<_>>(), ["main"], "{said}");
@@ -352,7 +369,10 @@ async fn a_turn_that_does_not_take_an_endpoint_account_passes_it_over_and_writes
 
   let mut turn = Turn { tried: vec![] };
 
-  assert_eq!(on_accounts(&walking, "bmo", None, &mut turn).await, Ok("main".to_owned()));
+  assert_eq!(
+    on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await,
+    Ok("main".to_owned())
+  );
   assert_eq!(turn.tried, ["main"]);
 
   // With the endpoint the only login on, the turn goes out on none, and nothing is marked or rested.
@@ -362,7 +382,7 @@ async fn a_turn_that_does_not_take_an_endpoint_account_passes_it_over_and_writes
     .await;
 
   let mut turn = Turn { tried: vec![] };
-  let walked = on_accounts(&walking, "bmo", None, &mut turn).await;
+  let walked = on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await;
 
   assert!(matches!(
     walked,

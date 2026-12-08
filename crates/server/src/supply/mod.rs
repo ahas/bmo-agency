@@ -347,14 +347,15 @@ async fn acting(ground: &Ground, agent: &str) -> Result<crate::person_nodes::Act
   .await
 }
 
-/// The Claude logins a run walks, for the supply it goes out on: a person's own on personal supply, the
-/// lendable ones on a platform source, and the platform's for the deployment's own.
-pub fn carrying(chosen: Option<&Chosen>) -> Carrying {
+/// The Claude logins a run walks, for the supply it goes out on: a person's own on personal supply, those of others
+/// they may use on a platform source, a unit's own on organisation supply, and otherwise those of `owner`, whom the
+/// run's agent belongs to.
+pub fn carrying(chosen: Option<&Chosen>, owner: Carrying) -> Carrying {
   match chosen.map(|chosen| (&chosen.source, chosen.account)) {
     Some((Source::Personal | Source::Owned, Some(account))) => Carrying::Own(account),
     Some((Source::Platform { .. }, Some(account))) => Carrying::Lent(account),
     Some((Source::Organisation { unit, .. }, Some(_))) => Carrying::Organisation(*unit),
-    _ => Carrying::Platform,
+    _ => owner,
   }
 }
 
@@ -590,21 +591,17 @@ pub async fn platform_open(
   )
 }
 
-/// Whether the platform's own credentials carry a run on the road, as the deployment's own runs go out on them: for
-/// Claude Code a login no person and no unit owns, on every other road a model no person and no unit owns.
+/// Whether the platform's own credentials carry a run on the road, as the deployment's own runs go out on them: on a
+/// road other than Claude Code's a model no person and no unit owns; on Claude Code's none, since every login is a
+/// person's or a unit's and one that names no owner carries no run (docs/supply.md, 「Who owns a login」).
 async fn deployment_open(ground: &Ground, provider: &str, model: &str) -> Result<bool, Refusal> {
-  if provider != CLAUDE_CODE {
-    return Ok(
-      owner_of(ground, provider, model).await?.is_none()
-        && model_unit(ground, provider, model).await?.is_none(),
-    );
+  if provider == CLAUDE_CODE {
+    return Ok(false);
   }
 
   Ok(
-    !walk_for_user(Judging::of(ground), Carrying::Platform, Some(model))
-      .await
-      .map_err(|refused| Refusal::failed(refused.error))?
-      .is_empty(),
+    owner_of(ground, provider, model).await?.is_none()
+      && model_unit(ground, provider, model).await?.is_none(),
   )
 }
 
@@ -1150,12 +1147,12 @@ async fn offer(
 }
 
 /// The Claude logins a run would walk if it started now, or why none is left, judged as a run's start walks its
-/// order but reserving nothing (docs/api.md, 「supervisors」): the deployment's own runs the platform's; a person's
-/// those of the first source of their order that holds a credential for the road, a source the hook reserves
-/// counted as taking it, else the platform's where the relations grant the person the platform's supply.
+/// order but reserving nothing (docs/api.md, 「supervisors」): a person's those of the first source of their order
+/// that holds a credential for the road, a source the hook reserves counted as taking it, else their own where the
+/// relations grant the person the platform's supply; none for a run no person stands behind.
 pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carrying, Closed>, Refusal> {
   let Some(account) = person(ground, asked.account).await? else {
-    return Ok(Ok(Carrying::Platform));
+    return Ok(Ok(Carrying::Nobody));
   };
   let run = format!("road-judged-{account}-{}", crate::now_ms());
   let (order, units, withheld) = order_of(ground, asked, &run, account).await;
@@ -1199,7 +1196,8 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
   granted_carrying(ground, asked, account, last).await
 }
 
-/// `granted_choice` as the judgement answers it: the platform's logins, or why none is left.
+/// `granted_choice` as the judgement answers it: the person's own logins, the only ones a run of theirs walks, or why
+/// none is left.
 async fn granted_carrying(
   ground: &Ground,
   asked: &Asked<'_>,
@@ -1207,7 +1205,7 @@ async fn granted_carrying(
   closed: Closed,
 ) -> Result<Result<Carrying, Closed>, Refusal> {
   Ok(match granted(ground, account, asked.provider, asked.model, asked.credential).await? {
-    true => Ok(Carrying::Platform),
+    true => Ok(Carrying::Own(account)),
     false => Err(closed),
   })
 }

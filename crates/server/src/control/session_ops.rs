@@ -999,9 +999,15 @@ pub async fn on_seat(
     forced: None,
   };
   let order = if asker_roads.is_empty() { &held.order } else { &followed };
+  // The run is its seat's owner's where it names a seat, else its asking supervisor's owner's, and walks their logins.
+  let user = match (&seat, &asker) {
+    (Some(seat), _) => seat.carrying(),
+    (None, Some(asker)) => crate::control::claude_accounts::Carrying::of_account(asker.account.as_deref()),
+    (None, None) => crate::control::claude_accounts::Carrying::Nobody,
+  };
   let asked = crate::road::Ask {
     fixed: fixed.as_ref(),
-    ..crate::road::Ask::of(crate::road::Row::Role(role), &held.line, order)
+    ..crate::road::Ask::of(crate::road::Row::Role(role), &held.line, order).carrying(user)
   };
   let resolution = crate::road::resolve(ground, &asked).await.map_err(Refused::failed)?;
   let Some((road, entry)) = resolution.going() else {

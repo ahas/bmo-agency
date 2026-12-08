@@ -445,10 +445,17 @@ async fn a_review_turn_carried_into_a_fresh_session_opens_it_on_the_bundle_while
   .await;
   job(&scratch, 32, 320).await;
 
-  let road =
-    agency_server::road::for_job(&ground, Some("worker"), Some("shop"), None, &[], Some("harness"))
-      .await
-      .unwrap();
+  let road = agency_server::road::for_job(
+    &ground,
+    Some("worker"),
+    Some("shop"),
+    None,
+    &[],
+    Some("harness"),
+    agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER),
+  )
+  .await
+  .unwrap();
   let (taken, _) = road.going().expect("a road");
   let left = agency_server::job_review::Resumed {
     account: None,

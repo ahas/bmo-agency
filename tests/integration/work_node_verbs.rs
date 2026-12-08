@@ -751,9 +751,9 @@ async fn every_login_on_the_node_is_marked_past_its_first_run_screens_and_trusts
   );
 }
 
-// A node is offered only the logins whose runs can go out on it: an account's isolation node that account's own, and
-// any other node the platform's and the administrator's, never another account's, whose runs stand on its own
-// isolation node, and never an endpoint account's (docs/work-nodes.md, 「The workplace on a node」).
+// A node is offered only the logins whose runs can go out on it: an account's isolation node that account's own, never
+// another account's, whose runs stand on its own isolation node, never one no one owns, and never an endpoint
+// account's (docs/work-nodes.md, 「The workplace on a node」).
 #[test]
 fn a_node_is_offered_only_the_logins_whose_runs_go_out_on_it() {
   use agency_server::control::claude_accounts::{Account, Credential};
@@ -788,8 +788,9 @@ fn a_node_is_offered_only_the_logins_whose_runs_go_out_on_it() {
     },
   );
 
-  // A work node or a shared PC: the platform's logins alone, an account's runs standing on its isolation node.
-  assert!(offered_on_node(&platform, None));
+  // A work node or a shared PC: no login, an account's runs standing on its isolation node, and a login that names no
+  // owner going to no node at all.
+  assert!(!offered_on_node(&platform, None), "a login no one owns goes nowhere");
   assert!(
     !offered_on_node(&owned, None),
     "an account's login never goes to a node of no account's"

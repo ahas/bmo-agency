@@ -15,6 +15,9 @@ quota = "its {window} window is full"
 # A provider that holds logins, none of the logins the run may go out on open; each login's own reason
 # follows it.
 no_login = "no login of it is open"
+# A provider that holds logins, none of them carried for the run: nobody stands behind it, or no login is its owner's
+# own or lent to them.
+none_carried = "no login of it belongs to whom the run is for, or is lent to them"
 # A provider on the road a caller named that does not list the model named.
 unlisted = "it lists no model {model}"
 # The key a gateway road names, by what closes it (docs/supply.md, 「A road naming a credential」).
@@ -31,6 +34,7 @@ person = "{account} waits for a person to sign in again"
 no_login = "{account} holds no login on this machine: it is not signed in"
 key = "{account} has no key in its key file"
 balance = "{account} has spent its balance"
+no_owner = "{account} has no owner: no run is offered it until a person or an organisation unit owns it"
 
 [closed]
 # The sentence a closed road is refused or held with: its head, the order's or a named road's, one line for

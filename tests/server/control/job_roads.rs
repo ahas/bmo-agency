@@ -158,7 +158,7 @@ impl Carrier for Walks<'_> {
         model: &taken.model,
       },
       "coder",
-      None,
+      Some(crate::support::grounds::SEED_OWNER),
       &mut walked,
     )
     .await
@@ -191,10 +191,17 @@ async fn two_logins(scratch: &Scratch, home: &Path) -> Ground {
     .unwrap();
     scratch
       .run(
-        r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
-           VALUES ($1, $2, $3, 1, 'directory', $4, 1)
-           ON CONFLICT ("id") DO UPDATE SET "name" = $2, "place" = $3, "credential_path" = $4"#,
-        vec![id.into(), name.into(), place.into(), login.to_string_lossy().into_owned().into()],
+        r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at",
+             "owner_account")
+           VALUES ($1, $2, $3, 1, 'directory', $4, 1, $5)
+           ON CONFLICT ("id") DO UPDATE SET "name" = $2, "place" = $3, "credential_path" = $4, "owner_account" = $5"#,
+        vec![
+          id.into(),
+          name.into(),
+          place.into(),
+          login.to_string_lossy().into_owned().into(),
+          crate::support::grounds::SEED_OWNER.into(),
+        ],
       )
       .await;
   }
@@ -307,6 +314,7 @@ async fn a_job_every_claude_account_of_which_refuses_ends_on_the_login_failure_a
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = two_logins(&scratch, home.path()).await;
+  seat_holds_no_road(&scratch).await;
   let mut carrier = Walks {
     ground: &ground,
     refusing: vec!["default", "second"],
@@ -348,6 +356,37 @@ async fn a_job_every_claude_account_of_which_refuses_ends_on_the_login_failure_a
 // repository's checkout on it; every other provider is missing on a machine with nothing on its path.
 async fn standing(scratch: &Scratch, home: &std::path::Path) -> Ground {
   standing_naming(scratch, home, &std::collections::BTreeMap::new()).await
+}
+
+// The worker seats and the seeded Claude login are one person's, and job 7 runs on the first seat where no test names
+// another: a job walks the logins of its seat's owner (docs/supply.md, 「Who owns a login」).
+async fn owned_by_one_person(scratch: &Scratch) {
+  crate::support::grounds::own_seeded_login(scratch.db()).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "owner_account" = $1 WHERE "role" = 'worker' AND "owner_unit" IS NULL"#,
+      vec![crate::support::grounds::SEED_OWNER.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "item_agent" =
+           (SELECT "name" FROM "role_agents" WHERE "role" = 'worker' ORDER BY "name" LIMIT 1)
+         WHERE "id" = 7 AND "item_agent" IS NULL"#,
+      vec![],
+    )
+    .await;
+}
+
+// The seat job 7 runs on holds no road of its own, so the job has no road of its seat's to move along.
+async fn seat_holds_no_road(scratch: &Scratch) {
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = NULL, "model" = NULL, "fallbacks" = '[]'
+         WHERE "name" = (SELECT "item_agent" FROM "jobs" WHERE "id" = 7)"#,
+      vec![],
+    )
+    .await;
 }
 
 // The same store and job, on a ground that names the peers a test stands in for.
@@ -407,6 +446,7 @@ async fn standing_naming(
       vec![],
     )
     .await;
+  owned_by_one_person(scratch).await;
 
   ground
 }
@@ -657,6 +697,7 @@ async fn a_job_whose_item_names_its_model_goes_out_on_it_over_the_pin_and_never_
   };
 
   item_names(&scratch, "claude-code", "item-model").await;
+  seat_holds_no_road(&scratch).await;
 
   let (_, outcome, _, _) = carry_job(&ground, &job(), &mut carrier).await.unwrap().expect("an end");
 
@@ -1730,13 +1771,7 @@ async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next
   .try_get("", "name")
   .unwrap();
 
-  // Both logins are a person's own; the one login no person owns holds no key, so none of its kind answers.
-  scratch
-    .run(
-      r#"UPDATE "claude_accounts" SET "owner_account" = 7 WHERE "id" IN ('default', 'second')"#,
-      vec![],
-    )
-    .await;
+  // Both logins are the seat owner's own; the one login no person owns is offered to no run.
   scratch
     .run(
       r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
@@ -1763,6 +1798,7 @@ async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next
     answer_tokens: None,
     advisor: None,
   };
+  let owner = crate::support::grounds::SEED_OWNER.to_string();
   let seat = async |key: &str, fixed: Option<Entry>| {
     let asked = Asked {
       request_key: format!("seat:{key}"),
@@ -1773,6 +1809,7 @@ async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next
         fixed,
         agent: Some(&agent),
       },
+      account: Some(&owner),
       ..Asked::default()
     };
     let held = enqueue(&ground, &asked, "job", async |_, _| Ok(())).await.unwrap();

@@ -1,6 +1,6 @@
 //! The deployment's rest as agency's store holds it (docs/api.md, 「Accounts」, the rest): it rests while the
-//! service's own outage rest stands, or while every enabled Claude account the platform's own work runs on
-//! has reached its own ceiling, until the first of them comes back. Agency reads it and writes it; the
+//! service's own outage rest stands, or while every enabled Claude account a person or a unit owns has reached
+//! its own ceiling, until the first of them comes back. Agency reads it and writes it; the
 //! silence is published once as it begins, whatever closed the last login, and its end is answered once to
 //! whoever clears the passed rests. Whether a supervisor whose road is on another provider answers a room
 //! meanwhile — read off its road (`GET /supervisors/{supervisorName}/road`) — and what anyone is told of it,
@@ -18,7 +18,7 @@ use store::one;
 use store::settings::epoch_seconds;
 
 use crate::Refusal;
-use crate::control::claude_accounts::{self, Carrying, Judging, SEED_ACCOUNT, full_window_until};
+use crate::control::claude_accounts::{self, Judging, SEED_ACCOUNT, full_window_until};
 use crate::door::record::SessionUsage;
 use crate::events::Event;
 use crate::places::Ground;
@@ -114,14 +114,21 @@ pub async fn rest_until(judging: Judging<'_>, now: i64) -> Result<Option<i64>, R
   Ok(soonest)
 }
 
-// The enabled accounts the platform's own work runs on, whose rests alone make the deployment's: a person's or
-// an organisation's own login neither holds the rest nor lifts it.
+// The enabled logins the deployment's work runs on, whose rests make the deployment's: every login a person or an
+// organisation unit owns, since every run is its owner's; a login that names no owner carries no run and counts for
+// nothing.
 async fn platform_accounts(judging: Judging<'_>) -> Result<Vec<String>, Refusal> {
-  let carried = claude_accounts::carried_for_user(judging, Carrying::Platform)
+  let held = claude_accounts::accounts(judging.db)
     .await
     .map_err(|refused| Refusal::new(refused.status, "accounts-unread", refused.error))?;
 
-  Ok(carried.into_iter().map(|account| account.id).collect())
+  Ok(
+    held
+      .into_iter()
+      .filter(|account| account.enabled && claude_accounts::owned(account))
+      .map(|account| account.id)
+      .collect(),
+  )
 }
 
 /// Why the deployment rests: the service's outage where its own rest stands, a usage limit otherwise.

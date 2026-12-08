@@ -275,6 +275,11 @@ impl RoleAgent {
     model == named || named.split_once('/') == Some((provider, model))
   }
 
+  /// The logins its runs walk: its owner's, a unit's or a person's, none where it names no owner.
+  pub fn carrying(&self) -> crate::control::claude_accounts::Carrying {
+    crate::control::claude_accounts::Carrying::of_owner(self.owner_account, self.owner_unit)
+  }
+
   /// Whether the account may take this seat at all: filed under it. A row filed under a unit is a declaration,
   /// which no run takes (docs/role-agents.md, 「The agents an account is given」). The account is its id in digits
   /// as the slot's line holds it, none for the deployment's own, which takes the platform's seats alone.
@@ -661,6 +666,24 @@ pub async fn declarations<C: ConnectionTrait>(db: &C) -> Result<Vec<RoleAgent>, 
 }
 
 /// The agent of this name, where the store holds one.
+/// The logins a run of the agent named walks: its seat's owner's where it is a seat, its supervisor's owner's where it is
+/// a supervisor, none where it is neither or names no owner.
+pub async fn carrying_of<C: ConnectionTrait>(
+  db: &C,
+  name: &str,
+) -> crate::control::claude_accounts::Carrying {
+  use crate::control::claude_accounts::Carrying;
+
+  if let Ok(Some(agent)) = named(db, name).await {
+    return agent.carrying();
+  }
+
+  match crate::supervisors::named(db, name).await {
+    Ok(Some(supervisor)) => Carrying::of_owner(supervisor.owner_account, None),
+    _ => Carrying::Nobody,
+  }
+}
+
 pub async fn named<C: ConnectionTrait>(db: &C, name: &str) -> Result<Option<RoleAgent>, Fault> {
   one(db, r#"SELECT * FROM "role_agents" WHERE "name" = $1"#, vec![name.into()])
     .await?

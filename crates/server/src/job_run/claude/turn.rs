@@ -523,7 +523,7 @@ pub async fn carry(asked: &WorkAsked<'_>, shown: &dyn Shows) -> Result<TurnEnd, 
   }
 
   // A turn naming its user walks that user's own logins; any other walks the logins its supply takes: a
-  // person's own, the lendable ones for a person's platform source, the platform's for the deployment's own
+  // person's own, those of others they may use on a platform source, and otherwise its agent's owner's
   // (docs/supply.md, 「Choosing a source as a run starts」).
   let user = match work.user.as_deref().map(str::trim).filter(|user| !user.is_empty()) {
     None => {
@@ -533,7 +533,10 @@ pub async fn carry(asked: &WorkAsked<'_>, shown: &dyn Shows) -> Result<TurnEnd, 
         .and_then(|job| crate::supply::chosen_for(data, &crate::supply::job_key(job.job)))
         .or_else(|| crate::supply::chosen_for(data, asked.agent));
 
-      crate::supply::carrying(chosen.as_ref())
+      crate::supply::carrying(
+        chosen.as_ref(),
+        crate::role_agents::carrying_of(&asked.ground.db, asked.agent).await,
+      )
     }
     Some(user) => crate::control::claude_accounts::Carrying::Own(
       user
@@ -1415,7 +1418,8 @@ impl Watch for WorkWatch<'_> {
 /// The harness session a worker's next turn on a model would continue now, as its record and the first
 /// login its walk offers hold it, none for a fresh one.
 pub async fn continues(ground: &Ground, worker: &str, model: &str) -> Result<Option<String>, Refusal> {
-  let account = crate::worker_session::walked_account(ground)
+  let user = crate::worker_session::checkout_carrying(ground, worker).await;
+  let account = crate::worker_session::walked_account(ground, user)
     .await?
     .map_or_else(|| crate::control::claude_accounts::SEED_ACCOUNT.to_owned(), |account| account.id);
   let ttl = session_ttl_ms(ground, model).await;

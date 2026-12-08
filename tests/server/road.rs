@@ -15,8 +15,9 @@ use agency_server::road::*;
 use agent_session::{EngineError, Failure, Outcome, TurnEnd};
 use cache_siren::{KeptWindow, Reading, Slot, Window};
 
-use crate::support::grounds::{deepseek_balance, openrouter_road, provider_balance, seeded};
+use crate::support::grounds::{SEED_OWNER, deepseek_balance, openrouter_road, provider_balance, seeded};
 use crate::support::scratch::Scratch;
+use agency_server::control::claude_accounts::Carrying;
 
 fn entry(provider: &str, model: &str) -> Entry {
   Entry {
@@ -220,7 +221,17 @@ async fn a_claude_login_short_of_full_is_offered_and_a_full_one_is_not() {
         .await
         .unwrap();
 
-      for_job(ground, None, None, Some(&pin("claude-code", OPUS)), &[], None).await.unwrap()
+      for_job(
+        ground,
+        None,
+        None,
+        Some(&pin("claude-code", OPUS)),
+        &[],
+        None,
+        Carrying::Own(SEED_OWNER),
+      )
+      .await
+      .unwrap()
     }
   };
 
@@ -330,7 +341,7 @@ async fn the_seeded_worker_role_goes_out_on_deepseeks_flash_model_first() {
 
   deepseek_balance(&ground, 5.0).await;
 
-  let resolution = for_job(&ground, None, None, None, &[], None).await.unwrap();
+  let resolution = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
 
   assert_eq!(resolution.row, "worker");
   assert_eq!(
@@ -368,7 +379,9 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
   )
   .await;
 
-  let asked = for_job(&ground, None, None, None, &[], Some("asking")).await.unwrap();
+  let asked = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert_eq!(taken(&asked), Some(("deepseek".to_owned(), "deepseek-flash".to_owned())), "{asked:?}");
   assert_eq!(asked.chosen_by, Some(ChosenBy::Order));
@@ -378,7 +391,9 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
   // start refuses it for nothing, the sentence kept for what it describes.
   deepseek_balance(&ground, 0.0).await;
 
-  let waiting = for_job(&ground, None, None, None, &[], Some("asking")).await.unwrap();
+  let waiting = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert!(waiting.road().is_none(), "{waiting:?}");
   assert_eq!(waiting.no_road, None, "a provider that cannot answer now is waited for, not refused");
@@ -393,7 +408,7 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
 
   deepseek_balance(&ground, 5.0).await;
 
-  let unasked = for_job(&ground, None, None, None, &[], None).await.unwrap();
+  let unasked = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
 
   assert!(unasked.road().is_none(), "{unasked:?}");
 
@@ -403,7 +418,9 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
   assert!(why.contains("no supervisor asked this job"), "{why}");
 
   // A supervisor the store does not hold asked it: it has no road to follow either.
-  let stranger = for_job(&ground, None, None, None, &[], Some("nobody")).await.unwrap();
+  let stranger = for_job(&ground, None, None, None, &[], Some("nobody"), Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert!(stranger.road().is_none(), "{stranger:?}");
   assert!(stranger.no_road.is_some());
@@ -411,7 +428,9 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
   // A role with no agent switched on is closed: it waits for one, and its start refuses it for nothing.
   crate::support::rows::seats(scratch.db(), "worker", &[]).await;
 
-  let closed = for_job(&ground, None, None, None, &[], Some("asking")).await.unwrap();
+  let closed = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert!(closed.road().is_none(), "{closed:?}");
   assert_eq!(closed.no_road, None, "a closed role waits for an agent");
@@ -432,7 +451,9 @@ async fn a_repositorys_pinned_model_is_walked_alone_and_its_work_waits_rather_th
     )
     .await;
 
-  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None).await.unwrap();
+  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert!(pinned.fixed);
   assert_eq!(pinned.steps.len(), 1, "the pin alone is walked: {pinned:?}");
@@ -441,7 +462,7 @@ async fn a_repositorys_pinned_model_is_walked_alone_and_its_work_waits_rather_th
     "the role's order could answer, and the pin's work waits all the same"
   );
 
-  let unpinned = for_job(&ground, None, None, None, &[], None).await.unwrap();
+  let unpinned = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
 
   assert_eq!(unpinned.road().map(|road| road.provider.as_str()), Some("deepseek"));
 }
@@ -479,11 +500,13 @@ async fn a_job_goes_out_on_its_item_s_model_then_the_pin_then_its_role_s_agents_
     )
     .await;
 
-  let order = for_job(&ground, None, None, None, &[], None).await.unwrap();
+  let order = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
 
   assert_eq!((taken(&order), order.chosen_by), (deepseek("deepseek-flash"), Some(ChosenBy::Order)));
 
-  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None).await.unwrap();
+  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert_eq!((taken(&pinned), pinned.chosen_by), (deepseek("pinned-model"), Some(ChosenBy::Pin)));
 
@@ -491,18 +514,22 @@ async fn a_job_goes_out_on_its_item_s_model_then_the_pin_then_its_role_s_agents_
   // stands over it.
   seat_worker(&scratch, ("deepseek", "seated-model")).await;
 
-  let seated = for_job(&ground, None, None, None, &[], None).await.unwrap();
+  let seated = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
 
   assert_eq!((taken(&seated), seated.chosen_by), (deepseek("seated-model"), Some(ChosenBy::Order)));
   assert_eq!(seated.steps.len(), 1, "the agents' one road alone is walked: {seated:?}");
 
-  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None).await.unwrap();
+  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert_eq!((taken(&pinned), pinned.chosen_by), (deepseek("pinned-model"), Some(ChosenBy::Pin)));
 
   // The item's model stands over the pin.
   let item = pin("deepseek", "item-model");
-  let named = for_job(&ground, None, Some("pinned"), Some(&item), &[], None).await.unwrap();
+  let named = for_job(&ground, None, Some("pinned"), Some(&item), &[], None, Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert_eq!((taken(&named), named.chosen_by), (deepseek("item-model"), Some(ChosenBy::Item)));
 }
@@ -517,7 +544,9 @@ async fn an_agents_road_or_an_item_s_model_that_cannot_answer_waits_and_never_fa
 
   // The item names a registration whose engine is not there: the order could answer, and the job waits.
   let item = pin("registered", "no-such-registration");
-  let named = for_job(&ground, None, None, Some(&item), &[], None).await.unwrap();
+  let named = for_job(&ground, None, None, Some(&item), &[], None, Carrying::Own(SEED_OWNER))
+    .await
+    .unwrap();
 
   assert!(named.road().is_none(), "{named:?}");
   assert_eq!(named.steps.len(), 1, "the item's model alone is walked: {named:?}");
@@ -528,7 +557,7 @@ async fn an_agents_road_or_an_item_s_model_that_cannot_answer_waits_and_never_fa
   seat_worker(&scratch, ("deepseek", "seated-model")).await;
   deepseek_balance(&ground, 0.0).await;
 
-  let spent = for_job(&ground, None, None, None, &[], None).await.unwrap();
+  let spent = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
 
   assert!(spent.road().is_none(), "{spent:?}");
   assert_eq!(spent.steps.len(), 1, "the agents' one road alone is walked: {spent:?}");
@@ -936,7 +965,7 @@ async fn one_model_s_limit_leaves_the_login_s_other_models_running() {
     ground: &ground,
     model: FABLE,
   };
-  let walked = on_accounts(&walking, "job-worker", None, &mut ModelLimited).await;
+  let walked = on_accounts(&walking, "job-worker", Some(SEED_OWNER), &mut ModelLimited).await;
 
   assert!(
     matches!(&walked, Err(Failure::Limit { model: Some(model), account: Some(on), resets_at: Some(at), .. })
@@ -950,7 +979,17 @@ async fn one_model_s_limit_leaves_the_login_s_other_models_running() {
 
   assert_eq!(rests, 0, "the login itself never rests for one model's limit");
 
-  let opus = for_job(&ground, None, None, Some(&pin("claude-code", OPUS)), &[], None).await.unwrap();
+  let opus = for_job(
+    &ground,
+    None,
+    None,
+    Some(&pin("claude-code", OPUS)),
+    &[],
+    None,
+    Carrying::Own(SEED_OWNER),
+  )
+  .await
+  .unwrap();
 
   assert_eq!(
     opus.road(),
@@ -962,7 +1001,17 @@ async fn one_model_s_limit_leaves_the_login_s_other_models_running() {
     "{opus:?}"
   );
 
-  let fable = for_job(&ground, None, None, Some(&pin("claude-code", FABLE)), &[], None).await.unwrap();
+  let fable = for_job(
+    &ground,
+    None,
+    None,
+    Some(&pin("claude-code", FABLE)),
+    &[],
+    None,
+    Carrying::Own(SEED_OWNER),
+  )
+  .await
+  .unwrap();
 
   assert!(fable.road().is_none(), "{fable:?}");
   assert!(

@@ -1113,7 +1113,7 @@ async fn seat_road(ground: Option<&crate::places::Ground>, agent: &RoleAgent) ->
   let mut refused: Option<String> = None;
 
   for entry in agent.roads() {
-    match crate::road::for_job_on(ground, Some(&agent.role), &entry, &[]).await {
+    match crate::road::for_job_on(ground, Some(&agent.role), &entry, &[], agent.carrying()).await {
       Ok(resolution) => {
         if let Some((road, _)) = resolution.going() {
           return fill_marks(&QUEUE_IDLE.ask_road_open, &[("road", &road.words())]);

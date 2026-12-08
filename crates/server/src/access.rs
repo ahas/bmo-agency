@@ -233,7 +233,7 @@ async fn same_side(
 ) -> Result<bool, Refused> {
   match account {
     None => Ok(owner.is_none()),
-    Some(user) => Ok(crate::relations::may_edit(ground, user, object, owner.is_none()).await?),
+    Some(user) => Ok(crate::relations::may_edit(ground, user, object).await?),
   }
 }
 
@@ -292,7 +292,7 @@ impl Acting {
   ) -> Result<(), Refused> {
     let Self::Person(user) = self else { return Ok(()) };
 
-    if crate::relations::may_edit(ground, user, object, owner.is_none()).await? {
+    if crate::relations::may_edit(ground, user, object).await? {
       return Ok(());
     }
 
