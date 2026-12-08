@@ -242,9 +242,14 @@ async fn unknown_repository(db: &sea_orm::DatabaseConnection, assignee: &str) ->
 
 /// Where an assignment's item goes (docs/api.md, 「assignments and jobs」): the `assigneeName` the ask names,
 /// else the one of the item it hands over, else the item's own as the job service answers it, and the repository
-/// marked to take host work, added where none is, for an item naming no repository, so an ask never takes a
-/// checkout of another repository than its item's.
-async fn item_destination(ground: &Ground, asked: &Value, item_id: i64) -> Result<String, Refused> {
+/// marked to take host work, added under the holder's account where none is, for an item naming no repository, so
+/// an ask never takes a checkout of another repository than its item's.
+async fn item_destination(
+  ground: &Ground,
+  asked: &Value,
+  item_id: i64,
+  account: Option<i64>,
+) -> Result<String, Refused> {
   let named = |value: &Value| {
     value["assigneeName"]
       .as_str()
@@ -270,11 +275,37 @@ async fn item_destination(ground: &Ground, asked: &Value, item_id: i64) -> Resul
   }
 
   // An item naming no repository goes to an empty workbench of the repository marked for host work, which is
-  // added where none is (docs/worker-slots.md, 「Host work」).
-  match crate::repositories::host_or_added(&ground.db, &ground.roots.data).await? {
+  // added under the holder's account where none is; work of no account adds none (docs/worker-slots.md, 「Host
+  // work」).
+  if let Some(host) = crate::repositories::host(&ground.db).await? {
+    return Ok(host.name);
+  }
+
+  let Some(account) = account else {
+    return Err(no_host_of_no_account(item_id));
+  };
+
+  match crate::repositories::host_or_added(&ground.db, &ground.roots.data, account).await? {
     Some(host) => Ok(host.name),
     None => Err(no_host(item_id)),
   }
+}
+
+// Why an item naming no repository goes nowhere for work of no account: no repository is marked to take host work,
+// and the one added for it is filed under the account whose work needs it (docs/worker-slots.md, 「Host work」).
+fn no_host_of_no_account(item_id: i64) -> Refused {
+  Refused::new(
+    StatusCode::UNPROCESSABLE_ENTITY,
+    format!(
+      "item #{item_id} names no repository, no repository is marked to take host work, and work of no account \
+       adds none"
+    ),
+  )
+  .with_code("no-host-repository")
+  .with_recourse(
+    None,
+    Some("name the item's repository, or hold it as a supervisor or a seat of an account".to_owned()),
+  )
 }
 
 // Why an item naming no repository goes nowhere: the name host work is added under stands on a repository of
@@ -312,7 +343,8 @@ impl Route for CreateAssignment {
     if asked.get("item").is_none_or(Value::is_null) {
       return Err(bad("item is required"));
     }
-    let assignee = item_destination(call.ground(), &asked, item_id).await?;
+    let account = crate::supply::account_of(call.ground(), &holder).await?;
+    let assignee = item_destination(call.ground(), &asked, item_id, account).await?;
     let assignee = assignee.as_str();
     let db = &call.ground().db;
     // The role the item's job runs as, `worker` where it names none; any role the store holds, and an unknown

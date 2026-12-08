@@ -2161,13 +2161,12 @@ new login the same way where it names neither, a name another account here holds
   `ownerUnit`, the unit it stands under, neither being the platform's; a member named on the call adds and
   changes the repositories of their own account and those filed under the units they head (「Who a caller
   acts for」, `docs/repositories.md`, 「An organisation's repository」), and removes none.
-- **A repository takes the work of its own side alone.** A side is one account, or the platform's: what is
-  filed under no account; a repository an organisation unit owns, `ownerUnit`,
-  takes the work of the people of that unit's path alone (`docs/repositories.md`, 「An organisation's
-  repository」). Work stands on a repository only where its holder —
-  the supervisor that files or holds it, or the role agent's seat, by its `ownerAccount` — stands on the
-  repository's side, so a member's supervisor works on its account's repositories alone and the platform's
-  supervisors on the platform's. An item filing, an assignment, a launch with every repository it lends, and a
+- **A repository takes the work of its own side alone.** A side is one account; a repository an organisation unit
+  owns, `ownerUnit`, takes the work of the people of that unit's path alone (`docs/repositories.md`, 「An
+  organisation's repository」). Work stands on a repository only where its holder — the supervisor that files or
+  holds it, or the role agent's seat, by its `ownerAccount` — owns it or is one the account service's relations
+  answer `editor` on it, which they give a platform administrator on every one, so a member's supervisor works on
+  its account's repositories alone. Work of no account stands on none, and a repository no one owns takes no work. An item filing, an assignment, a launch with every repository it lends, and a
   borrowing that cross the sides are refused 403 `foreign-repository` (「assignments and jobs」).
 - **`prefixDocuments`** is the paths of the documents a run's prefix carries at the repository's path, in order
   (`docs/worker-bench.md`, 「Prefix documents」); the add and the change take the list whole, an empty list
@@ -2664,9 +2663,10 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   repository: the `assigneeName` of the `item` it hands over, else the item's `assigneeName` as the job
   service answers it by `itemId`, and the repository marked `host` for an item naming no repository. A job
   service that cannot be read is 502 `upstream-failed`, and nothing is held; an item naming no repository
-  where no repository is marked `host` adds the policy's host repository with no directory and marks it
-  (`docs/worker-slots.md`, 「Host work」), and is refused 422 `no-host-repository`, its sentence naming the change
-  that marks one, only where that name stands on an unmarked row.
+  where no repository is marked `host` adds the policy's host repository with no directory, marks it and files it
+  under the holder's account (`docs/worker-slots.md`, 「Host work」), and is refused 422 `no-host-repository`, its
+  sentence naming the change that marks one, only where that name stands on an unmarked row or the holder is of no
+  account.
 - **A repository's earlier name answers as its name** (`docs/policy.md`, 「The renames」): an assignee, an item's
   `assigneeName`, a `{repositoryName}` or the `repositoryName` or `workerName` a list of assignments or jobs is
   narrowed by, naming the name a repository or its checkout stood under before a rename, is taken as the name

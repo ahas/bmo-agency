@@ -107,8 +107,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   (`docs/api.md`, 「Who a caller acts for」), so a head sets every field of the unit's repository from the
   console's organisation screen as the owner does from the repository tab.
 - **Only the people of its path work on it:** a holder's work stands on it only where the holder is a person
-  whose chain runs through the unit, read off the chain afresh, so no other account's agents and none of the
-  platform's work there; anything else is refused 403 `foreign-repository` as every crossing of sides is
+  whose chain runs through the unit, read off the chain afresh, so no other account's agents and no work of no
+  account there; anything else is refused 403 `foreign-repository` as every crossing of sides is
   (`docs/api.md`, 「A repository takes the work of its own side alone」).
 - **An account or a unit removed for good takes the repositories filed under it** as a removal takes one, its node
   and support checkouts' rows with it, and is refused while a job holds a checkout of one (`docs/api.md`, 「owners

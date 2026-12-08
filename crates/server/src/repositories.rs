@@ -172,12 +172,14 @@ pub async fn host<C: ConnectionTrait>(db: &C) -> Result<Option<Repository>, Faul
 }
 
 /// The repository host work goes to, added where no row holds the mark: a repository with no directory, its folder
-/// `worker-homes/<name>/` under the data root, named as the policy names it and marked, so an item naming no
-/// repository always goes to an empty workbench (docs/worker-slots.md, 「Host work」). None only where that name
-/// already stands on a row that is not marked, which is somebody's own repository and is never taken over.
+/// `worker-homes/<name>/` under the data root, named as the policy names it, marked and filed under the account whose
+/// work first needs it, so an item naming no repository always goes to an empty workbench (docs/worker-slots.md,
+/// 「Host work」). None only where that name already stands on a row that is not marked, which is somebody's own
+/// repository and is never taken over.
 pub async fn host_or_added<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
+  account: i64,
 ) -> Result<Option<Repository>, Fault> {
   if let Some(host) = host(db).await? {
     return Ok(Some(host));
@@ -193,10 +195,15 @@ pub async fn host_or_added<C: ConnectionTrait>(
 
   store::run(
     db,
-    r#"INSERT INTO "repositories" ("name", "path", "created_at", "updated_at", "host")
-       SELECT $1, $2, $3, $3, 1 WHERE NOT EXISTS (SELECT 1 FROM "repositories" WHERE "host" = 1)
+    r#"INSERT INTO "repositories" ("name", "path", "created_at", "updated_at", "host", "owner_account")
+       SELECT $1, $2, $3, $3, 1, $4 WHERE NOT EXISTS (SELECT 1 FROM "repositories" WHERE "host" = 1)
        ON CONFLICT DO NOTHING"#,
-    vec![name.clone().into(), folder.to_string_lossy().into_owned().into(), now.into()],
+    vec![
+      name.clone().into(),
+      folder.to_string_lossy().into_owned().into(),
+      now.into(),
+      account.into(),
+    ],
   )
   .await?;
 

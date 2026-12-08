@@ -134,6 +134,7 @@ async fn a_stopped_job_s_answer_is_noted_as_its_handoff_and_the_item_s_next_job_
     .items
     .insert(42, crate::support::peers::item(42, "open", json!({})));
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   std::fs::create_dir_all(home.path().join("helper")).unwrap();
 
   // A running job of item 42 whose turn goes on in its program, picked up as agency's start picks it up. The
@@ -384,9 +385,16 @@ async fn a_running_job_whose_model_changed_opens_its_next_session_on_the_handoff
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_job_s_relaunch_sends_its_first_turn_on_the_handoff_the_stopped_session_wrote() {
   let scratch = Scratch::new().await;
+  crate::support::rows::harness(scratch.db()).await;
   let home = tempfile::tempdir().unwrap();
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+  // The ground seeds its own seats as it is made, which the launch takes as its account's, and the holder's person
+  // is a platform administrator, granted the platform's own supply as its jobs are its account's.
+  crate::support::rows::harness(scratch.db()).await;
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
+    .await
+    .admin(crate::support::rows::OWNER);
   let port = front(ground.clone()).await;
   let handoff = "Done: the parser. Doing: its tests in tests/area.rs, uncommitted. Left: the docs.";
 

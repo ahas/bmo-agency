@@ -125,7 +125,8 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
     ("unit-repo", "owner_unit", Some(40)),
     ("other-unit-repo", "owner_unit", Some(41)),
   ] {
-    let with: Vec<(&str, Value)> = owner.map(|owner| (column, owner.into())).into_iter().collect();
+    // The one of no owner names none outright, since a repository a test names no owner for is the test's owner's.
+    let with: Vec<(&str, Value)> = vec![(column, owner.into())];
 
     rows::repository(db, name, &format!("/nowhere/{name}"), &with).await;
   }

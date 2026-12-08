@@ -434,6 +434,7 @@ impl Drop for Started {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_borrowing_that_waits_says_what_it_waits_for_and_is_lent_once_the_checkout_frees() {
   let scratch = Scratch::new().await;
+  crate::support::rows::harness(scratch.db()).await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
   let token = "secret";

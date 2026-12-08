@@ -187,11 +187,11 @@ fn forbidden(error: String) -> Refused {
   Refused::new(StatusCode::FORBIDDEN, error).with_code("forbidden")
 }
 
-/// Whether work held by an account may stand on a repository (docs/api.md, 「assignments and jobs」): a holder of an
-/// account where the relations answer it `editor` on the repository, or, on one filed under no account, `admin` on
-/// the platform; a holder of no account, the platform's own work, on one filed under no account alone. Refused 403
-/// `foreign-repository` naming the repository otherwise; a repository the store does not hold is its route's to
-/// answer.
+/// Whether work held by an account may stand on a repository (docs/api.md, 「assignments and jobs」): its owner's
+/// work, and a holder's the account service's relations answer `editor` on it, which they give a platform
+/// administrator on every one. Work of no account stands on none, and a repository no person and no unit owns takes
+/// no work. Refused 403 `foreign-repository` naming the repository otherwise; a repository the store does not hold is
+/// its route's to answer.
 pub async fn works_on(ground: &Ground, account: Option<i64>, repository: &str) -> Result<(), Refused> {
   let Some(held) = crate::repositories::named(&ground.db, repository).await? else {
     return Ok(());
@@ -201,17 +201,20 @@ pub async fn works_on(ground: &Ground, account: Option<i64>, repository: &str) -
     return crate::organisation::repositories::works_on_unit(ground, account, unit, repository).await;
   }
 
-  if same_side(ground, account, held.owner_account, &Kind::Repository.object(repository)).await? {
+  if let (Some(owner), Some(user)) = (held.owner_account, account)
+    && (owner == user
+      || crate::relations::may_edit(ground, user, &Kind::Repository.object(repository)).await?)
+  {
     return Ok(());
   }
 
   let whose = match held.owner_account {
     Some(_) => "another account's",
-    None => "the platform's",
+    None => "owned by no one",
   };
   let holder = match account {
     Some(account) => format!("account {account}'s"),
-    None => "the platform's".to_owned(),
+    None => "no account's".to_owned(),
   };
 
   Err(
@@ -221,20 +224,6 @@ pub async fn works_on(ground: &Ground, account: Option<i64>, repository: &str) -
     )
     .with_code("foreign-repository"),
   )
-}
-
-/// Whether a holder's account may work on an object filed under `owner`: a holder of no account on what no account
-/// owns alone, and a person as the relations answer (`Acting::may_change`).
-async fn same_side(
-  ground: &Ground,
-  account: Option<i64>,
-  owner: Option<i64>,
-  object: &str,
-) -> Result<bool, Refused> {
-  match account {
-    None => Ok(owner.is_none()),
-    Some(user) => Ok(crate::relations::may_edit(ground, user, object).await?),
-  }
 }
 
 /// Whom a call acts for (docs/api.md, 「Who a caller acts for」): the platform — the deployment's own caller

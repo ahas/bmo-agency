@@ -50,6 +50,7 @@ async fn assign_to(port: u16, item_id: i64, assignee: Option<&str>) -> (u16, Val
 // model.
 async fn helper(scratch: &Scratch, home: &std::path::Path) {
   repository(scratch.db(), "helper", &home.join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   seats(
     scratch.db(),
     "worker",
@@ -105,6 +106,7 @@ async fn release(port: u16, assignment: i64) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_seat_goes_back_to_the_checkout_it_last_worked_in() {
   let scratch = Scratch::new().await;
+  crate::support::rows::holders(scratch.db(), &["seat-a", "seat-b"]).await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
 
@@ -239,6 +241,7 @@ async fn an_ended_job_s_copy_is_parked_and_taken_away() {
 #[tokio::test(flavor = "multi_thread")]
 async fn host_work_starts_in_an_empty_workbench_of_its_own() {
   let scratch = Scratch::new().await;
+  crate::support::rows::harness(scratch.db()).await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
   let base = data.join("worker-homes").join("host");

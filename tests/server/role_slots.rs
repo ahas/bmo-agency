@@ -1107,7 +1107,8 @@ async fn two_asks_woken_at_once_never_both_take_the_one_free_agent() {
   let ground = std::sync::Arc::new(seeded(scratch.db(), home.path()).await);
 
   deepseek_balance(&ground, 5.0).await;
-  crate::support::rows::seats(scratch.db(), "producer", &[("deepseek", "deepseek-flash")]).await;
+  crate::support::rows::seats_of_no_owner(scratch.db(), "producer", &[("deepseek", "deepseek-flash")])
+    .await;
 
   let mut holding = ask(&ground, "producer", "holding").await;
 
@@ -1154,7 +1155,8 @@ async fn an_ask_is_judged_only_while_it_holds_its_role() {
   let ground = std::sync::Arc::new(seeded(scratch.db(), home.path()).await);
 
   deepseek_balance(&ground, 5.0).await;
-  crate::support::rows::seats(scratch.db(), "producer", &[("deepseek", "deepseek-flash")]).await;
+  crate::support::rows::seats_of_no_owner(scratch.db(), "producer", &[("deepseek", "deepseek-flash")])
+    .await;
 
   let held = ground.db.begin().await.unwrap();
 
@@ -1595,7 +1597,7 @@ async fn a_run_naming_no_agent_takes_only_the_seat_of_the_place_it_is_for() {
 
   deepseek_balance(&ground, 5.0).await;
   // One seat of the role in the global place, one in a project's, both on the same road.
-  crate::support::rows::seats(scratch.db(), "worker", &[("deepseek", "deepseek-flash")]).await;
+  crate::support::rows::seats_of_no_owner(scratch.db(), "worker", &[("deepseek", "deepseek-flash")]).await;
   scratch
     .run(
       r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "place")

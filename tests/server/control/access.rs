@@ -484,6 +484,9 @@ async fn the_roles_are_the_platform_s_and_a_role_s_agents_stand_under_the_roles_
   assert_eq!(administrator, 200, "{answer}");
 }
 
+// Work stands on a repository only where its holder's account owns it or the relations let it: work of no account
+// stands on none, and a repository no one owns takes no work, its supervisor of no account's included
+// (docs/api.md, 「A repository takes the work of its own side alone」).
 #[tokio::test]
 async fn work_stands_only_on_a_repository_of_its_holder_s_side() {
   let scratch = Scratch::new().await;
@@ -500,6 +503,7 @@ async fn work_stands_only_on_a_repository_of_its_holder_s_side() {
     (72, "sup-seven", "repo-platform"),
     (73, "sup-platform", "repo-seven"),
     (74, "worker-eight", "repo-seven"),
+    (76, "sup-platform", "repo-platform"),
   ] {
     let (status, answer) = ask(assign(id, holder, repository)).await;
 
@@ -513,10 +517,6 @@ async fn work_stands_only_on_a_repository_of_its_holder_s_side() {
   let (status, own) = ask(assign(75, "sup-seven", "repo-seven")).await;
 
   assert_eq!(status, 201, "{own}");
-
-  let (status, answer) = ask(assign(76, "sup-platform", "repo-platform")).await;
-
-  assert_eq!(status, 201, "the platform's supervisor on the platform's repository: {answer}");
 
   // A launch lending another account's repository beside its own is refused, nothing written.
   let item =

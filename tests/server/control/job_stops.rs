@@ -240,6 +240,7 @@ async fn a_stop_answers_for_the_turn_of_the_program_that_called_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_job_s_turn_is_cut_short_first_and_its_checkout_takes_the_next_item() {
   let scratch = Scratch::new().await;
+  crate::support::rows::harness(scratch.db()).await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground(&scratch, home.path());
   let port = front(ground.clone()).await;

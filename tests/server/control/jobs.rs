@@ -493,6 +493,7 @@ async fn a_running_assignment_whose_job_ended_is_released_as_the_assignments_are
 
   std::fs::create_dir_all(&data).unwrap();
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   scratch
     .run(
       r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at", "changed_at")
@@ -559,6 +560,7 @@ async fn a_job_whose_agent_names_no_road_is_refused() {
   std::fs::create_dir_all(&data).unwrap();
   std::fs::create_dir_all(home.path().join("helper")).unwrap();
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
@@ -573,6 +575,8 @@ async fn a_job_whose_agent_names_no_road_is_refused() {
     .await;
 
   let assignment = assigned(port, token, 60).await;
+  // The server seeds its own seats as it starts, which the launch takes as its account's.
+  crate::support::rows::harness(scratch.db()).await;
   let (status, refused) = post(
     port,
     token,
@@ -614,6 +618,7 @@ async fn a_job_carries_its_instruction_whole_into_its_prompt_and_a_step_s_line()
 
   std::fs::create_dir_all(&data).unwrap();
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
@@ -632,6 +637,8 @@ async fn a_job_carries_its_instruction_whole_into_its_prompt_and_a_step_s_line()
 
   let mut lacking = instruction.clone();
   lacking["sentences"] = json!([]);
+  // The server seeds its own seats as it starts, which the launch takes as its account's.
+  crate::support::rows::harness(scratch.db()).await;
   let (status, refused) = post(port, token, "/jobs", job(lacking)).await;
 
   assert_eq!(status, 400, "{refused}");
@@ -707,6 +714,7 @@ async fn a_job_borrows_a_support_checkout_with_its_session_token_until_it_no_lon
   std::fs::create_dir_all(&data).unwrap();
   session_host(&host);
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   repository(scratch.db(), "other", &other, &[]).await;
   let server = standing::stand_server_with(
     home.path(),
@@ -843,6 +851,7 @@ async fn a_job_that_ends_with_no_report_frees_its_worker() {
 
   std::fs::create_dir_all(&data).unwrap();
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   scratch
     .run(
       r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at", "changed_at")
@@ -887,6 +896,7 @@ async fn an_assign_for_the_same_item_and_holder_answers_the_standing_hold() {
 
   std::fs::create_dir_all(&data).unwrap();
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
@@ -922,6 +932,7 @@ async fn an_assign_naming_a_checkout_takes_that_one_alone_and_is_refused_while_i
 
   std::fs::create_dir_all(&data).unwrap();
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   supports(scratch.db(), "helper", 2).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
@@ -959,6 +970,7 @@ async fn an_assign_naming_no_assignee_goes_where_its_item_goes() {
   for (name, host) in [("alpha", 0i64), ("helper", 0), ("tree", 1)] {
     repository(scratch.db(), name, &home.path().join(name).to_string_lossy(), &[("host", host.into())])
       .await;
+    crate::support::rows::harness(scratch.db()).await;
   }
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
@@ -1005,6 +1017,7 @@ async fn a_hold_its_item_was_asked_for_again_after_is_released() {
 
   for name in ["helper", "other"] {
     repository(scratch.db(), name, &home.path().join(name).to_string_lossy(), &[]).await;
+    crate::support::rows::harness(scratch.db()).await;
     supports(scratch.db(), name, 1).await;
   }
 
@@ -1050,6 +1063,7 @@ async fn a_release_frees_the_worker_for_the_next_item() {
 
   std::fs::create_dir_all(&data).unwrap();
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
@@ -1130,6 +1144,7 @@ async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_
   std::fs::create_dir_all(&data).unwrap();
   std::fs::create_dir_all(home.path().join("helper")).unwrap();
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
+  crate::support::rows::harness(scratch.db()).await;
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
@@ -1146,6 +1161,8 @@ async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_
     .await;
 
   let assignment = assigned(port, token, 81).await;
+  // The server seeds its own seats as it starts, which the launch takes as its account's.
+  crate::support::rows::harness(scratch.db()).await;
   let launch = || run_job(port, token, assignment, 81, item());
   let (status, refused) = launch().await;
 
@@ -1267,6 +1284,7 @@ fn item_labelled(labels: Value) -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() {
   let scratch = Scratch::new().await;
+  crate::support::rows::harness(scratch.db()).await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
   let token = "secret";
@@ -1352,9 +1370,9 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
 
   assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-02")), "{launched}");
 
-  // A free agent on the model filed under an account the deployment's own launch may not take: refused naming
-  // that agent and why, never as a model no agent runs; once the agent is filed under no account, its seat is
-  // the platform's own and the launch takes it.
+  // A free agent on the model filed under an account the launch's own account may not take: refused naming that
+  // agent and why, never as a model no agent runs; once the agent is filed under the launch's account, its seat is
+  // that account's own and the launch takes it.
   scratch
     .run(
       r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "owner_account")
@@ -1371,7 +1389,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-candidate")), "{refused}");
   assert!(
     why.contains(
-      "- worker-09: registered/example-q38fn, filed under account 7, which the deployment's own launch"
+      "- worker-09: registered/example-q38fn, filed under account 7, which a launch of account 1"
     ) && !why.contains("no agent of that role that is switched on runs that model"),
     "{why}"
   );
@@ -1385,7 +1403,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   assert!(why.contains("agent=worker-09") && why.contains("filed under account 7"), "{why}");
 
   scratch
-    .run(r#"UPDATE "role_agents" SET "owner_account" = NULL WHERE "name" = 'worker-09'"#, vec![])
+    .run(r#"UPDATE "role_agents" SET "owner_account" = 1 WHERE "name" = 'worker-09'"#, vec![])
     .await;
 
   let (status, launched) = run_job(port, token, fifth, 75, on_model("example-q38fn")).await;
@@ -1525,6 +1543,7 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
       &[("owner_account", crate::support::rows::OWNER.into())],
     )
     .await;
+    crate::support::rows::harness(db).await;
 
     let open = Open {
       id: item_id,
@@ -1596,6 +1615,7 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
 #[tokio::test(flavor = "multi_thread")]
 async fn a_launch_keeps_the_supervisor_that_ordered_the_item_on_its_job() {
   let scratch = Scratch::new().await;
+  crate::support::rows::harness(scratch.db()).await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
   let token = "secret";
