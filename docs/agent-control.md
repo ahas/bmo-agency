@@ -3904,8 +3904,8 @@ them run a browser, and whose a place is.
   take, the order being the job service's own: the highest priority, then the earliest place, then the lowest
   number. Nothing is launched because a seat is free: the seat asks first, and the supervisor answers.
 - **A seat asks where all of these hold.** The machine has room for a launch (「A launch waits for room」 above); it
-  is switched on, a seat the deployment's own launch may take (of no account), and its
-  road names a provider and a model; it can be used now
+  is switched on, a seat of the account an open item is for, which that item's launch, made for that account,
+  may take, and its road names a provider and a model; it can be used now
   (「An agent that cannot be used now」 below) and is not held back by its engine serving all of its runs at once
   (「A seat whose engine is full asks for nothing」); it is free, carrying no run at work, read as the launch
   reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not at rest
@@ -4288,7 +4288,7 @@ elsewhere, so it goes only where reading it is the point of the notice.
   node checkout it must go to is not free, every seat that could take it cannot be used now (naming each with its reason),
   every seat that could take it is at rest (naming them, and met before the busy ones, since a resting seat carries
   no run: `docs/role-agents.md`, 「A seat at rest」), every seat that could take it is busy (naming them: the agents
-  of its role the deployment's own launch may take, switched on, held for no named run and carrying a run at work as
+  of its role its account's launch may take, switched on, held for no named run and carrying a run at work as
   the launch reads it, none of them a seat at rest), or it can start now on the idle agents naming them. The reasons
   are read in that order, the first that holds being the one its line says. An idle agent and the item it could take
   are never seen apart.

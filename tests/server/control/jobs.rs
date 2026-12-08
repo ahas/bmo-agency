@@ -1441,9 +1441,15 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
   std::fs::create_dir_all(&data).unwrap();
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
 
+  // The account service's relations, which judge whether the launching supervisor's person may take the seat.
+  let _relations = crate::support::relations::Stub::on(scratch.db(), &data).await;
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let db = scratch.db();
+
+  // The seats, the launching supervisor and the items are one person's.
+  crate::support::grounds::own_seeded(db).await;
+  crate::support::rows::supervisor(db, "harness", &[]).await;
 
   // One case: the item's checkout made, the agent judged by the standing and its notice, then launched there.
   let judged = async |item_id: i64| {
@@ -1454,7 +1460,13 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
     crate::support::rows::taking_work(db).await;
 
     std::fs::create_dir_all(home.path().join(&name)).unwrap();
-    repository(db, &name, &home.path().join(&name).to_string_lossy(), &[]).await;
+    repository(
+      db,
+      &name,
+      &home.path().join(&name).to_string_lossy(),
+      &[("owner_account", crate::support::rows::OWNER.into())],
+    )
+    .await;
 
     let open = Open {
       id: item_id,
@@ -1462,6 +1474,7 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
       assignee: Some(name.clone()),
       agent: Some(AGENT.to_owned()),
       queue: "todo".to_owned(),
+      account: Some(crate::support::rows::OWNER),
       ..Open::default()
     };
     let standing = held(db, &agency_server::peers::node::NoNodeService, vec![open]).await.unwrap();

@@ -40,6 +40,9 @@ pub const ROLE_LABEL: &str = "role";
 /// The label an item names the agent its job runs on with (docs/repositories.md, 「An agent an item names」).
 pub const AGENT_LABEL: &str = "agent";
 
+/// The label an item names the account it is for with, in digits.
+pub const ACCOUNT_LABEL: &str = "account";
+
 /// The label an item names the other repositories its job is lent a checkout of with, comma-separated
 /// (docs/worker-slots.md, 「A checkout lent to a job」).
 pub const REPOSITORIES_LABEL: &str = "repositories";

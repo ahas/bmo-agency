@@ -265,8 +265,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   label, by the agent's key or by its label among the seats the launch may take, a candidate taken for its `model` label, the agent a filing is checked against, the agent a checkout
   is grown for — the agency seats it only through one judgement of the launch's seats, so no way of naming an
   agent reaches a seat the launch may not take. A launch may take the seats of the account of the supervisor
-  that launches it; the deployment's own launch, of no account, takes the platform's seats of no account alone; a
-  person's supervisor takes no seat of another account or of the platform's, and no launch takes a declaration. An agent an item names whose seat the launch may not take is refused 422
+  that launches it, and the queue's own take launches an item as the account it is for, taking that account's seats
+  alone; a person's supervisor takes no seat of another account, and no launch takes a declaration. An agent an item names whose seat the launch may not take is refused 422
   `seat-refused`, its sentence naming the agent and whose seat it is; the naming never widens the launch's
   seats. A label two agents of those seats read alike is refused 422 `agent-ambiguous`, naming each by its key. The judgement asks nothing of whether the named agent is switched on or held for named runs alone:
   naming such an agent is what lets a run take it, and one switched off is waited for (「The cap」 in

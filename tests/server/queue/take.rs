@@ -28,14 +28,17 @@ use crate::support::scratch::Scratch;
 
 // ── a seat, an item and a standing, as one look at the queue holds them ─────────────────────────────────────
 
-// One agent of the coder role on a road of Claude Code's, switched on, of `place`, not resting.
+// The account every item and seat of these tests is for: an item's launch takes that account's seats alone.
+const ACCOUNT: i64 = 7;
+
+// One agent of the coder role on a road of Claude Code's, switched on, of `place`, not resting, the account's.
 fn seat(name: &str, place: Option<&str>) -> RoleAgent {
   RoleAgent {
     account: None,
     name: name.to_owned(),
     label: None,
     role: "coder".to_owned(),
-    owner_account: None,
+    owner_account: Some(ACCOUNT),
     owner_unit: None,
     home_node: None,
     provider: Some("claude-code".to_owned()),
@@ -73,12 +76,14 @@ fn item(id: i64, queue: &str) -> Open {
     assignee: Some("w1".to_owned()),
     role: Some("coder".to_owned()),
     queue: queue.to_owned(),
+    account: Some(ACCOUNT),
     ..Open::default()
   }
 }
 
 fn standing(open: Vec<Open>, agents: Vec<RoleAgent>) -> Standing {
   Standing {
+    accounts: [ACCOUNT].into(),
     open,
     agents,
     free: ["w1"].map(str::to_owned).to_vec(),
@@ -577,10 +582,12 @@ impl Peers {
 // fills what a test's fixture leaves out instead of answering with a body the service would never send.
 fn member(id: i64, stored: &Value) -> Value {
   let text = |key: &str, falls: &str| stored[key].as_str().unwrap_or(falls).to_owned();
-  let labels = match stored["labels"].as_object() {
-    Some(held) => Value::Object(held.clone()),
-    None => json!({}),
-  };
+  // Every item names the account it is for, as a supervisor files it, unless the fixture names its own.
+  let mut labels = stored["labels"].as_object().cloned().unwrap_or_default();
+
+  labels.entry("account").or_insert_with(|| json!(ACCOUNT.to_string()));
+
+  let labels = Value::Object(labels);
 
   json!({
     "id": id,
@@ -851,12 +858,13 @@ async fn stand_an_ask(scratch: &Scratch, number: i64, agent: &str, question: i64
 async fn seat_row(scratch: &Scratch, name: &str, road: bool) {
   scratch
     .run(
-      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled", "place", "rest")
-         VALUES ($1, 'coder', $2, $3, 1, 'todo', 0)"#,
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled", "place", "rest", "owner_account")
+         VALUES ($1, 'coder', $2, $3, 1, 'todo', 0, $4)"#,
       vec![
         name.into(),
         road.then_some("claude-code").into(),
         road.then_some("claude-opus-5").into(),
+        ACCOUNT.into(),
       ],
     )
     .await;
@@ -1432,11 +1440,13 @@ async fn a_launch_the_machine_holds_keeps_the_answer_and_holds_nothing() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let home = tempfile::TempDir::new().unwrap();
+  // The account service's relations, which judge whether the seat's owner may take the work.
+  let _relations = crate::support::relations::Stub::on(db, &home.path().join("data")).await;
   let front = crate::support::grounds::front_seeded(db, home.path()).await;
   let service = JobService::of(&vars).expect("the job service");
 
   seat_row(&scratch, "coder-a", true).await;
-  repository(db, "w1", "/checkouts/w1", &[]).await;
+  repository(db, "w1", "/checkouts/w1", &[("owner_account", ACCOUNT.into())]).await;
   supports(db, "w1", 1).await;
   // The base is taken up already, so the launch would have to grow a support checkout — which the held room stops.
   scratch
@@ -1497,12 +1507,14 @@ async fn a_kept_answer_is_carried_out_on_the_take_s_own_next_look() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let home = tempfile::TempDir::new().unwrap();
+  // The account service's relations, which judge whether the seat's owner may take the work.
+  let _relations = crate::support::relations::Stub::on(db, &home.path().join("data")).await;
   let front = crate::support::grounds::front_seeded(db, home.path()).await;
   let service = JobService::of(&vars).expect("the job service");
   let coder = seat("coder-a", Some(GLOBAL_PLACE));
 
   seat_row(&scratch, "coder-a", true).await;
-  repository(db, "w1", "/checkouts/w1", &[]).await;
+  repository(db, "w1", "/checkouts/w1", &[("owner_account", ACCOUNT.into())]).await;
   supports(db, "w1", 1).await;
   scratch
     .run(
@@ -1718,12 +1730,14 @@ async fn a_run_that_is_refused_lets_its_lease_and_the_checkout_it_took_up_go() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let home = tempfile::TempDir::new().unwrap();
+  // The account service's relations, which judge whether the seat's owner may take the work.
+  let _relations = crate::support::relations::Stub::on(db, &home.path().join("data")).await;
   let front = crate::support::grounds::front_seeded(db, home.path()).await;
   let service = JobService::of(&vars).expect("the job service");
 
   // A seat of no road at all: the run it was asked for is refused for that, after its checkout was lent.
   seat_row(&scratch, "coder-a", false).await;
-  repository(db, "w1", "/checkouts/w1", &[]).await;
+  repository(db, "w1", "/checkouts/w1", &[("owner_account", ACCOUNT.into())]).await;
   peers.set(
     43,
     json!({ "id": 43, "title": "Mend", "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1" }),
@@ -1842,16 +1856,18 @@ async fn a_seat_answered_wait_with_its_own_name_asks_for_nothing_until_its_job_e
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let home = tempfile::TempDir::new().unwrap();
+  // The account service's relations, which judge whether the seat's owner may take the work.
+  let _relations = crate::support::relations::Stub::on(db, &home.path().join("data")).await;
   let front = crate::support::grounds::front_on(db, home.path());
   let service = JobService::of(&vars).expect("the job service");
 
   seat_row(&scratch, "coder-a", true).await;
   seat_row(&scratch, "coder-b", true).await;
-  repository(db, "w1", "/checkouts/w1", &[]).await;
+  repository(db, "w1", "/checkouts/w1", &[("owner_account", ACCOUNT.into())]).await;
   supports(db, "w1", 1).await;
   // The items the seat asks about belong to a repository with a free checkout of its own: the held seat asks
   // about work its next free checkout could run, not about work w1 could not take while its job is under review.
-  repository(db, "w2", "/checkouts/w2", &[]).await;
+  repository(db, "w2", "/checkouts/w2", &[("owner_account", ACCOUNT.into())]).await;
   supports(db, "w2", 1).await;
   // The seat's job stands under a parked review in checkout w1, so the seat is free to a launch: the seat and the
   // checkout answer to two different names, and the job's item is leased, so no open read ever hands it out.
@@ -1866,7 +1882,7 @@ async fn a_seat_answered_wait_with_its_own_name_asks_for_nothing_until_its_job_e
   peers.set(
     60,
     json!({ "id": 60, "state": "open", "queueName": "todo", "assigneeName": "w2", "position": 1,
-            "labels": { "role": "coder" } }),
+            "labels": { "role": "coder", "account": ACCOUNT.to_string() } }),
   );
 
   // The pass asks: a job under a parked review holds its seat back from taking, never from asking.

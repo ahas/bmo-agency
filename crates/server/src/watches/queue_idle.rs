@@ -83,6 +83,9 @@ pub struct Open {
   pub parent: Option<i64>,
   /// The supervisor its `ordered-by` label names, where it names one: the voice a notice of the item takes.
   pub ordered_by: Option<String>,
+  /// The account it is for: the one its `account` label names, else its ordering supervisor's owner, filled in as
+  /// the standing is read; its job runs on that account's seats alone.
+  pub account: Option<i64>,
   /// The queue it waits in.
   pub queue: String,
   /// Whether its queue is paused or under a hold, and so gives no lease.
@@ -183,9 +186,9 @@ pub struct Standing {
   /// therefore asks for nothing more until the job it holds ends. The items behind keep their place in the
   /// order with no wait written on them (docs/agent-control.md, 「A seat a wait names itself asks for nothing」).
   pub held_off: Vec<String>,
-  /// The deployment's own launcher, whose seats the queue offers and its launch takes (docs/role-agents.md,
-  /// 「Which agent a run takes」).
-  pub launcher: crate::role_agents::Launcher,
+  /// The accounts the open items are for, each one's seats the queue offers to that account's items alone
+  /// (docs/role-agents.md, 「Which agent a run takes」).
+  pub accounts: BTreeSet<i64>,
 }
 
 impl Standing {
@@ -246,14 +249,36 @@ impl Standing {
       }
     };
 
-    named && self.free_for(item.assignee.as_deref())
+    named && Self::launches(item, agent) && self.free_for(item.assignee.as_deref())
   }
 
-  /// Whether an agent is free: switched on, a seat the deployment's own launch may take, of no account or of the
-  /// administrator's, on a road naming a provider and a model, and carrying no run.
+  /// Whether the item's launch may take the seat: a launch for the account the item is for, which takes that
+  /// account's seats alone; an item for no account takes none.
+  pub fn launches(item: &Open, agent: &RoleAgent) -> bool {
+    item.account.is_some()
+      && crate::role_agents::Launcher {
+        account: item.account,
+        run_place: None,
+      }
+      .may_seat(agent)
+  }
+
+  /// Whether a seat is one the queue offers: one of an account some open item is for, never a declaration.
+  pub fn offers(&self, agent: &RoleAgent) -> bool {
+    self.accounts.iter().any(|account| {
+      crate::role_agents::Launcher {
+        account: Some(*account),
+        run_place: None,
+      }
+      .may_seat(agent)
+    })
+  }
+
+  /// Whether an agent is free: switched on, a seat of an account an open item is for, on a road naming a provider
+  /// and a model, and carrying no run.
   pub fn free_now(&self, agent: &RoleAgent) -> bool {
     agent.enabled
-      && self.launcher.may_seat(agent)
+      && self.offers(agent)
       && agent.provider.is_some()
       && agent.model.is_some()
       && !self.carrying.contains(&agent.name)
@@ -1113,6 +1138,30 @@ pub async fn held(
   nodes: &dyn crate::peers::node::NodeService,
   open: Vec<Open>,
 ) -> Result<Standing, Refusal> {
+  // Each item is for the account its label names, else its ordering supervisor's owner; the queue offers each such
+  // account's seats to its own items alone.
+  let owners: BTreeMap<String, i64> = all(
+    db,
+    r#"SELECT "name", "owner_account" FROM "supervisors" WHERE "owner_account" IS NOT NULL"#,
+    vec![],
+  )
+  .await?
+  .iter()
+  .filter_map(|row| {
+    Some((row.try_get::<String>("", "name").ok()?, row.try_get::<i64>("", "owner_account").ok()?))
+  })
+  .collect();
+  let open: Vec<Open> = open
+    .into_iter()
+    .map(|mut item| {
+      if item.account.is_none() {
+        item.account = item.ordered_by.as_ref().and_then(|name| owners.get(name).copied());
+      }
+
+      item
+    })
+    .collect();
+  let accounts: BTreeSet<i64> = open.iter().filter_map(|item| item.account).collect();
   // An item a job of agency's is still at work on waits on nothing, its lease run out or not. The seat a job of
   // its own holds it off by is read from the name the job carries (`item_agent`), which is not the checkout the
   // job runs in (`worker_name`): the two stand under different names on the live machine.
@@ -1256,7 +1305,7 @@ pub async fn held(
     machine_held: room.reasons,
     resting,
     held_off,
-    launcher: crate::role_agents::Launcher::deployment_own(db).await?,
+    accounts,
   })
 }
 
@@ -1310,6 +1359,8 @@ pub fn open_of(item: &Value, paused: bool) -> Option<Open> {
     room: room_of(item),
     parent: parent_of(item),
     ordered_by: ordered_by_of(item),
+    account: named_by(&item["labels"], crate::repositories::ACCOUNT_LABEL)
+      .and_then(|account| account.trim().parse().ok()),
     paused,
     waiting_why: named_by(&item["labels"], WAITING_WHY_LABEL).map(str::to_owned),
     waiting_for: named_by(&item["labels"], crate::queue::take::WAITING_FOR_LABEL)
@@ -1647,7 +1698,7 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
       Some(name) => &agent.name == name,
       None => {
         agent.place.is_some()
-          && standing.launcher.may_seat(agent)
+          && Standing::launches(item, agent)
           && agent.role == item.role()
           && item.model.as_deref().is_none_or(|model| agent.runs(model))
       }

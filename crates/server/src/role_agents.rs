@@ -292,7 +292,7 @@ impl RoleAgent {
   }
 
   /// Whether a job's launch may seat it (docs/role-agents.md, 「Which agent a run takes」): a seat its launcher's
-  /// account may take, the platform's alone for the deployment's own launcher, of no account.
+  /// account may take, and never a declaration.
   fn launch_may_take(&self, launcher: &Launcher) -> bool {
     !self.declared && self.may_take(launcher.account.map(|owner| owner.to_string()).as_deref())
   }
@@ -565,12 +565,6 @@ impl Launcher {
   /// take without seating any.
   pub fn may_seat(&self, agent: &RoleAgent) -> bool {
     agent.launch_may_take(self)
-  }
-
-  /// The deployment's own launcher, of no account, as the queue's standing reads the seats a launch of its may
-  /// take: those of no account.
-  pub async fn deployment_own<C: ConnectionTrait>(_db: &C) -> Result<Self, Fault> {
-    Ok(Self::default())
   }
 }
 

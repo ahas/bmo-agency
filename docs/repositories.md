@@ -183,8 +183,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **A model an item names is taken at the launch.** The `model` label names the model as an agent's road names
   it, `claude-opus-5`, or with its provider before it, `claude-code/claude-opus-5`; the role is the item's
   `role` label's, else the role a job runs as. The launch takes the first agent by name of that role,
-  switched on, of the launching supervisor's account, the deployment's own launcher taking the seats of no
-  account, whose road runs that model, and free; the choice and the
+  switched on, of the account the item is for — its `account` label's, else its ordering supervisor's owner's —
+  whose road runs that model, and free; the choice and the
   job's writing are one step, so two launches at once take two different agents (`docs/role-agents.md`,
   「Which agent a run takes」). The agent taken is the job's as if the item had named it: nothing about its agent,
   role or road changes after the launch.

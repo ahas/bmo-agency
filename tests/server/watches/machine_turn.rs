@@ -17,7 +17,12 @@ use crate::support::grounds::{deepseek_balance, let_in_seat, seeded};
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
 
+// The account the seeded seats are given to, the support's `SEED_OWNER`, which a job's slot asks as.
+const SEAT_OWNER: &str = "1";
+
 fn ask<'a>(job: i64, path: &'a str, agent: &'a str) -> Asked<'a> {
+  assert_eq!(SEAT_OWNER, crate::support::grounds::SEED_OWNER.to_string());
+
   Asked {
     request_key: format!("job-{job}-1-1"),
     owner: format!("{}{job}", dispatch::JOB_OWNER),
@@ -28,6 +33,7 @@ fn ask<'a>(job: i64, path: &'a str, agent: &'a str) -> Asked<'a> {
       agent: Some(agent),
     },
     place_key: Some(path),
+    account: Some(SEAT_OWNER),
     ..Asked::default()
   }
 }
@@ -39,6 +45,7 @@ fn item_for(id: i64, assignee: &str, agent: &str) -> Open {
     assignee: Some(assignee.to_owned()),
     agent: Some(agent.to_owned()),
     queue: "todo".to_owned(),
+    account: Some(crate::support::grounds::SEED_OWNER),
     ..Open::default()
   }
 }
@@ -145,6 +152,9 @@ async fn one_agent_carries_one_job_through_every_wait_and_a_second_is_let_in_onl
   let ground = seeded(scratch.db(), home.path()).await;
   let db = &ground.db;
 
+  // The seeded seats are the person's whose items they take.
+  crate::support::grounds::own_seeded(db).await;
+
   deepseek_balance(&ground, 5.0).await;
   repository(db, "first", "/checkouts/first", &[]).await;
   repository(db, "second", "/checkouts/second", &[]).await;
@@ -215,6 +225,9 @@ async fn a_launch_is_refused_while_the_agent_s_job_is_on_the_model_checks_rests_
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
   let db = &ground.db;
+
+  // The seeded seats are the person's whose items they take.
+  crate::support::grounds::own_seeded(db).await;
 
   deepseek_balance(&ground, 5.0).await;
   repository(db, "first", "/checkouts/first", &[]).await;
@@ -300,6 +313,9 @@ async fn a_job_whose_commit_is_merged_frees_its_agent_while_its_verify_turn_is_o
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
   let db = &ground.db;
+
+  // The seeded seats are the person's whose items they take.
+  crate::support::grounds::own_seeded(db).await;
 
   deepseek_balance(&ground, 5.0).await;
   repository(db, "first", "/checkouts/first", &[]).await;

@@ -50,12 +50,16 @@ async fn pass(
   .await
 }
 
+// The account the items and the seats of these tests are for, whose seats its items alone take.
+const ACCOUNT: i64 = 7;
+
 fn open(id: i64, assignee: Option<&str>) -> Open {
   Open {
     id,
     title: format!("item {id}"),
     assignee: assignee.map(str::to_owned),
     queue: "todo".to_owned(),
+    account: Some(ACCOUNT),
     ..Open::default()
   }
 }
@@ -70,6 +74,7 @@ fn room(room: Option<i64>) -> Orderer {
 
 fn standing(open: Vec<Open>, free: &[&str]) -> Standing {
   Standing {
+    accounts: [ACCOUNT].into(),
     open,
     free: free.iter().map(|name| (*name).to_owned()).collect(),
     known: ["w1", "w2", "worker"].map(str::to_owned).to_vec(),
@@ -78,14 +83,14 @@ fn standing(open: Vec<Open>, free: &[&str]) -> Standing {
   }
 }
 
-// An agent of a role on a road of Claude Code's, switched on.
+// An agent of a role on a road of Claude Code's, switched on, the account's the items are for.
 fn agent(name: &str, role: &str, model: &str) -> RoleAgent {
   RoleAgent {
     account: None,
     name: name.to_owned(),
     label: None,
     role: role.to_owned(),
-    owner_account: None,
+    owner_account: Some(ACCOUNT),
     owner_unit: None,
     home_node: None,
     provider: Some("claude-code".to_owned()),
@@ -526,7 +531,10 @@ fn an_agent_switched_on_on_a_road_carrying_no_run_and_able_to_take_an_open_item_
     "it cannot be used now",
   );
   not_idle(&|held| held.agents[0].enabled = false, "switched off");
-  not_idle(&|held| held.agents[0].owner_account = Some(7), "a login account's seat");
+  not_idle(
+    &|held| held.agents[0].owner_account = Some(65),
+    "another account's seat than the item's",
+  );
   not_idle(&|held| held.agents[0].provider = None, "its road names no provider");
   not_idle(&|held| held.agents[0].model = None, "its road names no model");
   not_idle(&|held| held.open[0].role = Some("worker".to_owned()), "the item is for another role");
@@ -1397,23 +1405,23 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
   assert_eq!(refused(&peers)[5], ("item-agent-refused:144".to_owned(), json!(-1440)));
 }
 
-// The standing reads the seats the deployment's own launch takes: a seat of no account is free and offered, and a
-// person's seat is neither offered nor named busy for an item none names (docs/agent-control.md, 「An idle agent is
-// told to the orderers of the items it could take」).
+// The standing offers each item the seats of the account it is for: that account's seat is free and offered, and
+// another person's seat, or one no one owns, is neither offered nor named busy for an item none names
+// (docs/agent-control.md, 「An idle agent is told to the orderers of the items it could take」).
 #[test]
 fn the_standing_offers_the_seats_the_deployment_s_own_launch_takes_and_names_no_other_busy() {
-  let platforms = RoleAgent {
-    owner_account: None,
-    ..coder("coder-platform", "model-a")
-  };
+  let platforms = coder("coder-platform", "model-a");
   let persons = RoleAgent {
     owner_account: Some(65),
     ..coder("coder-person", "model-a")
   };
+  let nobodys = RoleAgent {
+    owner_account: None,
+    ..coder("coder-nobody", "model-a")
+  };
   let mut standing = Standing {
-    agents: vec![platforms, persons],
+    agents: vec![platforms, persons, nobodys],
     roles: vec!["coder".to_owned()],
-    launcher: agency_server::role_agents::Launcher::default(),
     ..standing(vec![for_coder(1)], &["w1"])
   };
   let why = |standing: &Standing| {
@@ -1801,6 +1809,7 @@ fn a_seat_held_off_asks_for_nothing_while_another_seat_still_may() {
   let off = |seat: &str| Standing {
     held_off: vec![seat.to_owned()],
     free: vec!["todo".to_owned()],
+    accounts: [ACCOUNT].into(),
     ..Standing::default()
   };
 
@@ -1810,6 +1819,7 @@ fn a_seat_held_off_asks_for_nothing_while_another_seat_still_may() {
     may_ask(
       &Standing {
         free: vec!["todo".to_owned()],
+        accounts: [ACCOUNT].into(),
         ..Standing::default()
       },
       &coder("worker", "opus")
