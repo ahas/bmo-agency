@@ -45,11 +45,11 @@ impl Route for WithheldModelsRead {
     let mut providers = Vec::new();
 
     for provider in ARCHIVE_PROVIDERS {
-      // A chain that does not answer is read as saying nothing, as every read of it is.
-      let held = withheld::resolved(call.ground(), provider, subject).await.unwrap_or_else(|why| {
-        eprintln!("agency: the models of {provider} withheld for {link} were not read: {why}");
-        Default::default()
-      });
+      // A chain that does not answer leaves the list unjudged, so none of it is shown as open
+      // (docs/account-isolation.md, 「The platform mode」).
+      let held = withheld::resolved(call.ground(), provider, subject).await.map_err(|why| {
+        crate::relations::Unanswered(format!("the models of {provider} withheld for {link}: {why}"))
+      })?;
       let models: Vec<Value> = listed(call.ground(), call.machine(), provider)
         .await?
         .into_iter()

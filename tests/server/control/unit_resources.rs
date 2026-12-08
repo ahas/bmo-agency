@@ -1027,6 +1027,17 @@ async fn the_withheld_models_are_read_with_the_link_naming_each_and_a_list_is_ju
   let (status, body) = judge(json!({ "provider": "registered", "value": ["alpha"] })).await;
 
   assert_eq!((status, &body["code"]), (422, &json!("bad-value")), "{body}");
+
+  stub.silence(&["provider.registered.withheld-models"]);
+
+  let (status, body) =
+    send(port, reqwest::Method::GET, "/withheld-models?unit=5", None, None, Value::Null).await;
+
+  assert_eq!(
+    (status, &body["code"]),
+    (503, &json!("access-unchecked")),
+    "a silent chain reads no model open"
+  );
 }
 
 /// One line in the log, written by `agent` under `run`.

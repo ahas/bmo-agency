@@ -1917,7 +1917,8 @@ unit with `unit` or a person with `person`, one of them, and answers `subject`, 
 `person:<n>`), and `providers`, every provider the build carries in the build's order, each `provider`, `label`
 and `models`: every model the provider lists now, each `id`, `withheld`, whether a link of the subject's chain
 names it, and `from`, the outermost link naming it, null where none does. A provider whose list cannot be read
-now answers no models; a chain that does not answer reads every model open. Naming neither or both is refused 400.
+now answers no models; a chain that does not answer is refused 503 `access-unchecked`, no model read as open.
+Naming neither or both is refused 400.
 `POST /withheld-models/judge` takes `provider` and `value`, `{ "withheld": [<model id>, …] }` or null to follow
 the links above, and answers `value` as it would stand: each model once, in the provider's own order, null for
 null. A provider the build does not carry is refused 422 `unknown-provider`, a model the provider does not list
