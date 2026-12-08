@@ -4954,11 +4954,6 @@ export interface components {
              */
             node: string | null;
             /**
-             * @description Whether the account goes out for another person's run on a platform source.
-             * @default false
-             */
-            lendable: boolean;
-            /**
              * @description The workspace an `api-key` account's requests are spent in, or null.
              * @default null
              */
@@ -5025,8 +5020,6 @@ export interface components {
             models?: components["schemas"]["EndpointModels"] | null;
             /** @description The base prompt the account names, `none` or null to let it go. */
             basePrompt?: string | null;
-            /** @description Whether the account goes out for another person's run on a platform source; the administrator's alone. */
-            lendable?: boolean | null;
             /**
              * Format: int64
              * @description `update-account`: the organisation unit a platform account is given to, null to give it back; the owner's
@@ -5808,11 +5801,6 @@ export interface components {
              * @default null
              */
             node: string | null;
-            /**
-             * @description Whether the account goes out for another person's run on a platform source.
-             * @default false
-             */
-            lendable: boolean;
         };
         /** @description The body that reports a login's session usage. */
         AccountUsage: {
@@ -6054,8 +6042,6 @@ export interface components {
              * @description Its place among its owner's credentials of its provider.
              */
             place: number;
-            /** @description Whether a Claude account of the platform's is lent to other people's runs. */
-            lendable: boolean;
             /** @description `open`, `off`, `refused` or `needs-login`. */
             state: string;
             /** @description `platform`, `person` or `unit`. */

@@ -263,12 +263,12 @@ async fn a_registration_filed_under_a_unit_answers_the_walk_of_its_peoples_run()
   // What a unit is filed under stands with the unit's things: the platform's sources carry none of it,
   // and a registration of no one's stands open on them still.
   assert!(
-    !agency_server::supply::platform_open(&ground, PERSON, "registered", "team-router")
+    !agency_server::supply::platform_open(&ground, "registered", "team-router")
       .await
       .unwrap()
   );
   assert!(
-    agency_server::supply::platform_open(&ground, PERSON, "registered", "open-router")
+    agency_server::supply::platform_open(&ground, "registered", "open-router")
       .await
       .unwrap()
   );

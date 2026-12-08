@@ -345,8 +345,8 @@ pub fn base_prompt_given(body: &Value) -> Result<BasePromptGiven, Refused> {
 
 /// A change of the Claude accounts answered, or nothing where the action is none of them. A person's call
 /// changes the accounts the relations let them edit, their own and, standing `admin` on the platform, every one,
-/// and pins what it adds to them; lending an account and filing it under a unit is a caller's with the
-/// platform (docs/api.md, 「Who a caller acts for」).
+/// and pins what it adds to them; filing an account under a unit is a caller's with the platform, and no account is
+/// lent (docs/api.md, 「Who a caller acts for」).
 async fn own_change(
   ground: &crate::places::Ground,
   judging: Judging<'_>,
@@ -414,25 +414,6 @@ async fn own_change(
           &crate::secret_spaces::of_owner(judging.ground, owner).await,
         )
         .map_err(secret_refused)?;
-      let lendable = match body.get("lendable") {
-        None | Some(Value::Null) => None,
-        Some(Value::Bool(lendable)) => Some(*lendable),
-        Some(_) => return Err(bad(CONTROL_WORDS.accounts.switch.as_str()).with_field("lendable")),
-      };
-
-      // Whether an account is lent, whoever owns it, is set by a caller with the platform alone (docs/supply.md,
-      // 「The lendable accounts」).
-      if let Some(lendable) = lendable {
-        if !acting.with_platform(ground).await? {
-          return Err(
-            Refused::new(axum::http::StatusCode::FORBIDDEN, CONTROL_WORDS.accounts.lend_owner.clone())
-              .with_code("forbidden"),
-          );
-        }
-
-        changes::set_lendable(db, id, lendable).await?;
-      }
-
       // The workspace an api-key account's requests are spent in, set, or taken away with null.
       match body.get("workspace") {
         None => {}

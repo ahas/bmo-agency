@@ -1,13 +1,12 @@
 //! The Claude accounts a person owns (docs/api.md, 「Who a caller acts for」; docs/supply.md, 「What a person
-//! brings」, 「The lendable accounts」), through the agency's own client: a member's call reads and changes
+//! brings」, 「Who owns a login」), through the agency's own client: a member's call reads and changes
 //! their own accounts alone, pins what it adds to them and is refused the platform's order and choice; the
-//! administrator's and the deployment's calls read every account and each person's roads; an owned account is lent
-//! where the administrator marks it, whoever owns it, one no one owns to no run, and a person marks none; and a
-//! person's sign-in waits for their node's link.
+//! administrator's and the deployment's calls read every account and each person's roads; no account is lent, so
+//! another person's runs carry their own logins alone; and a person's sign-in waits for their node's link.
 
 use std::sync::Arc;
 
-use agency_server::control::claude_accounts::{Judging, accounts, lent_accounts};
+use agency_server::control::claude_accounts::{Judging, carried_for_user};
 use agency_server::control::{Front, router};
 use bmo_agency_client::{AgencyClient, ClientFailure, FallbackChange, ListAccountsQuery};
 use serde_json::{Value, json};
@@ -155,7 +154,7 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_is_lent() {
+async fn a_member_changes_their_own_accounts_alone_and_no_account_is_lent() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
@@ -217,44 +216,22 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
     );
   }
 
-  // Any owned account is lent once the administrator marks it, the administrator's own among them, and one no one owns
-  // to no run though marked; a person may mark none, their own neither.
-  let lent = deployment
-    .change_fallback(&change(json!({ "action": "update-account", "account": "main", "lendable": true })))
-    .await
-    .unwrap();
-
-  assert!(lent.accounts.iter().find(|account| account.id == "main").unwrap().lendable);
-  assert_eq!(
-    refused(
-      member
-        .change_fallback(&change(
-          json!({ "action": "update-account", "account": "seven", "lendable": true })
-        ))
-        .await
-    ),
-    (403, "forbidden".to_owned())
-  );
+  // No account is lent: a change naming a lending is passed over, and another person's runs carry their own logins
+  // alone.
   deployment
     .change_fallback(&change(json!({ "action": "update-account", "account": "owner", "lendable": true })))
     .await
     .unwrap();
 
-  let lendable: Vec<String> = lent_accounts(Judging::of(&ground_on(scratch.db().clone(), home.path())), 8)
-    .await
-    .unwrap()
-    .into_iter()
-    .map(|account| account.id)
-    .collect();
-
-  assert_eq!(lendable, ["owner"]);
-  assert!(
-    accounts(scratch.db())
+  let carried: Vec<String> =
+    carried_for_user(Judging::of(&ground_on(scratch.db().clone(), home.path())), Some(8))
       .await
       .unwrap()
-      .iter()
-      .all(|account| ["main", "owner"].contains(&account.id.as_str()) || !account.lendable)
-  );
+      .into_iter()
+      .map(|account| account.id)
+      .collect();
+
+  assert_eq!(carried, ["eight"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -133,19 +133,18 @@ pub enum Holder {
 }
 
 impl Holder {
-  /// Whether a road of this holder may name a credential of `owner`, lendable where a Claude account is lent to
-  /// other people's runs.
-  pub fn may_name(&self, owner: Owner, lendable: bool) -> bool {
+  /// Whether a road of this holder may name a credential of `owner`: a person's own, and a unit's of their path; no
+  /// other person's, since another person's run goes out on a credential only through their organisation's
+  /// (docs/supply.md, 「Who owns a login」).
+  pub fn may_name(&self, owner: Owner) -> bool {
     match (self, owner) {
       (Self::Platform, Owner::Platform) => true,
       (Self::Platform, _) => false,
-      (Self::Person { account, .. }, Owner::Person(person)) => *account == person || lendable,
-      (Self::Person { units, .. } | Self::Unit { units }, Owner::Unit(unit)) => {
-        units.contains(&unit) || lendable
-      }
-      (Self::Unit { .. }, Owner::Person(_)) => lendable,
-      (Self::Person { platform, .. }, Owner::Platform) => *platform || lendable,
-      (Self::Unit { .. }, Owner::Platform) => lendable,
+      (Self::Person { account, .. }, Owner::Person(person)) => *account == person,
+      (Self::Person { units, .. } | Self::Unit { units }, Owner::Unit(unit)) => units.contains(&unit),
+      (Self::Unit { .. }, Owner::Person(_)) => false,
+      (Self::Person { platform, .. }, Owner::Platform) => *platform,
+      (Self::Unit { .. }, Owner::Platform) => false,
     }
   }
 }
@@ -160,7 +159,7 @@ pub enum Wanted {
 }
 
 /// What a person's run on a credential of `owner` takes: their own where it is theirs, a unit's of their `path`
-/// where that unit's, and a platform source for every other, lent to them.
+/// where that unit's, and a platform source for every other.
 pub fn wanted(owner: Owner, person: i64, path: &[i64]) -> Wanted {
   match owner {
     Owner::Person(own) if own == person => Wanted::Personal,
@@ -203,20 +202,15 @@ pub fn sources_for(
   }
 }
 
-/// The owner of the credential a road names on `provider`, with whether it is lent to other people's runs; none
-/// where it names none the store holds, or a key of another road.
+/// The owner of the credential a road names on `provider`; none where it names none the store holds, or a key of
+/// another road.
 pub async fn owner_named(
   db: &DatabaseConnection,
   provider: &str,
   reference: &str,
-) -> Result<Option<(Owner, bool)>, Refused> {
+) -> Result<Option<Owner>, Refused> {
   if let Some(id) = key_id(reference) {
-    return Ok(
-      key(db, id)
-        .await?
-        .filter(|key| key.road == provider)
-        .map(|key| (Owner::of_key(&key), false)),
-    );
+    return Ok(key(db, id).await?.filter(|key| key.road == provider).map(|key| Owner::of_key(&key)));
   }
 
   Ok(
@@ -224,7 +218,7 @@ pub async fn owner_named(
       .await?
       .iter()
       .find(|account| account.id == reference)
-      .map(|account| (Owner::of_account(account), account.lendable)),
+      .map(Owner::of_account),
   )
 }
 

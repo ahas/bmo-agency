@@ -472,8 +472,7 @@ pub async fn add_owned(
 }
 
 /// The organisation unit an account of no person's belongs to, or none to give it back to the platform; a
-/// person's account is refused, and an account given to a unit is lent no more (docs/supply.md, 「Organisation
-/// supply」).
+/// person's account is refused (docs/supply.md, 「Organisation supply」).
 pub async fn set_unit(db: &DatabaseConnection, id: &str, unit: Option<i64>) -> Result<(), Refused> {
   let held = accounts(db).await?;
   let Some(account) = held.iter().find(|one| one.id == id) else {
@@ -500,9 +499,6 @@ pub async fn set_unit(db: &DatabaseConnection, id: &str, unit: Option<i64>) -> R
   Ok(())
 }
 
-/// Whether an account, whoever owns it, lends itself to another person's run on a platform source: the one
-/// switch, which the caller has already been judged the administrator to set (docs/supply.md, 「The lendable
-/// accounts」).
 /// The workspace an `api-key` account's requests are spent in set, or taken away with none; refused on another
 /// kind of account and for an id other than letters, digits, `_` and `-` (docs/cache-fallback.md, 「The Claude Code
 /// provider's accounts」).
@@ -533,23 +529,6 @@ pub async fn set_workspace(
     db,
     "UPDATE claude_accounts SET workspace = $1 WHERE id = $2",
     vec![workspace.map(str::to_owned).into(), id.into()],
-  )
-  .await?;
-
-  Ok(())
-}
-
-pub async fn set_lendable(db: &DatabaseConnection, id: &str, lendable: bool) -> Result<(), Refused> {
-  let held = accounts(db).await?;
-
-  if !held.iter().any(|one| one.id == id) {
-    return Err(Refused::failed(no_such(id)));
-  }
-
-  run(
-    db,
-    "UPDATE claude_accounts SET lendable = $1 WHERE id = $2",
-    vec![lendable.into(), id.into()],
   )
   .await?;
 

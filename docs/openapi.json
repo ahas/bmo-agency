@@ -18425,11 +18425,6 @@
             "description": "The node a person's login stands on, or null.",
             "default": null
           },
-          "lendable": {
-            "type": "boolean",
-            "description": "Whether the account goes out for another person's run on a platform source.",
-            "default": false
-          },
           "workspace": {
             "type": [
               "string",
@@ -18513,7 +18508,6 @@
           "basePrompt",
           "userId",
           "node",
-          "lendable",
           "workspace",
           "roads",
           "login",
@@ -18648,13 +18642,6 @@
               "null"
             ],
             "description": "The base prompt the account names, `none` or null to let it go."
-          },
-          "lendable": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether the account goes out for another person's run on a platform source; the administrator's alone."
           },
           "unitId": {
             "type": [
@@ -20525,11 +20512,6 @@
             ],
             "description": "The node a person's login stands on, or null.",
             "default": null
-          },
-          "lendable": {
-            "type": "boolean",
-            "description": "Whether the account goes out for another person's run on a platform source.",
-            "default": false
           }
         },
         "required": [
@@ -20549,8 +20531,7 @@
           "models",
           "basePrompt",
           "userId",
-          "node",
-          "lendable"
+          "node"
         ],
         "description": "Account:"
       },
@@ -21163,10 +21144,6 @@
             "format": "int64",
             "description": "Its place among its owner's credentials of its provider."
           },
-          "lendable": {
-            "type": "boolean",
-            "description": "Whether a Claude account of the platform's is lent to other people's runs."
-          },
           "state": {
             "type": "string",
             "description": "`open`, `off`, `refused` or `needs-login`."
@@ -21203,7 +21180,6 @@
           "kind",
           "name",
           "place",
-          "lendable",
           "state",
           "owner",
           "ownerAccount",

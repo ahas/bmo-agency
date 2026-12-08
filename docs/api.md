@@ -112,8 +112,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   「Owned supply」), so on the supply routes, `/fallback`, `/accounts`, `/claude-logins`, `/personal-supply`,
   `/supply-test`, `/gateway-members`, the registry's owner fields under `/models` and the custom providers, a
   platform administrator's call reads every account, each person's roads, and makes the
-  changes `docs/supply.md` gives an administrator alone, lending any account, filing an account under a unit and
-  naming a gateway member's or a registration's owner. In what follows, 「the administrator」 is a platform
+  changes `docs/supply.md` gives an administrator alone, filing an account under a unit and naming a gateway
+  member's or a registration's owner. In what follows, 「the administrator」 is a platform
   administrator so answered.
 - **A member's access to agent management is the console's.** Agent management is five parts, each under the
   console section of the agent management tab that holds it (the web's `docs/accounts.md`, 「Console
@@ -1768,12 +1768,10 @@ Anthropic-compatible base URL with a key file and an optional map from the `opus
 family words to the endpoint's model ids — or an Anthropic API key, `api-key`, its secret under the data
 root's `env/`. Each carries `userId`, the person it belongs to or null for the platform's, `unitId`, the
 organisation unit it belongs to where a unit owns it, `node`, the node a
-person's login stands on or null, and `lendable`, whether the account goes out for another person's run on a
-platform source (`docs/supply.md`, 「The lendable accounts」); `update-account` takes `lendable` for any account,
-a person's, a unit's or the platform's, from the administrator alone, a person's call naming it refused 403
-`forbidden`; and takes `unitId` from the administrator and the deployment's own call alone, a unit's number giving an account of no person's to that
-organisation (`docs/supply.md`, 「Organisation supply」), null giving it back to the platform, either leaving its
-`lendable` as it is, a person's account refused 422 `persons-own`. It may also name a base prompt that a worker-line run on it opens
+person's login stands on or null; no account is lent (`docs/supply.md`, 「Who owns a login」). `update-account`
+takes `unitId` from the administrator and the deployment's own call alone, a unit's number giving an account of no
+person's to that organisation (`docs/supply.md`, 「Organisation supply」), null giving it back to the platform, a
+person's account refused 422 `persons-own`. It may also name a base prompt that a worker-line run on it opens
 with. The list reports each account's kind, its home and, for an endpoint account, its base URL, key-file
 path and model map; a key's content is never reported. Each directory and token account carries its
 two headline windows, `session` and `week`, as the usage-window store holds them under the account
@@ -1909,7 +1907,7 @@ or, with `unit`, that unit's declarations, its head's or the platform's call, re
 refused 422. It answers `holder`
 (`platform`, `person` or `unit`), `account`, `unit`, `units`, the units whose credentials it may name, `order`, the
 sources a person's supply order holds now, and `items`: every Claude account and gateway key it may name, each
-`reference` a road names it by, `provider`, `kind`, `name`, `place`, `lendable`, `state` (`open`, `off`, `refused`
+`reference` a road names it by, `provider`, `kind`, `name`, `place`, `state` (`open`, `off`, `refused`
 or `needs-login`), `owner` with `ownerAccount` or `ownerUnit`, and `closed`, the sentence a person's run on it is
 closed with where their order does not hold its source, null otherwise. No secret is answered.
 

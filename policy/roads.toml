@@ -16,8 +16,8 @@ quota = "its {window} window is full"
 # follows it.
 no_login = "no login of it is open"
 # A provider that holds logins, none of them carried for the run: nobody stands behind it, or no login is its owner's
-# own or lent to them.
-none_carried = "no login of it belongs to whom the run is for, or is lent to them"
+# own or their organisation's.
+none_carried = "no login of it belongs to whom the run is for, or to their organisation"
 # A provider on the road a caller named that does not list the model named.
 unlisted = "it lists no model {model}"
 # The key a gateway road names, by what closes it (docs/supply.md, 「A road naming a credential」).

@@ -1693,12 +1693,13 @@ async fn a_job_its_fallback_road_cannot_carry_waits_for_its_first_road_and_goes_
   assert_eq!(job_column(&scratch, "held_for").await, None);
 }
 
-// The job's agent's first road names a key of the person's own while their organisation keeps them off their own
-// supply: the job leaves that road before anything goes out, for the reason the supply gives, and goes out on the
-// next road of its list on the platform source its order holds (docs/supply.md, 「A road naming a credential」).
+// The job's agent's first road names a key of an organisation's that the person's order keeps them off, which holds
+// their own supply alone: the job leaves that road before anything goes out, for the reason the supply gives, and goes
+// out on the next road of its list on the source its order holds, the seat owner's own login (docs/supply.md, 「A road
+// naming a credential」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_whose_road_names_a_credential_its_order_keeps_it_off_goes_out_on_the_next_road() {
-  use crate::server::supply::{Consumer, PERSON};
+  use crate::server::supply::Consumer;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -1706,9 +1707,9 @@ async fn a_job_whose_road_names_a_credential_its_order_keeps_it_off_goes_out_on_
   let consumer = Consumer::stand().await;
   let key: i64 = store::one(
     scratch.db(),
-    r#"INSERT INTO "personal_supply" ("owner_account", "road", "secret", "place", "added_at")
-       VALUES ($1, 'deepseek', gen_random_uuid()::text, 1, 0) RETURNING "id""#,
-    vec![PERSON.into()],
+    r#"INSERT INTO "personal_supply" ("owner_unit", "road", "secret", "place", "added_at")
+       VALUES (4, 'deepseek', gen_random_uuid()::text, 1, 0) RETURNING "id""#,
+    vec![],
   )
   .await
   .unwrap()
@@ -1716,21 +1717,16 @@ async fn a_job_whose_road_names_a_credential_its_order_keeps_it_off_goes_out_on_
   .try_get("", "id")
   .unwrap();
 
-  crate::support::rows::supervisor(scratch.db(), "harness", &[("owner_account", PERSON.into())]).await;
+  // The job is one person's: its holder's and its seat's, whose own login the next road goes out on.
+  crate::support::rows::supervisor(scratch.db(), "harness", &[]).await;
   scratch
     .run(
       r#"UPDATE "role_agents" SET "account" = $1 WHERE "role" = 'worker' AND "provider" = 'deepseek'"#,
       vec![format!("key:{key}").into()],
     )
     .await;
-  scratch.run(r#"UPDATE "claude_accounts" SET "lendable" = true"#, vec![]).await;
   consumer.register(&ground);
-  consumer.answers("order", json!({ "sources": ["plan"] }));
-  consumer.answers(
-    "reserve:plan",
-    json!({ "accepted": true, "reservation": "r-plan", "amountUsd": 1.0,
-            "expiresAt": agency_server::now_ms() + 3_600_000 }),
-  );
+  consumer.answers("order", json!({ "sources": ["personal"] }));
 
   let mut carrier = Ends {
     ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
@@ -1743,7 +1739,7 @@ async fn a_job_whose_road_names_a_credential_its_order_keeps_it_off_goes_out_on_
   assert_eq!(
     carrier.turns.iter().map(|(road, _, _)| road.provider.as_str()).collect::<Vec<_>>(),
     vec!["claude-code"],
-    "nothing went out on the road naming the person's own key"
+    "nothing went out on the road naming the organisation's key"
   );
   assert!(report.unwrap_or_default().starts_with("Done."));
   consumer.down().await;

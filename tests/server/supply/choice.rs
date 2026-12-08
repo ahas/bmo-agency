@@ -4,15 +4,12 @@
 //! supply, its refusal marking no key of theirs and passing it over to no platform source, and another
 //! person's no platform source; with a hook its order walked past a refused reservation to the first
 //! accepted, the run closed with the policy's sentence where every source refuses, and personal supply alone
-//! where the hook fails or answers what does not read; and a Claude account marked lendable
-//! lent on a platform source whoever owns it, never to its owner (「The lendable accounts」).
+//! where the hook fails or answers what does not read; and a platform source holds no Claude login, each person's
+//! runs carrying their own alone (「Who owns a login」).
 
-use agency_server::control::claude_account_changes::set_lendable;
 use agency_server::control::claude_accounts::{Carrying, Judging, carried_for_user, moment_words};
 use agency_server::supply::reservations::held;
-use agency_server::supply::{
-  Choice, Chosen, Shortfall, Source, carrying, choose, pass_owned, refuse_personal_key,
-};
+use agency_server::supply::{Choice, Chosen, Shortfall, Source, choose, pass_owned, refuse_personal_key};
 use axum::http::StatusCode;
 use policy::fill_marks;
 use policy::supply::SUPPLY;
@@ -325,8 +322,11 @@ async fn carried(scratch: &Scratch, carrying: Carrying) -> Vec<String> {
     .collect()
 }
 
+// A platform source holds no Claude login: every login is a person's or a unit's, and another person's run goes out on
+// one only through their organisation's, so a person with no login of their own is closed on it, and each person's
+// own runs carry their own logins alone (docs/supply.md, 「Who owns a login」).
 #[tokio::test(flavor = "multi_thread")]
-async fn an_account_marked_lendable_is_lent_on_a_platform_source_whoever_owns_it_and_never_to_its_owner() {
+async fn a_platform_source_holds_no_claude_login_and_each_person_s_runs_carry_their_own_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(scratch.db().clone(), home.path());
@@ -351,7 +351,6 @@ async fn an_account_marked_lendable_is_lent_on_a_platform_source_whoever_owns_it
     json!({ "accepted": true, "reservation": "r-global", "amountUsd": 1.0 }),
   );
 
-  // Unmarked, account 1's login is lent to nobody.
   assert_eq!(
     closed(choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap()),
     (
@@ -359,26 +358,12 @@ async fn an_account_marked_lendable_is_lent_on_a_platform_source_whoever_owns_it
       fill_marks(&SUPPLY.words.no_lendable, &[("provider", "claude-code")])
     )
   );
-
-  set_lendable(scratch.db(), "owner", true).await.unwrap();
-
-  let chosen = going(choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap());
-
-  assert_eq!(chosen.source.word(), "global");
-  assert_eq!(carrying(Some(&chosen), Carrying::Nobody), Carrying::Lent(PERSON));
-  assert_eq!(carried(&scratch, Carrying::Lent(PERSON)).await, ["owner"]);
-
-  // The owner's own runs still carry it as their own, and a person's lendable account is lent to others alone.
-  set_lendable(scratch.db(), "eight", true).await.unwrap();
-
   assert_eq!(carried(&scratch, Carrying::Own(1)).await, ["owner"]);
+  assert_eq!(carried(&scratch, Carrying::Own(8)).await, ["eight"]);
   assert!(
     carried(&scratch, Carrying::Nobody).await.is_empty(),
     "a run nobody stands behind carries no login"
   );
-  assert_eq!(carried(&scratch, Carrying::Own(8)).await, ["eight"]);
-  assert_eq!(carried(&scratch, Carrying::Lent(8)).await, ["owner"]);
-  assert_eq!(carried(&scratch, Carrying::Lent(PERSON)).await, ["owner", "eight"]);
   consumer.down().await;
 }
 
@@ -438,119 +423,11 @@ async fn a_closed_run_names_the_reason_the_last_source_failed_in_a_sentence_of_i
     &SUPPLY.words.closed.no_organisation,
     &SUPPLY.words.closed.organisation_refused,
     &SUPPLY.words.closed.no_lendable,
-    &SUPPLY.words.closed.shared_node,
     &SUPPLY.words.closed.owned,
     &SUPPLY.words.closed.refused,
     &SUPPLY.words.closed.ran_out,
   ];
 
   assert_eq!(sentences.iter().collect::<std::collections::BTreeSet<_>>().len(), sentences.len());
-  consumer.down().await;
-}
-
-// A login lent to a person whose PC other accounts share would stand where their programs read it, so none is lent
-// there, and the run is told why; on a PC of their own the same account is lent again.
-#[tokio::test(flavor = "multi_thread")]
-async fn no_login_is_lent_to_a_person_whose_node_other_accounts_share() {
-  use agency_server::person_nodes;
-
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let ground = ground_on(scratch.db().clone(), home.path());
-  let consumer = Consumer::stand().await;
-  let login = home.path().join("login");
-  let person = PERSON.to_string();
-
-  signed_in(&login);
-  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "claude_accounts"
-           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
-         VALUES ('owner', 'owner', 1, 1, 'directory', $1, 0, 1)"#,
-      vec![login.to_string_lossy().into_owned().into()],
-    )
-    .await;
-  set_lendable(scratch.db(), "owner", true).await.unwrap();
-  consumer.register(&ground);
-  consumer.answers("order", json!({ "sources": ["global"] }));
-  consumer.answers(
-    "reserve:global",
-    json!({ "accepted": true, "reservation": "r-global", "amountUsd": 1.0 }),
-  );
-
-  // Declared shared but alone on it, the person is lent the login.
-  person_nodes::set(
-    scratch.db(),
-    &person,
-    "pc-shared",
-    agency_server::person_nodes::Marks {
-      co_owned: true,
-      own: false,
-      default: false,
-    },
-  )
-  .await
-  .unwrap()
-  .unwrap();
-  assert_eq!(person_nodes::co_owned_node(scratch.db(), &person).await.unwrap(), None);
-  assert_eq!(carried(&scratch, Carrying::Lent(PERSON)).await, ["owner"]);
-
-  // Another account on the same PC, and nothing is lent to either.
-  person_nodes::set(
-    scratch.db(),
-    "8",
-    "pc-shared",
-    agency_server::person_nodes::Marks {
-      co_owned: true,
-      own: false,
-      default: false,
-    },
-  )
-  .await
-  .unwrap()
-  .unwrap();
-  assert_eq!(
-    person_nodes::co_owned_node(scratch.db(), &person).await.unwrap().as_deref(),
-    Some("pc-shared")
-  );
-  assert!(carried(&scratch, Carrying::Lent(PERSON)).await.is_empty());
-  assert!(carried(&scratch, Carrying::Lent(8)).await.is_empty());
-  // The owner's own runs still carry it.
-  assert_eq!(carried(&scratch, Carrying::Own(1)).await, ["owner"]);
-
-  match choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap() {
-    Choice::Closed(closed) => {
-      assert_eq!(closed.why, Shortfall::SharedNode);
-      assert_eq!(closed.why.word(), "shared-node");
-      assert_eq!(closed.reason, fill_marks(&SUPPLY.words.shared_node, &[("provider", "claude-code")]));
-      assert_eq!(
-        closed.sentence,
-        fill_marks(&SUPPLY.words.closed.shared_node, &[("settings", &SUPPLY.words.settings_section)])
-      );
-    }
-    Choice::Go(chosen) => panic!("no lent login goes to a shared PC: {chosen:?}"),
-  }
-
-  // The other account moved to a PC of its own, the person's PC is theirs alone again.
-  person_nodes::set(
-    scratch.db(),
-    "8",
-    "pc-eight",
-    agency_server::person_nodes::Marks {
-      co_owned: false,
-      own: false,
-      default: false,
-    },
-  )
-  .await
-  .unwrap()
-  .unwrap();
-  person_nodes::clear_one(scratch.db(), "8", "pc-shared").await.unwrap();
-
-  let chosen = going(choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap());
-
-  assert_eq!(carrying(Some(&chosen), Carrying::Nobody), Carrying::Lent(PERSON));
-  assert_eq!(carried(&scratch, Carrying::Lent(PERSON)).await, ["owner"]);
   consumer.down().await;
 }

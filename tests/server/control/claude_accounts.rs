@@ -331,7 +331,6 @@ fn the_earliest_moment_under_an_expiring_name_answers_in_milliseconds() {
     owner_account: None,
     owner_unit: None,
     node: None,
-    lendable: false,
     base_prompt: None,
     node_token_gone: None,
   };

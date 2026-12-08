@@ -139,7 +139,6 @@ fn a_name_is_held_apart_within_its_owner_s_own_accounts_alone() {
       owner_account,
       owner_unit,
       node: None,
-      lendable: false,
       base_prompt: None,
       node_token_gone: None,
     }

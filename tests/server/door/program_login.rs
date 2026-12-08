@@ -23,7 +23,6 @@ fn account(id: &str, credential: Credential, node: Option<&str>) -> Account {
     owner_account: None,
     owner_unit: None,
     node: node.map(str::to_owned),
-    lendable: false,
     base_prompt: None,
     node_token_gone: None,
   }

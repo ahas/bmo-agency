@@ -153,7 +153,6 @@ impl Route for AccountHeld {
         "basePrompt": account.base_prompt,
         "userId": account.owner_account,
         "node": account.node,
-        "lendable": account.lendable,
       }));
     }
 

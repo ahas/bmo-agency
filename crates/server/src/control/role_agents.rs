@@ -834,8 +834,8 @@ async fn entry_judged(ground: &Ground, agent: &RoleAgent, entry: &order::Entry) 
 /// The credential a road names judged (docs/provider-order.md, 「What a road is」; docs/supply.md, 「A road naming a
 /// credential」): on a provider that holds logins, a registered account; on a gateway road, a key of that road
 /// as `key:<row>`; on any other provider, none. Either is one the row's owner may name: the platform's for a row of
-/// no person and no unit, a person's own, their path's units' or one lent for a person's, the unit's own or its
-/// path's for a unit's.
+/// no person and no unit, a person's own or their path's units' for a person's, the unit's own or its path's for a
+/// unit's.
 pub async fn account_judged(
   ground: &Ground,
   entry: &order::Entry,
@@ -858,8 +858,7 @@ pub async fn account_judged(
     return Err(unprocessable(format!("account: {} names its logins, never a key.", entry.provider)));
   }
 
-  let Some((credential_owner, lendable)) =
-    crate::credentials::owner_named(&ground.db, &entry.provider, id).await?
+  let Some(credential_owner) = crate::credentials::owner_named(&ground.db, &entry.provider, id).await?
   else {
     return Err(unprocessable(if keyed {
       format!("account: no key {id} of {} is held.", entry.provider)
@@ -869,7 +868,7 @@ pub async fn account_judged(
   };
   let holder = crate::credentials::holder(ground, owner, unit).await?;
 
-  if !holder.may_name(credential_owner, lendable) {
+  if !holder.may_name(credential_owner) {
     return Err(unprocessable(format!("account: {id} is no credential this row's owner may use.")));
   }
 

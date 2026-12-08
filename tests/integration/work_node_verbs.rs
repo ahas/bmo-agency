@@ -770,7 +770,6 @@ fn a_node_is_offered_only_the_logins_whose_runs_go_out_on_it() {
     owner_account: owner,
     owner_unit: None,
     node: None,
-    lendable: false,
     base_prompt: None,
     node_token_gone: None,
   };

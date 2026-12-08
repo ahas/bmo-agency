@@ -74,8 +74,7 @@ seeds. The other crates and the server reach the store only through it.
     account its `key_file`, the secret's path under the data root's `env/`, and its `workspace`, a workspace's id or
     none; its `owner_account`, the person it belongs
     to, or its `owner_unit`, the organisation unit it belongs to, or neither for the platform's; its `node`, the
-    node a person's login was signed in on and stands on, or none; whether it is `lendable` to another person's
-    run; and its
+    node a person's login was signed in on and stands on, or none; and its
     `base_prompt`, the name of a kept base prompt or none, which a kept prompt cannot be removed
     from under (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」,
     `docs/base-prompts.md`, `docs/supply.md`);

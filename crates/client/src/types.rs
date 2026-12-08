@@ -1251,8 +1251,6 @@ pub struct CredentialItem {
   pub name: Option<String>,
   /// Its place among its owner's credentials of its provider.
   pub place: i64,
-  /// Whether a Claude account of the platform's is lent to other people's runs.
-  pub lendable: bool,
   /// `open`, `off`, `refused` or `needs-login`.
   pub state: String,
   /// `platform`, `person` or `unit`.
@@ -1511,9 +1509,6 @@ pub struct FallbackAccount {
   /// The node a person's login stands on, or null.
   #[serde(default)]
   pub node: Option<String>,
-  /// Whether the account goes out for another person's run on a platform source.
-  #[serde(default)]
-  pub lendable: bool,
   /// The workspace an `api-key` account's requests are spent in, or null.
   #[serde(default)]
   pub workspace: Option<String>,
@@ -2128,9 +2123,6 @@ pub struct Account {
   /// The node a person's login stands on, or null.
   #[serde(default)]
   pub node: Option<String>,
-  /// Whether the account goes out for another person's run on a platform source.
-  #[serde(default)]
-  pub lendable: bool,
 }
 
 /// Rest: the deployment's rest as it stands, or as a write or an end of it left it.
@@ -4021,9 +4013,6 @@ pub struct FallbackChange {
   /// The base prompt the account names, `none` or null to let it go.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub base_prompt: Option<String>,
-  /// Whether the account goes out for another person's run on a platform source; the administrator's alone.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub lendable: Option<bool>,
   /// `update-account`: the organisation unit a platform account is given to, null to give it back; the owner's
   /// alone.
   #[serde(default, skip_serializing_if = "Option::is_none")]

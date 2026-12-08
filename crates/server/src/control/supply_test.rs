@@ -17,9 +17,7 @@ use policy::supply::{SUPPLY, TestWords};
 use serde_json::{Value, json};
 use store::one;
 
-use super::claude_accounts::{
-  Account, Carrying, Judging, LoginClosed, accounts, carried_for_user, closed_why,
-};
+use super::claude_accounts::{Account, Carrying, Judging, LoginClosed, carried_for_user, closed_why};
 use super::harness::{named, provider_enabled};
 use super::{Call, Refused, Route, answer, registry};
 use crate::access::Acting;
@@ -234,24 +232,15 @@ fn login_stands(closed: Option<&LoginClosed>) -> bool {
   )
 }
 
-// The Claude accounts that are on for whom the test acts: a person's own, or for the deployment's own hand those
-// marked lendable (docs/supply.md, 「Owned supply」 and 「The lendable accounts」).
+// The Claude accounts that are on for whom the test acts: a person's own, and none for the deployment's own hand,
+// since every login is a person's or a unit's (docs/supply.md, 「Owned supply」, 「Who owns a login」).
 async fn logins_on(ground: &Ground, acting: Acting) -> Result<Vec<Account>, Refused> {
   let carrying = match acting {
     Acting::Person(person) => Carrying::Own(person),
     Acting::Platform => Carrying::Nobody,
   };
-  let mut on = carried_for_user(Judging::of(ground), carrying).await?;
 
-  if acting == Acting::Platform {
-    for account in accounts(&ground.db).await? {
-      if account.enabled && account.lendable && !on.iter().any(|one| one.id == account.id) {
-        on.push(account);
-      }
-    }
-  }
-
-  Ok(on)
+  carried_for_user(Judging::of(ground), carrying).await
 }
 
 async fn logins(ground: &Ground, acting: Acting) -> Result<Outcome, Refused> {

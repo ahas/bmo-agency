@@ -16,7 +16,6 @@ fn account(id: &str, credential: Credential) -> Account {
     owner_account: None,
     owner_unit: None,
     node: None,
-    lendable: false,
     base_prompt: None,
     node_token_gone: None,
   }

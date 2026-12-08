@@ -444,7 +444,6 @@ async fn a_claude_code_step_stands_claude_code_on_its_login_and_not_on_the_gatew
     owner_account: None,
     owner_unit: None,
     node: None,
-    lendable: false,
     base_prompt: None,
     node_token_gone: None,
   };

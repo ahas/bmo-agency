@@ -148,9 +148,6 @@ pub enum Shortfall {
   OrganisationRefused,
   /// No Claude account marked lendable answers for other people's runs.
   NoLendable,
-  /// The person's node is one other accounts share, where no login is lent (docs/supply.md, 「The lendable
-  /// accounts」).
-  SharedNode,
   /// The run's model is another person's own.
   Owned,
   /// The person's chain withholds the run's model.
@@ -174,7 +171,6 @@ impl Shortfall {
       Self::NoOrganisation => "no-organisation",
       Self::OrganisationRefused => "organisation-refused",
       Self::NoLendable => "no-lendable",
-      Self::SharedNode => "shared-node",
       Self::Owned => "owned",
       Self::ModelWithheld => "model-withheld",
       Self::CredentialClosed => "credential-closed",
@@ -195,7 +191,6 @@ impl Shortfall {
       Self::NoOrganisation => &words.no_organisation,
       Self::OrganisationRefused => &words.organisation_refused,
       Self::NoLendable => &words.no_lendable,
-      Self::SharedNode => &words.shared_node,
       Self::Owned => &words.owned,
       Self::ModelWithheld => &words.model_withheld,
       Self::Refused => &words.refused,
@@ -340,13 +335,13 @@ async fn acting(ground: &Ground, agent: &str) -> Result<crate::person_nodes::Act
   .await
 }
 
-/// The Claude logins a run walks, for the supply it goes out on: a person's own on personal supply, those of others
-/// they may use on a platform source, a unit's own on organisation supply, and otherwise those of `owner`, whom the
-/// run's agent belongs to.
+/// The Claude logins a run walks, for the supply it goes out on: a person's own on personal supply, none on a platform
+/// source, which holds no Claude login, a unit's own on organisation supply, and otherwise those of `owner`, whom the
+/// run's agent belongs to (docs/supply.md, 「Who owns a login」).
 pub fn carrying(chosen: Option<&Chosen>, owner: Carrying) -> Carrying {
   match chosen.map(|chosen| (&chosen.source, chosen.account)) {
     Some((Source::Personal | Source::Owned, Some(account))) => Carrying::Own(account),
-    Some((Source::Platform { .. }, Some(account))) => Carrying::Lent(account),
+    Some((Source::Platform { .. }, Some(_))) => Carrying::Nobody,
     Some((Source::Organisation { unit, .. }, Some(_))) => Carrying::Organisation(*unit),
     _ => owner,
   }
@@ -562,26 +557,12 @@ pub async fn organisation_source(
   Ok(None)
 }
 
-/// Whether the platform's credentials can carry `account`'s run on the road: for Claude Code, an open
-/// lendable account of someone else's; on every other road, a model no person owns.
-pub async fn platform_open(
-  ground: &Ground,
-  account: i64,
-  provider: &str,
-  model: &str,
-) -> Result<bool, Refusal> {
-  if provider != CLAUDE_CODE {
-    // What a person or a unit owns stands with their things: no platform source (docs/supply.md, 「Owned
-    // supply」).
-    return deployment_open(ground, provider, model).await;
-  }
-
-  Ok(
-    !walk_for_user(Judging::of(ground), Carrying::Lent(account), Some(model))
-      .await
-      .map_err(|refused| Refusal::failed(refused.error))?
-      .is_empty(),
-  )
+/// Whether the platform's credentials can carry a person's run on the road: on a road other than Claude Code's a model
+/// no person and no unit owns, since what a person or a unit owns stands with their things; on Claude Code's none,
+/// since every login is a person's or a unit's and another person's run goes out on one only through their
+/// organisation's (docs/supply.md, 「Owned supply」, 「Who owns a login」).
+pub async fn platform_open(ground: &Ground, provider: &str, model: &str) -> Result<bool, Refusal> {
+  deployment_open(ground, provider, model).await
 }
 
 /// Whether the platform's own credentials carry a run on the road, as the deployment's own runs go out on them: on a
@@ -623,7 +604,7 @@ async fn granted(
       .await
       .map_err(|refused| Refusal::failed(refused.error))?;
 
-    if !matches!(owner, None | Some((crate::credentials::Owner::Platform, _))) {
+    if !matches!(owner, None | Some(crate::credentials::Owner::Platform)) {
       return Ok(false);
     }
   }
@@ -689,7 +670,7 @@ pub async fn carries(
       } else if source == organisation_word() {
         organisation_source(ground, &units, provider, model).await?.is_some()
       } else {
-        platform_open(ground, account, provider, model).await?
+        platform_open(ground, provider, model).await?
       };
 
       if any {
@@ -910,7 +891,7 @@ async fn named_sources(
 ) -> Result<Result<(Vec<String>, Vec<i64>), Closed>, Refusal> {
   use crate::credentials;
 
-  let Some((owner, _)) = credentials::owner_named(&ground.db, provider, reference)
+  let Some(owner) = credentials::owner_named(&ground.db, provider, reference)
     .await
     .map_err(|refused| Refusal::failed(refused.error))?
   else {
@@ -1072,7 +1053,7 @@ impl Offer {
     match self {
       Self::Personal(_) => Carrying::Own(account),
       Self::Organisation(unit) => Carrying::Organisation(*unit),
-      Self::Platform => Carrying::Lent(account),
+      Self::Platform => Carrying::Nobody,
     }
   }
 }
@@ -1116,18 +1097,11 @@ async fn offer(
     );
   }
 
-  if platform_open(ground, account, &chosen.provider, &chosen.model).await? {
+  if platform_open(ground, &chosen.provider, &chosen.model).await? {
     return Ok(Ok(Offer::Platform));
   }
 
-  let shared = chosen.provider == CLAUDE_CODE
-    && crate::person_nodes::co_owned_node(&ground.db, &account.to_string()).await?.is_some();
-  let (why, reason) = if shared {
-    (
-      Shortfall::SharedNode,
-      fill_marks(&SUPPLY.words.shared_node, &[("provider", &chosen.provider)]),
-    )
-  } else if chosen.provider == CLAUDE_CODE {
+  let (why, reason) = if chosen.provider == CLAUDE_CODE {
     (
       Shortfall::NoLendable,
       fill_marks(&SUPPLY.words.no_lendable, &[("provider", &chosen.provider)]),

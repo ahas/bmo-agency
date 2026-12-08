@@ -1008,15 +1008,15 @@ async fn a_registration_filed_under_a_unit_is_no_platform_source() {
   registration(&scratch, "free-model", None, None).await;
 
   assert!(
-    !supply::platform_open(&ground, MEMBER, "registered", "unit-model").await.unwrap(),
+    !supply::platform_open(&ground, "registered", "unit-model").await.unwrap(),
     "a registration a unit owns is the unit's, no platform source"
   );
   assert!(
-    !supply::platform_open(&ground, MEMBER, "registered", "account-model").await.unwrap(),
+    !supply::platform_open(&ground, "registered", "account-model").await.unwrap(),
     "a registration an account owns is no platform source either"
   );
   assert!(
-    supply::platform_open(&ground, MEMBER, "registered", "free-model").await.unwrap(),
+    supply::platform_open(&ground, "registered", "free-model").await.unwrap(),
     "the platform's own registration stands open"
   );
 }

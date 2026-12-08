@@ -99,7 +99,6 @@ fn account_view(account: &Account) -> Value {
     "kind": account.credential.kind().word(),
     "name": account.name,
     "place": account.place,
-    "lendable": account.lendable,
     "state": state,
   })
 }
@@ -119,7 +118,6 @@ fn key_view(key: &Key) -> Value {
     "kind": "key",
     "name": null,
     "place": key.place,
-    "lendable": false,
     "state": state,
   })
 }
@@ -181,7 +179,7 @@ impl Route for CredentialList {
     for account in claude_accounts::accounts(&ground.db).await? {
       let owner = Owner::of_account(&account);
 
-      if holder.may_name(owner, account.lendable) {
+      if holder.may_name(owner) {
         items.push(item(account_view(&account), owner, order.as_ref(), person));
       }
     }
@@ -189,7 +187,7 @@ impl Route for CredentialList {
     for key in credentials::keys(&ground.db).await? {
       let owner = Owner::of_key(&key);
 
-      if holder.may_name(owner, false) {
+      if holder.may_name(owner) {
         items.push(item(key_view(&key), owner, order.as_ref(), person));
       }
     }
