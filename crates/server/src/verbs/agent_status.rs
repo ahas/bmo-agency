@@ -473,18 +473,20 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   }
 
   if let Some((text, session)) = typed {
-    let port = ground
-      .env
-      .get(CONTROL_PORT)
-      .and_then(|port| port.trim().parse().ok())
-      .unwrap_or_else(control_port);
+    let port = match ground.env.get(CONTROL_PORT).filter(|port| !port.trim().is_empty()) {
+      Some(port) => port.trim().parse::<u16>().map_err(|_| format!("{CONTROL_PORT} names {port}, which is no port")),
+      None => control_port(),
+    };
     let token = crate::places::token_or_file(
       ground.env.get(CONTROL_TOKEN).cloned(),
       ground.env.get(&crate::places::file_variable(CONTROL_TOKEN)).cloned(),
     )
     .or_else(control_token);
 
-    printed.push(typed_hook_output(&text, &session, port, token.as_deref()).await);
+    printed.push(match port {
+      Ok(port) => typed_hook_output(&text, &session, port, token.as_deref()).await,
+      Err(why) => missing(&why),
+    });
   }
 
   printed

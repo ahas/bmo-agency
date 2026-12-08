@@ -9,7 +9,7 @@ use harness_providers::{Machine, providers};
 /// Where a file may be removed from: anywhere where the data root is the machine's own, and inside
 /// the data root alone where it is a bench's or a test's, whose rows name the machine's own files.
 pub fn removable(machine: &Machine, path: &Path) -> bool {
-  let own = Path::new(machine.var("HOME").unwrap_or_default()).join(".local/share/bmo/data");
+  let own = machine.home().join(".local/share/bmo/data");
   let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
 
   real(machine.data_root()) == real(&own) || path.starts_with(machine.data_root())

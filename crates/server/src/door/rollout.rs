@@ -41,7 +41,7 @@ impl Homes {
   pub fn of(ground: &Ground) -> Self {
     Self {
       resident: ground.roots.data.join("codex-home"),
-      user: PathBuf::from(ground.machine().var("HOME").unwrap_or_default()).join(".codex"),
+      user: ground.machine().home().join(".codex"),
     }
   }
 }

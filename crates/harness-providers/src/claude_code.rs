@@ -36,11 +36,11 @@ impl ClaudeCode {
   }
 
   /// The machine's own configuration directory of the program: the one the environment names, or the
-  /// home's.
+  /// home's, as the program itself reads it.
   pub fn machine_config_dir(machine: &Machine) -> PathBuf {
     machine
       .var("CLAUDE_CONFIG_DIR")
-      .map_or_else(|| Path::new(machine.var("HOME").unwrap_or_default()).join(".claude"), PathBuf::from)
+      .map_or_else(|| machine.home().join(".claude"), PathBuf::from)
   }
 
   /// Every configuration directory a run of the program on this machine may have kept its records under: the

@@ -39,8 +39,11 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 ## The control port
 
 - Every route is answered by agency's server, `bin/agency-server`, on the loopback, on the port
-  `AGENCY_CONTROL_PORT` names (3220 where it names none), under `Authorization: Bearer <token>` with the
-  token `AGENCY_CONTROL_TOKEN` holds. A request without the token is answered 401.
+  `AGENCY_CONTROL_PORT` names, under `Authorization: Bearer <token>` with the token
+  `AGENCY_CONTROL_TOKEN` holds. A request without the token is answered 401.
+- **The port is read from the process's environment, else from the data root's `env/agency.env`,** which
+  the installation writes. Where neither names it, the server does not start and a client is refused,
+  each naming `AGENCY_CONTROL_PORT`.
 - **A route a run calls for itself also takes the run's session token,** the `BMO_MCP_TOKEN` the tool host
   issued the run's program (`docs/tools.md`, 「The session record」), since a job's program is handed no
   control token. The server asks the tool host for the record the token stands for, with the host's issuer
@@ -1496,7 +1499,7 @@ advisor」): true for Claude Code on its own logins, false for every provider ca
 where it takes none. A provider that cannot answer now says why twice over (`docs/provider-presence.md`): `reason`, the English sentence, and
 `reasonCode`, its kebab-case code, both null on a provider that can answer. Each provider answers
 `foldRatioDefault` as well: the compaction threshold a supervisor or an agent whose road is on it is given
-where its add names none — the provider's own declaration, 0.85 where it declares none (`docs/supervisors.md`,
+where its add names none — the provider's own declaration, the general share `policy/resident-turn.toml` names (`fold_ratio`) where it declares none (`docs/supervisors.md`,
 「What a provider declares for a conversation」) — so a screen marks the threshold equal to it as the default.
 A provider that reads its own key from a file answers `keyFile`, that file's name under the data root's `env/`
 (`docs/provider-presence.md`): OpenRouter's and DeepSeek's, null on every other, so a console that writes the

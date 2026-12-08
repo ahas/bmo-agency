@@ -13,7 +13,7 @@ use agency_server::config::Config;
 use agency_server::control::claude_accounts::Judging;
 use agency_server::places::{Ground, Places};
 use agency_server::verbs::reload::{Redeploy, TreeRedeploy};
-use agency_server::verbs::{CONTROL_PORT, CONTROL_TOKEN, DEFAULT_CONTROL_PORT};
+use agency_server::verbs::{CONTROL_PORT, CONTROL_TOKEN};
 use agency_server::watches::machine;
 use agency_server::{Service, archive_place, control, now_ms};
 use clap::Parser;
@@ -40,7 +40,7 @@ struct Args {
   #[arg(long, env = "BMO_DATA_DIR")]
   data_root: Option<PathBuf>,
   /// The control port every caller speaks to.
-  #[arg(long, env = CONTROL_PORT, default_value_t = DEFAULT_CONTROL_PORT)]
+  #[arg(long, env = CONTROL_PORT)]
   control_port: u16,
   /// The token every caller carries; no front stands without it.
   #[arg(long, env = CONTROL_TOKEN, hide_env_values = true)]
@@ -73,7 +73,10 @@ async fn serve(args: Args) -> Result<(), String> {
     .token
     .filter(|token| !token.is_empty())
     .ok_or(format!("{CONTROL_TOKEN} is not set"))?;
-  let data_root = args.data_root.unwrap_or_else(agency_server::verbs::data_root);
+  let data_root = match args.data_root {
+    Some(data_root) => data_root,
+    None => agency_server::verbs::data_root()?,
+  };
   let place = archive_place(&data_root).ok_or_else(|| {
     format!(
       "no store is named for {}: set BMO_ARCHIVE_URL, or name it in env/agency.env or env/archive-url",
@@ -85,6 +88,10 @@ async fn serve(args: Args) -> Result<(), String> {
     .map_err(|why| format!("the store: {why}"))?;
 
   let machine = Machine::of_process(&data_root);
+
+  // The server's places, its programs' homes and its providers' files stand under the home, so a server whose
+  // environment names none stops here.
+  machine.named_home()?;
 
   agency_server::door::record_secrets::install(&data_root);
   store::seed::settle(&db, &agency_server::seeds::deployment(&machine))

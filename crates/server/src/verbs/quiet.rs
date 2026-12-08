@@ -64,8 +64,8 @@ fn said(work: &Value) -> String {
 }
 
 /// The port and the token the quiet asks under: the environment's, else those the data root's
-/// `env/agency.env` names.
-pub fn reached(data_root: &Path) -> (u16, Option<String>) {
+/// `env/agency.env` names; the port is the sentence naming what is missing where neither names one.
+pub fn reached(data_root: &Path) -> (Result<u16, String>, Option<String>) {
   let filed = |name: &str| super::deployment_setting(data_root, name);
   let port = super::control_port_in(data_root);
   let token = super::control_token().or_else(|| {
@@ -83,6 +83,10 @@ pub fn reached(data_root: &Path) -> (u16, Option<String>) {
 /// The running server's quiet, asked and judged.
 pub async fn run(data_root: &Path) -> (u8, Vec<String>) {
   let (port, token) = reached(data_root);
+  let port = match port {
+    Ok(port) => port,
+    Err(why) => return judged(Asked::Failed(why)),
+  };
   let Some(token) = token else {
     return judged(Asked::Failed(format!("{} is not set here or in env/agency.env", super::CONTROL_TOKEN)));
   };

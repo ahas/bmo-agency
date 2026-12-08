@@ -547,7 +547,7 @@ fn harness_servers(
       ),
       (
         "env",
-        Ordered::map([("HOME", Ordered::text(std::env::var("HOME").unwrap_or_else(|_| "/".to_owned())))]),
+        Ordered::map([("HOME", Ordered::text(crate::verbs::home().to_string_lossy().into_owned()))]),
       ),
     ];
 
@@ -581,7 +581,7 @@ fn harness_servers(
         .into_owned()
     });
     let mut server_env =
-      vec![token, ("HOME", Ordered::text(std::env::var("HOME").unwrap_or_else(|_| "/".to_owned())))];
+      vec![token, ("HOME", Ordered::text(crate::verbs::home().to_string_lossy().into_owned()))];
 
     for (name, value) in owner {
       server_env.push((name.as_str(), Ordered::text(value.as_str())));

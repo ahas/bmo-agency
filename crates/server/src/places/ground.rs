@@ -329,8 +329,7 @@ fn first_code_tree(named: Option<PathBuf>, configured: Option<PathBuf>, deploy: 
 /// seeds read their files from as the server starts.
 pub fn machine_code_root(machine: &Machine) -> PathBuf {
   let trees = crate::config::Trees::of_machine(machine);
-  let home = PathBuf::from(machine.var("HOME").unwrap_or("/"));
-  let deploy = trees.deploy_link(&home);
+  let deploy = trees.deploy_link(machine.home());
 
   first_code_tree(machine.var(DEPLOY_VARIABLE).map(PathBuf::from), trees.code, &deploy)
 }
@@ -341,10 +340,9 @@ impl Ground {
   /// starts, so no child reads a newer release than its parent (docs/agent-control.md, 「The job's
   /// release」).
   pub fn new(service: &Service, machine: &Machine, herdr: Option<Herdr>) -> Self {
-    let home = PathBuf::from(machine.var("HOME").unwrap_or("/"));
     let trees = &service.config.trees;
     let renewals = LoginRenewals::default();
-    let roots = Roots::of_machine(machine, trees.deploy_link(&home));
+    let roots = Roots::of_machine(machine, trees.deploy_link(machine.home()));
     let mut ground = Self {
       db: service.db.clone(),
       config: service.config.clone(),

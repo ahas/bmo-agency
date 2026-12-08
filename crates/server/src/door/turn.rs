@@ -1785,7 +1785,7 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
       .env
       .get("CLAUDE_CONFIG_DIR")
       .filter(|dir| !dir.is_empty())
-      .map_or_else(|| PathBuf::from(machine.var("HOME").unwrap_or_default()), PathBuf::from),
+      .map_or_else(|| machine.home().to_path_buf(), PathBuf::from),
   );
   let mut tail = Tail::at_end(&record);
   let from = tail.count();

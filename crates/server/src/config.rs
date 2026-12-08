@@ -79,6 +79,11 @@ impl Trees {
     Self::read(&|name| machine.var(name).map(str::to_owned))
   }
 
+  /// The trees as this process's environment names them.
+  pub fn of_process() -> Self {
+    Self::read(&|name| std::env::var(name).ok())
+  }
+
   /// The deploy tree's link: the named one, else `deploy` under agency's own installation directory in
   /// the home.
   pub fn deploy_link(&self, home: &Path) -> PathBuf {

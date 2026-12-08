@@ -37,6 +37,10 @@ describe("an event a TypeScript process publishes", () => {
     // The test home names no server, so nothing is relayed until the process names one.
     expect(controlServer()).toBeNull();
 
+    // A token named without a port is refused naming the port's variable, never sent to a port made up.
+    process.env.AGENCY_CONTROL_TOKEN = token;
+    expect(() => controlServer()).toThrow("AGENCY_CONTROL_PORT");
+
     process.env.AGENCY_CONTROL_PORT = String(front!.port);
     process.env.AGENCY_CONTROL_TOKEN = token;
 

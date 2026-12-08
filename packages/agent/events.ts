@@ -43,9 +43,6 @@ const relaying = new Set<Promise<void>>();
 let nextId = 1;
 let missedSaid = false;
 
-// The port agency's server listens on where nothing names one.
-const defaultControlPort = 3220;
-
 // The token the file a `_FILE` variable names holds, or none where nothing is named or the file does not read.
 function tokenFromFile(path: string | null): string | null {
   if (path === null) {
@@ -64,7 +61,8 @@ function tokenFromFile(path: string | null): string | null {
 /**
  * Agency's server as this process reaches it: the port and the token its environment names, else those
  * the data root's `env/agency.env` names (docs/api.md, 「The control port」), the token by value or in the
- * file `AGENCY_CONTROL_TOKEN_FILE` names; none where neither names a token.
+ * file `AGENCY_CONTROL_TOKEN_FILE` names; none where neither names a token. A token named with no port, or
+ * with a port that is no whole number, throws naming `AGENCY_CONTROL_PORT`.
  */
 export function controlServer(): { port: number; token: string } | null {
   let file: Record<string, string | undefined> = {};
@@ -81,9 +79,37 @@ export function controlServer(): { port: number; token: string } | null {
     return value === "" ? null : value;
   };
   const token = named("AGENCY_CONTROL_TOKEN") ?? tokenFromFile(named("AGENCY_CONTROL_TOKEN_FILE"));
-  const port = Number(named("AGENCY_CONTROL_PORT") ?? defaultControlPort);
 
-  return token === null || !Number.isInteger(port) ? null : { port, token };
+  if (token === null) {
+    return null;
+  }
+
+  const port = named("AGENCY_CONTROL_PORT");
+
+  if (port === null) {
+    throw new Error("AGENCY_CONTROL_PORT is not set in this process nor in env/agency.env");
+  }
+
+  if (!Number.isInteger(Number(port))) {
+    throw new Error(`AGENCY_CONTROL_PORT names ${port}, which is no port`);
+  }
+
+  return { port: Number(port), token };
+}
+
+// Agency's server as `controlServer` reads it, none where it names no token; a server named without a port is
+// said once on the error stream and not relayed to.
+function relayServer(): { port: number; token: string } | null {
+  try {
+    return controlServer();
+  } catch (error) {
+    if (!missedSaid) {
+      missedSaid = true;
+      console.error(`agency's server is not told of events: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    return null;
+  }
 }
 
 // One event posted to agency's server, which publishes it on its streams, waiting for the server's answer: its
@@ -132,7 +158,7 @@ export function emitAgencyEvent<Name extends AgencyEventName>(name: Name, body: 
     }
   }
 
-  const server = controlServer();
+  const server = relayServer();
 
   if (server !== null) {
     const relay = relayed(server, name, body).finally(() => relaying.delete(relay));

@@ -7,7 +7,7 @@ use policy::fill_marks;
 use policy::verb_words::VERB_WORDS;
 use serde_json::{Value, json};
 
-use super::{Answer, CONTROL_TOKEN, VerbError, control_call, control_port, control_token};
+use super::{Answer, CONTROL_TOKEN, VerbError, ControlFault, control_call, control_token};
 
 /// What `bmo-agency supervisor reset` is asked.
 #[derive(Parser, Debug, Default)]
@@ -164,11 +164,12 @@ pub async fn reset(args: ResetArgs) -> Result<Answer, VerbError> {
   // supervisor kept.
   let path = format!("/supervisors/{}/resets", args.agent);
   let (status, answer) =
-    control_call(&token, reqwest::Method::POST, &path, Some(&body)).await.map_err(|why| {
-      VerbError::Refused(fill_marks(
+    control_call(&token, reqwest::Method::POST, &path, Some(&body)).await.map_err(|why| match why {
+      ControlFault::Unported(why) => VerbError::Refused(why),
+      ControlFault::Unanswered { port, error } => VerbError::Refused(fill_marks(
         &words.unanswered,
-        &[("port", &control_port().to_string()), ("why", &why.to_string())],
-      ))
+        &[("port", &port.to_string()), ("why", &error.to_string())],
+      )),
     })?;
   let answer = answer.unwrap_or(Value::Null);
 

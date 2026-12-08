@@ -21,6 +21,12 @@ pub mod openrouter;
 pub mod registered;
 pub mod toolbook;
 
+/// The variable naming the home agency's own places and a provider's own files stand under.
+pub const HOME: &str = "HOME";
+
+/// What a process whose environment names no home is told as it stops.
+pub const NO_HOME: &str = "HOME is not set: agency's places and its providers' files stand under the home it names";
+
 /// What a provider reads of the machine it is asked about: the asking process's environment and the
 /// data root.
 #[derive(Clone, Debug)]
@@ -65,6 +71,17 @@ impl Machine {
 
   pub fn data_root(&self) -> &Path {
     &self.data_root
+  }
+
+  /// The home the environment names, or the sentence naming the variable it is missing.
+  pub fn named_home(&self) -> Result<&Path, String> {
+    self.var(HOME).map(Path::new).ok_or_else(|| NO_HOME.to_owned())
+  }
+
+  /// The home the environment names. Every process of agency that reads one stops at its start where its
+  /// environment names none (`named_home`), so a machine without one here is a broken invariant.
+  pub fn home(&self) -> &Path {
+    self.named_home().unwrap_or_else(|why| panic!("{why}"))
   }
 
   /// Where an executable of this name stands on the environment's PATH, as a shell would find it.

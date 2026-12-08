@@ -252,7 +252,7 @@ fn readers(db: &DatabaseConnection, machine: &Machine, renewals: &LoginRenewals)
     .filter(|codex| !codex.models_on_gateway() && codex.missing(machine).is_none());
 
   if codex.is_some() {
-    let sessions = PathBuf::from(machine.var("HOME").unwrap_or_default()).join(".codex").join("sessions");
+    let sessions = machine.home().join(".codex").join("sessions");
     let program = machine.program(CODEX).unwrap_or_else(|| PathBuf::from(CODEX));
 
     readers.push(Arc::new(CodexReader::new(sessions, program)));

@@ -569,7 +569,7 @@ pub fn machine_config_dir(machine: &Machine) -> PathBuf {
   machine
     .var("CLAUDE_CONFIG_DIR")
     .map(PathBuf::from)
-    .unwrap_or_else(|| PathBuf::from(machine.var("HOME").unwrap_or_default()).join(".claude"))
+    .unwrap_or_else(|| machine.home().join(".claude"))
 }
 
 /// Every account in the order the owner set, on or off. A row whose credential cannot be read is said

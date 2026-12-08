@@ -623,6 +623,13 @@ fn main() -> ExitCode {
     };
   }
 
+  // Every verb's places stand under the home and the data root, so a process whose environment names neither
+  // stops here, naming what is missing.
+  if let Err(why) = agency_server::verbs::named_home() {
+    eprintln!("bmo-agency: {why}");
+    return ExitCode::FAILURE;
+  }
+
   let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
     Ok(runtime) => runtime,
     Err(why) => {
@@ -674,7 +681,13 @@ fn standing_input() -> String {
 }
 
 async fn run(verb: Verb) -> ExitCode {
-  let data_root = agency_server::verbs::data_root();
+  let data_root = match agency_server::verbs::data_root() {
+    Ok(data_root) => data_root,
+    Err(why) => {
+      eprintln!("bmo-agency: {why}");
+      return ExitCode::FAILURE;
+    }
+  };
 
   match verb {
     Verb::Nouns => unreachable!("the nouns are printed before the machine is read"),
@@ -740,7 +753,7 @@ async fn run(verb: Verb) -> ExitCode {
       let machine = Machine::of_process(&data_root);
 
       if asked.kind == SHELL_KIND {
-        let home = machine.var("HOME").unwrap_or_default().to_owned();
+        let home = machine.home().to_string_lossy().into_owned();
         let job = job_guard::StoreGround::new(&data_root, machine);
         let answer = agent_status::shell_hook(&input, asked.refuses, &home, &job).await;
 
@@ -894,11 +907,16 @@ async fn mcp(
   agent: Option<String>,
   place: Option<String>,
 ) -> ExitCode {
-  let port = std::env::var("AGENCY_CONTROL_PORT")
-    .ok()
-    .and_then(|port| port.trim().parse::<u16>().ok())
-    .unwrap_or(agency_server::verbs::DEFAULT_CONTROL_PORT);
-  let url = url.unwrap_or_else(|| format!("http://127.0.0.1:{port}"));
+  let url = match url {
+    Some(url) => url,
+    None => match agency_server::verbs::control_port() {
+      Ok(port) => format!("http://127.0.0.1:{port}"),
+      Err(why) => {
+        eprintln!("bmo-agency mcp: {why}");
+        return ExitCode::FAILURE;
+      }
+    },
+  };
   let token = token
     .filter(|token| !token.is_empty())
     .or_else(agency_server::verbs::control_token)

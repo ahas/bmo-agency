@@ -205,7 +205,7 @@ impl Roots {
   /// The roots as the machine's environment names them, each at the shared installation's place under
   /// the home where it names none, on the deploy tree's link the configuration names.
   pub fn of_machine(machine: &Machine, deploy: PathBuf) -> Self {
-    let home = PathBuf::from(machine.var("HOME").unwrap_or("/"));
+    let home = machine.home();
     let shared = home.join(".local").join("share").join("bmo");
 
     Self {
@@ -224,7 +224,7 @@ impl Roots {
       config_dir: machine.var("CLAUDE_CONFIG_DIR").map_or_else(|| home.join(".claude"), PathBuf::from),
       path: machine.var("PATH").unwrap_or("/usr/bin:/bin").to_owned(),
       bun: machine.program("bun").unwrap_or_else(|| PathBuf::from("bun")),
-      home,
+      home: home.to_path_buf(),
     }
   }
 

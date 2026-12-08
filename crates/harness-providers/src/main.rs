@@ -39,6 +39,8 @@ enum Ask {
 async fn answer(cli: Cli) -> Result<Value, String> {
   let machine = Machine::of_process(&cli.data_root);
 
+  machine.named_home()?;
+
   match cli.ask {
     Ask::Presence => Ok(json!({
       "providers": presence(&machine)
